@@ -22,12 +22,12 @@ from sample_scene_parts import (  # noqa: E402
     GOAL_GREEN,
     GRAY_LIGHT,
     IDENTITY,
-    ZERO_UUID,
     UuidAllocator,
     box_collider,
     checker_ground,
     dynamic_box,
     hull_collider,
+    mesh,
     player,
     rotation_y,
     solid_box,
@@ -54,9 +54,9 @@ def build_environment(new_uuid, player_uuid):
     return [
         {
             "name": "PlayerCamera",
-            "tag": "PlayerCamera",
             "uuid": new_uuid(),
             "components": {
+                "Tag": {"tag": "PlayerCamera"},
                 "Camera": {"is_active": True},
                 "Exposure": {"ev100": 14.5},
                 "Projection": {"far_plane_m": 600.0, "fov_y_deg": 58.0, "near_plane_m": 0.1},
@@ -80,9 +80,9 @@ def build_environment(new_uuid, player_uuid):
 def build_player(player_uuid):
     return {
         "name": "PlayerMannequin",
-        "tag": "Player",
         "uuid": player_uuid,
         "components": {
+            "Tag": {"tag": "Player"},
             "AnimationGraphPlayer": {"override_clip_path": "", "profile": "default"},
             "Animator": {
                 "start_time_sec": 0.0,
@@ -93,6 +93,7 @@ def build_player(player_uuid):
                 "upper_body_weight": 0.0,
             },
             "CharacterController": {"enabled": True, "tuning_profile": "third_person"},
+            "CharacterMoveInput": {},
             "CourseRunner": {"enabled": True},
             "CrouchPose": {
                 "enabled": True,
@@ -141,16 +142,10 @@ def build_player(player_uuid):
             },
             "PlayerCharacterControl": {},
             # The standard mannequin (docs/ARCHITECTURE.md "표준 휴머노이드"), retargeted from the standard clips.
-            "SkeletalMesh": {
+            **mesh("engine://models/ual_mannequin/mesh_0"),
+            "SkinnedMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-                "cast_shadows": True,
-                "master_pose": ZERO_UUID,
-                "material_override_path": "",
-                "mesh_asset_path": "engine://models/ual_mannequin/mesh_0",
                 "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
-                "tint_color": [1.0, 1.0, 1.0, 1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
             },
             "StrideWarping": {"enabled": True, "max_stride_ratio": 1.5, "min_speed_mps": 0.3, "min_stride_ratio": 0.7},
             "Transform": transform((0.0, 0.0, 0.0)),
@@ -179,9 +174,9 @@ def build_riser_course(new_uuid):
     entities.append(
         {
             "name": "CourseGoal",
-            "tag": "Goal",
             "uuid": new_uuid(),
             "components": {
+                "Tag": {"tag": "Goal"},
                 # Trigger volume over the whole goal platform, tall enough to hold the character's capsule.
                 "Collider": dict(
                     box_collider(),
@@ -197,10 +192,10 @@ def build_riser_course(new_uuid):
     entities.append(
         {
             "name": "GoalMarker",
-            "tag": "Goal",
             "uuid": new_uuid(),
             "components": {
-                "StaticMesh": static_mesh("box", GOAL_GREEN),
+                "Tag": {"tag": "Goal"},
+                **static_mesh("box", GOAL_GREEN),
                 "Transform": transform((0.0, goal_top_m + 0.02, goal_center_z), IDENTITY, (1.6, 0.04, 1.6)),
             },
         }
@@ -244,11 +239,11 @@ def build_side_stations(new_uuid):
     entities.append(
         {
             "name": "Ramp",
-            "tag": "Course",
             "uuid": new_uuid(),
             "components": {
+                "Tag": {"tag": "Course"},
                 "Collider": hull_collider("ramp"),
-                "StaticMesh": static_mesh("ramp", GRAY_LIGHT),
+                **static_mesh("ramp", GRAY_LIGHT),
                 "Transform": transform(
                     (stairs_x_m, landing_top_m * 0.5, ramp_center_z),
                     rotation_y(180.0),
@@ -306,12 +301,12 @@ def build_slope_station(new_uuid):
         entities.append(
             {
                 "name": f"Slope{int(angle_deg)}Deg",
-                "tag": "Course",
                 "uuid": new_uuid(),
                 "components": {
+                    "Tag": {"tag": "Course"},
                     "Collider": hull_collider("ramp"),
                     # Checker squares of about 1 m along the slope make its angle easy to read on screen.
-                    "StaticMesh": static_mesh("ramp", tint, (SLOPE_WIDTH_M, slope_length_m), checker=True),
+                    **static_mesh("ramp", tint, (SLOPE_WIDTH_M, slope_length_m), checker=True),
                     "Transform": transform(
                         (slope_center_x_m(index), SLOPE_TOP_M * 0.5, SLOPE_TOP_Z_M + run_m * 0.5),
                         IDENTITY,
@@ -366,11 +361,11 @@ STEEP_SLOPE_START_Z_M = -12.0
 def ramp_entity(new_uuid, name, center, size, tint, checker_length_m):
     return {
         "name": name,
-        "tag": "Course",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "Course"},
             "Collider": hull_collider("ramp"),
-            "StaticMesh": static_mesh("ramp", tint, (size[0], checker_length_m), checker=True),
+            **static_mesh("ramp", tint, (size[0], checker_length_m), checker=True),
             "Transform": transform(center, IDENTITY, size),
         },
     }

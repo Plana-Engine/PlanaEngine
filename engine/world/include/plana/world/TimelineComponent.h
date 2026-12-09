@@ -31,7 +31,7 @@ struct TimelineComponent {
     // starts that many seconds after the motion, sample-exact).
     f32 AudioOffsetSec = 0.0f;
 
-    // Entity with the Animator / SkeletalMesh the clip's joint channels drive (played as a clip player, clock-driven
+    // Entity with the Animator / SkinnedMesh the clip's joint channels drive (played as a clip player, clock-driven
     // time).
     EntityRef Performer{};
     // Entity with Transform + Camera the CameraOrbit channel drives (position, rotation, FOV).
@@ -66,12 +66,12 @@ struct TimelineRuntimeComponent {
     u32 SeekCount = 0;
     bool ClipReady = false;
     bool AudioReady = false;
-    // The light keys sampled this tick (DirectionalLight.color / .sun_direction channels) for the Light entity;
-    // the renderer shines them instead of that DirectionalLight's own Color / SunDirection.
+    // The light keys sampled this tick (DirectionalLight.color / Transform.rotation channels) for the Light entity;
+    // the renderer shines them instead of that DirectionalLight's own Color and its entity's rotation.
     bool SunColorKeyed = false;
     core::Vec3 SunColor{0.0f, 0.0f, 0.0f};
-    bool SunDirectionKeyed = false;
-    core::Vec3 SunDirection{0.0f, 1.0f, 0.0f};
+    bool SunRotationKeyed = false;
+    core::Quat SunRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

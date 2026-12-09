@@ -188,9 +188,14 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
     CHECK_FALSE(Json::Parse("{").has_value());
 
-    // A braced list holding one Json copies it on some compilers and wraps it on others; MakeArray always makes the
-    // one-element array.
+    // Inside a braced list, {X} is a one-element array on every compiler, also when X is a Json.
     const Json Item{{"x", 1}};
+    const Json Wrapped{{"items", {Item}}};
+    REQUIRE(Wrapped["items"].IsArray());
+    CHECK(Wrapped["items"].Size() == 1u);
+    CHECK(Wrapped["items"][0] == Item);
+    const Json Pair{{"pair", {Item, Item}}};
+    CHECK(Pair["pair"].Size() == 2u);
     CHECK(Json::MakeArray({Item}).Size() == 1u);
     CHECK(Json::MakeArray({Item})[0] == Item);
 }

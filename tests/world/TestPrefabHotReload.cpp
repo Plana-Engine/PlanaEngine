@@ -38,13 +38,11 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
     return {{"uuid", Uuid}, {"name", Name}, {"components", std::move(Components)}};
 }
 
-[[nodiscard]] plana::core::Json MakeShade(const char* Name, plana::core::Json StaticMesh) {
+[[nodiscard]] plana::core::Json MakeShade(const char* Name, plana::core::Json Mesh) {
     return MakeEntity(
         ShadeUuid,
         Name,
-        {{"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-         {"ChildOf", {{"parent", LampUuid}}},
-         {"StaticMesh", std::move(StaticMesh)}}
+        {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", LampUuid}}}, {"Mesh", std::move(Mesh)}}
     );
 }
 
@@ -57,7 +55,7 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
               LampUuid,
               "Lamp",
               {{"Transform", plana::core::Json::MakeObject()},
-               {"StaticMesh", {{"mesh_asset_path", "engine://primitives/sphere"}}}}
+               {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}}}
           ),
           MakeShade("Shade", {{"mesh_asset_path", "engine://primitives/box"}, {"cast_shadows", false}})}},
     };
@@ -104,13 +102,13 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     const EntityId First = Lamps.Spawn(LampUuid, "LampA", {1.0, 0.0, 0.0});
     const EntityId Second = Lamps.Spawn(OtherRootUuid, "LampB", {5.0, 0.0, 0.0});
     // A value the file never names, changed while the game ran.
-    Lamps.Target.GetOrAdd<plana::world::StaticMeshComponent>(Lamps.Part(First, ShadeUuid))
+    Lamps.Target.GetOrAdd<plana::world::MaterialOverrideComponent>(Lamps.Part(First, ShadeUuid))
         .TintColor = {0.2f, 0.4f, 0.6f, 1.0f};
 
     plana::core::Json Version2 = MakeLampV1();
     // The root moves in the file and its mesh changes; only the mesh reaches the instances.
     Version2["entities"][0]["components"]["Transform"]["position"] = {9.0, 9.0, 9.0};
-    Version2["entities"][0]["components"]["StaticMesh"]["mesh_asset_path"] = "engine://primitives/box";
+    Version2["entities"][0]["components"]["Mesh"]["mesh_asset_path"] = "engine://primitives/box";
     // The shade is renamed and drops cast_shadows (back to the default, true).
     Version2["entities"][1] = MakeShade("Glass", {{"mesh_asset_path", "engine://primitives/box"}});
     // A switch is added under the root.
@@ -122,10 +120,10 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version2, Lamps.Error));
 
     for (const EntityId Root : {First, Second}) {
-        CHECK(Lamps.Read<plana::world::StaticMeshComponent>(Root).MeshAssetPath == "engine://primitives/box");
+        CHECK(Lamps.Read<plana::world::MeshComponent>(Root).MeshAssetPath == "engine://primitives/box");
         const EntityId Shade = Lamps.Part(Root, ShadeUuid);
         CHECK(Lamps.Read<plana::world::NameComponent>(Shade).Name == "Glass");
-        CHECK(Lamps.Read<plana::world::StaticMeshComponent>(Shade).CastShadows);
+        CHECK(Lamps.Read<plana::world::MeshComponent>(Shade).CastShadows);
         const EntityId Switch = Lamps.Part(Root, SwitchUuid);
         REQUIRE(Switch.IsValid());
         CHECK(Lamps.Read<plana::world::ChildOfComponent>(Switch).Parent.Id == Lamps.Target.GetUuid(Root));
@@ -134,16 +132,16 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     CHECK(Lamps.Read<plana::world::TransformComponent>(First).Position.X == 1.0);
     CHECK(Lamps.Read<plana::world::TransformComponent>(Second).Position.X == 5.0);
     CHECK(Lamps.Read<plana::world::NameComponent>(Second).Name == "LampB");
-    CHECK(Lamps.Read<plana::world::StaticMeshComponent>(Lamps.Part(First, ShadeUuid)).TintColor.x == 0.2f);
+    CHECK(Lamps.Read<plana::world::MaterialOverrideComponent>(Lamps.Part(First, ShadeUuid)).TintColor.x == 0.2f);
     CHECK(Lamps.Target.GetAliveEntityCount() == 6u);
 
     // Version 3 drops the switch and the root's mesh.
     plana::core::Json Version3 = Version2;
     REQUIRE(Version3["entities"].EraseElement(2));
-    REQUIRE(Version3["entities"][0]["components"].Erase("StaticMesh"));
+    REQUIRE(Version3["entities"][0]["components"].Erase("Mesh"));
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version3, Lamps.Error));
     CHECK(Lamps.Target.GetAliveEntityCount() == 4u);
-    CHECK(Lamps.Target.TryGet<plana::world::StaticMeshComponent>(First) == nullptr);
+    CHECK(Lamps.Target.TryGet<plana::world::MeshComponent>(First) == nullptr);
     CHECK_FALSE(Lamps.Part(Second, SwitchUuid).IsValid());
 }
 
@@ -167,12 +165,12 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
     }
     SECTION("a file that fails the checks changes nothing") {
         plana::core::Json Broken = MakeLampV1();
-        Broken["entities"][1]["components"]["StaticMesh"]["no_such_field"] = 1;
+        Broken["entities"][1]["components"]["Mesh"]["no_such_field"] = 1;
         Broken["entities"][0]["name"] = "Renamed";
         CHECK_FALSE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Broken, Lamps.Error));
         CHECK_THAT(Lamps.Error, ContainsSubstring("no_such_field"));
         CHECK(
-            Lamps.Read<plana::world::StaticMeshComponent>(Lamps.Part(Root, ShadeUuid)).MeshAssetPath ==
+            Lamps.Read<plana::world::MeshComponent>(Lamps.Part(Root, ShadeUuid)).MeshAssetPath ==
             "engine://primitives/box"
         );
     }

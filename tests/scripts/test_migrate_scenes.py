@@ -15,6 +15,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 import migrate_scenes  # noqa: E402
+import sample_scene_parts  # noqa: E402
 
 
 class MigrateScenesTest(unittest.TestCase):
@@ -134,8 +135,7 @@ class MigrateScenesTest(unittest.TestCase):
         }
         timeline = {"clip_path": "motions/zamza_dance", "audio_path": "music/zamza"}
         scene = {"entities": [{"components": {"SkeletalMesh": mesh, "Timeline": timeline}}]}
-        for step in migrate_scenes.STEPS:
-            step(scene)
+        migrate_scenes.prefix_asset_keys(scene)
         self.assertEqual(
             scene["entities"][0]["components"],
             {
@@ -352,6 +352,194 @@ class MigrateScenesTest(unittest.TestCase):
         )
         self.assertEqual(components[2], {"AnimationGraphPlayer": {"custom_state_name": "Sit"}, "Animator": {}})
         self.assertEqual(components[3], {"Animator": {"playing": False}})
+
+    def test_static_and_skeletal_meshes_become_mesh_components(self):
+        leader = "00000000-0000-4000-8000-000000000001"
+        default_static = {
+            "cast_shadows": True,
+            "material_override_path": "",
+            "mesh_asset_path": "engine://primitives/box",
+            "shading_override": "FromMaterial",
+            "tint_color": [1.0, 1.0, 1.0, 1.0],
+            "uv_scale": [1.0, 1.0],
+            "visible": True,
+            "wireframe_debug": False,
+        }
+        scene = {
+            "entities": [
+                {"components": {"StaticMesh": default_static}},
+                {
+                    "components": {
+                        "StaticMesh": {
+                            **default_static,
+                            "tint_color": [0.5, 0.5, 0.5, 1.0],
+                            "visible": False,
+                            "wireframe_debug": True,
+                        }
+                    }
+                },
+                {
+                    "components": {
+                        "SkeletalMesh": {
+                            "avatar_asset_path": "a",
+                            "cast_shadows": False,
+                            "master_pose": leader,
+                            "mesh_asset_path": "m",
+                            "skeleton_asset_path": "s",
+                        }
+                    }
+                },
+                {"components": {"Mesh": {"mesh_asset_path": "m"}}},  # current
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.mesh_components(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(components[0], {"Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://primitives/box"}})
+        self.assertEqual(
+            components[1],
+            {
+                "DebugWireBox": {},
+                "MaterialOverride": {
+                    "material_asset_path": "",
+                    "shading_model": "FromMaterial",
+                    "tint_color": [0.5, 0.5, 0.5, 1.0],
+                    "uv_scale": [1.0, 1.0],
+                },
+                "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://primitives/box"},
+                "Visibility": {"value": "Hidden"},
+            },
+        )
+        self.assertEqual(
+            components[2],
+            {
+                "LeaderPose": {"leader": leader},
+                "Mesh": {"cast_shadows": False, "mesh_asset_path": "m"},
+                "SkinnedMesh": {"avatar_asset_path": "a", "skeleton_asset_path": "s"},
+            },
+        )
+        self.assertEqual(components[3], {"Mesh": {"mesh_asset_path": "m"}})
+
+    def test_character_intent_moves_to_character_move_input(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "CharacterController": {
+                            "crouch": True,
+                            "enabled": True,
+                            "external_control_active": True,
+                            "move_input": [0.0, 1.0],
+                            "move_speed_mps": 3.0,
+                            "reference_yaw_rad": 0.5,
+                            "tuning_profile": "default",
+                        }
+                    }
+                },
+                {"components": {"CharacterController": {"enabled": True}, "PlayerCharacterControl": {}}},
+                {"components": {"CharacterController": {"external_control_active": False}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.character_move_input(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {
+                "CharacterController": {"enabled": True, "tuning_profile": "default"},
+                "CharacterExternalControl": {},
+                "CharacterMoveInput": {
+                    "crouch": True,
+                    "move_input": [0.0, 1.0],
+                    "move_speed_mps": 3.0,
+                    "reference_yaw_rad": 0.5,
+                },
+            },
+        )
+        self.assertEqual(
+            components[1],
+            {"CharacterController": {"enabled": True}, "CharacterMoveInput": {}, "PlayerCharacterControl": {}},
+        )
+        self.assertEqual(components[2], {"CharacterController": {}})
+
+    def test_socket_attachment_becomes_a_bone_socket_child(self):
+        humanoid = "00000000-0000-4000-8000-000000000001"
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "SocketAttachment": {
+                            "enabled": True,
+                            "local_offset": [0.0, 0.1, 0.0],
+                            "local_rotation": [1.0, 0.0, 0.0, 0.0],
+                            "local_scale": [1.0, 1.0, 1.0],
+                            "socket_name": "RightHandSocket",
+                            "target": humanoid,
+                        },
+                        "Transform": {"position": [3.0, 0.0, 0.0]},
+                    }
+                },
+                {"components": {"SocketAttachment": {"enabled": False, "target": humanoid}, "Transform": {}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.bone_socket_children(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {
+                "BoneSocket": {"socket_name": "RightHandSocket"},
+                "ChildOf": {"parent": humanoid},
+                "Transform": {"position": [0.0, 0.1, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]},
+            },
+        )
+        self.assertEqual(components[1], {"Transform": {}})
+
+    def test_sun_direction_becomes_the_light_entity_rotation(self):
+        scene = {
+            "entities": [
+                {"components": {"DirectionalLight": {"enabled": True, "sun_direction": [0.0, 1.0, 0.0]}}},
+                {"components": {"DirectionalLight": {}}},  # the old default direction
+                {
+                    "components": {
+                        "DirectionalLight": {"sun_direction": [0.0, 0.0, 1.0]},
+                        "Transform": {"position": [1.0, 2.0, 3.0], "rotation": [1.0, 0.0, 0.0, 0.0]},
+                    }
+                },
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.directional_light_rotation(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        # A sun straight up: the light faces straight down.
+        self.assertEqual(components[0]["DirectionalLight"], {"enabled": True})
+        self.assertEqual(components[0]["Transform"]["rotation"], [0.7071068, -0.7071068, 0.0, 0.0])
+        self.assertEqual(components[0]["Transform"]["position"], [0.0, 0.0, 0.0])
+        self.assertEqual(
+            components[1]["Transform"]["rotation"],
+            sample_scene_parts.facing_rotation([0.55, -0.80, 0.65]),
+        )
+        # A sun behind (+Z): the light faces -Z, the identity rotation; the position stays.
+        self.assertEqual(components[2]["Transform"], {"position": [1.0, 2.0, 3.0], "rotation": [1.0, 0.0, 0.0, 0.0]})
+
+    def test_entity_tag_becomes_the_tag_component(self):
+        scene = {
+            "entities": [
+                {"name": "Sun", "tag": "Environment", "components": {"Transform": {}}},
+                {"name": "Crate", "tag": "", "components": {}},
+                {"name": "Bare", "tag": "Course"},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.tag_component(scene)
+        self.assertEqual(
+            scene["entities"],
+            [
+                {"name": "Sun", "components": {"Tag": {"tag": "Environment"}, "Transform": {}}},
+                {"name": "Crate", "components": {}},
+                {"name": "Bare", "components": {"Tag": {"tag": "Course"}}},
+            ],
+        )
 
     def test_renamed_fields_name_their_unit(self):
         scene = {

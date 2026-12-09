@@ -19,15 +19,15 @@ namespace plana::anim {
 // Defined in engine/anim/src only: World gives a writable AnimatorRuntimeComponent to the caller passing one.
 struct AnimationWriteKey;
 
-// Carried animation state of one SkeletalMesh entity: everything the next tick's animation systems read back to produce
+// Carried animation state of one SkinnedMesh entity: everything the next tick's animation systems read back to produce
 // its result (state machine, transition source pose, root-motion bookkeeping). Runtime only: never
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationEngine adds it to every
-// SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
+// SkinnedMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
 // skinning matrices), so that table can be dropped at any time without changing the result.
 struct AnimatorRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`); other modules send it requests.
     using WriteKey = AnimationWriteKey;
-    using RuntimeOf = SkeletalMeshComponent;
+    using RuntimeOf = SkinnedMeshComponent;
 
     // Posture the character's physics puts it in (written by runtime.humanoid_post_physics from its CharacterController
     // or Ragdoll; Grounded without either): Grounded, Jumping, Ragdoll, GetUpFront or GetUpBack.
@@ -84,7 +84,7 @@ struct AnimatorRuntimeComponent {
 
     // The pose frozen when the active state last changed (the start of the transition).
     std::vector<JointLocalTransform> FrozenTransitionPose;
-    // SkeletalMeshRuntimeComponent::LocalPoses before the upper body layer, lean and IK of that tick. Transitions start
+    // SkinnedMeshRuntimeComponent::LocalPoses before the upper body layer, lean and IK of that tick. Transitions start
     // from it: those adjustments are applied again on top, and would otherwise count twice. Empty = the shown
     // LocalPoses (a ragdoll drives the pose).
     std::vector<JointLocalTransform> BasePoses;

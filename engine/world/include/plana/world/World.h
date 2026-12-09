@@ -612,9 +612,14 @@ public:
     // Integrates KinematicMotionComponent velocities over DeltaSec (FixedTime::DeltaSec) into transforms (system
     // world.kinematic_motion).
     void StepKinematicMotion(f64 DeltaSec);
-    // Writes GlobalTransformComponent (adding it where missing) for every entity with a TransformComponent: roots copy
-    // their Transform, children combine it with their parent's GlobalTransform.
+    // Writes GlobalTransformComponent and GlobalVisibilityComponent (adding them where missing) for every entity with a
+    // TransformComponent: roots copy their Transform, children combine it with their parent's GlobalTransform; an
+    // Inherited (or absent) Visibility takes the parent's GlobalVisibility.
     void SyncTransforms();
+    // Whether Entity is drawn: its GlobalVisibilityComponent (what SyncTransforms made of its own and its parents'
+    // Visibility). An entity SyncTransforms has not reached yet counts as visible. Every reader of visibility asks
+    // this.
+    [[nodiscard]] bool IsVisible(EntityId Entity) const;
     // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
     // True when Entity (invalid = a new entity) may take ParentUuid (a ChildOf parent) as its parent: the parent is
@@ -641,8 +646,9 @@ public:
     // otherwise). Runtime calls it every fixed tick in builds with asserts, which catches what C++ code (tests,
     // engine modules) put together without going through a checked edit path.
     [[nodiscard]] std::string RecheckComponentRules() const;
-    // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
-    // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
+    // Keeps "GlobalTransform and GlobalVisibility exactly where Transform is": adds them (with the Transform values,
+    // exact for a root, and the entity's own Visibility) or removes them. World calls this whenever a Transform is
+    // added or removed, so readers never miss a GlobalTransform.
     void MatchGlobalTransform(EntityId Entity);
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {

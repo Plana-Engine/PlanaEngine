@@ -42,8 +42,8 @@ struct ComponentBefore {
 struct EntityBefore {
     core::Uuid Id{};
     bool Existed = true;
-    // Name and tag before the turn, when the turn changed them.
-    std::optional<std::pair<std::string, std::string>> NameAndTag;
+    // The name before the turn, when the turn changed it.
+    std::optional<std::string> Name;
     // The whole entity when the turn destroyed it (as the scene file would keep it, plus live-tunable fields).
     core::Json Destroyed;
     std::map<std::string, ComponentBefore, std::less<>> Components;
@@ -205,14 +205,13 @@ void AgentUndoJournal::BeforeComponentRemoved(
     }
 }
 
-void AgentUndoJournal::BeforeNameAndTag(const world::World& SourceWorld, world::EntityId Entity) {
+void AgentUndoJournal::BeforeName(const world::World& SourceWorld, world::EntityId Entity) {
     EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
-    if (Record == nullptr || !Record->Existed || Record->NameAndTag.has_value()) {
+    if (Record == nullptr || !Record->Existed || Record->Name.has_value()) {
         return;
     }
     const auto* Name = SourceWorld.TryGet<world::NameComponent>(Entity);
-    Record->NameAndTag =
-        std::make_pair(Name != nullptr ? Name->Name : std::string(), Name != nullptr ? Name->Tag : std::string());
+    Record->Name = Name != nullptr ? Name->Name : std::string();
 }
 
 void AgentUndoJournal::BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity) {
@@ -325,10 +324,8 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         }
         core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
         std::string Name;
-        std::string Tag;
         core::Json Components;
         DestroyedReader.Read("name", Name);
-        DestroyedReader.Read("tag", Tag);
         DestroyedReader.ReadRaw("components", Components);
         Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
         if (!Entity.IsValid()) {
@@ -337,9 +334,6 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
             );
             return;
         }
-        auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
-        NameEntry.Name = Name;
-        NameEntry.Tag = std::move(Tag);
         if (!Components.IsNull() && !TargetWorld.ApplyEntityComponentsJson(Entity, Components, Error)) {
             Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Error));
         }
@@ -379,10 +373,8 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         TargetRuntime.FollowEditedTransform(Entity);
     }
 
-    if (Before.NameAndTag.has_value()) {
-        auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
-        NameEntry.Name = Before.NameAndTag->first;
-        NameEntry.Tag = Before.NameAndTag->second;
+    if (Before.Name.has_value()) {
+        TargetWorld.AddOrReplace<world::NameComponent>(Entity).Name = *Before.Name;
     }
     ++Result.EntitiesRestored;
 }

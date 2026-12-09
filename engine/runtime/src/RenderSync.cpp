@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include "HumanoidRuntimeBridge.h"
@@ -66,7 +67,32 @@ struct RenderExtractContext {
     f64 InterpolationAlpha = 1.0;
     // RuntimeStats::SimTicksExecuted: the tick the world state is from.
     u64 LatestTick = 0;
+    // Runtime::Impl::ReportedUnskinnedModels.
+    std::unordered_set<std::string>& ReportedUnskinnedModels;
 };
+
+// The MaterialOverride of Entity, or the defaults (the mesh's own material, untinted) without one.
+const world::MaterialOverrideComponent& FindMaterialOverride(const world::World& ActiveWorld, world::EntityId Entity) {
+    static const world::MaterialOverrideComponent Defaults{};
+    const auto* Found = ActiveWorld.TryGet<world::MaterialOverrideComponent>(Entity);
+    return Found != nullptr ? *Found : Defaults;
+}
+
+// A Mesh whose asset is a skinned model needs a SkinnedMesh to be posed; drawn rigid it would stand in its bind pose,
+// so it is not drawn and the error names the fix (once per model).
+void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity, const std::string& MeshAssetPath) {
+    if (!Context.ReportedUnskinnedModels.insert(MeshAssetPath).second) {
+        return;
+    }
+    const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
+    PLANA_LOG_ERROR(
+        Runtime,
+        "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
+        "to pose it; it is not drawn until then",
+        (Name != nullptr) ? Name->Name : std::string{},
+        MeshAssetPath
+    );
+}
 
 // FrameTime::InterpolationAlpha of the frame being rendered (1 before the first frame sets it).
 f64 FrameInterpolationAlpha(const world::World& ActiveWorld) {
@@ -164,12 +190,13 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
     return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, PivotDrawOffset);
 }
 
-// The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
-// DirectionalLight's own values. Several timelines on one light: the last in entity order wins.
+// The light keys (TimelineRuntimeComponent::SunColor / SunRotation) a timeline sampled this tick for Light, over the
+// DirectionalLight's own color and its entity's rotation. Several timelines on one light: the last in entity order
+// wins.
 void ApplyTimelineSunKeys(
     const world::World& ActiveWorld,
     world::EntityId Light,
-    core::Vec3& InOutSunDirection,
+    core::Quat& InOutRotation,
     core::Vec3& InOutColor
 ) {
     ActiveWorld.Each<world::TimelineComponent, world::TimelineRuntimeComponent>(
@@ -182,43 +209,48 @@ void ApplyTimelineSunKeys(
             if (TimelineRun.SunColorKeyed) {
                 InOutColor = TimelineRun.SunColor;
             }
-            if (TimelineRun.SunDirectionKeyed) {
-                InOutSunDirection = TimelineRun.SunDirection;
+            if (TimelineRun.SunRotationKeyed) {
+                InOutRotation = TimelineRun.SunRotation;
             }
         }
     );
 }
 
-// Sun (first enabled directional light with a direction, with the light keys a timeline sampled for it this tick; dark
-// when every directional light is disabled), local point / spot lights pre-exposed with Exposure, and enabled
-// reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
+// Sun (first enabled directional light, shining along its entity's forward, with the light keys a timeline sampled for
+// it this tick; dark when every directional light is disabled), local point / spot lights pre-exposed with Exposure,
+// and enabled reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are
+// skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
 
     bool FoundSun = false;
     bool FoundDisabledSun = false;
-    Context.ActiveWorld.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
-                                                                   const world::DirectionalLightComponent& Light) {
-        if (!Light.Enabled) {
-            FoundDisabledSun = true;
-            return;
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DirectionalLightComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& LightTransform,
+            const world::DirectionalLightComponent& Light) {
+            if (!Light.Enabled) {
+                FoundDisabledSun = true;
+                return;
+            }
+            core::Quat Rotation = LightTransform.Rotation;
+            core::Vec3 SunColor = Light.Color;
+            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, Rotation, SunColor);
+            if (!FoundSun) {
+                // The scene's SunDirection points toward the sun: against the light's travel.
+                Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+                Scene.Environment.SunColor = SunColor;
+                Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+                Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+                Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
+                Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+                Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
+                Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
+                FoundSun = true;
+            }
         }
-        core::Vec3 SunDirection = Light.SunDirection;
-        core::Vec3 SunColor = Light.Color;
-        ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
-        if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
-            Scene.SunDirection = glm::normalize(SunDirection);
-            Scene.Environment.SunColor = SunColor;
-            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-            Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
-            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-            Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
-            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-            FoundSun = true;
-        }
-    });
+    );
     if (!FoundSun && FoundDisabledSun) {
         Scene.Environment.SunIntensity = 0.0f;
         Scene.Environment.ContactShadowLengthM = 0.0f;
@@ -382,9 +414,9 @@ void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulatio
     }
 }
 
-// Static meshes: built-in primitives are emitted ahead of cooked meshes (the order the scene objects had before
-// primitives became StaticMesh keys) and, unlike cooked meshes, never force the PBR pipeline on.
-void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
+// Meshes without a SkinnedMesh: built-in primitives are emitted ahead of cooked meshes (the order the scene objects had
+// before primitives became mesh keys) and, unlike cooked meshes, never force the PBR pipeline on.
+void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
     const bool WaitForAssets = Context.WaitForAssets;
@@ -393,16 +425,18 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
     };
 
     std::vector<render::RenderObject> CookedMeshObjects;
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::StaticMeshComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
-            const world::StaticMeshComponent& Mesh) {
-            if (!Mesh.Visible || Mesh.MeshAssetPath.empty()) {
+            const world::MeshComponent& Mesh) {
+            if (Mesh.MeshAssetPath.empty() || Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity) ||
+                !Context.ActiveWorld.IsVisible(Entity)) {
                 return;
             }
+            const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
             const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
 
-            if (Mesh.WireframeDebug) {
+            if (Context.ActiveWorld.Has<world::DebugWireBoxComponent>(Entity)) {
                 world::DebugDrawBuffer TemporaryWire;
                 TemporaryWire.AddWireBox(
                     Transform.Position,
@@ -429,17 +463,17 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
             Object.WorldPosition = Transform.Position;
             Object.Rotation = Transform.Rotation;
             Object.Scale = Transform.Scale;
-            Object.TintColor = Mesh.TintColor;
-            Object.UvScale = Mesh.UvScale;
+            Object.TintColor = Material.TintColor;
+            Object.UvScale = Material.UvScale;
             Object.CastShadows = Mesh.CastShadows;
-            Object.ShadingOverride = ToRenderShadingOverride(Mesh.ShadingOverride);
+            Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
 
             if (const std::optional<render::RenderMeshKind> Primitive = render::FindBuiltinMesh(Mesh.MeshAssetPath)) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Mesh.MaterialOverridePath == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath == render::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
-                    Object.MaterialOverridePath = Mesh.MaterialOverridePath;
+                    Object.MaterialOverridePath = Material.MaterialAssetPath;
                     Object.WaitForAssetLoad = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
@@ -447,12 +481,16 @@ void ExtractStaticMeshes(RenderExtractContext& Context, render::MotionHistoryCac
                 return;
             }
 
-            Object.MaterialOverridePath = Mesh.MaterialOverridePath;
+            Object.MaterialOverridePath = Material.MaterialAssetPath;
             Object.WaitForAssetLoad = WaitForAssets;
             Object.LodBias = RenderParams.MeshLodBias;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
             const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
+            if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
+                ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath);
+                return;
+            }
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
                 u32 SubNodeIndex = 1u;
                 for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
@@ -551,7 +589,7 @@ std::span<const core::Mat4> ResolveDrawPalette(
     return Scratch;
 }
 
-// Appends OwnerEntity's skinning palette to the scene once; MasterPose parts reuse the owner's slice.
+// Appends OwnerEntity's skinning palette to the scene once; LeaderPose parts reuse the owner's slice.
 SharedBonePaletteSlice AcquireSharedPalette(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
@@ -585,41 +623,43 @@ SharedBonePaletteSlice AcquireSharedPalette(
     return Slice;
 }
 
-// MasterPose: a part mesh shares its master's pose (palette and transform) when the skeletons match. Returns false
-// when the part must not be drawn (incompatible master and no skeleton of its own).
+// LeaderPose: a part mesh shares its leader's pose (palette and transform) when the skeletons match. Returns false
+// when the part must not be drawn (incompatible leader and no skeleton of its own).
 bool ResolveSkinnedPoseOwner(
     RenderExtractContext& Context,
     world::EntityId Entity,
-    const anim::SkeletalMeshComponent& SkeletonMesh,
+    const world::MeshComponent& Mesh,
+    const anim::SkinnedMeshComponent& SkeletonMesh,
     world::EntityId& PoseOwner,
     const world::GlobalTransformComponent*& EffectiveTransform
 ) {
-    if (SkeletonMesh.MasterPose.IsSet()) {
-        const world::EntityId MasterEntity = Context.ActiveWorld.Resolve(SkeletonMesh.MasterPose);
-        if (Context.ActiveWorld.IsAlive(MasterEntity) && MasterEntity != Entity) {
-            const auto* MasterSkeletonMesh = Context.ActiveWorld.TryGet<anim::SkeletalMeshComponent>(MasterEntity);
-            const std::string_view MasterSkeletonPath = (MasterSkeletonMesh != nullptr)
-                ? std::string_view(MasterSkeletonMesh->SkeletonAssetPath)
+    const auto* Follower = Context.ActiveWorld.TryGet<anim::LeaderPoseComponent>(Entity);
+    if (Follower != nullptr && Follower->Leader.IsSet()) {
+        const world::EntityId LeaderEntity = Context.ActiveWorld.Resolve(Follower->Leader);
+        if (Context.ActiveWorld.IsAlive(LeaderEntity) && LeaderEntity != Entity) {
+            const auto* LeaderSkeletonMesh = Context.ActiveWorld.TryGet<anim::SkinnedMeshComponent>(LeaderEntity);
+            const std::string_view LeaderSkeletonPath = (LeaderSkeletonMesh != nullptr)
+                ? std::string_view(LeaderSkeletonMesh->SkeletonAssetPath)
                 : std::string_view{};
-            bool CompatibleMaster = true;
-            if (!SkeletonMesh.SkeletonAssetPath.empty() && !MasterSkeletonPath.empty()) {
-                CompatibleMaster = Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath) ==
-                    Context.Assets.ResolveCookedPath(MasterSkeletonPath);
-            } else if (!SkeletonMesh.MeshAssetPath.empty() && !MasterSkeletonPath.empty()) {
-                CompatibleMaster =
-                    IsPartMeshCompatibleWithSkeleton(Context.Assets, SkeletonMesh.MeshAssetPath, MasterSkeletonPath);
+            bool CompatibleLeader = true;
+            if (!SkeletonMesh.SkeletonAssetPath.empty() && !LeaderSkeletonPath.empty()) {
+                CompatibleLeader = Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath) ==
+                    Context.Assets.ResolveCookedPath(LeaderSkeletonPath);
+            } else if (!Mesh.MeshAssetPath.empty() && !LeaderSkeletonPath.empty()) {
+                CompatibleLeader =
+                    IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath, LeaderSkeletonPath);
             }
-            if (CompatibleMaster) {
-                PoseOwner = MasterEntity;
-                if (const auto* MasterTransform =
-                        Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(MasterEntity)) {
-                    EffectiveTransform = MasterTransform;
+            if (CompatibleLeader) {
+                PoseOwner = LeaderEntity;
+                if (const auto* LeaderTransform =
+                        Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(LeaderEntity)) {
+                    EffectiveTransform = LeaderTransform;
                 }
             } else {
                 const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
                 PLANA_LOG_WARN(
                     Runtime,
-                    "Rejected MasterPose palette sharing for entity '{}' due to incompatible skeleton",
+                    "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );
                 if (SkeletonMesh.SkeletonAssetPath.empty()) {
@@ -751,14 +791,15 @@ void AppendSkinnedPartMorphs(
 
 // Render objects of one skeletal mesh entity: one per distinct prefab part mesh (or the mesh itself), sharing the
 // pose owner's bone palette, morph channels, ragdoll bounds and face frame.
-void AppendSkeletalMeshObjects(
+void AppendSkinnedMeshObjects(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
     const ToonTuningParams& ToonParams,
     std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
     world::EntityId Entity,
     const world::GlobalTransformComponent& Transform,
-    const anim::SkeletalMeshComponent& SkeletonMesh
+    const world::MeshComponent& Mesh,
+    const anim::SkinnedMeshComponent& SkeletonMesh
 ) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -767,17 +808,18 @@ void AppendSkeletalMeshObjects(
         Motion.TrackObject(Object, SubNodeIndex);
     };
 
-    if (!SkeletonMesh.Visible) {
+    if (!Context.ActiveWorld.IsVisible(Entity)) {
         return;
     }
     PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
-    if (SkeletonMesh.MeshAssetPath.empty()) {
+    if (Mesh.MeshAssetPath.empty()) {
         return;
     }
+    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
 
     world::EntityId PoseOwner = Entity;
     const world::GlobalTransformComponent* EffectiveTransform = &Transform;
-    if (!ResolveSkinnedPoseOwner(Context, Entity, SkeletonMesh, PoseOwner, EffectiveTransform)) {
+    if (!ResolveSkinnedPoseOwner(Context, Entity, Mesh, SkeletonMesh, PoseOwner, EffectiveTransform)) {
         return;
     }
     // The skeleton pose itself stays the latest tick's; only where the mesh is placed is blended between ticks.
@@ -842,13 +884,14 @@ void AppendSkeletalMeshObjects(
         render::RenderObject Object{};
         Object.EntityId = Entity.Pack64();
         Object.CookedMeshPath = std::string(MeshPath);
-        Object.MaterialOverridePath = SkeletonMesh.MaterialOverridePath;
+        Object.MaterialOverridePath = Material.MaterialAssetPath;
         Object.WorldPosition = EffectiveTransform->Position;
         Object.Rotation = EffectiveTransform->Rotation;
         Object.Scale = EffectiveTransform->Scale;
-        Object.TintColor = SkeletonMesh.TintColor;
-        Object.UvScale = SkeletonMesh.UvScale;
-        Object.CastShadows = SkeletonMesh.CastShadows;
+        Object.TintColor = Material.TintColor;
+        Object.UvScale = Material.UvScale;
+        Object.CastShadows = Mesh.CastShadows;
+        Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
         Object.WaitForAssetLoad = WaitForAssets;
         Object.BoundsRadiusOverride = RagdollBoundsOverride;
         Object.LodBias = RenderParams.MeshLodBias;
@@ -874,8 +917,8 @@ void AppendSkeletalMeshObjects(
         Scene.Objects.push_back(std::move(Object));
     };
 
-    if (!SkeletonMesh.MeshAssetPath.empty()) {
-        const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(SkeletonMesh.MeshAssetPath);
+    {
+        const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
         if (Prefab != nullptr && !Prefab->Nodes.empty()) {
             std::vector<std::string_view> EmittedPaths;
             EmittedPaths.reserve(Prefab->Nodes.size());
@@ -890,29 +933,31 @@ void AppendSkeletalMeshObjects(
                 EmitSkinnedPart(Node.MeshLogicalPath);
             }
         } else {
-            EmitSkinnedPart(SkeletonMesh.MeshAssetPath);
+            EmitSkinnedPart(Mesh.MeshAssetPath);
         }
     }
 }
 
 // Skeletal meshes (modular characters share one palette per pose owner).
-void ExtractSkeletalMeshes(
+void ExtractSkinnedMeshes(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
     const ToonTuningParams& ToonParams
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent, anim::SkinnedMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
-            const anim::SkeletalMeshComponent& SkeletonMesh) {
-            AppendSkeletalMeshObjects(
+            const world::MeshComponent& Mesh,
+            const anim::SkinnedMeshComponent& SkeletonMesh) {
+            AppendSkinnedMeshObjects(
                 Context,
                 Motion,
                 ToonParams,
                 SharedPalettesByOwner,
                 Entity,
                 Transform,
+                Mesh,
                 SkeletonMesh
             );
         }
@@ -1008,6 +1053,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
         .Scene = Scene,
         .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(Self->ActiveWorld) : 1.0,
         .LatestTick = Self->Stats.SimTicksExecuted,
+        .ReportedUnskinnedModels = Self->ReportedUnskinnedModels,
     };
 
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
@@ -1117,8 +1163,8 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     render::MotionHistoryCache& Motion = Self->MotionHistory;
     Motion.BeginExtraction();
 
-    ExtractStaticMeshes(Context, Motion);
-    ExtractSkeletalMeshes(Context, Motion, ToonParams);
+    ExtractRigidMeshes(Context, Motion);
+    ExtractSkinnedMeshes(Context, Motion, ToonParams);
 
     if (Options.CommitMotionHistory) {
         Motion.Commit();

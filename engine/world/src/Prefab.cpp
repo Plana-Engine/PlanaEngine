@@ -70,7 +70,6 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     std::string UuidText;
     Entry.ReadRequired("uuid", UuidText);
     Entry.Read("name", Out.Name);
-    Entry.Read("tag", Out.Tag);
     if (const core::Json* Components = Entry.Find("components")) {
         if (!Components->IsObject()) {
             Entry.Fail("components", "must be an object");
@@ -388,7 +387,6 @@ core::Json MakePrefabInstanceEntities(
             core::Json{
                 {"uuid", MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid).ToString()},
                 {"name", Entity.Name},
-                {"tag", Entity.Tag},
                 {"components", std::move(Components)},
             }
         );
@@ -480,11 +478,6 @@ namespace {
         return false;
     }
     Created.push_back(Spawned);
-    if (!Name.empty() || !Entity.Tag.empty()) {
-        auto& EntityName = Target.AddOrReplace<NameComponent>(Spawned);
-        EntityName.Name = Name;
-        EntityName.Tag = Entity.Tag;
-    }
     const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
     std::string ComponentError;
     if (Components == nullptr ||

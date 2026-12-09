@@ -90,14 +90,21 @@ using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
 // Defined in engine/physics/src only: World gives a writable physics *RuntimeComponent to the caller passing one.
 struct PhysicsWriteKey;
 
-// What a game, AI or input system asks of a character (AGENTS.md rule `write-owner`: the physics module reads it,
-// others write it). A jump is a CharacterJumpRequest; the movement physics produces is
-// CharacterControllerRuntimeComponent. Who steers the character, and which button means which speed, is game code
-// (gameplay::ApplyPlayerCharacterInput is the usual on-foot player version).
+// A capsule character that physics moves (Jolt CharacterVirtual): its settings only. What it is asked to do each tick
+// is CharacterMoveInputComponent (none: it stands still), a jump is a CharacterJumpRequest, and the movement physics
+// produces is CharacterControllerRuntimeComponent.
 struct CharacterControllerComponent {
     bool Enabled = true;
     std::string TuningProfile = "default";
 
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Where a character is asked to move this tick, like Unreal's AddMovementInput: the player's input system or an AI
+// writes it, physics only reads it (AGENTS.md rule `write-owner`). A character without one has no intent and stands
+// still. Who steers the character, and which button means which speed, is game code
+// (gameplay::ApplyPlayerCharacterInput is the usual on-foot player version).
+struct CharacterMoveInputComponent {
     // Where to move, relative to ReferenceYawRad (x = right, y = forward). Its length, up to 1, is the share of
     // MoveSpeedMps to reach.
     core::Vec2 MoveInput{0.0f, 0.0f};
@@ -108,10 +115,12 @@ struct CharacterControllerComponent {
     // (CharacterControllerRuntimeComponent.UsingCrouchShape says which capsule is in use).
     bool Crouch = false;
 
-    // When true, CharacterVirtual collision/stepping is suspended so external gameplay logic
-    // (mounting, cutscenes, ladders, etc.) owns the entity Transform directly.
-    bool ExternalControlActive = false;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
+// While present, physics stops moving the character: its collision and stepping are suspended and other gameplay
+// logic (mounting, cutscenes, ladders) owns the entity's Transform. Remove it to hand the character back to physics.
+struct CharacterExternalControlComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

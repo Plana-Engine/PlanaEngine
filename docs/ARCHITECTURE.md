@@ -231,7 +231,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
   서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
-  다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkeletalMeshRuntime`)에 둡니다.
+  다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkinnedMeshRuntime`)에 둡니다.
   엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다.
@@ -239,12 +239,13 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   기본으로 켜진 성질은 필드입니다(`DirectionalLight`·`PointLight`·`SpotLight`의 `Enabled`).
   골라 켜는 기능은 컴포넌트이고 있으면 켜지며, 지킬 설정이 없으면 `Enabled` 필드를 두지 않습니다(`FreeFlyCamera`; `DepthOfField`가 있으면 보케가 켜짐).
   선택 설정 컴포넌트는 없으면 기본값입니다(`Projection`, `Exposure`, `RenderInterpolation`).
-  끄는 표시 컴포넌트는 두지 않으므로 Bevy와 일부러 다릅니다(`NotShadowCaster` 대신 `StaticMesh`·`SkeletalMesh`의 `CastShadows` 필드).
-  다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkeletalMesh`, `Animator`; `Projection` → `Camera`).
+  끄는 표시 컴포넌트는 두지 않으므로 Bevy와 일부러 다릅니다(`NotShadowCaster` 대신 `Mesh`의 `CastShadows` 필드).
+  다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkinnedMesh`, `Animator`; `SkinnedMesh` → `Mesh`; `Projection` → `Camera`).
   엔진은 빠진 것을 대신 붙이지 않고(Bevy required components와 다름), 씬·프리팹 로드, 프리팹 스폰, 에이전트·DevTools 편집이 빠진 것을 모두 적은 오류로 편집 전체를 거절하며, 남은 컴포넌트가 필요로 하는 컴포넌트를 떼는 편집도 거절합니다(`World::FindComponentRuleErrors`).
   같은 일을 하는 두 방법이라 한 엔티티에 함께 둘 수 없는 컴포넌트는 둘 중 한쪽에 `TypeBuilder::ConflictsWith<...>()`로 적고, 같은 검사가 둘을 모두 가진 편집을 두 이름을 적은 오류로 거절합니다(`AnimationGraphPlayer` ↔ `AnimationClipPlayer`).
   게임 코드는 컴포넌트를 붙이거나 떼지 않고 프리팹으로만 엔티티를 만들며, assert가 켜진 빌드는 매 고정 틱 C++ 코드(테스트, 엔진 모듈)가 직접 만든 엔티티도 검사합니다.
   컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
+  사람과 에이전트가 엔티티를 찾고 묶는 데만 쓰는 `Tag`(`world_query`의 `tag` 거름)는 저작 전용(`world::AuthoringOnlyComponent`)이라 게임 시스템의 `GameWorld`가 컴파일 단계에서 거절하므로, 게임 규칙은 라벨에 기대지 않고 자기 컴포넌트를 씁니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
   - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다.
     틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
@@ -275,7 +276,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
   프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
-- **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 스포트라이트를 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
+- **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 광원(방향광·스포트라이트)을 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
   코드는 방향을 축 숫자로 쓰지 않고 `core::Axis::Forward`/`Right`/`Up`, `TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`, `core::YawForward`/`YawOf`로 씁니다.
   요(yaw)가 양수면 위에서 볼 때 왼쪽(반시계)으로 돕니다.
   모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`).
@@ -283,7 +284,10 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
   `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`).
   위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
+  보이기도 같은 계층을 따릅니다(Bevy `Visibility`·`InheritedVisibility`): 씬·게임은 `Visibility`(`Inherited`·`Visible`·`Hidden`, 없으면 `Inherited`)를 쓰고, 부모의 결과를 적용한 최종값은 같은 순회에서 계산하는 런타임 전용 `GlobalVisibility`에 있으며, 렌더링·애니메이션은 이것만 읽습니다(`World::IsVisible`).
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
+  손에 든 무기처럼 부모 휴머노이드의 본을 따라가는 엔티티는 `ChildOf`에 `BoneSocket`(소켓 이름)을 더하고, `Transform`은 그 소켓 기준이 됩니다.
+  애니메이션이 본의 모델 공간 포즈를 그 자식의 `BoneSocketRuntime`에 쓰고 `SyncTransforms`가 부모와 `Transform` 사이에 끼워 합성하므로, 따라가기는 `ChildOf` 하나로 하고 중첩도 됩니다.
 - **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다.
   자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다.
   화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`).
@@ -301,10 +305,15 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 ### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
 - **물리 (`plana::physics`)** `[완료 M4~M5]`: Jolt Physics를 `.cpp` 안에 PIMPL로 격리하고 `JPH_DOUBLE_PRECISION`을 쓰며, Jolt 작업은 `plana::core::JobSystem` 위에서 돕니다.
   노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다.
-  충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterControllerComponent` 이동 입력, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다.
+  충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterMoveInputComponent` 이동 의도, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다.
+  캐릭터는 Unreal `AddMovementInput`처럼 플레이어 입력 시스템이나 AI가 `CharacterMoveInputComponent`(이동 방향·기준 yaw·속도·웅크리기)를 쓰고 물리는 읽기만 합니다.
+  없으면 의도가 없어 멈춰 서고, `CharacterControllerComponent`에는 설정(`Enabled`, `TuningProfile`)만 남습니다.
+  다른 게임 로직(탑승, 컷신, 사다리)이 `Transform`을 직접 움직이는 동안은 `CharacterExternalControlComponent` 표시 컴포넌트를 붙여 둡니다.
   차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
   VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
+  그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).
+  엔티티별 재질·색·UV는 `MaterialOverride`, 옷 파츠가 몸의 포즈를 따라가는 일은 `LeaderPose`입니다.
   `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
   `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 프로필을 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
@@ -350,7 +359,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   런타임 컴포넌트는 `using RuntimeOf = <Name>Component;`로 짝이 되는 게임 값 컴포넌트를 밝히므로, 짝은 컴파일할 때 검사됩니다.
   쓰기 열쇠(`<Module>WriteKey`)는 주인 모듈마다 하나이고 그 모듈 `src/`에만 정의되므로, 다른 모듈과 게임이 쓰면 컴파일 에러가 납니다.
   `Transform`은 엔티티마다 주인이 하나입니다.
-  물리가 움직이는 엔티티(동적 바디, 캐릭터, 켜진 래그돌; `physics::TransformMovedByPhysics`)는 물리가 쓰고 다른 쪽은 `physics::TeleportRequest`를 보내며, 나머지는 그 엔티티를 움직이는 모듈 하나(키네마틱 이동, 카메라 리그, 타임라인, 소켓, 게임)가 씁니다.
+  물리가 움직이는 엔티티(동적 바디, 캐릭터, 켜진 래그돌; `physics::TransformMovedByPhysics`)는 물리가 쓰고 다른 쪽은 `physics::TeleportRequest`를 보내며, 나머지는 그 엔티티를 움직이는 모듈 하나(키네마틱 이동, 카메라 리그, 타임라인, 게임)가 씁니다.
   바디 속도는 물리가 쓰는 `RigidBodyRuntimeComponent`에 있고 `physics::SetVelocityRequest`로 바꾸며, `RigidBody`에는 처음 속도만 둡니다.
   카메라의 `Projection`(화각)과 `Camera`(컷 카운터)도 엔티티마다 그 카메라를 움직이는 쪽(카메라 리그, 타임라인, 게임) 하나가 씁니다.
   리그의 시선 방향은 리그가 쓰는 `ThirdPersonCameraRuntime`·`FirstPersonCameraRuntime`에 있고, 게임은 `gameplay::CameraAimRequest`로 돌립니다.
@@ -521,7 +530,7 @@ python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
 $env:PLANA_UPDATE_MOTION_BASELINE = 1; .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"; Remove-Item Env:PLANA_UPDATE_MOTION_BASELINE
 
-# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
+# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie with buttons that play its worst foot slide, jerk and body snap at half speed and a graph of foot heights, speed and clip switches that follows the video, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
 python scripts/motion_variants.py run scratch/variants/<date> --batch A
 python scripts/motion_variants.py page scratch/variants/<date> --batch A
 

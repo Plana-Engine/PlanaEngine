@@ -108,7 +108,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Link entities with `world::EntityRef`, never a bare `EntityId` or a name.
   Details, `FieldFlags` and field ranges: ARCHITECTURE 3.3.
   Checked part: any `EntityId` (member, container, optional) in a `*Component` struct (`cmake/CheckArchitecture.cmake`), structural changes in `Each` (assert), cache-reset tests (anim, physics).
-- **One Axis Convention (Cameras Included)** (`axis-convention`): Right-handed, `+Y` up, meters; every entity (cameras and spot lights included) faces local `-Z` with local `+X` as its right (Bevy and Godot use the same).
+- **One Axis Convention (Cameras Included)** (`axis-convention`): Right-handed, `+Y` up, meters; every entity (cameras and lights included) faces local `-Z` with local `+X` as its right (Bevy and Godot use the same).
   Code names directions with `core::Axis::Forward` / `Right` / `Up`, `TransformComponent::GetForward()` and the `core::YawForward` family, never with axis literals.
   Models are authored facing `+Z` (glTF) and the cooker turns them once on import.
   Details: ARCHITECTURE 3.3 (Axis Convention).

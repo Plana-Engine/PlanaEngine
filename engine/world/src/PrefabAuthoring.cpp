@@ -250,7 +250,6 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& Out
             core::Json{
                 {"uuid", Renamed.at(Source.GetUuid(Entity).ToString())},
                 {"name", Full.StringOr("name")},
-                {"tag", Full.StringOr("tag")},
                 {"components", std::move(Kept)},
             }
         );

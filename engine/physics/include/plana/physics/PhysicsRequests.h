@@ -17,7 +17,7 @@ struct CharacterJumpRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Moves Target's character by the animation's root motion this step instead of its MoveInput (runtime
+// Moves Target's character by the animation's root motion this step instead of its CharacterMoveInput (runtime
 // root-motion handoff). Taken by physics.step; several in one tick add up.
 struct CharacterRootMotionRequest {
     world::EntityRef Target{};

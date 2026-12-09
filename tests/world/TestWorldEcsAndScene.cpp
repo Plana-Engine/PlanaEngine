@@ -141,9 +141,9 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto Parent = SourceWorld.Spawn("ConvoyLead");
     auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
     ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
-    auto& ParentMesh = SourceWorld.AddOrReplace<plana::world::StaticMeshComponent>(Parent);
-    ParentMesh.MeshAssetPath = "engine://primitives/box";
-    ParentMesh.TintColor = plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
+    SourceWorld.AddOrReplace<plana::world::MeshComponent>(Parent).MeshAssetPath = "engine://primitives/box";
+    SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Parent).TintColor =
+        plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 
     const auto Child = SourceWorld.Spawn("RoofBeacon");
     auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
@@ -187,22 +187,20 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     plana::core::Json EditedScene = FirstSave;
     for (plana::core::Json& EntityJson : EditedScene["entities"].Elements()) {
         if (EntityJson["name"] == "ConvoyLead") {
-            EntityJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
+            EntityJson["components"]["MaterialOverride"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
     EditedScene["entities"].PushBack({
         {"uuid", "018f3a10-0000-4000-8000-000000009999"},
         {"name", "HotAddedSphere"},
-        {"tag", "Dynamic"},
         {"components",
          {
-             {"StaticMesh",
-              {{"mesh_asset_path", "engine://primitives/sphere"},
-               {"material_override_path", "engine://materials/checker"},
+             {"Tag", {{"tag", "Dynamic"}}},
+             {"MaterialOverride",
+              {{"material_asset_path", "engine://materials/checker"},
                {"tint_color", {0.2, 0.6, 1.0, 1.0}},
-               {"uv_scale", {1.0, 1.0}},
-               {"visible", true},
-               {"wireframe_debug", false}}},
+               {"uv_scale", {1.0, 1.0}}}},
+             {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
              {"Transform",
               {{"position", {250004.0, 121.0, -180000.0}},
                {"rotation", {1.0, 0.0, 0.0, 0.0}},
@@ -221,6 +219,11 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
+    CHECK(
+        EngineRuntime.GetWorld()
+            .TryGet<plana::world::TagComponent>(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere"))
+            ->Tag == "Dynamic"
+    );
     REQUIRE(EngineRuntime.GetEngineTuning().GetParams().SimulationSpeedScale == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
@@ -579,6 +582,9 @@ static_assert(!plana::world::ReflectableComponent<NonCopyableInvalidComponent>);
 static_assert(!plana::world::ReflectableComponent<UnreflectedInvalidComponent>);
 static_assert(!plana::world::ReflectableComponent<CustomQuestMarkerComponent*>);
 static_assert(!plana::world::ReflectableComponent<const CustomQuestMarkerComponent>);
+// The Tag component is authoring only: a game system's GameWorld refuses it in Reads<> and Writes<>.
+static_assert(plana::world::AuthoringOnlyComponent<plana::world::TagComponent>);
+static_assert(!plana::world::AuthoringOnlyComponent<plana::world::NameComponent>);
 
 }  // namespace
 
@@ -658,7 +664,8 @@ TEST_CASE(
                  {"components",
                   {
                       {"Transform", {{"position", {0.0, 1.0, 0.0}}}},
-                      {"CharacterController", {{"enabled", true}, {"crouch", true}}},
+                      {"CharacterController", {{"enabled", true}}},
+                      {"CharacterMoveInput", {{"crouch", true}}},
                   }},
              }},
         });
@@ -678,11 +685,11 @@ TEST_CASE(
         const plana::core::Json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
         CHECK(ActorComponents["CharacterControllerRuntime"].Contains("state"));
         CHECK(ActorComponents["CharacterControllerRuntime"].Contains("is_grounded"));
-        CHECK(ActorComponents["CharacterController"].Contains("crouch"));
+        CHECK(ActorComponents["CharacterMoveInput"].Contains("crouch"));
 
         const plana::core::Json& Schemas = QueryResponse["result"]["component_schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
-        CHECK(Schemas["CharacterController"]["properties"]["crouch"]["readOnly"] == false);
+        CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
@@ -795,7 +802,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ComponentNames.insert(Description->Name).second);
         // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
         // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
-        if (Description->Name != "FreeFlyCamera") {
+        if (Description->Name != "FreeFlyCamera" && Description->Name != "DebugWireBox" &&
+            Description->Name != "CharacterExternalControl") {
             CHECK_FALSE(Description->Fields.empty());
         }
 

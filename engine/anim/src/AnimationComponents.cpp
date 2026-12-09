@@ -4,68 +4,48 @@
 #include <span>
 
 #include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 
 namespace plana::anim {
 
-const core::TypeDescriptor& SkeletalMeshComponent::DescribeType() {
+const core::TypeDescriptor& SkinnedMeshComponent::DescribeType() {
     constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
 
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SkeletalMeshComponent>(
-            "SkeletalMesh",
-            "Cooked skinned mesh, humanoid avatar, and master-pose component"
+        core::TypeBuilder<SkinnedMeshComponent>(
+            "SkinnedMesh",
+            "Skinning of the entity's Mesh (a skinned model): skeleton and humanoid avatar"
         )
-            .Requires<world::TransformComponent>()
-            .Field(
-                "MeshAssetPath",
-                &SkeletalMeshComponent::MeshAssetPath,
-                ReplicatedDefault,
-                "Logical cooked skinned mesh or multi-node model path"
-            )
+            .Requires<world::MeshComponent>()
             .Field(
                 "SkeletonAssetPath",
-                &SkeletalMeshComponent::SkeletonAssetPath,
+                &SkinnedMeshComponent::SkeletonAssetPath,
                 ReplicatedDefault,
                 "Logical cooked skeleton path"
             )
             .Field(
                 "AvatarAssetPath",
-                &SkeletalMeshComponent::AvatarAssetPath,
+                &SkinnedMeshComponent::AvatarAssetPath,
                 core::FieldFlags::Default,
                 "Optional .avatar.json path (auto-resolved from skeleton if empty)"
             )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& LeaderPoseComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LeaderPoseComponent>(
+            "LeaderPose",
+            "The SkinnedMesh shows the pose of Leader (an outfit part following the body), sharing its bone palette"
+        )
+            .Requires<SkinnedMeshComponent>()
             .Field(
-                "MaterialOverridePath",
-                &SkeletalMeshComponent::MaterialOverridePath,
-                core::FieldFlags::Default,
-                "Optional material override path"
-            )
-            .Field(
-                "MasterPose",
-                &SkeletalMeshComponent::MasterPose,
-                ReplicatedDefault,
-                "Optional master entity (Uuid) whose bone palette this part shares (zero copy)"
-            )
-            .Field(
-                "TintColor",
-                &SkeletalMeshComponent::TintColor,
-                core::FieldFlags::Default,
-                "Linear RGBA albedo tint [r, g, b, a]"
-            )
-            .Field("UvScale", &SkeletalMeshComponent::UvScale, core::FieldFlags::Default, "UV tiling scale [u, v]")
-            .Field(
-                "CastShadows",
-                &SkeletalMeshComponent::CastShadows,
-                core::FieldFlags::Default,
-                "Include skinned mesh in CSM shadow passes"
-            )
-            .Field(
-                "Visible",
-                &SkeletalMeshComponent::Visible,
-                ReplicatedDefault,
-                "Whether this skinned mesh is rendered"
+                "Leader",
+                &LeaderPoseComponent::Leader,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Entity (Uuid) whose pose and bone palette this one shows (zero copy; skeletons must match)"
             )
             .Build();
     return Description;
@@ -80,7 +60,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             "Playback speed, clock, state transitions, upper-body layer and root motion of the entity's clip or graph "
             "player"
         )
-            .Requires<SkeletalMeshComponent>()
+            .Requires<SkinnedMeshComponent>()
             .MarkRootOnly()
             .Field(
                 "PlaybackSpeed",
@@ -133,7 +113,7 @@ const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
                                                         "AnimationClipPlayer",
                                                         "The Animator plays one clip (posed characters, timelines)"
     )
-                                                        .Requires<SkeletalMeshComponent, AnimatorComponent>()
+                                                        .Requires<SkinnedMeshComponent, AnimatorComponent>()
                                                         .Field(
                                                             "ClipAssetPath",
                                                             &AnimationClipPlayerComponent::ClipAssetPath,
@@ -156,7 +136,7 @@ const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
             "AnimationGraphPlayer",
             "The Animator plays an animation graph profile (locomotion blend space or motion matching, states, actions)"
         )
-            .Requires<SkeletalMeshComponent, AnimatorComponent>()
+            .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .ConflictsWith<AnimationClipPlayerComponent>()
             .Field(
                 "Profile",
@@ -187,7 +167,7 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
             "FootPlacement",
             "Physics-raycast foot placement IK with pelvis height compensation"
         )
-            .Requires<SkeletalMeshComponent, AnimatorComponent>()
+            .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field(
                 "Enabled",
                 &FootPlacementComponent::Enabled,
@@ -316,7 +296,7 @@ const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
-            .Requires<SkeletalMeshComponent, AnimatorComponent>()
+            .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field(
                 "Enabled",
                 &LookAtIkComponent::Enabled,
@@ -351,7 +331,7 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
 
     static const core::TypeDescriptor Description =
         core::TypeBuilder<HandIkComponent>("HandIk", "Two-bone left / right hand IK toward model-space targets")
-            .Requires<SkeletalMeshComponent, AnimatorComponent>()
+            .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .Field("Enabled", &HandIkComponent::Enabled, core::FieldFlags::Default, "Apply 2-bone left/right hand IK")
             .Field(
                 "LeftTargetModel",
@@ -388,7 +368,7 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
             "Expression",
             "VRM / Humanoid facial morph target preset weights & auto-blink"
         )
-            .Requires<SkeletalMeshComponent>()
+            .Requires<SkinnedMeshComponent>()
             .Field(
                 "Happy",
                 &ExpressionComponent::Happy,
@@ -438,61 +418,13 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<SocketAttachmentComponent>(
-            "SocketAttachment",
-            "Binds entity Transform to a named Bone Socket on a humanoid"
-        )
-            .Requires<world::TransformComponent>()
-            .MarkRootOnly()
-            .Field(
-                "Enabled",
-                &SocketAttachmentComponent::Enabled,
-                core::FieldFlags::Default,
-                "Enable bone socket attachment sync"
-            )
-            .Field(
-                "Target",
-                &SocketAttachmentComponent::Target,
-                core::FieldFlags::Default,
-                "Uuid of the humanoid entity whose bone socket this entity follows"
-            )
-            .Field(
-                "SocketName",
-                &SocketAttachmentComponent::SocketName,
-                core::FieldFlags::Default,
-                "Bone socket name (e.g. RightHandSocket, LeftHandSocket, BackSocket, HeadSocket)"
-            )
-            .Field(
-                "LocalOffset",
-                &SocketAttachmentComponent::LocalOffset,
-                core::FieldFlags::Default,
-                "Additional local offset from socket"
-            )
-            .Field(
-                "LocalRotation",
-                &SocketAttachmentComponent::LocalRotation,
-                core::FieldFlags::Default,
-                "Additional local rotation [w, x, y, z]"
-            )
-            .Field(
-                "LocalScale",
-                &SocketAttachmentComponent::LocalScale,
-                core::FieldFlags::Default,
-                "Local attachment scale"
-            )
-            .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneComponent>(
             "SpringBone",
             "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"
         )
-            .Requires<SkeletalMeshComponent>()
+            .Requires<SkinnedMeshComponent>()
             .Field(
                 "Enabled",
                 &SpringBoneComponent::Enabled,
@@ -597,52 +529,52 @@ const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& SkeletalMeshRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<SkeletalMeshRuntimeComponent>(
-            "SkeletalMeshRuntime",
+        core::TypeBuilder<SkinnedMeshRuntimeComponent>(
+            "SkinnedMeshRuntime",
             "What the animation shows this tick (runtime only, added by anim.prepare): skinning matrices, morph "
             "weights, avatar"
         )
             .MarkRuntimeOnly()
-            .Field("UsesMasterPose", &SkeletalMeshRuntimeComponent::UsesMasterPose, core::FieldFlags::Inspectable)
+            .Field("ShowsLeaderPose", &SkinnedMeshRuntimeComponent::ShowsLeaderPose, core::FieldFlags::Inspectable)
             .Build();
     return Description;
 }
 
 world::EntityId FindPoseOwner(const world::World& World, world::EntityId Entity) noexcept {
-    const auto* Shown = World.TryGet<SkeletalMeshRuntimeComponent>(Entity);
-    const auto* Mesh = World.TryGet<SkeletalMeshComponent>(Entity);
-    if (Shown == nullptr || Mesh == nullptr || !Shown->UsesMasterPose) {
+    const auto* Shown = World.TryGet<SkinnedMeshRuntimeComponent>(Entity);
+    const auto* Follower = World.TryGet<LeaderPoseComponent>(Entity);
+    if (Shown == nullptr || Follower == nullptr || !Shown->ShowsLeaderPose) {
         return Entity;
     }
-    const world::EntityId Master = World.Resolve(Mesh->MasterPose);
-    return Master.IsValid() ? Master : Entity;
+    const world::EntityId Leader = World.Resolve(Follower->Leader);
+    return Leader.IsValid() ? Leader : Entity;
 }
 
 namespace {
 
-[[nodiscard]] const SkeletalMeshRuntimeComponent* FindShownPose(
+[[nodiscard]] const SkinnedMeshRuntimeComponent* FindShownPose(
     const world::World& World,
     world::EntityId Entity
 ) noexcept {
-    return World.TryGet<SkeletalMeshRuntimeComponent>(FindPoseOwner(World, Entity));
+    return World.TryGet<SkinnedMeshRuntimeComponent>(FindPoseOwner(World, Entity));
 }
 
 }  // namespace
 
 std::span<const core::Mat4> FindSkinningPalette(const world::World& World, world::EntityId Entity) noexcept {
-    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
     return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
 }
 
 std::span<const core::Mat4> FindModelSpaceMatrices(const world::World& World, world::EntityId Entity) noexcept {
-    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
     return Shown != nullptr ? std::span<const core::Mat4>(Shown->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 
 const asset::HumanoidAvatarData* FindEntityAvatar(const world::World& World, world::EntityId Entity) noexcept {
-    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
     return Shown != nullptr ? Shown->Avatar.get() : nullptr;
 }
 
@@ -650,7 +582,7 @@ std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(
     const world::World& World,
     world::EntityId Entity
 ) noexcept {
-    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
     return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->MorphWeights)
                             : std::span<const ActiveMorphWeightEntry>{};
 }
@@ -659,7 +591,7 @@ std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
     const world::World& World,
     world::EntityId Entity
 ) noexcept {
-    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
     return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->PreviousMorphWeights)
                             : std::span<const ActiveMorphWeightEntry>{};
 }

@@ -99,6 +99,44 @@ def rotation_x(degrees):
     return (round(math.cos(half), 7), round(math.sin(half), 7), 0.0, 0.0)
 
 
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def facing_rotation(forward):
+    """Quaternion [w, x, y, z] turning the engine's forward (-Z) onto forward without roll (core::RotationFacing):
+    up stays as close to +Y as it can, and straight up or down -Z takes its place."""
+    back = [-c for c in normalize(forward)]
+    up_hint = [0.0, 0.0, -1.0] if abs(back[1]) > 0.9999 else [0.0, 1.0, 0.0]
+    right = normalize(_cross(up_hint, back))
+    up = _cross(back, right)
+    # Columns right, up, back; Shepperd's method picks the largest diagonal term for precision.
+    m00, m10, m20 = right
+    m01, m11, m21 = up
+    m02, m12, m22 = back
+    trace = m00 + m11 + m22
+    if trace > 0.0:
+        s = 2.0 * math.sqrt(trace + 1.0)
+        quaternion = [0.25 * s, (m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s]
+    elif m00 > m11 and m00 > m22:
+        s = 2.0 * math.sqrt(1.0 + m00 - m11 - m22)
+        quaternion = [(m21 - m12) / s, 0.25 * s, (m01 + m10) / s, (m02 + m20) / s]
+    elif m11 > m22:
+        s = 2.0 * math.sqrt(1.0 + m11 - m00 - m22)
+        quaternion = [(m02 - m20) / s, (m01 + m10) / s, 0.25 * s, (m12 + m21) / s]
+    else:
+        s = 2.0 * math.sqrt(1.0 + m22 - m00 - m11)
+        quaternion = [(m10 - m01) / s, (m02 + m20) / s, (m12 + m21) / s, 0.25 * s]
+    if quaternion[0] < 0.0:
+        quaternion = [-c for c in quaternion]
+    return [round(c, 7) + 0.0 for c in normalize(quaternion)]
+
+
+def sun_transform(toward_sun):
+    """Transform of a DirectionalLight entity: it shines along its forward, so it faces away from the sun."""
+    return transform((0.0, 0.0, 0.0), facing_rotation([-c for c in toward_sun]))
+
+
 def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     return {
         "position": [round(c, 4) for c in position],
@@ -113,17 +151,43 @@ def child_of(parent_uuid):
     return {"parent": parent_uuid}
 
 
-def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMaterial", cast_shadows=True):
-    return {
-        "cast_shadows": cast_shadows,
-        "material_override_path": "engine://materials/checker" if checker else "",
-        "mesh_asset_path": f"engine://primitives/{shape}",
-        "shading_override": shading,
+def mesh(
+    mesh_asset_path,
+    cast_shadows=True,
+    material="",
+    tint=(1.0, 1.0, 1.0, 1.0),
+    uv_scale=(1.0, 1.0),
+    shading="FromMaterial",
+):
+    """The Mesh component and, when the material differs from the mesh's own, a MaterialOverride: spread it into an
+    entity's components ({**mesh(...), "Transform": ...})."""
+    components = {"Mesh": {"cast_shadows": cast_shadows, "mesh_asset_path": mesh_asset_path}}
+    material_override = {
+        "material_asset_path": material,
+        "shading_model": shading,
         "tint_color": list(tint),
         "uv_scale": list(uv_scale),
-        "visible": True,
-        "wireframe_debug": False,
     }
+    if material_override != {
+        "material_asset_path": "",
+        "shading_model": "FromMaterial",
+        "tint_color": [1.0, 1.0, 1.0, 1.0],
+        "uv_scale": [1.0, 1.0],
+    }:
+        components["MaterialOverride"] = material_override
+    return components
+
+
+def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMaterial", cast_shadows=True):
+    """Mesh (and MaterialOverride) components of a built-in engine primitive."""
+    return mesh(
+        f"engine://primitives/{shape}",
+        cast_shadows,
+        "engine://materials/checker" if checker else "",
+        tint,
+        uv_scale,
+        shading,
+    )
 
 
 def box_collider(surface="Concrete"):
@@ -172,11 +236,11 @@ def solid_box(new_uuid, name, center, size, tint, rotation=IDENTITY, checker=Fal
     uv_scale = (max(size[0], size[2]), max(size[1], 1.0)) if checker else (1.0, 1.0)
     return {
         "name": name,
-        "tag": tag,
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": tag},
             "Collider": box_collider(),
-            "StaticMesh": static_mesh("box", tint, uv_scale, checker),
+            **static_mesh("box", tint, uv_scale, checker),
             "Transform": transform(center, rotation, size),
         },
     }
@@ -185,12 +249,12 @@ def solid_box(new_uuid, name, center, size, tint, rotation=IDENTITY, checker=Fal
 def dynamic_box(new_uuid, name, center, size, mass_kg, tint, surface="Wood"):
     return {
         "name": name,
-        "tag": "DynamicProp",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "DynamicProp"},
             "Collider": box_collider(surface),
             "RigidBody": dynamic_body(mass_kg),
-            "StaticMesh": static_mesh("box", tint),
+            **static_mesh("box", tint),
             "Transform": transform(center, IDENTITY, size),
         },
     }
@@ -200,9 +264,9 @@ def sun_and_sky(new_uuid):
     """Clear midday: the sun outshines the sky several times, and the "outdoor_day" look keeps the picture bright."""
     return {
         "name": "SunAndSky",
-        "tag": "Environment",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "Environment"},
             "DirectionalLight": {
                 "color": [1.0, 0.94, 0.84],
                 "illuminance_lux": 105000.0,
@@ -210,7 +274,6 @@ def sun_and_sky(new_uuid):
                 "shadow_map_resolution": 1024,
                 "shadow_max_distance_m": 80.0,
                 "shadow_normal_bias": 0.025,
-                "sun_direction": [-0.45, 0.78, 0.43],
             },
             "Environment": {
                 "ground_color": [0.16, 0.15, 0.14],
@@ -219,6 +282,7 @@ def sun_and_sky(new_uuid):
                 "sky_luminance_nits": 17000.0,
                 "sky_zenith_color": [0.18, 0.42, 0.9],
             },
+            "Transform": sun_transform([-0.45, 0.78, 0.43]),
         },
     }
 
@@ -227,11 +291,11 @@ def checker_ground(new_uuid, center_z_m=-10.0, size_m=80.0):
     """Flat checker ground; its box collider sits just below y = 0."""
     return {
         "name": "Ground",
-        "tag": "Course",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "Course"},
             "Collider": dict(box_collider(), local_offset=[0.0, -0.5, 0.0]),
-            "StaticMesh": static_mesh("plane", GRAY_MID, (size_m * 0.5, size_m * 0.5), checker=True),
+            **static_mesh("plane", GRAY_MID, (size_m * 0.5, size_m * 0.5), checker=True),
             "Transform": transform((0.0, 0.0, center_z_m), IDENTITY, (size_m, 1.0, size_m)),
         },
     }

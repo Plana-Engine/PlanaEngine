@@ -14,21 +14,21 @@ namespace plana::anim {
 // Defined in engine/anim/src only (AnimatorRuntimeComponent.h declares it too).
 struct AnimationWriteKey;
 // The game component this one follows (AnimationComponents.h).
-struct SkeletalMeshComponent;
+struct SkinnedMeshComponent;
 
-// What the animation of one SkeletalMesh entity shows this tick, for the modules that draw or follow it (render
+// What the animation of one SkinnedMesh entity shows this tick, for the modules that draw or follow it (render
 // extraction, ragdoll activation, foot IK, camera targets): the pose, its joint and skinning matrices, morph weights
 // and the humanoid avatar the pose was made for. Runtime only: never saved to scenes, kept across scene hot reloads.
-// anim.prepare adds it to every SkeletalMesh entity (and removes it with the SkeletalMesh); the anim systems write it.
+// anim.prepare adds it to every SkinnedMesh entity (and removes it with the SkinnedMesh); the anim systems write it.
 // The carried state the next tick reads back is in AnimatorRuntimeComponent. Read it through the Find*() functions
-// below, which follow a MasterPose follower to the entity whose pose it shows.
-struct SkeletalMeshRuntimeComponent {
+// below, which follow a LeaderPose follower to the entity whose pose it shows.
+struct SkinnedMeshRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`).
     using WriteKey = AnimationWriteKey;
-    using RuntimeOf = SkeletalMeshComponent;
+    using RuntimeOf = SkinnedMeshComponent;
 
-    // The entity shows its SkeletalMesh MasterPose's pose (skeletons compatible); its own fields below stay empty.
-    bool UsesMasterPose = false;
+    // The entity shows its LeaderPose Leader's pose (skeletons compatible); its own fields below stay empty.
+    bool ShowsLeaderPose = false;
     // Humanoid avatar of the skeleton (bone names, sockets); null until the skeleton has loaded.
     asset::HumanoidAvatarPtr Avatar;
     // Local joint pose of the last evaluation (while ragdoll-driven, the held pose) and its model-space joint matrices
@@ -45,10 +45,10 @@ struct SkeletalMeshRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The entity whose pose Entity shows: its SkeletalMesh MasterPose when it follows one, otherwise Entity itself.
+// The entity whose pose Entity shows: its LeaderPose Leader when it follows one, otherwise Entity itself.
 [[nodiscard]] world::EntityId FindPoseOwner(const world::World& World, world::EntityId Entity) noexcept;
 
-// The pose Entity shows (its master's for a MasterPose follower); empty or null before its first evaluation.
+// The pose Entity shows (its leader's for a LeaderPose follower); empty or null before its first evaluation.
 [[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(
     const world::World& World,
     world::EntityId Entity

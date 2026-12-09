@@ -29,6 +29,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -393,25 +394,26 @@ TEST_CASE(
                       .value_or(true));
 
     // 2. Spawn directional sun light, checker ground plane, spinning box, sphere, and initial
-    // camera purely via MCP tool calls on an empty scene!
-    REQUIRE_FALSE(CallMcpTool(
-                      Mcp,
-                      2,
-                      "entity_spawn",
-                      {
-                          {"name", "Sun"},
-                          {"components",
-                           {
-                               // 27800 lux at the default camera EV100 14.5 keeps the golden's pre-exposed sun at 1.0.
-                               {"DirectionalLight",
-                                {{"sun_direction", {0.52, 0.80, 0.42}},
-                                 {"color", {1.0, 0.98, 0.92}},
-                                 {"illuminance_lux", 27800.0}}},
-                           }},
-                      }
-    )["isError"]
-                      .AsBool()
-                      .value_or(true));
+    // camera purely via MCP tool calls on an empty scene! The sun shines along its entity's forward.
+    const plana::core::Quat SunRotation = plana::core::RotationFacing(-plana::core::Vec3{0.52f, 0.80f, 0.42f});
+    REQUIRE_FALSE(
+        CallMcpTool(
+            Mcp,
+            2,
+            "entity_spawn",
+            {
+                {"name", "Sun"},
+                {"components",
+                 {
+                     // 27800 lux at the default camera EV100 14.5 keeps the golden's pre-exposed sun at 1.0.
+                     {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
+                     {"DirectionalLight", {{"color", {1.0, 0.98, 0.92}}, {"illuminance_lux", 27800.0}}},
+                 }},
+            }
+        )["isError"]
+            .AsBool()
+            .value_or(true)
+    );
 
     REQUIRE_FALSE(CallMcpTool(
                       Mcp,
@@ -422,9 +424,9 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {0.0, 0.0, 0.0}}, {"scale", {16.0, 1.0, 16.0}}}},
-                               {"StaticMesh",
-                                {{"mesh_asset_path", "engine://primitives/plane"},
-                                 {"material_override_path", "engine://materials/checker"},
+                               {"Mesh", {{"mesh_asset_path", "engine://primitives/plane"}}},
+                               {"MaterialOverride",
+                                {{"material_asset_path", "engine://materials/checker"},
                                  {"tint_color", {0.72, 0.78, 0.86, 1.0}},
                                  {"uv_scale", {8.0, 8.0}}}},
                            }},
@@ -443,10 +445,9 @@ TEST_CASE(
                 {"components",
                  {
                      {"Transform", {{"position", {-1.25, 0.65, 0.0}}, {"scale", {1.3, 1.3, 1.3}}}},
-                     {"StaticMesh",
-                      {{"mesh_asset_path", "engine://primitives/box"},
-                       {"material_override_path", "engine://materials/checker"},
-                       {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
+                     {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
+                     {"MaterialOverride",
+                      {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
                      {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}, {"enabled", true}}},
                  }},
             }
@@ -464,9 +465,9 @@ TEST_CASE(
                           {"components",
                            {
                                {"Transform", {{"position", {1.25, 0.75, 0.0}}, {"scale", {1.5, 1.5, 1.5}}}},
-                               {"StaticMesh",
-                                {{"mesh_asset_path", "engine://primitives/sphere"},
-                                 {"material_override_path", "engine://materials/checker"},
+                               {"Mesh", {{"mesh_asset_path", "engine://primitives/sphere"}}},
+                               {"MaterialOverride",
+                                {{"material_asset_path", "engine://materials/checker"},
                                  {"tint_color", {0.25, 0.78, 0.96, 1.0}},
                                  {"uv_scale", {2.0, 1.0}}}},
                            }},
@@ -585,14 +586,10 @@ TEST_CASE(
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
     // 5. Verify world_query & perf_inspect (CPU stages + GPU timestamps + 0 Validation errors)
-    const auto QueryResult = CallMcpTool(
-        Mcp,
-        13,
-        "world_query",
-        {{"with_components", {"Transform", "StaticMesh"}}, {"include_schemas", true}}
-    );
+    const auto QueryResult =
+        CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"include_schemas", true}});
     REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
-    REQUIRE(QueryResult["structuredContent"]["component_schemas"].Contains("StaticMesh"));
+    REQUIRE(QueryResult["structuredContent"]["component_schemas"].Contains("Mesh"));
 
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", plana::core::Json::MakeObject());
     REQUIRE_FALSE(PerformanceResult["isError"].AsBool().value_or(true));
@@ -612,7 +609,7 @@ TEST_CASE(
 
     // 6. Verify CLI --rpc batch execution end-to-end
     const std::string RpcSpawn =
-        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"StaticMesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
     const std::array<std::string_view, 4> CliRpcArgs = {
         "--rpc",
@@ -700,9 +697,9 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"params",
          {
              {"name", "AtomicActor"},
-             {"tag", "OriginalTag"},
              {"components",
               {
+                  {"Tag", {{"tag", "OriginalTag"}}},
                   {"Transform", {{"position", {1.0, 2.0, 3.0}}}},
               }},
          }},
@@ -752,7 +749,20 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     REQUIRE(QueryActor["result"]["entities"].Size() == 1u);
     const auto& EntityJson = QueryActor["result"]["entities"][0];
     REQUIRE(EntityJson["name"] == "AtomicActor");
-    REQUIRE(EntityJson["tag"] == "OriginalTag");
+    REQUIRE(EntityJson["components"]["Tag"]["tag"] == "OriginalTag");
+    // world_query's "tag" filter matches the Tag component.
+    for (const auto& [Tag, Expected] : {std::pair{"OriginalTag", 1u}, std::pair{"OtherTag", 0u}}) {
+        const auto ByTag = Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 5},
+            {"method", "world_query"},
+            {"params", {{"tag", Tag}, {"include_components", false}}},
+        });
+        REQUIRE(ByTag["result"]["entities"].Size() == Expected);
+        if (Expected == 1u) {
+            CHECK(ByTag["result"]["entities"][0]["tag"] == "OriginalTag");
+        }
+    }
     REQUIRE(EntityJson["components"]["Transform"]["position"][0].AsF64().value_or(0.0) == Catch::Approx(1.0));
 
     EngineRuntime.Shutdown();
@@ -933,17 +943,14 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
          {
              {{"uuid", "018f3a10-0000-4000-8000-000000000001"},
               {"name", "Mover"},
-              {"tag", ""},
               {"components",
                {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
                 {"KinematicMotion", {{"linear_velocity", {1.0, 0.0, 0.0}}}}}}},
              {{"uuid", "018f3a10-0000-4000-8000-000000000002"},
               {"name", "Post"},
-              {"tag", ""},
               {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
              {{"uuid", "018f3a10-0000-4000-8000-000000000003"},
               {"name", "Crate"},
-              {"tag", ""},
               {"components",
                {{"Transform", {{"position", {0.0, 0.0, 9.0}}}},
                 {"KinematicMotion", {{"linear_velocity", {0.0, 0.0, 0.0}}}}}}},
@@ -1148,16 +1155,16 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
     REQUIRE(Invoke("entity_spawn", {{"name", "Unique"}}, Error));
 
     // A unique name works; an EntityId never does (it is not stable across runs).
-    CHECK(Invoke("entity_patch", {{"name", "Unique"}, {"set_tag", "found"}}, Error));
-    CHECK_FALSE(Invoke("entity_patch", {{"entity_id", 1}, {"set_tag", "x"}}, Error));
+    CHECK(Invoke("entity_patch", {{"name", "Unique"}, {"set_name", "Found"}}, Error));
+    CHECK_FALSE(Invoke("entity_patch", {{"entity_id", 1}, {"set_name", "x"}}, Error));
     CHECK(Error.find("entity_id") != std::string::npos);
 
     // Two entities with one name: the name no longer picks one, and the error lists both uuids.
     REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", SecondUuid}}, Error));
-    CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_tag", "x"}}, Error));
+    CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_name", "x"}}, Error));
     CHECK(Error.find(FirstUuid) != std::string::npos);
     CHECK(Error.find(SecondUuid) != std::string::npos);
-    CHECK(Invoke("entity_patch", {{"uuid", SecondUuid}, {"set_tag", "second"}}, Error));
+    CHECK(Invoke("entity_patch", {{"uuid", SecondUuid}, {"set_name", "Second"}}, Error));
 
     Engine.Shutdown();
 }
@@ -1258,13 +1265,11 @@ struct AgentSceneFixture {
              {
                  {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"},
                   {"name", "Mover"},
-                  {"tag", ""},
                   {"components",
                    {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
                     {"KinematicMotion", {{"linear_velocity", {1.0, 0.0, 0.0}}}}}}},
                  {{"uuid", "018f3a10-0000-4000-8000-0000000000c2"},
                   {"name", "Post"},
-                  {"tag", ""},
                   {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
              }},
         };
@@ -1429,7 +1434,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         // scene_clear empties the world and drops unsaved edits along with it.
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"set_tag", "edited"}});
+        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}});
         CHECK_FALSE(Fixture.Engine.GetSceneEdits().IsEmpty());
         const plana::core::Json Cleared = Invoke("scene_clear", {{"scene_name", "blank"}});
         CHECK(Cleared["cleared"] == true);
@@ -1463,7 +1468,7 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
         REQUIRE(MoverX() > 0.1);
         REQUIRE(TryInvoke("entity_spawn", {{"name", "Extra"}}, Result));
-        REQUIRE(TryInvoke("entity_patch", {{"name", "Post"}, {"set_tag", "edited"}}, Result));
+        REQUIRE(TryInvoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}}, Result));
         REQUIRE(LiveWorld.GetAliveEntityCount() == 3u);
 
         REQUIRE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
@@ -1614,7 +1619,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
             "entity_patch",
             {{"name", "Post"}, {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
         );
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"set_tag", "edited"}});
+        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}});
         (void)Invoke("entity_spawn", {{"name", "Extra"}});
         (void)
             Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
@@ -1634,7 +1639,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"engine"});
         CHECK(PositionOf(Post).X == 0.0);
         CHECK(PositionOf(Post).Z == 5.0);
-        CHECK(LiveWorld.TryGet<plana::world::NameComponent>(Post)->Tag.empty());
+        CHECK_FALSE(LiveWorld.Has<plana::world::TagComponent>(Post));
         CHECK_FALSE(Find("Extra").IsValid());
         CHECK(Fixture.Engine.GetEngineTuning().GetParams().CameraMoveSpeed == CameraSpeedBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -1687,7 +1692,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         // Edits before a scene reload cannot come back; undo says so.
         Journal.BeginTurn(Fixture.Engine);
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"set_tag", "before reload"}});
+        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "before reload"}}}}}});
         (void)Invoke("scene_reload", plana::core::Json::MakeObject());
         CHECK(Journal.EndTurn());
         CHECK(Journal.GetLastTurnSummary().SceneReplaced);

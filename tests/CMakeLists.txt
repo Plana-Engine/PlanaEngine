@@ -60,7 +60,9 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
+    world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
+    physics/TestCharacterMoveInput.cpp
     physics/TestCharacterPhysics.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
@@ -73,7 +75,7 @@ add_library(plana_tests_objects OBJECT
     anim/TestLocomotionQuality.cpp
     anim/TestMotionMatching.cpp
     anim/TestSpringBone.cpp
-    anim/TestSkeletalMeshRuntime.cpp
+    anim/TestSkinnedMeshRuntime.cpp
     anim/TestTurnAround.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp
@@ -82,6 +84,7 @@ add_library(plana_tests_objects OBJECT
     runtime/TestCaptureDeterminism.cpp
     runtime/TestCaptureMetadata.cpp
     runtime/TestInputReplay.cpp
+    runtime/TestMeshComponents.cpp
     runtime/TestRenderInterpolation.cpp
     runtime/TestRuntimeAndCli.cpp
     runtime/TestSimulationStep.cpp

@@ -37,7 +37,7 @@ function Get-PbrScenePath {
     $Entities.Add(@{
         uuid = "00000000-0000-4000-8000-000000009001"
         components = @{
-            Name = @{ name = "BenchCamera"; tag = "" }
+            Name = @{ name = "BenchCamera" }
             Camera = @{ is_active = $true }
             Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
             Exposure = @{ ev100 = 14.5 }
@@ -52,11 +52,17 @@ function Get-PbrScenePath {
     $Entities.Add(@{
         uuid = "00000000-0000-4000-8000-000000009002"
         components = @{
-            Name = @{ name = "BenchSunAndSky"; tag = "Environment" }
+            Name = @{ name = "BenchSunAndSky" }
+            Tag = @{ tag = "Environment" }
+            # The light shines along its entity's forward, away from the sun at (0.52, 0.78, 0.34).
+            Transform = @{
+                position = @(0.0, 0.0, 0.0)
+                rotation = @(0.7923448, -0.3818565, 0.4286113, 0.2065616)
+                scale = @(1.0, 1.0, 1.0)
+            }
             DirectionalLight = @{
                 color = @(1.0, 0.96, 0.89)
                 illuminance_lux = 100000.0
-                sun_direction = @(0.52, 0.78, 0.34)
                 shadow_cascade_count = 4
                 shadow_map_resolution = 1024
                 shadow_max_distance_m = 85.0
@@ -73,8 +79,10 @@ function Get-PbrScenePath {
     $Entities.Add(@{
         uuid = "00000000-0000-4000-8000-000000009003"
         components = @{
-            Name = @{ name = "BenchFloor"; tag = "Environment" }
-            StaticMesh = @{ mesh_asset_path = "engine://primitives/plane"; material_override_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); visible = $true; wireframe_debug = $false }
+            Name = @{ name = "BenchFloor" }
+            Tag = @{ tag = "Environment" }
+            Mesh = @{ mesh_asset_path = "engine://primitives/plane"; cast_shadows = $true }
+            MaterialOverride = @{ material_asset_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); shading_model = "FromMaterial" }
             Transform = @{ position = @(0.0, 0.0, 0.0); rotation = @(1.0, 0.0, 0.0, 0.0); scale = @(80.0, 1.0, 80.0) }
         }
     })
@@ -89,15 +97,11 @@ function Get-PbrScenePath {
             $Entities.Add(@{
                 uuid = $Uuid
                 components = @{
-                    Name = @{ name = "Colonnade_$IdCounter"; tag = "PbrColonnade" }
-                    StaticMesh = @{
+                    Name = @{ name = "Colonnade_$IdCounter" }
+                    Tag = @{ tag = "PbrColonnade" }
+                    Mesh = @{
                         mesh_asset_path = "engine://models/pbr_test_kit"
-                        material_override_path = ""
-                        tint_color = @(1.0, 1.0, 1.0, 1.0)
-                        uv_scale = @(1.0, 1.0)
-                        shading_override = "FromMaterial"
                         cast_shadows = $true
-                        visible = $true
                     }
                     Transform = @{
                         position = @([double]$Px, 0.0, [double]$Pz)

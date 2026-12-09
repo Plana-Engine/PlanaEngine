@@ -121,7 +121,6 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
 }
 
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
-    constexpr core::FieldFlags CommandFlags = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
             "CharacterController",
@@ -131,13 +130,36 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
             .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
-            .Field("MoveInput", &CharacterControllerComponent::MoveInput, CommandFlags)
-            .Field("ReferenceYawRad", &CharacterControllerComponent::ReferenceYawRad, CommandFlags)
-            .Field("MoveSpeedMps", &CharacterControllerComponent::MoveSpeedMps, CommandFlags)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
+    // Asked anew every tick by the game or an AI, so never saved.
+    constexpr core::FieldFlags CommandFlags = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CharacterMoveInputComponent>(
+            "CharacterMoveInput",
+            "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
+        )
+            .Requires<CharacterControllerComponent>()
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, CommandFlags)
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, CommandFlags)
+            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps, CommandFlags)
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterControllerComponent::Crouch, CommandFlags)
-            .Field("ExternalControlActive", &CharacterControllerComponent::ExternalControlActive, CommandFlags)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch, CommandFlags)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CharacterExternalControlComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CharacterExternalControlComponent>(
+            "CharacterExternalControl",
+            "While present, physics leaves the character alone and other gameplay logic moves its Transform"
+        )
+            .Requires<CharacterControllerComponent>()
             .Build();
     return Descriptor;
 }
@@ -365,6 +387,7 @@ void SyncCharactersFromWorld(
                     return;
                 }
                 const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
+                const bool ExternallyControlled = TargetWorld.Has<CharacterExternalControlComponent>(Entity);
                 const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
 
                 auto ExistingIt = Sim.CharactersByEntity.find(Entity);
@@ -402,7 +425,7 @@ void SyncCharactersFromWorld(
                     JPH::CharacterVirtualSettings CharacterSettings;
                     CharacterSettings.mID = JPH::CharacterID(Sim.NextCharacterId++);
                     CharacterSettings.mShape = InitialShape;
-                    const bool InitiallyActive = !Character.ExternalControlActive &&
+                    const bool InitiallyActive = !ExternallyControlled &&
                         (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                         (CharacterRun.State != CharacterMovementState::Ragdoll);
                     CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
@@ -450,8 +473,7 @@ void SyncCharactersFromWorld(
                     SyncCharacterPresence(
                         Sim,
                         *Record,
-                        !Character.ExternalControlActive &&
-                            (CharacterRun.State != CharacterMovementState::ExternalControl) &&
+                        !ExternallyControlled && (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                             (CharacterRun.State != CharacterMovementState::Ragdoll)
                     );
                     Sim.CharactersByEntity.emplace(Entity, std::move(Record));
@@ -462,7 +484,7 @@ void SyncCharactersFromWorld(
                 Record.CachedState = CharacterRun.State;
                 Record.CachedGrounded = CharacterRun.IsGrounded;
 
-                const bool ActiveInPhysics = !Character.ExternalControlActive &&
+                const bool ActiveInPhysics = !ExternallyControlled &&
                     (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                     (CharacterRun.State != CharacterMovementState::Ragdoll);
 
@@ -582,7 +604,7 @@ void StepCharacters(
 
         // 1. External gameplay ownership (mounting, cutscenes, ladders, etc.): suspend
         // CharacterVirtual stepping and mirror ECS transform into the dormant virtual character.
-        if (Character->ExternalControlActive) {
+        if (TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
             CharacterRun->State = CharacterMovementState::ExternalControl;
             CharacterRun->HorizontalSpeedMps = 0.0f;
             CharacterRun->IsGrounded = false;
@@ -616,10 +638,14 @@ void StepCharacters(
             BodyFilter(Record.Character->GetInnerBodyID(), JPH::BodyID{}, true, &Sim.JoltSystem.GetBodyLockInterface());
 
         // Camera-relative XZ movement basis (core::YawForward / core::YawRight of the camera's yaw).
-        const f32 ReferenceYaw = Character->ReferenceYawRad.Value;
+        // No CharacterMoveInput: no intent, so the character stands still.
+        static const CharacterMoveInputComponent NoMoveInput{};
+        const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);
+        const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
+        const f32 ReferenceYaw = MoveIntent.ReferenceYawRad.Value;
         const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
         const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
-        const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : Character->MoveInput;
+        const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : MoveIntent.MoveInput;
         core::Vec3 MoveDirection = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
         const f32 InputMagnitude = glm::length(MoveDirection);
         const f32 ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
@@ -649,7 +675,7 @@ void StepCharacters(
         }
 
         // Stance shape switch (Standing <-> Crouching) with overhead clearance check on stand-up.
-        const bool WantsCrouch = Character->Crouch && OnSupportedGround;
+        const bool WantsCrouch = MoveIntent.Crouch && OnSupportedGround;
         if (WantsCrouch != CharacterRun->UsingCrouchShape) {
             const JPH::Shape* DesiredShape =
                 WantsCrouch ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
@@ -668,7 +694,7 @@ void StepCharacters(
             }
         }
 
-        const f32 TargetSpeed = std::max(0.0f, Character->MoveSpeedMps);
+        const f32 TargetSpeed = std::max(0.0f, MoveIntent.MoveSpeedMps);
 
         bool UsedRootMotionStep = false;
         const auto Turn = Turns.find(Entity);
@@ -834,7 +860,8 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
             std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character != nullptr && CharacterRun != nullptr) {
             if (CharacterRun->State == CharacterMovementState::Ragdoll ||
-                CharacterRun->State == CharacterMovementState::ExternalControl || Character->ExternalControlActive) {
+                CharacterRun->State == CharacterMovementState::ExternalControl ||
+                TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
                 continue;
             }
         }
@@ -869,7 +896,8 @@ void EmitCharacterDebugDraw(
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
         const auto* CharacterRun =
             std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
-        if (Character == nullptr || CharacterRun == nullptr || Character->ExternalControlActive ||
+        if (Character == nullptr || CharacterRun == nullptr ||
+            TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity) ||
             CharacterRun->State == CharacterMovementState::ExternalControl ||
             CharacterRun->State == CharacterMovementState::Ragdoll) {
             continue;

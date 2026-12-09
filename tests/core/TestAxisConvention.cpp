@@ -54,3 +54,18 @@ TEST_CASE("A positive pitch looks down, a rotation about the left axis", "[core]
     CheckNear(Look, glm::angleAxis(PitchRad, -core::Axis::Right) * core::Axis::Forward);
     CheckNear(core::YawPitchForward(HalfPi, 0.0f), core::YawForward(HalfPi));
 }
+
+TEST_CASE("RotationFacing turns forward onto a direction without roll", "[core]") {
+    // Identity for forward itself, a yaw for a level direction.
+    CheckNear(core::RotationFacing(core::Axis::Forward * 2.0f) * core::Axis::Up, core::Axis::Up);
+    CheckNear(core::RotationFacing(core::YawForward(0.8f)) * core::Axis::Forward, core::YawForward(0.8f));
+    for (const core::Vec3 Direction : {core::Vec3{0.3f, -0.8f, 0.5f}, core::Vec3{-0.55f, 0.8f, -0.65f}}) {
+        const core::Quat Rotation = core::RotationFacing(Direction);
+        CheckNear(Rotation * core::Axis::Forward, glm::normalize(Direction));
+        CHECK((Rotation * core::Axis::Right).y == Catch::Approx(0.0f).margin(1e-6f));
+        CHECK((Rotation * core::Axis::Up).y > 0.0f);
+    }
+    // Straight down (a noon sun's light) and a zero-length direction stay well defined.
+    CheckNear(core::RotationFacing(-core::Axis::Up) * core::Axis::Forward, -core::Axis::Up);
+    CheckNear(core::RotationFacing(core::Vec3{0.0f, 0.0f, 0.0f}) * core::Axis::Forward, core::Axis::Forward);
+}

@@ -27,7 +27,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from generate_character_closeup_scene import look_at_quat, transform  # noqa: E402
-from sample_scene_parts import ZERO_UUID, normalize, stable_uuid, write_scene  # noqa: E402
+from sample_scene_parts import mesh, normalize, stable_uuid, sun_transform, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
@@ -64,7 +64,6 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
         entities.append(
             {
                 "name": f"Shot_{name}",
-                "tag": "",
                 "uuid": uuid(preset_index, index),
                 "components": {
                     "Camera": {"is_active": name == "Full"},
@@ -81,9 +80,9 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
 def environment(preset_index, sun_lux, sun_color, sun_direction, sky_nits, zenith, horizon, ground):
     return {
         "name": "SunAndSky",
-        "tag": "Environment",
         "uuid": uuid(preset_index, 8),
         "components": {
+            "Tag": {"tag": "Environment"},
             "DirectionalLight": {
                 "color": sun_color,
                 "contact_shadow_length_m": 0.15,
@@ -92,8 +91,8 @@ def environment(preset_index, sun_lux, sun_color, sun_direction, sky_nits, zenit
                 "shadow_map_resolution": 2048,
                 "shadow_max_distance_m": 40.0,
                 "shadow_normal_bias": 0.012,
-                "sun_direction": normalize(sun_direction),
             },
+            "Transform": sun_transform(normalize(sun_direction)),
             "Environment": {
                 "ground_color": ground,
                 "post_process_profile": "character_showcase",
@@ -109,19 +108,9 @@ def environment(preset_index, sun_lux, sun_color, sun_direction, sky_nits, zenit
 def box(preset_index, n, name, position, scale, tint):
     return {
         "name": name,
-        "tag": "",
         "uuid": uuid(preset_index, n),
         "components": {
-            "StaticMesh": {
-                "cast_shadows": True,
-                "material_override_path": "",
-                "mesh_asset_path": "engine://primitives/box",
-                "shading_override": "FromMaterial",
-                "tint_color": tint + [1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
-                "wireframe_debug": False,
-            },
+            **mesh("engine://primitives/box", tint=tint + [1.0]),
             "Transform": transform(position, scale=scale),
         },
     }
@@ -130,7 +119,6 @@ def box(preset_index, n, name, position, scale, tint):
 def spot(preset_index, n, name, position, target, fixture_lm, inner_deg, outer_deg, color, toon_key):
     return {
         "name": name,
-        "tag": "",
         "uuid": uuid(preset_index, n),
         "components": {
             "SpotLight": {
@@ -152,7 +140,6 @@ def spot(preset_index, n, name, position, target, fixture_lm, inner_deg, outer_d
 def point(preset_index, n, name, position, lumens, range_m, color):
     return {
         "name": name,
-        "tag": "",
         "uuid": uuid(preset_index, n),
         "components": {
             "PointLight": {
@@ -244,7 +231,6 @@ def preset_entities(preset, preset_index):
 def character(preset_index, model_key, idle_clip):
     return {
         "name": "Character",
-        "tag": "",
         "uuid": uuid(preset_index, 16),
         "components": {
             "AnimationClipPlayer": {"clip_asset_path": idle_clip, "looping": True},
@@ -255,16 +241,10 @@ def character(preset_index, model_key, idle_clip):
                 "playing": True,
             },
             "Expression": {"auto_blink_enabled": False, "blink": 0.0},
-            "SkeletalMesh": {
+            **mesh(model_key),
+            "SkinnedMesh": {
                 "avatar_asset_path": f"{model_key}/avatar",
-                "cast_shadows": True,
-                "master_pose": ZERO_UUID,
-                "material_override_path": "",
-                "mesh_asset_path": model_key,
                 "skeleton_asset_path": f"{model_key}/skeleton",
-                "tint_color": [1.0, 1.0, 1.0, 1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
             },
             "SpringBone": {
                 "drag_scale": 1.0,
@@ -287,37 +267,17 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
         + [
             {
                 "name": "Floor",
-                "tag": "",
                 "uuid": uuid(preset_index, 13),
                 "components": {
-                    "StaticMesh": {
-                        "cast_shadows": True,
-                        "material_override_path": "",
-                        "mesh_asset_path": "engine://primitives/plane",
-                        "shading_override": "FromMaterial",
-                        "tint_color": [0.18, 0.18, 0.18, 1.0],
-                        "uv_scale": [1.0, 1.0],
-                        "visible": True,
-                        "wireframe_debug": False,
-                    },
+                    **mesh("engine://primitives/plane", tint=(0.18, 0.18, 0.18, 1.0)),
                     "Transform": transform([0.0, 0.0, 0.0], scale=(24.0, 1.0, 24.0)),
                 },
             },
             {
                 "name": "LookDevKit",
-                "tag": "",
                 "uuid": uuid(preset_index, 14),
                 "components": {
-                    "StaticMesh": {
-                        "cast_shadows": True,
-                        "material_override_path": "",
-                        "mesh_asset_path": "engine://models/lookdev_kit",
-                        "shading_override": "FromMaterial",
-                        "tint_color": [1.0, 1.0, 1.0, 1.0],
-                        "uv_scale": [1.0, 1.0],
-                        "visible": True,
-                        "wireframe_debug": False,
-                    },
+                    **mesh("engine://models/lookdev_kit"),
                     "Transform": transform(KIT_POSITION),
                 },
             },

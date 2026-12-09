@@ -8,19 +8,21 @@ namespace plana::world {
 
 const core::TypeDescriptor& NameComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name and tag")
+        core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name")
             .Field(
                 "Name",
                 &NameComponent::Name,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
                 "Entity display or lookup name"
             )
-            .Field(
-                "Tag",
-                &NameComponent::Tag,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Optional grouping/category tag"
-            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TagComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TagComponent>("Tag", "Grouping word for people and agents; game systems cannot read it")
+            .Field("Tag", &TagComponent::Tag, core::FieldFlags::Default, "Category such as Environment or Lighting")
             .Build();
     return Description;
 }
@@ -69,6 +71,39 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
             .Field("Parent", &ChildOfComponent::Parent, ReplicatedDefault, "Parent entity UUID")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<BoneSocketComponent>(
+            "BoneSocket",
+            "Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it"
+        )
+            .Requires<ChildOfComponent, TransformComponent>()
+            .Field(
+                "SocketName",
+                &BoneSocketComponent::SocketName,
+                core::FieldFlags::Default,
+                "Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<BoneSocketRuntimeComponent>(
+            "BoneSocketRuntime",
+            "Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)"
+        )
+            .MarkRuntimeOnly()
+            .Field("Found", &BoneSocketRuntimeComponent::Found, Telemetry)
+            .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM, Telemetry)
+            .Field("Rotation", &BoneSocketRuntimeComponent::Rotation, Telemetry)
+            .Field("Scale", &BoneSocketRuntimeComponent::Scale, Telemetry)
             .Build();
     return Description;
 }
@@ -142,63 +177,107 @@ const core::TypeDescriptor& RenderInterpolationRuntimeComponent::DescribeType() 
     return Description;
 }
 
-const core::TypeDescriptor& StaticMeshComponent::DescribeType() {
+const core::TypeDescriptor& MeshComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<StaticMeshComponent>(
-            "StaticMesh",
-            "Static mesh renderer (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>)"
+        core::TypeBuilder<MeshComponent>(
+            "Mesh",
+            "Mesh the entity draws (cooked mesh / glTF prefab key or a built-in engine://primitives/<shape>); a "
+            "skinned "
+            "model also needs SkinnedMesh"
         )
             .Requires<TransformComponent>()
             .Field(
                 "MeshAssetPath",
-                &StaticMeshComponent::MeshAssetPath,
+                &MeshComponent::MeshAssetPath,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
                 "Cooked mesh/model key, .passet path, or built-in engine://primitives/<shape> with <shape> = box, "
-                "sphere, "
-                "plane, capsule, cylinder, cone or ramp"
+                "sphere, plane, capsule, cylinder, cone or ramp"
             )
             .Field(
-                "MaterialOverridePath",
-                &StaticMeshComponent::MaterialOverridePath,
+                "CastShadows",
+                &MeshComponent::CastShadows,
+                core::FieldFlags::Default,
+                "Include the mesh in shadow map depth passes"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<MaterialOverrideComponent>(
+            "MaterialOverride",
+            "Per-entity material, tint, UV tiling and shading model of the Mesh (without it: the mesh's own material)"
+        )
+            .Requires<MeshComponent>()
+            .Field(
+                "MaterialAssetPath",
+                &MaterialOverrideComponent::MaterialAssetPath,
                 core::FieldFlags::Default,
                 "Optional cooked material key, .passet override, or built-in engine://materials/checker (empty = mesh "
                 "material; solid for primitives)"
             )
             .Field(
                 "TintColor",
-                &StaticMeshComponent::TintColor,
+                &MaterialOverrideComponent::TintColor,
                 core::FieldFlags::Default,
                 "Linear RGBA albedo tint [r, g, b, a]"
             )
             .Field(
                 "UvScale",
-                &StaticMeshComponent::UvScale,
+                &MaterialOverrideComponent::UvScale,
                 core::FieldFlags::Default,
                 "Texture UV tiling factor [u, v]"
             )
             .EnumField(
-                "ShadingOverride",
-                &StaticMeshComponent::ShadingOverride,
+                "ShadingModel",
+                &MaterialOverrideComponent::ShadingModel,
                 core::FieldFlags::Default,
                 "Debug/preview shading override; keep FromMaterial for unified scene materials"
             )
-            .Field(
-                "CastShadows",
-                &StaticMeshComponent::CastShadows,
-                core::FieldFlags::Default,
-                "Include mesh in Cascaded Shadow Map depth passes"
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DebugWireBoxComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DebugWireBoxComponent>(
+            "DebugWireBox",
+            "Draws a debug wire box of the unit cube scaled by the transform"
+        )
+            .Requires<MeshComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& VisibilityComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<VisibilityComponent>(
+            "Visibility",
+            "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
+        )
+            .EnumField(
+                "Value",
+                &VisibilityComponent::Value,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting children"
             )
-            .Field(
-                "WireframeDebug",
-                &StaticMeshComponent::WireframeDebug,
-                core::FieldFlags::Default,
-                "Draw a debug wire box of the unit cube scaled by the transform"
-            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GlobalVisibilityComponent>(
+            "GlobalVisibility",
+            "Whether the entity is drawn once its parents' Visibility applies, by World::SyncTransforms (runtime only)"
+        )
+            .MarkRuntimeOnly()
             .Field(
                 "Visible",
-                &StaticMeshComponent::Visible,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Whether this mesh is extracted into RenderScene"
+                &GlobalVisibilityComponent::Visible,
+                core::FieldFlags::Inspectable,
+                "Drawn (its own Visibility and its parents' allow it)"
             )
             .Build();
     return Description;
@@ -410,14 +489,12 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
 
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DirectionalLightComponent>("DirectionalLight", "Scene directional sun light")
+        core::TypeBuilder<DirectionalLightComponent>(
+            "DirectionalLight",
+            "Scene directional sun light, shining along its entity's forward (-Z of its Transform rotation)"
+        )
+            .Requires<TransformComponent>()
             .Field("Enabled", &DirectionalLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
-            .Field(
-                "SunDirection",
-                &DirectionalLightComponent::SunDirection,
-                core::FieldFlags::Default,
-                "Normalized vector pointing toward the sun"
-            )
             .Field("Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .AtLeast(0.0)
             .Field(
@@ -696,8 +773,8 @@ const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
             .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
             .Field("SunColorKeyed", &TimelineRuntimeComponent::SunColorKeyed, Telemetry)
             .Field("SunColor", &TimelineRuntimeComponent::SunColor, Telemetry)
-            .Field("SunDirectionKeyed", &TimelineRuntimeComponent::SunDirectionKeyed, Telemetry)
-            .Field("SunDirection", &TimelineRuntimeComponent::SunDirection, Telemetry)
+            .Field("SunRotationKeyed", &TimelineRuntimeComponent::SunRotationKeyed, Telemetry)
+            .Field("SunRotation", &TimelineRuntimeComponent::SunRotation, Telemetry)
             .Build();
     return Description;
 }

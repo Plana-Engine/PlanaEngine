@@ -1717,7 +1717,8 @@ TEST_CASE(
     anim::AnimationEngine::RegisterComponents(Authoring);
     const world::EntityId Entity = Authoring.Spawn("SpringAuthored");
     Authoring.AddOrReplace<world::TransformComponent>(Entity);
-    Authoring.AddOrReplace<anim::SkeletalMeshComponent>(Entity);  // SpringBone needs a skeletal mesh
+    Authoring.AddOrReplace<world::MeshComponent>(Entity);
+    Authoring.AddOrReplace<anim::SkinnedMeshComponent>(Entity);  // SpringBone needs a skeletal mesh
     auto& Spring = Authoring.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 1.5f;
     Spring.StiffnessScale = 0.8f;
@@ -1795,8 +1796,8 @@ TEST_CASE(
             const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
             auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
-            auto& SkeletonMesh = W.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
-            SkeletonMesh.MeshAssetPath = "engine://models/vroid_sample_a";
+            W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = "engine://models/vroid_sample_a";
+            auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
             SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
             SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);

@@ -52,7 +52,7 @@ enum class ParticleRendererType : u8 {
     // runs along it from the newest point (u = 0) to the oldest (u = 1) by life fraction.
     Ribbon = 1,
     // Each particle is an opaque instance of a mesh (debris, shards, shell casings, leaves): lit and shadowed like a
-    // StaticMesh by its own material, scaled by the particle's size, tinted by its color (alpha ignored) and tumbling
+    // Mesh by its own material, scaled by the particle's size, tinted by its color (alpha ignored) and tumbling
     // about a random axis of its own by the Rotation module's angle.
     Mesh = 2,
 };

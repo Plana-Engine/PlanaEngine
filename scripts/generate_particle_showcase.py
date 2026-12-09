@@ -43,7 +43,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from generate_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
-from sample_scene_parts import write_scene  # noqa: E402
+from sample_scene_parts import mesh, sun_transform, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GLASS_DIRECTORY = os.path.join(ROOT, "content", "models", "particle_showcase_glass")
@@ -138,8 +138,8 @@ def effect(index, name, position, rotation=UP):
     return {
         "uuid": uuid(index),
         "name": name,
-        "tag": "Effect",
         "components": {
+            "Tag": {"tag": "Effect"},
             "ParticleEffect": {"effect_path": f"engine://particles/showcase/{name}.particle.json", "enabled": True},
             "Transform": transform(position, rotation),
         },
@@ -150,8 +150,8 @@ def point_light(index, name, position, color, lumens, range_m):
     return {
         "uuid": uuid(index),
         "name": name,
-        "tag": "Lighting",
         "components": {
+            "Tag": {"tag": "Lighting"},
             "PointLight": {
                 "cast_shadows": True,
                 "color": list(color),
@@ -169,9 +169,9 @@ def prop(index, name, shape, position, scale, tint):
     return {
         "uuid": uuid(index),
         "name": name,
-        "tag": "Environment",
         "components": {
-            "StaticMesh": primitive(shape, tint),
+            "Tag": {"tag": "Environment"},
+            **primitive(shape, tint),
             "Transform": transform(position, scale=scale),
         },
     }
@@ -183,18 +183,13 @@ def build_scene():
     glass = {
         "uuid": uuid(20),
         "name": "GlassPane",
-        "tag": "Environment",
         "components": {
-            "StaticMesh": {
-                "cast_shadows": False,
-                "material_override_path": "engine://models/particle_showcase_glass/mat_0",
-                "mesh_asset_path": "engine://models/particle_showcase_glass/mesh_0",
-                "shading_override": "FromMaterial",
-                "tint_color": [1.0, 1.0, 1.0, 1.0],
-                "uv_scale": [1.0, 1.0],
-                "visible": True,
-                "wireframe_debug": False,
-            },
+            "Tag": {"tag": "Environment"},
+            **mesh(
+                "engine://models/particle_showcase_glass/mesh_0",
+                cast_shadows=False,
+                material="engine://models/particle_showcase_glass/mat_0",
+            ),
             "Transform": transform((-5.0, 0.0, -1.6)),
         },
     }
@@ -202,7 +197,6 @@ def build_scene():
         {
             "uuid": uuid(1),
             "name": "MainCamera",
-            "tag": "",
             "components": {
                 "Camera": {"is_active": True},
                 "Exposure": {"ev100": 5.5},
@@ -214,8 +208,8 @@ def build_scene():
         {
             "uuid": uuid(2),
             "name": "DuskSky",
-            "tag": "Lighting",
             "components": {
+                "Tag": {"tag": "Lighting"},
                 "DirectionalLight": {
                     "color": [0.62, 0.7, 1.0],
                     "illuminance_lux": 40.0,
@@ -223,8 +217,8 @@ def build_scene():
                     "shadow_map_resolution": 2048,
                     "shadow_max_distance_m": 40.0,
                     "shadow_normal_bias": 0.02,
-                    "sun_direction": [0.35, 0.5, 0.8],
                 },
+                "Transform": sun_transform([0.35, 0.5, 0.8]),
                 "Environment": {
                     "fog_profile": "light_haze",
                     "ground_color": [0.03, 0.03, 0.035],

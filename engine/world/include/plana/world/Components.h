@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -18,6 +19,14 @@ namespace plana::world {
 
 struct NameComponent {
     std::string Name;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A grouping word for people and agents (entity_query's "tag" filter, the Hierarchy), such as "Environment". Authoring
+// only: game systems cannot read it (world::AuthoringOnlyComponent), so game rules never hang on a label.
+struct TagComponent {
+    using AuthoringOnly = std::true_type;
     std::string Tag;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -32,6 +41,39 @@ struct NameComponent {
 // systems write world values into Transform.
 struct ChildOfComponent {
     EntityRef Parent{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+}  // namespace plana::world
+
+namespace plana::anim {
+// Defined in engine/anim/src only: the animation module writes BoneSocketRuntimeComponent.
+struct AnimationWriteKey;
+}  // namespace plana::anim
+
+namespace plana::world {
+
+// Hangs a ChildOf child on a bone of its parent's skeleton: the parent's avatar socket of this name (RightHandSocket,
+// HeadSocket...) or else its joint of this name. The child's Transform is then its offset from that socket, and nested
+// sockets (a sword on a hand on a rider on a horse) compose like any other hierarchy.
+struct BoneSocketComponent {
+    std::string SocketName;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Where the BoneSocket's bone is this tick, in the parent entity's own space (its model space): the animation module
+// writes it after posing the parent, and World::SyncTransforms() puts it between the parent and the child's Transform.
+// Found is false (the child hangs from the parent's origin) while the parent has no pose or no such socket or joint.
+struct BoneSocketRuntimeComponent {
+    using WriteKey = anim::AnimationWriteKey;
+    using RuntimeOf = BoneSocketComponent;
+
+    bool Found = false;
+    core::Vec3 OffsetM{0.0f, 0.0f, 0.0f};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -138,11 +180,11 @@ struct RenderInterpolationComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkeletalMesh that owns
+// How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkinnedMesh that owns
 // its pose, its skinning palette. A frame rendered between ticks blends them with the current ones by
 // FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on every entity with a
 // GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`). Simulation, physics, picking
-// and raycasts use the tick state (GlobalTransform, SkeletalMeshRuntime), never the blended one.
+// and raycasts use the tick state (GlobalTransform, SkinnedMeshRuntime), never the blended one.
 struct RenderInterpolationRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
@@ -157,7 +199,7 @@ struct RenderInterpolationRuntimeComponent {
     // RuntimeStats::SimTicksExecuted when recorded. Only a record taken right before the latest tick is blended, so an
     // entity spawned by the tick or a restored world draws its current pose.
     u64 Tick = 0;
-    // anim::SkeletalMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
+    // anim::SkinnedMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
     // blended; a palette of another size (skeleton changed) draws the latest one.
     std::vector<core::Mat4> SkinningMatrices;
 
@@ -171,16 +213,54 @@ enum class ShadingModelOverride : u8 {
     Toon = 3,
 };
 
-// Static mesh renderer: a cooked mesh / glTF model prefab key, or a built-in engine primitive
-// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h).
-struct StaticMeshComponent {
+// What an entity draws (Bevy `Mesh3d`): a cooked mesh / glTF model prefab key, or a built-in engine primitive
+// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h). A
+// skinned model also needs anim::SkinnedMeshComponent, which poses it; without one it is not drawn and an error names
+// the fix. Its material is the mesh's own unless a MaterialOverrideComponent is beside it; whether it is drawn follows
+// VisibilityComponent.
+struct MeshComponent {
     std::string MeshAssetPath;
-    std::string MaterialOverridePath;
+    bool CastShadows = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Per-entity changes to the material a Mesh is drawn with; without this component the mesh's own material, untinted.
+struct MaterialOverrideComponent {
+    std::string MaterialAssetPath;
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
-    ShadingModelOverride ShadingOverride = ShadingModelOverride::FromMaterial;
-    bool CastShadows = true;
-    bool WireframeDebug = false;
+    ShadingModelOverride ShadingModel = ShadingModelOverride::FromMaterial;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Marks a Mesh drawn with a debug wire box of the unit cube scaled by its transform. It has no fields.
+struct DebugWireBoxComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Whether an entity is drawn, as set on it (Bevy `Visibility`). Inherited follows the ChildOf parent (a root is
+// visible), Visible shows it whatever the parent, Hidden hides it and every child that inherits.
+enum class Visibility : u8 {
+    Inherited = 0,
+    Visible = 1,
+    Hidden = 2,
+};
+
+// An entity without this component is Inherited.
+struct VisibilityComponent {
+    Visibility Value = Visibility::Inherited;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Whether the entity is drawn once its parents' Visibility is applied (Bevy `InheritedVisibility`). Runtime only and
+// owned by World (WorldWriteKey): World::SyncTransforms() writes it beside GlobalTransformComponent on every entity
+// with a TransformComponent. Rendering and the animation of what is drawn read this, never VisibilityComponent.
+struct GlobalVisibilityComponent {
+    using WriteKey = WorldWriteKey;
+
     bool Visible = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -281,9 +361,10 @@ struct FreeFlyCameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A sun or moon: parallel light shining along its entity's forward (Axis::Forward, -Z, turned by its Transform
+// rotation), so turning the entity aims the light (core::RotationFacing builds the rotation for a direction).
 struct DirectionalLightComponent {
     bool Enabled = true;
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{-0.55f, 0.80f, -0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     // Illuminance in lux on a surface facing the light (ARCHITECTURE 3.3).
     f32 IlluminanceLux = 100000.0f;

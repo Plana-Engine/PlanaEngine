@@ -651,7 +651,7 @@ struct DevToolsSession::ImplState {
         }
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (ComponentName == "Name") {
-            RuntimePtr->GetSceneEdits().RecordNameAndTag(WorldRef, Entity);
+            RuntimePtr->GetSceneEdits().RecordName(WorldRef, Entity);
             return;
         }
         std::vector<std::string> ChangedFields;
@@ -1680,8 +1680,7 @@ struct DevToolsSession::ImplState {
         if (!WorldRef.IsAlive(SelectedEntity)) {
             return;
         }
-        const bool HasRenderableMesh = (WorldRef.TryGet<world::StaticMeshComponent>(SelectedEntity) != nullptr) ||
-            (WorldRef.TryGet<anim::SkeletalMeshComponent>(SelectedEntity) != nullptr);
+        const bool HasRenderableMesh = WorldRef.TryGet<world::MeshComponent>(SelectedEntity) != nullptr;
         if (!HasRenderableMesh) {
             if (const auto* Transform = WorldRef.TryGet<world::TransformComponent>(SelectedEntity);
                 Transform != nullptr) {

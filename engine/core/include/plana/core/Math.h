@@ -166,6 +166,21 @@ struct Axis {
     return glm::normalize(glm::slerp(A, SafeB, Clamped));
 }
 
+// The rotation that turns Axis::Forward to Forward (normalized here) and keeps Axis::Up as close to up as it can, like
+// a camera looking along Forward without roll. Straight up or down, Axis::Forward takes the place of up. Identity for
+// a zero-length Forward.
+[[nodiscard]] inline Quat RotationFacing(const Vec3& Forward) noexcept {
+    const f32 LengthSquared = glm::dot(Forward, Forward);
+    if (!std::isfinite(LengthSquared) || LengthSquared <= 1e-12f) {
+        return Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const Vec3 Back = -Forward / std::sqrt(LengthSquared);
+    const Vec3 UpHint = std::abs(Back.y) > 0.9999f ? Axis::Forward : Axis::Up;
+    const Vec3 Right = glm::normalize(glm::cross(UpHint, Back));
+    const Vec3 Up = glm::cross(Back, Right);
+    return glm::normalize(glm::quat_cast(Mat3{Right, Up, Back}));
+}
+
 // Rotation part of an affine matrix: columns divided by their scale, a mirrored basis flipped back to a proper
 // rotation (X axis negated). Identity when any axis has (near) zero scale.
 [[nodiscard]] inline Quat ExtractRotation(const Mat4& Matrix) noexcept {

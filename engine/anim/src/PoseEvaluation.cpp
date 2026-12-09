@@ -496,7 +496,7 @@ void RunPoseStage(EvaluationWorkItem& Item) {
         return;
     }
     // No Animator (bind pose), or the Ragdoll state before physics hands over its pose (the held pose stays).
-    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
+    SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     if (Item.Animator == nullptr || Shown.LocalPoses.size() != Skeleton.Joints.size()) {
         InitializeBindPose(Skeleton, Shown.LocalPoses);

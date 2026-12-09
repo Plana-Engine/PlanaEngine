@@ -1443,18 +1443,10 @@ namespace {
 [[nodiscard]] core::Json ScenePrimitive(const char* Uuid, const char* Shape, core::Vec3 Position, core::Vec3 Scale) {
     return {
         {"name", Shape},
-        {"tag", "Environment"},
         {"uuid", Uuid},
         {"components",
-         {{"StaticMesh",
-           {{"cast_shadows", true},
-            {"material_override_path", ""},
-            {"mesh_asset_path", std::format("engine://primitives/{}", Shape)},
-            {"shading_override", "FromMaterial"},
-            {"tint_color", {0.45, 0.43, 0.4, 1.0}},
-            {"uv_scale", {1.0, 1.0}},
-            {"visible", true},
-            {"wireframe_debug", false}}},
+         {{"MaterialOverride", {{"tint_color", {0.45, 0.43, 0.4, 1.0}}}},
+          {"Mesh", {{"cast_shadows", true}, {"mesh_asset_path", std::format("engine://primitives/{}", Shape)}}},
           {"Transform",
            {{"position", {Position.x, Position.y, Position.z}},
             {"rotation", {1.0, 0.0, 0.0, 0.0}},
@@ -1463,10 +1455,11 @@ namespace {
 }
 
 [[nodiscard]] core::Json DepthCollisionScene() {
+    // The dusk light shines along its entity's forward, away from the sun at (0.35, 0.5, 0.8).
+    const core::Quat SunRotation = core::RotationFacing(-core::Vec3{0.35f, 0.5f, 0.8f});
     core::Json Entities = core::Json::MakeArray();
     Entities.PushBack({
         {"name", "MainCamera"},
-        {"tag", ""},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a01"},
         {"components",
          {{"Camera", {{"is_active", true}}},
@@ -1478,7 +1471,6 @@ namespace {
     });
     Entities.PushBack({
         {"name", "DuskSky"},
-        {"tag", "Lighting"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a02"},
         {"components",
          {{"DirectionalLight",
@@ -1487,8 +1479,8 @@ namespace {
             {"shadow_cascade_count", 4},
             {"shadow_map_resolution", 2048},
             {"shadow_max_distance_m", 40.0},
-            {"shadow_normal_bias", 0.02},
-            {"sun_direction", {0.35, 0.5, 0.8}}}},
+            {"shadow_normal_bias", 0.02}}},
+          {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
           {"Environment",
            {{"ground_color", {0.03, 0.03, 0.035}},
             {"sky_horizon_color", {0.2, 0.16, 0.22}},
@@ -1503,7 +1495,6 @@ namespace {
     );
     Entities.PushBack({
         {"name", "Sparks"},
-        {"tag", "Effect"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
         {"components",
          {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},

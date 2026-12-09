@@ -118,11 +118,14 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
             Movement.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
             Movement.LocomotionSpeedMps =
                 std::min(CharacterRun.HorizontalSpeedMps, glm::length(Movement.LocalMoveVelocityMps));
-            const f32 ReferenceYaw = Character.ReferenceYawRad.Value;
-            const core::Vec3 Intent = core::YawRight(ReferenceYaw) * Character.MoveInput.x +
-                core::YawForward(ReferenceYaw) * Character.MoveInput.y;
-            const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
-            Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+            // No CharacterMoveInput: no intent, so LocalMoveInput stays zero.
+            if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
+                const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
+                const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
+                    core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
+                const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
+                Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+            }
             Movement.LocalMoveLimits =
                 physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
             Movement.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
@@ -140,7 +143,7 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
                     ? anim::LocomotionAnimationState::GetUpFront
                     : anim::LocomotionAnimationState::GetUpBack;
             } else if (
-                !Character.ExternalControlActive &&
+                !ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) &&
                 CharacterRun.State != physics::CharacterMovementState::ExternalControl &&
                 !LooksGrounded(Physics, Entity, Transform, CharacterRun)
             ) {
@@ -258,7 +261,6 @@ void SolveFootPlacement(
             if (!(StepDeltaSec > 0.0f)) {
                 return;
             }
-            const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
             const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
             const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
             const bool InRagdoll =
@@ -267,7 +269,7 @@ void SolveFootPlacement(
                  (CharacterRun->State == physics::CharacterMovementState::Ragdoll ||
                   CharacterRun->State == physics::CharacterMovementState::RecoveringFromRagdoll));
 
-            const bool ExternallyControlled = (Character != nullptr && Character->ExternalControlActive) ||
+            const bool ExternallyControlled = ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) ||
                 (CharacterRun != nullptr && CharacterRun->State == physics::CharacterMovementState::ExternalControl);
             // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
             const auto Motion = Motions.find(Entity);
@@ -520,11 +522,11 @@ void SyncPostPhysicsHumanoidState(
 
 void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets) {
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
-    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
+    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkinnedMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
-            const anim::SkeletalMeshComponent& SkeletonComponent) {
-            if (!SkeletonComponent.Visible) {
+            const anim::SkinnedMeshComponent& SkeletonComponent) {
+            if (!ActiveWorld.IsVisible(Entity)) {
                 return;
             }
             const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);

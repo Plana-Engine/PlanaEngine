@@ -53,10 +53,11 @@ def build_player():
     """The player: a character capsule with no visible mesh (the camera sits inside its head)."""
     return {
         "name": "Player",
-        "tag": "Player",
         "uuid": PLAYER_UUID,
         "components": {
+            "Tag": {"tag": "Player"},
             "CharacterController": {"enabled": True, "tuning_profile": "default"},
+            "CharacterMoveInput": {},
             "PlayerCharacterControl": {},
             "Transform": transform((0.0, 0.0, 0.0)),
         },
@@ -66,9 +67,9 @@ def build_player():
 def build_camera(camera_uuid):
     return {
         "name": "PlayerCamera",
-        "tag": "PlayerCamera",
         "uuid": camera_uuid,
         "components": {
+            "Tag": {"tag": "PlayerCamera"},
             "Camera": {"is_active": True},
             "Exposure": {"ev100": 14.5},
             "Projection": {"far_plane_m": 600.0, "fov_y_deg": 75.0, "near_plane_m": 0.05},
@@ -93,11 +94,11 @@ def view_part(new_uuid, camera_uuid, name, shape, local_offset, scale, tint, loc
     """A mesh that follows the camera (the gun); no collider, no shadow."""
     return {
         "name": name,
-        "tag": "ViewModel",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "ViewModel"},
             "ChildOf": child_of(camera_uuid),
-            "StaticMesh": static_mesh(shape, tint, cast_shadows=False),
+            **static_mesh(shape, tint, cast_shadows=False),
             "Transform": transform(local_offset, local_rotation, scale),
         },
     }
@@ -138,9 +139,9 @@ def build_shot_effects(new_uuid, camera_uuid):
     """The muzzle flash the launcher bursts at the barrel tip (impact debris is played by path where a ball hits)."""
     muzzle = {
         "name": "MuzzleFlash",
-        "tag": "Effect",
         "uuid": new_uuid(),
         "components": {
+            "Tag": {"tag": "Effect"},
             # Short hot sparks along the view (camera -Z), glowing on their own (unlit, additive).
             "ParticleEffect": particle_effect(MUZZLE_FLASH_EFFECT),
             "ChildOf": child_of(camera_uuid),
@@ -189,11 +190,11 @@ def build_range(new_uuid):
     entities.append(
         {
             "name": "BalconyRamp",
-            "tag": "Course",
             "uuid": new_uuid(),
             "components": {
+                "Tag": {"tag": "Course"},
                 "Collider": hull_collider("ramp"),
-                "StaticMesh": static_mesh("ramp", GRAY_LIGHT),
+                **static_mesh("ramp", GRAY_LIGHT),
                 "Transform": transform(
                     (balcony_x_m, balcony_top_m * 0.5, -ramp_run_m * 0.5), IDENTITY, (3.0, balcony_top_m, ramp_run_m)
                 ),
@@ -214,11 +215,11 @@ def build_range(new_uuid):
         entities.append(
             {
                 "name": name,
-                "tag": "Course",
                 "uuid": new_uuid(),
                 "components": {
+                    "Tag": {"tag": "Course"},
                     "Collider": dict(box_collider(), shape="Cylinder"),
-                    "StaticMesh": static_mesh("cylinder", GRAY_LIGHT),
+                    **static_mesh("cylinder", GRAY_LIGHT),
                     "Transform": transform((x, 1.5, -6.0), IDENTITY, (0.8, 3.0, 0.8)),
                 },
             }

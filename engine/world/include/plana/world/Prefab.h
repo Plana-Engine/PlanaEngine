@@ -62,7 +62,6 @@ struct PrefabEntity {
     // Invalid for the root.
     core::Uuid LocalParentUuid{};
     std::string Name;
-    std::string Tag;
     core::Json Components = core::Json::MakeObject();
 };
 

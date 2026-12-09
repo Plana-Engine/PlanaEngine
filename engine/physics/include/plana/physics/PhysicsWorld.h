@@ -148,7 +148,7 @@ private:
 };
 
 // True when physics moves Entity and so owns its Transform (AGENTS.md rule `write-owner`): an enabled dynamic rigid
-// body with an enabled collider, an enabled character not under ExternalControlActive, or an active ragdoll. Move such
+// body with an enabled collider, an enabled character without CharacterExternalControl, or an active ragdoll. Move such
 // an entity with a TeleportRequest; any other entity's Transform belongs to whoever moves it.
 [[nodiscard]] bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity);
 

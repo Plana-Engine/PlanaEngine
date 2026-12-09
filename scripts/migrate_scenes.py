@@ -25,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_json import to_canonical_text  # noqa: E402
-from sample_scene_parts import ZERO_UUID, entity_uuid, player  # noqa: E402
+from sample_scene_parts import ZERO_UUID, entity_uuid, facing_rotation, player  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
@@ -211,6 +211,7 @@ ASSET_FIELDS = {
     "external_clip_path",
     "impact_effect_path",
     "lut_path",
+    "material_asset_path",
     "material_override_path",
     "mesh_asset_path",
     "override_clip_path",
@@ -526,6 +527,137 @@ def animator_players(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+# StaticMesh / SkeletalMesh material fields that moved to MaterialOverride (old key -> new key), and the new
+# component's defaults (world::MaterialOverrideComponent).
+MATERIAL_OVERRIDE_FIELDS = {
+    "material_override_path": "material_asset_path",
+    "tint_color": "tint_color",
+    "uv_scale": "uv_scale",
+    "shading_override": "shading_model",
+}
+MATERIAL_OVERRIDE_DEFAULTS = {
+    "material_asset_path": "",
+    "tint_color": [1.0, 1.0, 1.0, 1.0],
+    "uv_scale": [1.0, 1.0],
+    "shading_model": "FromMaterial",
+}
+
+
+def mesh_components(scene: dict) -> None:
+    """StaticMesh and SkeletalMesh left: every drawn mesh is a Mesh (mesh_asset_path, cast_shadows), and a skinned one
+    also a SkinnedMesh (skeleton_asset_path, avatar_asset_path). Material fields that differ from the defaults go to a
+    MaterialOverride, a set master_pose to a LeaderPose (leader), wireframe_debug true to a DebugWireBox and visible
+    false to a Visibility of Hidden; the rest go."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        changed = False
+        for old in ("StaticMesh", "SkeletalMesh"):
+            fields = components.pop(old, None)
+            if not isinstance(fields, dict):
+                continue
+            changed = True
+            components.setdefault(
+                "Mesh", {key: fields[key] for key in ("cast_shadows", "mesh_asset_path") if key in fields}
+            )
+            if old == "SkeletalMesh":
+                skinned = {key: fields[key] for key in ("avatar_asset_path", "skeleton_asset_path") if key in fields}
+                components.setdefault("SkinnedMesh", skinned)
+                if fields.get("master_pose", ZERO_UUID) != ZERO_UUID:
+                    components.setdefault("LeaderPose", {"leader": fields["master_pose"]})
+            material = {
+                new: fields.get(key, MATERIAL_OVERRIDE_DEFAULTS[new]) for key, new in MATERIAL_OVERRIDE_FIELDS.items()
+            }
+            if material != MATERIAL_OVERRIDE_DEFAULTS:
+                components.setdefault("MaterialOverride", material)
+            if fields.get("wireframe_debug") is True:
+                components.setdefault("DebugWireBox", {})
+            if fields.get("visible") is False:
+                components.setdefault("Visibility", {"value": "Hidden"})
+        if changed:
+            entity["components"] = dict(sorted(components.items()))
+
+
+CHARACTER_MOVE_INPUT_FIELDS = ("crouch", "move_input", "move_speed_mps", "reference_yaw_rad")
+
+
+def character_move_input(scene: dict) -> None:
+    """What a character is asked to do each tick left CharacterController (which keeps its settings): move_input,
+    reference_yaw_rad, move_speed_mps and crouch went to a CharacterMoveInput, which every PlayerCharacterControl
+    character needs, and external_control_active true became a CharacterExternalControl marker."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        character = components.get("CharacterController")
+        if not isinstance(character, dict):
+            continue
+        before = set(components)
+        move_input = {key: character.pop(key) for key in CHARACTER_MOVE_INPUT_FIELDS if key in character}
+        if move_input or "PlayerCharacterControl" in components:
+            components.setdefault("CharacterMoveInput", {}).update(move_input)
+        if character.pop("external_control_active", False) is True:
+            components.setdefault("CharacterExternalControl", {})
+        if set(components) != before:
+            entity["components"] = dict(sorted(components.items()))
+
+
+IDENTITY_ROTATION = [1.0, 0.0, 0.0, 0.0]
+
+
+def bone_socket_children(scene: dict) -> None:
+    """SocketAttachment left: an entity on a bone socket is a ChildOf child of the humanoid (target) with a BoneSocket
+    (socket_name), and its Transform is the offset from the socket (local_offset, local_rotation, local_scale). A
+    disabled attachment or one without a target only goes."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        attachment = components.pop("SocketAttachment", None)
+        if not isinstance(attachment, dict):
+            continue
+        target = attachment.get("target", ZERO_UUID)
+        if attachment.get("enabled", True) is True and target != ZERO_UUID:
+            components["ChildOf"] = {"parent": target}
+            components["BoneSocket"] = {"socket_name": attachment.get("socket_name", "")}
+            components["Transform"] = {
+                "position": attachment.get("local_offset", [0.0, 0.0, 0.0]),
+                "rotation": attachment.get("local_rotation", IDENTITY_ROTATION),
+                "scale": attachment.get("local_scale", [1.0, 1.0, 1.0]),
+            }
+        entity["components"] = dict(sorted(components.items()))
+
+
+OLD_DEFAULT_SUN_DIRECTION = [-0.55, 0.80, -0.65]
+
+
+def directional_light_rotation(scene: dict) -> None:
+    """A DirectionalLight shines along its entity's forward (-Z): sun_direction (toward the sun, the old default when
+    absent) became the rotation of the light entity's Transform, which every DirectionalLight needs."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        light = components.get("DirectionalLight")
+        if not isinstance(light, dict):
+            continue
+        toward_sun = light.pop("sun_direction", None)
+        if toward_sun is None and "Transform" in components:
+            continue
+        rotation = facing_rotation([-c for c in (toward_sun or OLD_DEFAULT_SUN_DIRECTION)])
+        transform = components.setdefault(
+            "Transform", {"position": [0.0, 0.0, 0.0], "rotation": rotation, "scale": [1.0, 1.0, 1.0]}
+        )
+        transform["rotation"] = rotation
+        entity["components"] = dict(sorted(components.items()))
+
+
+def tag_component(scene: dict) -> None:
+    """An entity's "tag" left its header for the Tag component (authoring only; game systems cannot read it). An empty
+    tag only goes."""
+    for entity in scene.get("entities", []):
+        if "tag" not in entity:
+            continue
+        tag = entity.pop("tag")
+        if tag:
+            components = entity.setdefault("components", {})
+            components["Tag"] = {"tag": tag}
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -547,6 +679,11 @@ STEPS = [
     free_fly_camera_presence,
     depth_of_field_presence,
     animator_players,
+    mesh_components,
+    character_move_input,
+    bone_socket_children,
+    directional_light_rotation,
+    tag_component,
 ]
 
 

@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "PlayerCamera",
-      "tag": "PlayerCamera",
       "uuid": "112e8913-b0e8-58f2-a2e4-43d20b02f905",
       "components": {
         "Camera": {
@@ -18,6 +17,9 @@
           "far_plane_m": 600.0,
           "fov_y_deg": 58.0,
           "near_plane_m": 0.1
+        },
+        "Tag": {
+          "tag": "PlayerCamera"
         },
         "ThirdPersonCamera": {
           "enabled": true,
@@ -36,7 +38,6 @@
     },
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "bf27d1f6-1fc1-5ed5-ab2b-92b2f83d3513",
       "components": {
         "DirectionalLight": {
@@ -45,8 +46,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias": 0.025,
-          "sun_direction": [-0.45, 0.78, 0.43]
+          "shadow_normal_bias": 0.025
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
@@ -54,12 +54,19 @@
           "sky_horizon_color": [0.7, 0.84, 1.0],
           "sky_luminance_nits": 17000.0,
           "sky_zenith_color": [0.18, 0.42, 0.9]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "Ground",
-      "tag": "Course",
       "uuid": "312e1915-1347-5d3d-9cf4-9f6bd6bc596a",
       "components": {
         "Collider": {
@@ -76,15 +83,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.6, 0.59, 0.57, 1.0],
-          "uv_scale": [40.0, 40.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [40.0, 40.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [0.0, 0.0, -10.0],
@@ -95,9 +105,9 @@
     },
     {
       "name": "PlayerMannequin",
-      "tag": "Player",
       "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
+        "CharacterMoveInput": {},
         "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
           "override_clip_path": "",
@@ -163,22 +173,22 @@
           "spine_fraction": 0.6,
           "uphill_fraction": 0.35
         },
-        "SkeletalMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+        "Mesh": {
           "cast_shadows": true,
-          "master_pose": "00000000-0000-0000-0000-000000000000",
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
         },
         "StrideWarping": {
           "enabled": true,
           "max_stride_ratio": 1.5,
           "min_speed_mps": 0.3,
           "min_stride_ratio": 0.7
+        },
+        "Tag": {
+          "tag": "Player"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -189,7 +199,6 @@
     },
     {
       "name": "Riser1",
-      "tag": "Course",
       "uuid": "510b65e2-fd12-54cf-9746-016d02066b8c",
       "components": {
         "Collider": {
@@ -206,15 +215,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [0.0, 0.3, -5.0],
@@ -225,7 +237,6 @@
     },
     {
       "name": "Riser2",
-      "tag": "Course",
       "uuid": "3fb891a4-e4ee-5ed7-9e3f-abada8ee5ecb",
       "components": {
         "Collider": {
@@ -242,15 +253,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [0.0, 0.6, -7.0],
@@ -261,7 +275,6 @@
     },
     {
       "name": "Riser3",
-      "tag": "Course",
       "uuid": "5f3c20e5-d3b6-54d3-a85a-aaaa557cfc33",
       "components": {
         "Collider": {
@@ -278,15 +291,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [0.0, 0.9, -9.0],
@@ -297,7 +313,6 @@
     },
     {
       "name": "GoalPlatform",
-      "tag": "Course",
       "uuid": "922bab87-8e15-5bdb-9936-f5bfeb5b29ea",
       "components": {
         "Collider": {
@@ -314,15 +329,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [0.0, 1.2, -12.0],
@@ -333,7 +351,6 @@
     },
     {
       "name": "CourseGoal",
-      "tag": "Goal",
       "uuid": "db954042-300b-54cd-82fb-ee2b29e8e03e",
       "components": {
         "Collider": {
@@ -353,6 +370,9 @@
         "CourseGoal": {
           "enabled": true
         },
+        "Tag": {
+          "tag": "Goal"
+        },
         "Transform": {
           "position": [0.0, 3.4, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -362,18 +382,20 @@
     },
     {
       "name": "GoalMarker",
-      "tag": "Goal",
       "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.3, 0.85, 0.45, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Goal"
         },
         "Transform": {
           "position": [0.0, 2.42, -12.0],
@@ -384,7 +406,6 @@
     },
     {
       "name": "Stair1",
-      "tag": "Course",
       "uuid": "98baa2b9-ab40-5a44-869d-cd8db1d2e889",
       "components": {
         "Collider": {
@@ -401,15 +422,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.1, -3.225],
@@ -420,7 +444,6 @@
     },
     {
       "name": "Stair2",
-      "tag": "Course",
       "uuid": "0d538ff5-cd53-557e-b2c7-272926c8ccc8",
       "components": {
         "Collider": {
@@ -437,15 +460,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.2, -3.675],
@@ -456,7 +482,6 @@
     },
     {
       "name": "Stair3",
-      "tag": "Course",
       "uuid": "014df51a-f329-5537-8971-21aa62f8139a",
       "components": {
         "Collider": {
@@ -473,15 +498,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.3, -4.125],
@@ -492,7 +520,6 @@
     },
     {
       "name": "Stair4",
-      "tag": "Course",
       "uuid": "b6983f87-7b79-5cbd-90df-e5aa9d51620b",
       "components": {
         "Collider": {
@@ -509,15 +536,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.4, -4.575],
@@ -528,7 +558,6 @@
     },
     {
       "name": "Stair5",
-      "tag": "Course",
       "uuid": "6c9ad494-6a5d-5010-ab63-5a6e9a1cc6be",
       "components": {
         "Collider": {
@@ -545,15 +574,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.5, -5.025],
@@ -564,7 +596,6 @@
     },
     {
       "name": "Stair6",
-      "tag": "Course",
       "uuid": "601a64b4-25ea-53b8-9930-d9f68d0fed3c",
       "components": {
         "Collider": {
@@ -581,15 +612,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.6, -5.475],
@@ -600,7 +634,6 @@
     },
     {
       "name": "StairLanding",
-      "tag": "Course",
       "uuid": "f55c73df-a3a9-57c1-89b8-eb6e21b7c20e",
       "components": {
         "Collider": {
@@ -617,15 +650,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.6, -7.2],
@@ -636,7 +672,6 @@
     },
     {
       "name": "Ramp",
-      "tag": "Course",
       "uuid": "b1f7eccd-e622-5e5f-92e6-f16f23655fc1",
       "components": {
         "Collider": {
@@ -653,15 +688,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-7.0, 0.6, -10.3485],
@@ -672,7 +710,6 @@
     },
     {
       "name": "Crate1",
-      "tag": "DynamicProp",
       "uuid": "e6184f76-8dc0-5cd7-aa52-6a715b9c05d3",
       "components": {
         "Collider": {
@@ -689,6 +726,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -702,15 +749,8 @@
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+        "Tag": {
+          "tag": "DynamicProp"
         },
         "Transform": {
           "position": [6.0, 0.4, -3.0],
@@ -721,7 +761,6 @@
     },
     {
       "name": "Crate2",
-      "tag": "DynamicProp",
       "uuid": "f8d323ff-872b-5ba9-bad0-2d14d0372edf",
       "components": {
         "Collider": {
@@ -738,6 +777,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -751,15 +800,8 @@
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+        "Tag": {
+          "tag": "DynamicProp"
         },
         "Transform": {
           "position": [4.9, 0.4, -3.0],
@@ -770,7 +812,6 @@
     },
     {
       "name": "Crate3",
-      "tag": "DynamicProp",
       "uuid": "9d4adb54-5723-5a39-8952-24ebefd914ae",
       "components": {
         "Collider": {
@@ -787,6 +828,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -800,15 +851,8 @@
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+        "Tag": {
+          "tag": "DynamicProp"
         },
         "Transform": {
           "position": [5.45, 1.2, -3.0],
@@ -819,7 +863,6 @@
     },
     {
       "name": "ArchLeftPillar",
-      "tag": "Course",
       "uuid": "eec674fa-f893-54c8-9f49-1d10ac9e7ca6",
       "components": {
         "Collider": {
@@ -836,15 +879,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [4.4, 1.1, -9.0],
@@ -855,7 +901,6 @@
     },
     {
       "name": "ArchRightPillar",
-      "tag": "Course",
       "uuid": "4e26c0a0-0f1c-5d26-8037-6aa2b5b18626",
       "components": {
         "Collider": {
@@ -872,15 +917,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [7.6, 1.1, -9.0],
@@ -891,7 +939,6 @@
     },
     {
       "name": "ArchBeam",
-      "tag": "Course",
       "uuid": "e30f3afe-0150-58f9-a2f7-8e080bf38dc9",
       "components": {
         "Collider": {
@@ -908,15 +955,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [6.0, 2.45, -9.0],
@@ -927,7 +977,6 @@
     },
     {
       "name": "BackWall",
-      "tag": "Course",
       "uuid": "5cf92b75-52fe-5de0-b995-013c2571a604",
       "components": {
         "Collider": {
@@ -944,15 +993,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [10.0, 1.5, -12.0],
@@ -963,7 +1015,6 @@
     },
     {
       "name": "Slope10Deg",
-      "tag": "Course",
       "uuid": "eeed77c0-9709-5c92-9720-e56ecba7b2d7",
       "components": {
         "Collider": {
@@ -980,15 +1031,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [3.0, 8.638155724715451],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 8.638155724715451]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-12.0, 0.75, -7.7465],
@@ -999,7 +1053,6 @@
     },
     {
       "name": "Slope20Deg",
-      "tag": "Course",
       "uuid": "a90cc277-156c-556f-b4f8-4c95ae1c5057",
       "components": {
         "Collider": {
@@ -1016,15 +1069,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [3.0, 4.385706600244632],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 4.385706600244632]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-15.0, 0.75, -9.9394],
@@ -1035,7 +1091,6 @@
     },
     {
       "name": "Slope30Deg",
-      "tag": "Course",
       "uuid": "72f97296-81f9-588a-bb96-c8f179fc2307",
       "components": {
         "Collider": {
@@ -1052,15 +1107,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [3.0, 3.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 3.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-18.0, 0.75, -10.701],
@@ -1071,7 +1129,6 @@
     },
     {
       "name": "SlopePlatform",
-      "tag": "Course",
       "uuid": "116ec219-826a-5eee-b2b5-4f083c209bb5",
       "components": {
         "Collider": {
@@ -1088,15 +1145,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-15.0, 0.75, -13.5],
@@ -1107,7 +1167,6 @@
     },
     {
       "name": "Ledge30Cm",
-      "tag": "Course",
       "uuid": "251d1cd1-d91c-5e36-878b-c9fe156eeb2e",
       "components": {
         "Collider": {
@@ -1124,15 +1183,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-23.0, 0.15, -7.0],
@@ -1143,7 +1205,6 @@
     },
     {
       "name": "Ledge45Cm",
-      "tag": "Course",
       "uuid": "a2c91789-39ca-5dbd-82d6-c5af3781cf3c",
       "components": {
         "Collider": {
@@ -1160,15 +1221,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-25.0, 0.225, -7.0],
@@ -1179,7 +1243,6 @@
     },
     {
       "name": "Ledge60Cm",
-      "tag": "Course",
       "uuid": "c032a173-1f3e-5a50-b9db-2fe154424947",
       "components": {
         "Collider": {
@@ -1196,15 +1259,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-27.0, 0.3, -7.0],
@@ -1215,7 +1281,6 @@
     },
     {
       "name": "Drop1MRamp",
-      "tag": "Course",
       "uuid": "8a622d5e-015a-5ddd-b810-64c728bf31c9",
       "components": {
         "Collider": {
@@ -1232,15 +1297,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 2.3662015831524985],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 2.3662015831524985]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-31.0, 0.5, -6.9277],
@@ -1251,7 +1319,6 @@
     },
     {
       "name": "Drop1MPlatform",
-      "tag": "Course",
       "uuid": "33d4e94b-31f3-555e-bd8e-59eb69713e00",
       "components": {
         "Collider": {
@@ -1268,15 +1335,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-31.0, 0.5, -9.0],
@@ -1287,7 +1357,6 @@
     },
     {
       "name": "Drop2MRamp",
-      "tag": "Course",
       "uuid": "64892873-a32e-5e38-9c53-d9dff6af9f39",
       "components": {
         "Collider": {
@@ -1304,15 +1373,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 4.732403166304997],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 4.732403166304997]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-34.0, 1.0, -5.8555],
@@ -1323,7 +1395,6 @@
     },
     {
       "name": "Drop2MPlatform",
-      "tag": "Course",
       "uuid": "fd3f2d5f-7c45-562a-9e4f-14e2bb545e76",
       "components": {
         "Collider": {
@@ -1340,15 +1411,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-34.0, 1.0, -9.0],
@@ -1359,7 +1433,6 @@
     },
     {
       "name": "Drop3MRamp",
-      "tag": "Course",
       "uuid": "0efaefd3-dc40-5e57-a624-d25dffb855e7",
       "components": {
         "Collider": {
@@ -1376,15 +1449,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 7.098604749457496],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 7.098604749457496]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-37.0, 1.5, -4.7832],
@@ -1395,7 +1471,6 @@
     },
     {
       "name": "Drop3MPlatform",
-      "tag": "Course",
       "uuid": "8985e435-880d-5996-acfa-d11f6a6b6bdb",
       "components": {
         "Collider": {
@@ -1412,15 +1487,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-37.0, 1.5, -9.0],
@@ -1431,7 +1509,6 @@
     },
     {
       "name": "Steep50DegSlope",
-      "tag": "Course",
       "uuid": "71fa3949-20ee-530a-bb4b-d29348955216",
       "components": {
         "Collider": {
@@ -1448,15 +1525,18 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [4.0, 2.610814578664557],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [4.0, 2.610814578664557]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-25.0, 1.0, -12.8391],
@@ -1467,7 +1547,6 @@
     },
     {
       "name": "SteepSlopeBlock",
-      "tag": "Course",
       "uuid": "79b92088-5e09-5558-bb83-8afec071034c",
       "components": {
         "Collider": {
@@ -1484,15 +1563,18 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Course"
         },
         "Transform": {
           "position": [-25.0, 1.0, -14.6782],

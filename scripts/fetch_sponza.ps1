@@ -59,8 +59,7 @@ try {
         },
         "FreeFlyCamera": {},
         "Name": {
-          "name": "MainCamera",
-          "tag": ""
+          "name": "MainCamera"
         },
         "Projection": {
           "far_plane_m": 1500.0,
@@ -83,8 +82,12 @@ try {
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 90.0,
-          "shadow_normal_bias": 0.02,
-          "sun_direction": [0.32, 0.92, 0.22]
+          "shadow_normal_bias": 0.02
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.7375148, -0.4892202, 0.3879552, 0.2573447],
+          "scale": [1.0, 1.0, 1.0]
         },
         "Environment": {
           "ground_color": [0.16, 0.14, 0.12],
@@ -93,7 +96,9 @@ try {
           "sky_zenith_color": [0.12, 0.30, 0.72]
         },
         "Name": {
-          "name": "SunAndSky",
+          "name": "SunAndSky"
+        },
+        "Tag": {
           "tag": "Lighting"
         }
       }
@@ -102,17 +107,14 @@ try {
       "uuid": "00000000-0000-4000-8000-000000000103",
       "components": {
         "Name": {
-          "name": "SponzaAtrium",
+          "name": "SponzaAtrium"
+        },
+        "Tag": {
           "tag": "Architecture"
         },
-        "StaticMesh": {
+        "Mesh": {
           "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/sponza",
-          "shading_override": "FromMaterial",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/sponza"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

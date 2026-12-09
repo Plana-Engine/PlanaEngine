@@ -264,7 +264,7 @@ void Runtime::StepTimelines() {
 
         // Sun: the light keys go to TimelineRuntime; the renderer shines them on the Light entity (ExtractLights).
         TimelineRun.SunColorKeyed = false;
-        TimelineRun.SunDirectionKeyed = false;
+        TimelineRun.SunRotationKeyed = false;
         const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip;
         if (LightClip) {
             std::array<f32, 3> Values{};
@@ -277,16 +277,18 @@ void Runtime::StepTimelines() {
                 TimelineRun.SunColor = core::Vec3{Values[0], Values[1], Values[2]};
                 TimelineRun.SunColorKeyed = true;
             }
-            if (const auto Direction = anim::FindClipChannel(
+            std::array<f32, 4> RotationValues{};
+            if (const auto Rotation = anim::FindClipChannel(
                     *LightClip,
                     asset::AnimationTargetProperty::EntityField,
-                    "DirectionalLight.sun_direction"
+                    "Transform.rotation"
                 );
-                Direction && anim::SampleClipChannel(*LightClip, *Direction, Time, Values)) {
-                const core::Vec3 SampledDirection{Values[0], Values[1], Values[2]};
-                if (glm::dot(SampledDirection, SampledDirection) > 1e-8f) {
-                    TimelineRun.SunDirection = glm::normalize(SampledDirection);
-                    TimelineRun.SunDirectionKeyed = true;
+                Rotation && anim::SampleClipChannel(*LightClip, *Rotation, Time, RotationValues)) {
+                // Keys are [w, x, y, z] in one hemisphere (the cooker sees to it), so the linear blend stays short.
+                const core::Quat Sampled{RotationValues[0], RotationValues[1], RotationValues[2], RotationValues[3]};
+                if (glm::dot(Sampled, Sampled) > 1e-8f) {
+                    TimelineRun.SunRotation = glm::normalize(Sampled);
+                    TimelineRun.SunRotationKeyed = true;
                 }
             }
         }

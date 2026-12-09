@@ -6,7 +6,7 @@
 //   (VMD truncates names to 15 bytes; the match follows that rule).
 // - Morph keys -> one MorphWeights channel over every mesh target (group morphs expanded through extras.mmd).
 // - Camera keys -> a CameraOrbit channel ("camera"); keys one frame apart are cuts (ChunkAnimationCuts).
-// - Light keys -> EntityField "DirectionalLight.color" / "DirectionalLight.sun_direction".
+// - Light keys -> EntityField "DirectionalLight.color" / "Transform.rotation" (the light entity's, [w, x, y, z]).
 // - IK keys -> IkEnabled channels on the IK bones.
 // Bezier curves are baked at the simulation tick rate (60 Hz), so the runtime's linear sampler reproduces the curve
 // exactly at every tick; samples a straight line already explains are dropped. MMD's left-handed frame becomes the
