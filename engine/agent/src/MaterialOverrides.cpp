@@ -1,4 +1,6 @@
-// Live material look overrides: agent material_inspect / material_patch / material_reset (see Runtime.h).
+// Live material look overrides: agent material_inspect / material_patch / material_reset (see MaterialOverrides.h).
+
+#include "plana/agent/MaterialOverrides.h"
 
 #include <algorithm>
 #include <memory>
@@ -6,12 +8,13 @@
 #include <string_view>
 #include <vector>
 
-#include "RuntimeImpl.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/Json.h"
+#include "plana/render/RenderScene.h"
 #include "plana/runtime/Runtime.h"
 
-namespace plana::runtime {
+namespace plana::agent {
 
 namespace {
 
@@ -72,23 +75,30 @@ namespace {
 
 }  // namespace
 
-bool Runtime::InspectMaterials(std::string_view Target, core::Json& OutResult, std::string& OutError) {
+bool InspectMaterials(
+    runtime::Runtime& TargetRuntime,
+    std::string_view Target,
+    core::Json& OutResult,
+    std::string& OutError
+) {
     if (Target.empty()) {
         OutError = "material target must be a material path (<model>/mat_<n>) or a cooked model name";
         return false;
     }
+    asset::AssetManager& Assets = TargetRuntime.GetAssetManager();
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
     core::Json Materials = core::Json::MakeArray();
-    for (const std::string& Path : ResolveMaterialTargets(Self->Assets, Target)) {
+    for (const std::string& Path : ResolveMaterialTargets(Assets, Target)) {
         asset::MaterialBinaryDescription Cooked{};
         std::string SourceName;
-        if (!LoadCookedMaterial(Self->Assets, Path, Cooked, SourceName)) {
+        if (!LoadCookedMaterial(Assets, Path, Cooked, SourceName)) {
             OutError = "material '" + Path + "' not found (expected <model>/mat_<n> or a cooked model name)";
             return false;
         }
         const asset::MaterialBinaryDescription* Override = nullptr;
-        if (Self->MaterialOverrides) {
-            const auto Found = Self->MaterialOverrides->find(Path);
-            Override = (Found != Self->MaterialOverrides->end()) ? &Found->second : nullptr;
+        if (Current) {
+            const auto Found = Current->find(Path);
+            Override = (Found != Current->end()) ? &Found->second : nullptr;
         }
         const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
         core::Json Entry{
@@ -107,7 +117,8 @@ bool Runtime::InspectMaterials(std::string_view Target, core::Json& OutResult, s
     return true;
 }
 
-bool Runtime::PatchMaterial(
+bool PatchMaterial(
+    runtime::Runtime& TargetRuntime,
     std::string_view MaterialPath,
     const core::Json& Fields,
     core::Json& OutResult,
@@ -128,20 +139,21 @@ bool Runtime::PatchMaterial(
 
     asset::MaterialBinaryDescription Cooked{};
     std::string SourceName;
-    if (!LoadCookedMaterial(Self->Assets, MaterialPath, Cooked, SourceName)) {
+    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
         OutError = "material '" + std::string(MaterialPath) + "' not found (expected <model>/mat_<n>)";
         return false;
     }
 
-    auto Next = Self->MaterialOverrides ? std::make_shared<render::MaterialOverrideMap>(*Self->MaterialOverrides)
-                                        : std::make_shared<render::MaterialOverrideMap>();
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
+    auto Next = Current ? std::make_shared<render::MaterialOverrideMap>(*Current)
+                        : std::make_shared<render::MaterialOverrideMap>();
     const auto Existing = Next->find(MaterialPath);
     asset::MaterialBinaryDescription Patched = (Existing != Next->end()) ? Existing->second : Cooked;
     if (!asset::ApplyMaterialRuleFields(Fields, Patched, OutError)) {
         return false;
     }
     (*Next)[std::string(MaterialPath)] = Patched;
-    Self->MaterialOverrides = std::move(Next);
+    TargetRuntime.SetMaterialOverrides(std::move(Next));
 
     const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
     const core::Json Values = asset::DescribeMaterialRuleFields(Patched);
@@ -154,36 +166,38 @@ bool Runtime::PatchMaterial(
     return true;
 }
 
-u32 Runtime::ResetMaterialOverrides(std::string_view MaterialPath) {
-    if (!Self->MaterialOverrides || Self->MaterialOverrides->empty()) {
+u32 ResetMaterialOverrides(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
+    if (!Current || Current->empty()) {
         return 0u;
     }
     if (MaterialPath.empty()) {
-        const auto Count = static_cast<u32>(Self->MaterialOverrides->size());
-        Self->MaterialOverrides.reset();
+        const auto Count = static_cast<u32>(Current->size());
+        TargetRuntime.SetMaterialOverrides(nullptr);
         return Count;
     }
-    if (!Self->MaterialOverrides->contains(MaterialPath)) {
+    if (!Current->contains(MaterialPath)) {
         return 0u;
     }
-    auto Next = std::make_shared<render::MaterialOverrideMap>(*Self->MaterialOverrides);
+    auto Next = std::make_shared<render::MaterialOverrideMap>(*Current);
     Next->erase(Next->find(MaterialPath));
-    Self->MaterialOverrides = Next->empty() ? nullptr : std::move(Next);
+    TargetRuntime.SetMaterialOverrides(Next->empty() ? nullptr : std::move(Next));
     return 1u;
 }
 
-core::Json Runtime::CaptureMaterialOverrides() const {
+core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = SourceRuntime.GetMaterialOverrides();
     core::Json Overrides = core::Json::MakeObject();
-    if (Self->MaterialOverrides) {
-        for (const auto& [Path, Description] : *Self->MaterialOverrides) {
+    if (Current) {
+        for (const auto& [Path, Description] : *Current) {
             Overrides[Path] = asset::DescribeMaterialRuleFields(Description);
         }
     }
     return Overrides;
 }
 
-bool Runtime::RestoreMaterialOverrides(const core::Json& Overrides, std::string& OutError) {
-    (void)ResetMaterialOverrides({});
+bool RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides, std::string& OutError) {
+    (void)ResetMaterialOverrides(TargetRuntime, {});
     if (!Overrides.IsObject()) {
         OutError = "material overrides must be a JSON object";
         return false;
@@ -192,7 +206,7 @@ bool Runtime::RestoreMaterialOverrides(const core::Json& Overrides, std::string&
     for (const auto& [Path, Values] : Overrides.Members()) {
         core::Json Ignored;
         std::string Error;
-        if (!PatchMaterial(Path, Values, Ignored, Error)) {
+        if (!PatchMaterial(TargetRuntime, Path, Values, Ignored, Error)) {
             OutError += (OutError.empty() ? "" : "; ") + Error;
             AllRestored = false;
         }
@@ -200,4 +214,4 @@ bool Runtime::RestoreMaterialOverrides(const core::Json& Overrides, std::string&
     return AllRestored;
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::agent

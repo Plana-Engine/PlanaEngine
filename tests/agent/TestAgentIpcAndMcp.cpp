@@ -1499,15 +1499,15 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
             Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
         );
         CHECK(Error.find("DevTools AI chat") != std::string::npos);
-        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());
+        CHECK_FALSE(Dispatcher.TakeRebuildRestartRequest());
 
-        Fixture.Engine.SetRebuildRestartAvailable(true);
+        Dispatcher.AllowRebuildRestart();
         REQUIRE(
             Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
         );
         CHECK(Result["restart_scheduled"] == true);
-        CHECK(Fixture.Engine.TakeRebuildRestartRequest());
-        CHECK_FALSE(Fixture.Engine.TakeRebuildRestartRequest());  // taken once
+        CHECK(Dispatcher.TakeRebuildRestartRequest());
+        CHECK_FALSE(Dispatcher.TakeRebuildRestartRequest());  // taken once
         CHECK_FALSE(Dispatcher.IsQuitRequested());  // the chat host quits after the AI's reply, not the command
 
         const std::vector<plana::agent::AgentToolSpecification> Tools =

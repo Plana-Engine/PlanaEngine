@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <format>
 #include <limits>
+#include <memory>
 #include <thread>
 #include <utility>
 
@@ -113,23 +114,12 @@ bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
 }
 
-void Runtime::SetRebuildRestartAvailable(bool Available) noexcept {
-    Self->RebuildRestartAvailable = Available;
-    if (!Available) {
-        Self->RebuildRestartRequested = false;
-    }
+void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept {
+    Self->MaterialOverrides = std::move(Overrides);
 }
 
-bool Runtime::IsRebuildRestartAvailable() const noexcept {
-    return Self->RebuildRestartAvailable;
-}
-
-void Runtime::RequestRebuildRestart() noexcept {
-    Self->RebuildRestartRequested = Self->RebuildRestartAvailable;
-}
-
-bool Runtime::TakeRebuildRestartRequest() noexcept {
-    return std::exchange(Self->RebuildRestartRequested, false);
+std::shared_ptr<const render::MaterialOverrideMap> Runtime::GetMaterialOverrides() const noexcept {
+    return Self->MaterialOverrides;
 }
 
 void Runtime::RequestSimulationStep(u32 Ticks) noexcept {

@@ -278,15 +278,6 @@ public:
     // The newest log lines of this process (agent `log_read`, DevTools AI chat problem count).
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
 
-    // Rebuild and restart for the DevTools AI chat: a host that can rebuild and relaunch this process (the chat
-    // panel) marks itself available; the agent command `engine_rebuild_restart` then records a request that the
-    // host takes and carries out. Without a host the command fails, so headless and plain runs never quit by it.
-    void SetRebuildRestartAvailable(bool Available) noexcept;
-    [[nodiscard]] bool IsRebuildRestartAvailable() const noexcept;
-    void RequestRebuildRestart() noexcept;
-    // True once per request; clears it.
-    [[nodiscard]] bool TakeRebuildRestartRequest() noexcept;
-
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
     [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
@@ -357,24 +348,11 @@ public:
     [[nodiscard]] world::TuningDomainRegistry& GetTuningDomainRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
 
-    // Live material look overrides (agent material_inspect / material_patch / material_reset). Fields use the
-    // `<model>.cook.json` rule vocabulary (plana/asset/MaterialRule.h). Live only: an override lasts until it is reset
-    // or the engine quits; to keep it, add the reported cook_json_rule to the model's `.cook.json` and recook.
-    // Target is a material logical path (`<model>/mat_<n>`) or a cooked model name (every material its meshes use).
-    [[nodiscard]] bool InspectMaterials(std::string_view Target, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool PatchMaterial(
-        std::string_view MaterialPath,
-        const core::Json& Fields,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    // Drops the override of one material, or of every material when MaterialPath is empty; returns how many.
-    u32 ResetMaterialOverrides(std::string_view MaterialPath);
-    // Every live override as {material path: values in the rule vocabulary}, and putting such a set back in place of
-    // all current overrides (undo of an AI chat turn). Restore fails on a material that no longer exists, after
-    // restoring the rest.
-    [[nodiscard]] core::Json CaptureMaterialOverrides() const;
-    [[nodiscard]] bool RestoreMaterialOverrides(const core::Json& Overrides, std::string& OutError);
+    // The live material look overrides each frame's render scene carries (RenderScene::MaterialOverrides; null = none).
+    // The agent's material tools (plana/agent/MaterialOverrides.h) edit them; the runtime only hands them to the
+    // renderer.
+    void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
+    [[nodiscard]] std::shared_ptr<const render::MaterialOverrideMap> GetMaterialOverrides() const noexcept;
 
     [[nodiscard]] gameplay::IGameModule* GetGameModule() const noexcept;
     // True when the loaded scene declares a `required_game_module` that differs from the attached
@@ -424,10 +402,6 @@ public:
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
     // times and "engine" / "render" Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
     [[nodiscard]] core::Json BuildCaptureMetadata();
-    // Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
-    // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
-    // scene_save. OutResult lists what was restored and warnings for what could not be.
-    [[nodiscard]] bool ApplyCaptureView(const core::Json& Metadata, core::Json& OutResult, std::string& OutError);
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
     // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.

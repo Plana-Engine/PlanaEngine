@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -66,6 +67,18 @@ public:
     // The journal must outlive the dispatcher or be detached first.
     void SetUndoJournal(AgentUndoJournal* Journal) noexcept {
         UndoJournal = Journal;
+    }
+
+    // Rebuild and restart for the DevTools AI chat: the chat panel, which can rebuild and relaunch this process,
+    // allows it on the dispatcher its AI talks to; the agent command `engine_rebuild_restart` then records a request
+    // that the panel takes and carries out. Other dispatchers refuse the command, so headless and plain runs never
+    // quit by it.
+    void AllowRebuildRestart() noexcept {
+        RebuildRestartAllowed = true;
+    }
+    // True once per request; clears it.
+    [[nodiscard]] bool TakeRebuildRestartRequest() noexcept {
+        return std::exchange(RebuildRestartRequested, false);
     }
 
     [[nodiscard]] std::vector<AgentToolSpecification> BuildToolCatalog() const;
@@ -144,6 +157,8 @@ private:
     u64 RequestsHandled = 0;
     u64 ErrorsReturned = 0;
     bool QuitRequested = false;
+    bool RebuildRestartAllowed = false;
+    bool RebuildRestartRequested = false;
     std::vector<AgentToolSpecification> CachedToolCatalog;
     usize CachedToolCatalogComponentCount = 0;
 };

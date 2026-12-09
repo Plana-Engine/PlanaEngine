@@ -71,8 +71,9 @@ struct Runtime::Impl {
     PostProcessTuningStore PostProcessTuning;
     EnvironmentTuningStore EnvironmentTuning;
     RenderLookLutCache LookLutCache;
-    // Live material look overrides (RuntimeMaterials.cpp), shared read-only with each RenderScene; replaced, never
-    // mutated in place, so a scene already handed to the renderer keeps its snapshot.
+    // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
+    // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
+    // snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
@@ -126,8 +127,6 @@ struct Runtime::Impl {
     u32 PendingSimulationSteps = 0;
     // SetPlaySpeed: below 1 scales each tick's dt, above 1 scales how much wall time the fixed stepper sees.
     f64 PlaySpeed = 1.0;
-    bool RebuildRestartAvailable = false;
-    bool RebuildRestartRequested = false;
     bool InRenderSync = false;
 
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
