@@ -2,6 +2,7 @@
 
 #include <format>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -38,16 +39,16 @@ constexpr const char* AgentConventionText =
     "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
     "user says something just looked wrong) and replay_play shows it again.";
 
-nlohmann::json MakeMcpResult(const nlohmann::json& Id, nlohmann::json Result) {
-    return nlohmann::json{
+core::Json MakeMcpResult(const core::Json& Id, core::Json Result) {
+    return core::Json{
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"result", std::move(Result)},
     };
 }
 
-nlohmann::json MakeMcpError(const nlohmann::json& Id, i32 Code, std::string_view Message) {
-    return nlohmann::json{
+core::Json MakeMcpError(const core::Json& Id, i32 Code, std::string_view Message) {
+    return core::Json{
         {"jsonrpc", "2.0"},
         {"id", Id},
         {"error",
@@ -130,35 +131,35 @@ McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient)
     : RemoteClient(&InRemoteClient)
     , ToolCatalog(AgentDispatcher::BuildDefaultToolCatalog()) {}
 
-nlohmann::json McpServerBridge::HandleMessage(const nlohmann::json& Message) {
-    if (!Message.is_object()) {
+core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
+    if (!Message.IsObject()) {
         return MakeMcpError(nullptr, RpcInvalidRequest, "Invalid JSON-RPC message");
     }
 
-    const bool HasId = Message.contains("id");
-    const nlohmann::json IdValue = HasId ? Message["id"] : nlohmann::json(nullptr);
+    const bool HasId = Message.Contains("id");
+    const core::Json IdValue = HasId ? Message["id"] : core::Json(nullptr);
 
-    if (!Message.contains("method") || !Message["method"].is_string()) {
-        return HasId ? MakeMcpError(IdValue, RpcInvalidRequest, "Missing 'method' string") : nlohmann::json{};
+    if (!Message.Contains("method") || !Message["method"].IsString()) {
+        return HasId ? MakeMcpError(IdValue, RpcInvalidRequest, "Missing 'method' string") : core::Json{};
     }
 
-    const auto& Method = Message["method"].get_ref<const std::string&>();
-    const nlohmann::json Params =
-        (Message.contains("params") && Message["params"].is_object()) ? Message["params"] : nlohmann::json::object();
+    const auto& Method = *Message["method"].AsString();
+    const core::Json Params =
+        (Message.Contains("params") && Message["params"].IsObject()) ? Message["params"] : core::Json::MakeObject();
 
     // Standard MCP notifications do not emit responses.
     if (!HasId || Method.starts_with("notifications/")) {
         if (Method == "notifications/initialized") {
             InitializedHandshake = true;
         }
-        return nlohmann::json{};
+        return core::Json{};
     }
 
     if (Method == "initialize") {
         return HandleInitialize(IdValue, Params);
     }
     if (Method == "ping") {
-        return MakeMcpResult(IdValue, nlohmann::json::object());
+        return MakeMcpResult(IdValue, core::Json::MakeObject());
     }
     if (Method == "tools/list") {
         return HandleToolsList(IdValue);
@@ -179,15 +180,15 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     bool UseContentLength = false;
 
     while (ReadNextMcpMessage(Input, RawPayload, UseContentLength)) {
-        const nlohmann::json Parsed = nlohmann::json::parse(RawPayload, nullptr, false);
-        nlohmann::json Response;
-        if (Parsed.is_discarded()) {
+        const std::optional<core::Json> Parsed = core::Json::Parse(RawPayload);
+        core::Json Response;
+        if (!Parsed) {
             Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error");
         } else {
-            Response = HandleMessage(Parsed);
+            Response = HandleMessage(*Parsed);
         }
 
-        if (!Response.is_null()) {
+        if (!Response.IsNull()) {
             const std::string Body = core::ToCompactJsonText(Response);
             if (UseContentLength) {
                 Output << "Content-Length: " << Body.size() << "\r\n\r\n" << Body;
@@ -205,16 +206,16 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     return 0;
 }
 
-nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const nlohmann::json& Params) {
+core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::Json& Params) {
     InitializedHandshake = true;
     std::string NegotiatedVersion = DefaultMcpProtocolVersion;
-    if (Params.contains("protocolVersion") && Params["protocolVersion"].is_string()) {
-        NegotiatedVersion = Params["protocolVersion"].get<std::string>();
+    if (Params.Contains("protocolVersion") && Params["protocolVersion"].IsString()) {
+        NegotiatedVersion = *Params["protocolVersion"].AsString();
     }
 
     return MakeMcpResult(
         Id,
-        nlohmann::json{
+        core::Json{
             {"protocolVersion", NegotiatedVersion},
             {"capabilities",
              {
@@ -230,10 +231,10 @@ nlohmann::json McpServerBridge::HandleInitialize(const nlohmann::json& Id, const
     );
 }
 
-nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const {
-    nlohmann::json ToolsArray = nlohmann::json::array();
+core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
+    core::Json ToolsArray = core::Json::MakeArray();
     for (const AgentToolSpecification& Specification : ToolCatalog) {
-        ToolsArray.push_back({
+        ToolsArray.PushBack({
             {"name", std::string(Specification.Name)},
             {"description", Specification.Description},
             {"inputSchema", Specification.InputSchema},
@@ -244,20 +245,20 @@ nlohmann::json McpServerBridge::HandleToolsList(const nlohmann::json& Id) const 
              }},
         });
     }
-    return MakeMcpResult(Id, nlohmann::json{{"tools", std::move(ToolsArray)}});
+    return MakeMcpResult(Id, core::Json{{"tools", std::move(ToolsArray)}});
 }
 
-nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const nlohmann::json& Params) {
-    if (!Params.contains("name") || !Params["name"].is_string()) {
+core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Json& Params) {
+    if (!Params.Contains("name") || !Params["name"].IsString()) {
         return MakeMcpError(Id, RpcInvalidParams, "tools/call requires string parameter 'name'");
     }
 
-    const auto& ToolName = Params["name"].get_ref<const std::string&>();
-    const nlohmann::json Arguments = (Params.contains("arguments") && Params["arguments"].is_object())
+    const auto& ToolName = *Params["name"].AsString();
+    const core::Json Arguments = (Params.Contains("arguments") && Params["arguments"].IsObject())
         ? Params["arguments"]
-        : nlohmann::json::object();
+        : core::Json::MakeObject();
 
-    nlohmann::json ToolResult;
+    core::Json ToolResult;
     bool IsError = false;
     std::string ErrorMessage;
 
@@ -267,13 +268,13 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
             IsError = true;
         }
     } else if (RemoteClient != nullptr) {
-        nlohmann::json RpcResponse;
+        core::Json RpcResponse;
         if (!RemoteClient->Call(ToolName, Arguments, RpcResponse, ErrorMessage)) {
             IsError = true;
-        } else if (RpcResponse.contains("error") && RpcResponse["error"].is_object()) {
+        } else if (RpcResponse.Contains("error") && RpcResponse["error"].IsObject()) {
             IsError = true;
-            ErrorMessage = RpcResponse["error"].value("message", std::string("Remote RPC error"));
-        } else if (RpcResponse.contains("result")) {
+            ErrorMessage = RpcResponse["error"].StringOr("message", "Remote RPC error");
+        } else if (RpcResponse.Contains("result")) {
             ToolResult = RpcResponse["result"];
         }
     } else {
@@ -282,44 +283,44 @@ nlohmann::json McpServerBridge::HandleToolsCall(const nlohmann::json& Id, const 
     }
 
     if (IsError) {
-        const nlohmann::json ErrorObject{{"error", ErrorMessage}};
+        const core::Json ErrorObject{{"error", ErrorMessage}};
         return MakeMcpResult(
             Id,
-            nlohmann::json{
+            core::Json{
                 {"isError", true},
                 {"content",
-                 nlohmann::json::array({
-                     {{"type", "text"}, {"text", ErrorObject.dump(2)}},
+                 core::Json::MakeArray({
+                     {{"type", "text"}, {"text", core::ToCanonicalJsonText(ErrorObject)}},
                  })},
                 {"structuredContent", ErrorObject},
             }
         );
     }
 
-    nlohmann::json ContentBlocks = nlohmann::json::array();
+    core::Json ContentBlocks = core::Json::MakeArray();
     std::string Base64Png;
-    if (ToolResult.is_object() && ToolResult.contains("png_base64") && ToolResult["png_base64"].is_string()) {
-        Base64Png = ToolResult["png_base64"].get<std::string>();
+    if (ToolResult.IsObject() && ToolResult.Contains("png_base64") && ToolResult["png_base64"].IsString()) {
+        Base64Png = *ToolResult["png_base64"].AsString();
     }
 
-    ContentBlocks.push_back({
+    ContentBlocks.PushBack({
         {"type", "text"},
-        {"text", ToolResult.dump(2)},
+        {"text", core::ToCanonicalJsonText(ToolResult)},
     });
     if (!Base64Png.empty()) {
-        ContentBlocks.push_back({
+        ContentBlocks.PushBack({
             {"type", "image"},
             {"data", Base64Png},
             {"mimeType", "image/png"},
         });
     }
 
-    const bool GoldenFailed = ToolResult.is_object() && ToolResult.contains("golden_diff") &&
-        ToolResult["golden_diff"].is_object() && !ToolResult["golden_diff"].value("passed", true);
+    const bool GoldenFailed = ToolResult.IsObject() && ToolResult.Contains("golden_diff") &&
+        ToolResult["golden_diff"].IsObject() && !ToolResult["golden_diff"]["passed"].AsBool().value_or(true);
 
     return MakeMcpResult(
         Id,
-        nlohmann::json{
+        core::Json{
             {"isError", GoldenFailed},
             {"content", std::move(ContentBlocks)},
             {"structuredContent", ToolResult},

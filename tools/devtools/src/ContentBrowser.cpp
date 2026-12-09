@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,7 +14,7 @@
 #include "ImGuiTextureId.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -169,7 +168,7 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
     std::filesystem::create_directories(ImagePath.parent_path(), DirectoryError);
 
     // The render process writes into its own 'captures' mount, pointed at the thumbnail folder.
-    const nlohmann::json Request{
+    const core::Json Request{
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "prefab_thumbnail"},
@@ -378,14 +377,14 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const world::PrefabPath& Prefab, 
         Camera.WorldOrigin.Z + (static_cast<f64>(Direction.z) * Distance),
     };
 
-    const nlohmann::json Response = Dispatcher->ExecuteRequest({
+    const core::Json Response = Dispatcher->ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "prefab_spawn"},
         {"params", {{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}}},
     });
-    if (const nlohmann::json* const Error = core::JsonFind(Response, "error"); Error != nullptr) {
-        StatusLine = std::format("Spawn failed: {}", core::JsonStringOr(*Error, "message", "unknown error"));
+    if (const core::Json* const Error = Response.Find("error"); Error != nullptr) {
+        StatusLine = std::format("Spawn failed: {}", Error->StringOr("message", "unknown error"));
         return;
     }
     StatusLine = std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", TileLabel(Prefab), Point.X, Point.Y, Point.Z);

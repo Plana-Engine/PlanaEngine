@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
 #include <vector>
@@ -45,7 +44,7 @@ bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& Out
 
 bool Runtime::LoadSceneJson(
     std::string_view LogicalPath,
-    const nlohmann::json& Root,
+    const core::Json& Root,
     std::string Text,
     std::string& OutError
 ) {

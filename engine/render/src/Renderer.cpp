@@ -832,8 +832,8 @@ ShaderReloadResult Renderer::ReloadShaders() {
     return Result;
 }
 
-nlohmann::json Renderer::Inspect() const {
-    return nlohmann::json{
+core::Json Renderer::Inspect() const {
+    return core::Json{
         {"subsystem", "plana::render::Renderer"},
         {"initialized", Impl->Initialized},
         {"target_width", Impl->TargetWidth},
@@ -879,9 +879,9 @@ nlohmann::json Renderer::Inspect() const {
              {"shadow_atlas_resolution", Impl->Shadows.LocalShadowAtlasResolution},
              {"shadow_tile_sizes",
               [this]() {
-                  nlohmann::json Sizes = nlohmann::json::array();
+                  core::Json Sizes = core::Json::MakeArray();
                   for (const ImplState::LocalShadowView& View : Impl->Shadows.LocalShadowViews) {
-                      Sizes.push_back(View.Size);
+                      Sizes.PushBack(View.Size);
                   }
                   return Sizes;
               }()},

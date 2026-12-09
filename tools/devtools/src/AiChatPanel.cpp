@@ -10,7 +10,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -19,6 +18,7 @@
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/platform/FileUtility.h"
@@ -99,18 +99,18 @@ struct SavedChat {
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
-    if (!Root.is_object()) {
+    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    if (!Root.IsObject()) {
         return {};
     }
-    return SavedChat{.AgentId = Root.value("agent", ""), .SessionId = Root.value("session_id", "")};
+    return SavedChat{.AgentId = Root.StringOr("agent"), .SessionId = Root.StringOr("session_id")};
 }
 
 void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat& Chat) {
     std::error_code Error;
     std::filesystem::create_directories(StateDirectory, Error);
     std::ofstream Stream(StateDirectory / "session.json", std::ios::binary | std::ios::trunc);
-    Stream << core::ToCanonicalJsonText(nlohmann::json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
+    Stream << core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
 }
 
 // Button label for a permission option the agent left unnamed.
