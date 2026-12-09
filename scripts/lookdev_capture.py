@@ -123,7 +123,7 @@ def build_commands(args, content_root):
             rpc("scene_load", {"path": logical})
         rpc("sim_step", {"frames": args.warmup_ticks})
         # Every Shot_* camera of the scene, or those of them --shots names (the character presets share
-        # full/face/feet/kit; the materials scene has its own).
+        # medium/full/face/feet/kit; the materials scene has its own).
         shots = [shot for shot in cameras if not args.shots or shot in args.shots]
         if not shots:
             print(f"[lookdev_capture] {preset}: none of the shots {', '.join(args.shots)}, skipped", file=sys.stderr)

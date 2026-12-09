@@ -6,7 +6,8 @@ Every shader / lighting / post-process change is compared before and after in th
   lookdev_night   street lamp (toon key spot) + cool moon fill + dark sky, EV100 5.5
   lookdev_indoor  ceiling track spot (toon key) + warm table lamp + dim bounce "sky", walls, EV100 7.0
 
-Each scene holds the same four shot cameras (Shot_Full, Shot_Face, Shot_Feet, Shot_Kit; Shot_Full is primary).
+Each scene holds the same five shot cameras (Shot_Medium, Shot_Full, Shot_Face, Shot_Feet, Shot_Kit; Shot_Medium is
+primary: character from the knees up beside the kit, the framing of the day goldens).
 scripts/lookdev_capture.py switches between them and captures every preset x shot in one headless run.
 
   lookdev_materials  background Lit PBR without a character: the PBR material kit (scripts/generate_pbr_material_kit.py:
@@ -36,7 +37,8 @@ from sample_scene_parts import mesh, normalize, stable_uuid, write_scene  # noqa
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
-SHOTS = ("Full", "Face", "Feet", "Kit")
+SHOTS = ("Full", "Face", "Feet", "Kit", "Medium")  # index = camera uuid slot, so new shots go last
+PRIMARY_SHOT = "Medium"
 KIT_POSITION = (-0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
 SUN_DIRECTION = [
     -0.5503027497914861,
@@ -62,6 +64,8 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
         "Face": ([-0.24, eye_height + 0.01, -0.72], [0.0, eye_height - 0.04, 0.0], 30.0),
         "Feet": ([-0.75, 0.42, -1.55], [-0.3, 0.14, 0.0], 36.0),
         "Kit": ([kx - 0.12, 1.0, -1.25], [kx, 0.82, 0.0], 30.0),
+        # Knees up, kit fully in frame: about 1.5x the full shot, so face, chart and balls read at 320 x 240.
+        "Medium": ([-0.62, 1.1, -2.5], [-0.34, 1.02, 0.0], 30.0),
     }
     entities = []
     for index, name in enumerate(SHOTS):
@@ -72,12 +76,12 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                 "tag": "",
                 "uuid": uuid(preset_index, index),
                 "components": {
-                    "Camera": {"is_active": name == "Full"},
+                    "Camera": {"is_active": name == PRIMARY_SHOT},
                     "Exposure": {"ev100": exposure_ev100},
                     "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
                     "Transform": transform(eye, look_at_quat(eye, target)),
                 }
-                | ({"FreeFlyCamera": {}} if name == "Full" else {}),
+                | ({"FreeFlyCamera": {}} if name == PRIMARY_SHOT else {}),
             }
         )
     return entities

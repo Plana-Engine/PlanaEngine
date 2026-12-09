@@ -39,7 +39,7 @@ using namespace plana;
 }
 
 constexpr std::array<std::string_view, 3> Presets = {"day", "night", "indoor"};
-constexpr std::array<std::string_view, 4> Shots = {"Shot_Full", "Shot_Face", "Shot_Feet", "Shot_Kit"};
+constexpr std::array<std::string_view, 5> Shots = {"Shot_Medium", "Shot_Full", "Shot_Face", "Shot_Feet", "Shot_Kit"};
 
 [[nodiscard]] f64 MeanLuminance(const render::ImageRgba8& Image) {
     f64 Sum = 0.0;
@@ -75,7 +75,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             REQUIRE(Engine.StepFrames(2) == 2ULL);
             world::World& World = Engine.GetWorld();
 
-            // Exactly one active camera (Shot_Full), so opening the scene in a window starts on the full shot.
+            // Exactly one active camera (Shot_Medium), so opening the scene in a window starts on the medium shot.
             u32 ActiveCount = 0;
             for (const std::string_view Name : Shots) {
                 const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
@@ -96,7 +96,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 const f64 Mean = MeanLuminance(Image);
                 CHECK(Mean > 0.04);
                 CHECK(Mean < 0.85);
-                if (Shot == "Shot_Full" || Shot == "Shot_Face") {
+                if (Shot == "Shot_Medium" || Shot == "Shot_Full" || Shot == "Shot_Face") {
                     CHECK(Engine.GetRenderer()->GetLastFrameStats().ToonInstances > 0u);
                 }
             }
@@ -112,7 +112,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
         std::string_view Golden;
     };
     static constexpr std::array<GoldenShot, 2> Goldens = {{
-        {.Preset = "day", .Shot = "Shot_Full", .Golden = "lookdev_day_full_320x240.png"},
+        {.Preset = "day", .Shot = "Shot_Medium", .Golden = "lookdev_day_medium_320x240.png"},
         {.Preset = "night", .Shot = "Shot_Face", .Golden = "lookdev_night_face_320x240.png"},
     }};
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -201,7 +201,7 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
 }
 
 // Every other golden is drawn with anti-aliasing off; these two guard the anti-aliasing passes themselves, on the day
-// full shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
+// medium shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
 // the capture, so its history is the same every run.
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
     struct AntiAliasingShot {
@@ -210,10 +210,12 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
         std::string_view Golden;
     };
     static constexpr std::array<AntiAliasingShot, 2> Goldens = {{
-        {.Mode = render::AntiAliasingMode::Fxaa, .PassName = "FxaaPass", .Golden = "lookdev_day_full_fxaa_320x240.png"},
+        {.Mode = render::AntiAliasingMode::Fxaa,
+         .PassName = "FxaaPass",
+         .Golden = "lookdev_day_medium_fxaa_320x240.png"},
         {.Mode = render::AntiAliasingMode::Taa,
          .PassName = "TaaResolvePass",
-         .Golden = "lookdev_day_full_taa_320x240.png"},
+         .Golden = "lookdev_day_medium_taa_320x240.png"},
     }};
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -226,7 +228,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             Engine.GetRenderTuning().EditParams([&Item](runtime::RenderTuningParams& Params) {
                 Params.AntiAliasing = Item.Mode;
             });
-            MakeActive(Engine.GetWorld(), "Shot_Full");
+            MakeActive(Engine.GetWorld(), "Shot_Medium");
             REQUIRE(Engine.StepFrames(16) == 16ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();
             REQUIRE(TargetRenderer != nullptr);

@@ -7,9 +7,8 @@
       "tag": "",
       "uuid": "87787085-b2c6-5f8b-b573-f69353cc1fed",
       "components": {
-        "FreeFlyCamera": {},
         "Camera": {
-          "is_active": true
+          "is_active": false
         },
         "Exposure": {
           "ev100": 7.0
@@ -91,6 +90,30 @@
         "Transform": {
           "position": [-0.87, 1.0, -1.25],
           "rotation": [-0.0477139, 0.0034023, 0.9963255, 0.0710441],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Medium",
+      "tag": "",
+      "uuid": "7f056e4e-a6bd-5bd3-8894-99f9dee449e3",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 7.0
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [-0.62, 1.1, -2.5],
+          "rotation": [-0.0557316, 0.0008859, 0.9983193, 0.0158698],
           "scale": [1.0, 1.0, 1.0]
         }
       }

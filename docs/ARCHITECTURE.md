@@ -546,7 +546,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
 .\build\windows-debug\bin\plana.exe --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --rpc '{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}}' --golden tests/golden/lookdev_day_full_320x240.png --golden-diff scratch/diff.png
+.\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --rpc '{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}}' --golden tests/golden/lookdev_day_medium_320x240.png --golden-diff scratch/diff.png
 .\build\windows-debug\bin\plana.exe --render --mcp
 .\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
 ```
