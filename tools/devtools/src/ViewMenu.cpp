@@ -2,7 +2,9 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -153,6 +155,48 @@ void DrawViewMenu(runtime::RenderTuningStore& Tuning) {
         ImGui::EndMenu();
     }
     ImGui::EndMenu();
+}
+
+void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidden) {
+    const runtime::RenderTuningParams& Current = Tuning.GetParams();
+    const DebugDrawFlags Shown{
+        .PhysicsColliders = Current.DrawPhysicsColliders,
+        .PhysicsContacts = Current.DrawPhysicsContacts,
+        .PhysicsVelocities = Current.DrawPhysicsVelocities,
+        .PhysicsConstraints = Current.DrawPhysicsConstraints,
+        .HumanoidSkeleton = Current.DrawHumanoidSkeleton,
+        .WorldOriginAxes = Current.DrawWorldOriginAxes,
+    };
+    const auto AnyOn = [](const DebugDrawFlags& Flags) {
+        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
+            Flags.HumanoidSkeleton || Flags.WorldOriginAxes;
+    };
+    DebugDrawFlags Next{};
+    if (AnyOn(Shown)) {
+        Hidden = Shown;
+    } else if (AnyOn(Hidden)) {
+        Next = Hidden;
+    } else {
+        Next.PhysicsColliders = true;
+        Next.HumanoidSkeleton = true;
+    }
+    Tuning.EditParams([&Next](runtime::RenderTuningParams& Params) {
+        Params.DrawPhysicsColliders = Next.PhysicsColliders;
+        Params.DrawPhysicsContacts = Next.PhysicsContacts;
+        Params.DrawPhysicsVelocities = Next.PhysicsVelocities;
+        Params.DrawPhysicsConstraints = Next.PhysicsConstraints;
+        Params.DrawHumanoidSkeleton = Next.HumanoidSkeleton;
+        Params.DrawWorldOriginAxes = Next.WorldOriginAxes;
+    });
+}
+
+void CycleVisualizationMode(runtime::RenderTuningStore& Tuning) {
+    const VisualizationMode Current = Tuning.GetParams().VisualizationMode;
+    const auto Found = std::ranges::find_if(MenuEntries, [Current](const VisualizationMenuEntry& Entry) {
+        return Entry.Mode == Current;
+    });
+    const bool Last = Found == MenuEntries.end() || std::next(Found) == MenuEntries.end();
+    SetMode(Tuning, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
 void HandleViewHotkeys(runtime::RenderTuningStore& Tuning) {

@@ -213,6 +213,8 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         devtools::DevToolsConfig ToolsConfig{};
         // DevTools always opens a window, so a person is there: the AI chat connects right away.
         ToolsConfig.ConnectAiChatAtStart = true;
+        // Opens like an editor: the scene waits for Play (F5).
+        ToolsConfig.StartPaused = true;
         if (!ActiveDevTools->Initialize(EngineRuntime, ToolsConfig)) {
             EngineRuntime.Shutdown();
             core::Logger::SetConsoleEnabled(PreviousConsole);

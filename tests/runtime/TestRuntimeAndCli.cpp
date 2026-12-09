@@ -857,7 +857,12 @@ namespace {
 
 // Boots a headless runtime on a temp content root, writes a Tuning file, edits it on disk, and steps one frame.
 // Returns how many Hot Reload events that frame applied.
-[[nodiscard]] plana::u64 CountHotReloadsAfterEdit(std::optional<plana::u32> PollIntervalMs, const char* Stem) {
+// With FullReload the edit is followed by Runtime::RequestFullReload (DevTools Ctrl+R).
+[[nodiscard]] plana::u64 CountHotReloadsAfterEdit(
+    std::optional<plana::u32> PollIntervalMs,
+    const char* Stem,
+    bool FullReload = false
+) {
     const std::filesystem::path TemporaryContent = plana::test::MakeUniqueTemporaryPath(Stem);
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
@@ -879,6 +884,9 @@ namespace {
         "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"simulation_speed_scale":2.5}})"
     ));
+    if (FullReload) {
+        Engine.RequestFullReload();
+    }
     REQUIRE(Engine.StepFrame());
     const plana::u64 Applied = Engine.GetStats().HotReloadEventsApplied;
 
@@ -897,6 +905,9 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
     }
     SECTION("A long interval defers polling past the first frame") {
         REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_deferred") == 0u);
+    }
+    SECTION("Reload all polls on the next frame even inside a long interval") {
+        REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_full_reload", true) == 1u);
     }
 }
 

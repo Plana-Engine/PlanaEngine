@@ -279,7 +279,7 @@ u32 Runtime::PollShaderHotReload() {
     if (Self->ShaderWatcher.GetWatchedCount() == 0u || !Self->RendererLayer) {
         return 0;
     }
-    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless);
+    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->ShaderWatcher.PollChanges(ForceHash);
     if (Events.empty()) {
         return 0;
@@ -315,7 +315,7 @@ u32 Runtime::PollHotReload() {
         }
     }
 
-    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless);
+    const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
     for (const platform::WatchedFileEvent& Event : Events) {

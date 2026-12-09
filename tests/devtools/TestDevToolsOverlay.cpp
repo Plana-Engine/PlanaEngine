@@ -200,7 +200,10 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Escape"}) {
+    for (const std::string_view Keys :
+         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",  "Ctrl+D",
+          "Delete", "Ctrl+S", "F4",     "F5",     "Alt+P",  "Pause",  "Escape",  "Shift+F5",
+          "F6",     "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -208,7 +211,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         INFO(Keys);
         REQUIRE(HasRow("View", Keys));
     }
-    REQUIRE(HasRow("Window", "PrintScreen"));
+    REQUIRE(HasRow("Window", "F12 / PrintScreen"));
+    REQUIRE(HasRow("Window", "F11"));
     // Game input comes from the live bindings (content/config/input_actions.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
@@ -374,6 +378,62 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(!Session.LoadScene("", Error));
 
     Session.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[devtools]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-start-paused-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools StartPaused test");
+    }
+
+    {
+        // Without StartPaused (tests, tools) the world keeps running.
+        plana::devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine));
+        CHECK_FALSE(Engine.IsSimulationPaused());
+        Session.Shutdown();
+    }
+
+    plana::devtools::DevToolsConfig ToolsConfig{};
+    ToolsConfig.StartPaused = true;
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    CHECK(Engine.IsSimulationPaused());
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.IsSimulationPaused());
+
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+
+    // Play, then load another scene: it opens paused again, not yet played.
+    Engine.SetSimulationPaused(false);
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
+    std::string Error;
+    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json", Error));
+    CHECK(Engine.IsSimulationPaused());
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+
+    // Stop (Shift+F5) while playing: the scene file reopens, paused, and the state is Editing again.
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    Session.InjectStopKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.IsSimulationPaused());
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Engine.GetLoadedScenePath() == "engine://scenes/default_sandbox.scene.json");
+
+    // Closing DevTools leaves the runtime running.
+    Session.Shutdown();
+    CHECK_FALSE(Engine.IsSimulationPaused());
     Engine.Shutdown();
 }
 
