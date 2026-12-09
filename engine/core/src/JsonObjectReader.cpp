@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <memory>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <utility>
 
@@ -136,20 +134,6 @@ std::string JsonObjectReader::ElementPath(std::string_view Key, usize Index) con
 }
 
 void JsonObjectReader::ReadRaw(std::string_view Key, Json& OutValue) {
-    if (const Json* Value = Take(Key)) {
-        OutValue = *Value;
-    }
-}
-
-JsonObjectReader::JsonObjectReader(const nlohmann::json& InObject, std::string InPath, UnknownKeys InUnknownKeys)
-    : JsonObjectReader(std::make_shared<const Json>(InObject), std::move(InPath), InUnknownKeys) {}
-
-JsonObjectReader::JsonObjectReader(std::shared_ptr<const Json> InOwned, std::string InPath, UnknownKeys InUnknownKeys)
-    : JsonObjectReader(*InOwned, std::move(InPath), InUnknownKeys) {
-    Owned = std::move(InOwned);
-}
-
-void JsonObjectReader::ReadRaw(std::string_view Key, nlohmann::json& OutValue) {
     if (const Json* Value = Take(Key)) {
         OutValue = *Value;
     }
