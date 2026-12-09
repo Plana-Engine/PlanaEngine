@@ -740,12 +740,12 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 **목표**: 시간대·대기·반사 표현을 도시 규모로 확장하고, 그 위에서 Toon 캐릭터 라이팅이 시간대에 맞게 따라가도록 함
 
 - **핵심 산출물**
-  - **Thin Normal/Roughness Prepass**: M6 `DepthStencilPrepass`에 Thin Normal/Roughness 타깃 1장을 추가하고 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환(SSR·림라이트 공통 입력)
-  - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개의 원거리 확장, 야간 조명 자동 점등, 노면 러프니스(젖음) 반응 및 화면 공간 반사(SSR, Thin Prepass 입력) 기초(선언적 `environment.json` `Tuning` + `Hot Reload`)
+  - **프리패스 Early-Z 공유**: 포워드 패스가 프리패스 깊이를 공유하는 Early-Z로 전환합니다(Thin Normal/Roughness 타깃은 SSR과 함께 먼저 들어감, 림라이트도 같은 타깃을 입력으로 씀)
+  - **동적 시간대(Day / Sunset / Night) · 대기 산란 & 반사**: 태양/달 궤도, 대기 산란 스카이, 시간대별 시분할 IBL 환경광 갱신, 거리/높이 볼류메트릭 안개의 원거리 확장, 야간 조명 자동 점등, 노면 러프니스(젖음) 반응과 그 위의 화면 공간 반사(SSR은 먼저 들어감) 조정(선언적 `environment.json` `Tuning` + `Hot Reload`)
   - **TOD 연동 캐릭터 라이팅**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동)
   - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(`ReflectionProbeComponent`).
     M27에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
-- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산은 이미 있습니다(ARCHITECTURE 3.2).
+- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산, Thin Normal/Roughness 프리패스와 화면 공간 반사(SSR)는 이미 있습니다(ARCHITECTURE 3.2).
   M27은 이것들을 시간대·도시 규모에 맞춥니다.
 - **완료 조건 밖 후보: 배경·소품 PBR 품질**: 캐릭터는 Toon 셰이더를 그대로 두고, 건물·바닥·금속 같은 배경과 소품만 PBR 품질을 올립니다(원신·명조식 NPR 캐릭터 + PBR 배경 조합).
   기본 PBR(Metallic-Roughness, Cook-Torrance GGX, Split-Sum IBL, AO 기반 스페큘러 차폐)은 M3에 이미 있지만, 주변 반사가 씬 전체에 하나뿐인 하늘 큐브맵이라 실내·골목에서는 금속과 매끈한 바닥이 제 질감을 내지 못합니다.

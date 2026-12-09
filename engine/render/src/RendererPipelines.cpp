@@ -1,6 +1,7 @@
 #include "RendererPipelines.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <utility>
 
@@ -111,6 +112,14 @@ using rhi::ShaderStage;
         Stage(
             "PbrLit",
             "PbrLit.slang",
+            "FragmentMainNormalRoughness",
+            ShaderStage::Fragment,
+            "PbrNormalRoughnessFS",
+            &Shaders::PbrNormalRoughnessFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
             "OutlineVertexMain",
             ShaderStage::Vertex,
             "CharacterOutlineVS",
@@ -188,6 +197,30 @@ using rhi::ShaderStage;
             ShaderStage::Fragment,
             "ScreenOcclusionDenoiseFS",
             &Shaders::ScreenOcclusionDenoiseFs
+        ),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ScreenReflectionVS",
+            &Shaders::ScreenReflectionVs
+        ),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "TraceMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionTraceFS",
+            &Shaders::ScreenReflectionTraceFs
+        ),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "ResolveMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionResolveFS",
+            &Shaders::ScreenReflectionResolveFs
         ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
@@ -458,16 +491,18 @@ using rhi::ShaderStage;
 }
 
 // Depth/stencil prepass: depth for Toon rim light / bangs shadow, stencil marks pixels whose front-most
-// opaque surface is hair so eyes & eyebrows can be blended through bangs afterwards.
+// opaque surface is hair so eyes & eyebrows can be blended through bangs afterwards. WriteNormalRoughness adds the
+// thin normal / roughness target screen-space reflections read.
 [[nodiscard]] rhi::GraphicsPipelineDescription PrepassDescription(
     const Shaders& S,
     rhi::CullMode Cull,
     bool WriteHairStencil,
+    bool WriteNormalRoughness,
     std::string_view Name
 ) {
     rhi::GraphicsPipelineDescription Description{
         .VertexShader = S.PbrVs,
-        .FragmentShader = S.PbrDepthOnlyFs,
+        .FragmentShader = WriteNormalRoughness ? S.PbrNormalRoughnessFs : S.PbrDepthOnlyFs,
         .VertexAttributes = PbrVertexAttributes(),
         .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
         .ColorAttachmentFormats = {},
@@ -479,6 +514,9 @@ using rhi::ShaderStage;
         .PushConstantBytes = sizeof(PbrPushConstants),
         .DebugName = std::string(Name),
     };
+    if (WriteNormalRoughness) {
+        Description.ColorAttachmentFormats = {PrepassNormalRoughnessFormat};
+    }
     if (WriteHairStencil) {
         Description.Stencil = rhi::StencilState{
             .Enable = true,
@@ -735,7 +773,7 @@ using rhi::ShaderStage;
         "PrepassSingleSidedPipeline",
         &Pipes::PrepassSingleSidedPipeline,
         [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::Back, false, "PrepassSingleSidedPipeline");
+            return PrepassDescription(S, CullMode::Back, false, false, "PrepassSingleSidedPipeline");
         },
         false
     ));
@@ -743,7 +781,7 @@ using rhi::ShaderStage;
         "PrepassDoubleSidedPipeline",
         &Pipes::PrepassDoubleSidedPipeline,
         [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::None, false, "PrepassDoubleSidedPipeline");
+            return PrepassDescription(S, CullMode::None, false, false, "PrepassDoubleSidedPipeline");
         },
         false
     ));
@@ -751,10 +789,41 @@ using rhi::ShaderStage;
         "PrepassHairStencilPipeline",
         &Pipes::PrepassHairStencilPipeline,
         [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::None, true, "PrepassHairStencilPipeline");
+            return PrepassDescription(S, CullMode::None, true, false, "PrepassHairStencilPipeline");
         },
         false
     ));
+
+    struct NormalRoughnessPrepass {
+        std::string_view Name;
+        rhi::GraphicsPipelineHandle Pipes::* Slot;
+        CullMode Cull;
+        bool WriteHairStencil;
+    };
+    constexpr std::array<NormalRoughnessPrepass, 3> NormalRoughnessPrepasses{{
+        {"PrepassNormalRoughnessSingleSidedPipeline",
+         &Pipes::PrepassNormalRoughnessSingleSidedPipeline,
+         CullMode::Back,
+         false},
+        {"PrepassNormalRoughnessDoubleSidedPipeline",
+         &Pipes::PrepassNormalRoughnessDoubleSidedPipeline,
+         CullMode::None,
+         false},
+        {"PrepassNormalRoughnessHairStencilPipeline",
+         &Pipes::PrepassNormalRoughnessHairStencilPipeline,
+         CullMode::None,
+         true},
+    }};
+    for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
+        Out.push_back(Graphics(
+            Prepass.Name,
+            Prepass.Slot,
+            [Prepass](const Shaders& S) {
+                return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            },
+            false
+        ));
+    }
 
     // CharacterOutlinePass: inverted hull (front-face culled) extruded along smoothed normals.
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
@@ -835,6 +904,35 @@ using rhi::ShaderStage;
                 rhi::Format::RG16Float,
                 sizeof(ScreenOcclusionPushConstants),
                 "ScreenOcclusionDenoisePipeline"
+            );
+        },
+        false
+    ));
+    // Screen-space reflections: optional, a failure only turns the effect off.
+    Out.push_back(Graphics(
+        "ScreenReflectionTracePipeline",
+        &Pipes::ScreenReflectionTracePipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionTraceFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionTracePipeline"
+            );
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "ScreenReflectionResolvePipeline",
+        &Pipes::ScreenReflectionResolvePipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionResolveFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionResolvePipeline"
             );
         },
         false

@@ -204,18 +204,19 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다.
   기하·재질 슬롯은 아레나와 Free-List로 회수합니다.
-- **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 완료 / Thin Prepass M27 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다.
+- **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 · Thin Normal/Roughness Prepass·SSR 완료 / 포워드 Early-Z 공유 M27 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다.
   Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
-- **Visualization mode (뷰포트 분석 모드)** `[완료: 21개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
+  화면 공간 반사(SSR)는 프리패스가 함께 쓰는 Thin Normal/Roughness 타깃과 지난 프레임 TAA 결과로 `LitPBR` 표면의 반사만 바꾸고, 광선이 빗나간 곳은 반사 프로브와 하늘 IBL이 그대로 맡습니다.
+- **Visualization mode (뷰포트 분석 모드)** `[완료: 22개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
-  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 메시 LOD, 로컬 그림자 예산, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
+  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 메시 LOD, 로컬 그림자 예산, 화면 공간 반사 품질, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
   씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
   카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
   렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
 - **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님).
   엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
-- **단계적 확장 경로 (고밀도 도심 → 대규모 오픈월드)**: GPU-Driven Frustum Culling + Bindless PBR/CSM/IBL(M3, 완료) → Depth/Stencil Prepass + PBR/Toon 하이브리드 캐릭터 패스(M6, 완료) → Clustered Forward+ 다중 광원·볼류메트릭 산란(M7, 완료) → Thin Normal/Roughness Prepass·TOD 캐릭터 라이팅·대기 산란·SSR(M27) → `BC1`~`BC7` VRAM 스트리밍 예산·HLOD(M26) → 날씨 연동 파티클·데칼 VFX(M28).
+- **단계적 확장 경로 (고밀도 도심 → 대규모 오픈월드)**: GPU-Driven Frustum Culling + Bindless PBR/CSM/IBL(M3, 완료) → Depth/Stencil Prepass + PBR/Toon 하이브리드 캐릭터 패스(M6, 완료) → Clustered Forward+ 다중 광원·볼류메트릭 산란(M7, 완료) → Thin Normal/Roughness Prepass·SSR(완료) → TOD 캐릭터 라이팅·대기 산란·젖은 노면 반사(M27) → `BC1`~`BC7` VRAM 스트리밍 예산·HLOD(M26) → 날씨 연동 파티클·데칼 VFX(M28).
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
 - **실용적 하이브리드 ECS** `[완료 M2]`: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS로 관리합니다.

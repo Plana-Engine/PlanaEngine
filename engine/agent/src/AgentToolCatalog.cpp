@@ -328,15 +328,16 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
         AgentToolSpecification{
             .Kind = AgentToolKind::Control,
             .Name = "render_capture",
-            .Description = "Render the current scene offscreen, save PNG, and optionally run Golden Image "
-                           "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
-                           "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
-                           "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
-                           "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
-                           "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
-                           "CsmCascades, ScreenOcclusion, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
-                           "tuning_inspect render visualization_mode description). To keep a mode on, "
-                           "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
+            .Description =
+                "Render the current scene offscreen, save PNG, and optionally run Golden Image "
+                "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
+                "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+                "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
+                "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
+                "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
+                "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
+                "tuning_inspect render visualization_mode description). To keep a mode on, "
+                "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",

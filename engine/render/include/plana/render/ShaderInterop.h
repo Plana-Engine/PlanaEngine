@@ -42,8 +42,9 @@ inline constexpr u32 MaterialFlagAlphaBlend = 4u;
 // `PbrPushConstants::PassFlags` (PassFlag* in `PbrLit.slang`).
 inline constexpr u32 PassFlagSeeThrough = 1u;
 inline constexpr u32 PassFlagNoSceneDepth = 2u;
-// Transparent and see-through draws: the screen-space occlusion texture holds the opaque surface behind them.
-inline constexpr u32 PassFlagNoScreenOcclusion = 4u;
+// Transparent and see-through draws: the screen-space occlusion and reflection textures hold the opaque surface behind
+// them, so these draws read neither.
+inline constexpr u32 PassFlagNoScreenSpaceTextures = 4u;
 // Wireframe visualization mode: the line-raster overlay draw outputs the edge color.
 inline constexpr u32 PassFlagWireframe = 8u;
 // Transparent draws after the fog apply pass: the surface fogs itself at its own depth (FogVolume.slang).
@@ -72,6 +73,7 @@ inline constexpr u32 VisualizationModeMeshLod = 17u;
 inline constexpr u32 VisualizationModeSceneDepth = 18u;
 inline constexpr u32 VisualizationModeMotionVectors = 19u;
 inline constexpr u32 VisualizationModeLightComplexity = 20u;
+inline constexpr u32 VisualizationModeScreenReflections = 21u;
 
 // `CullPushConstants::FilterFlags` (CullFilter* in `CullInstances.slang`): which instances one GPU
 // culling dispatch keeps.
