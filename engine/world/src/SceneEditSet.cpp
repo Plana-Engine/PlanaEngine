@@ -18,7 +18,6 @@ namespace {
     return core::Json{
         {"uuid", SourceWorld.GetUuid(Entity).ToString()},
         {"name", Full.StringOr("name")},
-        {"tag", Full.StringOr("tag")},
         {"components",
          Components != nullptr ? SceneSerializer::SceneComponentsOf(SourceWorld, Entity, *Components)
                                : core::Json::MakeObject()},
@@ -74,7 +73,7 @@ void SceneEditSet::RecordFields(
     }
 }
 
-void SceneEditSet::RecordNameAndTag(const World& SourceWorld, EntityId Entity) {
+void SceneEditSet::RecordName(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
     if (!SourceWorld.IsAlive(Entity)) {
         return;
@@ -82,7 +81,6 @@ void SceneEditSet::RecordNameAndTag(const World& SourceWorld, EntityId Entity) {
     const core::Json Entry = MakeEntry(SourceWorld, Entity);
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
     Edits.Header["name"] = Entry.StringOr("name");
-    Edits.Header["tag"] = Entry.StringOr("tag");
 }
 
 void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::string_view Component) {
@@ -169,9 +167,6 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
         if (const core::Json* Name = Edits.Header.Find("name")) {
             Entry["name"] = *Name;
         }
-        if (const core::Json* Tag = Edits.Header.Find("tag")) {
-            Entry["tag"] = *Tag;
-        }
         if (!Entry.Contains("components") || !Entry["components"].IsObject()) {
             Entry["components"] = core::Json::MakeObject();
         }
@@ -219,8 +214,8 @@ core::Json SceneEditSet::Inspect() const {
             {"components", std::move(Components)},
             {"removed_components", std::move(Removed)},
         };
-        if (!Edits.Spawned && (Edits.Header.Contains("name") || Edits.Header.Contains("tag"))) {
-            Item["name_or_tag_changed"] = true;
+        if (!Edits.Spawned && Edits.Header.Contains("name")) {
+            Item["name_changed"] = true;
         }
         List.PushBack(std::move(Item));
     }

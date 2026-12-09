@@ -26,7 +26,7 @@ public:
     struct EntityEdits {
         bool Spawned = false;
         bool Destroyed = false;
-        // Spawned: the whole scene entry. Otherwise: "name"/"tag" when changed.
+        // Spawned: the whole scene entry. Otherwise: "name" when changed.
         core::Json Header = core::Json::MakeObject();
         // Component -> changed fields (entities that are not spawned; a spawned one keeps them in Header).
         std::map<std::string, core::Json> ChangedFields;
@@ -44,7 +44,7 @@ public:
         std::span<const std::string> Fields
     );
     // Name and tag (they live in the scene entry header, not under "components").
-    void RecordNameAndTag(const World& SourceWorld, EntityId Entity);
+    void RecordName(const World& SourceWorld, EntityId Entity);
     void RecordComponentRemoved(const core::Uuid& EntityUuid, std::string_view Component);
     void RecordDestroyed(const core::Uuid& EntityUuid);
 

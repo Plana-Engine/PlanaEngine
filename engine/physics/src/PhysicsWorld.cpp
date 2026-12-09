@@ -566,6 +566,8 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<LockedAxesComponent>();
     TargetWorld.RegisterComponent<ColliderComponent>();
     TargetWorld.RegisterComponent<CharacterControllerComponent>();
+    TargetWorld.RegisterComponent<CharacterMoveInputComponent>();
+    TargetWorld.RegisterComponent<CharacterExternalControlComponent>();
     TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
     TargetWorld.RegisterComponent<RagdollRuntimeComponent>();
@@ -812,7 +814,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
 
 bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity) {
     if (const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity)) {
-        if (Character->Enabled && !Character->ExternalControlActive) {
+        if (Character->Enabled && !TargetWorld.Has<CharacterExternalControlComponent>(Entity)) {
             return true;
         }
     }

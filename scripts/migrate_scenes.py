@@ -25,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_json import to_canonical_text  # noqa: E402
-from sample_scene_parts import ZERO_UUID, entity_uuid, player  # noqa: E402
+from sample_scene_parts import ZERO_UUID, entity_uuid, facing_rotation, player  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
@@ -577,6 +577,87 @@ def mesh_components(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+CHARACTER_MOVE_INPUT_FIELDS = ("crouch", "move_input", "move_speed_mps", "reference_yaw_rad")
+
+
+def character_move_input(scene: dict) -> None:
+    """What a character is asked to do each tick left CharacterController (which keeps its settings): move_input,
+    reference_yaw_rad, move_speed_mps and crouch went to a CharacterMoveInput, which every PlayerCharacterControl
+    character needs, and external_control_active true became a CharacterExternalControl marker."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        character = components.get("CharacterController")
+        if not isinstance(character, dict):
+            continue
+        before = set(components)
+        move_input = {key: character.pop(key) for key in CHARACTER_MOVE_INPUT_FIELDS if key in character}
+        if move_input or "PlayerCharacterControl" in components:
+            components.setdefault("CharacterMoveInput", {}).update(move_input)
+        if character.pop("external_control_active", False) is True:
+            components.setdefault("CharacterExternalControl", {})
+        if set(components) != before:
+            entity["components"] = dict(sorted(components.items()))
+
+
+IDENTITY_ROTATION = [1.0, 0.0, 0.0, 0.0]
+
+
+def bone_socket_children(scene: dict) -> None:
+    """SocketAttachment left: an entity on a bone socket is a ChildOf child of the humanoid (target) with a BoneSocket
+    (socket_name), and its Transform is the offset from the socket (local_offset, local_rotation, local_scale). A
+    disabled attachment or one without a target only goes."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        attachment = components.pop("SocketAttachment", None)
+        if not isinstance(attachment, dict):
+            continue
+        target = attachment.get("target", ZERO_UUID)
+        if attachment.get("enabled", True) is True and target != ZERO_UUID:
+            components["ChildOf"] = {"parent": target}
+            components["BoneSocket"] = {"socket_name": attachment.get("socket_name", "")}
+            components["Transform"] = {
+                "position": attachment.get("local_offset", [0.0, 0.0, 0.0]),
+                "rotation": attachment.get("local_rotation", IDENTITY_ROTATION),
+                "scale": attachment.get("local_scale", [1.0, 1.0, 1.0]),
+            }
+        entity["components"] = dict(sorted(components.items()))
+
+
+OLD_DEFAULT_SUN_DIRECTION = [-0.55, 0.80, -0.65]
+
+
+def directional_light_rotation(scene: dict) -> None:
+    """A DirectionalLight shines along its entity's forward (-Z): sun_direction (toward the sun, the old default when
+    absent) became the rotation of the light entity's Transform, which every DirectionalLight needs."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        light = components.get("DirectionalLight")
+        if not isinstance(light, dict):
+            continue
+        toward_sun = light.pop("sun_direction", None)
+        if toward_sun is None and "Transform" in components:
+            continue
+        rotation = facing_rotation([-c for c in (toward_sun or OLD_DEFAULT_SUN_DIRECTION)])
+        transform = components.setdefault(
+            "Transform", {"position": [0.0, 0.0, 0.0], "rotation": rotation, "scale": [1.0, 1.0, 1.0]}
+        )
+        transform["rotation"] = rotation
+        entity["components"] = dict(sorted(components.items()))
+
+
+def tag_component(scene: dict) -> None:
+    """An entity's "tag" left its header for the Tag component (authoring only; game systems cannot read it). An empty
+    tag only goes."""
+    for entity in scene.get("entities", []):
+        if "tag" not in entity:
+            continue
+        tag = entity.pop("tag")
+        if tag:
+            components = entity.setdefault("components", {})
+            components["Tag"] = {"tag": tag}
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -599,6 +680,10 @@ STEPS = [
     depth_of_field_presence,
     animator_players,
     mesh_components,
+    character_move_input,
+    bone_socket_children,
+    directional_light_rotation,
+    tag_component,
 ]
 
 

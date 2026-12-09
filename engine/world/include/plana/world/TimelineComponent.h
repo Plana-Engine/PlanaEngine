@@ -66,12 +66,12 @@ struct TimelineRuntimeComponent {
     u32 SeekCount = 0;
     bool ClipReady = false;
     bool AudioReady = false;
-    // The light keys sampled this tick (DirectionalLight.color / .sun_direction channels) for the Light entity;
-    // the renderer shines them instead of that DirectionalLight's own Color / SunDirection.
+    // The light keys sampled this tick (DirectionalLight.color / Transform.rotation channels) for the Light entity;
+    // the renderer shines them instead of that DirectionalLight's own Color and its entity's rotation.
     bool SunColorKeyed = false;
     core::Vec3 SunColor{0.0f, 0.0f, 0.0f};
-    bool SunDirectionKeyed = false;
-    core::Vec3 SunDirection{0.0f, 1.0f, 0.0f};
+    bool SunRotationKeyed = false;
+    core::Quat SunRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

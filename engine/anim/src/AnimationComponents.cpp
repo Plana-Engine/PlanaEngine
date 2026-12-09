@@ -418,54 +418,6 @@ const core::TypeDescriptor& ExpressionComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& SocketAttachmentComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<SocketAttachmentComponent>(
-            "SocketAttachment",
-            "Binds entity Transform to a named Bone Socket on a humanoid"
-        )
-            .Requires<world::TransformComponent>()
-            .MarkRootOnly()
-            .Field(
-                "Enabled",
-                &SocketAttachmentComponent::Enabled,
-                core::FieldFlags::Default,
-                "Enable bone socket attachment sync"
-            )
-            .Field(
-                "Target",
-                &SocketAttachmentComponent::Target,
-                core::FieldFlags::Default,
-                "Uuid of the humanoid entity whose bone socket this entity follows"
-            )
-            .Field(
-                "SocketName",
-                &SocketAttachmentComponent::SocketName,
-                core::FieldFlags::Default,
-                "Bone socket name (e.g. RightHandSocket, LeftHandSocket, BackSocket, HeadSocket)"
-            )
-            .Field(
-                "LocalOffset",
-                &SocketAttachmentComponent::LocalOffset,
-                core::FieldFlags::Default,
-                "Additional local offset from socket"
-            )
-            .Field(
-                "LocalRotation",
-                &SocketAttachmentComponent::LocalRotation,
-                core::FieldFlags::Default,
-                "Additional local rotation [w, x, y, z]"
-            )
-            .Field(
-                "LocalScale",
-                &SocketAttachmentComponent::LocalScale,
-                core::FieldFlags::Default,
-                "Local attachment scale"
-            )
-            .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneComponent>(

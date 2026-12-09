@@ -367,16 +367,19 @@ struct AnimationEngine::ImplState {
                 RequiredPoseEntities.push_back(LeaderEntity);
             }
         });
-        TargetWorld.Each<SocketAttachmentComponent>([&](world::EntityId AttachEntity,
-                                                        const SocketAttachmentComponent& SocketComponent) {
-            if (!SocketComponent.Enabled || SocketComponent.SocketName.empty()) {
-                return;
+        TargetWorld.Each<world::BoneSocketComponent, world::ChildOfComponent>(
+            [&](world::EntityId AttachEntity,
+                const world::BoneSocketComponent& Socket,
+                const world::ChildOfComponent& ChildOf) {
+                if (Socket.SocketName.empty()) {
+                    return;
+                }
+                const world::EntityId HostEntity = TargetWorld.Resolve(ChildOf.Parent);
+                if (HostEntity.IsValid() && HostEntity != AttachEntity) {
+                    RequiredPoseEntities.push_back(HostEntity);
+                }
             }
-            const world::EntityId HostEntity = TargetWorld.Resolve(SocketComponent.Target);
-            if (HostEntity.IsValid() && HostEntity != AttachEntity) {
-                RequiredPoseEntities.push_back(HostEntity);
-            }
-        });
+        );
         std::ranges::sort(RequiredPoseEntities);
     }
 
@@ -618,6 +621,7 @@ struct AnimationEngine::ImplState {
         }
         TargetWorld.MatchRuntimeComponents<SkinnedMeshRuntimeComponent>(AnimationWrite);
         TargetWorld.MatchRuntimeComponents<SpringBoneRuntimeComponent>(AnimationWrite);
+        TargetWorld.MatchRuntimeComponents<world::BoneSocketRuntimeComponent>(AnimationWrite);
         // Caches of entities that are gone or lost their SkinnedMesh.
         std::erase_if(CachesByEntity, [&](const auto& Entry) {
             return !TargetWorld.Has<SkinnedMeshComponent>(Entry.first);
@@ -714,6 +718,50 @@ AnimationEngine::~AnimationEngine() {
     }
 }
 
+namespace {
+
+// Where the socket (or joint) named SocketName sits in the host's model space this tick; Found false while the host has
+// no pose or no such socket or joint. An avatar socket adds its own offset, rotation and scale to its joint.
+[[nodiscard]] world::BoneSocketRuntimeComponent PlaceBoneSocket(
+    const EntityAnimationCache* HostState,
+    std::span<const core::Mat4> HostModelMatrices,
+    asset::AssetManager& Assets,
+    const std::string& SocketName
+) {
+    if (HostState == nullptr || HostModelMatrices.empty() || SocketName.empty()) {
+        return {};
+    }
+    i32 JointIndex = -1;
+    core::Mat4 SocketFromJoint{1.0f};
+    core::Vec3 SocketScale{1.0f, 1.0f, 1.0f};
+    if (HostState->Avatar != nullptr) {
+        if (const asset::BoneSocketDescription* Description = HostState->Avatar->FindSocket(SocketName);
+            Description != nullptr && Description->JointIndex >= 0) {
+            JointIndex = Description->JointIndex;
+            SocketFromJoint =
+                glm::translate(core::Mat4{1.0f}, Description->LocalOffset) * glm::mat4_cast(Description->LocalRotation);
+            SocketScale = Description->LocalScale;
+        }
+    }
+    if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
+        if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease)) {
+            JointIndex = HostSkeleton->FindJointIndexByName(SocketName);
+        }
+    }
+    if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, HostModelMatrices.size())) {
+        return {};
+    }
+    const core::Mat4 SocketModel = HostModelMatrices[static_cast<usize>(JointIndex)] * SocketFromJoint;
+    return world::BoneSocketRuntimeComponent{
+        .Found = true,
+        .OffsetM = core::Vec3{SocketModel[3]},
+        .Rotation = glm::normalize(core::ExtractRotation(SocketModel)),
+        .Scale = SocketScale,
+    };
+}
+
+}  // namespace
+
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SkinnedMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
@@ -729,7 +777,6 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<LookAtIkComponent>();
     TargetWorld.RegisterComponent<HandIkComponent>();
     TargetWorld.RegisterComponent<ExpressionComponent>();
-    TargetWorld.RegisterComponent<SocketAttachmentComponent>();
     TargetWorld.RegisterComponent<SpringBoneComponent>();
     TargetWorld.RegisterComponent<AnimatorRuntimeComponent>();
     TargetWorld.RegisterComponent<SkinnedMeshRuntimeComponent>();
@@ -1085,68 +1132,29 @@ void AnimationEngine::FinishStage(world::World& TargetWorld, asset::AssetManager
         }
     }
 
-    // Sync Bone Socket attachments (SocketAttachmentComponent -> TransformComponent) in EntityId
-    // order.
-    bool AnySocketSynced = false;
-    TargetWorld.Each<SocketAttachmentComponent, world::TransformComponent>(
-        [&](world::EntityId AttachEntity,
-            const SocketAttachmentComponent& SocketComponent,
-            world::TransformComponent& AttachTransform) {
-            if (!SocketComponent.Enabled || SocketComponent.SocketName.empty()) {
-                return;
-            }
-            const world::EntityId HostEntity = TargetWorld.Resolve(SocketComponent.Target);
-            if (!HostEntity.IsValid() || HostEntity == AttachEntity) {
-                return;
-            }
-
-            const EntityAnimationCache* HostState = Impl->FindResolvedState(HostEntity);
-            const auto* HostTransform = TargetWorld.TryGet<world::TransformComponent>(HostEntity);
-            const std::span<const core::Mat4> HostModelMatrices = FindModelSpaceMatrices(TargetWorld, HostEntity);
-            if (HostState == nullptr || HostTransform == nullptr || HostModelMatrices.empty()) {
-                return;
-            }
-
-            i32 JointIndex = -1;
-            core::Vec3 SocketOffset = SocketComponent.LocalOffset;
-            core::Quat SocketRotation = SocketComponent.LocalRotation;
-            core::Vec3 SocketScale = SocketComponent.LocalScale;
-
-            if (HostState->Avatar != nullptr) {
-                if (const asset::BoneSocketDescription* SocketDescription =
-                        HostState->Avatar->FindSocket(SocketComponent.SocketName);
-                    SocketDescription != nullptr && SocketDescription->JointIndex >= 0) {
-                    JointIndex = SocketDescription->JointIndex;
-                    SocketOffset = SocketDescription->LocalOffset +
-                        (SocketDescription->LocalRotation * SocketComponent.LocalOffset);
-                    SocketRotation = glm::normalize(SocketDescription->LocalRotation * SocketComponent.LocalRotation);
-                    SocketScale = SocketDescription->LocalScale * SocketComponent.LocalScale;
-                }
-            }
-            if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
-                if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease)) {
-                    JointIndex = HostSkeleton->FindJointIndexByName(SocketComponent.SocketName);
-                }
-            }
-            if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, HostModelMatrices.size())) {
-                return;
-            }
-
-            const core::Mat4& JointModelMatrix = HostModelMatrices[static_cast<usize>(JointIndex)];
-            const core::Mat4 LocalSocketMatrix = glm::translate(core::Mat4{1.0f}, SocketOffset) *
-                glm::mat4_cast(SocketRotation) * glm::scale(core::Mat4{1.0f}, SocketScale);
-            const core::Mat4 CombinedModel = JointModelMatrix * LocalSocketMatrix;
-
-            const core::Vec3 ScaledOffset =
-                HostTransform->Rotation * (core::Vec3{CombinedModel[3]} * HostTransform->Scale);
-            AttachTransform.Position = HostTransform->Position.Translated(ScaledOffset);
-            AttachTransform.Rotation = glm::normalize(HostTransform->Rotation * core::ExtractRotation(CombinedModel));
-            AttachTransform.Scale = SocketScale * HostTransform->Scale;
-            AnySocketSynced = true;
+    // Bone sockets: where each BoneSocket child's bone is in its parent's own space, for World::SyncTransforms to put
+    // between the parent and the child's Transform. Each child reads only its parent's pose, so the order is free.
+    bool AnySocketMoved = false;
+    TargetWorld.Each<world::BoneSocketComponent, world::ChildOfComponent>([&](world::EntityId AttachEntity,
+                                                                              const world::BoneSocketComponent& Socket,
+                                                                              const world::ChildOfComponent& ChildOf) {
+        auto* SocketRun = TargetWorld.RuntimeOf<world::BoneSocketRuntimeComponent>(AnimationWrite, AttachEntity);
+        if (SocketRun == nullptr) {
+            return;
         }
-    );
-
-    if (AnySocketSynced) {
+        const world::EntityId HostEntity = TargetWorld.Resolve(ChildOf.Parent);
+        const world::BoneSocketRuntimeComponent Placed = HostEntity.IsValid() && HostEntity != AttachEntity
+            ? PlaceBoneSocket(
+                  Impl->FindResolvedState(HostEntity),
+                  FindModelSpaceMatrices(TargetWorld, HostEntity),
+                  Assets,
+                  Socket.SocketName
+              )
+            : world::BoneSocketRuntimeComponent{};
+        AnySocketMoved = AnySocketMoved || Placed.Found || SocketRun->Found;
+        *SocketRun = Placed;
+    });
+    if (AnySocketMoved) {
         TargetWorld.SyncTransforms();
     }
 

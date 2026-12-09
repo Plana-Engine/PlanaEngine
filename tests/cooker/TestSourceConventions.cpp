@@ -93,10 +93,17 @@ TEST_CASE(
     CHECK(Near(core::Vec3{Turned.TargetM[0], Turned.TargetM[1], Turned.TargetM[2]}, core::Vec3{-0.08f, 0.16f, 0.24f}));
 }
 
-TEST_CASE("VMD light: the stored direction is where light travels; the sun is the other way", "[cooker][conventions]") {
-    // Light travelling (-0.5, -1, 0.5) comes from a sun at (0.5, 1, -0.5) in MMD; mirroring X gives (-0.5, 1, -0.5).
-    const core::Vec3 Sun = conventions::MmdLightTravelToSunDirection({-0.5f, -1.0f, 0.5f});
-    CHECK(Near(Sun, core::Vec3{-0.5f, 1.0f, -0.5f}));
+TEST_CASE(
+    "VMD light: the stored direction is where light travels; the light entity faces it",
+    "[cooker][conventions]"
+) {
+    // Light travelling (-0.5, -1, 0.5) in MMD travels (0.5, -1, 0.5) once X is mirrored: the light entity's forward.
+    const core::Quat Rotation = conventions::MmdLightTravelToLightRotation({-0.5f, -1.0f, 0.5f});
+    CHECK(Near(Rotation * core::Axis::Forward, glm::normalize(core::Vec3{0.5f, -1.0f, 0.5f})));
+    // No roll: the light's right stays level.
+    CHECK(std::abs((Rotation * core::Axis::Right).y) < 1e-6f);
+    // A zero-length key shines straight down.
+    CHECK(Near(conventions::MmdLightTravelToLightRotation({0.0f, 0.0f, 0.0f}) * core::Axis::Forward, -core::Axis::Up));
 }
 
 TEST_CASE("Unity (VRM 0.x) vectors mirror Z into glTF's right-handed frame", "[cooker][conventions]") {
