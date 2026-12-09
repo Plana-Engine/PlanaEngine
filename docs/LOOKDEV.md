@@ -2,7 +2,10 @@
 
 셰이더, 조명, 노출, 톤매퍼, 후처리를 바꿀 때는 이 씬에서 바꾸기 전과 후를 같은 조건으로 찍어 비교합니다.
 
-일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_full_320x240.png`(낮 전신: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`. 특정 기능을 지키는 골든(볼류메트릭 빔, M8 컷 전환, 에이전트 캡처, RHI 삼각형·큐브)만 자기 씬에 따로 둡니다. 같은 낮 전신 샷에 FXAA·TAA를 켠 안티에일리어싱 전용 골든 두 장(`lookdev_day_full_fxaa_320x240.png`, `lookdev_day_full_taa_320x240.png`)도 있습니다. 의도한 룩 변경이면 골든을 지우고 CI 로그의 `GOLDEN64` 줄(Lavapipe 프레임)을 새 골든으로 커밋하고, 커밋에 이유를 적습니다.
+일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_full_320x240.png`(낮 전신: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`.
+특정 기능을 지키는 골든(볼류메트릭 빔, M8 컷 전환, 에이전트 캡처, RHI 삼각형·큐브)만 자기 씬에 따로 둡니다.
+같은 낮 전신 샷에 FXAA·TAA를 켠 안티에일리어싱 전용 골든 두 장(`lookdev_day_full_fxaa_320x240.png`, `lookdev_day_full_taa_320x240.png`)도 있습니다.
+의도한 룩 변경이면 골든을 지우고 CI 로그의 `GOLDEN64` 줄(Lavapipe 프레임)을 새 골든으로 커밋하고, 커밋에 이유를 적습니다.
 
 ## 구성
 
@@ -26,11 +29,14 @@ python scripts/lookdev_capture.py --label after
 python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 ```
 
-- 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다. 브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.
+- 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다.
+  브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.
 - Visualization mode도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
 - 일부만: `--presets night --shots face,feet`
-- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"ramp_skin_shadow_threshold":0.4}'`, 필드만 적으면 기본 프로필에 들어갑니다). 적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
-- 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다. 전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.
+- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"ramp_skin_shadow_threshold":0.4}'`, 필드만 적으면 기본 프로필에 들어갑니다).
+  적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
+- 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다.
+  전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.
 - 찍기는 결정적입니다: 씬마다 60틱 진행 후 포즈를 멈춘 채 샷마다 8프레임 렌더(TAA·AO 누적)하고 마지막 프레임을 저장합니다.
 
 ## 로컬 전용 캐릭터로 찍기
@@ -42,4 +48,5 @@ python scripts/generate_lookdev_scenes.py --character <쿠킹된 모델 키> --e
 python scripts/lookdev_capture.py --label <이름> --scene-dir engine://local/scenes/lookdev
 ```
 
-`--idle-clip ""`이면 바인드 포즈로 섭니다. 생성된 로컬 씬은 커밋하지 않습니다.
+`--idle-clip ""`이면 바인드 포즈로 섭니다.
+생성된 로컬 씬은 커밋하지 않습니다.

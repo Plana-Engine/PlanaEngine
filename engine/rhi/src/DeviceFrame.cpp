@@ -78,7 +78,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
 
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
     PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
-    if (!IsInitialized() || !RecordFunction) {
+    if (!IsInitialized() || Impl->DeviceLost || !RecordFunction) {
         return false;
     }
 
@@ -100,23 +100,9 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
         return false;
     }
 
+    // The timeline value advances only once the submit succeeds.
     const u64 PreviousTimelineValue = Impl->NextTimelineValue;
-    const u64 SignalValue = ++Impl->NextTimelineValue;
-
-    // If an immediate transfer occurs while a frame command buffer is still open, keep any
-    // resources retired during the active frame deferred until the frame itself submits & signals.
-    if (Impl->FrameActive) {
-        for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
-            if (Item.RetireTimelineValue == SignalValue) {
-                Item.RetireTimelineValue = SignalValue + 1ULL;
-            }
-        }
-        for (DeferredBindlessFreeEntry& Item : Impl->PendingBindlessFrees) {
-            if (Item.RetireTimelineValue == SignalValue) {
-                Item.RetireTimelineValue = SignalValue + 1ULL;
-            }
-        }
-    }
+    const u64 SignalValue = PreviousTimelineValue + 1ULL;
 
     VkCommandBufferSubmitInfo CommandSubmit{};
     CommandSubmit.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
@@ -143,9 +129,27 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     Submit2.signalSemaphoreInfoCount = 1;
     Submit2.pSignalSemaphoreInfos = &SignalSubmit;
 
+    // A failed submit leaves the fence it reset unsignaled: the device is lost (DeviceLost) and submits no more work.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
-    if (vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS) {
+    Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
+    if (Impl->DeviceLost) {
+        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
         return false;
+    }
+    Impl->NextTimelineValue = SignalValue;
+
+    // An open frame command buffer submits after this one: what the frame retired waits for the frame's own value.
+    if (Impl->FrameActive) {
+        for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
+            if (Item.RetireTimelineValue == SignalValue) {
+                Item.RetireTimelineValue = SignalValue + 1ULL;
+            }
+        }
+        for (DeferredBindlessFreeEntry& Item : Impl->PendingBindlessFrees) {
+            if (Item.RetireTimelineValue == SignalValue) {
+                Item.RetireTimelineValue = SignalValue + 1ULL;
+            }
+        }
     }
 
     const bool WaitOk =
@@ -157,7 +161,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
 bool Device::BeginFrame(CommandList& OutCommand) {
     PLANA_PROFILE_SCOPE("Rhi::BeginFrame");
     OutCommand = CommandList{};
-    if (!IsInitialized() || Impl->FrameActive) {
+    if (!IsInitialized() || Impl->DeviceLost || Impl->FrameActive) {
         return false;
     }
 
@@ -300,9 +304,9 @@ bool Device::EndFrame(CommandList& Command) {
         return false;
     }
 
+    // The timeline value advances only once the submit succeeds.
     const u64 PreviousTimelineValue = Impl->NextTimelineValue;
-    const u64 TimelineValue = ++Impl->NextTimelineValue;
-    Frame.TimelineTargetValue = TimelineValue;
+    const u64 TimelineValue = PreviousTimelineValue + 1ULL;
 
     VkCommandBufferSubmitInfo CommandSubmit{};
     CommandSubmit.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
@@ -354,12 +358,18 @@ bool Device::EndFrame(CommandList& Command) {
     Submit2.signalSemaphoreInfoCount = static_cast<u32>(SignalSemaphores.size());
     Submit2.pSignalSemaphoreInfos = SignalSemaphores.data();
 
+    // A failed submit leaves the in-flight fence it reset unsignaled, so the next BeginFrame would wait on it forever:
+    // the device is lost (DeviceLost) and submits no more work. The acquired swapchain image is never presented.
     (void)vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
-    if (vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS) {
+    Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS;
+    if (Impl->DeviceLost) {
+        PLANA_LOG_ERROR(Rhi, "vkQueueSubmit2 failed in EndFrame; the device submits no more work");
         Impl->SwapchainImageAcquired = false;
         Impl->FrameActive = false;
         return false;
     }
+    Impl->NextTimelineValue = TimelineValue;
+    Frame.TimelineTargetValue = TimelineValue;
 
     if (Impl->Swapchain != VK_NULL_HANDLE && Impl->SwapchainImageAcquired) {
         Impl->SwapchainImageAcquired = false;

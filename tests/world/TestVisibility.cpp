@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 
+#include "plana/core/Json.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -66,12 +66,12 @@ TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[wo
     World.AddOrReplace<world::VisibilityComponent>(Entity).Value = world::Visibility::Hidden;
     World.SyncTransforms();
 
-    const nlohmann::json Saved = World.SerializeEntity(Entity);
-    REQUIRE(Saved.contains("components"));
-    const nlohmann::json& Components = Saved["components"];
-    REQUIRE(Components.contains("Visibility"));
+    const core::Json Saved = World.SerializeEntity(Entity);
+    REQUIRE(Saved.Contains("components"));
+    const core::Json& Components = Saved["components"];
+    REQUIRE(Components.Contains("Visibility"));
     CHECK(Components["Visibility"]["value"] == "Hidden");
-    CHECK_FALSE(Components.contains("GlobalVisibility"));
+    CHECK_FALSE(Components.Contains("GlobalVisibility"));
 
     std::string Error;
     CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}, Error));
