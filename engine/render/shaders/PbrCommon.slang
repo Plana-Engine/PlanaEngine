@@ -83,7 +83,7 @@ public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
 public static const uint MaterialFlagAlphaBlend = 4u;
 
-// Matches GpuMaterialData in GpuAssetCache.h (192 bytes = 12 * 16B).
+// Matches GpuMaterialData in GpuAssetCache.h (208 bytes = 13 * 16B).
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
     public float4 EmissiveAndNormalScale;
@@ -106,6 +106,10 @@ public struct GpuMaterialData {
     public uint ToonFlags;
     public float4 DielectricSpecular; // Lit PBR: rgb = dielectric F0, a = dielectric F90
     public float4 ClearcoatParams;    // Lit PBR: x = clearcoat factor, y = clearcoat roughness
+    public uint DetailNormalBindlessIndex; // Lit PBR: 0xFFFFFFFF = no detail normal map
+    public float DetailUvScale;
+    public float DetailNormalScale;
+    public uint Reserved0;
 };
 
 // Matches GpuInstanceData in Renderer.cpp (272 bytes = 17 * 16B).

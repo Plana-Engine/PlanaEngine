@@ -1108,6 +1108,7 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
         {"ramp_path", Material.RampTexturePath},
         {"face_sdf_path", Material.FaceSdfTexturePath},
         {"matcap_path", Material.MatCapTexturePath},
+        {"detail_normal_path", Material.DetailNormalTexturePath},
     };
     const std::string MetaText = core::ToCompactJsonText(MetaJson);
 
@@ -1864,9 +1865,11 @@ bool GltfCookJob::CookSidecarTexture(
         }
     }
     const std::string LogicalTexture = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
-    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only.
+    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; a detail normal map tiles
+    // over the surface and needs mips like any material texture.
+    const bool GenerateMips = Options.GenerateMipmaps && Semantic == TextureSemantic::NormalMapLinear;
     const TextureCookResult TextureResult =
-        CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTexture), false);
+        CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTexture), GenerateMips);
     if (!TextureResult.Success ||
         !SaveCookedContainer(
             LogicalTexture,
@@ -1923,6 +1926,14 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
                 TextureSemantic::BaseColorSrgb,
                 MaterialData.MatCapTexturePath,
                 MaterialData.Description.MatCapTextureHash
+            );
+        }
+        if (!Rule.DetailNormal.empty()) {
+            (void)CookSidecarTexture(
+                Rule.DetailNormal,
+                TextureSemantic::NormalMapLinear,
+                MaterialData.DetailNormalTexturePath,
+                MaterialData.Description.DetailNormalTextureHash
             );
         }
     }

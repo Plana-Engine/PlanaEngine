@@ -480,6 +480,7 @@ bool ParseMaterialContainerFromVfs(
     OutMaterial.RampTexturePath = HashToStringIfValid(OutMaterial.Description.RampTextureHash);
     OutMaterial.FaceSdfTexturePath = HashToStringIfValid(OutMaterial.Description.FaceSdfTextureHash);
     OutMaterial.MatCapTexturePath = HashToStringIfValid(OutMaterial.Description.MatCapTextureHash);
+    OutMaterial.DetailNormalTexturePath = HashToStringIfValid(OutMaterial.Description.DetailNormalTextureHash);
 
     if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
@@ -495,6 +496,7 @@ bool ParseMaterialContainerFromVfs(
                 Meta.Read("ramp_path", OutMaterial.RampTexturePath);
                 Meta.Read("face_sdf_path", OutMaterial.FaceSdfTexturePath);
                 Meta.Read("matcap_path", OutMaterial.MatCapTexturePath);
+                Meta.Read("detail_normal_path", OutMaterial.DetailNormalTexturePath);
             };
             if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
                 PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Error);

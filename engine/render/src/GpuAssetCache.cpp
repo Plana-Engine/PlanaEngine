@@ -253,6 +253,7 @@ struct CachedGpuMaterial {
     std::string RampPath;
     std::string FaceSdfPath;
     std::string MatCapPath;
+    std::string DetailNormalPath;
     bool FullyResolved = false;
 };
 
@@ -636,6 +637,7 @@ struct GpuAssetCache::ImplState {
         Entry.RampPath = CpuMaterial->RampTexturePath;
         Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
         Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
+        Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
 
         const u32 AlbedoIndex = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
         const u32 NormalIndex =
@@ -653,6 +655,7 @@ struct GpuAssetCache::ImplState {
         const u32 RampIndex = ResolveOptional(Entry.RampPath);
         const u32 FaceSdfIndex = ResolveOptional(Entry.FaceSdfPath);
         const u32 MatCapIndex = ResolveOptional(Entry.MatCapPath);
+        const u32 DetailNormalIndex = ResolveOptional(Entry.DetailNormalPath);
 
         const asset::MaterialBinaryDescription* Override = nullptr;
         if (MaterialOverrides) {
@@ -710,6 +713,9 @@ struct GpuAssetCache::ImplState {
             0.0f,
             0.0f,
         };
+        Updated.DetailNormalBindlessIndex = DetailNormalIndex;
+        Updated.DetailUvScale = Description.DetailUvScale;
+        Updated.DetailNormalScale = Description.DetailNormalScale;
 
         GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
         if (Destination != Updated) {

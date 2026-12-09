@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -15,11 +16,16 @@
 //   toon_params    up to 4 numbers: OutlineWidthScale, RimScale, SpecularScale, ShadowScale
 //   shade_color    up to 3 numbers (also turns the MToon shade color on)
 //   outline_color  up to 4 numbers: rgb tint, a = blend toward it
+//   ior            number: 0 (infinite) or at least 1 (glTF KHR_materials_ior)
+//   specular_factor number, specular_color up to 3 numbers (glTF KHR_materials_specular)
+//   clearcoat      up to 2 numbers: factor, roughness (glTF KHR_materials_clearcoat)
+//   detail_uv_scale, detail_normal_scale   numbers for the detail normal map (UV tiling > 0, strength)
 // Number arrays may be shorter than the field; missing entries keep their value. Texture keys (face_sdf, ramp,
-// matcap) need cooking and are handled only by the cooker.
+// matcap, detail_normal) need cooking and are handled only by the cooker.
 namespace plana::asset {
 
 // Keys ApplyMaterialRuleFields understands.
+[[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys() noexcept;
 [[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
 
 // Applies every look field present in Rule to Description and ignores other keys (the cooker's match / texture keys).

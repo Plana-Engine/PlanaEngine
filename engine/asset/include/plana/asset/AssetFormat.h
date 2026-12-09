@@ -299,8 +299,13 @@ struct MaterialBinaryDescription {
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
     f32 Reserved0 = 0.0f;
+    // Lit PBR: a tiling detail normal map (cook.json "detail_normal") blended over the base normal map, sampled at
+    // UV * DetailUvScale with its xy scaled by DetailNormalScale. A zero hash means none.
+    std::array<u64, 2> DetailNormalTextureHash{0, 0};
+    f32 DetailUvScale = 8.0f;
+    f32 DetailNormalScale = 1.0f;
 };
-static_assert(sizeof(MaterialBinaryDescription) == 280, "MaterialBinaryDescription must be 280 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 304, "MaterialBinaryDescription must be 304 bytes");
 
 // The material header chunk (ChunkMaterialHeader) may only grow by fields appended at the end of
 // MaterialBinaryDescription; never reorder, remove or resize an existing field. DecodeMaterialBinaryDescription reads

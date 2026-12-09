@@ -469,11 +469,23 @@ SurfaceFrame ComputeSurfaceFrame(PbrVertexOutput Input, GpuMaterialData Material
     return Frame;
 }
 
-// Shading normal: the material's normal map in the surface frame.
+// Shading normal: the material's normal map in the surface frame, with the tiling detail normal map (Lit PBR
+// backgrounds) reoriented onto it (Barre-Brisebois & Hill 2012, "Blending in Detail").
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
     float3 NormalMapSample =
         BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv).xyz * 2.0 - 1.0;
     NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
+    if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
+        float3 Detail = BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
+                            .Sample(Uv * Material.DetailUvScale)
+                            .xyz *
+                            2.0 -
+                        1.0;
+        Detail.xy *= Material.DetailNormalScale;
+        float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
+        float3 Reoriented = normalize(Detail) * float3(-1.0, -1.0, 1.0);
+        NormalMapSample = Base * dot(Base, Reoriented) / Base.z - Reoriented;
+    }
     return normalize(Frame.T * NormalMapSample.x + Frame.B * NormalMapSample.y + Frame.GeomN * NormalMapSample.z);
 }
 
