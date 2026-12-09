@@ -546,7 +546,7 @@ struct DevToolsSession::ImplState {
         (void)LoadSceneAndResetSelection(ScenePath, Error);
     }
 
-    // Shift+F5 / Stop: back to the scene as its file has it, paused. Until edit/play separation (ROADMAP M21) keeps
+    // Shift+F5 / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
     // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
     void StopPlay() {
         ViewportFocused = false;

@@ -96,7 +96,7 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_F4},
      .Repeat = true,
      .Planned = true,
-     .Action = "Step back 1 tick (needs tick snapshots, ROADMAP M21)"},
+     .Action = "Step back 1 tick (needs tick snapshots)"},
     {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F5}, .Action = "Play / pause simulation"},
     // Unreal's Play key, as a second binding (the menus show the first row of a command).
     {.Command = DevToolsCommand::TogglePause,
@@ -128,7 +128,7 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Action = "Eject from the player / possess it again"},
     {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
     {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
-    // Planned with the edit command layer (ROADMAP M21: one command for people and the AI, one undo history) and a
+    // Planned with the edit command layer (one command for people and the AI, one undo history) and a
     // viewer camera DevTools can move.
     {.Command = DevToolsCommand::FocusSelection,
      .Chord = {.Key = ImGuiKey_F},
