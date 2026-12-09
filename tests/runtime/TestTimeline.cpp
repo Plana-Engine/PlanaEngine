@@ -307,7 +307,8 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     };
     CHECK(MusicState()["playing"] == true);
 
-    // A seek while paused (TimelineSeekRequest with Timeline playing off) must silence the music, not only hold the time.
+    // A seek while paused (TimelineSeekRequest with Timeline playing off) must silence the music, not only hold the
+    // time.
     SeekTimeline(Engine, S, 0.0f);
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);

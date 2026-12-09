@@ -1034,9 +1034,7 @@ bool Runtime::StepFrame() {
         world::FrameTime{
             .Frame = Context.FrameIndex,
             .DeltaSec = FrameDeltaSec,
-            .GameDeltaSec = Self->SimulationPaused
-                ? TickGameTimeSec
-                : FrameDeltaSec * FastForward * SlowMotion,
+            .GameDeltaSec = Self->SimulationPaused ? TickGameTimeSec : FrameDeltaSec * FastForward * SlowMotion,
             .InterpolationAlpha = InterpolationAlpha,
         }
     );

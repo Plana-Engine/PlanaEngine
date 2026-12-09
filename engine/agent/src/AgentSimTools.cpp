@@ -344,11 +344,7 @@ bool AgentDispatcher::HandleSimSetSpeed(const core::Json& Params, core::Json& Ou
     return true;
 }
 
-bool AgentDispatcher::HandleTimelineInspect(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+bool AgentDispatcher::HandleTimelineInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     // Target: uuid / name, or the first timeline in entity order.
     world::EntityId Entity{};

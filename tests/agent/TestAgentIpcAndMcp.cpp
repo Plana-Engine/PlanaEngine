@@ -64,7 +64,6 @@ plana::core::Json CallMcpTool(
     return Response["result"];
 }
 
-
 // A weightless dynamic body that drifts at a constant velocity: something the simulation moves, which scene saves leave
 // out. Its Collider comes from DriftCollider().
 [[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
@@ -967,8 +966,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
               {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
              {{"uuid", "018f3a10-0000-4000-8000-000000000003"},
               {"name", "Crate"},
-              {"components",
-               {{"Transform", {{"position", {0.0, 0.0, 9.0}}}}, {"Tag", {{"tag", "crate"}}}}}},
+              {"components", {{"Transform", {{"position", {0.0, 0.0, 9.0}}}}, {"Tag", {{"tag", "crate"}}}}}},
          }},
     };
     {
@@ -1352,8 +1350,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         // spawn never changes an existing entity: that would record its whole simulated state as new.
         CHECK_FALSE(TryInvoke(
             "entity_spawn",
-            {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"},
-             {"components", {{"Tag", {{"tag", "respawned"}}}}}},
+            {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"}, {"components", {{"Tag", {{"tag", "respawned"}}}}}},
             Error
         ));
         CHECK(Error.find("entity_patch") != std::string::npos);
@@ -1393,11 +1390,9 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         GameAdded.LinearDamping = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
         (void)TryInvoke("sim_step", {{"frames", 10}}, Error);
-        REQUIRE(TryInvoke(
-            "entity_patch",
-            {{"name", "Post"}, {"components", {{"RigidBody", {{"enabled", false}}}}}},
-            Error
-        ));
+        REQUIRE(
+            TryInvoke("entity_patch", {{"name", "Post"}, {"components", {{"RigidBody", {{"enabled", false}}}}}}, Error)
+        );
 
         REQUIRE(TryInvoke("scene_save", {{"path", "engine://scenes/agent.scene.json"}}, Error));
         const plana::core::Json Saved = Fixture.ReadSaved();
@@ -1406,9 +1401,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         const plana::core::Json* Lamp = FindSavedEntity(Saved, "Lamp");
         REQUIRE((Mover != nullptr && Post != nullptr && Lamp != nullptr));
         CHECK((*Mover)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 0.0});
-        CHECK(
-            (*Mover)["components"]["RigidBody"]["initial_linear_velocity_mps"] == plana::core::Json{2.0, 0.0, 0.0}
-        );
+        CHECK((*Mover)["components"]["RigidBody"]["initial_linear_velocity_mps"] == plana::core::Json{2.0, 0.0, 0.0});
         CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
         CHECK((*Lamp)["components"]["Transform"]["scale"] == plana::core::Json{2.0, 2.0, 2.0});
         CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 5.0});

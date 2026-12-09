@@ -35,6 +35,7 @@ namespace {
     Cube.HasPreviousTransform = true;
     Cube.PreviousWorldPosition = core::WorldPosition64{PreviousOffsetX, 0.0, -3.0};
     Cube.PreviousRotation = Cube.Rotation;
+    Cube.PreviousScale = Cube.Scale;
     Scene.Objects.push_back(Cube);
     return Scene;
 }
