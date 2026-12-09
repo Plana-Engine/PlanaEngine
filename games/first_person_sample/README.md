@@ -1,6 +1,7 @@
 # First Person Sample
 
-1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 나무 블럭을 물리로 무너뜨리는 샘플입니다. 실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 `plana_first_person_sample.exe`로 열립니다.
+1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 나무 블럭을 물리로 무너뜨리는 샘플입니다.
+실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 `plana_first_person_sample.exe`로 열립니다.
 
 ## 조작법
 
@@ -17,12 +18,16 @@
 ## 사격장
 
 - 정면(-Z) 10m: 가로 6개 × 세로 4개 블럭 벽.
-- 앞 왼쪽: 4·3·2·1개로 쌓은 피라미드. 앞 오른쪽: 6개 탑.
+- 앞 왼쪽: 4·3·2·1개로 쌓은 피라미드.
+  앞 오른쪽: 6개 탑.
 - 앞쪽 양옆 기둥 2개, 왼쪽에 경사로로 오르는 1.5m 발코니, 맨 뒤에 공을 막는 벽.
 
 ## 구성
 
 - 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 프로필 `first_person`), `RigidBody`.
-- 플레이어는 보이지 않는 캐릭터 캡슐이고, 총 모양은 카메라를 따라가는 엔진 내장 도형(`engine://primitives/box`, `cylinder`)입니다. 조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
-- 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체), 에이전트용 상태(`subsystem_inspect game`)만 담당합니다. 공은 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
-- 씬은 `scripts/generate_first_person_sample_scene.py`로 다시 만듭니다. 씬 파일을 직접 고치지 말고 스크립트를 고친 뒤 실행하세요.
+- 플레이어는 보이지 않는 캐릭터 캡슐이고, 총 모양은 카메라를 따라가는 엔진 내장 도형(`engine://primitives/box`, `cylinder`)입니다.
+  조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
+- 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체), 에이전트용 상태(`subsystem_inspect game`)만 담당합니다.
+  공은 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
+- 씬은 `scripts/generate_first_person_sample_scene.py`로 다시 만듭니다.
+  씬 파일을 직접 고치지 말고 스크립트를 고친 뒤 실행하세요.
