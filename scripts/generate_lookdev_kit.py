@@ -23,10 +23,11 @@ import struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "lookdev_kit")
 
-PEDESTAL_SIZE = (0.36, 0.95, 0.24)
-BALL_RADIUS = 0.085
-CHART_CENTER_Y = 0.62
-PATCH_SIZE = 0.04
+# Sized to read in the 320 x 240 look-dev goldens: balls at chest height, chart patches 5 cm.
+PEDESTAL_SIZE = (0.42, 1.0, 0.26)
+BALL_RADIUS = 0.1
+CHART_CENTER_Y = 0.7
+PATCH_SIZE = 0.05
 PATCH_GAP = 0.006
 
 # Color checker patches, row-major from the top-left (sRGB 8-bit, the commonly published D65 values).
@@ -136,7 +137,7 @@ def build_parts():
     add_box(pedestal, (0.0, height * 0.5, 0.0), PEDESTAL_SIZE)
     parts.append(("Pedestal", "LookDev_Pedestal", pedestal))
 
-    for name, x in (("GrayBall", -0.09), ("ChromeBall", 0.09)):
+    for name, x in (("GrayBall", -0.105), ("ChromeBall", 0.105)):
         ball = MeshBuilder()
         add_sphere(ball, (x, height + BALL_RADIUS, 0.0), BALL_RADIUS)
         parts.append((name, f"LookDev_{name}", ball))

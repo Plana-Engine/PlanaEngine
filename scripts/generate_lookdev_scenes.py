@@ -39,7 +39,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
 SHOTS = ("Full", "Face", "Feet", "Kit", "Medium")  # index = camera uuid slot, so new shots go last
 PRIMARY_SHOT = "Medium"
-KIT_POSITION = (-0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
+KIT_POSITION = (-0.62, 0.0, -0.1)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
 SUN_DIRECTION = [
     -0.5503027497914861,
     0.600330272499803,
@@ -58,14 +58,15 @@ def spot_lumens_from_fixture(fixture_lm, outer_deg):
 
 def shot_cameras(preset_index, eye_height, exposure_ev100):
     """(name, eye, target, fov) per shot; the character stands at the origin facing -Z."""
-    kx = KIT_POSITION[0]
+    kx, _, kz = KIT_POSITION
     shots = {
         "Full": ([-0.95, 1.05, -3.7], [-0.32, 0.82, 0.0], 30.0),
         "Face": ([-0.24, eye_height + 0.01, -0.72], [0.0, eye_height - 0.04, 0.0], 30.0),
         "Feet": ([-0.75, 0.42, -1.55], [-0.3, 0.14, 0.0], 36.0),
-        "Kit": ([kx - 0.12, 1.0, -1.25], [kx, 0.82, 0.0], 30.0),
-        # Knees up, kit fully in frame: about 1.5x the full shot, so face, chart and balls read at 320 x 240.
-        "Medium": ([-0.62, 1.1, -2.5], [-0.34, 1.02, 0.0], 30.0),
+        "Kit": ([kx - 0.12, 1.05, kz - 1.3], [kx, 0.88, kz], 30.0),
+        # Knees up, slightly from above: face, chart and balls read at 320 x 240, the pedestal top shows the balls'
+        # contact shadows and the floor on the left the character's sun (CSM) shadow.
+        "Medium": ([-0.75, 1.4, -2.6], [-0.33, 1.0, 0.0], 30.0),
     }
     entities = []
     for index, name in enumerate(SHOTS):
