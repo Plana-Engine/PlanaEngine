@@ -5,13 +5,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/anim/AnimationEngine.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
@@ -24,22 +25,22 @@ namespace plana::test {
 // bit-equal values.
 [[nodiscard]] inline std::string FingerprintSimulationState(const runtime::Runtime& Engine) {
     const world::World& SimWorld = Engine.GetWorld();
-    nlohmann::json Entities = nlohmann::json::array();
+    core::Json Entities = core::Json::MakeArray();
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        nlohmann::json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
         const std::span<const core::Mat4> Pose = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Entity);
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);
             std::memcpy(PoseBits.data(), Pose.data(), PoseBits.size() * sizeof(u32));
-            EntityJson["pose_bits"] = std::move(PoseBits);
+            EntityJson["pose_bits"] = PoseBits;
         }
-        Entities.push_back(std::move(EntityJson));
+        Entities.PushBack(std::move(EntityJson));
     }
-    const nlohmann::json State{
+    const core::Json State{
         {"entities", std::move(Entities)},
         {"game_resources", SimWorld.SerializeGameResources()},
     };
-    return State.dump();
+    return core::ToCompactJsonText(State);
 }
 
 // Checks two fingerprints are equal; on a difference the failure shows the first differing entities and fields as a
@@ -48,9 +49,8 @@ inline void CheckFingerprintsEqual(const std::string& Expected, const std::strin
     REQUIRE_FALSE(Expected.empty());
     const bool Identical = (Expected == Actual);
     if (!Identical) {
-        const nlohmann::json Patch =
-            nlohmann::json::diff(nlohmann::json::parse(Expected), nlohmann::json::parse(Actual));
-        const std::string PatchText = Patch.dump();
+        const core::Json Patch = nlohmann::json::diff(nlohmann::json::parse(Expected), nlohmann::json::parse(Actual));
+        const std::string PatchText = core::ToCompactJsonText(Patch);
         INFO(What << ": first differences (JSON Patch): " << PatchText.substr(0, 2000));
         CHECK(Identical);
     }

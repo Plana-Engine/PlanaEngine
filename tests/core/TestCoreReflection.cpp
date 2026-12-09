@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +10,7 @@
 
 #include "TestTemporaryPath.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
@@ -68,13 +68,13 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     Transform.Scale = plana::core::Vec3{2.0f, 3.0f, 4.0f};
 
     const auto& TransformDescription = TransformComponent::DescribeType();
-    const nlohmann::json Serialized = TransformDescription.SerializeToJson(&Transform);
-    REQUIRE(Serialized["position"][0].get<double>() == Catch::Approx(125000.5).margin(1e-9));
-    REQUIRE(Serialized["position"][2].get<double>() == Catch::Approx(987654.125).margin(1e-9));
+    const plana::core::Json Serialized = TransformDescription.SerializeToJson(&Transform);
+    REQUIRE(Serialized["position"][0].AsF64().value_or(0.0) == Catch::Approx(125000.5).margin(1e-9));
+    REQUIRE(Serialized["position"][2].AsF64().value_or(0.0) == Catch::Approx(987654.125).margin(1e-9));
 
     // Partial field patch preserves unmentioned fields (e.g. Scale).
     std::string Error;
-    const nlohmann::json Patch = {
+    const plana::core::Json Patch = {
         {"position", {-10.0, 5.0, 20.0}},
     };
     REQUIRE(TransformDescription.PatchFromJson(&Transform, Patch, Error));
@@ -84,7 +84,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Transform.Scale == plana::core::Vec3{2.0f, 3.0f, 4.0f});
 
     // Reject unknown field names cleanly.
-    const nlohmann::json InvalidPatch = {{"non_existent_field", 123}};
+    const plana::core::Json InvalidPatch = {{"non_existent_field", 123}};
     REQUIRE_FALSE(TransformDescription.PatchFromJson(&Transform, InvalidPatch, Error));
     REQUIRE_FALSE(Error.empty());
 
@@ -95,16 +95,16 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::Toon);
     REQUIRE(Mesh.MaterialAssetPath == "m");
 
-    const nlohmann::json Schema = MeshDescription.BuildJsonSchema();
+    const plana::core::Json Schema = MeshDescription.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
-    REQUIRE(Schema["properties"]["shading_model"]["enum"].size() == 4);
+    REQUIRE(Schema["properties"]["shading_model"]["enum"].Size() == 4);
 
     // Transactional rollback: if any field in a multi-field patch fails validation (e.g. out-of-
     // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
     Mesh.ShadingModel = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
     Mesh.MaterialAssetPath.clear();
-    const nlohmann::json AtomicBadEnumPatch = {
+    const plana::core::Json AtomicBadEnumPatch = {
         {"material_asset_path", "m"},
         {"shading_model", "InvalidNonExistentShading"},
     };
@@ -112,7 +112,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Mesh.MaterialAssetPath.empty());
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::FromMaterial);
 
-    const nlohmann::json AtomicOverflowVectorPatch = {
+    const plana::core::Json AtomicOverflowVectorPatch = {
         {"material_asset_path", "m"},
         {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
     };
@@ -122,10 +122,10 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     // Strict integer range checks reject silent truncation/wraparound.
     plana::i32 Signed32 = 7;
-    REQUIRE_FALSE(plana::core::FieldCodec<plana::i32>::FromJson(nlohmann::json(5000000000LL), Signed32, Error));
+    REQUIRE_FALSE(plana::core::FieldCodec<plana::i32>::FromJson(plana::core::Json(5000000000LL), Signed32, Error));
     REQUIRE(Signed32 == 7);
     plana::u32 Unsigned32 = 9u;
-    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(nlohmann::json(5000000000ULL), Unsigned32, Error));
+    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(plana::core::Json(5000000000ULL), Unsigned32, Error));
     REQUIRE(Unsigned32 == 9u);
 }
 
@@ -186,8 +186,13 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     using plana::world::MaterialOverrideComponent;
     using plana::world::ShadingModelOverride;
     const plana::core::TypeDescriptor& Description = MaterialOverrideComponent::DescribeType();
-    const nlohmann::json Schema = Description.BuildJsonSchema();
-    const auto Names = Schema["properties"]["shading_model"]["enum"].get<std::vector<std::string>>();
+    const plana::core::Json Schema = Description.BuildJsonSchema();
+    std::vector<std::string> Names;
+    for (const plana::core::Json& Name : Schema["properties"]["shading_model"]["enum"].Elements()) {
+        if (const std::string* const Text = Name.AsString()) {
+            Names.push_back(*Text);
+        }
+    }
     REQUIRE(Names.size() == EnumValues<ShadingModelOverride>.size());
     for (const ShadingModelOverride Value : EnumValues<ShadingModelOverride>) {
         CHECK(std::ranges::find(Names, std::string(EnumName(Value))) != Names.end());
@@ -390,22 +395,22 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
     // Fields without a range accept anything their type accepts.
     CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}, Error));
 
-    const nlohmann::json Schema = Description.BuildJsonSchema();
+    const plana::core::Json Schema = Description.BuildJsonSchema();
     CHECK(Schema["properties"]["radius_m"]["minimum"] == 0.05);
     CHECK(Schema["properties"]["radius_m"]["maximum"] == 2.0);
     CHECK(Schema["properties"]["radius_m"]["x_step"] == 0.01);
     CHECK(Schema["properties"]["half_extents_m"]["items"]["minimum"] == 0.0);
-    CHECK_FALSE(Schema["properties"]["half_extents_m"]["items"].contains("maximum"));
-    CHECK_FALSE(Schema["properties"]["free"].contains("minimum"));
-    CHECK_FALSE(Schema["properties"]["free"].contains("x_step"));
+    CHECK_FALSE(Schema["properties"]["half_extents_m"]["items"].Contains("maximum"));
+    CHECK_FALSE(Schema["properties"]["free"].Contains("minimum"));
+    CHECK_FALSE(Schema["properties"]["free"].Contains("x_step"));
 }
 
 TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflection]") {
     // A few fields agents often tune: the schema an agent reads carries the limits.
-    const nlohmann::json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
+    const plana::core::Json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
     CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);
     CHECK(Light["properties"]["intensity_lm"]["minimum"] == 0.0);
-    const nlohmann::json Projection = plana::world::ProjectionComponent::DescribeType().BuildJsonSchema();
+    const plana::core::Json Projection = plana::world::ProjectionComponent::DescribeType().BuildJsonSchema();
     CHECK(Projection["properties"]["fov_y_deg"]["minimum"] == plana::world::CameraMinFovYDeg.Value);
     CHECK(Projection["properties"]["fov_y_deg"]["maximum"] == plana::world::CameraMaxFovYDeg.Value);
 

@@ -1,6 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -8,6 +7,7 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
@@ -94,19 +94,19 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCursorFrames(Music) == 4800u);
 
-    const nlohmann::json Json = Engine.Inspect();
-    const nlohmann::json& Audio = Json["audio"];
-    CHECK(Audio["initialized"].get<bool>());
-    CHECK_FALSE(Audio["device_open"].get<bool>());
+    const core::Json Json = Engine.Inspect();
+    const core::Json& Audio = Json["audio"];
+    CHECK(Audio["initialized"].AsBool().value_or(false));
+    CHECK_FALSE(Audio["device_open"].AsBool().value_or(false));
     CHECK(Audio["clock"]["frames"] == ClockFrames(Engine));
     CHECK(Audio["clock"]["sample_rate"] == 48000u);
-    REQUIRE(Audio["streams"].size() == 1u);
+    REQUIRE(Audio["streams"].Size() == 1u);
 
     // audio.update is the first Input system, ahead of everything that reads the time.
-    const nlohmann::json& InputStage = Json["systems"]["stages"]["Input"];
-    REQUIRE_FALSE(InputStage.empty());
+    const core::Json& InputStage = Json["systems"]["stages"]["Input"];
+    REQUIRE_FALSE(InputStage.IsEmpty());
     CHECK(InputStage[0]["name"] == "audio.update");
-    CHECK(InputStage[0]["run_count"].get<u64>() > 0u);
+    CHECK(InputStage[0]["run_count"].AsU64().value_or(0) > 0u);
 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudioEngine().IsInitialized());
