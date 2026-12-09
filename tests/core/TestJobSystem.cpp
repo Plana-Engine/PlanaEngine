@@ -1,13 +1,13 @@
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
-#include <nlohmann/json.hpp>
 #include <numeric>
 #include <thread>
 #include <vector>
 
 #include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/ScopeExit.h"
 
 TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[core][jobs]") {
@@ -34,11 +34,11 @@ TEST_CASE("JobSystem basic Dispatch, ParallelFor, and zero-work edge cases", "[c
         }
     }
 
-    const nlohmann::json State = Jobs.Inspect();
-    REQUIRE(State["initialized"].get<bool>());
-    REQUIRE(State["in_flight_jobs"].get<plana::u64>() == 0);
-    REQUIRE(State["queued_jobs"].get<plana::u64>() == 0);
-    REQUIRE(State["total_dispatched"].get<plana::u64>() == State["total_completed"].get<plana::u64>());
+    const plana::core::Json State = Jobs.Inspect();
+    REQUIRE(State["initialized"].AsBool().value_or(false));
+    REQUIRE(State["in_flight_jobs"].AsU64().value_or(0) == 0);
+    REQUIRE(State["queued_jobs"].AsU64().value_or(0) == 0);
+    REQUIRE(State["total_dispatched"].AsU64().value_or(0) == State["total_completed"].AsU64().value_or(0));
 }
 
 TEST_CASE("JobSystem single-worker nested Dispatch & Wait does not deadlock", "[core][jobs]") {
@@ -121,9 +121,9 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
     REQUIRE(GlobalAccumulator.load() == ExpectedTotal);
 
     const auto Snapshot = Jobs.Inspect();
-    REQUIRE(Snapshot["in_flight_jobs"].get<plana::u64>() == 0);
-    REQUIRE(Snapshot["queued_jobs"].get<plana::u64>() == 0);
-    REQUIRE(Snapshot["total_dispatched"].get<plana::u64>() == Snapshot["total_completed"].get<plana::u64>());
+    REQUIRE(Snapshot["in_flight_jobs"].AsU64().value_or(0) == 0);
+    REQUIRE(Snapshot["queued_jobs"].AsU64().value_or(0) == 0);
+    REQUIRE(Snapshot["total_dispatched"].AsU64().value_or(0) == Snapshot["total_completed"].AsU64().value_or(0));
 }
 
 TEST_CASE("JobSystem concurrent Waiters and single-shot Dispatch never lose worker wakeups", "[core][jobs][stress]") {
@@ -266,7 +266,7 @@ TEST_CASE("JobSystem Dispatch during Shutdown's wait is refused and leaves no jo
         std::this_thread::yield();
     }
     CHECK(Reports.load() >= 2u);
-    CHECK(Jobs.Inspect()["in_flight_jobs"].get<plana::u64>() >= 1u);
+    CHECK(Jobs.Inspect()["in_flight_jobs"].AsU64().value_or(0) >= 1u);
 
     ReleaseBlocker.store(true, std::memory_order_release);
     ShutdownThread.join();
@@ -284,9 +284,9 @@ TEST_CASE("JobSystem counts a job finished before Wait sees its handle complete"
     for (plana::u32 Iteration = 0; Iteration < 500; ++Iteration) {
         const plana::core::JobHandle Handle = Jobs.ParallelFor(4'096, 64, [](plana::u32) {});
         Jobs.Wait(Handle);
-        const nlohmann::json State = Jobs.Inspect();
-        REQUIRE(State["in_flight_jobs"].get<plana::u64>() == 0);
-        REQUIRE(State["total_dispatched"].get<plana::u64>() == State["total_completed"].get<plana::u64>());
+        const plana::core::Json State = Jobs.Inspect();
+        REQUIRE(State["in_flight_jobs"].AsU64().value_or(0) == 0);
+        REQUIRE(State["total_dispatched"].AsU64().value_or(0) == State["total_completed"].AsU64().value_or(0));
     }
 }
 
@@ -317,7 +317,7 @@ TEST_CASE("JobSystem WaitIdle inside a job run by a waiting thread does not wait
 
     CHECK(InnerReturned.load(std::memory_order_acquire));
     Jobs.Wait(Blocker);
-    CHECK(Jobs.Inspect()["in_flight_jobs"].get<plana::u64>() == 0);
+    CHECK(Jobs.Inspect()["in_flight_jobs"].AsU64().value_or(0) == 0);
 }
 
 TEST_CASE("JobSystem WaitIdle inside a nested job leaves out every job of its thread", "[core][jobs]") {

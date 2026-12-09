@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -14,10 +13,13 @@
 #include <utility>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatRestart.h"
 #include "plana/agent/AiChatSession.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/ChildProcess.h"
 
@@ -131,12 +133,12 @@ TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[a
 TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     const auto Chunk = [&](const std::string& Text) {
-        nlohmann::json Message = nlohmann::json::parse(
+        plana::core::Json Message = plana::test::ParseJsonText(
             R"({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{)"
             R"("sessionUpdate":"agent_message_chunk","content":{"type":"text"}}}})"
         );
         Message["params"]["update"]["content"]["text"] = Text;
-        Session.ApplyOutputLine(Message.dump());
+        Session.ApplyOutputLine(plana::core::ToCompactJsonText(Message));
     };
     Chunk("안녕");
     Chunk("하세요");
@@ -211,13 +213,14 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
-    const nlohmann::json Setup = nlohmann::json::parse(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text);
+    const plana::core::Json Setup =
+        plana::test::ParseJsonText(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text);
     CHECK(Setup["cwd"] == Config.WorkingDirectory);
-    REQUIRE(Setup["mcpServers"].size() == 1u);
+    REQUIRE(Setup["mcpServers"].Size() == 1u);
     CHECK(Setup["mcpServers"][0]["name"] == "plana");
     CHECK(Setup["mcpServers"][0]["command"] == "C:/Plana/bin/plana.exe");
-    CHECK(Setup["mcpServers"][0]["args"] == nlohmann::json::array({"--mcp", "--connect-port", "45123"}));
-    CHECK(Setup["mcpServers"][0]["env"] == nlohmann::json::array());
+    CHECK(Setup["mcpServers"][0]["args"] == plana::core::Json::MakeArray({"--mcp", "--connect-port", "45123"}));
+    CHECK(Setup["mcpServers"][0]["env"] == plana::core::Json::MakeArray());
 
     Session.SetMode("default");
     REQUIRE(PollUntil(Session, [&] {
@@ -388,11 +391,9 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     std::string Error;
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan, Error));
 
-    std::ifstream PlanStream(PlanPath);
-    const nlohmann::json Written = nlohmann::json::parse(PlanStream);
-    PlanStream.close();
+    const plana::core::Json Written = plana::test::ReadJsonFile(PlanPath);
     CHECK(Written["argument_line"] == R"(--devtools --scene "game://scenes/a b.scene.json")");
-    CHECK(Written["arguments"].size() == 3u);
+    CHECK(Written["arguments"].Size() == 3u);
 
     // No result yet (the script has not run): nothing to report.
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());

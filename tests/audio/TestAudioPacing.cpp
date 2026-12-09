@@ -1,12 +1,12 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
+#include "plana/core/Json.h"
 #include "plana/core/Timer.h"
 
 // Realtime output. The sound card only drains an output ring that ReadFrames fills, and the ring level paces
@@ -133,7 +133,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     CHECK(Engine.GetOutputUnderrunFrames() == 400u);
     CHECK(Engine.GetClockFrames() == 2400u);
 
-    const nlohmann::json Json = Engine.Inspect();
+    const core::Json Json = Engine.Inspect();
     CHECK(Json["output"] == "ring");
     CHECK(Json["output_ring"]["underrun_frames"] == 400u);
     CHECK(Json["output_ring"]["overflow_frames"] == 400u);
@@ -175,8 +175,8 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     Engine.SetOutputSuspended(true, 2400);
     Engine.SetOutputSuspended(false, 2400);
     CHECK(Engine.GetOutputRefillFrames() == 2400u);
-    const nlohmann::json Json = Engine.Inspect();
-    CHECK_FALSE(Json["output_ring"]["suspended"].get<bool>());
+    const core::Json Json = Engine.Inspect();
+    CHECK_FALSE(Json["output_ring"]["suspended"].AsBool().value_or(false));
     CHECK(Json["output_ring"]["refill_frames"] == 2400u);
 }
 

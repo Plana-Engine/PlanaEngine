@@ -1195,13 +1195,13 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     using namespace plana;
 
     world::World TestWorld;
-    const nlohmann::json LensOnly = nlohmann::json::parse(R"({"Projection": {}, "Exposure": {}})");
+    const core::Json LensOnly = test::ParseJsonText(R"({"Projection": {}, "Exposure": {}})");
     const std::string Missing = TestWorld.FindMissingRequiredComponents(world::EntityId{}, LensOnly);
     CHECK(Missing.find("Projection needs Camera") != std::string::npos);
     CHECK(Missing.find("Exposure needs Camera") != std::string::npos);
 
-    const nlohmann::json FullCamera =
-        nlohmann::json::parse(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
+    const core::Json FullCamera =
+        test::ParseJsonText(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
     CHECK(TestWorld.FindMissingRequiredComponents(world::EntityId{}, FullCamera).empty());
 
     // Removing a component another one needs is refused too.
@@ -1227,7 +1227,7 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
     // A scene with such an entity does not load, and the world keeps what it had.
     world::World SceneWorld;
     std::string Error;
-    const nlohmann::json LensScene = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
+    const core::Json LensScene = test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c010", "name": "Lens",
          "components": {"Transform": {}, "Projection": {}}}]})");
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(SceneWorld, LensScene, Error));

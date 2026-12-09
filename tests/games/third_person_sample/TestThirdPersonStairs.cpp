@@ -2,9 +2,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"

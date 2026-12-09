@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +11,8 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -24,14 +25,14 @@ namespace {
 
 // Holds "forward" and presses jump on every other tick, so a fresh press is always inside the jump buffer when the
 // character lands (a held button is only one press).
-[[nodiscard]] nlohmann::json BuildForwardHopInputs(plana::i32 Ticks) {
-    nlohmann::json Inputs = nlohmann::json::array();
+[[nodiscard]] plana::core::Json BuildForwardHopInputs(plana::i32 Ticks) {
+    plana::core::Json Inputs = plana::core::Json::MakeArray();
     for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-        nlohmann::json Frame = {{"move_axis", {0.0f, 1.0f}}};
+        plana::core::Json Frame = {{"move_axis", {0.0f, 1.0f}}};
         if (Tick % 2 == 0) {
             Frame["actions"] = {"jump"};
         }
-        Inputs.push_back(std::move(Frame));
+        Inputs.PushBack(std::move(Frame));
     }
     return Inputs;
 }
@@ -54,15 +55,15 @@ namespace {
 TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", "[third_person_sample][game_project]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
     agent::AgentDispatcher Dispatcher(Engine);
 
-    const auto Call = [&Dispatcher](const char* Method, const nlohmann::json& Params) {
+    const auto Call = [&Dispatcher](const char* Method, const plana::core::Json& Params) {
         return Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
@@ -72,24 +73,24 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     };
 
     // Before playing: the player stands at the start and has not finished.
-    const nlohmann::json Start = Call("subsystem_inspect", {{"subsystem", "game"}});
-    REQUIRE(Start.contains("result"));
+    const plana::core::Json Start = Call("subsystem_inspect", {{"subsystem", "game"}});
+    REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
-    const nlohmann::json& StartState = Start["result"]["state"];
-    REQUIRE(StartState["runners"].size() == 1u);
+    const plana::core::Json& StartState = Start["result"]["state"];
+    REQUIRE(StartState["runners"].Size() == 1u);
     CHECK(StartState["runners"][0]["name"] == "PlayerMannequin");
     CHECK(StartState["runners"][0]["player_controlled"] == true);
     CHECK(StartState["runners"][0]["finished"] == false);
-    CHECK(StartState["runners"][0]["finished_sim_tick"].is_null());
-    REQUIRE(StartState["goals"].size() == 1u);
+    CHECK(StartState["runners"][0]["finished_sim_tick"].IsNull());
+    REQUIRE(StartState["goals"].Size() == 1u);
     CHECK(StartState["goals"][0] == "CourseGoal");
 
     // Settle on the ground, then walk forward (-Z) while jumping up four 0.6 m risers.
-    const nlohmann::json Settle = Call("sim_step", {{"frames", 30}});
-    REQUIRE(Settle.contains("result"));
+    const plana::core::Json Settle = Call("sim_step", {{"frames", 30}});
+    REQUIRE(Settle.Contains("result"));
 
     constexpr plana::i32 HopTicks = 900;  // 15 s at the 1.6 m/s walk
-    const nlohmann::json Hop = Call(
+    const plana::core::Json Hop = Call(
         "sim_step",
         {
             {"frames", HopTicks},
@@ -97,26 +98,26 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
             {"observe", {{"game", true}}},
         }
     );
-    REQUIRE(Hop.contains("result"));
-    const nlohmann::json& Game = Hop["result"]["observe"]["game"]["state"];
-    INFO("game state after hopping: " << Game.dump());
-    REQUIRE(Game["runners"].size() == 1u);
-    const nlohmann::json& Runner = Game["runners"][0];
+    REQUIRE(Hop.Contains("result"));
+    const plana::core::Json& Game = Hop["result"]["observe"]["game"]["state"];
+    INFO("game state after hopping: " << plana::core::ToCompactJsonText(Game));
+    REQUIRE(Game["runners"].Size() == 1u);
+    const plana::core::Json& Runner = Game["runners"][0];
     CHECK(Runner["finished"] == true);
     CHECK(Runner["finished_goal"] == "CourseGoal");
-    CHECK(Runner["finished_sim_tick"].is_number_unsigned());
+    CHECK(Runner["finished_sim_tick"].IsInteger());
     // Moving forward with the yaw-0 camera means -Z; the player ended past the first riser.
-    CHECK(Runner["position"][2].get<double>() < -4.0);
+    CHECK(Runner["position"][2].AsF64().value_or(0.0) < -4.0);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE("Third Person Sample: each runner keeps its own course result", "[third_person_sample][game_project]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
@@ -127,15 +128,15 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
     const world::EntityId Rival = World.Spawn("RivalRunner");
-    World.AddOrReplace<world::TransformComponent>(Rival).Position = core::WorldPosition64{-2.0, 0.0, 0.0};
+    World.AddOrReplace<world::TransformComponent>(Rival).Position = plana::core::WorldPosition64{-2.0, 0.0, 0.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Rival);
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
     // Moves the player like game code does: the Transform and the physics character together (a Transform left
     // behind would read as an ECS teleport back on the next physics sync).
-    const auto MovePlayer = [&World, &Engine, Player](const core::WorldPosition64& Position) {
-        const core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
+    const auto MovePlayer = [&World, &Engine, Player](const plana::core::WorldPosition64& Position) {
+        const plana::core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
         auto* Transform = World.TryGet<world::TransformComponent>(Player);
         REQUIRE(Transform != nullptr);
         Transform->Position = Position;
@@ -144,7 +145,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     };
 
     // Put only the player on the goal platform (top 2.4 m, centered at z = -12 m).
-    MovePlayer(core::WorldPosition64{0.0, 2.45, -12.0});
+    MovePlayer(plana::core::WorldPosition64{0.0, 2.45, -12.0});
     REQUIRE(Engine.StepFrames(5) == 5);
 
     const auto* PlayerRunner = World.TryGet<games::third_person_sample::CourseRunnerComponent>(Player);
@@ -157,13 +158,13 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
 
     // The result is kept: leaving the goal does not clear it, and the first finishing tick stays.
     const u64 FinishedTick = PlayerRunner->FinishedSimTick;
-    MovePlayer(core::WorldPosition64{0.0, 0.0, 0.0});
+    MovePlayer(plana::core::WorldPosition64{0.0, 0.0, 0.0});
     REQUIRE(Engine.StepFrames(5) == 5);
     CHECK(PlayerRunner->Finished);
     CHECK(PlayerRunner->FinishedSimTick == FinishedTick);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
 TEST_CASE(
@@ -172,8 +173,8 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
@@ -186,21 +187,23 @@ TEST_CASE(
     const auto Step = [&Dispatcher](
                           plana::i32 Frames,
                           f32 Forward,
-                          const nlohmann::json& Actions = nlohmann::json::array()
+                          const plana::core::Json& Actions = plana::core::Json::MakeArray()
                       ) {
-        const nlohmann::json Result = Dispatcher.ExecuteRequest({
+        const plana::core::Json Result = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "sim_step"},
             {"params",
              {{"frames", Frames},
               {"inputs",
-               nlohmann::json::array({{{"move_axis", {0.0f, Forward}}, {"actions", Actions}, {"repeat", Frames}}})}}},
+               plana::core::Json::MakeArray(
+                   {{{"move_axis", {0.0f, Forward}}, {"actions", Actions}, {"repeat", Frames}}}
+               )}}},
         });
-        REQUIRE(Result.contains("result"));
+        REQUIRE(Result.Contains("result"));
     };
-    const auto PlacePlayer = [&](const core::WorldPosition64& Position) {
-        const core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
+    const auto PlacePlayer = [&](const plana::core::WorldPosition64& Position) {
+        const plana::core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
         auto* Transform = World.TryGet<world::TransformComponent>(Player);
         REQUIRE(Transform != nullptr);
         Transform->Position = Position;
@@ -215,8 +218,8 @@ TEST_CASE(
     };
 
     // Up the stairs: the feet rise before they reach the edge of the next tread.
-    const auto DeepestToeM = [&](const nlohmann::json& Actions) {
-        PlacePlayer(core::WorldPosition64{-7.0, 0.0, -1.5});
+    const auto DeepestToeM = [&](const plana::core::Json& Actions) {
+        PlacePlayer(plana::core::WorldPosition64{-7.0, 0.0, -1.5});
         f64 DeepestM = 0.0;
         for (plana::i32 Tick = 0; Tick < 400 && PlayerPosition().Z > -6.0; ++Tick) {
             Step(1, 1.0f, Actions);
@@ -224,7 +227,7 @@ TEST_CASE(
             const auto Model = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Player);
             for (const asset::HumanoidBoneId Bone :
                  {asset::HumanoidBoneId::LeftToes, asset::HumanoidBoneId::RightToes}) {
-                const core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
+                const plana::core::Vec3 Ball{Model[static_cast<usize>(Avatar->FindJointIndex(Bone))][3]};
                 const f64 ToeZ = PlayerPosition().Z + static_cast<f64>(Ball.z);
                 // Six treads of 0.2 m by 0.45 m from z = -3.
                 const f64 TreadM = std::clamp(std::floor((-3.0 - ToeZ) / 0.45) + 1.0, 0.0, 6.0) * 0.2;
@@ -234,14 +237,14 @@ TEST_CASE(
         CHECK(PlayerPosition().Y > 1.1);
         return DeepestM;
     };
-    const f64 WalkingM = DeepestToeM(nlohmann::json::array());
+    const f64 WalkingM = DeepestToeM(plana::core::Json::MakeArray());
     const f64 CrouchedM = DeepestToeM({"crouch"});
     const f64 SprintingM = DeepestToeM({"sprint"});
     CAPTURE(WalkingM, CrouchedM, SprintingM);
     CHECK(std::max({WalkingM, CrouchedM, SprintingM}) < 0.04);
 
     // Down the stairs: every tick looks like walking, and the hips never jerk from tread to tread.
-    PlacePlayer(core::WorldPosition64{-7.0, 1.2, -8.0});
+    PlacePlayer(plana::core::WorldPosition64{-7.0, 1.2, -8.0});
     const f64 TopM = PlayerPosition().Y;
     REQUIRE(TopM > 1.0);
     std::vector<f64> HipsM;
@@ -265,14 +268,14 @@ TEST_CASE(
     CHECK(LargestMps2 < 100.0);
 
     // Standing on the ramp does not creep downhill.
-    PlacePlayer(core::WorldPosition64{-7.0, 0.62, -10.35});
+    PlacePlayer(plana::core::WorldPosition64{-7.0, 0.62, -10.35});
     const f64 StandingZ = PlayerPosition().Z;
     Step(120, 0.0f);
     CHECK(PlayerPosition().Y > 0.3);
     CHECK(std::abs(PlayerPosition().Z - StandingZ) < 0.005);
 
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
-    PlacePlayer(core::WorldPosition64{0.0, 0.0, -3.0});
+    PlacePlayer(plana::core::WorldPosition64{0.0, 0.0, -3.0});
     Step(10, 1.0f);
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
@@ -285,7 +288,7 @@ TEST_CASE(
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
-    PlacePlayer(core::WorldPosition64{0.0, 2.4, -13.0});
+    PlacePlayer(plana::core::WorldPosition64{0.0, 2.4, -13.0});
     plana::i32 Tick = 0;
     for (; Tick < 180 && PlayerState() != anim::LocomotionAnimationState::Jumping; ++Tick) {
         Step(1, 1.0f);
@@ -296,5 +299,5 @@ TEST_CASE(
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
 
     Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }

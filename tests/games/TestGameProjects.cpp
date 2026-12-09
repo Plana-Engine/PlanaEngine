@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,12 +12,15 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/launch/Launch.h"
 #if !defined(PLANA_HEADLESS_ONLY)
 #include "plana/devtools/DevToolsApp.h"
 #include "plana/devtools/SceneHandoff.h"
 #endif
+#include "TestJsonText.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/Process.h"
@@ -32,10 +34,9 @@ namespace {
     return plana::test::GetContentDirectory().parent_path();
 }
 
-[[nodiscard]] nlohmann::json ReadJsonFile(const std::filesystem::path& Path) {
-    std::ifstream Stream(Path);
-    REQUIRE(Stream.is_open());
-    return nlohmann::json::parse(Stream, nullptr, true, true);
+[[nodiscard]] plana::core::Json ReadJsonFile(const std::filesystem::path& Path) {
+    REQUIRE(std::filesystem::is_regular_file(Path));
+    return plana::test::ReadJsonFile(Path);
 }
 
 [[nodiscard]] std::vector<std::filesystem::path> FindProjectDescriptors() {
@@ -59,13 +60,14 @@ namespace {
 // tests write a temp copy of an engine scene that declares the third person sample's module. Loaded by its
 // physical path, so no game:// mount is needed when the module is absent.
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
-    nlohmann::json Scene = ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "humanoid_showcase.scene.json");
+    plana::core::Json Scene =
+        ReadJsonFile(std::filesystem::path(PLANA_TEST_SCENE_DIR) / "humanoid_showcase.scene.json");
     Scene["required_game_module"] = "third_person_sample";
     const std::filesystem::path Path =
         plana::test::MakeUniqueTemporaryPath("plana_requires_third_person", ".scene.json");
     std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
     REQUIRE(Stream.is_open());
-    Stream << Scene.dump(2);
+    Stream << plana::core::ToCanonicalJsonText(Scene);
     return Path;
 }
 
@@ -94,8 +96,8 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     Source.SetRequiredGameModule("third_person_sample");
     (void)Source.Spawn("Probe");
 
-    const nlohmann::json Saved = world::SceneSerializer::SaveToJson(Source);
-    REQUIRE(Saved.contains("required_game_module"));
+    const plana::core::Json Saved = world::SceneSerializer::SaveToJson(Source);
+    REQUIRE(Saved.Contains("required_game_module"));
     CHECK(Saved["required_game_module"] == "third_person_sample");
 
     world::World Loaded;
@@ -108,7 +110,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     EngineOnly.SetSceneName("engine_only");
     CHECK_FALSE(world::SceneSerializer::SaveToJson(EngineOnly).Contains("required_game_module"));
 
-    nlohmann::json Bad = Saved;
+    plana::core::Json Bad = Saved;
     Bad["required_game_module"] = 42;
     world::World Rejected;
     CHECK_FALSE(world::SceneSerializer::LoadFromJson(Rejected, Bad, Error));
@@ -124,7 +126,7 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeHeadlessSceneConfig("plana-game-module-mismatch", ScenePath)));
         CHECK(Engine.IsSceneGameModuleMismatched());
-        const nlohmann::json Inspect = Engine.Inspect();
+        const plana::core::Json Inspect = Engine.Inspect();
         CHECK(Inspect["game_module"]["active"] == "");
         CHECK(Inspect["game_module"]["scene_required"] == "third_person_sample");
         CHECK(Inspect["game_module"]["scene_mismatch"] == true);
@@ -161,9 +163,9 @@ TEST_CASE(
 
     for (const std::filesystem::path& DescriptorPath : Descriptors) {
         INFO("descriptor: " << DescriptorPath.string());
-        const nlohmann::json Description = ReadJsonFile(DescriptorPath);
-        REQUIRE(Description.is_object());
-        CHECK(Description.value("schema_version", 0) == 1);
+        const plana::core::Json Description = ReadJsonFile(DescriptorPath);
+        REQUIRE(Description.IsObject());
+        CHECK(Description["schema_version"].AsI32().value_or(0) == 1);
         for (const char* Key :
              {"name",
               "display_name",
@@ -173,9 +175,9 @@ TEST_CASE(
               "module_class",
               "default_scene"}) {
             INFO("key: " << Key);
-            REQUIRE(Description.contains(Key));
-            REQUIRE(Description[Key].is_string());
-            CHECK_FALSE(Description[Key].get<std::string>().empty());
+            REQUIRE(Description.Contains(Key));
+            REQUIRE(Description[Key].IsString());
+            CHECK_FALSE(Description[Key].AsString()->empty());
         }
         CHECK(Description["name"] == DescriptorPath.parent_path().filename().string());
 
@@ -184,7 +186,7 @@ TEST_CASE(
         // this project's own content/ folder.
         constexpr std::string_view EnginePrefix = "engine://";
         constexpr std::string_view GamePrefix = "game://";
-        const std::string DefaultScene = Description["default_scene"].get<std::string>();
+        const std::string DefaultScene = *Description["default_scene"].AsString();
         std::filesystem::path ScenePath;
         if (DefaultScene.starts_with(EnginePrefix)) {
             ScenePath = plana::test::GetContentDirectory() / DefaultScene.substr(EnginePrefix.size());
@@ -193,19 +195,20 @@ TEST_CASE(
             ScenePath = DescriptorPath.parent_path() / "content" / DefaultScene.substr(GamePrefix.size());
         }
         REQUIRE(std::filesystem::exists(ScenePath));
-        const nlohmann::json Scene = ReadJsonFile(ScenePath);
+        const plana::core::Json Scene = ReadJsonFile(ScenePath);
         // A project's own scenes must name their game, otherwise DevTools in another executable would open them in
         // place (game rules inactive) instead of handing off to this project's executable.
-        REQUIRE(Scene.contains("required_game_module"));
+        REQUIRE(Scene.Contains("required_game_module"));
         CHECK(Scene["required_game_module"] == Description["name"]);
     }
 
     // The third person sample descriptor names the module its generated main() instantiates.
-    const nlohmann::json ThirdPerson = ReadJsonFile(GetSourceRoot() / "games/third_person_sample/plana_project.json");
+    const plana::core::Json ThirdPerson =
+        ReadJsonFile(GetSourceRoot() / "games/third_person_sample/plana_project.json");
     const plana::games::third_person_sample::ThirdPersonSampleModule Module;
     // One name for the game: the module's name is its project folder, whose content/ becomes game:// when it runs.
     CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
-    CHECK_FALSE(ThirdPerson.contains("game_module"));
+    CHECK_FALSE(ThirdPerson.Contains("game_module"));
     CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
 }
 
@@ -284,7 +287,7 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
     using namespace plana;
 
     SECTION("registry lookup and successor arguments") {
-        const nlohmann::json Registry = {
+        const plana::core::Json Registry = {
             {"schema_version", 1},
             {"projects",
              {
@@ -294,10 +297,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         CHECK(devtools::FindProjectExecutable(Registry, "third_person_sample") == "plana_third_person_sample.exe");
         CHECK(devtools::FindProjectExecutable(Registry, "unknown").empty());
         CHECK(devtools::FindProjectExecutable(Registry, "").empty());
-        CHECK(devtools::FindProjectExecutable(nlohmann::json::array(), "third_person_sample").empty());
+        CHECK(devtools::FindProjectExecutable(plana::core::Json::MakeArray(), "third_person_sample").empty());
 
         // Other projects' own scenes come from each registry entry's content_dir; the running project is skipped.
-        nlohmann::json WithContent = Registry;
+        plana::core::Json WithContent = Registry;
         WithContent["projects"][0]["content_dir"] =
             (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string();
         const std::vector<devtools::GameProjectScene> Listed = devtools::ListRegisteredGameScenes(WithContent, "");
@@ -355,14 +358,14 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         std::filesystem::create_directories(TemporaryDirectory);
         const std::filesystem::path FakeExe = TemporaryDirectory / "plana_third_person_sample.exe";
         std::ofstream(FakeExe) << "stub";
-        nlohmann::json Registry = {
+        plana::core::Json Registry = {
             {"schema_version", 1},
             {"projects",
              {{{"name", "third_person_sample"},
                {"executable", "plana_third_person_sample.exe"},
                {"content_dir", (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string()}}}},
         };
-        std::ofstream(TemporaryDirectory / "projects.json") << Registry.dump();
+        std::ofstream(TemporaryDirectory / "projects.json") << plana::core::ToCompactJsonText(Registry);
 
         devtools::DevToolsConfig ToolsConfig{};
         ToolsConfig.ProjectRegistryPath = (TemporaryDirectory / "projects.json").string();

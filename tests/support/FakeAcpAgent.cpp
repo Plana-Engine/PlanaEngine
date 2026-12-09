@@ -11,9 +11,12 @@
 //   anything else: streamed "Echo: <text>", one engine tool call with its result, then end_turn
 #include <cstdint>
 #include <iostream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+
+#include "TestJsonText.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 
 namespace {
 
@@ -21,20 +24,20 @@ struct FakeAgentState {
     bool RequireLogin = false;
     bool LoggedIn = false;
     bool OfferLoad = true;
-    nlohmann::json SessionSetup = nlohmann::json::object();
+    plana::core::Json SessionSetup = plana::core::Json::MakeObject();
     // JSON-RPC id of a prompt still waiting for cancel or a permission answer.
-    nlohmann::json OpenPromptId;
+    plana::core::Json OpenPromptId;
 };
 
-void Emit(const nlohmann::json& Message) {
-    std::cout << Message.dump() << '\n' << std::flush;
+void Emit(const plana::core::Json& Message) {
+    std::cout << plana::core::ToCompactJsonText(Message) << '\n' << std::flush;
 }
 
-void Respond(const nlohmann::json& Id, nlohmann::json Result) {
+void Respond(const plana::core::Json& Id, plana::core::Json Result) {
     Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"result", std::move(Result)}});
 }
 
-void Update(nlohmann::json Update) {
+void Update(plana::core::Json Update) {
     Emit(
         {{"jsonrpc", "2.0"},
          {"method", "session/update"},
@@ -46,26 +49,26 @@ void SayText(const std::string& Text) {
     Update({{"sessionUpdate", "agent_message_chunk"}, {"content", {{"type", "text"}, {"text", Text}}}});
 }
 
-nlohmann::json ModeState() {
-    return nlohmann::json::parse(
+plana::core::Json ModeState() {
+    return plana::test::ParseJsonText(
         R"({"currentModeId":"default","availableModes":[{"id":"default","name":"Ask"},)"
         R"({"id":"acceptEdits","name":"Accept edits"}]})"
     );
 }
 
-void AnswerEcho(const nlohmann::json& Id, const std::string& Text) {
+void AnswerEcho(const plana::core::Json& Id, const std::string& Text) {
     const std::string Reply = "Echo: " + Text;
     const std::size_t Half = Reply.size() / 2u;
     SayText(Reply.substr(0, Half));
     SayText(Reply.substr(Half));
     Update(
-        nlohmann::json::parse(
+        plana::test::ParseJsonText(
             R"({"sessionUpdate":"tool_call","toolCallId":"call_1","title":"mcp__plana__world_query","kind":"other",)"
             R"("status":"pending","rawInput":{"include_components":false}})"
         )
     );
     Update(
-        nlohmann::json::parse(
+        plana::test::ParseJsonText(
             R"({"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"completed",)"
             R"("content":[{"type":"content","content":{"type":"text","text":"{\"entity_count\": 3}"}}]})"
         )
@@ -74,10 +77,10 @@ void AnswerEcho(const nlohmann::json& Id, const std::string& Text) {
 }
 
 // Returns false when the agent should exit.
-bool HandlePrompt(FakeAgentState& State, const nlohmann::json& Id, const nlohmann::json& Params) {
+bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plana::core::Json& Params) {
     std::string Text;
-    for (const nlohmann::json& Block : Params.value("prompt", nlohmann::json::array())) {
-        Text += Block.value("text", "");
+    for (const plana::core::Json& Block : Params["prompt"].Elements()) {
+        Text += Block.StringOr("text");
     }
     if (Text.find("please exit") != std::string::npos) {
         return false;
@@ -87,7 +90,7 @@ bool HandlePrompt(FakeAgentState& State, const nlohmann::json& Id, const nlohman
     } else if (Text.find("ask") != std::string::npos) {
         State.OpenPromptId = Id;
         Emit(
-            nlohmann::json::parse(
+            plana::test::ParseJsonText(
                 R"({"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{)"
                 R"("sessionId":"fake-session-1","toolCall":{"toolCallId":"call_2","title":"Run echo hi",)"
                 R"("rawInput":{"command":"echo hi"}},"options":[)"
@@ -99,7 +102,7 @@ bool HandlePrompt(FakeAgentState& State, const nlohmann::json& Id, const nlohman
     } else if (Text.find("fail") != std::string::npos) {
         Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32603}, {"message", "Fake failure"}}}});
     } else if (Text.find("show setup") != std::string::npos) {
-        SayText(State.SessionSetup.dump());
+        SayText(plana::core::ToCompactJsonText(State.SessionSetup));
         Respond(Id, {{"stopReason", "end_turn"}});
     } else {
         AnswerEcho(Id, Text);
@@ -110,8 +113,8 @@ bool HandlePrompt(FakeAgentState& State, const nlohmann::json& Id, const nlohman
 void HandleRequest(
     FakeAgentState& State,
     const std::string& Method,
-    const nlohmann::json& Id,
-    const nlohmann::json& Params
+    const plana::core::Json& Id,
+    const plana::core::Json& Params
 ) {
     if (Method == "initialize") {
         Respond(
@@ -122,8 +125,8 @@ void HandleRequest(
              {"authMethods", {{{"id", "fake-login"}, {"name", "Fake login"}}}}}
         );
     } else if (Method == "authenticate") {
-        State.LoggedIn = Params.value("methodId", "") == "fake-login";
-        Respond(Id, nlohmann::json::object());
+        State.LoggedIn = Params.StringOr("methodId") == "fake-login";
+        Respond(Id, plana::core::Json::MakeObject());
     } else if (Method == "session/new") {
         if (State.RequireLogin && !State.LoggedIn) {
             Emit(
@@ -142,19 +145,18 @@ void HandleRequest(
         SayText("earlier answer");
         Respond(Id, {{"modes", ModeState()}});
     } else if (Method == "session/set_mode") {
-        Respond(Id, nlohmann::json::object());
-        Update({{"sessionUpdate", "current_mode_update"}, {"currentModeId", Params.value("modeId", "")}});
+        Respond(Id, plana::core::Json::MakeObject());
+        Update({{"sessionUpdate", "current_mode_update"}, {"currentModeId", Params.StringOr("modeId")}});
     } else {
         Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32601}, {"message", "Method not found"}}}});
     }
 }
 
 // The client's answer to the permission request.
-void HandlePermissionAnswer(FakeAgentState& State, const nlohmann::json& Message) {
-    const nlohmann::json Outcome =
-        Message.value("result", nlohmann::json::object()).value("outcome", nlohmann::json::object());
-    if (Outcome.value("outcome", "") == "selected") {
-        SayText("chose " + Outcome.value("optionId", ""));
+void HandlePermissionAnswer(FakeAgentState& State, const plana::core::Json& Message) {
+    const plana::core::Json& Outcome = Message["result"]["outcome"];
+    if (Outcome.StringOr("outcome") == "selected") {
+        SayText("chose " + Outcome.StringOr("optionId"));
         Respond(State.OpenPromptId, {{"stopReason", "end_turn"}});
     } else {
         Respond(State.OpenPromptId, {{"stopReason", "cancelled"}});
@@ -176,20 +178,20 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         if (!Line.empty() && Line.back() == '\r') {
             Line.pop_back();
         }
-        const nlohmann::json Message = nlohmann::json::parse(Line, nullptr, false);
-        if (!Message.is_object()) {
+        const plana::core::Json Message = plana::core::Json::Parse(Line).value_or(plana::core::Json());
+        if (!Message.IsObject()) {
             std::cerr << "fake agent: input is not JSON\n" << std::flush;
             continue;
         }
-        const std::string Method = Message.value("method", "");
-        const nlohmann::json Id = Message.value("id", nlohmann::json());
-        const nlohmann::json Params = Message.value("params", nlohmann::json::object());
+        const std::string Method = Message.StringOr("method");
+        const plana::core::Json& Id = Message["id"];
+        const plana::core::Json& Params = Message["params"];
         if (Method.empty()) {
-            if (Id == "permission-1" && !State.OpenPromptId.is_null()) {
+            if (Id == "permission-1" && !State.OpenPromptId.IsNull()) {
                 HandlePermissionAnswer(State, Message);
             }
         } else if (Method == "session/cancel") {
-            if (!State.OpenPromptId.is_null()) {
+            if (!State.OpenPromptId.IsNull()) {
                 Respond(State.OpenPromptId, {{"stopReason", "cancelled"}});
                 State.OpenPromptId = nullptr;
             }
@@ -197,7 +199,7 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
             if (!HandlePrompt(State, Id, Params)) {
                 return 3;
             }
-        } else if (!Id.is_null()) {
+        } else if (!Id.IsNull()) {
             HandleRequest(State, Method, Id, Params);
         }
     }

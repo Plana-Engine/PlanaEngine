@@ -1,11 +1,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
+#include "plana/core/Json.h"
+
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #endif
 
@@ -21,7 +23,7 @@ using namespace plana;
 }  // namespace
 
 TEST_CASE("VRM 1.0 metadata: morph names, MToon hints, humanoid bones and expressions", "[cooker][vrm]") {
-    const nlohmann::json Gltf = nlohmann::json::parse(R"({
+    const core::Json Gltf = plana::test::ParseJsonText(R"({
         "asset": {"version": "2.0"},
         "meshes": [
             {"primitives": [{"targets": [{}, {}, {}], "extras": {"targetNames": ["Blink", "Joy"]}}],
@@ -98,7 +100,7 @@ TEST_CASE("VRM 1.0 metadata: morph names, MToon hints, humanoid bones and expres
 }
 
 TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon material properties", "[cooker][vrm]") {
-    const nlohmann::json Gltf = nlohmann::json::parse(R"({
+    const core::Json Gltf = plana::test::ParseJsonText(R"({
         "materials": [{"name": "Hair"}, {"name": "Cloth"}, {"name": "Face"}],
         "extensions": {"VRM": {
             "humanoid": {"humanBones": [{"bone": "hips", "node": 2}, {"bone": "unknownBone", "node": 5}]},
@@ -155,7 +157,7 @@ TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][v
     std::string Error;
     CHECK_FALSE(
         cooker::ExtractVrmAndMorphMetadata(
-            nlohmann::json::parse(
+            plana::test::ParseJsonText(
                 R"({"extensions": {"VRM": {"humanoid": {"humanBones": [{"bone": "hips", "node": "2"}]}}}})"
             ),
             Meta,
@@ -165,7 +167,7 @@ TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][v
     CHECK(Error.find("extensions.VRM.humanoid.humanBones[0].node") != std::string::npos);
     CHECK_FALSE(Meta.IsVrm0);
 
-    REQUIRE(cooker::ExtractVrmAndMorphMetadata(nlohmann::json::parse(R"({"nodes": []})"), Meta, Error));
+    REQUIRE(cooker::ExtractVrmAndMorphMetadata(plana::test::ParseJsonText(R"({"nodes": []})"), Meta, Error));
     CHECK_FALSE(Meta.IsVrm0);
     CHECK_FALSE(Meta.IsVrm1);
     CHECK(Meta.Expressions.empty());
