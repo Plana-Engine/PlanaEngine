@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "tag": "",
       "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
       "components": {
         "FreeFlyCamera": {},
@@ -28,19 +27,24 @@
     },
     {
       "name": "SunLight",
-      "tag": "Lighting",
       "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 27800.0,
-          "sun_direction": [-0.52, 0.78, -0.35]
+          "illuminance_lux": 27800.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.4237515, -0.2030924, -0.796015, -0.381508],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "GroundPlane",
-      "tag": "Environment",
       "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
       "components": {
         "MaterialOverride": {
@@ -53,6 +57,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -62,7 +69,6 @@
     },
     {
       "name": "CenterBox",
-      "tag": "Prop",
       "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
       "components": {
         "KinematicMotion": {
@@ -80,6 +86,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [1.5, 0.65, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -89,7 +98,6 @@
     },
     {
       "name": "HeroSphere",
-      "tag": "Prop",
       "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
       "components": {
         "MaterialOverride": {
@@ -101,6 +109,9 @@
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Tag": {
+          "tag": "Prop"
         },
         "Transform": {
           "position": [-1.5, 0.75, 0.0],

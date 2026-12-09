@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "tag": "Camera",
       "uuid": "dae42955-4bd9-56f8-b3b3-b15520345a73",
       "components": {
         "Camera": {
@@ -18,6 +17,9 @@
           "fov_y_deg": 50.0,
           "near_plane_m": 0.1
         },
+        "Tag": {
+          "tag": "Camera"
+        },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
           "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
@@ -27,7 +29,6 @@
     },
     {
       "name": "NightSky",
-      "tag": "Lighting",
       "uuid": "17e9e83d-450a-5cb6-9504-5d79b8d79b6e",
       "components": {
         "DirectionalLight": {
@@ -36,20 +37,26 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.02,
-          "sun_direction": [-0.3, 0.85, -0.4]
+          "shadow_normal_bias": 0.02
         },
         "Environment": {
           "ground_color": [0.03, 0.03, 0.035],
           "sky_horizon_color": [0.05, 0.06, 0.09],
           "sky_luminance_nits": 3.84,
           "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "StageFloor",
-      "tag": "Environment",
       "uuid": "a1bb2480-237b-5d53-a3d6-53f122f73f86",
       "components": {
         "MaterialOverride": {
@@ -62,6 +69,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -71,7 +81,6 @@
     },
     {
       "name": "Occluder",
-      "tag": "Prop",
       "uuid": "8c5c2d5b-1240-5762-bf23-cb9160c71a61",
       "components": {
         "MaterialOverride": {
@@ -84,6 +93,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [0.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -93,7 +105,6 @@
     },
     {
       "name": "ShadowSpot",
-      "tag": "Lighting",
       "uuid": "dcb5ce49-7e87-55f0-9155-44fd5c13f81d",
       "components": {
         "SpotLight": {
@@ -106,6 +117,9 @@
           "range_m": 12.0,
           "toon_key_light": false,
           "volumetric_scale": 1.0
+        },
+        "Tag": {
+          "tag": "Lighting"
         },
         "Transform": {
           "position": [3.5, 3.0, 0.0],

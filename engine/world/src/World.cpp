@@ -20,11 +20,14 @@ World::World(u64 InDeterministicSeed)
     : DeterministicSeed(InDeterministicSeed) {
     // Reserve built-in engine components in deterministic registration order.
     RegisterComponent<NameComponent>();
+    RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
     RegisterComponent<RenderInterpolationComponent>();
     RegisterComponent<RenderInterpolationRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
+    RegisterComponent<BoneSocketComponent>();
+    RegisterComponent<BoneSocketRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
     RegisterComponent<DebugWireBoxComponent>();
@@ -497,17 +500,10 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag
         }
     }
 
-    std::string NameString;
-    std::string TagString;
-    if (const auto* EntityName = TryGet<NameComponent>(Entity)) {
-        NameString = EntityName->Name;
-        TagString = EntityName->Tag;
-    }
-
+    const auto* EntityName = TryGet<NameComponent>(Entity);
     return core::Json{
         {"uuid", Slots[Entity.Index].Id.ToString()},
-        {"name", std::move(NameString)},
-        {"tag", std::move(TagString)},
+        {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
         {"components", std::move(ComponentsObject)},
     };
 }
@@ -677,6 +673,7 @@ void World::SyncTransforms() {
     ComponentPool<GlobalVisibilityComponent>& GlobalVisibilityPool = RegisterComponent<GlobalVisibilityComponent>();
     const ComponentPool<ChildOfComponent>* ChildOfPool = FindPool<ChildOfComponent>();
     const ComponentPool<VisibilityComponent>* VisibilityPool = FindPool<VisibilityComponent>();
+    const ComponentPool<BoneSocketRuntimeComponent>* SocketPool = FindPool<BoneSocketRuntimeComponent>();
 
     // Resolve parent chains up to MaxTransformParentDepth deterministically, each parent before its children. An
     // entity whose parent is missing, too deep or part of a cycle is placed as a root (its Transform is world).
@@ -711,10 +708,20 @@ void World::SyncTransforms() {
                 Self(Self, ParentEntity, Depth + 1u);
                 if (const GlobalTransformComponent* Parent = GlobalPool.TryGet(ParentEntity); Parent != nullptr) {
                     // A child's Position is an offset in the parent's space: small, so float math is exact enough.
-                    const core::Vec3 LocalOffset{Local->Position.OffsetFrom(core::WorldPosition64{})};
+                    core::Vec3 LocalOffset{Local->Position.OffsetFrom(core::WorldPosition64{})};
+                    core::Quat LocalRotation = Local->Rotation;
+                    core::Vec3 LocalScale = Local->Scale;
+                    // A bone socket sits between the parent and the child's own Transform.
+                    if (const BoneSocketRuntimeComponent* Socket =
+                            SocketPool != nullptr ? SocketPool->TryGet(Entity) : nullptr;
+                        Socket != nullptr && Socket->Found) {
+                        LocalOffset = Socket->OffsetM + Socket->Rotation * (Socket->Scale * LocalOffset);
+                        LocalRotation = glm::normalize(Socket->Rotation * LocalRotation);
+                        LocalScale = Socket->Scale * LocalScale;
+                    }
                     Result.Position = Parent->Position.Translated(Parent->Rotation * (Parent->Scale * LocalOffset));
-                    Result.Rotation = glm::normalize(Parent->Rotation * Local->Rotation);
-                    Result.Scale = Parent->Scale * Local->Scale;
+                    Result.Rotation = glm::normalize(Parent->Rotation * LocalRotation);
+                    Result.Scale = Parent->Scale * LocalScale;
                     Result.TeleportSerial = Parent->TeleportSerial + Local->TeleportSerial;
                 }
                 if (const GlobalVisibilityComponent* ParentVisibility = GlobalVisibilityPool.TryGet(ParentEntity);

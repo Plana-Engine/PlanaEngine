@@ -958,14 +958,19 @@ void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Sta
     Stats.LightKeys = static_cast<u32>(Keys.size());
     // MMD light keys interpolate linearly: the keys go in as they are.
     BakedTrack Color{.Stride = 3};
-    BakedTrack Direction{.Stride = 3};
+    BakedTrack Rotation{.Stride = 4};
+    core::Quat Previous{1.0f, 0.0f, 0.0f, 0.0f};
     for (const VmdLightKey* Key : Keys) {
         const f32 Time = static_cast<f32>(Key->Frame) / VmdFramesPerSecond;
         Color.Push(Time, Key->Color);
-        core::Vec3 ToSun = conventions::MmdLightTravelToSunDirection(Key->Direction);
-        ToSun = (glm::dot(ToSun, ToSun) > 1e-12f) ? glm::normalize(ToSun) : core::Vec3{0.0f, 1.0f, 0.0f};
-        const std::array<f32, 3> Sun{ToSun.x, ToSun.y, ToSun.z};
-        Direction.Push(Time, Sun);
+        core::Quat LightRotation = conventions::MmdLightTravelToLightRotation(Key->Direction);
+        // Each key in the previous one's hemisphere, so the runtime's linear blend takes the short way.
+        if (glm::dot(LightRotation, Previous) < 0.0f) {
+            LightRotation = -LightRotation;
+        }
+        Previous = LightRotation;
+        const std::array<f32, 4> Sample{LightRotation.w, LightRotation.x, LightRotation.y, LightRotation.z};
+        Rotation.Push(Time, Sample);
     }
     Builder.AddChannel(
         Color,
@@ -975,11 +980,11 @@ void BakeLights(const VmdMotion& Motion, ClipBuilder& Builder, VmdCookStats& Sta
         "DirectionalLight.color"
     );
     Builder.AddChannel(
-        Direction,
+        Rotation,
         asset::AnimationTargetProperty::EntityField,
         asset::AnimationInterpolation::Linear,
         0u,
-        "DirectionalLight.sun_direction"
+        "Transform.rotation"
     );
 }
 

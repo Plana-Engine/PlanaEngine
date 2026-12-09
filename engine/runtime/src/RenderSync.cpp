@@ -190,12 +190,13 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
     return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, PivotDrawOffset);
 }
 
-// The light keys (TimelineRuntimeComponent::SunColor / SunDirection) a timeline sampled this tick for Light, over the
-// DirectionalLight's own values. Several timelines on one light: the last in entity order wins.
+// The light keys (TimelineRuntimeComponent::SunColor / SunRotation) a timeline sampled this tick for Light, over the
+// DirectionalLight's own color and its entity's rotation. Several timelines on one light: the last in entity order
+// wins.
 void ApplyTimelineSunKeys(
     const world::World& ActiveWorld,
     world::EntityId Light,
-    core::Vec3& InOutSunDirection,
+    core::Quat& InOutRotation,
     core::Vec3& InOutColor
 ) {
     ActiveWorld.Each<world::TimelineComponent, world::TimelineRuntimeComponent>(
@@ -208,43 +209,48 @@ void ApplyTimelineSunKeys(
             if (TimelineRun.SunColorKeyed) {
                 InOutColor = TimelineRun.SunColor;
             }
-            if (TimelineRun.SunDirectionKeyed) {
-                InOutSunDirection = TimelineRun.SunDirection;
+            if (TimelineRun.SunRotationKeyed) {
+                InOutRotation = TimelineRun.SunRotation;
             }
         }
     );
 }
 
-// Sun (first enabled directional light with a direction, with the light keys a timeline sampled for it this tick; dark
-// when every directional light is disabled), local point / spot lights pre-exposed with Exposure, and enabled
-// reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are skipped.
+// Sun (first enabled directional light, shining along its entity's forward, with the light keys a timeline sampled for
+// it this tick; dark when every directional light is disabled), local point / spot lights pre-exposed with Exposure,
+// and enabled reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are
+// skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
 
     bool FoundSun = false;
     bool FoundDisabledSun = false;
-    Context.ActiveWorld.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
-                                                                   const world::DirectionalLightComponent& Light) {
-        if (!Light.Enabled) {
-            FoundDisabledSun = true;
-            return;
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DirectionalLightComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& LightTransform,
+            const world::DirectionalLightComponent& Light) {
+            if (!Light.Enabled) {
+                FoundDisabledSun = true;
+                return;
+            }
+            core::Quat Rotation = LightTransform.Rotation;
+            core::Vec3 SunColor = Light.Color;
+            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, Rotation, SunColor);
+            if (!FoundSun) {
+                // The scene's SunDirection points toward the sun: against the light's travel.
+                Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+                Scene.Environment.SunColor = SunColor;
+                Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+                Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+                Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
+                Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+                Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
+                Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
+                FoundSun = true;
+            }
         }
-        core::Vec3 SunDirection = Light.SunDirection;
-        core::Vec3 SunColor = Light.Color;
-        ApplyTimelineSunKeys(Context.ActiveWorld, Entity, SunDirection, SunColor);
-        if (!FoundSun && glm::dot(SunDirection, SunDirection) > 0.0f) {
-            Scene.SunDirection = glm::normalize(SunDirection);
-            Scene.Environment.SunColor = SunColor;
-            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-            Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
-            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-            Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
-            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-            FoundSun = true;
-        }
-    });
+    );
     if (!FoundSun && FoundDisabledSun) {
         Scene.Environment.SunIntensity = 0.0f;
         Scene.Environment.ContactShadowLengthM = 0.0f;

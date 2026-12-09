@@ -8,19 +8,21 @@ namespace plana::world {
 
 const core::TypeDescriptor& NameComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name and tag")
+        core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name")
             .Field(
                 "Name",
                 &NameComponent::Name,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
                 "Entity display or lookup name"
             )
-            .Field(
-                "Tag",
-                &NameComponent::Tag,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Optional grouping/category tag"
-            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TagComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TagComponent>("Tag", "Grouping word for people and agents; game systems cannot read it")
+            .Field("Tag", &TagComponent::Tag, core::FieldFlags::Default, "Category such as Environment or Lighting")
             .Build();
     return Description;
 }
@@ -69,6 +71,39 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
             .Field("Parent", &ChildOfComponent::Parent, ReplicatedDefault, "Parent entity UUID")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<BoneSocketComponent>(
+            "BoneSocket",
+            "Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it"
+        )
+            .Requires<ChildOfComponent, TransformComponent>()
+            .Field(
+                "SocketName",
+                &BoneSocketComponent::SocketName,
+                core::FieldFlags::Default,
+                "Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<BoneSocketRuntimeComponent>(
+            "BoneSocketRuntime",
+            "Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)"
+        )
+            .MarkRuntimeOnly()
+            .Field("Found", &BoneSocketRuntimeComponent::Found, Telemetry)
+            .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM, Telemetry)
+            .Field("Rotation", &BoneSocketRuntimeComponent::Rotation, Telemetry)
+            .Field("Scale", &BoneSocketRuntimeComponent::Scale, Telemetry)
             .Build();
     return Description;
 }
@@ -454,14 +489,12 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
 
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DirectionalLightComponent>("DirectionalLight", "Scene directional sun light")
+        core::TypeBuilder<DirectionalLightComponent>(
+            "DirectionalLight",
+            "Scene directional sun light, shining along its entity's forward (-Z of its Transform rotation)"
+        )
+            .Requires<TransformComponent>()
             .Field("Enabled", &DirectionalLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
-            .Field(
-                "SunDirection",
-                &DirectionalLightComponent::SunDirection,
-                core::FieldFlags::Default,
-                "Normalized vector pointing toward the sun"
-            )
             .Field("Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
             .AtLeast(0.0)
             .Field(
@@ -740,8 +773,8 @@ const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
             .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
             .Field("SunColorKeyed", &TimelineRuntimeComponent::SunColorKeyed, Telemetry)
             .Field("SunColor", &TimelineRuntimeComponent::SunColor, Telemetry)
-            .Field("SunDirectionKeyed", &TimelineRuntimeComponent::SunDirectionKeyed, Telemetry)
-            .Field("SunDirection", &TimelineRuntimeComponent::SunDirection, Telemetry)
+            .Field("SunRotationKeyed", &TimelineRuntimeComponent::SunRotationKeyed, Telemetry)
+            .Field("SunRotation", &TimelineRuntimeComponent::SunRotation, Telemetry)
             .Build();
     return Description;
 }

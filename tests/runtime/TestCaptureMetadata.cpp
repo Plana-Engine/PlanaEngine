@@ -62,7 +62,6 @@ struct CaptureSceneFixture {
              {
                  {{"uuid", std::string{CameraUuidText}},
                   {"name", "ShotCamera"},
-                  {"tag", ""},
                   {"components",
                    {{"Transform", {{"position", {0.0, 1.5, -4.0}}}},
                     {"Camera", {{"is_active", true}}},

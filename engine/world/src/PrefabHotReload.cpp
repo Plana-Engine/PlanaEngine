@@ -99,11 +99,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     }
     // The root keeps the name its spawn gave it; other entities follow the file.
     const std::string NewName = NewEntry.StringOr("name", "");
-    const std::string NewTag = NewEntry.StringOr("tag", "");
-    if (!IsRoot && (NewName != OldEntry.StringOr("name", "") || NewTag != OldEntry.StringOr("tag", ""))) {
-        auto& EntityName = Target.GetOrAdd<NameComponent>(Entity);
-        EntityName.Name = NewName;
-        EntityName.Tag = NewTag;
+    if (!IsRoot && NewName != OldEntry.StringOr("name", "")) {
+        Target.GetOrAdd<NameComponent>(Entity).Name = NewName;
     }
     return true;
 }
@@ -125,12 +122,6 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     if (!Spawned.IsValid()) {
         OutError = std::format("uuid {} for new entity '{}' is already used", UuidText, Name);
         return false;
-    }
-    const std::string Tag = NewEntry.StringOr("tag", "");
-    if (!Name.empty() || !Tag.empty()) {
-        auto& EntityName = Target.AddOrReplace<NameComponent>(Spawned);
-        EntityName.Name = Name;
-        EntityName.Tag = Tag;
     }
     return Target.ApplyEntityComponentsJson(Spawned, Components, OutError, core::FieldFlags::Serializable);
 }

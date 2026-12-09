@@ -67,7 +67,7 @@ void AddChannel(
 }
 
 // Camera orbiting a target at 1 m height: yaw 0 -> 0.5 rad over 0..2 s, a cut at 2 s to yaw 1.5, then still.
-// FOV 30 -> 40 degrees over 0..2 s. Sun color red -> blue over 0..4 s.
+// FOV 30 -> 40 degrees over 0..2 s. Sun color red -> blue over 0..4 s; the sun shines straight down throughout.
 [[nodiscard]] asset::AnimationAssetData MakeStageClip() {
     asset::AnimationAssetData Clip{};
     Clip.LogicalPath = ClipPath;
@@ -88,6 +88,14 @@ void AddChannel(
         {0.0f, 4.0f},
         {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f}
     );
+    const core::Quat Down = core::RotationFacing(-core::Axis::Up);
+    AddChannel(
+        Clip,
+        asset::AnimationTargetProperty::EntityField,
+        "Transform.rotation",
+        {0.0f, 4.0f},
+        {Down.w, Down.x, Down.y, Down.z, Down.w, Down.x, Down.y, Down.z}
+    );
     Clip.CutTimes = {CutTime};
     return Clip;
 }
@@ -107,6 +115,7 @@ struct Stage {
     World.AddOrReplace<world::CameraComponent>(Out.Camera);
     World.AddOrReplace<world::ProjectionComponent>(Out.Camera);
     Out.Sun = World.Spawn("TimelineSun");
+    World.AddOrReplace<world::TransformComponent>(Out.Sun);
     World.AddOrReplace<world::DirectionalLightComponent>(Out.Sun);
     Out.Timeline = World.Spawn("Timeline");
     auto& Timeline = World.AddOrReplace<world::TimelineComponent>(Out.Timeline);
@@ -203,6 +212,10 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(GetTimelineRun(Engine, S).SunColorKeyed);
     CHECK(GetTimelineRun(Engine, S).SunColor.x == Catch::Approx(0.75f));
     CHECK(GetTimelineRun(Engine, S).SunColor.z == Catch::Approx(0.25f));
+    // The rotation keys turn the light, not its entity: its Transform keeps the authored rotation.
+    REQUIRE(GetTimelineRun(Engine, S).SunRotationKeyed);
+    CHECK((GetTimelineRun(Engine, S).SunRotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
+    CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(S.Sun)->Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
     const u32 CutSerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;

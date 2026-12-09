@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "TimelineCamera",
-      "tag": "Timeline",
       "uuid": "ff6df334-be49-535f-b4da-8cab756b7035",
       "components": {
         "FreeFlyCamera": {},
@@ -26,6 +25,9 @@
           "fov_y_deg": 38.0,
           "near_plane_m": 0.05
         },
+        "Tag": {
+          "tag": "Timeline"
+        },
         "Transform": {
           "position": [-1.6, 1.75, -6.8],
           "rotation": [-0.1152619, 0.0024738, 0.9931034, 0.0213145],
@@ -35,7 +37,6 @@
     },
     {
       "name": "NightSky",
-      "tag": "Environment",
       "uuid": "38cf0996-0713-5384-b7bc-5597522b2ba2",
       "components": {
         "DirectionalLight": {
@@ -44,8 +45,7 @@
           "shadow_cascade_count": 2,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 30.0,
-          "shadow_normal_bias": 0.02,
-          "sun_direction": [-0.3042120759380363, 0.8619342151577695, -0.40561610125071507]
+          "shadow_normal_bias": 0.02
         },
         "Environment": {
           "fog_profile": "stage_show",
@@ -55,12 +55,19 @@
           "sky_luminance_nits": 3.07,
           "sky_zenith_color": [0.005, 0.008, 0.02],
           "toon_profile": "default"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "Ground",
-      "tag": "Environment",
       "uuid": "0c659d19-a906-50b4-a9ea-3bf5a1f3e5dd",
       "components": {
         "MaterialOverride": {
@@ -73,6 +80,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -82,7 +92,6 @@
     },
     {
       "name": "VrmHeroine",
-      "tag": "",
       "uuid": "0b28efee-1f22-54b5-a9ed-6a9ef9c63af6",
       "components": {
         "AnimationClipPlayer": {
@@ -125,7 +134,6 @@
     },
     {
       "name": "StageDeck",
-      "tag": "Stage",
       "uuid": "b0c90330-f7c5-589f-9197-19d5be459a89",
       "components": {
         "MaterialOverride": {
@@ -138,6 +146,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [0.0, 0.25, 0.5],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -147,7 +158,6 @@
     },
     {
       "name": "BackWall",
-      "tag": "Stage",
       "uuid": "d77817cc-8b05-5928-84b6-ff8aa1062b12",
       "components": {
         "MaterialOverride": {
@@ -160,6 +170,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [0.0, 3.0, 3.6],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -169,7 +182,6 @@
     },
     {
       "name": "LedPanel0",
-      "tag": "Stage",
       "uuid": "5b024e7e-673d-5402-a4de-129fed6cf416",
       "components": {
         "MaterialOverride": {
@@ -182,6 +194,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [4.8, 3.2, 3.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -191,7 +206,6 @@
     },
     {
       "name": "LedPanel1",
-      "tag": "Stage",
       "uuid": "8d4683b8-cb0c-586c-9368-a720174f4983",
       "components": {
         "MaterialOverride": {
@@ -204,6 +218,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [2.4, 3.2, 3.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -213,7 +230,6 @@
     },
     {
       "name": "LedPanel2",
-      "tag": "Stage",
       "uuid": "ab044fd0-5187-5d2f-a909-569d62c47368",
       "components": {
         "MaterialOverride": {
@@ -226,6 +242,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [0.0, 3.2, 3.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -235,7 +254,6 @@
     },
     {
       "name": "LedPanel3",
-      "tag": "Stage",
       "uuid": "084b7033-435d-557c-aea6-717dab97833c",
       "components": {
         "MaterialOverride": {
@@ -248,6 +266,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [-2.3999999999999995, 3.2, 3.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -257,7 +278,6 @@
     },
     {
       "name": "LedPanel4",
-      "tag": "Stage",
       "uuid": "8773d63b-c41b-5d36-aecd-22d912411e40",
       "components": {
         "MaterialOverride": {
@@ -270,6 +290,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [-4.8, 3.2, 3.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -279,7 +302,6 @@
     },
     {
       "name": "TowerL",
-      "tag": "Stage",
       "uuid": "c6536488-d493-55c3-b1e5-e12c369362c1",
       "components": {
         "MaterialOverride": {
@@ -292,6 +314,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [6.3, 3.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -301,7 +326,6 @@
     },
     {
       "name": "TowerR",
-      "tag": "Stage",
       "uuid": "e7f5fd88-84bc-5d49-addc-453ed05c4701",
       "components": {
         "MaterialOverride": {
@@ -314,6 +338,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [-6.3, 3.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -323,7 +350,6 @@
     },
     {
       "name": "TrussFront",
-      "tag": "Stage",
       "uuid": "85474278-65c3-5025-8f97-a4b45c0740bc",
       "components": {
         "MaterialOverride": {
@@ -336,6 +362,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [0.0, 5.8, -1.4],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -345,7 +374,6 @@
     },
     {
       "name": "TrussBack",
-      "tag": "Stage",
       "uuid": "1d07f669-4b0c-531c-846d-8b7a10fd5c10",
       "components": {
         "MaterialOverride": {
@@ -358,6 +386,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Stage"
+        },
         "Transform": {
           "position": [0.0, 5.8, 2.2],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -367,7 +398,6 @@
     },
     {
       "name": "KeySpot",
-      "tag": "Lighting",
       "uuid": "d3c2ace8-bbae-5ce8-80d7-13a40074d2a9",
       "components": {
         "SpotLight": {
@@ -381,6 +411,9 @@
           "toon_key_light": true,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.2, 5.6, -4.0],
           "rotation": [-0.1344136, 0.0549531, 0.9158183, 0.3744194],
@@ -390,7 +423,6 @@
     },
     {
       "name": "FrontSpot00",
-      "tag": "Lighting",
       "uuid": "44e9b07c-2502-5b8b-8c3c-a53ca2f1ac9b",
       "components": {
         "SpotLight": {
@@ -404,6 +436,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.6, 5.6, -1.4],
           "rotation": [0.5328112, -0.2673452, 0.7176233, 0.3600772],
@@ -413,7 +448,6 @@
     },
     {
       "name": "FrontSpot01",
-      "tag": "Lighting",
       "uuid": "29254f16-e78b-5bf0-8338-2410eef5f1f3",
       "components": {
         "SpotLight": {
@@ -427,6 +461,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.8, 5.6, -1.4],
           "rotation": [0.488171, -0.2346385, 0.7576422, 0.3641593],
@@ -436,7 +473,6 @@
     },
     {
       "name": "FrontSpot02",
-      "tag": "Lighting",
       "uuid": "feeb490e-b6e8-5344-96d4-5550f543480c",
       "components": {
         "SpotLight": {
@@ -450,6 +486,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.9999999999999996, 5.6, -1.4],
           "rotation": [0.3279822, -0.1710501, 0.8237718, 0.4296156],
@@ -459,7 +498,6 @@
     },
     {
       "name": "FrontSpot03",
-      "tag": "Lighting",
       "uuid": "66d576fc-1cd4-52a6-98f5-0c42cc39f4b5",
       "components": {
         "SpotLight": {
@@ -473,6 +511,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.1999999999999993, 5.6, -1.4],
           "rotation": [0.2352709, -0.1365922, 0.8321981, 0.4831526],
@@ -482,7 +523,6 @@
     },
     {
       "name": "FrontSpot04",
-      "tag": "Lighting",
       "uuid": "9f15416f-a91a-5951-8de6-f774464f4619",
       "components": {
         "SpotLight": {
@@ -496,6 +536,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.3999999999999995, 5.6, -1.4],
           "rotation": [0.3608481, -0.2288891, 0.7634649, 0.4842724],
@@ -505,7 +548,6 @@
     },
     {
       "name": "FrontSpot05",
-      "tag": "Lighting",
       "uuid": "d8f75d78-c673-5916-9665-25b376325dd4",
       "components": {
         "SpotLight": {
@@ -519,6 +561,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.5999999999999996, 5.6, -1.4],
           "rotation": [0.3702078, -0.2577788, 0.7324049, 0.5099797],
@@ -528,7 +573,6 @@
     },
     {
       "name": "FrontSpot06",
-      "tag": "Lighting",
       "uuid": "7a82a06f-f52d-5aed-a48d-1de94cfc17c7",
       "components": {
         "SpotLight": {
@@ -542,6 +586,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.7999999999999989, 5.6, -1.4],
           "rotation": [0.0220547, -0.0154335, 0.8190181, 0.5731359],
@@ -551,7 +598,6 @@
     },
     {
       "name": "FrontSpot07",
-      "tag": "Lighting",
       "uuid": "07801677-dd2e-5728-bd80-75b06158c4bf",
       "components": {
         "SpotLight": {
@@ -565,6 +611,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-8.881784e-16, 5.6, -1.4],
           "rotation": [-0.0592909, 0.0357976, 0.8540132, 0.5156206],
@@ -574,7 +623,6 @@
     },
     {
       "name": "FrontSpot08",
-      "tag": "Lighting",
       "uuid": "f4ac77d1-188e-54c6-b30d-6004a0b1b193",
       "components": {
         "SpotLight": {
@@ -588,6 +636,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.8000000000000007, 5.6, -1.4],
           "rotation": [-0.0008072, 0.0005169, 0.8421148, 0.5392975],
@@ -597,7 +648,6 @@
     },
     {
       "name": "FrontSpot09",
-      "tag": "Lighting",
       "uuid": "fc7f8c50-13eb-5c73-9bea-abf59a1dcd70",
       "components": {
         "SpotLight": {
@@ -611,6 +661,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.6000000000000005, 5.6, -1.4],
           "rotation": [-0.2094483, 0.1538689, 0.77821, 0.5717035],
@@ -620,7 +673,6 @@
     },
     {
       "name": "FrontSpot10",
-      "tag": "Lighting",
       "uuid": "c8a9fd41-450f-5c33-a666-a4fb3c4b0928",
       "components": {
         "SpotLight": {
@@ -634,6 +686,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.4000000000000004, 5.6, -1.4],
           "rotation": [-0.4307217, 0.2714984, 0.7281032, 0.458948],
@@ -643,7 +698,6 @@
     },
     {
       "name": "FrontSpot11",
-      "tag": "Lighting",
       "uuid": "fa7da89d-6661-5637-891a-60dddba9bb65",
       "components": {
         "SpotLight": {
@@ -657,6 +711,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.200000000000001, 5.6, -1.4],
           "rotation": [-0.3450566, 0.1983297, 0.7953672, 0.4571567],
@@ -666,7 +723,6 @@
     },
     {
       "name": "FrontSpot12",
-      "tag": "Lighting",
       "uuid": "adaf3e49-6f14-5356-9e82-edeb930dc808",
       "components": {
         "SpotLight": {
@@ -680,6 +736,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.000000000000002, 5.6, -1.4],
           "rotation": [-0.2762364, 0.1488949, 0.8358027, 0.4505081],
@@ -689,7 +748,6 @@
     },
     {
       "name": "FrontSpot13",
-      "tag": "Lighting",
       "uuid": "0b36272a-0519-5107-8b4f-df738b9c9151",
       "components": {
         "SpotLight": {
@@ -703,6 +761,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.800000000000001, 5.6, -1.4],
           "rotation": [-0.4164599, 0.2068097, 0.7929327, 0.3937623],
@@ -712,7 +773,6 @@
     },
     {
       "name": "FrontSpot14",
-      "tag": "Lighting",
       "uuid": "5e8de006-5020-50fe-9c14-7dcc6993be8b",
       "components": {
         "SpotLight": {
@@ -726,6 +786,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.600000000000001, 5.6, -1.4],
           "rotation": [0.5431474, -0.2484631, -0.7293437, -0.3336387],
@@ -735,7 +798,6 @@
     },
     {
       "name": "BackSpot00",
-      "tag": "Lighting",
       "uuid": "60daecfc-9d0b-541a-90c9-57e8494df018",
       "components": {
         "SpotLight": {
@@ -749,6 +811,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.6, 5.6, 2.2],
           "rotation": [0.9493798, -0.2846149, -0.1273385, -0.0381749],
@@ -758,7 +823,6 @@
     },
     {
       "name": "BackSpot01",
-      "tag": "Lighting",
       "uuid": "a781a0c4-b19c-5fd6-8892-4213a1950130",
       "components": {
         "SpotLight": {
@@ -772,6 +836,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.8, 5.6, 2.2],
           "rotation": [0.9602446, -0.2603137, -0.0973192, -0.0263824],
@@ -781,7 +848,6 @@
     },
     {
       "name": "BackSpot02",
-      "tag": "Lighting",
       "uuid": "91624b57-376e-5459-a83c-99a393d73d94",
       "components": {
         "SpotLight": {
@@ -795,6 +861,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.9999999999999996, 5.6, 2.2],
           "rotation": [0.9632041, -0.2559658, -0.0792225, -0.0210529],
@@ -804,7 +873,6 @@
     },
     {
       "name": "BackSpot03",
-      "tag": "Lighting",
       "uuid": "14ea1239-7c40-5b5c-a614-48e8ecd36d34",
       "components": {
         "SpotLight": {
@@ -818,6 +886,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.1999999999999993, 5.6, 2.2],
           "rotation": [0.9585808, -0.275615, -0.0690313, -0.0198481],
@@ -827,7 +898,6 @@
     },
     {
       "name": "BackSpot04",
-      "tag": "Lighting",
       "uuid": "7bedd684-c95b-5cee-8579-085293abc637",
       "components": {
         "SpotLight": {
@@ -841,6 +911,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.3999999999999995, 5.6, 2.2],
           "rotation": [0.9480807, -0.3116648, -0.0601425, -0.0197708],
@@ -850,7 +923,6 @@
     },
     {
       "name": "BackSpot05",
-      "tag": "Lighting",
       "uuid": "dde12504-feae-56ae-8991-d32a4d5fae84",
       "components": {
         "SpotLight": {
@@ -864,6 +936,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.5999999999999996, 5.6, 2.2],
           "rotation": [0.9397612, -0.3385347, -0.0445591, -0.0160517],
@@ -873,7 +948,6 @@
     },
     {
       "name": "BackSpot06",
-      "tag": "Lighting",
       "uuid": "1c952c9d-dab7-5f1f-bc12-3875e58b1808",
       "components": {
         "SpotLight": {
@@ -887,6 +961,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.7999999999999989, 5.6, 2.2],
           "rotation": [0.9439362, -0.329346, -0.0214394, -0.0074804],
@@ -896,7 +973,6 @@
     },
     {
       "name": "BackSpot07",
-      "tag": "Lighting",
       "uuid": "92190681-1151-5b3b-a795-306e1b374083",
       "components": {
         "SpotLight": {
@@ -910,6 +986,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-8.881784e-16, 5.6, 2.2],
           "rotation": [0.9556689, -0.2944433, 0.0, 0.0],
@@ -919,7 +998,6 @@
     },
     {
       "name": "BackSpot08",
-      "tag": "Lighting",
       "uuid": "29d751b8-c793-509b-afd1-4a333b315bc1",
       "components": {
         "SpotLight": {
@@ -933,6 +1011,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.8000000000000007, 5.6, 2.2],
           "rotation": [0.9639672, -0.2654755, 0.0164198, 0.004522],
@@ -942,7 +1023,6 @@
     },
     {
       "name": "BackSpot09",
-      "tag": "Lighting",
       "uuid": "3a47ea3a-2306-56bc-a674-f86628419a99",
       "components": {
         "SpotLight": {
@@ -956,6 +1036,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.6000000000000005, 5.6, 2.2],
           "rotation": [0.965261, -0.2591838, 0.0319576, 0.008581],
@@ -965,7 +1048,6 @@
     },
     {
       "name": "BackSpot10",
-      "tag": "Lighting",
       "uuid": "5441c077-2aae-530b-b063-f9c24e8a34f1",
       "components": {
         "SpotLight": {
@@ -979,6 +1061,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.4000000000000004, 5.6, 2.2],
           "rotation": [0.9592098, -0.2774522, 0.0520589, 0.0150581],
@@ -988,7 +1073,6 @@
     },
     {
       "name": "BackSpot11",
-      "tag": "Lighting",
       "uuid": "d55e9d4e-16b0-53a9-8c05-fa26c84765e6",
       "components": {
         "SpotLight": {
@@ -1002,6 +1086,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.200000000000001, 5.6, 2.2],
           "rotation": [0.9468495, -0.3104432, 0.0800737, 0.0262538],
@@ -1011,7 +1098,6 @@
     },
     {
       "name": "BackSpot12",
-      "tag": "Lighting",
       "uuid": "24753180-39a9-5b05-a7fe-beec542b0155",
       "components": {
         "SpotLight": {
@@ -1025,6 +1111,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.000000000000002, 5.6, 2.2],
           "rotation": [0.9362361, -0.3315092, 0.1097837, 0.038873],
@@ -1034,7 +1123,6 @@
     },
     {
       "name": "BackSpot13",
-      "tag": "Lighting",
       "uuid": "ca89d359-f937-52a9-936a-9334488e4067",
       "components": {
         "SpotLight": {
@@ -1048,6 +1136,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.800000000000001, 5.6, 2.2],
           "rotation": [0.9387529, -0.318128, 0.1254234, 0.0425039],
@@ -1057,7 +1148,6 @@
     },
     {
       "name": "BackSpot14",
-      "tag": "Lighting",
       "uuid": "31fa3ac0-e0f7-5e2e-a4ef-083993c9814c",
       "components": {
         "SpotLight": {
@@ -1071,6 +1161,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.2
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.600000000000001, 5.6, 2.2],
           "rotation": [0.9498505, -0.2834007, 0.1266502, 0.0377878],
@@ -1080,7 +1173,6 @@
     },
     {
       "name": "TowerSpot00",
-      "tag": "Lighting",
       "uuid": "e9ebb6ff-d028-5462-b124-90f1bc7ae351",
       "components": {
         "SpotLight": {
@@ -1094,6 +1186,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [6.0, 1.2, -0.4],
           "rotation": [0.628768, -0.0268587, 0.7764209, 0.0331659],
@@ -1103,7 +1198,6 @@
     },
     {
       "name": "TowerSpot01",
-      "tag": "Lighting",
       "uuid": "f8faf555-9c22-52c2-a295-caf788f46f0d",
       "components": {
         "SpotLight": {
@@ -1117,6 +1211,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [6.0, 2.2, -0.4],
           "rotation": [0.6444623, -0.0668601, 0.7576409, 0.0786019],
@@ -1126,7 +1223,6 @@
     },
     {
       "name": "TowerSpot02",
-      "tag": "Lighting",
       "uuid": "6e458075-cbd7-58c2-8853-be2d1e741ec4",
       "components": {
         "SpotLight": {
@@ -1140,6 +1236,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [6.0, 3.2, -0.4],
           "rotation": [0.6577065, -0.1073538, 0.7358474, 0.1201083],
@@ -1149,7 +1248,6 @@
     },
     {
       "name": "TowerSpot03",
-      "tag": "Lighting",
       "uuid": "be4db88d-3662-5f35-b382-c0d2a82c742e",
       "components": {
         "SpotLight": {
@@ -1163,6 +1261,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [6.0, 4.2, -0.4],
           "rotation": [0.6687534, -0.1469005, 0.7118554, 0.1563684],
@@ -1172,7 +1273,6 @@
     },
     {
       "name": "TowerSpot04",
-      "tag": "Lighting",
       "uuid": "0d5acedf-0d3d-5227-92ec-e101a11a06f9",
       "components": {
         "SpotLight": {
@@ -1186,6 +1286,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [6.0, 5.2, -0.4],
           "rotation": [0.6780399, -0.1844245, 0.6865684, 0.1867442],
@@ -1195,7 +1298,6 @@
     },
     {
       "name": "TowerSpot05",
-      "tag": "Lighting",
       "uuid": "37c5b091-7224-5587-980a-ff07187221dd",
       "components": {
         "SpotLight": {
@@ -1209,6 +1311,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-6.0, 1.2, -0.4],
           "rotation": [0.628768, -0.0268587, -0.7764209, -0.0331659],
@@ -1218,7 +1323,6 @@
     },
     {
       "name": "TowerSpot06",
-      "tag": "Lighting",
       "uuid": "ef4eea84-2c11-54c9-a93a-630ca590de31",
       "components": {
         "SpotLight": {
@@ -1232,6 +1336,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-6.0, 2.2, -0.4],
           "rotation": [0.6444623, -0.0668601, -0.7576409, -0.0786019],
@@ -1241,7 +1348,6 @@
     },
     {
       "name": "TowerSpot07",
-      "tag": "Lighting",
       "uuid": "952476b4-de4f-5192-88df-3a7a33e67e13",
       "components": {
         "SpotLight": {
@@ -1255,6 +1361,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-6.0, 3.2, -0.4],
           "rotation": [0.6577065, -0.1073538, -0.7358474, -0.1201083],
@@ -1264,7 +1373,6 @@
     },
     {
       "name": "TowerSpot08",
-      "tag": "Lighting",
       "uuid": "ba1ab2a9-1688-5d27-9594-c9f97479d6db",
       "components": {
         "SpotLight": {
@@ -1278,6 +1386,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-6.0, 4.2, -0.4],
           "rotation": [0.6687534, -0.1469005, -0.7118554, -0.1563684],
@@ -1287,7 +1398,6 @@
     },
     {
       "name": "TowerSpot09",
-      "tag": "Lighting",
       "uuid": "e606b503-4fd2-5bb4-814d-0ce91afecd4d",
       "components": {
         "SpotLight": {
@@ -1301,6 +1411,9 @@
           "toon_key_light": false,
           "volumetric_scale": 0.6
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-6.0, 5.2, -0.4],
           "rotation": [0.6780399, -0.1844245, -0.6865684, -0.1867442],
@@ -1310,7 +1423,6 @@
     },
     {
       "name": "Footlight00",
-      "tag": "Lighting",
       "uuid": "d5ae88e5-fc96-5cc5-af66-8f7d32eedb91",
       "components": {
         "PointLight": {
@@ -1321,6 +1433,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1330,7 +1445,6 @@
     },
     {
       "name": "Footlight01",
-      "tag": "Lighting",
       "uuid": "b8b399ce-efb8-5f0d-a3eb-556e3fb02d15",
       "components": {
         "PointLight": {
@@ -1341,6 +1455,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1350,7 +1467,6 @@
     },
     {
       "name": "Footlight02",
-      "tag": "Lighting",
       "uuid": "b54eb3d8-9398-5ec8-9410-a56c35d038be",
       "components": {
         "PointLight": {
@@ -1361,6 +1477,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1370,7 +1489,6 @@
     },
     {
       "name": "Footlight03",
-      "tag": "Lighting",
       "uuid": "8acf86f5-978b-5842-9d3d-f047f1c9cfaa",
       "components": {
         "PointLight": {
@@ -1381,6 +1499,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1390,7 +1511,6 @@
     },
     {
       "name": "Footlight04",
-      "tag": "Lighting",
       "uuid": "8753a0ff-2773-521b-b36b-8f6e117e00ba",
       "components": {
         "PointLight": {
@@ -1401,6 +1521,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1410,7 +1533,6 @@
     },
     {
       "name": "Footlight05",
-      "tag": "Lighting",
       "uuid": "c8a89478-71f7-5ceb-b8bc-ebc3711f3624",
       "components": {
         "PointLight": {
@@ -1421,6 +1543,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1430,7 +1555,6 @@
     },
     {
       "name": "Footlight06",
-      "tag": "Lighting",
       "uuid": "ccfe1173-4e37-5311-9705-9125e9b79f34",
       "components": {
         "PointLight": {
@@ -1441,6 +1565,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1450,7 +1577,6 @@
     },
     {
       "name": "Footlight07",
-      "tag": "Lighting",
       "uuid": "5cedfc46-381d-55cb-a866-20dfd2d8be29",
       "components": {
         "PointLight": {
@@ -1461,6 +1587,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1470,7 +1599,6 @@
     },
     {
       "name": "Footlight08",
-      "tag": "Lighting",
       "uuid": "89e4b12b-5c83-5a46-b360-8263ea3ccae2",
       "components": {
         "PointLight": {
@@ -1481,6 +1609,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1490,7 +1621,6 @@
     },
     {
       "name": "Footlight09",
-      "tag": "Lighting",
       "uuid": "4c29a9ca-971b-56fe-90e6-099ff9910969",
       "components": {
         "PointLight": {
@@ -1501,6 +1631,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1510,7 +1643,6 @@
     },
     {
       "name": "Footlight10",
-      "tag": "Lighting",
       "uuid": "6080e2c6-672c-5545-b6e1-c2d0cc280026",
       "components": {
         "PointLight": {
@@ -1521,6 +1653,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1530,7 +1665,6 @@
     },
     {
       "name": "Footlight11",
-      "tag": "Lighting",
       "uuid": "87efdf6c-3cd5-5c67-bc1e-ca083b1b022e",
       "components": {
         "PointLight": {
@@ -1541,6 +1675,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1550,7 +1687,6 @@
     },
     {
       "name": "Footlight12",
-      "tag": "Lighting",
       "uuid": "dc4f5421-c3c2-5b1d-97fa-5a4ca0c99cc0",
       "components": {
         "PointLight": {
@@ -1561,6 +1697,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1570,7 +1709,6 @@
     },
     {
       "name": "Footlight13",
-      "tag": "Lighting",
       "uuid": "9414543a-384b-520a-b2f6-ca747cc0d1be",
       "components": {
         "PointLight": {
@@ -1581,6 +1719,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1590,7 +1731,6 @@
     },
     {
       "name": "Footlight14",
-      "tag": "Lighting",
       "uuid": "e6304455-85a0-5806-94b0-d5ce0b8e2c5a",
       "components": {
         "PointLight": {
@@ -1601,6 +1741,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1610,7 +1753,6 @@
     },
     {
       "name": "Footlight15",
-      "tag": "Lighting",
       "uuid": "a70ea70f-1252-5c92-aa0c-4e4ad325ac22",
       "components": {
         "PointLight": {
@@ -1621,6 +1763,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1630,7 +1775,6 @@
     },
     {
       "name": "Footlight16",
-      "tag": "Lighting",
       "uuid": "716b76db-99a3-56c8-b75b-00eb5f1dcdd1",
       "components": {
         "PointLight": {
@@ -1641,6 +1785,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1650,7 +1797,6 @@
     },
     {
       "name": "Footlight17",
-      "tag": "Lighting",
       "uuid": "ddab4957-5e67-5865-b635-91201dbcf2f9",
       "components": {
         "PointLight": {
@@ -1661,6 +1807,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1670,7 +1819,6 @@
     },
     {
       "name": "Footlight18",
-      "tag": "Lighting",
       "uuid": "be80a31c-ca27-59e4-a64f-39685517040b",
       "components": {
         "PointLight": {
@@ -1681,6 +1829,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1690,7 +1841,6 @@
     },
     {
       "name": "Footlight19",
-      "tag": "Lighting",
       "uuid": "1943c55b-cbd7-5d46-b1af-4a33053c6bcf",
       "components": {
         "PointLight": {
@@ -1701,6 +1851,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1710,7 +1863,6 @@
     },
     {
       "name": "Footlight20",
-      "tag": "Lighting",
       "uuid": "e47ea55e-5556-5a31-8565-130b1391a2c2",
       "components": {
         "PointLight": {
@@ -1721,6 +1873,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1730,7 +1885,6 @@
     },
     {
       "name": "Footlight21",
-      "tag": "Lighting",
       "uuid": "1ab58363-8b22-5f10-960c-154641b8b377",
       "components": {
         "PointLight": {
@@ -1741,6 +1895,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1750,7 +1907,6 @@
     },
     {
       "name": "Footlight22",
-      "tag": "Lighting",
       "uuid": "e1e88b0d-bd10-5bf9-a24c-ec67f11d7b96",
       "components": {
         "PointLight": {
@@ -1761,6 +1917,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.25, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1770,7 +1929,6 @@
     },
     {
       "name": "Footlight23",
-      "tag": "Lighting",
       "uuid": "80fa713a-2ea2-5d04-8782-3a17b9be6550",
       "components": {
         "PointLight": {
@@ -1781,6 +1939,9 @@
           "range_m": 2.0,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.75, 0.6, -2.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1790,7 +1951,6 @@
     },
     {
       "name": "Bulb0_00",
-      "tag": "Lighting",
       "uuid": "be196602-0cc3-5601-bd8e-7e054d2ba66a",
       "components": {
         "PointLight": {
@@ -1801,6 +1961,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.7, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1810,7 +1973,6 @@
     },
     {
       "name": "Bulb0_01",
-      "tag": "Lighting",
       "uuid": "5211baa3-3e3d-5ded-aee9-40aaae812aaa",
       "components": {
         "PointLight": {
@@ -1821,6 +1983,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.1000000000000005, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1830,7 +1995,6 @@
     },
     {
       "name": "Bulb0_02",
-      "tag": "Lighting",
       "uuid": "1c79f1f9-33ab-53f0-a3eb-0c28d2f0802e",
       "components": {
         "PointLight": {
@@ -1841,6 +2005,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.5, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1850,7 +2017,6 @@
     },
     {
       "name": "Bulb0_03",
-      "tag": "Lighting",
       "uuid": "ae585e6d-2c0b-52b7-822b-8ae25660fad0",
       "components": {
         "PointLight": {
@@ -1861,6 +2027,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.9000000000000004, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1870,7 +2039,6 @@
     },
     {
       "name": "Bulb0_04",
-      "tag": "Lighting",
       "uuid": "d32216b5-f914-5dfd-8805-115f001d25e1",
       "components": {
         "PointLight": {
@@ -1881,6 +2049,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.3000000000000003, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1890,7 +2061,6 @@
     },
     {
       "name": "Bulb0_05",
-      "tag": "Lighting",
       "uuid": "df3d14c9-91c0-5169-97e2-72415eb7a265",
       "components": {
         "PointLight": {
@@ -1901,6 +2071,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.7, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1910,7 +2083,6 @@
     },
     {
       "name": "Bulb0_06",
-      "tag": "Lighting",
       "uuid": "ca2f3e3d-d597-5742-aaea-395c5cfd0265",
       "components": {
         "PointLight": {
@@ -1921,6 +2093,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.1000000000000005, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1930,7 +2105,6 @@
     },
     {
       "name": "Bulb0_07",
-      "tag": "Lighting",
       "uuid": "ddbc5a3b-2246-5146-95a7-713713eb5196",
       "components": {
         "PointLight": {
@@ -1941,6 +2115,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.5, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1950,7 +2127,6 @@
     },
     {
       "name": "Bulb0_08",
-      "tag": "Lighting",
       "uuid": "40cd32a5-f332-5657-aebe-ce3a8b2e0776",
       "components": {
         "PointLight": {
@@ -1961,6 +2137,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.9000000000000004, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1970,7 +2149,6 @@
     },
     {
       "name": "Bulb0_09",
-      "tag": "Lighting",
       "uuid": "9d3eb257-eae4-5826-9d28-2adc16493033",
       "components": {
         "PointLight": {
@@ -1981,6 +2159,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.3000000000000007, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1990,7 +2171,6 @@
     },
     {
       "name": "Bulb0_10",
-      "tag": "Lighting",
       "uuid": "5c91cec2-eb4c-5f70-9e45-b0999a14630d",
       "components": {
         "PointLight": {
@@ -2001,6 +2181,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.2999999999999998, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2010,7 +2193,6 @@
     },
     {
       "name": "Bulb0_11",
-      "tag": "Lighting",
       "uuid": "5aefa8a7-99de-553f-afd8-12c19fc57cda",
       "components": {
         "PointLight": {
@@ -2021,6 +2203,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.8999999999999995, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2030,7 +2215,6 @@
     },
     {
       "name": "Bulb0_12",
-      "tag": "Lighting",
       "uuid": "541757af-4c94-55e6-8f03-c035752ffe43",
       "components": {
         "PointLight": {
@@ -2041,6 +2225,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.4999999999999991, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2050,7 +2237,6 @@
     },
     {
       "name": "Bulb0_13",
-      "tag": "Lighting",
       "uuid": "e3b0a78e-d3b2-5034-86cc-c4c716df7d38",
       "components": {
         "PointLight": {
@@ -2061,6 +2247,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.0999999999999996, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2070,7 +2259,6 @@
     },
     {
       "name": "Bulb0_14",
-      "tag": "Lighting",
       "uuid": "dccaebcd-2215-5582-8632-d8067d99dfd5",
       "components": {
         "PointLight": {
@@ -2081,6 +2269,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.7, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2090,7 +2281,6 @@
     },
     {
       "name": "Bulb0_15",
-      "tag": "Lighting",
       "uuid": "867640d7-acfe-56cd-8952-169f628f5189",
       "components": {
         "PointLight": {
@@ -2101,6 +2291,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.3, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2110,7 +2303,6 @@
     },
     {
       "name": "Bulb0_16",
-      "tag": "Lighting",
       "uuid": "1e68f0ac-12ce-50a5-bf97-9ce08d1ae9cd",
       "components": {
         "PointLight": {
@@ -2121,6 +2313,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.8999999999999995, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2130,7 +2325,6 @@
     },
     {
       "name": "Bulb0_17",
-      "tag": "Lighting",
       "uuid": "8bfd44ee-2c3e-5913-ba8a-4b6895af0a76",
       "components": {
         "PointLight": {
@@ -2141,6 +2335,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.499999999999999, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2150,7 +2347,6 @@
     },
     {
       "name": "Bulb0_18",
-      "tag": "Lighting",
       "uuid": "9c05d0e6-14df-55d8-85a9-4a80e353e665",
       "components": {
         "PointLight": {
@@ -2161,6 +2357,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.099999999999999, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2170,7 +2369,6 @@
     },
     {
       "name": "Bulb0_19",
-      "tag": "Lighting",
       "uuid": "db0beded-b2c6-5f66-aae7-784c25490bce",
       "components": {
         "PointLight": {
@@ -2181,6 +2379,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.7, 1.0, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2190,7 +2391,6 @@
     },
     {
       "name": "Bulb1_00",
-      "tag": "Lighting",
       "uuid": "2c5fdacb-e119-55bb-9033-08ca1a73e52a",
       "components": {
         "PointLight": {
@@ -2201,6 +2401,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.7, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2210,7 +2413,6 @@
     },
     {
       "name": "Bulb1_01",
-      "tag": "Lighting",
       "uuid": "c35e18b9-1bcd-5a59-a7ce-134968cab40a",
       "components": {
         "PointLight": {
@@ -2221,6 +2423,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [5.1000000000000005, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2230,7 +2435,6 @@
     },
     {
       "name": "Bulb1_02",
-      "tag": "Lighting",
       "uuid": "01dba625-3ce7-5c39-8e17-c86e160602bb",
       "components": {
         "PointLight": {
@@ -2241,6 +2445,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [4.5, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2250,7 +2457,6 @@
     },
     {
       "name": "Bulb1_03",
-      "tag": "Lighting",
       "uuid": "cfa481d2-ce6e-5306-be76-67faeac10d0f",
       "components": {
         "PointLight": {
@@ -2261,6 +2467,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.9000000000000004, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2270,7 +2479,6 @@
     },
     {
       "name": "Bulb1_04",
-      "tag": "Lighting",
       "uuid": "d0ea01ee-6a9d-5a74-889b-07ed90f9c1dc",
       "components": {
         "PointLight": {
@@ -2281,6 +2489,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [3.3000000000000003, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2290,7 +2501,6 @@
     },
     {
       "name": "Bulb1_05",
-      "tag": "Lighting",
       "uuid": "9e06d1c4-590f-5956-a565-ca46476b05d3",
       "components": {
         "PointLight": {
@@ -2301,6 +2511,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.7, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2310,7 +2523,6 @@
     },
     {
       "name": "Bulb1_06",
-      "tag": "Lighting",
       "uuid": "383d07cd-9b35-54ec-923d-f7d281400bb8",
       "components": {
         "PointLight": {
@@ -2321,6 +2533,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.1000000000000005, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2330,7 +2545,6 @@
     },
     {
       "name": "Bulb1_07",
-      "tag": "Lighting",
       "uuid": "73737e5f-93b2-5eee-b7f0-fb60c3bccab7",
       "components": {
         "PointLight": {
@@ -2341,6 +2555,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [1.5, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2350,7 +2567,6 @@
     },
     {
       "name": "Bulb1_08",
-      "tag": "Lighting",
       "uuid": "388e3522-c2f0-5e60-b480-3c2bc9ad441a",
       "components": {
         "PointLight": {
@@ -2361,6 +2577,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.9000000000000004, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2370,7 +2589,6 @@
     },
     {
       "name": "Bulb1_09",
-      "tag": "Lighting",
       "uuid": "389089d1-8cb3-573b-84f4-4b5de027d6d2",
       "components": {
         "PointLight": {
@@ -2381,6 +2599,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.3000000000000007, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2390,7 +2611,6 @@
     },
     {
       "name": "Bulb1_10",
-      "tag": "Lighting",
       "uuid": "e15db1d0-fa87-567b-9442-bc8ba0e3f035",
       "components": {
         "PointLight": {
@@ -2401,6 +2621,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.2999999999999998, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2410,7 +2633,6 @@
     },
     {
       "name": "Bulb1_11",
-      "tag": "Lighting",
       "uuid": "281fdc3c-6f25-5f8f-8295-ad8a5cc40c75",
       "components": {
         "PointLight": {
@@ -2421,6 +2643,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-0.8999999999999995, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2430,7 +2655,6 @@
     },
     {
       "name": "Bulb1_12",
-      "tag": "Lighting",
       "uuid": "a29a77f5-8892-52c8-b216-35d974e7a4af",
       "components": {
         "PointLight": {
@@ -2441,6 +2665,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-1.4999999999999991, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2450,7 +2677,6 @@
     },
     {
       "name": "Bulb1_13",
-      "tag": "Lighting",
       "uuid": "76b4ba4b-a3ec-5bc1-b376-e61bdf110c16",
       "components": {
         "PointLight": {
@@ -2461,6 +2687,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.0999999999999996, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2470,7 +2699,6 @@
     },
     {
       "name": "Bulb1_14",
-      "tag": "Lighting",
       "uuid": "e617c0f2-9692-5e99-bea7-dbb1d1cb4900",
       "components": {
         "PointLight": {
@@ -2481,6 +2709,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.7, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2490,7 +2721,6 @@
     },
     {
       "name": "Bulb1_15",
-      "tag": "Lighting",
       "uuid": "e99868b4-20a3-568a-b5a1-28547ce9b01e",
       "components": {
         "PointLight": {
@@ -2501,6 +2731,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.3, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2510,7 +2743,6 @@
     },
     {
       "name": "Bulb1_16",
-      "tag": "Lighting",
       "uuid": "50760485-7f26-57be-b768-052c236eeefa",
       "components": {
         "PointLight": {
@@ -2521,6 +2753,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-3.8999999999999995, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2530,7 +2765,6 @@
     },
     {
       "name": "Bulb1_17",
-      "tag": "Lighting",
       "uuid": "59be0111-12ee-5101-8099-4126d5f5a39c",
       "components": {
         "PointLight": {
@@ -2541,6 +2775,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-4.499999999999999, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2550,7 +2787,6 @@
     },
     {
       "name": "Bulb1_18",
-      "tag": "Lighting",
       "uuid": "4a6886c9-a184-50c1-8cf5-0bf62f5eb100",
       "components": {
         "PointLight": {
@@ -2561,6 +2797,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.099999999999999, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2570,7 +2809,6 @@
     },
     {
       "name": "Bulb1_19",
-      "tag": "Lighting",
       "uuid": "06432787-e9e8-58d8-8ead-77ff97e607b5",
       "components": {
         "PointLight": {
@@ -2581,6 +2819,9 @@
           "range_m": 1.6,
           "volumetric_scale": 0.3
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-5.7, 5.6, 3.35],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2590,9 +2831,11 @@
     },
     {
       "name": "StageTimeline",
-      "tag": "Timeline",
       "uuid": "67e02988-a3f8-5bb0-b263-428f13cdf50f",
       "components": {
+        "Tag": {
+          "tag": "Timeline"
+        },
         "Timeline": {
           "audio_offset_sec": 0.0,
           "audio_path": "engine://audio/stage_timeline_tone.wav",

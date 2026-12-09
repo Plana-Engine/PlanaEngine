@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "tag": "Camera",
       "uuid": "0f1ebe9f-4519-5f14-b2bf-a99ab4cfc9a7",
       "components": {
         "Camera": {
@@ -18,6 +17,9 @@
           "fov_y_deg": 50.0,
           "near_plane_m": 0.1
         },
+        "Tag": {
+          "tag": "Camera"
+        },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
           "rotation": [0.0, 0.0, 0.98901587, 0.14780942],
@@ -27,7 +29,6 @@
     },
     {
       "name": "NightSky",
-      "tag": "Lighting",
       "uuid": "e81a924a-e0bb-5e83-b1a4-51f9f3b34884",
       "components": {
         "DirectionalLight": {
@@ -36,20 +37,26 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.02,
-          "sun_direction": [-0.3, 0.85, -0.4]
+          "shadow_normal_bias": 0.02
         },
         "Environment": {
           "ground_color": [0.03, 0.03, 0.035],
           "sky_horizon_color": [0.05, 0.06, 0.09],
           "sky_luminance_nits": 4.61,
           "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "StageFloor",
-      "tag": "Environment",
       "uuid": "f9a27a26-a3de-5b0d-88e2-2dbd79d5e61a",
       "components": {
         "MaterialOverride": {
@@ -62,6 +69,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -71,7 +81,6 @@
     },
     {
       "name": "BackWall",
-      "tag": "Environment",
       "uuid": "56f6b805-e2b4-5b48-9be5-f5a427db8bb3",
       "components": {
         "MaterialOverride": {
@@ -84,6 +93,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 1.5, 3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -93,7 +105,6 @@
     },
     {
       "name": "LeftBox",
-      "tag": "Prop",
       "uuid": "3f31b637-4510-5b40-8787-1922ba056f84",
       "components": {
         "MaterialOverride": {
@@ -106,6 +117,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [1.6, 0.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -115,7 +129,6 @@
     },
     {
       "name": "RightSphere",
-      "tag": "Prop",
       "uuid": "331b6202-31f9-5a3b-b55d-cea309ee5f23",
       "components": {
         "MaterialOverride": {
@@ -128,6 +141,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/sphere"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [-1.6, 0.75, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -137,7 +153,6 @@
     },
     {
       "name": "RedPoint",
-      "tag": "Lighting",
       "uuid": "5a9d8cbe-610e-5d57-b5be-3283ef3e00e9",
       "components": {
         "PointLight": {
@@ -148,6 +163,9 @@
           "range_m": 6.0,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [2.8, 1.1, -1.4],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -157,7 +175,6 @@
     },
     {
       "name": "BluePoint",
-      "tag": "Lighting",
       "uuid": "f2e37e18-fcbf-50e5-98a2-3a8088fe251c",
       "components": {
         "PointLight": {
@@ -168,6 +185,9 @@
           "range_m": 6.0,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [-2.8, 1.1, -1.4],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -177,7 +197,6 @@
     },
     {
       "name": "TopSpot",
-      "tag": "Lighting",
       "uuid": "63273ec2-7a37-5c15-a601-ebe1aa306e80",
       "components": {
         "SpotLight": {
@@ -191,6 +210,9 @@
           "toon_key_light": false,
           "volumetric_scale": 1.0
         },
+        "Tag": {
+          "tag": "Lighting"
+        },
         "Transform": {
           "position": [0.0, 4.5, -0.6],
           "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
@@ -200,7 +222,6 @@
     },
     {
       "name": "WallSpot",
-      "tag": "Lighting",
       "uuid": "9b8300cb-eeef-5043-b81e-5c1dc3fb5568",
       "components": {
         "SpotLight": {
@@ -213,6 +234,9 @@
           "range_m": 12.0,
           "toon_key_light": false,
           "volumetric_scale": 1.0
+        },
+        "Tag": {
+          "tag": "Lighting"
         },
         "Transform": {
           "position": [3.5, 3.5, -3.0],

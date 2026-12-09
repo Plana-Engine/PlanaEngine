@@ -29,25 +29,25 @@ using PlayerCharacterInputWorld = GameWorld<
     Reads<
         PlayerComponent,
         PlayerCharacterControlComponent,
+        physics::CharacterControllerComponent,
         physics::CharacterControllerRuntimeComponent,
         ThirdPersonCameraComponent,
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
         FirstPersonCameraRuntimeComponent>,
-    Writes<physics::CharacterControllerComponent>>;
+    Writes<physics::CharacterMoveInputComponent>>;
 
 // The usual on-foot player controls, for a game to register as its own Input-stage system (the engine never writes a
 // character's inputs: AGENTS.md rule `write-owner`). Every enabled CharacterControllerComponent with a
-// PlayerCharacterControlComponent that a PlayerComponent controls takes that player's "move" axis this tick as
-// MoveInput and the "crouch" action as Crouch, and MoveSpeedMps becomes the crouch speed while it uses the crouching
-// capsule, else the sprint speed while "sprint" is held, else the walk speed. A "jump" press sends a
-// physics::CharacterJumpRequest. ReferenceYawRad takes the look yaw of the enabled camera rig (ThirdPersonCamera or
-// FirstPersonCamera) whose Target is the character, so "forward" is where the camera looks.
+// PlayerCharacterControlComponent that a PlayerComponent controls has its CharacterMoveInputComponent take that
+// player's "move" axis this tick as MoveInput and the "crouch" action as Crouch, and MoveSpeedMps becomes the crouch
+// speed while it uses the crouching capsule, else the sprint speed while "sprint" is held, else the walk speed. A
+// "jump" press sends a physics::CharacterJumpRequest. ReferenceYawRad takes the look yaw of the enabled camera rig
+// (ThirdPersonCamera or FirstPersonCamera) whose Target is the character, so "forward" is where the camera looks.
 //   Systems.Add<gameplay::PlayerCharacterInputWorld>(
 //       {.Name = "my_game.player_character_input", .Stage = gameplay::GameSystemStage::Input},
 //       gameplay::ApplyPlayerCharacterInput, OutError);
-// A game with other controls (riding, menus, AI) writes the CharacterControllerComponent fields from its own system
-// instead.
+// A game with other controls (riding, menus, AI) writes the CharacterMoveInputComponent from its own system instead.
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World);
 
 }  // namespace plana::gameplay

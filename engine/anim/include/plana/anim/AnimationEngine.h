@@ -116,7 +116,7 @@ public:
 
     // Runs one AnimationStage: evaluates the SkinnedMesh + Animator entities chosen by this tick's prepare stage in
     // deterministic EntityId order (JobSystem::ParallelFor). A stage whose stage before it has not run since the last
-    // prepare does nothing (the finish stage then only syncs SocketAttachment transforms).
+    // prepare does nothing (the finish stage then only places BoneSocket children).
     void RunStage(
         AnimationStage Stage,
         world::World& TargetWorld,
