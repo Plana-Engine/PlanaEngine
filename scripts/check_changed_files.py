@@ -84,6 +84,7 @@ def check_format(files: list[str]) -> bool:
     cpp_files = [file for file in files if file.endswith(CPP_SUFFIXES)]
     json_files = [file for file in files if file.endswith(".json") and file.startswith(("content/", "games/"))]
     python_files = [file for file in files if file.endswith(".py")]
+    markdown_files = [file for file in files if file.endswith(".md")]
     passed = True
     unformatted = []
     for file in cpp_files:
@@ -94,6 +95,11 @@ def check_format(files: list[str]) -> bool:
         passed = False
     if json_files and run_status([sys.executable, "-B", "scripts/format_json.py", "--check", "--", *json_files]) != 0:
         passed = False
+    if (
+        markdown_files
+        and run_status([sys.executable, "-B", "scripts/format_markdown.py", "--check", "--", *markdown_files]) != 0
+    ):
+        passed = False
     if python_files:
         ruff = str(tool_path("ruff"))
         python_status = run_status([ruff, "format", "--no-cache", "--check", *python_files])
@@ -101,14 +107,14 @@ def check_format(files: list[str]) -> bool:
         # Spelled-out names (AGENTS.md rule `names`).
         python_status |= run_status([sys.executable, "-B", "scripts/check_python_names.py", "--", *python_files])
         passed = passed and python_status == 0
-    checked = len(cpp_files) + len(json_files) + len(python_files)
+    checked = len(cpp_files) + len(json_files) + len(markdown_files) + len(python_files)
     if not passed:
         print(
             "check_changed_files: FAIL format (AGENTS.md rule `mechanical-formatting`): run scripts/format.ps1 or "
             f"scripts/format.sh with CLANG_FORMAT={tool_path('clang-format')} RUFF={tool_path('ruff')}"
         )
     else:
-        print(f"check_changed_files: PASS format ({checked} C++, JSON data and Python files)")
+        print(f"check_changed_files: PASS format ({checked} C++, JSON data, Markdown and Python files)")
     return passed
 
 

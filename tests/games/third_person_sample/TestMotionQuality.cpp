@@ -3,7 +3,7 @@
 // bones are read after animation and IK. Every scenario starts its animation over; the flat ones run once per start
 // time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
 // response times, knee/foot/palm directions and left/right symmetry) of each committed locomotion variant
-// (tests/games/third_person_sample/motion_variants/<id>.variant.json: graph and tuning profiles, tuning patches) are
+// (tests/games/third_person_sample/motion_variants/<id>.variant.json: player component fields, tuning patches) are
 // compared with its <id>.baseline.json: a number worse than its baseline by more than the tolerance fails the test.
 // Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull request shows the numbers
 // before and after its change. An intended change records new baselines: run the test with
