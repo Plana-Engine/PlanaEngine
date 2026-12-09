@@ -14,7 +14,6 @@
 //   });
 //   if (!Reader.Finish(OutError)) { return false; }   // "turn_around: unknown key 'duraton_sec' (known: ...)"
 
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -43,12 +42,6 @@ public:
     JsonObjectReader(const Json& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject);
     // The reader keeps a reference to the object: a temporary would dangle.
     JsonObjectReader(Json&& InObject, std::string InPath, UnknownKeys InUnknownKeys = UnknownKeys::Reject) = delete;
-    // Transitional while modules move off nlohmann: reads a converted copy of InObject.
-    JsonObjectReader(
-        const nlohmann::json& InObject,
-        std::string InPath,
-        UnknownKeys InUnknownKeys = UnknownKeys::Reject
-    );
 
     void Read(std::string_view Key, bool& InOutValue);
     void Read(std::string_view Key, f32& InOutValue);
@@ -126,8 +119,6 @@ public:
     // A copy of Key's value as it is, for data kept and written back without being understood (scene fields of
     // unknown components, extension blocks). Absent keys leave OutValue unchanged.
     void ReadRaw(std::string_view Key, Json& OutValue);
-    // Transitional while modules move off nlohmann.
-    void ReadRaw(std::string_view Key, nlohmann::json& OutValue);
 
     // True when the object holds Key (does not mark it as read).
     [[nodiscard]] bool Has(std::string_view Key) const;
@@ -181,10 +172,6 @@ private:
         return Names;
     }
 
-    JsonObjectReader(std::shared_ptr<const Json> InOwned, std::string InPath, UnknownKeys InUnknownKeys);
-
-    // Holds the converted copy for the transitional nlohmann constructor; null otherwise.
-    std::shared_ptr<const Json> Owned;
     const Json& Object;
     std::string Path;
     UnknownKeys Unknown = UnknownKeys::Reject;

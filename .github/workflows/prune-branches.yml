@@ -2,10 +2,11 @@ name: Prune branches
 
 # Deletes branches that are no longer needed (scripts/ci/prune_branches.py has the exact rules: merged or long-closed
 # pull request branches, day-old scratch/* branches; never main, the merge queue or a branch with an open pull
-# request). Daily before the 09:00 KST quality report, which lists what was deleted, and on demand. Never a required
-# check. No step checks out pull request code. A second step prints the Actions cache size (GitHub's per-repository
-# limit is 10 GB; past it GitHub evicts the oldest caches) as `cache:` lines for the same report: the API it uses is
-# not reachable from agent sessions.
+# request), then the Actions caches of pull requests that are no longer open and of deleted branches (never main's or
+# the merge queue's). Daily before the 09:00 KST quality report, which lists what was deleted, and on demand. Never a
+# required check. No step checks out pull request code. A second step prints the Actions cache size after the cleanup
+# (GitHub's per-repository limit is 10 GB; past it GitHub evicts the oldest caches) as `cache:` lines for the same
+# report: the API it uses is not reachable from agent sessions.
 on:
   schedule:
     # GitHub starts scheduled runs late when many repositories run at once (one 08:40 KST run started 5 hours late), so
@@ -21,7 +22,7 @@ on:
 permissions:
   contents: write
   pull-requests: read
-  actions: read
+  actions: write # delete caches
 
 jobs:
   prune:

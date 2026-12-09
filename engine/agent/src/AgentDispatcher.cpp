@@ -72,10 +72,6 @@ core::Json AgentDispatcher::ExecuteRequest(const core::Json& Request) {
     bool Ok = false;
     try {
         Ok = InvokeMethod(*Request["method"].AsString(), Params, Result, ErrorCode, ErrorMessage);
-    } catch (const nlohmann::json::exception& Ex) {
-        Ok = false;
-        ErrorCode = RpcInvalidParams;
-        ErrorMessage = std::format("invalid JSON parameter type: {}", Ex.what());
     } catch (const std::exception& Ex) {
         Ok = false;
         ErrorCode = RpcExecutionError;

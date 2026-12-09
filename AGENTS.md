@@ -113,7 +113,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Models are authored facing `+Z` (glTF) and the cooker turns them once on import.
   Details: ARCHITECTURE 3.3 (Axis Convention).
   Checked part: axis unit tests (`tests/core/TestAxisConvention.cpp`); scenes older than schema 5 are turned by `scripts/migrate_scenes.py`.
-- **`Inspect()` & Clean Protocol Streams** (`inspect-and-clean-streams`): Major subsystems expose `nlohmann::json Inspect() const` for the CLI and `plana::agent`.
+- **`Inspect()` & Clean Protocol Streams** (`inspect-and-clean-streams`): Major subsystems expose `core::Json Inspect() const` for the CLI and `plana::agent`.
   When JSON or MCP owns `stdout` (`--mcp`, `--inspect`, `--rpc`), call `core::Logger::SetConsoleEnabled(false)` before subsystem init.
 - **Names Tools Cannot Pick** (`names`): Type suffixes have fixed meanings: `Config` = given at creation, fixed; `Params` = tuning profile values (hot reload, `tuning_patch`; `Gpu*Params` = shader constants); `Settings` = per-frame values the renderer or debug draw reads; `Description` = resource creation or binary record; `Options` = input of one call or command line; `State` = mutable runtime state; `Info` = read-only query result; `Request` = one-shot command sent with `World::SendRequest`; `Resource` = game resource (`world::GameResource`).
   Namespaces and directories are `lower_case` and match the CMake target.
@@ -159,10 +159,10 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Headless Builds** (`headless-builds`): Every subsystem compiles and passes tests with both `PLANA_HEADLESS_ONLY=ON` and `OFF`.
   **Checked:** CI builds and tests `headless-*` and `windows-*` presets.
-- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values (`bool` + `OutError`, `nullptr`, `std::optional`), and `try`/`catch` only wraps a call that throws by design (nlohmann::json, the standard library, an external SDK, a destructor's `Shutdown()`, a process entry point) to turn it into that return value or a log line.
-  JSON is read only through `core/JsonRead.h` and `core::JsonObjectReader`.
+- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values (`bool` + `OutError`, `nullptr`, `std::optional`), and `try`/`catch` only wraps a call that throws by design (the standard library, an external SDK, a destructor's `Shutdown()`, a process entry point) to turn it into that return value or a log line.
+  JSON is `core::Json` (`core/Json.h`): readers check the type and never throw; the engine's own formats are read with `core::JsonObjectReader`.
   Details: ARCHITECTURE 3.1.
-  **Checked:** `throw` and `try` outside the per-file allowlist in `cmake/CheckArchitecture.cmake`; throwing nlohmann::json calls (clang-tidy `custom-json-throwing-access`).
+  **Checked:** `throw` and `try` outside the per-file allowlist, and nlohmann/json outside `engine/core/src`, in `cmake/CheckArchitecture.cmake`.
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; named profiles live only in its JSON under `content/config/`, whose default profile equals the struct defaults (change both in one commit; a new config file joins the audit).
