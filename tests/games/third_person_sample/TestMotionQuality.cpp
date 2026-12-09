@@ -187,49 +187,6 @@ struct BodyFrame {
     };
 }
 
-// "<state>: <clip>" of the player this tick: the clip motion matching plays, else the heaviest blend space clip, else
-// the state's own clip. The animation engine's inspection is slow for every tick, so each name is looked up once per
-// state, motion matching clip and heaviest blend space clip, and kept in Names.
-[[nodiscard]] std::string DescribeAnimation(
-    const ThirdPersonSampleSession& Session,
-    std::map<std::string, std::string>& Names
-) {
-    const auto* Run = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
-    if (Run == nullptr) {
-        return {};
-    }
-    const auto Heaviest = std::ranges::max_element(Run->BlendWeights);
-    const std::string Key = std::format(
-        "{}/{}/{}/{}",
-        core::EnumName(Run->ActiveState),
-        Run->ActiveCustomStateName,
-        Run->MotionMatching.Active ? Run->MotionMatching.ClipIndex : -1,
-        Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest)
-    );
-    if (const auto Found = Names.find(Key); Found != Names.end()) {
-        return Found->second;
-    }
-    const core::Json Animation =
-        Session.Engine.GetAnimationEngine().InspectEntity(Session.Engine.GetWorld(), Session.Player);
-    std::string Clip = Animation.StringOr("active_clip");
-    if (!Animation["motion_matching"]["active"].AsBool().value_or(false)) {
-        f64 HeaviestWeight = 0.0;
-        if (const core::Json* const Blend = Animation.Find("blend_space_2d"); Blend != nullptr && Blend->IsArray()) {
-            for (const core::Json& Entry : Blend->Elements()) {
-                const f64 Weight = Entry["weight"].AsF64().value_or(0.0);
-                if (Weight > HeaviestWeight) {
-                    HeaviestWeight = Weight;
-                    Clip = Entry.StringOr("clip");
-                }
-            }
-        }
-    }
-    const std::string State = Animation.StringOr("active_custom_state");
-    std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
-    Names.emplace(Key, Name);
-    return Name;
-}
-
 [[nodiscard]] BodyFrame ReadBody(const ThirdPersonSampleSession& Session, std::map<std::string, std::string>& Names) {
     BodyFrame Body;
     Body.Hips = RequireBone(Session, Bone::Hips);
