@@ -2,7 +2,7 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
@@ -13,8 +13,8 @@
 using namespace plana;
 
 TEST_CASE(
-    "SkeletalMeshRuntime holds the shown pose; caches follow the world without a despawn hook",
-    "[anim][skeletal_mesh_runtime]"
+    "SkinnedMeshRuntime holds the shown pose; caches follow the world without a despawn hook",
+    "[anim][skinned_mesh_runtime]"
 ) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
@@ -29,45 +29,47 @@ TEST_CASE(
     const auto SpawnMesh = [&](const char* Name) {
         const world::EntityId Entity = World.Spawn(Name);
         World.AddOrReplace<world::TransformComponent>(Entity);
-        World.AddOrReplace<anim::SkeletalMeshComponent>(Entity).SkeletonAssetPath =
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
             "engine://models/mpfb2_human/skeleton";
         return Entity;
     };
-    const world::EntityId Master = SpawnMesh("Master");
+    const world::EntityId Leader = SpawnMesh("Leader");
     const world::EntityId Follower = SpawnMesh("Follower");
-    World.TryGet<anim::SkeletalMeshComponent>(Follower)->MasterPose = World.MakeRef(Master);
+    World.AddOrReplace<anim::LeaderPoseComponent>(Follower).Leader = World.MakeRef(Leader);
     const world::EntityId Extra = SpawnMesh("Extra");
 
     Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
 
-    // The prepare stage adds the component; the master's holds its palette, the follower shows the master's.
-    const auto* MasterRun = World.TryGet<anim::SkeletalMeshRuntimeComponent>(Master);
-    const auto* FollowerRun = World.TryGet<anim::SkeletalMeshRuntimeComponent>(Follower);
-    REQUIRE(MasterRun != nullptr);
+    // The prepare stage adds the component; the leader's holds its palette, the follower shows the leader's.
+    const auto* LeaderRun = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Leader);
+    const auto* FollowerRun = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Follower);
+    REQUIRE(LeaderRun != nullptr);
     REQUIRE(FollowerRun != nullptr);
-    CHECK_FALSE(MasterRun->UsesMasterPose);
-    CHECK(FollowerRun->UsesMasterPose);
-    CHECK(MasterRun->Avatar != nullptr);
-    REQUIRE_FALSE(MasterRun->SkinningMatrices.empty());
-    CHECK(anim::FindPoseOwner(World, Follower) == Master);
-    CHECK(anim::FindSkinningPalette(World, Follower).data() == MasterRun->SkinningMatrices.data());
-    CHECK(anim::FindEntityAvatar(World, Follower) == MasterRun->Avatar.get());
-    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == MasterRun->SkinningMatrices.size());
+    CHECK_FALSE(LeaderRun->ShowsLeaderPose);
+    CHECK(FollowerRun->ShowsLeaderPose);
+    CHECK(LeaderRun->Avatar != nullptr);
+    REQUIRE_FALSE(LeaderRun->SkinningMatrices.empty());
+    CHECK(anim::FindPoseOwner(World, Follower) == Leader);
+    CHECK(anim::FindSkinningPalette(World, Follower).data() == LeaderRun->SkinningMatrices.data());
+    CHECK(anim::FindEntityAvatar(World, Follower) == LeaderRun->Avatar.get());
+    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.size());
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
 
     // Dropping the caches keeps what other modules read: it lives on the entity.
     Animation.ResetCaches();
-    CHECK(anim::FindEntityAvatar(World, Master) != nullptr);
-    CHECK_FALSE(anim::FindSkinningPalette(World, Master).empty());
+    CHECK(anim::FindEntityAvatar(World, Leader) != nullptr);
+    CHECK_FALSE(anim::FindSkinningPalette(World, Leader).empty());
 
-    // A despawned entity and one that lost its SkeletalMesh leave the caches on the next prepare stage.
+    // A despawned entity and one that lost its SkinnedMesh leave the caches on the next prepare stage.
     Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
     REQUIRE(World.Despawn(Extra));
-    REQUIRE(World.Remove<anim::SkeletalMeshComponent>(Follower));
+    REQUIRE(World.Remove<anim::LeaderPoseComponent>(Follower));
+    REQUIRE(World.Remove<anim::SkinnedMeshComponent>(Follower));
     Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 1ULL);
-    CHECK_FALSE(World.Has<anim::SkeletalMeshRuntimeComponent>(Follower));
+    CHECK_FALSE(World.Has<anim::SkinnedMeshRuntimeComponent>(Follower));
     CHECK(anim::FindPoseOwner(World, Follower) == Follower);
     CHECK(anim::FindSkinningPalette(World, Follower).empty());
 

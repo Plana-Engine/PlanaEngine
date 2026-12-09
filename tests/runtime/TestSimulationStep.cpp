@@ -11,7 +11,7 @@
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -79,10 +79,10 @@ struct SimFingerprint {
         Out.Add(Prefix + "Rotation.Y", Transform.Rotation.y);
         Out.Add(Prefix + "Rotation.Z", Transform.Rotation.z);
     });
-    TargetWorld.Each<plana::anim::SkeletalMeshRuntimeComponent>(
-        [&](plana::world::EntityId Entity, const plana::anim::SkeletalMeshRuntimeComponent& AnimationState) {
+    TargetWorld.Each<plana::anim::SkinnedMeshRuntimeComponent>(
+        [&](plana::world::EntityId Entity, const plana::anim::SkinnedMeshRuntimeComponent& AnimationState) {
             const plana::asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Entity);
-            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".SkeletalMeshRuntime.";
+            const std::string Prefix = EntityLabel(TargetWorld, Entity) + ".SkinnedMeshRuntime.";
             for (plana::usize Joint = 0; Joint < AnimationState.LocalPoses.size(); ++Joint) {
                 const plana::core::Quat& Rotation = AnimationState.LocalPoses[Joint].Rotation;
                 const std::string Label = Prefix + "LocalPoses[" + JointLabel(Avatar, Joint) + "].Rotation.";

@@ -520,11 +520,11 @@ void SyncPostPhysicsHumanoidState(
 
 void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets) {
     world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
-    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkeletalMeshComponent>(
+    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkinnedMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
-            const anim::SkeletalMeshComponent& SkeletonComponent) {
-            if (!SkeletonComponent.Visible) {
+            const anim::SkinnedMeshComponent& SkeletonComponent) {
+            if (!ActiveWorld.IsVisible(Entity)) {
                 return;
             }
             const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);

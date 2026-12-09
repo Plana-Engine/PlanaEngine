@@ -231,7 +231,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
   서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
-  다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkeletalMeshRuntime`)에 둡니다.
+  다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkinnedMeshRuntime`)에 둡니다.
   엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다.
@@ -239,8 +239,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   기본으로 켜진 성질은 필드입니다(`DirectionalLight`·`PointLight`·`SpotLight`의 `Enabled`).
   골라 켜는 기능은 컴포넌트이고 있으면 켜지며, 지킬 설정이 없으면 `Enabled` 필드를 두지 않습니다(`FreeFlyCamera`; `DepthOfField`가 있으면 보케가 켜짐).
   선택 설정 컴포넌트는 없으면 기본값입니다(`Projection`, `Exposure`, `RenderInterpolation`).
-  끄는 표시 컴포넌트는 두지 않으므로 Bevy와 일부러 다릅니다(`NotShadowCaster` 대신 `StaticMesh`·`SkeletalMesh`의 `CastShadows` 필드).
-  다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkeletalMesh`, `Animator`; `Projection` → `Camera`).
+  끄는 표시 컴포넌트는 두지 않으므로 Bevy와 일부러 다릅니다(`NotShadowCaster` 대신 `Mesh`의 `CastShadows` 필드).
+  다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkinnedMesh`, `Animator`; `SkinnedMesh` → `Mesh`; `Projection` → `Camera`).
   엔진은 빠진 것을 대신 붙이지 않고(Bevy required components와 다름), 씬·프리팹 로드, 프리팹 스폰, 에이전트·DevTools 편집이 빠진 것을 모두 적은 오류로 편집 전체를 거절하며, 남은 컴포넌트가 필요로 하는 컴포넌트를 떼는 편집도 거절합니다(`World::FindComponentRuleErrors`).
   같은 일을 하는 두 방법이라 한 엔티티에 함께 둘 수 없는 컴포넌트는 둘 중 한쪽에 `TypeBuilder::ConflictsWith<...>()`로 적고, 같은 검사가 둘을 모두 가진 편집을 두 이름을 적은 오류로 거절합니다(`AnimationGraphPlayer` ↔ `AnimationClipPlayer`).
   게임 코드는 컴포넌트를 붙이거나 떼지 않고 프리팹으로만 엔티티를 만들며, assert가 켜진 빌드는 매 고정 틱 C++ 코드(테스트, 엔진 모듈)가 직접 만든 엔티티도 검사합니다.
@@ -283,6 +283,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
   `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`).
   위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
+  보이기도 같은 계층을 따릅니다(Bevy `Visibility`·`InheritedVisibility`): 씬·게임은 `Visibility`(`Inherited`·`Visible`·`Hidden`, 없으면 `Inherited`)를 쓰고, 부모의 결과를 적용한 최종값은 같은 순회에서 계산하는 런타임 전용 `GlobalVisibility`에 있으며, 렌더링·애니메이션은 이것만 읽습니다(`World::IsVisible`).
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
 - **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다.
   자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다.
@@ -305,6 +306,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
   VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
+  그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).
+  엔티티별 재질·색·UV는 `MaterialOverride`, 옷 파츠가 몸의 포즈를 따라가는 일은 `LeaderPose`입니다.
   `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
   `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 프로필을 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").

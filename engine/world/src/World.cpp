@@ -25,7 +25,11 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<RenderInterpolationComponent>();
     RegisterComponent<RenderInterpolationRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
-    RegisterComponent<StaticMeshComponent>();
+    RegisterComponent<MeshComponent>();
+    RegisterComponent<MaterialOverrideComponent>();
+    RegisterComponent<DebugWireBoxComponent>();
+    RegisterComponent<VisibilityComponent>();
+    RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
     RegisterComponent<CameraComponent>();
     RegisterComponent<ProjectionComponent>();
@@ -617,6 +621,17 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobal) {
         (void)FindPool<GlobalTransformComponent>()->Remove(Entity);
     }
+    const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
+    if (Transform != nullptr && !HasGlobalVisibility) {
+        // Until the next SyncTransforms applies the parents' Visibility, only the entity's own counts.
+        const auto* OwnVisibility = TryGet<VisibilityComponent>(Entity);
+        RegisterComponent<GlobalVisibilityComponent>().EmplaceOrReplace(
+            Entity,
+            GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
+        );
+    } else if (Transform == nullptr && HasGlobalVisibility) {
+        (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
+    }
 }
 
 void World::StepKinematicMotion(f64 DeltaSec) {
@@ -659,7 +674,9 @@ void World::SyncTransforms() {
         return;
     }
     ComponentPool<GlobalTransformComponent>& GlobalPool = RegisterComponent<GlobalTransformComponent>();
+    ComponentPool<GlobalVisibilityComponent>& GlobalVisibilityPool = RegisterComponent<GlobalVisibilityComponent>();
     const ComponentPool<ChildOfComponent>* ChildOfPool = FindPool<ChildOfComponent>();
+    const ComponentPool<VisibilityComponent>* VisibilityPool = FindPool<VisibilityComponent>();
 
     // Resolve parent chains up to MaxTransformParentDepth deterministically, each parent before its children. An
     // entity whose parent is missing, too deep or part of a cycle is placed as a root (its Transform is world).
@@ -683,6 +700,9 @@ void World::SyncTransforms() {
             .Scale = Local->Scale,
             .TeleportSerial = Local->TeleportSerial,
         };
+        const VisibilityComponent* OwnVisibility = VisibilityPool != nullptr ? VisibilityPool->TryGet(Entity) : nullptr;
+        const Visibility Own = OwnVisibility != nullptr ? OwnVisibility->Value : Visibility::Inherited;
+        bool Visible = (Own != Visibility::Hidden);
         const ChildOfComponent* ChildOf = ChildOfPool != nullptr ? ChildOfPool->TryGet(Entity) : nullptr;
         if (ChildOf != nullptr && ChildOf->Parent.IsSet() && Depth < MaxTransformParentDepth) {
             const EntityId ParentEntity = Resolve(ChildOf->Parent);
@@ -697,6 +717,10 @@ void World::SyncTransforms() {
                     Result.Scale = Parent->Scale * Local->Scale;
                     Result.TeleportSerial = Parent->TeleportSerial + Local->TeleportSerial;
                 }
+                if (const GlobalVisibilityComponent* ParentVisibility = GlobalVisibilityPool.TryGet(ParentEntity);
+                    ParentVisibility != nullptr && Own == Visibility::Inherited) {
+                    Visible = ParentVisibility->Visible;
+                }
             }
         }
         if (GlobalTransformComponent* Existing = GlobalPool.TryGet(Entity); Existing != nullptr) {
@@ -704,12 +728,22 @@ void World::SyncTransforms() {
         } else {
             GlobalPool.EmplaceOrReplace(Entity, Result);  // Only for a Transform added straight into its pool.
         }
+        if (GlobalVisibilityComponent* Existing = GlobalVisibilityPool.TryGet(Entity); Existing != nullptr) {
+            Existing->Visible = Visible;
+        } else {
+            GlobalVisibilityPool.EmplaceOrReplace(Entity, GlobalVisibilityComponent{.Visible = Visible});
+        }
         VisitState[Entity.Index] = 2u;
     };
 
     for (const EntityId Entity : Ordered) {
         ResolveEntity(ResolveEntity, Entity, 0u);
     }
+}
+
+bool World::IsVisible(EntityId Entity) const {
+    const auto* Global = TryGet<GlobalVisibilityComponent>(Entity);
+    return Global == nullptr || Global->Visible;
 }
 
 bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const {

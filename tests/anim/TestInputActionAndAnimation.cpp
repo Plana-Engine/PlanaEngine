@@ -324,7 +324,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Player = World.Spawn("Mannequin");
-    auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
+    World.AddOrReplace<world::MeshComponent>(Player);
+    auto& SkeletonMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Player, anim::SkinnedMeshComponent{});
     SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
@@ -491,7 +492,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Npc = World.Spawn("RetainedNpc");
-    auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
+    World.AddOrReplace<world::MeshComponent>(Npc);
+    auto& NpcMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Npc, anim::SkinnedMeshComponent{});
     NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
@@ -629,9 +631,9 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         // Near the viewer, exactly at the half-rate distance and exactly at the quarter-rate distance.
         for (const f64 DistanceM : {0.0, 28.0, 55.0}) {
             const world::EntityId Npc = World.Spawn("ThrottledNpc");
-            World.AddOrReplace<world::TransformComponent>(Npc).Position =
-                plana::core::WorldPosition64{0.0, 0.0, DistanceM};
-            World.AddOrReplace<anim::SkeletalMeshComponent>(Npc).SkeletonAssetPath =
+            World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
+            World.AddOrReplace<world::MeshComponent>(Npc);
+            World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
                 "engine://models/mpfb2_human/skeleton";
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
@@ -661,7 +663,8 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         anim::AnimationEngine::RegisterComponents(World);
         const world::EntityId Statue = World.Spawn("BindPoseStatue");
         World.AddOrReplace<world::TransformComponent>(Statue);
-        World.AddOrReplace<anim::SkeletalMeshComponent>(Statue).SkeletonAssetPath =
+        World.AddOrReplace<world::MeshComponent>(Statue);
+        World.AddOrReplace<anim::SkinnedMeshComponent>(Statue).SkeletonAssetPath =
             "engine://models/mpfb2_human/skeleton";
 
         // anim.state did not run, so anim.pose and anim.finish (which needs the pose) leave the entity unposed.
@@ -690,7 +693,8 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Face = World.Spawn("BlinkingFace");
     World.AddOrReplace<world::TransformComponent>(Face);
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Face).SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    World.AddOrReplace<world::MeshComponent>(Face);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Face).SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     auto& Expression = World.AddOrReplace<anim::ExpressionComponent>(Face);
     Expression.AutoBlinkEnabled = true;
     Expression.BlinkIntervalSec = 1.0f;

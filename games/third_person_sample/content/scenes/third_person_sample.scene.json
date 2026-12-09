@@ -76,15 +76,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.6, 0.59, 0.57, 1.0],
-          "uv_scale": [40.0, 40.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [40.0, 40.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, -10.0],
@@ -163,16 +163,13 @@
           "spine_fraction": 0.6,
           "uphill_fraction": 0.35
         },
-        "SkeletalMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+        "Mesh": {
           "cast_shadows": true,
-          "master_pose": "00000000-0000-0000-0000-000000000000",
-          "material_override_path": "",
-          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
-          "tint_color": [1.0, 1.0, 1.0, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true
+          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
         },
         "StrideWarping": {
           "enabled": true,
@@ -206,15 +203,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 0.3, -5.0],
@@ -242,15 +239,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 0.6, -7.0],
@@ -278,15 +275,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 0.9, -9.0],
@@ -314,15 +311,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 1.2, -12.0],
@@ -365,15 +362,15 @@
       "tag": "Goal",
       "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.3, 0.85, 0.45, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 2.42, -12.0],
@@ -401,15 +398,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.1, -3.225],
@@ -437,15 +434,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.2, -3.675],
@@ -473,15 +470,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.3, -4.125],
@@ -509,15 +506,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.4, -4.575],
@@ -545,15 +542,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.5, -5.025],
@@ -581,15 +578,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.6, -5.475],
@@ -617,15 +614,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-7.0, 0.6, -7.2],
@@ -653,15 +650,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-7.0, 0.6, -10.3485],
@@ -689,6 +686,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -701,16 +708,6 @@
           "linear_damping": 0.08,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [6.0, 0.4, -3.0],
@@ -738,6 +735,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -750,16 +757,6 @@
           "linear_damping": 0.08,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [4.9, 0.4, -3.0],
@@ -787,6 +784,16 @@
           "shape": "Box",
           "surface": "Wood"
         },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
         "RigidBody": {
           "allow_sleeping": true,
           "angular_damping": 0.15,
@@ -799,16 +806,6 @@
           "linear_damping": 0.08,
           "mass_kg": 18.0,
           "motion_kind": "Dynamic"
-        },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
-          "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
         },
         "Transform": {
           "position": [5.45, 1.2, -3.0],
@@ -836,15 +833,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [4.4, 1.1, -9.0],
@@ -872,15 +869,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [7.6, 1.1, -9.0],
@@ -908,15 +905,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [6.0, 2.45, -9.0],
@@ -944,15 +941,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [10.0, 1.5, -12.0],
@@ -980,15 +977,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [3.0, 8.638155724715451],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 8.638155724715451]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-12.0, 0.75, -7.7465],
@@ -1016,15 +1013,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [3.0, 4.385706600244632],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 4.385706600244632]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-15.0, 0.75, -9.9394],
@@ -1052,15 +1049,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [3.0, 3.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [3.0, 3.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-18.0, 0.75, -10.701],
@@ -1088,15 +1085,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-15.0, 0.75, -13.5],
@@ -1124,15 +1121,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-23.0, 0.15, -7.0],
@@ -1160,15 +1157,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-25.0, 0.225, -7.0],
@@ -1196,15 +1193,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-27.0, 0.3, -7.0],
@@ -1232,15 +1229,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 2.3662015831524985],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 2.3662015831524985]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-31.0, 0.5, -6.9277],
@@ -1268,15 +1265,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-31.0, 0.5, -9.0],
@@ -1304,15 +1301,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 4.732403166304997],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 4.732403166304997]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-34.0, 1.0, -5.8555],
@@ -1340,15 +1337,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-34.0, 1.0, -9.0],
@@ -1376,15 +1373,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [2.4, 7.098604749457496],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.4, 7.098604749457496]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-37.0, 1.5, -4.7832],
@@ -1412,15 +1409,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.22, 0.5, 0.92, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-37.0, 1.5, -9.0],
@@ -1448,15 +1445,15 @@
           "shape": "ConvexHull",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/ramp",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.95, 0.55, 0.18, 1.0],
-          "uv_scale": [4.0, 2.610814578664557],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [4.0, 2.610814578664557]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
         },
         "Transform": {
           "position": [-25.0, 1.0, -12.8391],
@@ -1484,15 +1481,15 @@
           "shape": "Box",
           "surface": "Concrete"
         },
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
           "tint_color": [0.8, 0.79, 0.77, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [-25.0, 1.0, -14.6782],

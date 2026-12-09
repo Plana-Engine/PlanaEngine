@@ -74,6 +74,9 @@ struct Runtime::Impl {
     // Live material look overrides (RuntimeMaterials.cpp), shared read-only with each RenderScene; replaced, never
     // mutated in place, so a scene already handed to the renderer keeps its snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    // Skinned models already reported as drawn by a Mesh without a SkinnedMesh (RenderSync.cpp), so the error is
+    // logged once per model, not every frame.
+    std::unordered_set<std::string> ReportedUnskinnedModels;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;

@@ -495,7 +495,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
 
 // Puts one foot on its ground, keeping the clip's swing lift and bending the knee outward.
 void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 PelvisOffsetM) {
-    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
+    SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
     const FootPlacementComponent& Foot = *Item.FootComponent;
     if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0) {
         return;
@@ -610,7 +610,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
-    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
+    SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (const LookAtIkComponent* LookAt = Item.LookAtComponent;

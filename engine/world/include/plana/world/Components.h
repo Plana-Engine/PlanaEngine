@@ -138,11 +138,11 @@ struct RenderInterpolationComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkeletalMesh that owns
+// How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkinnedMesh that owns
 // its pose, its skinning palette. A frame rendered between ticks blends them with the current ones by
 // FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on every entity with a
 // GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`). Simulation, physics, picking
-// and raycasts use the tick state (GlobalTransform, SkeletalMeshRuntime), never the blended one.
+// and raycasts use the tick state (GlobalTransform, SkinnedMeshRuntime), never the blended one.
 struct RenderInterpolationRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
@@ -157,7 +157,7 @@ struct RenderInterpolationRuntimeComponent {
     // RuntimeStats::SimTicksExecuted when recorded. Only a record taken right before the latest tick is blended, so an
     // entity spawned by the tick or a restored world draws its current pose.
     u64 Tick = 0;
-    // anim::SkeletalMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
+    // anim::SkinnedMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
     // blended; a palette of another size (skeleton changed) draws the latest one.
     std::vector<core::Mat4> SkinningMatrices;
 
@@ -171,16 +171,54 @@ enum class ShadingModelOverride : u8 {
     Toon = 3,
 };
 
-// Static mesh renderer: a cooked mesh / glTF model prefab key, or a built-in engine primitive
-// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h).
-struct StaticMeshComponent {
+// What an entity draws (Bevy `Mesh3d`): a cooked mesh / glTF model prefab key, or a built-in engine primitive
+// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h). A
+// skinned model also needs anim::SkinnedMeshComponent, which poses it; without one it is not drawn and an error names
+// the fix. Its material is the mesh's own unless a MaterialOverrideComponent is beside it; whether it is drawn follows
+// VisibilityComponent.
+struct MeshComponent {
     std::string MeshAssetPath;
-    std::string MaterialOverridePath;
+    bool CastShadows = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Per-entity changes to the material a Mesh is drawn with; without this component the mesh's own material, untinted.
+struct MaterialOverrideComponent {
+    std::string MaterialAssetPath;
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
-    ShadingModelOverride ShadingOverride = ShadingModelOverride::FromMaterial;
-    bool CastShadows = true;
-    bool WireframeDebug = false;
+    ShadingModelOverride ShadingModel = ShadingModelOverride::FromMaterial;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Marks a Mesh drawn with a debug wire box of the unit cube scaled by its transform. It has no fields.
+struct DebugWireBoxComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Whether an entity is drawn, as set on it (Bevy `Visibility`). Inherited follows the ChildOf parent (a root is
+// visible), Visible shows it whatever the parent, Hidden hides it and every child that inherits.
+enum class Visibility : u8 {
+    Inherited = 0,
+    Visible = 1,
+    Hidden = 2,
+};
+
+// An entity without this component is Inherited.
+struct VisibilityComponent {
+    Visibility Value = Visibility::Inherited;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Whether the entity is drawn once its parents' Visibility is applied (Bevy `InheritedVisibility`). Runtime only and
+// owned by World (WorldWriteKey): World::SyncTransforms() writes it beside GlobalTransformComponent on every entity
+// with a TransformComponent. Rendering and the animation of what is drawn read this, never VisibilityComponent.
+struct GlobalVisibilityComponent {
+    using WriteKey = WorldWriteKey;
+
     bool Visible = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

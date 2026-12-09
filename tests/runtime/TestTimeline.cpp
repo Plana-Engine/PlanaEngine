@@ -421,7 +421,8 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     world::World& World = Engine.GetWorld();
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer);
+    World.AddOrReplace<world::MeshComponent>(Dancer);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Dancer);
     World.AddOrReplace<anim::AnimatorComponent>(Dancer).StartTimeSec = 0.25f;
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Dancer);
     World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
@@ -490,7 +491,8 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     world::World& World = Engine.GetWorld();
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
-    World.AddOrReplace<anim::SkeletalMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
+    World.AddOrReplace<world::MeshComponent>(Dancer);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Dancer);
     World.AddOrReplace<anim::AnimationClipPlayerComponent>(Dancer);
     world::TimelineComponent& Timeline = GetTimeline(Engine, S);

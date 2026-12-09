@@ -74,7 +74,8 @@ function Get-PbrScenePath {
         uuid = "00000000-0000-4000-8000-000000009003"
         components = @{
             Name = @{ name = "BenchFloor"; tag = "Environment" }
-            StaticMesh = @{ mesh_asset_path = "engine://primitives/plane"; material_override_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); visible = $true; wireframe_debug = $false }
+            Mesh = @{ mesh_asset_path = "engine://primitives/plane"; cast_shadows = $true }
+            MaterialOverride = @{ material_asset_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); shading_model = "FromMaterial" }
             Transform = @{ position = @(0.0, 0.0, 0.0); rotation = @(1.0, 0.0, 0.0, 0.0); scale = @(80.0, 1.0, 80.0) }
         }
     })
@@ -90,14 +91,9 @@ function Get-PbrScenePath {
                 uuid = $Uuid
                 components = @{
                     Name = @{ name = "Colonnade_$IdCounter"; tag = "PbrColonnade" }
-                    StaticMesh = @{
+                    Mesh = @{
                         mesh_asset_path = "engine://models/pbr_test_kit"
-                        material_override_path = ""
-                        tint_color = @(1.0, 1.0, 1.0, 1.0)
-                        uv_scale = @(1.0, 1.0)
-                        shading_override = "FromMaterial"
                         cast_shadows = $true
-                        visible = $true
                     }
                     Transform = @{
                         position = @([double]$Px, 0.0, [double]$Pz)

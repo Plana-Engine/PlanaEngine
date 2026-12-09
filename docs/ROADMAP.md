@@ -272,11 +272,6 @@ flowchart TB
     M26 프리팹 대량 스폰(2만 엔티티) 무히치 목표의 전제입니다(Bevy BSN 씬 캐시와 같은 방식).
   - **프리팹 인스턴스 준비 완료 메시지**: 게임이 "인스턴스가 다 들어왔다"를 알아야 하는 실제 경우가 생기면, 동기화 지점이 인스턴스 루트마다 한 번 생성 순서대로 메시지를 쌓고 게임 시스템이 다음 차례에 읽습니다(Bevy `Ready` 이벤트에 해당, 콜백이 아님).
     의존 에셋 로드를 기다리지 않습니다.
-  - **보이기 상속 (`Visibility`·`InheritedVisibility`, Bevy 이름)**: 부모를 숨기면 하위 전체가 숨는 보이기입니다.
-    씬·게임은 `Visibility { Inherited, Hidden, Visible }`을 쓰고, 최종값 `InheritedVisibility`는 `GlobalTransform`처럼 World만 써서 `World::SyncTransforms`의 부모 순회에서 계산합니다.
-    `StaticMesh`·`SkeletalMesh`의 `Visible` 필드는 없애고 렌더러·애니메이션은 `InheritedVisibility`만 읽습니다.
-    화면 밖 제외는 GPU 컬링이 하므로 `ViewVisibility`는 두지 않습니다.
-    총 프리팹을 카메라 아래에 붙이거나 무기 교체처럼 인스턴스를 통째로 숨길 실제 필요가 생기면 넣습니다.
   - 채택하면 완료 조건에 추가: 준비 완료 메시지가 인스턴스의 모든 엔티티·컴포넌트가 생긴 뒤 인스턴스 루트마다 정확히 한 번, 생성 순서대로 쌓이는 회귀 테스트
 - **완료 조건 (Exit Criteria)**
   - `PLANA_HEADLESS_ONLY=ON` 프리팹 스폰 검증 통과: 재로드 후 인스턴스 안 UUID 동일, 프리팹 하나가 한 틱에 통째로 들어옴, `Commands.SpawnPrefab`이 돌려준 `EntityRef`가 같은 틱 물리 전에 살아 있음, 씬 로드·게임 스폰·에이전트 `prefab_spawn`이 같은 경로를 탐

@@ -9,7 +9,7 @@
 
 namespace plana::asset {
 
-// Built-in primitive meshes. They are keys, not files: StaticMeshComponent::MeshAssetPath names one and the
+// Built-in primitive meshes. They are keys, not files: world::MeshComponent::MeshAssetPath names one and the
 // renderer draws it from its procedural geometry atlas; ColliderComponent::MeshAssetPath names one for a
 // ConvexHull or StaticTriangleMesh shape (the ramp and cone have no analytic collider shape).
 //

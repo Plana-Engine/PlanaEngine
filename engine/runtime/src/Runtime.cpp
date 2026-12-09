@@ -12,7 +12,7 @@
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
-#include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -1170,9 +1170,9 @@ void Runtime::RecordRenderInterpolation() {
             Previous.TeleportSerial = Current->TeleportSerial;
             Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
             Previous.Tick = Tick;
-            // A MasterPose follower shows its master's pose, which the master's own record holds.
-            const auto* Shown = std::as_const(World).TryGet<anim::SkeletalMeshRuntimeComponent>(Entity);
-            if (Shown != nullptr && !Shown->UsesMasterPose) {
+            // A LeaderPose follower shows its leader's pose, which the leader's own record holds.
+            const auto* Shown = std::as_const(World).TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
+            if (Shown != nullptr && !Shown->ShowsLeaderPose) {
                 Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());
             } else {
                 Previous.SkinningMatrices.clear();

@@ -52,15 +52,15 @@
       "tag": "Environment",
       "uuid": "f9a27a26-a3de-5b0d-88e2-2dbd79d5e61a",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/plane",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.72, 0.72, 0.75, 1.0],
-          "uv_scale": [10.0, 10.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [10.0, 10.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -74,15 +74,15 @@
       "tag": "Environment",
       "uuid": "56f6b805-e2b4-5b48-9be5-f5a427db8bb3",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.7, 0.7, 0.72, 1.0],
-          "uv_scale": [4.0, 2.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [4.0, 2.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [0.0, 1.5, 3.0],
@@ -96,15 +96,15 @@
       "tag": "Prop",
       "uuid": "3f31b637-4510-5b40-8787-1922ba056f84",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/box",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.85, 0.85, 0.85, 1.0],
-          "uv_scale": [1.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
         },
         "Transform": {
           "position": [1.6, 0.6, 0.0],
@@ -118,15 +118,15 @@
       "tag": "Prop",
       "uuid": "331b6202-31f9-5a3b-b55d-cea309ee5f23",
       "components": {
-        "StaticMesh": {
-          "cast_shadows": true,
-          "material_override_path": "engine://materials/checker",
-          "mesh_asset_path": "engine://primitives/sphere",
-          "shading_override": "FromMaterial",
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
           "tint_color": [0.9, 0.9, 0.9, 1.0],
-          "uv_scale": [2.0, 1.0],
-          "visible": true,
-          "wireframe_debug": false
+          "uv_scale": [2.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/sphere"
         },
         "Transform": {
           "position": [-1.6, 0.75, 0.0],

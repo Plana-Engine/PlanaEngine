@@ -113,17 +113,43 @@ def child_of(parent_uuid):
     return {"parent": parent_uuid}
 
 
-def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMaterial", cast_shadows=True):
-    return {
-        "cast_shadows": cast_shadows,
-        "material_override_path": "engine://materials/checker" if checker else "",
-        "mesh_asset_path": f"engine://primitives/{shape}",
-        "shading_override": shading,
+def mesh(
+    mesh_asset_path,
+    cast_shadows=True,
+    material="",
+    tint=(1.0, 1.0, 1.0, 1.0),
+    uv_scale=(1.0, 1.0),
+    shading="FromMaterial",
+):
+    """The Mesh component and, when the material differs from the mesh's own, a MaterialOverride: spread it into an
+    entity's components ({**mesh(...), "Transform": ...})."""
+    components = {"Mesh": {"cast_shadows": cast_shadows, "mesh_asset_path": mesh_asset_path}}
+    material_override = {
+        "material_asset_path": material,
+        "shading_model": shading,
         "tint_color": list(tint),
         "uv_scale": list(uv_scale),
-        "visible": True,
-        "wireframe_debug": False,
     }
+    if material_override != {
+        "material_asset_path": "",
+        "shading_model": "FromMaterial",
+        "tint_color": [1.0, 1.0, 1.0, 1.0],
+        "uv_scale": [1.0, 1.0],
+    }:
+        components["MaterialOverride"] = material_override
+    return components
+
+
+def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMaterial", cast_shadows=True):
+    """Mesh (and MaterialOverride) components of a built-in engine primitive."""
+    return mesh(
+        f"engine://primitives/{shape}",
+        cast_shadows,
+        "engine://materials/checker" if checker else "",
+        tint,
+        uv_scale,
+        shading,
+    )
 
 
 def box_collider(surface="Concrete"):
@@ -176,7 +202,7 @@ def solid_box(new_uuid, name, center, size, tint, rotation=IDENTITY, checker=Fal
         "uuid": new_uuid(),
         "components": {
             "Collider": box_collider(),
-            "StaticMesh": static_mesh("box", tint, uv_scale, checker),
+            **static_mesh("box", tint, uv_scale, checker),
             "Transform": transform(center, rotation, size),
         },
     }
@@ -190,7 +216,7 @@ def dynamic_box(new_uuid, name, center, size, mass_kg, tint, surface="Wood"):
         "components": {
             "Collider": box_collider(surface),
             "RigidBody": dynamic_body(mass_kg),
-            "StaticMesh": static_mesh("box", tint),
+            **static_mesh("box", tint),
             "Transform": transform(center, IDENTITY, size),
         },
     }
@@ -231,7 +257,7 @@ def checker_ground(new_uuid, center_z_m=-10.0, size_m=80.0):
         "uuid": new_uuid(),
         "components": {
             "Collider": dict(box_collider(), local_offset=[0.0, -0.5, 0.0]),
-            "StaticMesh": static_mesh("plane", GRAY_MID, (size_m * 0.5, size_m * 0.5), checker=True),
+            **static_mesh("plane", GRAY_MID, (size_m * 0.5, size_m * 0.5), checker=True),
             "Transform": transform((0.0, 0.0, center_z_m), IDENTITY, (size_m, 1.0, size_m)),
         },
     }
