@@ -1137,13 +1137,13 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::StepOneTick:
                 StepOneTick();
                 return;
-            case DevToolsCommand::StepBackOneTick:
             case DevToolsCommand::CycleVisualization:
                 CycleVisualizationMode(RuntimePtr->GetRenderTuning());
                 return;
             case DevToolsCommand::ToggleDebugDraw:
                 ToggleDebugDrawing(RuntimePtr->GetRenderTuning(), HiddenDebugDraw);
                 return;
+            case DevToolsCommand::StepBackOneTick:
             case DevToolsCommand::RenameSelected:
             case DevToolsCommand::ToggleEject:
             case DevToolsCommand::FocusSelection:
@@ -1205,14 +1205,22 @@ struct DevToolsSession::ImplState {
                 break;
             case TransportIcon::Pause:
                 Draw->AddRectFilled(
-                    ImVec2{Center.x - Half, Center.y - Half}, ImVec2{Center.x - Half * 0.3f, Center.y + Half}, Ink
+                    ImVec2{Center.x - Half, Center.y - Half},
+                    ImVec2{Center.x - Half * 0.3f, Center.y + Half},
+                    Ink
                 );
                 Draw->AddRectFilled(
-                    ImVec2{Center.x + Half * 0.3f, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink
+                    ImVec2{Center.x + Half * 0.3f, Center.y - Half},
+                    ImVec2{Center.x + Half, Center.y + Half},
+                    Ink
                 );
                 break;
             case TransportIcon::Stop:
-                Draw->AddRectFilled(ImVec2{Center.x - Half, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink);
+                Draw->AddRectFilled(
+                    ImVec2{Center.x - Half, Center.y - Half},
+                    ImVec2{Center.x + Half, Center.y + Half},
+                    Ink
+                );
                 break;
             case TransportIcon::Step:
                 Draw->AddTriangleFilled(
@@ -1222,7 +1230,9 @@ struct DevToolsSession::ImplState {
                     Ink
                 );
                 Draw->AddRectFilled(
-                    ImVec2{Center.x + Half * 0.55f, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink
+                    ImVec2{Center.x + Half * 0.55f, Center.y - Half},
+                    ImVec2{Center.x + Half, Center.y + Half},
+                    Ink
                 );
                 break;
         }
@@ -1786,7 +1796,8 @@ struct DevToolsSession::ImplState {
                 RunCommand(Shortcut.Command);
             }
         }
-        // Running counts as played however it started (Play, the AI's sim tools, a test), so a later pause shows Paused.
+        // Running counts as played however it started (Play, the AI's sim tools, a test), so a later pause shows
+        // Paused.
         if (!RuntimePtr->IsSimulationPaused()) {
             PlayedSinceOpen = true;
         }

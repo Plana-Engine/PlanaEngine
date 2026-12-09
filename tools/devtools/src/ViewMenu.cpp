@@ -168,8 +168,8 @@ void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidd
         .WorldOriginAxes = Current.DrawWorldOriginAxes,
     };
     const auto AnyOn = [](const DebugDrawFlags& Flags) {
-        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities ||
-            Flags.PhysicsConstraints || Flags.HumanoidSkeleton || Flags.WorldOriginAxes;
+        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
+            Flags.HumanoidSkeleton || Flags.WorldOriginAxes;
     };
     DebugDrawFlags Next{};
     if (AnyOn(Shown)) {

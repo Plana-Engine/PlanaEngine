@@ -72,9 +72,10 @@ struct DevToolsShortcut {
 // InTextInput work while a text box has focus.
 // Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
 // reject them): F1 help, F2 rename, F3 next visualization mode, F4 / F5 / F6 step back / play-pause / step,
-// Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the player, F11 full screen and F12 screenshot
-// (engine window, CollectShortcuts "Window" rows). F9 and F10 are free for later commands. Other keys follow the
-// common editors: Alt+P and Pause/Break play / pause, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+// Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the
+// player, F11 full screen and F12 screenshot (engine window, CollectShortcuts "Window" rows). F9 and F10 are free for
+// later commands. Other keys follow the common editors: Alt+P and Pause/Break play / pause, Ctrl+R reload all, F focus,
+// Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
 inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
@@ -125,26 +126,16 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_F8},
      .Planned = true,
      .Action = "Eject from the player / possess it again"},
-    {.Command = DevToolsCommand::PlaySlower,
-     .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true},
-     .Action = "Play slower"},
-    {.Command = DevToolsCommand::PlayFaster,
-     .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true},
-     .Action = "Play faster"},
+    {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
+    {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
     // Planned with the edit command layer (ROADMAP M21: one command for people and the AI, one undo history) and a
     // viewer camera DevTools can move.
     {.Command = DevToolsCommand::FocusSelection,
      .Chord = {.Key = ImGuiKey_F},
      .Planned = true,
      .Action = "Move the camera to the selected entity"},
-    {.Command = DevToolsCommand::Undo,
-     .Chord = {.Key = ImGuiKey_Z, .Ctrl = true},
-     .Planned = true,
-     .Action = "Undo"},
-    {.Command = DevToolsCommand::Redo,
-     .Chord = {.Key = ImGuiKey_Y, .Ctrl = true},
-     .Planned = true,
-     .Action = "Redo"},
+    {.Command = DevToolsCommand::Undo, .Chord = {.Key = ImGuiKey_Z, .Ctrl = true}, .Planned = true, .Action = "Undo"},
+    {.Command = DevToolsCommand::Redo, .Chord = {.Key = ImGuiKey_Y, .Ctrl = true}, .Planned = true, .Action = "Redo"},
     {.Command = DevToolsCommand::DuplicateSelected,
      .Chord = {.Key = ImGuiKey_D, .Ctrl = true},
      .Planned = true,

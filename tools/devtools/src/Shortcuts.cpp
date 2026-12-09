@@ -128,9 +128,7 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Input
     }
     AppendViewShortcuts(Rows);
     // Handled by the engine window itself (engine/platform Platform.cpp, tools/cli ScreenshotKey), not by DevTools.
-    Rows.push_back(
-        {.Group = "Window", .Keys = "F12 / PrintScreen", .Action = "Screenshot to captures/ and clipboard"}
-    );
+    Rows.push_back({.Group = "Window", .Keys = "F12 / PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
     Rows.push_back({.Group = "Window", .Keys = "F11", .Action = "Full screen on / off"});
     AppendInputBindings(Rows, Inputs);
     return Rows;

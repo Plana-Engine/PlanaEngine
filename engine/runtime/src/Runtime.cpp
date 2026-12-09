@@ -817,8 +817,8 @@ bool Runtime::StepFrame() {
             const u32 Reloaded = PollHotReload() + PollShaderHotReload();
             if (Self->FullReloadRequested) {
                 Self->FullReloadRequested = false;
-                const bool ManifestReloaded =
-                    !Self->WatchedManifestLogicalPath.empty() && Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
+                const bool ManifestReloaded = !Self->WatchedManifestLogicalPath.empty() &&
+                    Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
                 PLANA_LOG_INFO(
                     Runtime,
                     "Reload all: {} changed file(s) reloaded, asset manifest {}",
