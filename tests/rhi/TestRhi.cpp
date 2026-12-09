@@ -270,6 +270,8 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     const plana::u64 Start = Device.GetSafeRetireTimelineValue();
     REQUIRE(Device.ImmediateSubmit(RecordNothing));
     REQUIRE(Device.GetSafeRetireTimelineValue() == Start + 1u);
+    // Some drivers (Lavapipe) show the timeline signal only after a device wait, not after ImmediateSubmit's fence.
+    Device.WaitIdle();
     REQUIRE(Device.GetCompletedTimelineValue() == Start + 1u);
 
     // A one-off submit inside an open frame: what the frame retired waits for the frame's own submit.
@@ -279,6 +281,7 @@ TEST_CASE("RHI timeline: each submit advances it once; a cancelled frame frees w
     REQUIRE(FrameBuffer.IsValid());
     Device.DestroyBuffer(FrameBuffer);
     REQUIRE(Device.ImmediateSubmit(RecordNothing));
+    Device.WaitIdle();
     REQUIRE(Device.GetCompletedTimelineValue() == Start + 2u);
     REQUIRE(Device.GetPendingDeletionCount() == 1u);
     REQUIRE(Device.EndFrame(FrameCommand));
