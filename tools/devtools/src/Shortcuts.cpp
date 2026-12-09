@@ -77,7 +77,20 @@ std::string KeyChordLabel(KeyChord Chord) {
         Label += "Alt+";
     }
     // ImGui names punctuation keys by word ("Slash"); show the character people look for on the keyboard.
-    Label += Chord.Key == ImGuiKey_Slash ? "/" : ImGui::GetKeyName(Chord.Key);
+    switch (Chord.Key) {
+        case ImGuiKey_Slash:
+            Label += "/";
+            break;
+        case ImGuiKey_Minus:
+            Label += "-";
+            break;
+        case ImGuiKey_Equal:
+            Label += "=";
+            break;
+        default:
+            Label += ImGui::GetKeyName(Chord.Key);
+            break;
+    }
     return Label;
 }
 
@@ -107,11 +120,18 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Input
     std::vector<ShortcutInfo> Rows;
     Rows.reserve(DevToolsShortcuts.size());
     for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
-        Rows.push_back({.Group = "DevTools", .Keys = KeyChordLabel(Shortcut.Chord), .Action = Shortcut.Action});
+        Rows.push_back(
+            {.Group = "DevTools",
+             .Keys = KeyChordLabel(Shortcut.Chord),
+             .Action = Shortcut.Planned ? std::string(Shortcut.Action) + " (planned)" : std::string(Shortcut.Action)}
+        );
     }
     AppendViewShortcuts(Rows);
     // Handled by the engine window itself (engine/platform Platform.cpp, tools/cli ScreenshotKey), not by DevTools.
-    Rows.push_back({.Group = "Window", .Keys = "PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
+    Rows.push_back(
+        {.Group = "Window", .Keys = "F12 / PrintScreen", .Action = "Screenshot to captures/ and clipboard"}
+    );
+    Rows.push_back({.Group = "Window", .Keys = "F11", .Action = "Full screen on / off"});
     AppendInputBindings(Rows, Inputs);
     return Rows;
 }

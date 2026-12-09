@@ -693,7 +693,7 @@ struct DevToolsSession::ImplState {
         return true;
     }
 
-    // F7 / F8 (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
+    // Ctrl+- / Ctrl+= (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
     void ChangePlaySpeed(bool Faster) {
@@ -721,7 +721,7 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // F10 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
+    // F6 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
     void StepOneTick() {
         if (!RuntimePtr->IsSimulationPaused()) {
             RuntimePtr->SetSimulationPaused(true);
@@ -1059,6 +1059,11 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::StepOneTick:
                 StepOneTick();
                 return;
+            case DevToolsCommand::StepBackOneTick:
+            case DevToolsCommand::RenameSelected:
+            case DevToolsCommand::ToggleEject:
+                // Planned keys: held in the shortcut table, nothing to run yet.
+                return;
             case DevToolsCommand::PlaySlower:
                 ChangePlaySpeed(false);
                 return;
@@ -1080,12 +1085,13 @@ struct DevToolsSession::ImplState {
 
     // A menu item that runs Command, labelled with its key from the shortcut table.
     void CommandMenuItem(const char* Label, DevToolsCommand Command) {
-        if (ImGui::MenuItem(Label, ShortcutLabel(Command).c_str())) {
+        const DevToolsShortcut& Shortcut = FindShortcut(Command);
+        if (ImGui::MenuItem(Label, KeyChordLabel(Shortcut.Chord).c_str(), false, !Shortcut.Planned)) {
             RunCommand(Command);
         }
     }
 
-    // Play / Pause and Step buttons in the Menu Bar, as on an editor's toolbar. They run the same commands as F9 / F10.
+    // Play / Pause and Step buttons in the Menu Bar, as on an editor's toolbar. They run the same commands as F5 / F6.
     void DrawPlayControls() {
         ImGui::Separator();
         const bool Paused = RuntimePtr->IsSimulationPaused();
@@ -1136,6 +1142,8 @@ struct DevToolsSession::ImplState {
             CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", DevToolsCommand::TogglePause);
             // Pauses first when running, so the first press freezes the frame and later presses advance it.
             CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
+            CommandMenuItem("Step Back 1 Tick", DevToolsCommand::StepBackOneTick);
+            CommandMenuItem("Eject / Possess", DevToolsCommand::ToggleEject);
             ImGui::Separator();
             CommandMenuItem("Slower", DevToolsCommand::PlaySlower);
             CommandMenuItem("Faster", DevToolsCommand::PlayFaster);
@@ -1581,7 +1589,7 @@ struct DevToolsSession::ImplState {
         ImGui::NewFrame();
 
         for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
-            const bool Allowed = !Io.WantTextInput || Shortcut.Chord.Ctrl;
+            const bool Allowed = !Shortcut.Planned && (!Io.WantTextInput || Shortcut.Chord.Ctrl);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
             }

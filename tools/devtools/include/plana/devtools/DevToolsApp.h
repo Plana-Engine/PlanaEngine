@@ -30,7 +30,7 @@ struct DevToolsConfig {
     // launch a real agent.
     bool ConnectAiChatAtStart = false;
     // Open like an editor: the simulation starts paused, and every scene DevTools loads or creates opens paused too,
-    // until the person presses Play (F9). The plana executable turns it on; tests leave it off so their worlds run.
+    // until the person presses Play (F5). The plana executable turns it on; tests leave it off so their worlds run.
     bool StartPaused = false;
     // Folder for agents.json, the saved conversation, undo copies and restart files. Empty =
     // `<executable directory>/ai_chat`.
@@ -49,7 +49,7 @@ struct DevToolsConfig {
 struct ShortcutInfo {
     // "DevTools", "View", "Window" or "Input: <context>" (live game input bindings).
     std::string Group;
-    // "Ctrl+S", "F9", "KeyW", "LeftShift / GamepadRightShoulder".
+    // "Ctrl+S", "F5", "KeyW", "LeftShift / GamepadRightShoulder".
     std::string Keys;
     std::string Action;
 };

@@ -24,9 +24,9 @@ struct KeyChord {
     bool Alt = false;
 };
 
-// "Ctrl+S", "Alt+4", "F9", "Ctrl+/", "Escape".
+// "Ctrl+S", "Alt+4", "F5", "Ctrl+-", "Escape".
 [[nodiscard]] std::string KeyChordLabel(KeyChord Chord);
-// True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F9 does not fire while
+// True on the frame the chord is pressed (and on key repeat when Repeat). Exact modifiers: F5 does not fire while
 // Ctrl is held. Call between ImGui::NewFrame and the end of the frame, outside text input.
 [[nodiscard]] bool WasChordPressed(KeyChord Chord, bool Repeat);
 
@@ -35,6 +35,9 @@ enum class DevToolsCommand : u8 {
     SaveScene,
     TogglePause,
     StepOneTick,
+    StepBackOneTick,
+    RenameSelected,
+    ToggleEject,
     PlaySlower,
     PlayFaster,
     NewAiChat,
@@ -46,27 +49,50 @@ struct DevToolsShortcut {
     KeyChord Chord;
     // Fires again while the key is held (Step 1 Tick).
     bool Repeat = false;
+    // Key held for a command that does not exist yet: listed (with "(planned)") and checked for collisions, but
+    // pressing it does nothing and its menu item is disabled.
+    bool Planned = false;
     const char* Action = "";
 };
 
 // The one list of DevTools keys: DevToolsSession dispatches from it, the menus take their labels from it and the
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Ctrl chords also
 // work while a text box has focus (typing in the AI chat); the others only outside text input.
-inline constexpr std::array<DevToolsShortcut, 8> DevToolsShortcuts = {{
-    // Not F1: the planned in-game overlay of the plain game window takes F1 (ROADMAP "플레이 모드").
-    {.Command = DevToolsCommand::ShowShortcuts,
-     .Chord = {.Key = ImGuiKey_Slash, .Ctrl = true},
-     .Action = "Show / hide this window"},
+// Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
+// reject them): F1 help, F2 rename, F4 / F5 / F6 step back / play-pause / step, F8
+// eject from / possess the player, F11 full screen and F12 screenshot
+// (engine window, CollectShortcuts "Window" rows). F3, F7, F9 and F10 are free for later commands.
+inline constexpr std::array<DevToolsShortcut, 11> DevToolsShortcuts = {{
+    {.Command = DevToolsCommand::ShowShortcuts, .Chord = {.Key = ImGuiKey_F1}, .Action = "Show / hide this window"},
+    {.Command = DevToolsCommand::RenameSelected,
+     .Chord = {.Key = ImGuiKey_F2},
+     .Planned = true,
+     .Action = "Rename the selected entity"},
     {.Command = DevToolsCommand::SaveScene,
      .Chord = {.Key = ImGuiKey_S, .Ctrl = true},
      .Action = "Save scene and changed tuning"},
-    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F9}, .Action = "Play / pause simulation"},
+    {.Command = DevToolsCommand::StepBackOneTick,
+     .Chord = {.Key = ImGuiKey_F4},
+     .Repeat = true,
+     .Planned = true,
+     .Action = "Step back 1 tick (needs tick snapshots, ROADMAP M21)"},
+    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F5}, .Action = "Play / pause simulation"},
     {.Command = DevToolsCommand::StepOneTick,
-     .Chord = {.Key = ImGuiKey_F10},
+     .Chord = {.Key = ImGuiKey_F6},
      .Repeat = true,
      .Action = "Step 1 tick (pauses first; hold to repeat)"},
-    {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_F7}, .Action = "Play slower"},
-    {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play faster"},
+    // As in Unreal's Play In Editor: the game keeps running while a free-fly viewer replaces the game camera and the
+    // mouse is free to pick; pressed again, the player gets control back. Needs a viewer camera apart from the game's.
+    {.Command = DevToolsCommand::ToggleEject,
+     .Chord = {.Key = ImGuiKey_F8},
+     .Planned = true,
+     .Action = "Eject from the player / possess it again"},
+    {.Command = DevToolsCommand::PlaySlower,
+     .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true},
+     .Action = "Play slower"},
+    {.Command = DevToolsCommand::PlayFaster,
+     .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true},
+     .Action = "Play faster"},
     {.Command = DevToolsCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .Action = "New AI chat (ends the current conversation)"},
@@ -76,6 +102,21 @@ inline constexpr std::array<DevToolsShortcut, 8> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_Escape},
      .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
 }};
+
+// One key runs one DevTools command: a second row on the same chord does not compile.
+[[nodiscard]] consteval bool ShortcutChordsAreUnique() {
+    for (usize First = 0; First < DevToolsShortcuts.size(); ++First) {
+        for (usize Second = First + 1; Second < DevToolsShortcuts.size(); ++Second) {
+            const KeyChord& A = DevToolsShortcuts[First].Chord;
+            const KeyChord& B = DevToolsShortcuts[Second].Chord;
+            if (A.Key == B.Key && A.Ctrl == B.Ctrl && A.Shift == B.Shift && A.Alt == B.Alt) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key");
 
 [[nodiscard]] const DevToolsShortcut& FindShortcut(DevToolsCommand Command);
 // Menu label of the command's keys ("Ctrl+S").

@@ -200,7 +200,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"Ctrl+/", "Ctrl+S", "F9", "F10", "F7", "F8", "Ctrl+N", "Escape"}) {
+    for (const std::string_view Keys : {"F1", "F2", "Ctrl+S", "F4", "F5", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Escape"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -208,7 +208,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         INFO(Keys);
         REQUIRE(HasRow("View", Keys));
     }
-    REQUIRE(HasRow("Window", "PrintScreen"));
+    REQUIRE(HasRow("Window", "F12 / PrintScreen"));
+    REQUIRE(HasRow("Window", "F11"));
     // Game input comes from the live bindings (content/config/input_actions.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));

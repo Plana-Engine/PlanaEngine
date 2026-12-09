@@ -73,7 +73,7 @@ public:
     [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
 
-    // True once for each PrintScreen key press since the last call (window mode). The CLI turns it into a screenshot
+    // True once for each F12 or PrintScreen key press since the last call (window mode). The CLI turns it into a screenshot
     // (tools/cli ScreenshotKey). Kept apart from InputFrame keys: Windows sends PrintScreen down and up in one poll.
     [[nodiscard]] bool ConsumeScreenshotKeyPress() noexcept;
 
