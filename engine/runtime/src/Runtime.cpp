@@ -109,6 +109,10 @@ void Runtime::SetSimulationPaused(bool Paused) noexcept {
     }
 }
 
+void Runtime::RequestFullReload() noexcept {
+    Self->FullReloadRequested = true;
+}
+
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
 }
@@ -659,6 +663,7 @@ void Runtime::Shutdown() {
     Self->MotionHistory.Clear();
     Self->Latch.Reset();
     Self->SimulationPaused = false;
+    Self->FullReloadRequested = false;
     Self->PendingSimulationSteps = 0;
     Self->InBoundaryHook = false;
     Self->InRenderSync = false;
@@ -806,10 +811,21 @@ bool Runtime::StepFrame() {
         PLANA_PROFILE_SCOPE("Stage::Input");
         const u32 PollIntervalMs =
             Self->Config.HotReloadPollIntervalMs.value_or((Self->Config.Mode == RuntimeMode::Headless) ? 0u : 100u);
-        if (PollIntervalMs == 0u || Self->HotReloadPollTimer.ElapsedMs() >= static_cast<f64>(PollIntervalMs)) {
+        if (Self->FullReloadRequested || PollIntervalMs == 0u ||
+            Self->HotReloadPollTimer.ElapsedMs() >= static_cast<f64>(PollIntervalMs)) {
             Self->HotReloadPollTimer.Reset();
-            (void)PollHotReload();
-            (void)PollShaderHotReload();
+            const u32 Reloaded = PollHotReload() + PollShaderHotReload();
+            if (Self->FullReloadRequested) {
+                Self->FullReloadRequested = false;
+                const bool ManifestReloaded =
+                    !Self->WatchedManifestLogicalPath.empty() && Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
+                PLANA_LOG_INFO(
+                    Runtime,
+                    "Reload all: {} changed file(s) reloaded, asset manifest {}",
+                    Reloaded,
+                    ManifestReloaded ? "reloaded" : "unchanged or absent"
+                );
+            }
         }
     }
     const platform::InputFrame Input =

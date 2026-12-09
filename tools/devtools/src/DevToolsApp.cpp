@@ -1130,6 +1130,10 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::StopPlay:
                 StopPlay();
                 return;
+            case DevToolsCommand::ReloadAll:
+                RuntimePtr->RequestFullReload();
+                StatusBanner = "Reloading every watched file";
+                return;
             case DevToolsCommand::StepOneTick:
                 StepOneTick();
                 return;
@@ -1316,6 +1320,8 @@ struct DevToolsSession::ImplState {
             ImGui::Separator();
             ImGui::InputText("Save Path", ScenePathBuffer.data(), ScenePathBuffer.size());
             CommandMenuItem("Save Scene", DevToolsCommand::SaveScene);
+            ImGui::Separator();
+            CommandMenuItem("Reload All", DevToolsCommand::ReloadAll);
             ImGui::EndMenu();
         }
 

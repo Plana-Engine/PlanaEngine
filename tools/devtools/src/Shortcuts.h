@@ -35,6 +35,7 @@ enum class DevToolsCommand : u8 {
     SaveScene,
     TogglePause,
     StopPlay,
+    ReloadAll,
     StepOneTick,
     StepBackOneTick,
     RenameSelected,
@@ -73,8 +74,8 @@ struct DevToolsShortcut {
 // reject them): F1 help, F2 rename, F3 next visualization mode, F4 / F5 / F6 step back / play-pause / step,
 // Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the player, F11 full screen and F12 screenshot
 // (engine window, CollectShortcuts "Window" rows). F9 and F10 are free for later commands. Other keys follow the
-// common editors: Alt+P and Pause/Break play / pause, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 22> DevToolsShortcuts = {{
+// common editors: Alt+P and Pause/Break play / pause, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
@@ -152,6 +153,9 @@ inline constexpr std::array<DevToolsShortcut, 22> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_Delete},
      .Planned = true,
      .Action = "Delete the selected entity"},
+    {.Command = DevToolsCommand::ReloadAll,
+     .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
+     .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
     {.Command = DevToolsCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .InTextInput = true,
