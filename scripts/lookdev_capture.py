@@ -19,8 +19,7 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRESETS = ("day", "night", "indoor")
-SHOTS = ("full", "face", "feet", "kit")
+PRESETS = ("day", "night", "indoor", "materials")
 # render::VisualizationMode names (engine/render/include/plana/render/RenderSettings.h).
 VIEWS = (
     "Lit",
@@ -123,9 +122,12 @@ def build_commands(args, content_root):
         if preset_index > 0:
             rpc("scene_load", {"path": logical})
         rpc("sim_step", {"frames": args.warmup_ticks})
-        for shot in args.shots:
-            if shot not in cameras:
-                sys.exit(f"{physical} has no Shot_{shot.capitalize()} camera")
+        # Every Shot_* camera of the scene, or those of them --shots names (the character presets share
+        # full/face/feet/kit; the materials scene has its own).
+        shots = [shot for shot in cameras if not args.shots or shot in args.shots]
+        if not shots:
+            print(f"[lookdev_capture] {preset}: none of the shots {', '.join(args.shots)}, skipped", file=sys.stderr)
+        for shot in shots:
             for other, uuid in cameras.items():
                 rpc("entity_patch", {"uuid": uuid, "components": {"Camera": {"is_active": other == shot}}})
             for view in args.views:
@@ -147,7 +149,7 @@ def main():
     parser.add_argument("--content-root", default=os.path.join(ROOT, "content"))
     parser.add_argument("--scene-dir", default="engine://scenes", help="folder holding lookdev_<preset>.scene.json")
     parser.add_argument("--presets", default=",".join(PRESETS))
-    parser.add_argument("--shots", default=",".join(SHOTS))
+    parser.add_argument("--shots", default="", help="comma list of shot names (default: every Shot_* camera)")
     parser.add_argument("--views", default="Lit", help=f"comma list of {', '.join(VIEWS)}")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
@@ -163,7 +165,7 @@ def main():
     )
     args = parser.parse_args()
     args.presets = split_list(args.presets, PRESETS, "preset")
-    args.shots = split_list(args.shots, SHOTS, "shot")
+    args.shots = [shot.strip().lower() for shot in args.shots.split(",") if shot.strip()]
     args.views = split_list(args.views, VIEWS, "view")
     args.settle = max(1, args.settle)
 

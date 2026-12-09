@@ -6,6 +6,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -146,6 +147,57 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             Engine.Shutdown();
         }
     }
+}
+
+// The background PBR scene (lookdev_materials, no character): the cooked kit keeps its glTF material extensions and
+// the cook.json detail normal, every shot is exposed, and the wet floor's clear coat takes screen-space reflections.
+TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][lookdev]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeLookDevConfig("materials", 160, 90))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev materials scene test");
+    }
+    world::World& World = Engine.GetWorld();
+    CHECK(World.FindEntityByName("MaterialKit").IsValid());
+    CHECK(World.TryGet<world::ReflectionProbeComponent>(World.FindEntityByName("CourtyardProbe")) != nullptr);
+
+    // Material 0 is Pbr_WetTile (scripts/generate_pbr_material_kit.py).
+    asset::AssetManager& Assets = Engine.GetAssetManager();
+    const asset::MaterialLease WetTileLease = Assets.LoadMaterialSync("engine://models/pbr_material_kit/mat_0");
+    const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease);
+    REQUIRE(WetTile != nullptr);
+    CHECK(WetTile->SourceName == "Pbr_WetTile");
+    CHECK(WetTile->Description.ClearcoatFactor == 1.0f);
+    CHECK_FALSE(WetTile->DetailNormalTexturePath.empty());
+
+    constexpr std::array<std::string_view, 4> MaterialShots =
+        {"Shot_Wide", "Shot_Floor", "Shot_Metals", "Shot_Specials"};
+    const auto MakeShotActive = [&World, &MaterialShots](std::string_view Shot) {
+        for (const std::string_view Name : MaterialShots) {
+            auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+            REQUIRE(Camera != nullptr);
+            Camera->IsActive = (Name == Shot);
+        }
+    };
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    for (const std::string_view Shot : MaterialShots) {
+        INFO("Shot " << Shot);
+        MakeShotActive(Shot);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
+        const f64 Mean = MeanLuminance(Image);
+        CHECK(Mean > 0.04);
+        CHECK(Mean < 0.85);
+    }
+
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.AntiAliasing = render::AntiAliasingMode::Taa;
+        Params.ScreenReflectionQuality = render::ScreenReflectionQuality::High;
+    });
+    MakeShotActive("Shot_Floor");
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(Engine.GetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
 // Every other golden is drawn with anti-aliasing off; these two guard the anti-aliasing passes themselves, on the day
