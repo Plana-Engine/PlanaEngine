@@ -183,10 +183,11 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다.
   분류는 고정 목록 `core::LogCategory`에서 로그를 찍는 파일이 속한 모듈로 고르고(`cmake/CheckArchitecture.cmake`가 검사), 분류별 최소 심각도는 실행 중 `log_set_level`로 바꿉니다.
 - **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값(`bool` + `OutError`, `nullptr`, `std::optional`)으로 알립니다.
-  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: nlohmann::json 접근, 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
+  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
   잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
-  JSON 값은 타입을 먼저 확인하는 `core/JsonRead.h`(`JsonAs*`, `JsonFind`, `JsonElement`, `Json*Or`)와 `core::JsonObjectReader`로만 읽고, 파싱은 `json::parse(Text, nullptr, false)`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
-  예외를 던지는 nlohmann::json 호출(`get`, `at`, `value`, const `operator[]`, `dump` 등)은 clang-tidy `custom-json-throwing-access`가 막습니다.
+  JSON 값은 `core::Json`(`core/Json.h`)입니다: 읽기는 타입을 먼저 확인하고(`Find`, `As*`, `StringOr`) 예외를 던지지 않으며, 엔진 고유 형식은 `core::JsonObjectReader`로 읽습니다.
+  파싱은 `core::Json::Parse`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
+  nlohmann/json은 `engine/core/src` 안에서만 쓰며, 다른 곳의 include는 `cmake/CheckArchitecture.cmake`가 막습니다.
   허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPosition64`) 타입 분리.
 
