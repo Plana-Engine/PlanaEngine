@@ -7,22 +7,19 @@
       "tag": "",
       "uuid": "971922c1-c0bc-5445-934d-9f9e6e42894e",
       "components": {
+        "FreeFlyCamera": {},
         "Camera": {
           "is_active": true
         },
         "DepthOfField": {
           "aperture_f_stop": 2.0,
           "focus_distance_m": 0.75,
-          "focus_mode": "TrackTarget",
           "focus_smoothing_per_sec": 0.0,
           "focus_target": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
           "sensor_height_mm": 24.0
         },
         "Exposure": {
           "ev100": 14.5
-        },
-        "FreeFlyCamera": {
-          "enabled": true
         },
         "Projection": {
           "far_plane_m": 300.0,
@@ -46,7 +43,7 @@
           "illuminance_lux": 94500.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
-          "shadow_max_distance": 40.0,
+          "shadow_max_distance_m": 40.0,
           "shadow_normal_bias": 0.012,
           "sun_direction": [-0.5503027497914861, 0.600330272499803, -0.5803192634164761]
         },

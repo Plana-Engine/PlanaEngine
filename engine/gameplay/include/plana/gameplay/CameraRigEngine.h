@@ -82,9 +82,10 @@ struct ThirdPersonCameraComponent {
     // The entity the camera follows (saved as its Uuid).
     world::EntityRef Target{};
 
-    // Optional focus override set by game logic every tick (e.g. a moving platform the player rides). When set and
-    // alive, pivot/velocity/heading follow Focus and both Target and Focus are ignored by spring-arm wall probes.
-    world::EntityRef Focus{};
+    // Optional entity that replaces Target as the pivot the rig follows, set by game logic every tick (e.g. a moving
+    // platform the player rides). When set and alive, pivot/velocity/heading follow PivotOverride and both Target and
+    // PivotOverride are ignored by spring-arm wall probes.
+    world::EntityRef PivotOverride{};
 
     std::string TuningProfile = "default";
     // Window mode: lock the mouse while this rig is active so look needs no held button (switching to another window
@@ -175,7 +176,7 @@ struct CameraRigView {
 };
 
 // Instance-owned 3rd-Person Spring-Arm Camera Rig supporting Jolt sphere-sweep wall avoidance,
-// smooth named profile transitions, optional focus-entity tracking, and speed-linked dynamic FOV.
+// smooth named profile transitions, an optional pivot override entity, and speed-linked dynamic FOV.
 class CameraRigEngine {
 public:
     static void RegisterComponents(world::World& TargetWorld);
@@ -207,7 +208,7 @@ public:
     ) const;
 
     // Where an enabled spring arm on CameraEntity would place the camera after its last Step turned it by
-    // PendingLookDelta more (as for ResolveFirstPersonLook) and its focus moved by FocusDrawOffset (the focus as drawn
+    // PendingLookDelta more (as for ResolveFirstPersonLook) and its pivot moved by PivotDrawOffset (the pivot as drawn
     // between ticks minus its tick place), sweeping the arm against walls again; nullopt for any other camera or one
     // under a parent. Reads only.
     [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
@@ -215,10 +216,11 @@ public:
         const physics::PhysicsWorld& Physics,
         world::EntityId CameraEntity,
         const core::Vec2& PendingLookDelta,
-        const core::DVec3& FocusDrawOffset
+        const core::DVec3& PivotDrawOffset
     ) const;
-    // The entity a spring arm on CameraEntity orbits (its Focus, else its Target); invalid for any other camera.
-    [[nodiscard]] world::EntityId FindThirdPersonFocus(
+    // The entity a spring arm on CameraEntity orbits (its PivotOverride, else its Target); invalid for any other
+    // camera.
+    [[nodiscard]] world::EntityId FindThirdPersonPivot(
         const world::World& SourceWorld,
         world::EntityId CameraEntity
     ) const;

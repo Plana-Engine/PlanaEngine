@@ -124,7 +124,7 @@ TEST_CASE("Reflection probe capture keys change with position, recapture counter
     Moved.WorldPosition.X += 0.25;
     CHECK(render::ComputeReflectionProbeCaptureKey(Moved, 1u) != Key);
     render::RenderReflectionProbe Bumped = Probe;
-    ++Bumped.RecaptureCounter;
+    ++Bumped.RecaptureSerial;
     CHECK(render::ComputeReflectionProbeCaptureKey(Bumped, 1u) != Key);
     // Box size and brightness are applied while shading and need no new capture.
     render::RenderReflectionProbe Resized = Probe;

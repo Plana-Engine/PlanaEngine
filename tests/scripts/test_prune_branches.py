@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/ci/prune_branches.py (CTest `plana_prune_branches_test`): which branches it deletes, keeps or
-lists as stale, on hand-made pull request data. No network needed. Standard library only.
+lists as stale, and which Actions caches it deletes, on hand-made pull request data. No network needed. Standard
+library only.
 """
 
 import datetime
@@ -50,6 +51,26 @@ class Decide(unittest.TestCase):
     def test_other_branch_without_pull_request_is_only_listed(self) -> None:
         self.assertEqual(self.verdict("claude/work", [], 3), "keep")
         self.assertEqual(self.verdict("claude/work", [], 10), "stale")
+
+
+class DecideCache(unittest.TestCase):
+    def verdict(self, ref: str) -> str:
+        return prune_branches.decide_cache(ref, open_pull_numbers={7}, branch_names={"main", "claude/live"})[0]
+
+    def test_main_and_merge_queue_caches_are_never_deleted(self) -> None:
+        self.assertEqual(self.verdict("refs/heads/main"), "keep")
+        self.assertEqual(self.verdict("refs/heads/gh-readonly-queue/main/pr-5-abc"), "keep")
+
+    def test_pull_request_cache_goes_once_the_pull_request_is_not_open(self) -> None:
+        self.assertEqual(self.verdict("refs/pull/7/merge"), "keep")
+        self.assertEqual(self.verdict("refs/pull/8/merge"), "delete")
+
+    def test_branch_cache_goes_once_the_branch_is_deleted(self) -> None:
+        self.assertEqual(self.verdict("refs/heads/claude/live"), "keep")
+        self.assertEqual(self.verdict("refs/heads/claude/gone"), "delete")
+
+    def test_other_refs_are_kept(self) -> None:
+        self.assertEqual(self.verdict("refs/tags/v1"), "keep")
 
 
 if __name__ == "__main__":

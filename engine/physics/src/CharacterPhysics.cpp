@@ -151,7 +151,7 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         )
             .MarkRuntimeOnly()
             .EnumField("State", &CharacterControllerRuntimeComponent::State, TelemetryFlags)
-            .Field("Velocity", &CharacterControllerRuntimeComponent::Velocity, TelemetryFlags)
+            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps, TelemetryFlags)
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps, TelemetryFlags)
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, TelemetryFlags)
             .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface, TelemetryFlags)
@@ -421,7 +421,7 @@ void SyncCharactersFromWorld(
                         &Sim.JoltSystem
                     );
                     if (InitiallyActive) {
-                        Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.Velocity));
+                        Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
                     }
                     Record->Character->SetListener(&Sim.CharacterContactCollector);
                     Record->Character->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
@@ -788,7 +788,7 @@ void StepCharacters(
         const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
             !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
         const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-        CharacterRun->Velocity = SolvedVelocity;
+        CharacterRun->VelocityMps = SolvedVelocity;
         CharacterRun->HorizontalSpeedMps =
             std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
         if (DeltaSec > 0.0f) {
@@ -887,11 +887,11 @@ void EmitCharacterDebugDraw(
             OutDebugDraw.AddWireSphere(Top, Rad, Color, 10, true, 1);
             OutDebugDraw.AddLine(Bot, Top, Color, true, 1);
         }
-        if (Settings.DrawVelocities && glm::dot(CharacterRun->Velocity, CharacterRun->Velocity) > 0.01f) {
+        if (Settings.DrawVelocities && glm::dot(CharacterRun->VelocityMps, CharacterRun->VelocityMps) > 0.01f) {
             const core::WorldPosition64 Mid = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
             OutDebugDraw.AddLine(
                 Mid,
-                Mid.Translated(CharacterRun->Velocity * 0.25f),
+                Mid.Translated(CharacterRun->VelocityMps * 0.25f),
                 core::Vec4{1.0f, 0.40f, 0.15f, 1.0f},
                 true,
                 1

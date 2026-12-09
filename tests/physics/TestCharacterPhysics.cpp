@@ -137,7 +137,7 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
         if (RigidBodyA != nullptr && RigidBodyB != nullptr) {
             const core::Vec3 LinearDifference = glm::abs(RigidBodyA->LinearVelocityMps - RigidBodyB->LinearVelocityMps);
             const core::Vec3 AngularDifference =
-                glm::abs(RigidBodyA->AngularVelocityRad - RigidBodyB->AngularVelocityRad);
+                glm::abs(RigidBodyA->AngularVelocityRadPerSec - RigidBodyB->AngularVelocityRadPerSec);
             MaxVelocityError = std::max(
                 {MaxVelocityError,
                  LinearDifference.x,
@@ -153,7 +153,7 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
         const auto* CharacterB = WorldB.TryGet<physics::CharacterControllerRuntimeComponent>(EntityB);
         if (CharacterA != nullptr && CharacterB != nullptr) {
             CHECK(CharacterA->State == CharacterB->State);
-            CHECK(CharacterA->Velocity == CharacterB->Velocity);
+            CHECK(CharacterA->VelocityMps == CharacterB->VelocityMps);
             CHECK(CharacterA->HorizontalSpeedMps == CharacterB->HorizontalSpeedMps);
         }
     }

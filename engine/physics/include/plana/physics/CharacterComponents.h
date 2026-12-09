@@ -123,7 +123,7 @@ struct CharacterControllerRuntimeComponent {
     using RuntimeOf = CharacterControllerComponent;
 
     CharacterMovementState State = CharacterMovementState::Grounded;
-    core::Vec3 Velocity{0.0f, 0.0f, 0.0f};
+    core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
@@ -134,8 +134,8 @@ struct CharacterControllerRuntimeComponent {
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
     bool UsingCrouchShape = false;
-    // Horizontal part of Velocity that obstacles take away, smoothed: a character pushing against a wall keeps its
-    // Velocity but does not travel.
+    // Horizontal part of VelocityMps that obstacles take away, smoothed: a character pushing against a wall keeps its
+    // VelocityMps but does not travel.
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

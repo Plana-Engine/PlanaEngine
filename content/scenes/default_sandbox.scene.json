@@ -7,14 +7,12 @@
       "tag": "",
       "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
       "components": {
+        "FreeFlyCamera": {},
         "Camera": {
           "is_active": true
         },
         "Exposure": {
           "ev100": 14.5
-        },
-        "FreeFlyCamera": {
-          "enabled": true
         },
         "Projection": {
           "far_plane_m": 2000.0,
@@ -68,7 +66,7 @@
       "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
       "components": {
         "KinematicMotion": {
-          "angular_velocity_rad": [0.0, 0.9, 0.0],
+          "angular_velocity_rad_per_sec": [0.0, 0.9, 0.0],
           "enabled": true,
           "linear_velocity": [0.0, 0.0, 0.0]
         },

@@ -239,7 +239,8 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     Character->MoveInput = plana::core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
-    const plana::core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
+    const plana::core::Vec3 Velocity =
+        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
     const plana::core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
     REQUIRE(glm::length(HorizontalVelocity) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizontalVelocity), ExpectedForward) > 0.99f);
@@ -257,7 +258,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{1.0f, 0.0f};
     StepTicks(6);
     const plana::core::Vec3 StrafeVelocity =
-        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
+        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
     const plana::core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
@@ -331,7 +332,7 @@ TEST_CASE(
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
             const plana::core::Vec3 Velocity =
-                SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->Velocity;
+                SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
             Slowest = std::min(Slowest, glm::length(plana::core::Vec2{Velocity.x, Velocity.z}));
         }
         Physics.Shutdown();
@@ -401,7 +402,7 @@ TEST_CASE(
     StepTicks(1);
     CHECK(CharacterRunOf().JumpBufferTimerSec > 0.0f);
     CHECK(CharacterRunOf().CoyoteTimerSec > 0.0f);
-    CHECK(CharacterRunOf().Velocity.y < 1.0f);
+    CHECK(CharacterRunOf().VelocityMps.y < 1.0f);
 
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
     // on the next tick must fire the buffered jump.
@@ -410,7 +411,7 @@ TEST_CASE(
     CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
-    CHECK(CharacterRunOf().Velocity.y > 2.0f);
+    CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
     CHECK(CharacterRunOf().JumpBufferTimerSec == 0.0f);
 
     Physics.Shutdown();
@@ -470,7 +471,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         }
         SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
         StepTick();
-        f32 PreviousRiseMps = CharacterRunOf().Velocity.y;
+        f32 PreviousRiseMps = CharacterRunOf().VelocityMps.y;
         REQUIRE(PreviousRiseMps > 2.0f);
 
         // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
@@ -479,7 +480,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             CharacterOf().MoveInput = plana::core::Vec2{0.0f, 1.0f};
             SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
             StepTick();
-            const f32 RiseMps = CharacterRunOf().Velocity.y;
+            const f32 RiseMps = CharacterRunOf().VelocityMps.y;
             INFO("tick " << Tick << " rise " << PreviousRiseMps << " -> " << RiseMps);
             CHECK(RiseMps < PreviousRiseMps);
             CHECK_FALSE(CharacterRunOf().IsGrounded);
@@ -727,7 +728,7 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
         RigidBody.LinearDamping = 0.0f;
         RigidBody.AngularDamping = 0.0f;
         RigidBody.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 2.0f};
-        RigidBody.InitialAngularVelocityRad = plana::core::Vec3{0.0f, 3.0f, 0.0f};
+        RigidBody.InitialAngularVelocityRadPerSec = plana::core::Vec3{0.0f, 3.0f, 0.0f};
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
         Collider.Radius = 0.25f;
@@ -752,9 +753,11 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
     // Without LockedAxes the ball falls and spins; with Y locked it stays at its height and does not turn about Y,
     // while it still moves along the free Z axis.
     CHECK(SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y < 9.0);
-    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Free)->AngularVelocityRad.y > 1.0f);
+    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Free)->AngularVelocityRadPerSec.y > 1.0f);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Y == Catch::Approx(10.0).margin(1e-3));
-    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Locked)->AngularVelocityRad.y == Catch::Approx(0.0f));
+    CHECK(
+        SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Locked)->AngularVelocityRadPerSec.y == Catch::Approx(0.0f)
+    );
     CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Z == Catch::Approx(1.0).margin(0.05));
 
     // Adding LockedAxes to a live body locks it from the next step on.

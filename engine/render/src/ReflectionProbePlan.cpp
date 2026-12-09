@@ -71,7 +71,7 @@ u64 ComputeReflectionProbeCaptureKey(const RenderReflectionProbe& Probe, u64 Con
     Hash = MixHash(Hash, std::bit_cast<u64>(Probe.WorldPosition.X));
     Hash = MixHash(Hash, std::bit_cast<u64>(Probe.WorldPosition.Y));
     Hash = MixHash(Hash, std::bit_cast<u64>(Probe.WorldPosition.Z));
-    Hash = MixHash(Hash, Probe.RecaptureCounter);
+    Hash = MixHash(Hash, Probe.RecaptureSerial);
     Hash = MixHash(Hash, ContentRevision);
     // 0 means "never captured" in the renderer.
     return (Hash == 0) ? 1ULL : Hash;

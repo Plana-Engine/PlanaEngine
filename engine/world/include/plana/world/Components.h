@@ -203,11 +203,6 @@ struct EnvironmentComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-enum class CameraFocusMode : u8 {
-    Manual = 0,
-    TrackTarget = 1,
-};
-
 // Vertical field of view a camera may have (ProjectionComponent::FovYDeg range). Code that sets the field from
 // outside data, such as a camera clip, clamps to these.
 inline constexpr core::Degrees CameraMinFovYDeg{5.0f};
@@ -250,11 +245,11 @@ struct ExposureComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Thin-lens focus of a CameraComponent entity (Bevy `DepthOfField`), used by Bokeh depth of field (enabled per
-// "post_process" look profile). TrackTarget keeps FocusTarget in focus (humanoids: face center) while the camera or the
-// target moves; it falls back to FocusDistanceM when the target is missing.
+// Thin-lens focus of a CameraComponent entity (Bevy `DepthOfField`): Bokeh depth of field is on while the active camera
+// has this component (the "post_process" look profile only sets its maximum blur). A set FocusTarget is kept in focus
+// (humanoids: face center) while the camera or the target moves; unset, or when the target is missing, the focus sits
+// at FocusDistanceM.
 struct DepthOfFieldComponent {
-    CameraFocusMode FocusMode = CameraFocusMode::Manual;
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;
     f32 SensorHeightMm = 24.0f;
@@ -281,20 +276,19 @@ struct DepthOfFieldRuntimeComponent {
 };
 
 // Marks a camera the free-fly controls move (right mouse + WASD, the "FreeCamera" input context) while it is the
-// active camera and the free camera is enabled.
+// active camera and the free camera is enabled. It has no fields: remove it to stop the controls moving the camera.
 struct FreeFlyCameraComponent {
-    bool Enabled = true;
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct DirectionalLightComponent {
+    bool Enabled = true;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{-0.55f, 0.80f, -0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     // Illuminance in lux on a surface facing the light (ARCHITECTURE 3.3).
     f32 IlluminanceLux = 100000.0f;
-    // Cascaded shadow map settings of this sun (the first sun in entity order drives the CSM).
-    f32 ShadowMaxDistance = 85.0f;
+    // Cascaded shadow map settings of this sun (the first enabled sun in entity order drives the CSM).
+    f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;
@@ -348,15 +342,19 @@ struct ReflectionProbeComponent {
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     f32 IntensityScale = 1.0f;
-    // Bump to force a recapture (for example after a lighting change the renderer cannot see).
-    u32 RecaptureCounter = 0;
+    // Bumped by MarkRecapture() to force a recapture (for example after a lighting change the renderer cannot see).
+    u32 RecaptureSerial = 0;
+
+    void MarkRecapture() noexcept {
+        ++RecaptureSerial;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct KinematicMotionComponent {
     core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRad{0.0f, 0.0f, 0.0f};
+    core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
     bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

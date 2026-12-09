@@ -81,7 +81,7 @@ class MigrateScenesTest(unittest.TestCase):
                 "Projection": {"fov_y_deg": 40.0, "near_plane_m": 0.05},
                 "Exposure": {"ev100": 5.0},
                 "DepthOfField": {"focus_mode": "TrackTarget", "focus_smoothing_per_sec": 4.0},
-                "FreeFlyCamera": {"enabled": True},
+                "FreeFlyCamera": {},
             },
         )
         self.assertEqual(scene["entities"][1]["components"], {"Camera": {}, "Projection": {}})
@@ -293,6 +293,66 @@ class MigrateScenesTest(unittest.TestCase):
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
+    def test_free_fly_camera_is_on_while_present(self):
+        scene = {
+            "entities": [
+                {"components": {"Camera": {}, "FreeFlyCamera": {"enabled": True}}},
+                {"components": {"Camera": {}, "FreeFlyCamera": {"enabled": False}}},
+            ]
+        }
+        migrate_scenes.free_fly_camera_presence(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"Camera": {}, "FreeFlyCamera": {}})
+        self.assertEqual(scene["entities"][1]["components"], {"Camera": {}})
+
+    def test_depth_of_field_is_on_while_present_and_keeps_each_scene_look(self):
+        target = "00000000-0000-4000-8000-000000000001"
+
+        def scene_with(profile, lens):
+            return {
+                "entities": [
+                    {"components": {"Environment": {"post_process_profile": profile}}},
+                    {"components": {"Camera": {}, "DepthOfField": lens}},
+                ]
+            }
+
+        tracked = scene_with("stage_show", {"focus_mode": "TrackTarget", "focus_target": target})
+        manual = scene_with("character_closeup", {"focus_mode": "Manual", "focus_target": target})
+        unblurred = scene_with("character_showcase", {"focus_mode": "Manual"})
+        for scene in (tracked, manual, unblurred):
+            for _ in range(2):  # a second run changes nothing
+                migrate_scenes.depth_of_field_presence(scene)
+        self.assertEqual(tracked["entities"][1]["components"]["DepthOfField"], {"focus_target": target})
+        self.assertEqual(
+            manual["entities"][1]["components"]["DepthOfField"], {"focus_target": migrate_scenes.ZERO_UUID}
+        )
+        self.assertEqual(unblurred["entities"][1]["components"], {"Camera": {}})
+
+    def test_renamed_fields_name_their_unit(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "DirectionalLight": {"shadow_max_distance": 40.0},
+                        "KinematicMotion": {"angular_velocity_rad": [0.0, 1.0, 0.0]},
+                        "ReflectionProbe": {"recapture_counter": 2},
+                        "RigidBody": {"angular_velocity_rad": [1.0, 0.0, 0.0]},
+                        "ThirdPersonCamera": {"focus": "00000000-0000-4000-8000-000000000001"},
+                    }
+                }
+            ]
+        }
+        migrate_scenes.rename_fields(scene)
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {
+                "DirectionalLight": {"shadow_max_distance_m": 40.0},
+                "KinematicMotion": {"angular_velocity_rad_per_sec": [0.0, 1.0, 0.0]},
+                "ReflectionProbe": {"recapture_serial": 2},
+                "RigidBody": {"initial_angular_velocity_rad_per_sec": [1.0, 0.0, 0.0]},
+                "ThirdPersonCamera": {"pivot_override": "00000000-0000-4000-8000-000000000001"},
+            },
+        )
 
 
 if __name__ == "__main__":
