@@ -201,9 +201,10 @@ using JsonMember = Json::MemberMap::value_type;
 // copies X on some compilers and wraps it on others, but an item of another type is always wrapped.
 class JsonListItem final {
 public:
+    // Implicit on purpose: the values of a braced list convert to items.
     template <typename ValueType>
         requires std::is_constructible_v<Json, ValueType&&>
-    JsonListItem(ValueType&& InValue)  // NOLINT(google-explicit-constructor): braced lists convert implicitly
+    JsonListItem(ValueType&& InValue)
         : Value(std::forward<ValueType>(InValue)) {}
     // A nested braced list ({"key", value} or {1, 2}).
     JsonListItem(std::initializer_list<JsonListItem> Items)
