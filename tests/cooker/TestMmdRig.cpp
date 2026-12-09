@@ -333,4 +333,59 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     CHECK(Rig.EvaluationOrder == std::vector<u32>{0u});
 }
 
+TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[cooker]") {
+    // Shaped exactly like build_mmd_rig in scripts/convert_pmx_to_gltf.py writes it, one entry of each table.
+    const std::unordered_map<usize, u32> NodeToJoint{{10, 0u}, {11, 1u}, {12, 2u}, {13, 3u}};
+    nlohmann::json Gltf = nlohmann::json::parse(R"({
+        "asset": {"version": "2.0"},
+        "extras": {"mmd": {
+            "version": 1,
+            "source": {"pmx_version": 2.0, "name": "model", "name_en": "Model"},
+            "bones": [
+                {"node": 10, "name": "center", "name_sjis": "835a8393835e815b", "layer": 0, "after_physics": false},
+                {"node": 11, "name": "leg_l", "name_sjis": "8db691ab", "layer": 0, "after_physics": false},
+                {"node": 12, "name": "knee_l", "name_sjis": "8db682d082b4", "layer": 0, "after_physics": false},
+                {"node": 13, "name": "leg_ik_l", "name_sjis": "8db691ab8268826a", "layer": 1, "after_physics": false}
+            ],
+            "ik": [
+                {"node": 13, "name": "leg_ik_l", "target": 12, "loop_count": 40, "limit_angle": 2.0,
+                 "links": [{"node": 11, "limit_min": [0.01, 0.0, 0.0], "limit_max": [3.0, 0.0, 0.0]}, {"node": 10}]}
+            ],
+            "append": [
+                {"node": 11, "name": "leg_l", "source": 10, "ratio": 0.5, "rotation": true, "translation": false,
+                 "local": false}
+            ],
+            "rigid_bodies": [
+                {"name": "hair", "node": 12, "group": 1, "collides_with": [0, 2], "shape": "capsule", "size": [0.1, 0.4],
+                 "position": [0.0, 1.5, 0.0], "rotation": [0.0, 0.0, 0.0], "mass": 1.0, "linear_damping": 0.5,
+                 "angular_damping": 0.5, "restitution": 0.0, "friction": 0.5, "mode": "dynamic"}
+            ],
+            "joints": [
+                {"name": "hair_joint", "rigid_a": 0, "rigid_b": 0, "position": [0.0, 1.5, 0.0], "rotation": [0.0, 0.0, 0.0],
+                 "translation_min": [0.0, 0.0, 0.0], "translation_max": [0.0, 0.0, 0.0],
+                 "rotation_min": [-0.5, 0.0, 0.0], "rotation_max": [0.5, 0.0, 0.0],
+                 "spring_translation": [0.0, 0.0, 0.0], "spring_rotation": [0.0, 0.0, 0.0]}
+            ],
+            "morphs": [
+                {"name": "a", "name_sjis": "82a0", "name_en": "a", "panel": 3, "kind": "vertex", "target": 0}
+            ]
+        }}
+    })");
+    asset::MmdRigData Rig{};
+    std::string Error;
+    REQUIRE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
+    CHECK(Error.empty());
+    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u, 1u, 2u, 3u});
+    REQUIRE(Rig.IkChains.size() == 1u);
+    CHECK(Rig.IkChains[0].Links.size() == 2u);
+    REQUIRE(Rig.Appends.size() == 1u);
+    CHECK(Rig.Appends[0].Ratio == 0.5f);
+
+    // The keys the rig skips are named one by one: a misspelled one still fails with its path.
+    Gltf["extras"]["mmd"]["bones"][0]["nmae"] = "typo";
+    CHECK_FALSE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
+    CHECK(Error.find("extras.mmd.bones[0]") != std::string::npos);
+    CHECK(Error.find("'nmae'") != std::string::npos);
+}
+
 #endif
