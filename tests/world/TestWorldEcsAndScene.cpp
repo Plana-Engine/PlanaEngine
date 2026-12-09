@@ -3,18 +3,19 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
@@ -156,12 +157,12 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(ChildGlobal->Position.Z == Catch::Approx(-180000.0));
 
     // Save -> Load -> Save produces byte-identical diff-friendly JSON.
-    const nlohmann::json FirstSave = plana::world::SceneSerializer::SaveToJson(SourceWorld);
+    const plana::core::Json FirstSave = plana::world::SceneSerializer::SaveToJson(SourceWorld);
     plana::world::World ReloadedWorld(0xBEEFULL);
     std::string Error;
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(ReloadedWorld, FirstSave, Error));
-    const nlohmann::json SecondSave = plana::world::SceneSerializer::SaveToJson(ReloadedWorld);
-    REQUIRE(FirstSave.dump(2) == SecondSave.dump(2));
+    const plana::core::Json SecondSave = plana::world::SceneSerializer::SaveToJson(ReloadedWorld);
+    REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
     // Boot Runtime with initial .scene.json and .tuning.json and verify zero-restart Hot-Reload.
     plana::runtime::Runtime EngineRuntime;
@@ -183,13 +184,13 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 2);
 
     // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
-    nlohmann::json EditedScene = FirstSave;
-    for (nlohmann::json& EntityJson : EditedScene["entities"]) {
+    plana::core::Json EditedScene = FirstSave;
+    for (plana::core::Json& EntityJson : EditedScene["entities"].Elements()) {
         if (EntityJson["name"] == "ConvoyLead") {
             EntityJson["components"]["StaticMesh"]["tint_color"] = {0.1, 0.9, 0.3, 1.0};
         }
     }
-    EditedScene["entities"].push_back({
+    EditedScene["entities"].PushBack({
         {"uuid", "018f3a10-0000-4000-8000-000000009999"},
         {"name", "HotAddedSphere"},
         {"tag", "Dynamic"},
@@ -208,7 +209,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
                {"scale", {1.0, 1.0, 1.0}}}},
          }},
     });
-    REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic("engine://scenes/live.scene.json", EditedScene.dump(2)));
+    REQUIRE(EngineRuntime.GetVfs()
+                .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "engine://config/live_tuning.json",
         R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0}})"
@@ -290,7 +292,7 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
     std::string Error;
     for (const char* OldHeader :
          {R"("schema_version": 1, )", R"("schema_version": 2, )", R"("schema_version": 4, )", ""}) {
-        const nlohmann::json OldScene = nlohmann::json::parse(
+        const plana::core::Json OldScene = plana::test::ParseJsonText(
             std::string("{") + OldHeader +
             R"("entities": [{"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {}}]})"
         );
@@ -299,7 +301,7 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
     }
 
     // Cameras face -Z: a camera rotated half a turn about +Y looks down world +Z.
-    const nlohmann::json CurrentCamera = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
+    const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(SceneWorld, CurrentCamera, Error));
@@ -319,9 +321,9 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     world::World TestWorld;
     const world::EntityId Parent = TestWorld.Spawn("Parent");
     world::TransformComponent ParentTransform{};
-    ParentTransform.Position = core::WorldPosition64{10.0, 0.0, 0.0};
-    ParentTransform.Rotation = glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f});
-    ParentTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    ParentTransform.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0};
+    ParentTransform.Rotation = glm::angleAxis(glm::half_pi<f32>(), plana::core::Vec3{0.0f, 1.0f, 0.0f});
+    ParentTransform.Scale = plana::core::Vec3{2.0f, 2.0f, 2.0f};
     TestWorld.AddOrReplace<world::TransformComponent>(Parent, ParentTransform);
 
     // GlobalTransform comes with Transform and holds the values it was added with until the next sync.
@@ -332,8 +334,8 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     const world::EntityId Child = TestWorld.Spawn("Child");
     auto& ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
     TestWorld.AddOrReplace<world::ChildOfComponent>(Child).Parent = TestWorld.MakeRef(Parent);
-    ChildTransform.Position = core::WorldPosition64{0.0, 0.0, 1.0};
-    ChildTransform.Scale = core::Vec3{0.5f, 1.0f, 3.0f};
+    ChildTransform.Position = plana::core::WorldPosition64{0.0, 0.0, 1.0};
+    ChildTransform.Scale = plana::core::Vec3{0.5f, 1.0f, 3.0f};
     TestWorld.SyncTransforms();
 
     // Offset +Z scaled by 2 and turned 90 degrees about +Y lands on +X; the parent's forward (-Z) turned left faces -X.
@@ -343,12 +345,12 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
     CHECK(ChildGlobal->Position.Z == Catch::Approx(0.0).margin(1e-5));
     CHECK(ChildGlobal->Scale.x == Catch::Approx(1.0f));
     CHECK(ChildGlobal->Scale.z == Catch::Approx(6.0f));
-    CHECK(glm::dot(ChildGlobal->GetForward(), core::Vec3{-1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
+    CHECK(glm::dot(ChildGlobal->GetForward(), plana::core::Vec3{-1.0f, 0.0f, 0.0f}) == Catch::Approx(1.0f));
 
     // Scenes save only Transform; GlobalTransform is runtime state.
-    const nlohmann::json Saved = world::SceneSerializer::SaveToJson(TestWorld);
-    for (const nlohmann::json& Entry : Saved.at("entities")) {
-        CHECK_FALSE(Entry.at("components").contains("GlobalTransform"));
+    const plana::core::Json Saved = world::SceneSerializer::SaveToJson(TestWorld);
+    for (const plana::core::Json& Entry : (Saved["entities"]).Elements()) {
+        CHECK_FALSE(Entry["components"].Contains("GlobalTransform"));
     }
 
     // Removing Transform removes GlobalTransform with it.
@@ -361,7 +363,7 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
 
     world::World TestWorld;
     physics::PhysicsWorld::RegisterComponents(TestWorld);
-    const nlohmann::json Scene = nlohmann::json::parse(R"({"schema_version": 5, "entities": [
+    const plana::core::Json Scene = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
         {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Crate", "components": {
             "Transform": {},
@@ -372,7 +374,7 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
     CHECK(Error.find("RigidBody") != std::string::npos);
 
     // A v3 scene with a parent must go through the migrator (its child positions were world values).
-    const nlohmann::json OldScene = nlohmann::json::parse(R"({"schema_version": 3, "entities": [
+    const plana::core::Json OldScene = plana::test::ParseJsonText(R"({"schema_version": 3, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
         {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Flag", "components": {
             "Transform": {"parent_uuid": "00000000-0000-4000-8000-00000000e001", "local_offset": [0, 1, 0]}}}]})");
@@ -521,7 +523,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     Marker.TriggerRadius = 12.5f;
 
     std::string Error;
-    const nlohmann::json InvalidMultiComponentPatch = {
+    const plana::core::Json InvalidMultiComponentPatch = {
         {"QuestMarker", {{"quest_stage", 99}}},
         {"NonExistentComponent", {{"foo", 1}}},
     };
@@ -533,7 +535,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
 
     // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
     //    reverts deleted fields during HotReloadFromJson!
-    const nlohmann::json SavedScene = plana::world::SceneSerializer::SaveToJson(WorldA);
+    const plana::core::Json SavedScene = plana::world::SceneSerializer::SaveToJson(WorldA);
     plana::world::World WorldB(0x999ULL);
     WorldB.RegisterComponent<CustomQuestMarkerComponent>();
     REQUIRE(plana::world::SceneSerializer::LoadFromJson(WorldB, SavedScene, Error));
@@ -545,18 +547,17 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     // preserving untouched live Position edits!
     WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position =
         plana::core::WorldPosition64{42.0, 7.0, -3.0};
-    nlohmann::json EditedScene = SavedScene;
-    EditedScene["entities"][0]["components"]["QuestMarker"].erase("trigger_radius");
+    plana::core::Json EditedScene = SavedScene;
+    REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
-    const plana::core::Json SavedSceneJson = SavedScene;
-    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Error, &SavedSceneJson));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Error, &SavedScene));
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
 
     // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
-    nlohmann::json DuplicateUuidScene = SavedScene;
-    DuplicateUuidScene["entities"].push_back(SavedScene["entities"][0]);
+    plana::core::Json DuplicateUuidScene = SavedScene;
+    DuplicateUuidScene["entities"].PushBack(SavedScene["entities"][0]);
     REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(WorldB, DuplicateUuidScene, Error));
     REQUIRE(WorldB.GetAliveEntityCount() == 1);
 }
@@ -647,7 +648,7 @@ TEST_CASE(
 
         plana::agent::AgentDispatcher Dispatcher(Engine);
 
-        const nlohmann::json SpawnResponse = Dispatcher.ExecuteRequest({
+        const plana::core::Json SpawnResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
             {"method", "entity_spawn"},
@@ -661,31 +662,31 @@ TEST_CASE(
                   }},
              }},
         });
-        REQUIRE(SpawnResponse.contains("result"));
+        REQUIRE(SpawnResponse.Contains("result"));
         // Physics adds the runtime components (what it computes) on the next tick.
         REQUIRE(Engine.StepFrame());
 
-        const nlohmann::json QueryResponse = Dispatcher.ExecuteRequest({
+        const plana::core::Json QueryResponse = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 2},
             {"method", "world_query"},
             {"params", {{"name", "GuardrailTestActor"}, {"include_schemas", true}}},
         });
-        REQUIRE(QueryResponse.contains("result"));
-        REQUIRE(QueryResponse["result"]["entities"].size() == 1u);
+        REQUIRE(QueryResponse.Contains("result"));
+        REQUIRE(QueryResponse["result"]["entities"].Size() == 1u);
 
-        const nlohmann::json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
-        CHECK(ActorComponents["CharacterControllerRuntime"].contains("state"));
-        CHECK(ActorComponents["CharacterControllerRuntime"].contains("is_grounded"));
-        CHECK(ActorComponents["CharacterController"].contains("crouch"));
+        const plana::core::Json& ActorComponents = QueryResponse["result"]["entities"][0]["components"];
+        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("state"));
+        CHECK(ActorComponents["CharacterControllerRuntime"].Contains("is_grounded"));
+        CHECK(ActorComponents["CharacterController"].Contains("crouch"));
 
-        const nlohmann::json& Schemas = QueryResponse["result"]["component_schemas"];
+        const plana::core::Json& Schemas = QueryResponse["result"]["component_schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
         CHECK(Schemas["CharacterController"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
 
         // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
-        const nlohmann::json BadTelemetryPatch = Dispatcher.ExecuteRequest({
+        const plana::core::Json BadTelemetryPatch = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 3},
             {"method", "entity_patch"},
@@ -699,7 +700,7 @@ TEST_CASE(
                   }},
              }},
         });
-        REQUIRE(BadTelemetryPatch.contains("error"));
+        REQUIRE(BadTelemetryPatch.Contains("error"));
         const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
         REQUIRE(ActorEntity.IsValid());
         CHECK(
@@ -709,12 +710,12 @@ TEST_CASE(
 
         // Saved .scene.json must omit transient command/telemetry fields, and LoadFromJson must
         // reject transient fields injected into scene files.
-        const nlohmann::json SceneJson = plana::world::SceneSerializer::SaveToJson(Engine.GetWorld());
-        const nlohmann::json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
-        CHECK_FALSE(SavedCharacterJson.contains("is_grounded"));
-        CHECK_FALSE(SavedCharacterJson.contains("sprint_held"));
+        const plana::core::Json SceneJson = plana::world::SceneSerializer::SaveToJson(Engine.GetWorld());
+        const plana::core::Json& SavedCharacterJson = SceneJson["entities"][0]["components"]["CharacterController"];
+        CHECK_FALSE(SavedCharacterJson.Contains("is_grounded"));
+        CHECK_FALSE(SavedCharacterJson.Contains("sprint_held"));
 
-        nlohmann::json TamperedScene = SceneJson;
+        plana::core::Json TamperedScene = SceneJson;
         TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
         std::string LoadError;
         REQUIRE_FALSE(plana::world::SceneSerializer::LoadFromJson(Engine.GetWorld(), TamperedScene, LoadError));
@@ -872,7 +873,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     plana::world::IComponentPool* PrefabPool = StagingWorld.FindPoolByName("Prefab");
     REQUIRE(PrefabPool != nullptr);
     REQUIRE(PrefabPool->Remove(ProbeEntity));
-    const nlohmann::json FullScene = plana::world::SceneSerializer::SaveToJson(StagingWorld);
+    const plana::core::Json FullScene = plana::world::SceneSerializer::SaveToJson(StagingWorld);
     plana::world::World ReloadedWorld(0xA0D17ULL);
     RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
     std::string LoadError;
@@ -890,16 +891,17 @@ namespace {
 // AGENTS.md rule `tuning-single-source`: the code defines only the default profile (default-constructed
 // parameters); a tuning file's default profile must hold the same values, so a value never differs between the
 // two. Other profiles live only in the file.
-void CheckSameTuningValues(const nlohmann::json& CodeValues, const nlohmann::json& FileValues) {
-    for (const auto& [Key, CodeValue] : CodeValues.items()) {
-        const nlohmann::json FileValue = FileValues.value(Key, nlohmann::json());
-        if (CodeValue.is_object() && FileValue.is_object()) {
+void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::core::Json& FileValues) {
+    for (const auto& [Key, CodeValue] : CodeValues.Members()) {
+        const plana::core::Json& FileValue = FileValues[Key];
+        if (CodeValue.IsObject() && FileValue.IsObject()) {
             CheckSameTuningValues(CodeValue, FileValue);
             continue;
         }
         INFO(
-            "Tuning field '" << Key << "' differs between the C++ default (" << CodeValue.dump() << ") and the file ("
-                             << FileValue.dump()
+            "Tuning field '" << Key << "' differs between the C++ default ("
+                             << plana::core::ToCompactJsonText(CodeValue) << ") and the file ("
+                             << plana::core::ToCompactJsonText(FileValue)
                              << "). Change the struct default and the file together (AGENTS.md rule "
                                 "`tuning-single-source`)."
         );
@@ -916,12 +918,12 @@ void CheckProfiledTuningFile(
     StoreType FileStore;
     CHECK(FileStore.LoadFromFile(Vfs, LogicalPath, OutError));
     const StoreType CodeStore;
-    const nlohmann::json CodeJson = CodeStore.ToJson();
-    const nlohmann::json FileJson = FileStore.ToJson();
+    const plana::core::Json CodeJson = CodeStore.ToJson();
+    const plana::core::Json FileJson = FileStore.ToJson();
     const std::string& DefaultName = CodeStore.GetDefaultProfileName();
     CHECK(FileStore.GetDefaultProfileName() == DefaultName);
-    REQUIRE(FileJson.at("profiles").contains(DefaultName));
-    CheckSameTuningValues(CodeJson.at("profiles").at(DefaultName), FileJson.at("profiles").at(DefaultName));
+    REQUIRE(FileJson["profiles"].Contains(DefaultName));
+    CheckSameTuningValues(CodeJson["profiles"][DefaultName], FileJson["profiles"][DefaultName]);
 }
 
 }  // namespace
@@ -1030,25 +1032,20 @@ TEST_CASE(
 
             std::string RawText;
             REQUIRE(Vfs.ReadText(LogicalPath, RawText));
-            const nlohmann::json Parsed = nlohmann::json::parse(RawText, nullptr, false);
-            REQUIRE_FALSE(Parsed.is_discarded());
-            REQUIRE(Parsed.is_object());
+            const std::optional<plana::core::Json> MaybeParsed = plana::core::Json::Parse(RawText);
+            REQUIRE(MaybeParsed.has_value());
+            const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());
+            REQUIRE(Parsed.IsObject());
 
             std::string Error;
             if (FileName == "engine.json") {
                 plana::world::EngineTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
-                CheckSameTuningValues(
-                    plana::world::EngineTuningStore{}.ToJson().at("engine"),
-                    Store.ToJson().at("engine")
-                );
+                CheckSameTuningValues(plana::world::EngineTuningStore{}.ToJson()["engine"], Store.ToJson()["engine"]);
             } else if (FileName == "render.json") {
                 plana::runtime::RenderTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
-                CheckSameTuningValues(
-                    plana::runtime::RenderTuningStore{}.ToJson().at("render"),
-                    Store.ToJson().at("render")
-                );
+                CheckSameTuningValues(plana::runtime::RenderTuningStore{}.ToJson()["render"], Store.ToJson()["render"]);
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "camera.json") {
@@ -1072,10 +1069,10 @@ TEST_CASE(
             } else if (FileName == "spring_bone.json") {
                 plana::anim::SpringBoneTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                nlohmann::json CodeValues = plana::anim::SpringBoneTuningStore{}.Inspect();
-                nlohmann::json FileValues = Store.Inspect();
-                CodeValues.erase("revision");
-                FileValues.erase("revision");
+                plana::core::Json CodeValues = plana::anim::SpringBoneTuningStore{}.Inspect();
+                plana::core::Json FileValues = Store.Inspect();
+                REQUIRE(CodeValues.Erase("revision"));
+                REQUIRE(FileValues.Erase("revision"));
                 CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
@@ -1096,13 +1093,13 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     using namespace plana;
 
     world::World TestWorld;
-    const core::Uuid CrateId = core::Uuid::FromSeed(91u, 1u);
+    const plana::core::Uuid CrateId = plana::core::Uuid::FromSeed(91u, 1u);
     const world::EntityId Crate = TestWorld.SpawnWithUuid("Crate", CrateId);
     REQUIRE(Crate.IsValid());
 
     // Same Uuid again: invalid result, and the existing entity keeps its name (it used to be renamed and returned).
     CHECK_FALSE(TestWorld.SpawnWithUuid("Imposter", CrateId).IsValid());
-    CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", core::Uuid{}).IsValid());
+    CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", plana::core::Uuid{}).IsValid());
     CHECK(TestWorld.GetAliveEntityCount() == 1u);
     REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
     CHECK(TestWorld.TryGet<world::NameComponent>(Crate)->Name == "Crate");
@@ -1118,18 +1115,18 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     constexpr u64 Seed = 0x5EEDu;
     world::World First(Seed);
     world::World Second(Seed);
-    const core::Uuid FirstA = First.GetUuid(First.Spawn());
-    const core::Uuid FirstB = First.GetUuid(First.Spawn());
+    const plana::core::Uuid FirstA = First.GetUuid(First.Spawn());
+    const plana::core::Uuid FirstB = First.GetUuid(First.Spawn());
     CHECK(First.GetUuidCounter() == 2u);
 
     // Namespace 0 is the plain seeded sequence: same seed, same Uuids (replays rely on this).
-    CHECK(FirstA == core::Uuid::FromSeed(Seed, 1u));
+    CHECK(FirstA == plana::core::Uuid::FromSeed(Seed, 1u));
     CHECK(Second.GetUuid(Second.Spawn()) == FirstA);
 
     // A client's own spawns (namespace = peer number) never collide with the server's sequence.
     world::World Client(Seed);
     Client.SetUuidNamespace(2u);
-    const core::Uuid ClientA = Client.GetUuid(Client.Spawn());
+    const plana::core::Uuid ClientA = Client.GetUuid(Client.Spawn());
     CHECK(ClientA != FirstA);
     CHECK(ClientA != FirstB);
 
@@ -1139,8 +1136,8 @@ TEST_CASE("Seeded entity Uuids repeat per seed, differ per namespace, and edit U
     CHECK(First.GetUuid(First.Spawn()) == FirstA);
 
     // Edit-made Uuids come from the OS: valid version 4 and different every call.
-    const core::Uuid RandomA = core::Uuid::NewRandom();
-    const core::Uuid RandomB = core::Uuid::NewRandom();
+    const plana::core::Uuid RandomA = plana::core::Uuid::NewRandom();
+    const plana::core::Uuid RandomB = plana::core::Uuid::NewRandom();
     CHECK(RandomA.IsValid());
     CHECK(RandomA != RandomB);
     CHECK(((RandomA.High >> 12u) & 0xFu) == 4u);
@@ -1153,7 +1150,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     world::World TestWorld;
     gameplay::CameraRigEngine::RegisterComponents(TestWorld);
 
-    const core::Uuid PlayerId = core::Uuid::FromSeed(77u, 1u);
+    const plana::core::Uuid PlayerId = plana::core::Uuid::FromSeed(77u, 1u);
     const world::EntityId Player = TestWorld.SpawnWithUuid("Player", PlayerId);
     const world::EntityId Camera = TestWorld.Spawn("Camera");
 
@@ -1175,14 +1172,14 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     // Scenes and agents see only the Uuid; writing a different Uuid drops the cache.
     auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
     Rig.Target = Ref;
-    const nlohmann::json Saved = TestWorld.SerializeEntity(Camera);
+    const plana::core::Json Saved = TestWorld.SerializeEntity(Camera);
     REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
 
     std::string Error;
-    const core::Uuid OtherId = core::Uuid::FromSeed(77u, 2u);
+    const plana::core::Uuid OtherId = plana::core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        nlohmann::json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
+        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
         Error
     ));
     const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
@@ -1193,7 +1190,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     // The old name / uuid keys are gone.
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        nlohmann::json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
+        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
         Error
     ));
 }

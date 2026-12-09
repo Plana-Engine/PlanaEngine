@@ -1,13 +1,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -58,12 +58,12 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     CHECK(Stats.LocalLights == 4u);
     CHECK(Stats.LightClustersNonEmpty > 0u);
     CHECK(Stats.MaxLightsPerCluster >= 2u);
-    const nlohmann::json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["light_count"].get<u32>() == 4u);
-    CHECK(LightJson["toon_key_light_index"].get<i64>() == -1);
-    CHECK(LightJson["dropped_cluster_entries"].get<u32>() == 0u);
+    const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
+    CHECK(LightJson["light_count"].AsU32().value_or(0) == 4u);
+    CHECK(LightJson["toon_key_light_index"].AsI64().value_or(0) == -1);
+    CHECK(LightJson["dropped_cluster_entries"].AsU32().value_or(0) == 0u);
     // Night-stage exposure the scene's lights were authored for (physical light units, ARCHITECTURE 3.3).
-    CHECK(TargetRenderer->Inspect()["exposure"]["camera_ev100"].get<f32>() == Catch::Approx(5.0f));
+    CHECK(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32().value_or(0.0f) == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));
@@ -73,7 +73,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     SetLocalLightsEnabled(Engine.GetWorld(), false);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalLights == 0u);
-    CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"].get<u32>() == 0u);
+    CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"].AsU32().value_or(0) == 0u);
     render::ImageRgba8 Unlit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unlit, true));
 

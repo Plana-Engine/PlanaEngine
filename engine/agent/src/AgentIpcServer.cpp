@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <future>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,6 +19,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 
@@ -84,7 +84,7 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
 
 constexpr i32 RpcAuthError = -32001;
 
-std::string MakeAuthErrorResponse(const nlohmann::json& Id, std::string_view Message) {
+std::string MakeAuthErrorResponse(const core::Json& Id, std::string_view Message) {
     return core::ToCompactJsonText({
         {"jsonrpc", "2.0"},
         {"id", Id},
@@ -100,21 +100,22 @@ enum class AuthOutcome : u8 {
 // Checks the first message of a connection: it must be a JSON-RPC `agent.auth` request carrying the token.
 // Fills OutResponse with the reply to send (also on rejection, when the request was valid JSON-RPC).
 AuthOutcome CheckAuthRequest(std::string_view Payload, std::string_view ExpectedToken, std::string& OutResponse) {
-    const nlohmann::json Request = nlohmann::json::parse(Payload, nullptr, false);
-    if (Request.is_discarded() || !Request.is_object()) {
+    std::optional<core::Json> ParsedRequest = core::Json::Parse(Payload);
+    if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
         OutResponse.clear();
         return AuthOutcome::Rejected;
     }
-    const nlohmann::json Id = Request.contains("id") ? Request["id"] : nlohmann::json(nullptr);
-    const bool IsAuthCall = Request.contains("method") && Request["method"].is_string() &&
-        Request["method"].get_ref<const std::string&>() == AgentAuthMethod;
+    const core::Json& Request = *ParsedRequest;
+    const core::Json Id = Request.Contains("id") ? Request["id"] : core::Json(nullptr);
+    const bool IsAuthCall =
+        Request.Contains("method") && Request["method"].IsString() && *Request["method"].AsString() == AgentAuthMethod;
     if (!IsAuthCall) {
         OutResponse = MakeAuthErrorResponse(Id, "authentication required: send agent.auth with the token first");
         return AuthOutcome::Rejected;
     }
-    const nlohmann::json* Params = Request.contains("params") ? &Request["params"] : nullptr;
-    if (Params == nullptr || !Params->is_object() || !Params->contains("token") || !(*Params)["token"].is_string() ||
-        !AgentTokensEqual(ExpectedToken, (*Params)["token"].get_ref<const std::string&>())) {
+    const core::Json* Params = Request.Contains("params") ? &Request["params"] : nullptr;
+    if (Params == nullptr || !Params->IsObject() || !Params->Contains("token") || !(*Params)["token"].IsString() ||
+        !AgentTokensEqual(ExpectedToken, *(*Params)["token"].AsString())) {
         OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
         return AuthOutcome::Rejected;
     }
@@ -578,13 +579,13 @@ const AgentDispatcher& AgentIpcServer::GetDispatcher() const noexcept {
     return Impl->Dispatcher;
 }
 
-nlohmann::json AgentIpcServer::Inspect() const {
+core::Json AgentIpcServer::Inspect() const {
     usize PendingCount = 0;
     {
         std::scoped_lock Lock(Impl->QueueMutex);
         PendingCount = Impl->PendingQueue.size();
     }
-    return nlohmann::json{
+    return core::Json{
         {"subsystem", "plana::agent::AgentIpcServer"},
         {"running", IsRunning()},
         {"bound_port", Impl->BoundPort},

@@ -274,21 +274,21 @@ bool Json::EraseElement(usize Index) {
     return true;
 }
 
-std::span<const Json> Json::Elements() const noexcept {
+std::span<const Json> Json::Elements() const& noexcept {
     if (const ArrayStorage* Array = std::get_if<ArrayStorage>(&Storage)) {
         return *Array;
     }
     return {};
 }
 
-std::span<Json> Json::Elements() noexcept {
+std::span<Json> Json::Elements() & noexcept {
     if (auto* Array = std::get_if<ArrayStorage>(&Storage)) {
         return *Array;
     }
     return {};
 }
 
-const Json::MemberMap& Json::Members() const noexcept {
+const Json::MemberMap& Json::Members() const& noexcept {
     static const MemberMap NoMembers;
     const auto* Object = std::get_if<ObjectStorage>(&Storage);
     return Object != nullptr ? *Object : NoMembers;

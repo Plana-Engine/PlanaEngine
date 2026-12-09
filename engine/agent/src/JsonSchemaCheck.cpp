@@ -4,102 +4,126 @@
 #include <optional>
 
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JsonRead.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
 
 namespace {
 
-[[nodiscard]] bool MatchesTypeName(const nlohmann::json& Value, std::string_view TypeName) {
+// The JSON Schema name of a value's type, for error messages.
+[[nodiscard]] std::string_view SchemaTypeName(const core::Json& Value) {
+    switch (Value.GetKind()) {
+        case core::Json::Kind::Null:
+            return "null";
+        case core::Json::Kind::Bool:
+            return "boolean";
+        case core::Json::Kind::Integer:
+        case core::Json::Kind::Unsigned:
+            return "integer";
+        case core::Json::Kind::Number:
+            return "number";
+        case core::Json::Kind::String:
+            return "string";
+        case core::Json::Kind::Array:
+            return "array";
+        case core::Json::Kind::Object:
+            return "object";
+    }
+    return "unknown";
+}
+
+[[nodiscard]] bool MatchesTypeName(const core::Json& Value, std::string_view TypeName) {
     if (TypeName == "object") {
-        return Value.is_object();
+        return Value.IsObject();
     }
     if (TypeName == "array") {
-        return Value.is_array();
+        return Value.IsArray();
     }
     if (TypeName == "string") {
-        return Value.is_string();
+        return Value.IsString();
     }
     if (TypeName == "boolean") {
-        return Value.is_boolean();
+        return Value.IsBool();
     }
     if (TypeName == "integer") {
-        return Value.is_number_integer();
+        return Value.IsInteger();
     }
     if (TypeName == "number") {
-        return Value.is_number();
+        return Value.IsNumber();
     }
     if (TypeName == "null") {
-        return Value.is_null();
+        return Value.IsNull();
     }
     return false;
 }
 
 [[nodiscard]] bool CheckType(
-    const nlohmann::json& Value,
-    const nlohmann::json& AllowedTypes,
+    const core::Json& Value,
+    const core::Json& AllowedTypes,
     std::string_view Path,
     std::string& OutError
 ) {
-    if (const std::string* TypeName = core::JsonAsString(AllowedTypes)) {
+    if (const std::string* TypeName = AllowedTypes.AsString()) {
         if (MatchesTypeName(Value, *TypeName)) {
             return true;
         }
-    } else if (AllowedTypes.is_array()) {
-        for (const nlohmann::json& Option : AllowedTypes) {
-            if (const std::string* OptionName = core::JsonAsString(Option);
+    } else if (AllowedTypes.IsArray()) {
+        for (const core::Json& Option : AllowedTypes.Elements()) {
+            if (const std::string* OptionName = Option.AsString();
                 OptionName != nullptr && MatchesTypeName(Value, *OptionName)) {
                 return true;
             }
         }
     }
-    OutError =
-        std::format("{} must be of type {} (got {})", Path, core::ToCompactJsonText(AllowedTypes), Value.type_name());
+    OutError = std::format(
+        "{} must be of type {} (got {})",
+        Path,
+        core::ToCompactJsonText(AllowedTypes),
+        SchemaTypeName(Value)
+    );
     return false;
 }
 
-[[nodiscard]] std::string ListKeys(const nlohmann::json& Properties) {
+[[nodiscard]] std::string ListKeys(const core::Json& Properties) {
     std::string Names;
-    for (const auto& [Key, Unused] : Properties.items()) {
+    for (const auto& [Key, Unused] : Properties.Members()) {
         Names += Names.empty() ? Key : ", " + Key;
     }
     return Names.empty() ? std::string{"none"} : Names;
 }
 
 [[nodiscard]] bool CheckObject(
-    const nlohmann::json& Value,
-    const nlohmann::json& Schema,
+    const core::Json& Value,
+    const core::Json& Schema,
     std::string_view Path,
     std::string& OutError
 ) {
-    static const nlohmann::json NoProperties = nlohmann::json::object();
-    const auto PropertiesIt = Schema.find("properties");
-    const nlohmann::json& Properties =
-        (PropertiesIt != Schema.end() && PropertiesIt->is_object()) ? *PropertiesIt : NoProperties;
-    const auto AdditionalIt = Schema.find("additionalProperties");
+    static const core::Json NoProperties = core::Json::MakeObject();
+    const auto PropertiesIt = Schema.Find("properties");
+    const core::Json& Properties = (PropertiesIt != nullptr && PropertiesIt->IsObject()) ? *PropertiesIt : NoProperties;
+    const auto AdditionalIt = Schema.Find("additionalProperties");
 
-    if (const auto RequiredIt = Schema.find("required"); RequiredIt != Schema.end() && RequiredIt->is_array()) {
-        for (const nlohmann::json& RequiredKey : *RequiredIt) {
-            if (const std::string* Key = core::JsonAsString(RequiredKey); Key != nullptr && !Value.contains(*Key)) {
+    if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
+        for (const core::Json& RequiredKey : RequiredIt->Elements()) {
+            if (const std::string* Key = RequiredKey.AsString(); Key != nullptr && !Value.Contains(*Key)) {
                 OutError = std::format("{} is missing required '{}'", Path, *Key);
                 return false;
             }
         }
     }
 
-    for (const auto& [Key, Member] : Value.items()) {
+    for (const auto& [Key, Member] : Value.Members()) {
         const std::string MemberPath = std::format("{}.{}", Path, Key);
-        if (const auto PropertyIt = Properties.find(Key); PropertyIt != Properties.end()) {
+        if (const auto PropertyIt = Properties.Find(Key); PropertyIt != nullptr) {
             if (!CheckJsonAgainstSchema(Member, *PropertyIt, MemberPath, OutError)) {
                 return false;
             }
             continue;
         }
-        if (AdditionalIt == Schema.end() || core::JsonAsBool(*AdditionalIt) == true) {
+        if (AdditionalIt == nullptr || AdditionalIt->AsBool() == true) {
             continue;
         }
-        if (AdditionalIt->is_object()) {
+        if (AdditionalIt->IsObject()) {
             if (!CheckJsonAgainstSchema(Member, *AdditionalIt, MemberPath, OutError)) {
                 return false;
             }
@@ -112,29 +136,29 @@ namespace {
 }
 
 [[nodiscard]] bool CheckArray(
-    const nlohmann::json& Value,
-    const nlohmann::json& Schema,
+    const core::Json& Value,
+    const core::Json& Schema,
     std::string_view Path,
     std::string& OutError
 ) {
-    const nlohmann::json* MinItems = core::JsonFind(Schema, "minItems");
-    if (const std::optional<u64> Min = MinItems != nullptr ? core::JsonAsU64(*MinItems) : std::nullopt;
-        Min && Value.size() < *Min) {
-        OutError = std::format("{} needs at least {} items (got {})", Path, *Min, Value.size());
+    const core::Json* MinItems = Schema.Find("minItems");
+    if (const std::optional<u64> Min = MinItems != nullptr ? MinItems->AsU64() : std::nullopt;
+        Min && Value.Size() < *Min) {
+        OutError = std::format("{} needs at least {} items (got {})", Path, *Min, Value.Size());
         return false;
     }
-    const nlohmann::json* MaxItems = core::JsonFind(Schema, "maxItems");
-    if (const std::optional<u64> Max = MaxItems != nullptr ? core::JsonAsU64(*MaxItems) : std::nullopt;
-        Max && Value.size() > *Max) {
-        OutError = std::format("{} allows at most {} items (got {})", Path, *Max, Value.size());
+    const core::Json* MaxItems = Schema.Find("maxItems");
+    if (const std::optional<u64> Max = MaxItems != nullptr ? MaxItems->AsU64() : std::nullopt;
+        Max && Value.Size() > *Max) {
+        OutError = std::format("{} allows at most {} items (got {})", Path, *Max, Value.Size());
         return false;
     }
-    const auto ItemsIt = Schema.find("items");
-    if (ItemsIt == Schema.end() || !ItemsIt->is_object()) {
+    const auto ItemsIt = Schema.Find("items");
+    if (ItemsIt == nullptr || !ItemsIt->IsObject()) {
         return true;
     }
     usize Index = 0;
-    for (const nlohmann::json& Item : Value) {
+    for (const core::Json& Item : Value.Elements()) {
         if (!CheckJsonAgainstSchema(Item, *ItemsIt, std::format("{}[{}]", Path, Index++), OutError)) {
             return false;
         }
@@ -143,24 +167,24 @@ namespace {
 }
 
 [[nodiscard]] bool CheckNumberRange(
-    const nlohmann::json& Value,
-    const nlohmann::json& Schema,
+    const core::Json& Value,
+    const core::Json& Schema,
     std::string_view Path,
     std::string& OutError
 ) {
-    const std::optional<f64> Number = core::JsonAsF64(Value);
+    const std::optional<f64> Number = Value.AsF64();
     if (!Number) {
         OutError = std::format("{} must be a finite number", Path);
         return false;
     }
-    const nlohmann::json* MinimumJson = core::JsonFind(Schema, "minimum");
-    if (const std::optional<f64> Minimum = MinimumJson != nullptr ? core::JsonAsF64(*MinimumJson) : std::nullopt;
+    const core::Json* MinimumJson = Schema.Find("minimum");
+    if (const std::optional<f64> Minimum = MinimumJson != nullptr ? MinimumJson->AsF64() : std::nullopt;
         Minimum && *Number < *Minimum) {
         OutError = std::format("{} must be >= {} (got {})", Path, *Minimum, *Number);
         return false;
     }
-    const nlohmann::json* MaximumJson = core::JsonFind(Schema, "maximum");
-    if (const std::optional<f64> Maximum = MaximumJson != nullptr ? core::JsonAsF64(*MaximumJson) : std::nullopt;
+    const core::Json* MaximumJson = Schema.Find("maximum");
+    if (const std::optional<f64> Maximum = MaximumJson != nullptr ? MaximumJson->AsF64() : std::nullopt;
         Maximum && *Number > *Maximum) {
         OutError = std::format("{} must be <= {} (got {})", Path, *Maximum, *Number);
         return false;
@@ -171,20 +195,20 @@ namespace {
 }  // namespace
 
 bool CheckJsonAgainstSchema(
-    const nlohmann::json& Value,
-    const nlohmann::json& Schema,
+    const core::Json& Value,
+    const core::Json& Schema,
     std::string_view Path,
     std::string& OutError
 ) {
-    if (!Schema.is_object()) {
+    if (!Schema.IsObject()) {
         return true;
     }
-    if (const auto TypeIt = Schema.find("type"); TypeIt != Schema.end() && !CheckType(Value, *TypeIt, Path, OutError)) {
+    if (const auto TypeIt = Schema.Find("type"); TypeIt != nullptr && !CheckType(Value, *TypeIt, Path, OutError)) {
         return false;
     }
-    if (const auto EnumIt = Schema.find("enum"); EnumIt != Schema.end() && EnumIt->is_array()) {
+    if (const auto EnumIt = Schema.Find("enum"); EnumIt != nullptr && EnumIt->IsArray()) {
         bool Found = false;
-        for (const nlohmann::json& Option : *EnumIt) {
+        for (const core::Json& Option : EnumIt->Elements()) {
             Found = Found || Option == Value;
         }
         if (!Found) {
@@ -197,35 +221,36 @@ bool CheckJsonAgainstSchema(
             return false;
         }
     }
-    if (Value.is_number()) {
+    if (Value.IsNumber()) {
         return CheckNumberRange(Value, Schema, Path, OutError);
     }
-    if (Value.is_object()) {
+    if (Value.IsObject()) {
         return CheckObject(Value, Schema, Path, OutError);
     }
-    if (Value.is_array()) {
+    if (Value.IsArray()) {
         return CheckArray(Value, Schema, Path, OutError);
     }
     return true;
 }
 
-void CloseObjectSchemas(nlohmann::json& Schema) {
-    if (!Schema.is_object()) {
+void CloseObjectSchemas(core::Json& Schema) {
+    if (!Schema.IsObject()) {
         return;
     }
-    if (const auto PropertiesIt = Schema.find("properties");
-        PropertiesIt != Schema.end() && PropertiesIt->is_object()) {
-        for (auto& [Key, Property] : PropertiesIt->items()) {
-            CloseObjectSchemas(Property);
+    if (const auto PropertiesIt = Schema.Find("properties"); PropertiesIt != nullptr && PropertiesIt->IsObject()) {
+        for (const auto& [Key, Unused] : PropertiesIt->Members()) {
+            if (core::Json* Property = PropertiesIt->Find(Key)) {
+                CloseObjectSchemas(*Property);
+            }
         }
-        if (!Schema.contains("additionalProperties")) {
+        if (!Schema.Contains("additionalProperties")) {
             Schema["additionalProperties"] = false;
         }
     }
-    if (const auto AdditionalIt = Schema.find("additionalProperties"); AdditionalIt != Schema.end()) {
+    if (const auto AdditionalIt = Schema.Find("additionalProperties"); AdditionalIt != nullptr) {
         CloseObjectSchemas(*AdditionalIt);
     }
-    if (const auto ItemsIt = Schema.find("items"); ItemsIt != Schema.end()) {
+    if (const auto ItemsIt = Schema.Find("items"); ItemsIt != nullptr) {
         CloseObjectSchemas(*ItemsIt);
     }
 }
