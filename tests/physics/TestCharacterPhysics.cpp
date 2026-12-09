@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +10,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -189,7 +189,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     // Enable physics debug draw live and verify debug lines submit cleanly without validation errors.
     std::string PatchError;
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
-        nlohmann::json{
+        core::Json{
             {"draw_physics_colliders", true},
             {"draw_physics_constraints", true},
         },
@@ -290,9 +290,9 @@ TEST_CASE(
     REQUIRE(World.Despawn(ZoneTrigger));
 
     // Verify Inspect() reports live character state ("Grounded"), never "Unknown".
-    const nlohmann::json PhysicsInspect = Physics.Inspect();
-    REQUIRE(PhysicsInspect["tracked_characters"].get<u64>() == 1u);
-    REQUIRE(PhysicsInspect["characters"].size() == 1u);
+    const core::Json PhysicsInspect = Physics.Inspect();
+    REQUIRE(PhysicsInspect["tracked_characters"].AsU64().value_or(0) == 1u);
+    REQUIRE(PhysicsInspect["characters"].Size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
 
     // 2. While CharacterExternalControl is on the character (e.g. a cutscene or a seat), native inner body

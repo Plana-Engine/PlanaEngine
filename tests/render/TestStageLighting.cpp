@@ -1,12 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -69,11 +69,11 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     CHECK(Stats.VolumetricBeams >= 1u);
     CHECK(Stats.VolumetricBeams <= 8u);
     CHECK(Stats.ToonInstances >= 1u);
-    const nlohmann::json Inspect = TargetRenderer->Inspect();
-    CHECK(Inspect["local_lights"]["light_count"].get<u32>() >= 100u);
-    CHECK(Inspect["local_lights"]["toon_key_light_index"].get<i64>() >= 0);
-    CHECK(Inspect["volumetrics"]["enabled"].get<bool>());
-    CHECK(Inspect["volumetrics"]["beam_method"].get<std::string>() == "analytic");
+    const core::Json Inspect = TargetRenderer->Inspect();
+    CHECK(Inspect["local_lights"]["light_count"].AsU32().value_or(0) >= 100u);
+    CHECK(Inspect["local_lights"]["toon_key_light_index"].AsI64().value_or(0) >= 0);
+    CHECK(Inspect["volumetrics"]["enabled"].AsBool().value_or(false));
+    CHECK(*Inspect["volumetrics"]["beam_method"].AsString() == "analytic");
     render::ImageRgba8 Hazy{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
