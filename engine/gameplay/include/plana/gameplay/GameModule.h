@@ -132,6 +132,11 @@ class GameWorld<Reads<ReadTypes...>, Writes<WriteTypes...>> {
         "a request instead (AGENTS.md rule `write-owner`)"
     );
     static_assert(
+        (!world::AuthoringOnlyComponent<ReadTypes> && ...) && (!world::AuthoringOnlyComponent<WriteTypes> && ...),
+        "Reads<>/Writes<> lists an authoring-only component (Tag): it only helps people and agents find entities, so "
+        "game rules never depend on it; give the entities a component of the game's own instead"
+    );
+    static_assert(
         ((!world::NamedResource<WriteTypes> || world::GameResource<WriteTypes>) && ...),
         "Writes<> lists an engine World resource; a game writes only its own game resources "
         "(plana/world/GameResource.h, registered with World::RegisterGameResource)"

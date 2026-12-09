@@ -651,7 +651,7 @@ struct DevToolsSession::ImplState {
         }
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (ComponentName == "Name") {
-            RuntimePtr->GetSceneEdits().RecordNameAndTag(WorldRef, Entity);
+            RuntimePtr->GetSceneEdits().RecordName(WorldRef, Entity);
             return;
         }
         std::vector<std::string> ChangedFields;

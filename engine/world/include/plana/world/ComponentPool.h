@@ -35,6 +35,11 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
 template <typename ComponentType>
 concept OwnedComponent = requires { typename ComponentType::WriteKey; };
 
+// Data only people and agents use to find and sort entities while authoring (the Tag component): it declares `using
+// AuthoringOnly = std::true_type;`, and a game system cannot declare it (GameWorld), so game rules never depend on it.
+template <typename ComponentType>
+concept AuthoringOnlyComponent = requires { typename ComponentType::AuthoringOnly; };
+
 // Engine state computed for a game component (AGENTS.md rule `write-owner`): it declares `using RuntimeOf =
 // <Name>Component;` next to its WriteKey, so the pair is checked at compile time wherever the runtime component is
 // matched or looked up.

@@ -79,7 +79,7 @@ public:
         std::span<const std::string> Fields
     );
     void BeforeComponentRemoved(const world::World& SourceWorld, world::EntityId Entity, std::string_view Component);
-    void BeforeNameAndTag(const world::World& SourceWorld, world::EntityId Entity);
+    void BeforeName(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity);
     // Called after a spawn (the entity did not exist before the turn).
     void AfterEntitySpawned(const world::World& SourceWorld, world::EntityId Entity);

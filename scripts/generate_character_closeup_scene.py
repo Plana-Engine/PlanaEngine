@@ -13,7 +13,15 @@ import os
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-from sample_scene_parts import ZERO_UUID, mesh, normalize, stable_uuid, static_mesh, write_scene  # noqa: E402
+from sample_scene_parts import (  # noqa: E402
+    ZERO_UUID,
+    mesh,
+    normalize,
+    stable_uuid,
+    static_mesh,
+    sun_transform,
+    write_scene,
+)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENE_DIRECTORY = os.path.join(ROOT, "tests", "scenes")  # Test-only scene, loaded by physical path.
@@ -70,7 +78,6 @@ def build_scene(
         {
             "uuid": uuid(1),
             "name": "ShowcaseCamera",
-            "tag": "",
             "components": {
                 "Camera": {"is_active": True},
                 "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
@@ -90,8 +97,8 @@ def build_scene(
         {
             "uuid": uuid(2),
             "name": "SunAndIblSky",
-            "tag": "Environment",
             "components": {
+                "Tag": {"tag": "Environment"},
                 "DirectionalLight": {
                     "color": [1.0, 0.96, 0.90],
                     "illuminance_lux": sun_lux,
@@ -99,8 +106,8 @@ def build_scene(
                     "shadow_map_resolution": 2048,
                     "shadow_max_distance_m": 40.0,
                     "shadow_normal_bias": 0.012,
-                    "sun_direction": normalize(sun_direction),
                 },
+                "Transform": sun_transform(normalize(sun_direction)),
                 "Environment": {
                     "ground_color": [0.20, 0.18, 0.17],
                     "sky_luminance_nits": 27800.0,
@@ -114,7 +121,6 @@ def build_scene(
         {
             "uuid": uuid(3),
             "name": "StudioFloor",
-            "tag": "",
             "components": {
                 **primitive("plane", [0.62, 0.62, 0.66, 1.0], (24.0, 24.0), True),
                 "Transform": transform([0.0, 0.0, 0.0], scale=[24.0, 1.0, 24.0]),
@@ -123,7 +129,6 @@ def build_scene(
         {
             "uuid": uuid(4),
             "name": "BackdropWall",
-            "tag": "",
             "components": {
                 **primitive("box", [0.78, 0.72, 0.80, 1.0]),
                 "Transform": transform([0.0, 1.5, 1.6], scale=[6.0, 3.0, 0.12]),
@@ -132,7 +137,6 @@ def build_scene(
         {
             "uuid": uuid(5),
             "name": "BustPedestal",
-            "tag": "",
             "components": {
                 **primitive("box", [0.30, 0.30, 0.36, 1.0]),
                 "Transform": transform([-0.42, 0.48, 0.0], scale=[0.30, 0.96, 0.30]),
@@ -141,7 +145,6 @@ def build_scene(
         {
             "uuid": uuid(6),
             "name": "ToonTestKitBust",
-            "tag": "",
             "components": {
                 **mesh("engine://models/toon_test_kit"),
                 "Transform": transform([-0.42, 1.43, 0.0]),
@@ -150,7 +153,6 @@ def build_scene(
         {
             "uuid": uuid(7),
             "name": "VrmHeroine",
-            "tag": "",
             "components": {
                 "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/anim_Idle", "looping": True},
                 "Animator": {

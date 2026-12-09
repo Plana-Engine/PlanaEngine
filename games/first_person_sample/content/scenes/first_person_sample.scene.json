@@ -5,7 +5,6 @@
   "entities": [
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "397a92ee-3651-5d39-afd3-f7ab9e15e176",
       "components": {
         "DirectionalLight": {
@@ -14,8 +13,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias": 0.025,
-          "sun_direction": [-0.45, 0.78, 0.43]
+          "shadow_normal_bias": 0.025
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
@@ -23,12 +21,19 @@
           "sky_horizon_color": [0.7, 0.84, 1.0],
           "sky_luminance_nits": 17000.0,
           "sky_zenith_color": [0.18, 0.42, 0.9]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.8284759, -0.3988189, -0.3542465, -0.1705302],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "Ground",
-      "tag": "Course",
       "uuid": "c9af3d1a-68e3-5901-8584-6307e7611130",
       "components": {
         "Collider": {
@@ -55,6 +60,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [0.0, 0.0, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -64,7 +72,6 @@
     },
     {
       "name": "Player",
-      "tag": "Player",
       "uuid": "31966b58-4f13-5f32-8e94-0ea73260940f",
       "components": {
         "CharacterMoveInput": {},
@@ -72,6 +79,9 @@
         "CharacterController": {
           "enabled": true,
           "tuning_profile": "default"
+        },
+        "Tag": {
+          "tag": "Player"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -82,7 +92,6 @@
     },
     {
       "name": "PlayerCamera",
-      "tag": "PlayerCamera",
       "uuid": "05188581-2d6b-521a-b232-5b984a1b528e",
       "components": {
         "Camera": {
@@ -110,6 +119,9 @@
           "fov_y_deg": 75.0,
           "near_plane_m": 0.05
         },
+        "Tag": {
+          "tag": "PlayerCamera"
+        },
         "Transform": {
           "position": [0.0, 1.6, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -119,7 +131,6 @@
     },
     {
       "name": "GunSlide",
-      "tag": "ViewModel",
       "uuid": "99f93a82-0930-53d0-92d1-6ee2785753f6",
       "components": {
         "ChildOf": {
@@ -135,6 +146,9 @@
           "cast_shadows": false,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "ViewModel"
+        },
         "Transform": {
           "position": [0.19, -0.17, -0.45],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -144,7 +158,6 @@
     },
     {
       "name": "GunFrame",
-      "tag": "ViewModel",
       "uuid": "2996928c-fdf8-5c6c-a684-ef85967db744",
       "components": {
         "ChildOf": {
@@ -160,6 +173,9 @@
           "cast_shadows": false,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "ViewModel"
+        },
         "Transform": {
           "position": [0.19, -0.195, -0.435],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -169,7 +185,6 @@
     },
     {
       "name": "GunGrip",
-      "tag": "ViewModel",
       "uuid": "0524e3dc-78bc-5d21-974f-4a8e71904909",
       "components": {
         "ChildOf": {
@@ -185,6 +200,9 @@
           "cast_shadows": false,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "ViewModel"
+        },
         "Transform": {
           "position": [0.19, -0.235, -0.375],
           "rotation": [0.9925462, -0.1218693, 0.0, 0.0],
@@ -194,7 +212,6 @@
     },
     {
       "name": "GunSight",
-      "tag": "ViewModel",
       "uuid": "b8f0e761-2645-5d90-9f54-0a1de9320f49",
       "components": {
         "ChildOf": {
@@ -210,6 +227,9 @@
           "cast_shadows": false,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "ViewModel"
+        },
         "Transform": {
           "position": [0.19, -0.151, -0.535],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -219,7 +239,6 @@
     },
     {
       "name": "GunBarrel",
-      "tag": "ViewModel",
       "uuid": "89736d4c-ffbe-5439-bcef-f4d15766212e",
       "components": {
         "ChildOf": {
@@ -235,6 +254,9 @@
           "cast_shadows": false,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
+        "Tag": {
+          "tag": "ViewModel"
+        },
         "Transform": {
           "position": [0.19, -0.17, -0.555],
           "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
@@ -244,7 +266,6 @@
     },
     {
       "name": "WallBlock1_1",
-      "tag": "DynamicProp",
       "uuid": "b1efb434-4a05-5f62-93ce-070b528c5aca",
       "components": {
         "Collider": {
@@ -284,6 +305,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [1.25, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -293,7 +317,6 @@
     },
     {
       "name": "WallBlock1_2",
-      "tag": "DynamicProp",
       "uuid": "33b23949-6d9f-5703-bbe8-3a04ac49a642",
       "components": {
         "Collider": {
@@ -333,6 +356,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.75, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -342,7 +368,6 @@
     },
     {
       "name": "WallBlock1_3",
-      "tag": "DynamicProp",
       "uuid": "5cbff02f-7cdc-5c09-84b8-5433160f308d",
       "components": {
         "Collider": {
@@ -382,6 +407,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.25, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -391,7 +419,6 @@
     },
     {
       "name": "WallBlock1_4",
-      "tag": "DynamicProp",
       "uuid": "b00afa13-c13e-5d61-b952-ccc519446e70",
       "components": {
         "Collider": {
@@ -431,6 +458,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.25, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -440,7 +470,6 @@
     },
     {
       "name": "WallBlock1_5",
-      "tag": "DynamicProp",
       "uuid": "c02392f7-6e18-5c08-bcad-16905058b9eb",
       "components": {
         "Collider": {
@@ -480,6 +509,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.75, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -489,7 +521,6 @@
     },
     {
       "name": "WallBlock1_6",
-      "tag": "DynamicProp",
       "uuid": "631de6b5-9ad6-5ad0-8fd5-cb6381e260fc",
       "components": {
         "Collider": {
@@ -529,6 +560,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-1.25, 0.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -538,7 +572,6 @@
     },
     {
       "name": "WallBlock2_1",
-      "tag": "DynamicProp",
       "uuid": "22e7b532-3930-5058-be6b-d141fd219b3c",
       "components": {
         "Collider": {
@@ -578,6 +611,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [1.25, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -587,7 +623,6 @@
     },
     {
       "name": "WallBlock2_2",
-      "tag": "DynamicProp",
       "uuid": "693b6335-404a-52ef-a6fb-83000d854fb9",
       "components": {
         "Collider": {
@@ -627,6 +662,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.75, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -636,7 +674,6 @@
     },
     {
       "name": "WallBlock2_3",
-      "tag": "DynamicProp",
       "uuid": "59021c29-9336-51b3-b41c-2f5d31e96ddf",
       "components": {
         "Collider": {
@@ -676,6 +713,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.25, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -685,7 +725,6 @@
     },
     {
       "name": "WallBlock2_4",
-      "tag": "DynamicProp",
       "uuid": "cbf961b4-a9e0-5720-a4a0-dcda9a5e66d8",
       "components": {
         "Collider": {
@@ -725,6 +764,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.25, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -734,7 +776,6 @@
     },
     {
       "name": "WallBlock2_5",
-      "tag": "DynamicProp",
       "uuid": "f816acbe-f416-5c3d-a75f-6395d97febdf",
       "components": {
         "Collider": {
@@ -774,6 +815,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.75, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -783,7 +827,6 @@
     },
     {
       "name": "WallBlock2_6",
-      "tag": "DynamicProp",
       "uuid": "68d4b42c-0b96-537b-bac5-b7bc8b488445",
       "components": {
         "Collider": {
@@ -823,6 +866,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-1.25, 0.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -832,7 +878,6 @@
     },
     {
       "name": "WallBlock3_1",
-      "tag": "DynamicProp",
       "uuid": "2fe8eb6c-6781-5d80-81c6-c9592d4d1093",
       "components": {
         "Collider": {
@@ -872,6 +917,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [1.25, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -881,7 +929,6 @@
     },
     {
       "name": "WallBlock3_2",
-      "tag": "DynamicProp",
       "uuid": "974e0ec8-8ee3-56c8-b0d5-bb94437815dd",
       "components": {
         "Collider": {
@@ -921,6 +968,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.75, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -930,7 +980,6 @@
     },
     {
       "name": "WallBlock3_3",
-      "tag": "DynamicProp",
       "uuid": "06a5caf3-438a-5bf4-9ede-804bcf4a2ede",
       "components": {
         "Collider": {
@@ -970,6 +1019,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.25, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -979,7 +1031,6 @@
     },
     {
       "name": "WallBlock3_4",
-      "tag": "DynamicProp",
       "uuid": "38b2826b-4229-55b2-8b22-4a7d66af65aa",
       "components": {
         "Collider": {
@@ -1019,6 +1070,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.25, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1028,7 +1082,6 @@
     },
     {
       "name": "WallBlock3_5",
-      "tag": "DynamicProp",
       "uuid": "89fcc085-11db-5595-8412-a819834a48a8",
       "components": {
         "Collider": {
@@ -1068,6 +1121,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.75, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1077,7 +1133,6 @@
     },
     {
       "name": "WallBlock3_6",
-      "tag": "DynamicProp",
       "uuid": "b5d275fe-1950-554f-acb1-09e3949f2d12",
       "components": {
         "Collider": {
@@ -1117,6 +1172,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-1.25, 1.25, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1126,7 +1184,6 @@
     },
     {
       "name": "WallBlock4_1",
-      "tag": "DynamicProp",
       "uuid": "df2cd527-e76b-5d2c-a3ed-6a25e7595748",
       "components": {
         "Collider": {
@@ -1166,6 +1223,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [1.25, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1175,7 +1235,6 @@
     },
     {
       "name": "WallBlock4_2",
-      "tag": "DynamicProp",
       "uuid": "a6caed3b-e4e5-5ba8-b279-7ae3c604f2c6",
       "components": {
         "Collider": {
@@ -1215,6 +1274,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.75, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1224,7 +1286,6 @@
     },
     {
       "name": "WallBlock4_3",
-      "tag": "DynamicProp",
       "uuid": "08554e3c-d906-5172-9b28-b5929544bac6",
       "components": {
         "Collider": {
@@ -1264,6 +1325,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [0.25, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1273,7 +1337,6 @@
     },
     {
       "name": "WallBlock4_4",
-      "tag": "DynamicProp",
       "uuid": "9ea68382-0082-59ff-9b1b-da9590fee4fb",
       "components": {
         "Collider": {
@@ -1313,6 +1376,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.25, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1322,7 +1388,6 @@
     },
     {
       "name": "WallBlock4_5",
-      "tag": "DynamicProp",
       "uuid": "7f01f12e-f5c5-5b8f-9aae-13622dc68dd1",
       "components": {
         "Collider": {
@@ -1362,6 +1427,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-0.75, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1371,7 +1439,6 @@
     },
     {
       "name": "WallBlock4_6",
-      "tag": "DynamicProp",
       "uuid": "0f2c0cf2-f1e1-5f4c-ba1e-99f241d26ea8",
       "components": {
         "Collider": {
@@ -1411,6 +1478,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-1.25, 1.75, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1420,7 +1490,6 @@
     },
     {
       "name": "PyramidBlock1_1",
-      "tag": "DynamicProp",
       "uuid": "eb43b20d-378e-5aa6-957e-93fa541187ce",
       "components": {
         "Collider": {
@@ -1460,6 +1529,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [5.25, 0.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1469,7 +1541,6 @@
     },
     {
       "name": "PyramidBlock1_2",
-      "tag": "DynamicProp",
       "uuid": "c3c4e83a-1f50-5a64-bd8e-8cb7affad128",
       "components": {
         "Collider": {
@@ -1509,6 +1580,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.75, 0.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1518,7 +1592,6 @@
     },
     {
       "name": "PyramidBlock1_3",
-      "tag": "DynamicProp",
       "uuid": "b0f40f81-ed3c-5cd2-b0e6-b223c4fceeb5",
       "components": {
         "Collider": {
@@ -1558,6 +1631,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.25, 0.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1567,7 +1643,6 @@
     },
     {
       "name": "PyramidBlock1_4",
-      "tag": "DynamicProp",
       "uuid": "6cadc8c7-fb66-59c6-acda-ea02c4dcb19c",
       "components": {
         "Collider": {
@@ -1607,6 +1682,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [3.75, 0.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1616,7 +1694,6 @@
     },
     {
       "name": "PyramidBlock2_1",
-      "tag": "DynamicProp",
       "uuid": "f6185ef6-43cd-5f62-8018-4e7a3ab06754",
       "components": {
         "Collider": {
@@ -1656,6 +1733,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [5.0, 0.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1665,7 +1745,6 @@
     },
     {
       "name": "PyramidBlock2_2",
-      "tag": "DynamicProp",
       "uuid": "84e3748c-f8ab-53cc-87a5-41f76d224af2",
       "components": {
         "Collider": {
@@ -1705,6 +1784,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.5, 0.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1714,7 +1796,6 @@
     },
     {
       "name": "PyramidBlock2_3",
-      "tag": "DynamicProp",
       "uuid": "68dfa2b2-724d-562e-80fb-06c872c6ed44",
       "components": {
         "Collider": {
@@ -1754,6 +1835,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.0, 0.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1763,7 +1847,6 @@
     },
     {
       "name": "PyramidBlock3_1",
-      "tag": "DynamicProp",
       "uuid": "5a138ad6-1d3a-5cfc-b069-d70b5b85d899",
       "components": {
         "Collider": {
@@ -1803,6 +1886,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.75, 1.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1812,7 +1898,6 @@
     },
     {
       "name": "PyramidBlock3_2",
-      "tag": "DynamicProp",
       "uuid": "1d2d2ec6-3af3-5d97-8a3a-6166b57a7746",
       "components": {
         "Collider": {
@@ -1852,6 +1937,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.25, 1.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1861,7 +1949,6 @@
     },
     {
       "name": "PyramidBlock4_1",
-      "tag": "DynamicProp",
       "uuid": "2bab8629-bde1-5cc8-bf56-9d2be57b8bfb",
       "components": {
         "Collider": {
@@ -1901,6 +1988,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [4.5, 1.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1910,7 +2000,6 @@
     },
     {
       "name": "TowerBlock1",
-      "tag": "DynamicProp",
       "uuid": "8475742b-3bee-5a58-a2b7-091b9d27229d",
       "components": {
         "Collider": {
@@ -1950,6 +2039,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 0.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -1959,7 +2051,6 @@
     },
     {
       "name": "TowerBlock2",
-      "tag": "DynamicProp",
       "uuid": "967bdd23-3052-5e7a-bafd-ddd0d19ae566",
       "components": {
         "Collider": {
@@ -1999,6 +2090,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 0.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2008,7 +2102,6 @@
     },
     {
       "name": "TowerBlock3",
-      "tag": "DynamicProp",
       "uuid": "75c2f8fb-2854-5f31-abf6-76e2450580ac",
       "components": {
         "Collider": {
@@ -2048,6 +2141,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 1.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2057,7 +2153,6 @@
     },
     {
       "name": "TowerBlock4",
-      "tag": "DynamicProp",
       "uuid": "fddd850e-0495-586d-a54d-f570b40e7fe7",
       "components": {
         "Collider": {
@@ -2097,6 +2192,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 1.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2106,7 +2204,6 @@
     },
     {
       "name": "TowerBlock5",
-      "tag": "DynamicProp",
       "uuid": "6e8d9b08-5f12-58e8-9e89-1723448736cd",
       "components": {
         "Collider": {
@@ -2146,6 +2243,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 2.25, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2155,7 +2255,6 @@
     },
     {
       "name": "TowerBlock6",
-      "tag": "DynamicProp",
       "uuid": "c186097b-7191-5583-80b9-9204451a8532",
       "components": {
         "Collider": {
@@ -2195,6 +2294,9 @@
           "mass_kg": 6.0,
           "motion_kind": "Dynamic"
         },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
         "Transform": {
           "position": [-4.5, 2.75, -12.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2204,7 +2306,6 @@
     },
     {
       "name": "BalconyRamp",
-      "tag": "Course",
       "uuid": "fd51d757-4f68-583e-a4d6-97d0c54d2318",
       "components": {
         "Collider": {
@@ -2231,6 +2332,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/ramp"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [9.0, 0.75, -2.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2240,7 +2344,6 @@
     },
     {
       "name": "Balcony",
-      "tag": "Course",
       "uuid": "24f6b99f-bf06-599e-81a0-a9a03b57a7e7",
       "components": {
         "Collider": {
@@ -2267,6 +2370,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [9.0, 0.75, -6.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2276,7 +2382,6 @@
     },
     {
       "name": "PillarLeft",
-      "tag": "Course",
       "uuid": "9cf806fb-e7b3-5a16-b3f7-287b7b9d110f",
       "components": {
         "Collider": {
@@ -2303,6 +2408,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [2.5, 1.5, -6.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2312,7 +2420,6 @@
     },
     {
       "name": "PillarRight",
-      "tag": "Course",
       "uuid": "9ba789df-b84c-518f-b965-b2a896fe84d6",
       "components": {
         "Collider": {
@@ -2339,6 +2446,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/cylinder"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [-2.5, 1.5, -6.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2348,7 +2458,6 @@
     },
     {
       "name": "Backstop",
-      "tag": "Course",
       "uuid": "810ebe1f-9397-5b04-9671-99a9183ee1a4",
       "components": {
         "Collider": {
@@ -2375,6 +2484,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Course"
+        },
         "Transform": {
           "position": [0.0, 2.0, -20.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -2384,7 +2496,6 @@
     },
     {
       "name": "MuzzleFlash",
-      "tag": "Effect",
       "uuid": "4988f3d2-33ab-5093-a8af-239bcd73a8f3",
       "components": {
         "ChildOf": {
@@ -2393,6 +2504,9 @@
         "ParticleEffect": {
           "effect_path": "game://particles/muzzle_flash.particle.json",
           "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
         },
         "Transform": {
           "position": [0.19, -0.17, -0.59],

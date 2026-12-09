@@ -243,7 +243,11 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
         .After = {"physics.sync_to_world"},
-        .Reads = world::Access<world::TransformComponent, world::ChildOfComponent, world::VisibilityComponent>(),
+        .Reads = world::Access<
+            world::TransformComponent,
+            world::ChildOfComponent,
+            world::BoneSocketRuntimeComponent,
+            world::VisibilityComponent>(),
         .Writes = world::Access<world::GlobalTransformComponent, world::GlobalVisibilityComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.SyncTransforms();
@@ -292,6 +296,7 @@ bool Runtime::RegisterEngineSystems() {
         .After = {"runtime.humanoid_post_physics"},
         .Reads = world::Access<
             world::ChildOfComponent,
+            world::BoneSocketRuntimeComponent,
             world::VisibilityComponent,
             gameplay::ThirdPersonCameraComponent,
             gameplay::FirstPersonCameraComponent,
@@ -360,7 +365,8 @@ bool Runtime::RegisterEngineSystems() {
             .Writes = world::Access<
                 anim::AnimatorRuntimeComponent,
                 anim::SkinnedMeshRuntimeComponent,
-                anim::SpringBoneRuntimeComponent>(),
+                anim::SpringBoneRuntimeComponent,
+                world::BoneSocketRuntimeComponent>(),
         };
         if (Stage.Stage != anim::AnimationStage::Prepare) {
             Description.After = {
@@ -374,7 +380,8 @@ bool Runtime::RegisterEngineSystems() {
                         world::TransformComponent,
                         world::GlobalTransformComponent,
                         world::ActiveCamera,
-                        anim::SocketAttachmentComponent>()
+                        world::BoneSocketComponent,
+                        world::ChildOfComponent>()
                 );
                 Description.Run = [this, RunAnimationStage](world::SystemContext& /*Context*/) {
                     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
@@ -400,14 +407,16 @@ bool Runtime::RegisterEngineSystems() {
                 };
                 break;
             case anim::AnimationStage::Finish:
-                // Morphs, the tick's notifies, then bone sockets move their attached entities.
+                // Morphs, the tick's notifies, then where each bone socket's bone is (and the world poses again).
                 Description.Reads = Description.Reads.With(
-                    world::
-                        Access<anim::SocketAttachmentComponent, world::ChildOfComponent, world::VisibilityComponent>()
+                    world::Access<
+                        world::TransformComponent,
+                        world::BoneSocketComponent,
+                        world::ChildOfComponent,
+                        world::VisibilityComponent>()
                 );
                 Description.Writes = Description.Writes.With(
                     world::Access<
-                        world::TransformComponent,
                         world::GlobalTransformComponent,
                         world::GlobalVisibilityComponent,
                         anim::AnimationNotifyMessage>()
@@ -498,6 +507,7 @@ bool Runtime::RegisterEngineSystems() {
         .Reads = world::Access<
             world::TransformComponent,
             world::ChildOfComponent,
+            world::BoneSocketRuntimeComponent,
             world::GlobalTransformComponent,
             world::RenderInterpolationComponent,
             world::RenderInterpolationRuntimeComponent,

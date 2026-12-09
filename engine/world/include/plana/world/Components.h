@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -18,6 +19,14 @@ namespace plana::world {
 
 struct NameComponent {
     std::string Name;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A grouping word for people and agents (entity_query's "tag" filter, the Hierarchy), such as "Environment". Authoring
+// only: game systems cannot read it (world::AuthoringOnlyComponent), so game rules never hang on a label.
+struct TagComponent {
+    using AuthoringOnly = std::true_type;
     std::string Tag;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -32,6 +41,39 @@ struct NameComponent {
 // systems write world values into Transform.
 struct ChildOfComponent {
     EntityRef Parent{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+}  // namespace plana::world
+
+namespace plana::anim {
+// Defined in engine/anim/src only: the animation module writes BoneSocketRuntimeComponent.
+struct AnimationWriteKey;
+}  // namespace plana::anim
+
+namespace plana::world {
+
+// Hangs a ChildOf child on a bone of its parent's skeleton: the parent's avatar socket of this name (RightHandSocket,
+// HeadSocket...) or else its joint of this name. The child's Transform is then its offset from that socket, and nested
+// sockets (a sword on a hand on a rider on a horse) compose like any other hierarchy.
+struct BoneSocketComponent {
+    std::string SocketName;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Where the BoneSocket's bone is this tick, in the parent entity's own space (its model space): the animation module
+// writes it after posing the parent, and World::SyncTransforms() puts it between the parent and the child's Transform.
+// Found is false (the child hangs from the parent's origin) while the parent has no pose or no such socket or joint.
+struct BoneSocketRuntimeComponent {
+    using WriteKey = anim::AnimationWriteKey;
+    using RuntimeOf = BoneSocketComponent;
+
+    bool Found = false;
+    core::Vec3 OffsetM{0.0f, 0.0f, 0.0f};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -319,9 +361,10 @@ struct FreeFlyCameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A sun or moon: parallel light shining along its entity's forward (Axis::Forward, -Z, turned by its Transform
+// rotation), so turning the entity aims the light (core::RotationFacing builds the rotation for a direction).
 struct DirectionalLightComponent {
     bool Enabled = true;
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{-0.55f, 0.80f, -0.65f});
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     // Illuminance in lux on a surface facing the light (ARCHITECTURE 3.3).
     f32 IlluminanceLux = 100000.0f;

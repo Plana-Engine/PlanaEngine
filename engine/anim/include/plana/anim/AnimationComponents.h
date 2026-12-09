@@ -251,17 +251,4 @@ struct SpringBoneComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Attaches an entity's world Transform to a named Bone Socket on a target humanoid entity.
-struct SocketAttachmentComponent {
-    bool Enabled = true;
-    // The humanoid entity whose bone socket this entity follows (saved as its Uuid).
-    world::EntityRef Target{};
-    std::string SocketName;
-    core::Vec3 LocalOffset{0.0f, 0.0f, 0.0f};
-    core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 LocalScale{1.0f, 1.0f, 1.0f};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 }  // namespace plana::anim

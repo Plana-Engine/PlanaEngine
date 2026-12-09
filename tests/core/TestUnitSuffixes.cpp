@@ -122,7 +122,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "Expression.Ou",
     "Expression.Ee",
     "Expression.Oh",
-    "SocketAttachment.LocalOffset",
 });
 
 // "MaxSteerAngleDeg" -> {"Max", "Steer", "Angle", "Deg"}; digits stay on their word ("Mps2", "Ev100").

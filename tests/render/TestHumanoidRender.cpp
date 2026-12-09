@@ -219,6 +219,7 @@ TEST_CASE(
     WorldRef.AddOrReplace<world::CameraComponent>(CameraEntity);
 
     const world::EntityId EnvironmentEntity = WorldRef.Spawn("CrowdSun");
+    WorldRef.AddOrReplace<world::TransformComponent>(EnvironmentEntity);
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(EnvironmentEntity);
     WorldRef.AddOrReplace<world::EnvironmentComponent>(EnvironmentEntity);
 

@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "tag": "",
       "uuid": "e18ef30a-8279-5fda-9669-c266225f67cc",
       "components": {
         "FreeFlyCamera": {},
@@ -28,7 +27,6 @@
     },
     {
       "name": "Shot_Face",
-      "tag": "",
       "uuid": "8f7df03b-b90c-5e93-8312-58af3b1bd0bb",
       "components": {
         "Camera": {
@@ -51,7 +49,6 @@
     },
     {
       "name": "Shot_Feet",
-      "tag": "",
       "uuid": "09a69124-e9d3-50c5-89a0-8a13a356e653",
       "components": {
         "Camera": {
@@ -74,7 +71,6 @@
     },
     {
       "name": "Shot_Kit",
-      "tag": "",
       "uuid": "196cf8a8-5a02-54f7-b5ce-8ccc86bb862c",
       "components": {
         "Camera": {
@@ -97,7 +93,6 @@
     },
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "db3a44d6-39f0-5ee3-a32e-34a8a1491291",
       "components": {
         "DirectionalLight": {
@@ -107,8 +102,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012,
-          "sun_direction": [0.4534134496738905, 0.604551266231854, 0.6549305384178419]
+          "shadow_normal_bias": 0.012
         },
         "Environment": {
           "ground_color": [0.05, 0.05, 0.06],
@@ -117,12 +111,19 @@
           "sky_luminance_nits": 0.5,
           "sky_zenith_color": [0.02, 0.04, 0.12],
           "toon_profile": "default"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.9046669, -0.3044238, 0.2825967, 0.0950948],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "StreetLamp",
-      "tag": "",
       "uuid": "b1691c1b-d783-5940-935b-c872b5909e5f",
       "components": {
         "SpotLight": {
@@ -145,7 +146,6 @@
     },
     {
       "name": "Floor",
-      "tag": "",
       "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
       "components": {
         "MaterialOverride": {
@@ -167,7 +167,6 @@
     },
     {
       "name": "LookDevKit",
-      "tag": "",
       "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
       "components": {
         "Mesh": {
@@ -183,7 +182,6 @@
     },
     {
       "name": "Character",
-      "tag": "",
       "uuid": "99189718-ec17-5b72-a9a0-03eeea799a75",
       "components": {
         "AnimationClipPlayer": {
