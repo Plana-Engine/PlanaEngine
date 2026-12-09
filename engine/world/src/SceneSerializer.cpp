@@ -66,7 +66,6 @@ bool ParseEntityEntry(
     const core::Json& EntryJson,
     core::Uuid& OutUuid,
     std::string& OutName,
-    std::string& OutTag,
     const core::Json*& OutComponents,
     std::string& OutError
 ) {
@@ -88,12 +87,11 @@ bool ParseEntityEntry(
         OutError = "entity 'name' must be a string";
         return false;
     }
-    if (EntryJson.Contains("tag") && !EntryJson["tag"].IsString()) {
-        OutError = "entity 'tag' must be a string";
+    if (EntryJson.Contains("tag")) {
+        OutError = "entity 'tag' is now the Tag component; run scripts/migrate_scenes.py on the scene";
         return false;
     }
     OutName = EntryJson.Contains("name") ? *EntryJson["name"].AsString() : std::string{};
-    OutTag = EntryJson.Contains("tag") ? *EntryJson["tag"].AsString() : std::string{};
 
     static const core::Json EmptyObject = core::Json::MakeObject();
     if (EntryJson.Contains("components")) {
@@ -113,7 +111,6 @@ bool ParseEntityEntry(
     return core::Json{
         {"uuid", UuidText},
         {"name", Full.StringOr("name")},
-        {"tag", Full.StringOr("tag")},
         {"components", SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"])},
     };
 }
@@ -247,9 +244,8 @@ bool SceneSerializer::FromJson(World& TargetWorld, const core::Json& RootJson, s
     for (const core::Json& Entry : RootJson["entities"].Elements()) {
         core::Uuid Id{};
         std::string Name;
-        std::string Tag;
         const core::Json* Components = nullptr;
-        if (!ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError)) {
+        if (!ParseEntityEntry(Entry, Id, Name, Components, OutError)) {
             return false;
         }
         if (Id.IsValid() && !ExplicitUuids.insert(Id).second) {
@@ -262,11 +258,6 @@ bool SceneSerializer::FromJson(World& TargetWorld, const core::Json& RootJson, s
 
         // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
         const EntityId Created = Id.IsValid() ? Staging.SpawnWithUuid(Name, Id) : Staging.Spawn(Name);
-        if (!Name.empty() || !Tag.empty()) {
-            auto& EntityName = Staging.AddOrReplace<NameComponent>(Created);
-            EntityName.Name = Name;
-            EntityName.Tag = Tag;
-        }
         if (!Staging.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable)) {
             return false;
         }
@@ -315,19 +306,13 @@ bool SceneSerializer::FromJson(World& TargetWorld, const core::Json& RootJson, s
     for (const core::Json& Entry : RootJson["entities"].Elements()) {
         core::Uuid Id{};
         std::string Name;
-        std::string Tag;
         const core::Json* Components = nullptr;
         // Validation above already parsed every entry; the check keeps Components non-null here.
-        if (!ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError)) {
+        if (!ParseEntityEntry(Entry, Id, Name, Components, OutError)) {
             return false;
         }
 
         const EntityId Created = Id.IsValid() ? TargetWorld.SpawnWithUuid(Name, Id) : TargetWorld.Spawn(Name);
-        if (!Name.empty() || !Tag.empty()) {
-            auto& EntityName = TargetWorld.AddOrReplace<NameComponent>(Created);
-            EntityName.Name = Name;
-            EntityName.Tag = Tag;
-        }
         (void)TargetWorld.ApplyEntityComponentsJson(Created, *Components, OutError, core::FieldFlags::Serializable);
     }
     // The staging world expanded the same instances, so this cannot fail.
@@ -389,10 +374,9 @@ bool SceneSerializer::HotReloadFromJson(
     for (const core::Json& Entry : RootJson["entities"].Elements()) {
         core::Uuid Id{};
         std::string Name;
-        std::string Tag;
         const core::Json* Components = nullptr;
         // Validation above already parsed every entry; the check keeps Components non-null here.
-        if (!ParseEntityEntry(Entry, Id, Name, Tag, Components, OutError)) {
+        if (!ParseEntityEntry(Entry, Id, Name, Components, OutError)) {
             return false;
         }
 
@@ -420,18 +404,9 @@ bool SceneSerializer::HotReloadFromJson(
             (PreviousEntry != nullptr && PreviousEntry->Contains("name") && (*PreviousEntry)["name"].IsString())
             ? *(*PreviousEntry)["name"].AsString()
             : std::string{};
-        const std::string PreviousTag =
-            (PreviousEntry != nullptr && PreviousEntry->Contains("tag") && (*PreviousEntry)["tag"].IsString())
-            ? *(*PreviousEntry)["tag"].AsString()
-            : std::string{};
-        const bool NameOrTagChanged =
-            NewlySpawned || PreviousEntry == nullptr || PreviousName != Name || PreviousTag != Tag;
-
-        if (NameOrTagChanged) {
-            if (!Name.empty() || !Tag.empty()) {
-                auto& EntityName = TargetWorld.AddOrReplace<NameComponent>(Entity);
-                EntityName.Name = Name;
-                EntityName.Tag = Tag;
+        if (NewlySpawned || PreviousEntry == nullptr || PreviousName != Name) {
+            if (!Name.empty()) {
+                TargetWorld.AddOrReplace<NameComponent>(Entity).Name = Name;
             } else {
                 (void)TargetWorld.Remove<NameComponent>(Entity);
             }

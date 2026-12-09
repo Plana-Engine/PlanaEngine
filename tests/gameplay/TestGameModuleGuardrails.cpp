@@ -117,11 +117,11 @@ TEST_CASE(
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Player.IsValid());
-    const auto* Character = Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player);
-    REQUIRE(Character != nullptr);
-    CHECK(Character->MoveInput.x == 0.0f);
-    CHECK(Character->MoveInput.y == 0.0f);
-    CHECK(Character->MoveSpeedMps == physics::CharacterControllerComponent{}.MoveSpeedMps);
+    const auto* MoveIntent = Engine.GetWorld().TryGet<physics::CharacterMoveInputComponent>(Player);
+    REQUIRE(MoveIntent != nullptr);
+    CHECK(MoveIntent->MoveInput.x == 0.0f);
+    CHECK(MoveIntent->MoveInput.y == 0.0f);
+    CHECK(MoveIntent->MoveSpeedMps == physics::CharacterMoveInputComponent{}.MoveSpeedMps);
     CHECK(Module.SawInventoryKeyPressed);
     CHECK(Module.SawChoice1KeyDown);
 
@@ -158,7 +158,8 @@ TEST_CASE(
     // A character without PlayerCharacterControl is steered by other game code: the player's input leaves it alone.
     const world::EntityId Other = World.Spawn("OtherCharacter");
     World.AddOrReplace<world::TransformComponent>(Other).Position = core::WorldPosition64{6.0, 1.0, 6.0};
-    World.AddOrReplace<physics::CharacterControllerComponent>(Other).MoveSpeedMps = 2.2f;
+    World.AddOrReplace<physics::CharacterControllerComponent>(Other);
+    World.AddOrReplace<physics::CharacterMoveInputComponent>(Other).MoveSpeedMps = 2.2f;
 
     u64 Tick = 0;
     const auto Play = [&](i32 Ticks, core::Vec2 Move, const std::vector<platform::KeyCode>& Keys) {
@@ -174,8 +175,8 @@ TEST_CASE(
             REQUIRE(Engine.StepFrame());
         }
     };
-    const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterControllerComponent& {
-        return *World.TryGet<physics::CharacterControllerComponent>(Entity);
+    const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
+        return *World.TryGet<physics::CharacterMoveInputComponent>(Entity);
     };
 
     Play(40, core::Vec2{0.0f, 1.0f}, {});
@@ -224,6 +225,7 @@ TEST_CASE(
         const world::EntityId Entity = World.Spawn(Name);
         World.AddOrReplace<world::TransformComponent>(Entity).Position = core::WorldPosition64{X, 1.0, 6.0};
         World.AddOrReplace<physics::CharacterControllerComponent>(Entity);
+        World.AddOrReplace<physics::CharacterMoveInputComponent>(Entity);
         World.AddOrReplace<gameplay::PlayerCharacterControlComponent>(Entity);
         return Entity;
     };
@@ -242,8 +244,8 @@ TEST_CASE(
     const world::EntityId RigA = SpawnRig("RigA", CharacterA);
     const world::EntityId RigB = SpawnRig("RigB", CharacterB);
 
-    const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterControllerComponent& {
-        return *World.TryGet<physics::CharacterControllerComponent>(Entity);
+    const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
+        return *World.TryGet<physics::CharacterMoveInputComponent>(Entity);
     };
     const auto YawOf = [&World](world::EntityId Rig) {
         return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Rig)->OrbitYawDeg.Value;

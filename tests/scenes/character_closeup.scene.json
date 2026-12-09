@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "tag": "",
       "uuid": "971922c1-c0bc-5445-934d-9f9e6e42894e",
       "components": {
         "FreeFlyCamera": {},
@@ -35,7 +34,6 @@
     },
     {
       "name": "SunAndIblSky",
-      "tag": "Environment",
       "uuid": "b08c3216-f08c-5649-8568-5f6df1080fb9",
       "components": {
         "DirectionalLight": {
@@ -44,8 +42,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012,
-          "sun_direction": [-0.5503027497914861, 0.600330272499803, -0.5803192634164761]
+          "shadow_normal_bias": 0.012
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
@@ -54,12 +51,19 @@
           "sky_luminance_nits": 27800.0,
           "sky_zenith_color": [0.12, 0.3, 0.7],
           "toon_profile": "closeup"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "StudioFloor",
-      "tag": "",
       "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
       "components": {
         "MaterialOverride": {
@@ -81,7 +85,6 @@
     },
     {
       "name": "BackdropWall",
-      "tag": "",
       "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
       "components": {
         "MaterialOverride": {
@@ -103,7 +106,6 @@
     },
     {
       "name": "BustPedestal",
-      "tag": "",
       "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
       "components": {
         "MaterialOverride": {
@@ -125,7 +127,6 @@
     },
     {
       "name": "ToonTestKitBust",
-      "tag": "",
       "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
       "components": {
         "Mesh": {
@@ -141,7 +142,6 @@
     },
     {
       "name": "VrmHeroine",
-      "tag": "",
       "uuid": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
       "components": {
         "AnimationClipPlayer": {
