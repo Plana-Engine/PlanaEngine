@@ -12,10 +12,10 @@
 
 namespace plana::asset {
 
-[[nodiscard]] std::string SerializeMmdRigJson(const MmdRigData& Rig);
+[[nodiscard]] std::string MmdRigToJsonText(const MmdRigData& Rig);
 
 // Parses and validates (every joint index < JointCount, finite numbers, non-empty chains). On failure Out is left
 // empty and OutError says why.
-[[nodiscard]] bool ParseMmdRigJson(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError);
+[[nodiscard]] bool MmdRigFromJsonText(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError);
 
 }  // namespace plana::asset

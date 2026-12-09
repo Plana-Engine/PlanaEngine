@@ -137,7 +137,7 @@ public:
         return UiOverlayActive;
     }
 
-    // Adds or replaces a context from code. It survives LoadFromJson (Hot Reload of the bindings file) unless the
+    // Adds or replaces a context from code. It survives FromJson (Hot Reload of the bindings file) unless the
     // file defines a context with the same name; ResetDefaults removes it.
     void RegisterContext(std::string Name, InputContextBindings Bindings);
     [[nodiscard]] bool HasContext(std::string_view Name) const;
@@ -179,7 +179,7 @@ public:
     }
 
     [[nodiscard]] core::Json ToJson() const;
-    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
     [[nodiscard]] bool PatchFromJson(const core::Json& PatchJson, std::string& OutError);
 
     [[nodiscard]] bool LoadFromFile(
@@ -234,7 +234,7 @@ private:
     bool UiOverlayActive = false;
     GamepadCurveParams GamepadCurve{};
     std::unordered_map<std::string, InputContextBindings> Contexts;
-    // Contexts registered from code (game modules). LoadFromJson keeps them unless the JSON defines the same name,
+    // Contexts registered from code (game modules). FromJson keeps them unless the JSON defines the same name,
     // so a hot reload of input_actions.json never drops a game's context.
     std::unordered_map<std::string, InputContextBindings> CodeContexts;
     ResolvedInputActions LastResolved{};

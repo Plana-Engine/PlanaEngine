@@ -464,7 +464,7 @@ TEST_CASE("Removing the motion root puts the hips at the origin facing forward (
 TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][motionmatching]") {
     anim::AnimationGraphStore Store;
     std::string Error;
-    REQUIRE(Store.LoadFromJsonString(
+    REQUIRE(Store.FromJsonText(
         R"({
         "profiles": {
             "default": {},
@@ -550,7 +550,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
     anim::AnimationGraphStore Store;
     std::string Error;
-    REQUIRE(Store.LoadFromJsonString(
+    REQUIRE(Store.FromJsonText(
         R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
         {"event": "Breath", "phase": 0.5}
@@ -564,7 +564,7 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Profile->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
 
     anim::AnimationGraphStore Rejected;
-    CHECK_FALSE(Rejected.LoadFromJsonString(
+    CHECK_FALSE(Rejected.FromJsonText(
         R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
     ]}}})",
@@ -573,7 +573,7 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Error.find("foot") != std::string::npos);
 
     // A misspelled key is an error naming its path, not a silently ignored setting.
-    CHECK_FALSE(Rejected.LoadFromJsonString(
+    CHECK_FALSE(Rejected.FromJsonText(
         R"({"profiles": {"default": {"states": {"Jumping": {
         "clip": "a/jump", "loopping": true
     }}}}})",
@@ -581,7 +581,7 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     ));
     CHECK(Error.find("profiles.default.states.Jumping") != std::string::npos);
     CHECK(Error.find("'loopping'") != std::string::npos);
-    CHECK_FALSE(Rejected.LoadFromJsonString(R"({"profiles": {"default": {}}, "default_profile": "missing"})", Error));
+    CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})", Error));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)

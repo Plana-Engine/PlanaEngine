@@ -69,7 +69,7 @@ constexpr const char* TestEffectPath = "engine://particles/test.particle.json";
 
 void LoadEffect(world::ParticleSimulation& Simulation, const core::Json& Effect, const char* Path = TestEffectPath) {
     std::string Error;
-    REQUIRE(Simulation.GetEffects().LoadFromJson(Path, Effect, Error));
+    REQUIRE(Simulation.GetEffects().FromJson(Path, Effect, Error));
     CHECK(Error.empty());
 }
 

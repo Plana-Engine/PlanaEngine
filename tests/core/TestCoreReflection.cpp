@@ -68,7 +68,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     Transform.Scale = plana::core::Vec3{2.0f, 3.0f, 4.0f};
 
     const auto& TransformDescription = TransformComponent::DescribeType();
-    const plana::core::Json Serialized = TransformDescription.SerializeToJson(&Transform);
+    const plana::core::Json Serialized = TransformDescription.ToJson(&Transform);
     REQUIRE(Serialized["position"][0].AsF64().value_or(0.0) == Catch::Approx(125000.5).margin(1e-9));
     REQUIRE(Serialized["position"][2].AsF64().value_or(0.0) == Catch::Approx(987654.125).margin(1e-9));
 
@@ -200,7 +200,7 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
 
     StaticMeshComponent Mesh{};
     Mesh.ShadingOverride = ShadingModelOverride::Unlit;
-    CHECK(Description.SerializeToJson(&Mesh)["shading_override"] == "Unlit");
+    CHECK(Description.ToJson(&Mesh)["shading_override"] == "Unlit");
     std::string Error;
     CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_override", 1}}, Error));
     CHECK(Mesh.ShadingOverride == ShadingModelOverride::Unlit);
@@ -468,7 +468,7 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     CHECK(Probe.Links[0] == Link);
 
     // Writing back gives the same JSON.
-    Json Serialized = Description.SerializeToJson(&Probe);
+    Json Serialized = Description.ToJson(&Probe);
     CHECK(Serialized["counts"] == Patch["counts"]);
     CHECK(Serialized["names"] == Patch["names"]);
     CHECK(Serialized["links"] == Patch["links"]);

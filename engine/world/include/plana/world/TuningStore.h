@@ -47,7 +47,7 @@ public:
 
     [[nodiscard]] core::Json ToJson() const;
     // Replaces every value from the file format. On failure the store is left untouched.
-    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
     // Patches fields: a JSON object of ParamsType fields, never the file format. On failure the store is left
     // untouched.
     [[nodiscard]] bool PatchFromJson(const core::Json& FieldPatch, std::string& OutError);

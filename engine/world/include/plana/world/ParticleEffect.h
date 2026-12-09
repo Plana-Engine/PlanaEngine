@@ -233,7 +233,7 @@ public:
     [[nodiscard]] std::shared_ptr<const ParticleEffectDescription> Get(std::string_view Path);
     // Replaces (or adds) the effect at Path from a parsed document: hot reload and tests. On failure the previous
     // effect stays.
-    [[nodiscard]] bool LoadFromJson(std::string_view Path, const core::Json& Root, std::string& OutError);
+    [[nodiscard]] bool FromJson(std::string_view Path, const core::Json& Root, std::string& OutError);
     [[nodiscard]] bool Contains(std::string_view Path) const;
     // Paths read from files since the last call (the runtime watches them for hot reload).
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths();

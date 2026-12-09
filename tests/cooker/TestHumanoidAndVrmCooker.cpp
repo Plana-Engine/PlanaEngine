@@ -560,7 +560,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         std::string MalformedError;
         bool MalformedOk = true;
         REQUIRE_NOTHROW(
-            MalformedOk = asset::ParseHumanoidAvatarFromJson(NullTypedJson, MalformedAvatar, MalformedError)
+            MalformedOk = asset::HumanoidAvatarFromJsonText(NullTypedJson, MalformedAvatar, MalformedError)
         );
         CHECK_FALSE(MalformedOk);
         CHECK_FALSE(MalformedError.empty());
