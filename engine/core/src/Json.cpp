@@ -137,18 +137,23 @@ private:
 
 }  // namespace
 
-Json::Json(std::initializer_list<Json> Items) {
-    const bool LooksLikeObject = std::ranges::all_of(Items, [](const Json& Item) {
-        return Item.IsArray() && Item.Size() == 2 && Item.Elements()[0].IsString();
+Json::Json(std::initializer_list<JsonListItem> Items) {
+    const bool LooksLikeObject = std::ranges::all_of(Items, [](const JsonListItem& Item) {
+        return Item.Value.IsArray() && Item.Value.Size() == 2 && Item.Value.Elements()[0].IsString();
     });
     if (LooksLikeObject && Items.size() > 0) {
         Storage = ObjectStorage{};
-        for (const Json& Item : Items) {
-            (*this)[*Item.Elements()[0].AsString()] = Item.Elements()[1];
+        for (const JsonListItem& Item : Items) {
+            (*this)[*Item.Value.Elements()[0].AsString()] = Item.Value.Elements()[1];
         }
         return;
     }
-    Storage = ArrayStorage(Items.begin(), Items.end());
+    ArrayStorage Array;
+    Array.reserve(Items.size());
+    for (const JsonListItem& Item : Items) {
+        Array.push_back(Item.Value);
+    }
+    Storage = std::move(Array);
 }
 
 Json Json::MakeArray(std::initializer_list<Json> Elements) {

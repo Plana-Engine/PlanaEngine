@@ -36,6 +36,8 @@
 
 namespace plana::core {
 
+class JsonListItem;
+
 class Json final {
 public:
     // An object's members, sorted by key (byte order).
@@ -79,9 +81,11 @@ public:
         requires std::is_constructible_v<Json, const ElementType&>
     Json(const std::array<ElementType, Count>& Elements);
     // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
-    // array. Json{} is null, and a braced list holding one Json ({X}) copies X on some compilers (MSVC) and wraps it
-    // on others (GCC): use MakeArray / MakeObject when the shape must not depend on the items.
-    Json(std::initializer_list<Json> Items);
+    // array. Json{} is null. Inside a braced list, {X} is always a one-element array, also when X is a Json (the items
+    // are JsonListItem, so no compiler treats {X} as a copy of X). A whole value braced from one Json (Json V{X}, or
+    // {X} passed as a Json argument) still differs by compiler: copy with Json(X), wrap with MakeArray({X}). Use
+    // MakeArray / MakeObject when the shape must not depend on the items.
+    Json(std::initializer_list<JsonListItem> Items);
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
     [[nodiscard]] static Json MakeObject();
@@ -192,6 +196,22 @@ private:
 
 // One member of an object: [Key, Value] in a structured binding.
 using JsonMember = Json::MemberMap::value_type;
+
+// One item of a braced Json list. A distinct type on purpose: list-initializing a Json from {X} where X is a Json
+// copies X on some compilers and wraps it on others, but an item of another type is always wrapped.
+class JsonListItem final {
+public:
+    // Implicit on purpose: the values of a braced list convert to items.
+    template <typename ValueType>
+        requires std::is_constructible_v<Json, ValueType&&>
+    JsonListItem(ValueType&& InValue)
+        : Value(std::forward<ValueType>(InValue)) {}
+    // A nested braced list ({"key", value} or {1, 2}).
+    JsonListItem(std::initializer_list<JsonListItem> Items)
+        : Value(Items) {}
+
+    Json Value;
+};
 
 inline Json::Json() noexcept = default;
 inline Json::Json(const Json& Other) = default;
