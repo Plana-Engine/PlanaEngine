@@ -427,16 +427,16 @@ bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
     if (!Vfs.ReadText(LogicalPath, Text)) {
         return false;
     }
-    return LoadFromJsonString(Text);
+    return FromJsonText(Text);
 }
 
-bool SpringBoneTuningStore::LoadFromJsonString(std::string_view JsonText) {
+bool SpringBoneTuningStore::FromJsonText(std::string_view JsonText) {
     const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
     std::string Error;
-    return LoadFromJson(Root, Error);
+    return FromJson(Root, Error);
 }
 
-bool SpringBoneTuningStore::LoadFromJson(const core::Json& Root, std::string& OutError) {
+bool SpringBoneTuningStore::FromJson(const core::Json& Root, std::string& OutError) {
     SpringBoneTuningParams Parsed{};
     if (!ParseParamsFromJson(Root, Parsed, OutError)) {
         return false;

@@ -101,7 +101,7 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     plana::world::World& World = Content.Target;
     std::string Error;
     const plana::core::Json Scene = MakeScene({MakeInstanceEntry(FirstRootUuid, "TurretA", 3.0)});
-    REQUIRE(plana::world::SceneSerializer::LoadFromJson(World, Scene, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, Scene, Error));
     CHECK(World.GetAliveEntityCount() == 2u);
 
     const plana::world::EntityId Root = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
@@ -115,14 +115,14 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     REQUIRE(Barrel.IsValid());
     CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == ParseUuid(FirstRootUuid));
 
-    const plana::core::Json Saved = plana::world::SceneSerializer::SaveToJson(World);
+    const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
     REQUIRE(Saved["entities"].Size() == 1u);
     const plana::core::Json& Components = Saved["entities"][0]["components"];
     CHECK(Components.Contains("Prefab"));
     CHECK(Components.Contains("Transform"));
     CHECK_FALSE(Components.Contains("StaticMesh"));
     // The saved scene loads back into the same instance.
-    REQUIRE(plana::world::SceneSerializer::LoadFromJson(World, Saved, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, Saved, Error));
     CHECK(World.GetAliveEntityCount() == 2u);
     CHECK(Content.Barrel(FirstRootUuid).IsValid());
 }
@@ -136,13 +136,13 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
     SECTION("an instance root with its own component values") {
         plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
         Entry["components"]["StaticMesh"] = {{"visible", false}};
-        CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(World, MakeScene({Entry}), Error));
+        CHECK_FALSE(plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}), Error));
         CHECK_THAT(Error, ContainsSubstring("instance overrides are not supported"));
     }
     SECTION("a missing prefab") {
         plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
         Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
-        CHECK_FALSE(plana::world::SceneSerializer::LoadFromJson(World, MakeScene({Entry}), Error));
+        CHECK_FALSE(plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}), Error));
         CHECK_THAT(Error, ContainsSubstring("missing.prefab.json"));
     }
     // The world is left as it was.
@@ -155,7 +155,7 @@ TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[
     plana::world::World& World = Content.Target;
     std::string Error;
     const plana::core::Json First = MakeScene({MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0)});
-    REQUIRE(plana::world::SceneSerializer::LoadFromJson(World, First, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, First, Error));
 
     // A second instance appears; the first one's barrel stays although the file does not list it.
     const plana::core::Json Second = MakeScene(

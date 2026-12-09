@@ -63,8 +63,8 @@ public:
     SpringBoneTuningStore() = default;
 
     [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText);
-    [[nodiscard]] bool LoadFromJson(const core::Json& Root, std::string& OutError);
+    [[nodiscard]] bool FromJsonText(std::string_view JsonText);
+    [[nodiscard]] bool FromJson(const core::Json& Root, std::string& OutError);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
     // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.

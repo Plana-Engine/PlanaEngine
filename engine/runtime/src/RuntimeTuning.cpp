@@ -41,8 +41,8 @@ void Runtime::RegisterCoreTuningDomains() {
         AnimationGraphEntry.InspectFunction = [this]() {
             return Self->Animation.GetAnimationGraphStore().Inspect();
         };
-        AnimationGraphEntry.LoadFromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
-            return Self->Animation.GetAnimationGraphStore().LoadFromJsonString(core::ToCompactJsonText(Root), OutError);
+        AnimationGraphEntry.FromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
+            return Self->Animation.GetAnimationGraphStore().FromJsonText(core::ToCompactJsonText(Root), OutError);
         };
         AnimationGraphEntry.HasProfiles = true;
         AnimationGraphEntry.PatchFromJsonFunction =
@@ -71,8 +71,8 @@ void Runtime::RegisterCoreTuningDomains() {
         SpringBoneEntry.InspectFunction = [this]() {
             return Self->Animation.GetSpringBoneTuning().Inspect();
         };
-        SpringBoneEntry.LoadFromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
-            return Self->Animation.GetSpringBoneTuning().LoadFromJson(Root, OutError);
+        SpringBoneEntry.FromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
+            return Self->Animation.GetSpringBoneTuning().FromJson(Root, OutError);
         };
         SpringBoneEntry.PatchFromJsonFunction =
             [this](const core::Json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
@@ -109,8 +109,8 @@ void Runtime::RegisterCoreTuningDomains() {
         SurfacesEntry.InspectFunction = [this]() {
             return Self->Physics.GetSurfaceMaterialTable().Inspect();
         };
-        SurfacesEntry.LoadFromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
-            return Self->Physics.GetSurfaceMaterialTable().LoadFromJson(Root, OutError);
+        SurfacesEntry.FromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
+            return Self->Physics.GetSurfaceMaterialTable().FromJson(Root, OutError);
         };
         SurfacesEntry.PatchFromJsonFunction =
             [this](const core::Json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {
@@ -142,8 +142,8 @@ void Runtime::RegisterCoreTuningDomains() {
         InputEntry.InspectFunction = [this]() {
             return Self->InputActions.Inspect();
         };
-        InputEntry.LoadFromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
-            return Self->InputActions.LoadFromJson(Root, OutError);
+        InputEntry.FromJsonFunction = [this](const core::Json& Root, std::string& OutError) {
+            return Self->InputActions.FromJson(Root, OutError);
         };
         InputEntry.PatchFromJsonFunction =
             [this](const core::Json& Patch, std::string_view /*ProfileName*/, std::string& OutError) {

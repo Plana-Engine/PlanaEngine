@@ -628,11 +628,11 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // JSON round trip preserves every profile.
     runtime::ToonTuningStore Reloaded;
-    REQUIRE(Reloaded.LoadFromJson(Toon.ToJson(), Error));
+    REQUIRE(Reloaded.FromJson(Toon.ToJson(), Error));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
     runtime::PostProcessTuningStore Post;
-    REQUIRE(Post.LoadFromJson(
+    REQUIRE(Post.FromJson(
         core::Json{
             {"profiles",
              {{"default", core::Json::MakeObject()},

@@ -170,7 +170,7 @@ bool ParseEntityEntry(
 
 }  // namespace
 
-core::Json SceneSerializer::SaveToJson(const World& SourceWorld) {
+core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     struct SortedEntityRecord {
         std::string UuidText;
         EntityId Id{};
@@ -229,7 +229,7 @@ core::Json SceneSerializer::SceneComponentsOf(
     return Kept;
 }
 
-bool SceneSerializer::LoadFromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError) {
+bool SceneSerializer::FromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError) {
     SceneHeader Header;
     if (!ValidateSceneHeader(RootJson, Header, OutError)) {
         return false;
@@ -362,7 +362,7 @@ bool SceneSerializer::HotReloadFromJson(
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
     ValidationWorld.GetPrefabs() = TargetWorld.GetPrefabs();
-    if (!LoadFromJson(ValidationWorld, RootJson, OutError)) {
+    if (!FromJson(ValidationWorld, RootJson, OutError)) {
         return false;
     }
 
@@ -544,7 +544,7 @@ bool SceneSerializer::LoadSceneFile(
     }
 
     const core::Json& Parsed = *ParsedText;
-    return LoadFromJson(TargetWorld, Parsed, OutError);
+    return FromJson(TargetWorld, Parsed, OutError);
 }
 
 }  // namespace plana::world
