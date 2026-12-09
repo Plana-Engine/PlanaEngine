@@ -239,17 +239,6 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& DebugWireBoxComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<DebugWireBoxComponent>(
-            "DebugWireBox",
-            "Draws a debug wire box of the unit cube scaled by the transform"
-        )
-            .Requires<MeshComponent>()
-            .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& VisibilityComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<VisibilityComponent>(

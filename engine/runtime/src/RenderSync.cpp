@@ -436,28 +436,6 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
             const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
 
-            if (Context.ActiveWorld.Has<world::DebugWireBoxComponent>(Entity)) {
-                world::DebugDrawBuffer TemporaryWire;
-                TemporaryWire.AddWireBox(
-                    Transform.Position,
-                    Transform.Scale * 0.5f,
-                    Transform.Rotation,
-                    core::Vec4{1.0f, 0.90f, 0.20f, 1.0f},
-                    true,
-                    1
-                );
-                for (const world::DebugLineCommand& Command : TemporaryWire.GetLines()) {
-                    Scene.DebugLines.push_back(
-                        render::DebugLineSegment{
-                            .CameraRelativeStart = Command.Start.ToCameraRelative(Scene.Camera.WorldOrigin),
-                            .CameraRelativeEnd = Command.End.ToCameraRelative(Scene.Camera.WorldOrigin),
-                            .Color = Command.Color,
-                            .DepthTest = Command.DepthTest,
-                        }
-                    );
-                }
-            }
-
             render::RenderObject Object{};
             Object.EntityId = Entity.Pack64();
             Object.WorldPosition = Transform.Position;

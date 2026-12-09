@@ -802,8 +802,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(ComponentNames.insert(Description->Name).second);
         // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
         // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
-        if (Description->Name != "FreeFlyCamera" && Description->Name != "DebugWireBox" &&
-            Description->Name != "CharacterExternalControl") {
+        if (Description->Name != "FreeFlyCamera" && Description->Name != "CharacterExternalControl") {
             CHECK_FALSE(Description->Fields.empty());
         }
 

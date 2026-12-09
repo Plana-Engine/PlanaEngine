@@ -522,7 +522,6 @@ bool Runtime::RegisterEngineSystems() {
             world::DepthOfFieldRuntimeComponent,
             world::MeshComponent,
             world::MaterialOverrideComponent,
-            world::DebugWireBoxComponent,
             world::VisibilityComponent,
             anim::SkinnedMeshComponent,
             anim::LeaderPoseComponent,

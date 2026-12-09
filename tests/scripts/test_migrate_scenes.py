@@ -113,6 +113,12 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"RigidBody": {"layer": "DynamicProp", "mass_kg": 1420.0}})
 
+    def test_drops_the_removed_engine_components(self):
+        scene = {"entities": [{"components": {"DebugWireBox": {}, "Mesh": {"mesh_asset_path": "engine://models/m"}}}]}
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"Mesh": {"mesh_asset_path": "engine://models/m"}})
+
     def test_renames_renamed_engine_assets(self):
         timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
         scene = {"entities": [{"components": {"Timeline": timeline}}]}
@@ -399,7 +405,6 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(
             components[1],
             {
-                "DebugWireBox": {},
                 "MaterialOverride": {
                     "material_asset_path": "",
                     "shading_model": "FromMaterial",

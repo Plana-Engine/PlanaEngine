@@ -30,7 +30,6 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<BoneSocketRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
-    RegisterComponent<DebugWireBoxComponent>();
     RegisterComponent<VisibilityComponent>();
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();

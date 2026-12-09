@@ -235,11 +235,6 @@ struct MaterialOverrideComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Marks a Mesh drawn with a debug wire box of the unit cube scaled by its transform. It has no fields.
-struct DebugWireBoxComponent {
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 // Whether an entity is drawn, as set on it (Bevy `Visibility`). Inherited follows the ChildOf parent (a root is
 // visible), Visible shows it whatever the parent, Hidden hides it and every child that inherits.
 enum class Visibility : u8 {
