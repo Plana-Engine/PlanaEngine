@@ -39,6 +39,8 @@ struct StickHold {
     i32 Ticks = 0;
     core::Vec2 MoveAxis{0.0f, 0.0f};
     bool Sprint = false;
+    // Presses jump on the first tick.
+    bool Jump = false;
 };
 
 // Puts the player at Position facing YawDeg with the camera behind it, and lets it stand still for a second.

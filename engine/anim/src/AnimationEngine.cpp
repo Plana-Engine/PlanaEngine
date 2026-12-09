@@ -1090,6 +1090,7 @@ void AnimationEngine::PrepareStage(
             Item.EntityWorldPosition = TransformComponent->Position;
             Item.EntityWorldRotation = TransformComponent->Rotation;
             Item.EntityWorldScale = TransformComponent->Scale;
+            Item.EntityTeleportSerial = TransformComponent->TeleportSerial;
         }
         Item.State = &State;
         Item.Carried = &Run;

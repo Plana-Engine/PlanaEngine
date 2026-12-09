@@ -474,16 +474,19 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         );
         OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
     }
-    const f32 DeltaSec = MakeLocomotionFrame(Item).DeltaSec;
+    const LocomotionFrameInfo Frame = MakeLocomotionFrame(Item);
+    const f32 DeltaSec = Frame.DeltaSec;
     if (DeltaSec > 0.0f) {
         // The knee of the standing leg stays a little bent, so the hips rise less between the steps down a slope.
         constexpr f32 RiseHalfLifeSec = 0.12f;
         const f32 Held = std::exp2(-DeltaSec / RiseHalfLifeSec);
         OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
         Run.Locomotion.PelvisReachM = OffsetM;
-        const f32 RiseM = VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y));
         // The hips stay where they were in the world when the capsule steps, then follow on a critically damped
-        // spring: their speed changes smoothly, so neither a stair nor the capsule's own step makes them jump.
+        // spring: their speed changes smoothly, so neither a stair nor the capsule's own step makes them jump. In the
+        // air the capsule's rise and fall is the jump itself: the hips go with it.
+        const f32 RiseM =
+            Frame.Grounded ? VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y)) : 0.0f;
         core::Vec3 Shown{0.0f, Run.Locomotion.PelvisOffsetM - RiseM, 0.0f};
         core::Vec3 Velocity{0.0f, Run.Locomotion.PelvisOffsetVelocityMps, 0.0f};
         DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, HalfLifeSec, DeltaSec);
