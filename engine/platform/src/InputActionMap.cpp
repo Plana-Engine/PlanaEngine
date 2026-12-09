@@ -285,7 +285,6 @@ void InputActionMap::ResetDefaults() {
         .Right = {KeyCode::KeyD},
     };
     const std::vector<KeyCode> SprintKeys{KeyCode::LeftShift, KeyCode::RightShift, KeyCode::GamepadRightShoulder};
-    const std::vector<KeyCode> CameraToggleKeys{KeyCode::KeyV, KeyCode::GamepadNorth};
 
     InputContextBindings DefaultContext{};
     DefaultContext.Move = WasdMove;
@@ -293,15 +292,12 @@ void InputActionMap::ResetDefaults() {
     DefaultContext.Actions["sprint"] = SprintKeys;
     DefaultContext.Actions["crouch"] = {KeyCode::LeftControl, KeyCode::KeyC, KeyCode::GamepadLeftStick};
     DefaultContext.Actions["interact"] = {KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest};
-    DefaultContext.Actions["camera_toggle"] = CameraToggleKeys;
     DefaultContext.Actions["primary_action"] = {KeyCode::MouseLeft};
-    DefaultContext.Actions["secondary_action"] = {KeyCode::MouseRight};
     Contexts.emplace("Default", std::move(DefaultContext));
 
     InputContextBindings FreeCameraContext{};
     FreeCameraContext.Move = WasdMove;
     FreeCameraContext.Actions["sprint"] = SprintKeys;
-    FreeCameraContext.Actions["camera_toggle"] = CameraToggleKeys;
     // Unreal-style viewport fly: the camera moves and turns only while "look" is held.
     FreeCameraContext.Actions["look"] = {KeyCode::MouseRight};
     FreeCameraContext.Actions["fly_up"] = {KeyCode::KeyE};

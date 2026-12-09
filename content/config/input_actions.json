@@ -6,12 +6,10 @@
       "axes": {},
       "camera_look": true,
       "actions": {
-        "camera_toggle": ["KeyV", "GamepadNorth"],
         "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
         "interact": ["KeyE", "KeyF", "GamepadWest"],
         "jump": ["Space", "GamepadSouth"],
         "primary_action": ["MouseLeft"],
-        "secondary_action": ["MouseRight"],
         "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
       },
       "move": {
@@ -25,7 +23,6 @@
       "axes": {},
       "camera_look": true,
       "actions": {
-        "camera_toggle": ["KeyV", "GamepadNorth"],
         "fly_down": ["KeyQ"],
         "fly_up": ["KeyE"],
         "look": ["MouseRight"],
