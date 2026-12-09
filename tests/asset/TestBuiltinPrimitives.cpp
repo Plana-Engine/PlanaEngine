@@ -161,9 +161,7 @@ TEST_CASE(
         INFO(std::string(MeshAssetPath));
         const std::optional<plana::render::RenderMeshKind> Kind = plana::render::FindBuiltinMesh(MeshAssetPath);
         REQUIRE(Kind.has_value());
-        // DemoCube is never a primitive key, so it doubles as the "missing" value here.
-        const plana::render::RenderMeshKind MeshKind = Kind.value_or(plana::render::RenderMeshKind::DemoCube);
-        CHECK(MeshKind != plana::render::RenderMeshKind::DemoCube);
+        const plana::render::RenderMeshKind MeshKind = *Kind;
         CHECK(SeenKinds.insert(MeshKind).second);
 
         const plana::asset::BuiltinPrimitiveMesh Mesh = plana::asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
@@ -174,7 +172,7 @@ TEST_CASE(
         REQUIRE(VertexOffset + Mesh.Vertices.size() <= Atlas.Vertices.size());
         CHECK(Atlas.Vertices[VertexOffset].Position == Mesh.Vertices.front().Position);
     }
-    CHECK(SeenKinds.size() + 1 == plana::render::RenderMeshKindCount);
+    CHECK(SeenKinds.size() == plana::render::RenderMeshKindCount);
     CHECK_FALSE(plana::render::FindBuiltinMesh("engine://primitives/torus").has_value());
 }
 
