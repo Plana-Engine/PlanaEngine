@@ -180,8 +180,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Details: ARCHITECTURE 3.5 (game project descriptor, `required_game_module`), 3.6 (VFS).
   **Checked:** `cmake/PlanaGameProject.cmake`, CTest `plana_content_paths_check`.
 - **Tests With Every Change** (`tests-with-every-change`): Every feature or bugfix adds Catch2 tests in `tests/<module>/`, named like the engine or tools module it tests (a game's in `tests/games/<name>/`; shared helpers only in `tests/support/`; the first Catch2 tag is the folder name, such as `[render]`); a test that cannot start the GPU/`Runtime` it needs calls `PLANA_TEST_GPU_UNAVAILABLE(Reason)`, never `SUCCEED`/`WARN` + `return`.
+  Temp files and folders come only from `tests/support/TestTemporaryPath.h`, so worktrees running tests at once never collide.
   A green CI run is the reference result.
-  **Checked:** GPU-unavailable tests fail on CI; tests must run 80% of the changed engine, tools and games lines (a line that starts a `PLANA_LOG_*` call does not count) and notice 60% of the Mull mutants planted on them (Linux CI, `scripts/ci/mutation_changed_lines.py`).
+  **Checked:** GPU-unavailable tests fail on CI; `temp_directory_path()` in tests (`cmake/CheckArchitecture.cmake`); tests must run 80% of the changed engine, tools and games lines (a line that starts a `PLANA_LOG_*` call does not count) and notice 60% of the Mull mutants planted on them (Linux CI, `scripts/ci/mutation_changed_lines.py`).
   **Unchecked:** whether the tests check the right results.
 
 ### 3.3 Left to the Style Tools
