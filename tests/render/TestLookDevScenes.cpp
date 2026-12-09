@@ -6,6 +6,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -38,7 +39,7 @@ using namespace plana;
 }
 
 constexpr std::array<std::string_view, 3> Presets = {"day", "night", "indoor"};
-constexpr std::array<std::string_view, 4> Shots = {"Shot_Full", "Shot_Face", "Shot_Feet", "Shot_Kit"};
+constexpr std::array<std::string_view, 5> Shots = {"Shot_Medium", "Shot_Full", "Shot_Face", "Shot_Feet", "Shot_Kit"};
 
 [[nodiscard]] f64 MeanLuminance(const render::ImageRgba8& Image) {
     f64 Sum = 0.0;
@@ -74,7 +75,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
             REQUIRE(Engine.StepFrames(2) == 2ULL);
             world::World& World = Engine.GetWorld();
 
-            // Exactly one active camera (Shot_Full), so opening the scene in a window starts on the full shot.
+            // Exactly one active camera (Shot_Medium), so opening the scene in a window starts on the medium shot.
             u32 ActiveCount = 0;
             for (const std::string_view Name : Shots) {
                 const auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
@@ -95,7 +96,7 @@ TEST_CASE("Look-dev presets share the shot cameras and keep every shot exposed",
                 const f64 Mean = MeanLuminance(Image);
                 CHECK(Mean > 0.04);
                 CHECK(Mean < 0.85);
-                if (Shot == "Shot_Full" || Shot == "Shot_Face") {
+                if (Shot == "Shot_Medium" || Shot == "Shot_Full" || Shot == "Shot_Face") {
                     CHECK(Engine.GetRenderer()->GetLastFrameStats().ToonInstances > 0u);
                 }
             }
@@ -111,7 +112,7 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
         std::string_view Golden;
     };
     static constexpr std::array<GoldenShot, 2> Goldens = {{
-        {.Preset = "day", .Shot = "Shot_Full", .Golden = "lookdev_day_full_320x240.png"},
+        {.Preset = "day", .Shot = "Shot_Medium", .Golden = "lookdev_day_medium_320x240.png"},
         {.Preset = "night", .Shot = "Shot_Face", .Golden = "lookdev_night_face_320x240.png"},
     }};
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -148,8 +149,59 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
     }
 }
 
+// The background PBR scene (lookdev_materials, no character): the cooked kit keeps its glTF material extensions and
+// the cook.json detail normal, every shot is exposed, and the wet floor's clear coat takes screen-space reflections.
+TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][lookdev]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeLookDevConfig("materials", 160, 90))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping look-dev materials scene test");
+    }
+    world::World& World = Engine.GetWorld();
+    CHECK(World.FindEntityByName("MaterialKit").IsValid());
+    CHECK(World.TryGet<world::ReflectionProbeComponent>(World.FindEntityByName("CourtyardProbe")) != nullptr);
+
+    // Material 0 is Pbr_WetTile (scripts/generate_pbr_material_kit.py).
+    asset::AssetManager& Assets = Engine.GetAssetManager();
+    const asset::MaterialLease WetTileLease = Assets.LoadMaterialSync("engine://models/pbr_material_kit/mat_0");
+    const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease);
+    REQUIRE(WetTile != nullptr);
+    CHECK(WetTile->SourceName == "Pbr_WetTile");
+    CHECK(WetTile->Description.ClearcoatFactor == 1.0f);
+    CHECK_FALSE(WetTile->DetailNormalTexturePath.empty());
+
+    constexpr std::array<std::string_view, 4> MaterialShots =
+        {"Shot_Wide", "Shot_Floor", "Shot_Metals", "Shot_Specials"};
+    const auto MakeShotActive = [&World, &MaterialShots](std::string_view Shot) {
+        for (const std::string_view Name : MaterialShots) {
+            auto* Camera = World.TryGet<world::CameraComponent>(World.FindEntityByName(Name));
+            REQUIRE(Camera != nullptr);
+            Camera->IsActive = (Name == Shot);
+        }
+    };
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    for (const std::string_view Shot : MaterialShots) {
+        INFO("Shot " << Shot);
+        MakeShotActive(Shot);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
+        const f64 Mean = MeanLuminance(Image);
+        CHECK(Mean > 0.04);
+        CHECK(Mean < 0.85);
+    }
+
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.AntiAliasing = render::AntiAliasingMode::Taa;
+        Params.ScreenReflectionQuality = render::ScreenReflectionQuality::High;
+    });
+    MakeShotActive("Shot_Floor");
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(Engine.GetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
 // Every other golden is drawn with anti-aliasing off; these two guard the anti-aliasing passes themselves, on the day
-// full shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
+// medium shot (character outlines, PBR kit edges, thin shadow edges). TAA runs two full 8-sample jitter cycles before
 // the capture, so its history is the same every run.
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
     struct AntiAliasingShot {
@@ -158,10 +210,12 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
         std::string_view Golden;
     };
     static constexpr std::array<AntiAliasingShot, 2> Goldens = {{
-        {.Mode = render::AntiAliasingMode::Fxaa, .PassName = "FxaaPass", .Golden = "lookdev_day_full_fxaa_320x240.png"},
+        {.Mode = render::AntiAliasingMode::Fxaa,
+         .PassName = "FxaaPass",
+         .Golden = "lookdev_day_medium_fxaa_320x240.png"},
         {.Mode = render::AntiAliasingMode::Taa,
          .PassName = "TaaResolvePass",
-         .Golden = "lookdev_day_full_taa_320x240.png"},
+         .Golden = "lookdev_day_medium_taa_320x240.png"},
     }};
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -174,7 +228,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             Engine.GetRenderTuning().EditParams([&Item](runtime::RenderTuningParams& Params) {
                 Params.AntiAliasing = Item.Mode;
             });
-            MakeActive(Engine.GetWorld(), "Shot_Full");
+            MakeActive(Engine.GetWorld(), "Shot_Medium");
             REQUIRE(Engine.StepFrames(16) == 16ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();
             REQUIRE(TargetRenderer != nullptr);

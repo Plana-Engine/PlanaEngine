@@ -21,6 +21,7 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
     Reader.Read("face_sdf", Rule.FaceSdf);
     Reader.Read("ramp", Rule.Ramp);
     Reader.Read("matcap", Rule.MatCap);
+    Reader.Read("detail_normal", Rule.DetailNormal);
     for (const std::string& Key : Reader.Keys()) {
         if (asset::IsMaterialRuleField(Key)) {
             Reader.ReadRaw(Key, Rule.LookFields[Key]);

@@ -67,11 +67,20 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
                 {"custom_params", {0.1, 0.9}},
                 {"toon_params", {0.5}},
                 {"shade_color", {0.2, 0.3, 0.4}},
+                {"ior", 1.33},
+                {"specular_color", {1.0, 0.5}},
+                {"clearcoat", {0.8, 0.1}},
+                {"detail_uv_scale", 16.0},
             },
             Description,
             Error
         )
     );
+    CHECK(Description.Ior == 1.33f);
+    CHECK(Description.SpecularColorFactor == std::array<plana::f32, 3>{1.0f, 0.5f, 1.0f});
+    CHECK(Description.ClearcoatFactor == 0.8f);
+    CHECK(Description.ClearcoatRoughnessFactor == 0.1f);
+    CHECK(Description.DetailUvScale == 16.0f);
     CHECK(Description.ShadingModel == plana::asset::ShadingModelId::Toon);
     CHECK(Description.PartRole == plana::asset::MaterialPartRole::Hair);
     CHECK((Description.ToonFlags & plana::asset::MaterialToonFlags::DisableOutline) != 0u);
@@ -105,9 +114,12 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description, Error)
     );
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"ior", 0.5}}, Description, Error));
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description, Error));
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
+    CHECK_FALSE(plana::asset::IsMaterialRuleField("detail_normal"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("match"));
 }
 
@@ -120,6 +132,8 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
     Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
     Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
+    Cooked.Ior = 1.33f;
+    Cooked.ClearcoatFactor = 0.8f;
     std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
     std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDescription));
 
@@ -129,6 +143,8 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+        CHECK(Decoded.Ior == Cooked.Ior);
+        CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
     }
 
     SECTION("the first cooked layout decodes with later fields at their defaults") {
@@ -146,6 +162,14 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         // MatCapTextureHash is the last field of the first layout.
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
         // When fields are appended, check here that they decode to their defaults from this short chunk.
+        const MaterialBinaryDescription Defaults{};
+        CHECK(Decoded.Ior == Defaults.Ior);
+        CHECK(Decoded.SpecularFactor == Defaults.SpecularFactor);
+        CHECK(Decoded.SpecularColorFactor == Defaults.SpecularColorFactor);
+        CHECK(Decoded.ClearcoatFactor == Defaults.ClearcoatFactor);
+        CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
+        CHECK(Decoded.DetailNormalTextureHash == Defaults.DetailNormalTextureHash);
+        CHECK(Decoded.DetailUvScale == Defaults.DetailUvScale);
     }
 
     SECTION("too short or larger than this build's layout is rejected") {

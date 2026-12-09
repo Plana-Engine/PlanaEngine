@@ -33,7 +33,7 @@ constexpr std::array<std::pair<std::string_view, ShadingModelId>, 3> ShadingMode
     {"Toon", ShadingModelId::Toon},
 }};
 
-constexpr std::array<std::string_view, 9> RuleFieldKeys = {
+constexpr std::array<std::string_view, 15> RuleFieldKeys = {
     "shading_model",
     "role",
     "outline",
@@ -43,6 +43,12 @@ constexpr std::array<std::string_view, 9> RuleFieldKeys = {
     "toon_params",
     "shade_color",
     "outline_color",
+    "ior",
+    "specular_factor",
+    "specular_color",
+    "clearcoat",
+    "detail_uv_scale",
+    "detail_normal_scale",
 };
 
 [[nodiscard]] bool EqualsIgnoreCase(std::string_view A, std::string_view B) noexcept {
@@ -77,6 +83,10 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
 }
 
 }  // namespace
+
+std::span<const std::string_view> MaterialRuleFieldKeys() noexcept {
+    return RuleFieldKeys;
+}
 
 bool IsMaterialRuleField(std::string_view Key) noexcept {
     for (const std::string_view Field : RuleFieldKeys) {
@@ -154,6 +164,33 @@ bool ApplyMaterialRuleFields(
         Next.ToonFlags |= MaterialToonFlags::HasShadeColor;
     }
     ReadNumbers(Reader, "outline_color", Next.OutlineColor);
+    std::optional<f32> Ior;
+    Reader.Read("ior", Ior);
+    if (Ior) {
+        // KHR_materials_ior: 0 is the "infinite IOR" mode, otherwise at least 1.
+        if (*Ior != 0.0f && !(*Ior >= 1.0f)) {
+            Reader.Fail("ior", "must be 0 or at least 1");
+        } else {
+            Next.Ior = *Ior;
+        }
+    }
+    Reader.Read("specular_factor", Next.SpecularFactor);
+    ReadNumbers(Reader, "specular_color", Next.SpecularColorFactor);
+    std::array<f32, 2> Clearcoat{Next.ClearcoatFactor, Next.ClearcoatRoughnessFactor};
+    if (ReadNumbers(Reader, "clearcoat", Clearcoat)) {
+        Next.ClearcoatFactor = Clearcoat[0];
+        Next.ClearcoatRoughnessFactor = Clearcoat[1];
+    }
+    std::optional<f32> DetailUvScale;
+    Reader.Read("detail_uv_scale", DetailUvScale);
+    if (DetailUvScale) {
+        if (!(*DetailUvScale > 0.0f)) {
+            Reader.Fail("detail_uv_scale", "must be greater than 0");
+        } else {
+            Next.DetailUvScale = *DetailUvScale;
+        }
+    }
+    Reader.Read("detail_normal_scale", Next.DetailNormalScale);
 
     if (!Reader.Finish(OutError)) {
         return false;
@@ -181,6 +218,12 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
         {"custom_params", Description.CustomParams},
         {"toon_params", Description.ToonParams},
         {"outline_color", Description.OutlineColor},
+        {"ior", Description.Ior},
+        {"specular_factor", Description.SpecularFactor},
+        {"specular_color", Description.SpecularColorFactor},
+        {"clearcoat", core::Json::MakeArray({Description.ClearcoatFactor, Description.ClearcoatRoughnessFactor})},
+        {"detail_uv_scale", Description.DetailUvScale},
+        {"detail_normal_scale", Description.DetailNormalScale},
     };
     // Without the flag the shader shades with the albedo, so an unused shade color is left out.
     if (HasFlag(MaterialToonFlags::HasShadeColor)) {

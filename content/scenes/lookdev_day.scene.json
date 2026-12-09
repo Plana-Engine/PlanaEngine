@@ -6,9 +6,8 @@
       "name": "Shot_Full",
       "uuid": "203310cc-6a5b-5ea4-86d6-38107b755e92",
       "components": {
-        "FreeFlyCamera": {},
         "Camera": {
-          "is_active": true
+          "is_active": false
         },
         "Exposure": {
           "ev100": 14.5
@@ -85,8 +84,31 @@
           "near_plane_m": 0.05
         },
         "Transform": {
-          "position": [-0.87, 1.0, -1.25],
-          "rotation": [-0.0477139, 0.0034023, 0.9963255, 0.0710441],
+          "position": [-0.74, 1.05, -1.4000000000000001],
+          "rotation": [-0.0459108, 0.0029766, 0.9968482, 0.0646298],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Medium",
+      "uuid": "9ba8f8e3-611e-5985-ba7a-2f67153915bf",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [-0.75, 1.4, -2.6],
+          "rotation": [-0.0797649, 0.0060227, 0.9939662, 0.0750501],
           "scale": [1.0, 1.0, 1.0]
         }
       }
@@ -152,7 +174,7 @@
           "mesh_asset_path": "engine://models/lookdev_kit"
         },
         "Transform": {
-          "position": [-0.75, 0.0, 0.0],
+          "position": [-0.62, 0.0, -0.1],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

@@ -207,6 +207,9 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **하이브리드 포워드 파이프라인** `[부분: Forward PBR M3 · Depth/Stencil Prepass·Toon 서브프로필 M6 · Clustered 광원 M7 · Thin Normal/Roughness Prepass·SSR 완료 / 포워드 Early-Z 공유 M27 예정]`: G-버퍼 없는 Clustered Forward+ + Depth/Stencil Prepass입니다.
   Bindless 우버 셰이더와 `GpuMaterialData` 분기로 `LitPBR`, Toon 서브프로필(`ToonDefault`·`ToonFace`·`ToonHair`·`ToonEye`), 반투명이 라이팅 경로 하나를 공유합니다.
   화면 공간 반사(SSR)는 프리패스가 함께 쓰는 Thin Normal/Roughness 타깃과 지난 프레임 TAA 결과로 `LitPBR` 표면의 반사만 바꾸고, 광선이 빗나간 곳은 반사 프로브와 하늘 IBL이 그대로 맡습니다.
+  `LitPBR`은 다중 산란 에너지 보정(Fdez-Agüera 2019)으로 거친 금속이 어두워지지 않게 하고, 태양·로컬 광원·IBL이 같은 `PbrSurface`를 씁니다.
+  `LitPBR`은 glTF `KHR_materials_ior`·`specular`(유전체 F0/F90)와 `clearcoat`(기하 노멀을 따르는 코팅 층, SSR 광선은 코팅 층 기준)를 읽습니다.
+  배경 재질은 `<model>.cook.json`의 `detail_normal` 텍스처를 `detail_uv_scale`로 반복해 기본 노멀 맵 위에 재배향 블렌드(RNM)로 얹고, PBR 값(`ior`·`specular_*`·`clearcoat`)은 `material_patch`로 실시간 조정합니다.
 - **Visualization mode (뷰포트 분석 모드)** `[완료: 22개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
@@ -549,7 +552,7 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 
 # Headless inspect, golden diff (CTest already runs every golden via Catch2 "[golden]"), MCP stdio, DevTools
 .\build\windows-debug\bin\plana.exe --frames 10 --inspect
-.\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --rpc '{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}}' --golden tests/golden/lookdev_day_full_320x240.png --golden-diff scratch/diff.png
+.\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --rpc '{"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}}' --golden tests/golden/lookdev_day_medium_320x240.png --golden-diff scratch/diff.png
 .\build\windows-debug\bin\plana.exe --render --mcp
 .\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
 ```

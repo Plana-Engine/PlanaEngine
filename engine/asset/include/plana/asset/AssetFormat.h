@@ -289,8 +289,23 @@ struct MaterialBinaryDescription {
     std::array<u64, 2> RampTextureHash{0, 0};
     std::array<u64, 2> FaceSdfTextureHash{0, 0};
     std::array<u64, 2> MatCapTextureHash{0, 0};
+    // Lit PBR, glTF KHR_materials_ior: dielectric F0 = ((Ior - 1) / (Ior + 1))^2 (1.5 gives the usual 0.04).
+    f32 Ior = 1.5f;
+    // Lit PBR, glTF KHR_materials_specular: scales the dielectric F0 (and F90) by SpecularFactor and tints F0 by
+    // SpecularColorFactor.
+    f32 SpecularFactor = 1.0f;
+    std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
+    // Lit PBR, glTF KHR_materials_clearcoat: a thin dielectric (IOR 1.5) coat over the base layer.
+    f32 ClearcoatFactor = 0.0f;
+    f32 ClearcoatRoughnessFactor = 0.0f;
+    f32 Reserved0 = 0.0f;
+    // Lit PBR: a tiling detail normal map (cook.json "detail_normal") blended over the base normal map, sampled at
+    // UV * DetailUvScale with its xy scaled by DetailNormalScale. A zero hash means none.
+    std::array<u64, 2> DetailNormalTextureHash{0, 0};
+    f32 DetailUvScale = 8.0f;
+    f32 DetailNormalScale = 1.0f;
 };
-static_assert(sizeof(MaterialBinaryDescription) == 248, "MaterialBinaryDescription must be 248 bytes");
+static_assert(sizeof(MaterialBinaryDescription) == 304, "MaterialBinaryDescription must be 304 bytes");
 
 // The material header chunk (ChunkMaterialHeader) may only grow by fields appended at the end of
 // MaterialBinaryDescription; never reorder, remove or resize an existing field. DecodeMaterialBinaryDescription reads

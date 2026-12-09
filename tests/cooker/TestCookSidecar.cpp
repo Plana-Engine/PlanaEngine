@@ -61,6 +61,18 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Pmx.Materials[0].MatCap == "m.png");
         CHECK(Pmx.Materials[0].LookFields == core::Json{{"outline", false}});
 
+        cooker::CookSidecar Detail;
+        REQUIRE(
+            cooker::ParseCookSidecar(
+                R"({"materials": [{"match": "Tile", "detail_normal": "tile_detail.png", "detail_uv_scale": 4}]})",
+                Detail,
+                Error
+            )
+        );
+        REQUIRE(Detail.Materials.size() == 1u);
+        CHECK(Detail.Materials[0].DetailNormal == "tile_detail.png");
+        CHECK(Detail.Materials[0].LookFields == core::Json{{"detail_uv_scale", 4}});
+
         cooker::CookSidecar Empty;
         REQUIRE(cooker::ParseCookSidecar("{}", Empty, Error));
         CHECK(Empty.Materials.empty());

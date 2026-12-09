@@ -668,7 +668,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
                            "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
                            "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
-                           "shade_color [r,g,b], outline_color [r,g,b,blend]; shorter arrays keep the rest. Live "
+                           "shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
+                           "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
+                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live "
                            "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
                            "to the materials list of the model's .cook.json (after rules it must win over) and "
                            "recook",
@@ -693,6 +695,12 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                                {"toon_params", NumberArray},
                                {"shade_color", NumberArray},
                                {"outline_color", NumberArray},
+                               {"ior", {{"type", "number"}}},
+                               {"specular_factor", {{"type", "number"}}},
+                               {"specular_color", NumberArray},
+                               {"clearcoat", NumberArray},
+                               {"detail_uv_scale", {{"type", "number"}}},
+                               {"detail_normal_scale", {{"type", "number"}}},
                            }},
                           {"additionalProperties", false},
                       }},

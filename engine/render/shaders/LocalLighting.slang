@@ -108,10 +108,9 @@ uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
 }
 
 // Cook-Torrance GGX from every local light of the pixel's cluster (same BRDF as the sun term).
-float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
-                              float3 V, float3 DiffuseAlbedo, float3 F0, float Roughness) {
+float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
+                              PbrSurface Surface) {
     float3 Sum = float3(0.0, 0.0, 0.0);
-    float NdotV = max(dot(N, V), 1e-4);
     uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
@@ -120,19 +119,11 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate
         if (!EvaluateLocalLight(Light, P, L, Radiance)) {
             continue;
         }
-        float NdotL = saturate(dot(N, L));
-        if (NdotL <= 0.0) {
+        if (dot(Surface.N, L) <= 0.0) {
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
-        float3 H = normalize(V + L);
-        float NdotH = saturate(dot(N, H));
-        float VdotH = saturate(dot(V, H));
-        float D = DistributionGgx(NdotH, Roughness);
-        float Visibility = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
-        float3 F = FresnelSchlick(VdotH, F0);
-        float3 Kd = 1.0 - F;
-        Sum += (Kd * (DiffuseAlbedo / Pi) + D * Visibility * F) * Radiance * NdotL;
+        Sum += EvaluatePbrDirectLight(Surface, L, Radiance);
     }
     return Sum;
 }
