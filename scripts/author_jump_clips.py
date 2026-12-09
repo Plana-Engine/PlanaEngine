@@ -2,8 +2,10 @@
 """Writes the jump clips of the standard mannequin from key poses.
 
 Jump is a jump from standing. JumpRun leaves the ground from one foot with the left knee leading, JumpRunMirror with
-the right knee. Time 0 is the tick the character leaves the ground and the last frame is the pose it lands (or keeps
-falling) with. The hips are placed so the feet reach the ground as the character does.
+the right knee. Each clip starts with a push-off on the ground: PUSH_OFF_SEC of crouching from the press of the jump
+to the tick the character leaves the ground (the character tuning's jump_takeoff_delay_sec, which must match), then
+the keys below from that tick on. The last frame is the pose it lands (or keeps falling) with. The hips are placed so
+the feet reach the ground as the character does.
 
     python scripts/author_jump_clips.py
     python scripts/generate_mpfb2_human.py
@@ -60,15 +62,36 @@ RUNNING: dict[str, Track] = {
     "arm_out":     [(0.0, 18.0), (0.26, 28.0), (0.50, 36.0), (0.90, 26.0)],
     "elbow":       [(0.0, 84.0), (0.26, 66.0), (0.50, 56.0), (0.90, 72.0)],
 }
+# The crouch held at the press of a jump from standing (arms as at takeoff), and what a running jump adds to its
+# takeoff pose.
+STANDING_CROUCH = {
+    "hips_up": -0.14, "lean": 20.4, "lead_thigh": 58.0, "lead_knee": 105.0, "lead_pitch": 0.0, "trail_thigh": 58.0,
+    "trail_knee": 105.0, "trail_pitch": 0.0, "lead_arm": 24.0, "trail_arm": 20.0, "arm_out": 14.0, "elbow": 32.0,
+}
+RUNNING_CROUCH_ADDED = {"hips_up": -0.066, "lead_knee": 20.6, "trail_knee": 12.4}
 # fmt: on
-LENGTH_SEC = 0.9
+# Push-off on the ground before leaving it (= character tuning jump_takeoff_delay_sec); the crouch is held for
+# CROUCH_HOLD_SEC of it, then eases into the takeoff pose.
+PUSH_OFF_SEC = 0.13
+CROUCH_HOLD_SEC = 0.04
+AIR_SEC = 0.9
+LENGTH_SEC = PUSH_OFF_SEC + AIR_SEC
 
 
-def build_clip(name: str, tracks: dict[str, Track], lead: str, mannequin: Mannequin) -> dict:
+def track_value(track: Track, crouch: float, time_sec: float) -> float:
+    """The crouch, eased (smoothstep) into the track's first key by PUSH_OFF_SEC, then the track."""
+    if time_sec >= PUSH_OFF_SEC:
+        return spline(track, 0.0, 0.0, min(time_sec - PUSH_OFF_SEC, AIR_SEC))
+    share = max(0.0, (time_sec - CROUCH_HOLD_SEC) / (PUSH_OFF_SEC - CROUCH_HOLD_SEC))
+    share = share * share * (3.0 - 2.0 * share)
+    return crouch + (track[0][1] - crouch) * share
+
+
+def build_clip(name: str, tracks: dict[str, Track], crouch: dict[str, float], lead: str, mannequin: Mannequin) -> dict:
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
     frames = []
     for frame in range(round(LENGTH_SEC * FPS) + 1):
-        value = {key: spline(track, 0.0, 0.0, min(frame / FPS, LENGTH_SEC)) for key, track in tracks.items()}
+        value = {key: track_value(track, crouch[key], frame / FPS) for key, track in tracks.items()}
         pose = jump_pose(value, lead)
         hips = [0.0, (mannequin.pelvis_height_m + value["hips_up"]) * to_normalized, 0.0]
         frames.append(
@@ -126,10 +149,11 @@ def jump_pose(value: dict[str, float], lead: str) -> dict:
 
 
 def build_clips(mannequin: Mannequin) -> list[dict]:
+    running_crouch = {key: track[0][1] + RUNNING_CROUCH_ADDED.get(key, 0.0) for key, track in RUNNING.items()}
     return [
-        build_clip("Jump", STANDING, "left", mannequin),
-        build_clip("JumpRun", RUNNING, "left", mannequin),
-        build_clip("JumpRunMirror", RUNNING, "right", mannequin),
+        build_clip("Jump", STANDING, STANDING_CROUCH, "left", mannequin),
+        build_clip("JumpRun", RUNNING, running_crouch, "left", mannequin),
+        build_clip("JumpRunMirror", RUNNING, running_crouch, "right", mannequin),
     ]
 
 

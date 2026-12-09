@@ -56,6 +56,9 @@ struct AnimatorComponent {
     // A state change plays the new state at once and fades out the offset to the old pose
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
+    // Replaces TransitionHalfLifeSec for the change into Jumping when above 0: a short one shows the push-off crouch at
+    // the start of the jump clip instead of fading it away.
+    f32 TakeoffTransitionHalfLifeSec = 0.0f;
 
     // Upper-body masked / additive layer kept on (aiming, carrying): a clip path, or a layer name of the graph profile
     // of an AnimationGraphPlayer. A one-shot layer (a wave, a hit recoil) is an AnimationUpperBodyActionRequest

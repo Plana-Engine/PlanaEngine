@@ -50,6 +50,8 @@ struct CharacterTuningParams {
     f32 JumpVelocityMps = 5.4f;
     f32 CoyoteTimeSec = 0.12f;
     f32 JumpBufferTimeSec = 0.12f;
+    // Time on the ground from a jump press to leaving it: the push-off the jump animation shows (0 = at once).
+    f32 JumpTakeoffDelaySec = 0.0f;
     f32 GravityScale = 1.25f;
 
     // Steepest walkable ground, 45 degrees as in Unity (CharacterController.slopeLimit) and Godot (floor_max_angle).
@@ -142,6 +144,9 @@ struct CharacterControllerRuntimeComponent {
 
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
+    // Push-off still to go after a jump press on the ground (CharacterTuningParams::JumpTakeoffDelaySec); the jump
+    // starts when it runs out.
+    f32 JumpTakeoffTimerSec = 0.0f;
     bool UsingCrouchShape = false;
     // Horizontal part of VelocityMps that obstacles take away, smoothed: a character pushing against a wall keeps its
     // VelocityMps but does not travel.

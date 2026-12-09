@@ -488,6 +488,61 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
     Jobs.Shutdown();
 }
 
+TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is over", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+    physics::CharacterTuningParams Tuning{};
+    Tuning.JumpTakeoffDelaySec = 0.13f;
+    Physics.GetCharacterTuning().SetProfile("push_off", Tuning);
+
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{0.0, 0.05, 0.0};
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "push_off";
+    const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTick = [&]() {
+        Physics.SyncFromWorld(SimWorld, DeltaSec);
+        Physics.Step(SimWorld, DeltaSec);
+        Physics.SyncToWorld(SimWorld);
+    };
+    for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
+        StepTick();
+    }
+    REQUIRE(CharacterRunOf().IsGrounded);
+
+    // 0.13 s is 8 ticks (7.8 rounded up): the character stays on the ground through the first 7, pressing again
+    // changes nothing, and it rises on the 8th.
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
+    for (plana::i32 Tick = 1; Tick <= 7; ++Tick) {
+        if (Tick == 3) {
+            SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
+        }
+        StepTick();
+        INFO("tick " << Tick);
+        CHECK(CharacterRunOf().JumpTakeoffTimerSec > 0.0f);
+        CHECK(CharacterRunOf().VelocityMps.y < 0.5f);
+    }
+    StepTick();
+    CHECK(CharacterRunOf().JumpTakeoffTimerSec == 0.0f);
+    CHECK(CharacterRunOf().VelocityMps.y > 2.0f);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A character's facing follows the animation's own turn as far as its tuning says", "[physics][character]") {
     using namespace plana;
 

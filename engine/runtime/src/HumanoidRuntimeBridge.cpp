@@ -145,7 +145,8 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
             } else if (
                 !ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) &&
                 CharacterRun.State != physics::CharacterMovementState::ExternalControl &&
-                !LooksGrounded(Physics, Entity, Transform, CharacterRun)
+                // The push-off before a delayed jump plays as part of the jump clip.
+                (CharacterRun.JumpTakeoffTimerSec > 0.0f || !LooksGrounded(Physics, Entity, Transform, CharacterRun))
             ) {
                 Posture = anim::LocomotionAnimationState::Jumping;
             }
