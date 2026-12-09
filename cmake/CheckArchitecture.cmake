@@ -1,7 +1,7 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
-# clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5), no Vulkan outside engine/rhi/src
+# clock/thread/file/unseeded-random access from games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
 # exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
@@ -144,9 +144,9 @@ if(INHERITANCE_ERRORS)
         "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`):\n${INHERITANCE_TEXT}")
 endif()
 
-# Enforce ARCHITECTURE.md 3.5 (multiplayer-ready basics) for game code: games/* may not reach the clock, threads,
+# Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not reach the clock, threads,
 # global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameWorld::Time(). Game code logs
+# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameWorld::GetFixedTime(). Game code logs
 # only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
@@ -177,8 +177,8 @@ endforeach()
 if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
-        "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (ARCHITECTURE.md "
-        "3.5; use GameWorld::Time() for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
+        "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (AGENTS.md rule "
+        "`multiplayer-ready`; use GameWorld::GetFixedTime() for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
         "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 

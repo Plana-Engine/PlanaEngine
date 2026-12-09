@@ -83,21 +83,15 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 ### 3.1 Unchecked: Only Review Catches These
 
 - **Single Source of Truth** (`single-source-of-truth`): Update `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` in the same change when boundaries or milestone plans change.
-  A rule CI cannot catch goes in 3.1 (1-3 lines); a checked rule that shapes a design goes in 3.2 (one line plus its check); a style rule goes in 3.3 as its slug and check only, with the fix in the check's error message.
+  Rules stay short: a rule CI cannot catch goes in 3.1; a checked rule that shapes a design goes in 3.2 with its check; a style rule goes in 3.3 as its slug and check only; details go in the check's error message or ARCHITECTURE.
   Examples and procedures go in the check's comment or error message, or in a comment at the code they govern, never in both; ARCHITECTURE keeps only module boundaries, data flow and cross-module principles, never how a feature works.
   Cite a rule by its slug (AGENTS.md rule `header-isolation`), never a number; to drop a rule, delete it and fix every citation of its slug.
   Research notes go in `docs/research/`: reference only, never the source of a decision.
-- **People and Agents Share Edit Commands** (`shared-edit-commands`): Every engine command (world edits, data-file values such as prefabs, particles, materials, animation-graph parameters and `.ui.json` screens, run control, captures and replays) is one registered command, and the human UI (DevTools) and agents (`plana::agent`/MCP) are two entrances to it: what an agent can do, a person can do, and the other way round.
-  A person reaches a command through the generic Inspector or the command palette before any hand-built panel.
-  DevTools never writes the world on a path of its own (the Content Browser drop sends `prefab_spawn`); the Inspector's direct field write is the one exception until the shared command layer lands (ROADMAP M21).
-  Hand-built UI stays within the Scope Cap (reflected Inspector, `Tuning` sliders, diagnostics, viewport picking and gizmo, selection, duplicate and delete, component add and remove, Content Browser drop); never add level, graph or code authoring tools: C++, new systems and graphs stay agent work.
-  Blender authors assets only, never scenes.
-  Saving writes only authored changes, never live or simulated state; agents save only when asked or at the end of a headless batch job.
-  Details: ARCHITECTURE 3.6 (Scope Cap, Pending Changes).
+- **People and Agents Share Edit Commands** (`shared-edit-commands`): Every engine command (world edits, data-file values, run control, captures and replays) is one registered command that both DevTools and agents (`plana::agent`/MCP) reach: what an agent can do, a person can do, and the other way round.
+  New DevTools actions call the agent tools; the current exceptions and the scope cap on hand-built UI are listed in ARCHITECTURE 3.6.
   Checked part: `scene_save` writes only the fields agents changed, `entity_spawn` refuses an existing uuid, tool kinds (query/edit/control) tested.
-- **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `Physics`, `Net`, `DevToolsSession` and `Agent` are instance-owned; inject ports/IDs through `RuntimeConfig`.
+- **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `DevToolsSession`, `AgentDispatcher` and `AgentIpcServer` (and the planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
   Only process-global infrastructure (`Logger`, `Assert`, crash handler, `volk`, ref-counted `SDL_Init`) may be global.
-  Why: ARCHITECTURE 3.5 (`plana::runtime`).
   Checked part: two Runtimes stepped side by side end where each ends alone (`tests/runtime/TestTwoRuntimes.cpp`).
 - **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp`; expose them as `Tuning` JSON (terms `RuntimeConfig` / `Tuning` / `Hot Reload`: ARCHITECTURE 1).
   `engine/*` stays genre-agnostic and `STATIC`; title rules go in `games/` targets implementing `IGameModule` (`games/* -> engine/*`).
@@ -123,10 +117,10 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Each asset folder keeps the source readme and license.
   Tests and scripts that need them `SKIP` when missing; `scripts/smoke_scenes.ps1` opens local scenes after every Windows build (ARCHITECTURE 4.1).
   Checked part: CTest `plana_local_content_check` (committed data referencing `local/`).
-- **Workflow** (`workflow`): Open every change as a draft pull request against `main` and mark it ready for review when its last commit is pushed (`gh pr ready <number>`).
-  CI runs no jobs on a draft; once the pull request is ready, CI runs clang-format, Linux headless-debug and headless-release on it, then the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
+- **Workflow** (`workflow`): Open every change as a pull request against `main`, ready for review.
+  Open it as a draft only when it is unfinished or must not merge before another pull request (stacked or overlapping), and mark it ready (`gh pr ready <number>`) once it may merge; a draft never merges.
+  CI runs the fast jobs on the pull request, and the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
   A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
-  A draft left unmarked never merges.
   On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files, the full test suite); CI runs the rest.
   `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
   Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
@@ -179,7 +173,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **Game Projects & Content Roots** (`game-projects`): A game or sample is `games/<name>/` with `plana_project.json` and a CMakeLists.txt calling `plana_add_game_project()`, never edits to engine, top-level CMake or launcher files; content paths and cooked asset keys start with `engine://` or `game://`, and a scene that needs game rules lives in that game's `content/scenes/`.
   Details: ARCHITECTURE 3.5 (game project descriptor, `required_game_module`), 3.6 (VFS).
   **Checked:** `cmake/PlanaGameProject.cmake`, CTest `plana_content_paths_check`.
-- **Tests With Every Change** (`tests-with-every-change`): Every feature or bugfix adds Catch2 tests in `tests/<module>/`, named like the engine or tools module it tests (a game's in `tests/games/<name>/`; shared helpers only in `tests/support/`; the first Catch2 tag is the folder name, such as `[render]`); a test that cannot start the GPU/`Runtime` it needs calls `PLANA_TEST_GPU_UNAVAILABLE(Reason)`, never `SUCCEED`/`WARN` + `return`.
+- **Tests With Every Change** (`tests-with-every-change`): Every feature or bugfix adds Catch2 tests in `tests/<module>/`, named like the engine or tools module it tests (a game's in `tests/games/<name>/`; shared helpers only in `tests/support/`); a test that cannot start the GPU/`Runtime` it needs calls `PLANA_TEST_GPU_UNAVAILABLE(Reason)`, never `SUCCEED`/`WARN` + `return`.
   Temp files and folders come only from `tests/support/TestTemporaryPath.h`, so worktrees running tests at once never collide.
   A green CI run is the reference result.
   **Checked:** GPU-unavailable tests fail on CI; `temp_directory_path()` in tests (`cmake/CheckArchitecture.cmake`); tests must run 80% of the changed engine, tools and games lines (a line that starts a `PLANA_LOG_*` call does not count) and notice 60% of the Mull mutants planted on them (Linux CI, `scripts/ci/mutation_changed_lines.py`).
