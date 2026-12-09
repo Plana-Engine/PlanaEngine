@@ -86,6 +86,54 @@ class MotionVariantsTest(unittest.TestCase):
         self.assertIn("결과 없음", page)
         self.assertTrue(os.path.isfile(os.path.join(self.folder, "page", "B1.mp4")))
 
+    def test_worst_buttons_find_the_movie_frames(self):
+        timeline = {
+            "frame_sec": 1.0 / 60.0,
+            "segments": [
+                {"scenarios": ["walk_start", "walk"], "first_frame": 0},
+                {"scenarios": ["walk_turn90"], "first_frame": 100},
+            ],
+            "frames": [
+                {"left_foot_cm": 0.0, "right_foot_cm": 0.0, "speed_mps": 0.0, "animation": "a", "body_pop_cm": 0.0}
+            ]
+            * 150,
+        }
+        timeline["frames"][120] = dict(timeline["frames"][120], body_pop_cm=12.0)
+        moments = {
+            "walk.foot_slide_max_step_cm": {"tick": 40, "value": 2.0},
+            "walk_turn90.foot_slide_max_step_cm": {"tick": 11, "value": 5.0},
+            "stairs_up_walk.foot_slide_max_step_cm": {"tick": 3, "value": 9.0},
+            "walk.jerk_max_mps3": {"tick": 61, "value": 800.0},
+        }
+        self.assertEqual(
+            motion_variants.worst_frames(timeline, moments),
+            [("최악 미끄러짐", 110), ("최악 흔들림", 60), ("최대 튐 12.0cm", 120)],
+        )
+        self.assertEqual(motion_variants.worst_frames(None, moments), [])
+
+    def test_page_draws_the_timeline_under_the_video(self):
+        write_json(os.path.join(self.folder, "a.variant.json"), {"title": "a"})
+        results = os.path.join(self.folder, "results")
+        os.makedirs(results)
+        write_json(os.path.join(results, "a.metrics.json"), {"metrics": {}, "worst_moments": {}})
+        frame = {"left_foot_cm": 1.0, "right_foot_cm": 2.0, "speed_mps": 1.5, "animation": "x", "body_pop_cm": 0.5}
+        write_json(
+            os.path.join(results, "a.timeline.json"),
+            {
+                "frame_sec": 1.0 / 60.0,
+                "segments": [{"scenarios": ["walk"], "first_frame": 0}],
+                "frames": [frame, dict(frame, animation="y")],
+            },
+        )
+        baseline = os.path.join(self.folder, "base.json")
+        write_json(baseline, {"metrics": {}})
+        with open(motion_variants.build_page(self.folder, "C", baseline), encoding="utf-8") as handle:
+            page = handle.read()
+        self.assertIn('<canvas class="graph" data-video="C1"', page)
+        self.assertIn('"switches":[1]', page)
+        self.assertIn("최대 튐 0.5cm", page)
+        self.assertIn('id="play-all"', page)
+
 
 if __name__ == "__main__":
     unittest.main()
