@@ -83,13 +83,10 @@ def build_player(player_uuid):
         "tag": "Player",
         "uuid": player_uuid,
         "components": {
+            "AnimationGraphPlayer": {"override_clip_path": "", "profile": "default"},
             "Animator": {
-                "animation_graph_profile": "default",
                 "start_time_sec": 0.0,
                 "enable_root_motion": False,
-                "looping": True,
-                "mode": "AnimationGraph",
-                "override_clip_path": "",
                 "playback_speed": 1.0,
                 "playing": True,
                 "upper_body_action": "",

@@ -623,23 +623,24 @@ public:
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
     // have a ChildOf parent.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
-    // Every required component (TypeBuilder::Requires) the entity would lack once AddedComponents (a {"Name": {...}}
-    // object, or null) are put on and RemovedComponents taken off, as one message naming all of them; empty when
-    // nothing is missing. Entity may be invalid (a new entity: only AddedComponents count). Every edit path calls
-    // this before it changes the world and refuses the edit on a message: scene and prefab loads, prefab spawns, agent
-    // and DevTools edits. Nothing is ever added for you.
-    [[nodiscard]] std::string FindMissingRequiredComponents(
+    // Every required component (TypeBuilder::Requires) the entity would lack and every pair of components it would hold
+    // that conflict (TypeBuilder::ConflictsWith) once AddedComponents (a {"Name": {...}} object, or null) are put on
+    // and RemovedComponents taken off, as one message naming all of them; empty when the entity keeps both rules.
+    // Entity may be invalid (a new entity: only AddedComponents count). Every edit path calls this before it changes
+    // the world and refuses the edit on a message: scene and prefab loads, prefab spawns, agent and DevTools edits.
+    // Nothing is ever added or removed for you.
+    [[nodiscard]] std::string FindComponentRuleErrors(
         EntityId Entity,
         const core::Json& AddedComponents = core::Json{},
         std::span<const std::string> RemovedComponents = {}
     ) const;
-    // FindMissingRequiredComponents for every alive entity, listing each that lacks one ("entity <uuid> (<name>): ...",
+    // FindComponentRuleErrors for every alive entity, listing each that breaks a rule ("entity <uuid> (<name>): ...",
     // one per line); empty when none does.
-    [[nodiscard]] std::string FindAllMissingRequiredComponents() const;
-    // FindAllMissingRequiredComponents, but only when components were added or removed since the last call (empty
+    [[nodiscard]] std::string FindAllComponentRuleErrors() const;
+    // FindAllComponentRuleErrors, but only when components were added or removed since the last call (empty
     // otherwise). Runtime calls it every fixed tick in builds with asserts, which catches what C++ code (tests,
     // engine modules) put together without going through a checked edit path.
-    [[nodiscard]] std::string RecheckRequiredComponents() const;
+    [[nodiscard]] std::string RecheckComponentRules() const;
     // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
     // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
     void MatchGlobalTransform(EntityId Entity);
@@ -786,8 +787,8 @@ private:
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
-    // Alive entity count and pool sizes at the last RecheckRequiredComponents.
-    mutable u64 LastRequiredCheckSignature = 0;
+    // Alive entity count and pool sizes at the last RecheckComponentRules.
+    mutable u64 LastComponentRuleCheckSignature = 0;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 UuidNamespace = 0;

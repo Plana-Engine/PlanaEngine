@@ -247,13 +247,10 @@ def character(preset_index, model_key, idle_clip):
         "tag": "",
         "uuid": uuid(preset_index, 16),
         "components": {
+            "AnimationClipPlayer": {"clip_asset_path": idle_clip, "looping": True},
             "Animator": {
-                "animation_graph_profile": "default",
-                "clip_asset_path": idle_clip,
                 "start_time_sec": 0.0,
                 "enable_root_motion": False,
-                "looping": True,
-                "mode": "SingleClip",
                 "playback_speed": 1.0,
                 "playing": True,
             },

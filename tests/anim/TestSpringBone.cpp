@@ -1802,8 +1802,7 @@ TEST_CASE(
             SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
             SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
-            Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-            Animator.AnimationGraphProfile = "default";
+            W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
             auto& Motion = W.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,

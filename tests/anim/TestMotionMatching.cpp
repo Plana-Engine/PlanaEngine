@@ -639,9 +639,8 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     auto& Mesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Entity);
     Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
-    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    Animator.Mode = anim::AnimationPlaybackMode::AnimationGraph;
-    Animator.AnimationGraphProfile = Profile;
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = Profile;
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const i32 Ticks = 480;

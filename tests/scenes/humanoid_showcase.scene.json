@@ -184,12 +184,12 @@
       "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
         "PlayerCharacterControl": {},
-        "Animator": {
-          "animation_graph_profile": "default",
-          "enable_root_motion": false,
-          "looping": true,
-          "mode": "AnimationGraph",
+        "AnimationGraphPlayer": {
           "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",
+          "profile": "default"
+        },
+        "Animator": {
+          "enable_root_motion": false,
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,
@@ -263,12 +263,12 @@
       "tag": "HumanoidNpc",
       "uuid": "0515235a-047b-5942-bd01-9d104edf2d88",
       "components": {
-        "Animator": {
-          "animation_graph_profile": "default",
-          "enable_root_motion": false,
-          "looping": true,
-          "mode": "AnimationGraph",
+        "AnimationGraphPlayer": {
           "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",
+          "profile": "default"
+        },
+        "Animator": {
+          "enable_root_motion": false,
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.15,

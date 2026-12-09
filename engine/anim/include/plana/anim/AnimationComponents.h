@@ -17,14 +17,6 @@ struct RuntimeWriteKey;
 
 namespace plana::anim {
 
-// SingleClip plays ClipAssetPath (posed characters, timelines). AnimationGraph plays the profile AnimationGraphProfile
-// of the animation graph (content/config/animation_graph.json): the blend space while Grounded, a state
-// clip otherwise.
-enum class AnimationPlaybackMode : u8 {
-    SingleClip = 0,
-    AnimationGraph = 1,
-};
-
 enum class LocomotionAnimationState : u8 {
     Grounded = 0,
     Jumping = 1,
@@ -50,22 +42,11 @@ struct SkeletalMeshComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// What the scene and game code ask the animation to play. Playback state the engine writes (clip times, phase, the
-// character's movement, the timeline drive) lives in AnimatorRuntimeComponent instead.
+// How the scene and game code ask the animation to play, whichever player plays it (AnimationClipPlayerComponent or
+// AnimationGraphPlayerComponent below). Playback state the engine writes (clip times, phase, the character's movement,
+// the timeline drive) lives in AnimatorRuntimeComponent instead.
 struct AnimatorComponent {
-    AnimationPlaybackMode Mode = AnimationPlaybackMode::AnimationGraph;
-
-    std::string AnimationGraphProfile = "default";
-    // Graph state the entity stays in while it stands on the ground (sitting, driving); empty = the locomotion blend
-    // space. Jumping, ragdoll and getting up play over it, and an AnimationActionRequest plays once over it. A state
-    // kept here should loop: its on_finish is not followed.
-    std::string CustomStateName;
-    std::string ClipAssetPath;
-    // Played for CustomStateName when the graph profile has no state of that name.
-    std::string OverrideClipPath;
-
     f32 PlaybackSpeed = 1.0f;
-    bool Looping = true;
     // Clip time the entity starts at (AnimatorRuntimeComponent::CurrentTimeSec when its animation state is created),
     // e.g. to keep two characters playing the same clip out of step.
     f32 StartTimeSec = 0.0f;
@@ -74,8 +55,9 @@ struct AnimatorComponent {
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
 
-    // Upper-body masked / additive layer kept on (aiming, carrying): a layer name of the AnimationGraph JSON or a clip
-    // path. A one-shot layer (a wave, a hit recoil) is an AnimationUpperBodyActionRequest instead.
+    // Upper-body masked / additive layer kept on (aiming, carrying): a clip path, or a layer name of the graph profile
+    // of an AnimationGraphPlayer. A one-shot layer (a wave, a hit recoil) is an AnimationUpperBodyActionRequest
+    // instead.
     std::string UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
 
@@ -83,6 +65,29 @@ struct AnimatorComponent {
     bool EnableRootMotion = false;
 
     bool Playing = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What the Animator plays, one of two (an entity holds at most one; with neither it holds the bind pose):
+// AnimationClipPlayer plays one clip (posed characters, timelines) on the Animator's clock.
+struct AnimationClipPlayerComponent {
+    std::string ClipAssetPath;
+    bool Looping = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// AnimationGraphPlayer plays a profile of the animation graph (content/config/animation_graph.json): the locomotion
+// blend space or motion matching while Grounded, a state clip otherwise.
+struct AnimationGraphPlayerComponent {
+    std::string Profile = "default";
+    // Graph state the entity stays in while it stands on the ground (sitting, driving); empty = the locomotion blend
+    // space. Jumping, ragdoll and getting up play over it, and an AnimationActionRequest plays once over it. A state
+    // kept here should loop: its on_finish is not followed.
+    std::string CustomStateName;
+    // Played for CustomStateName when the graph profile has no state of that name.
+    std::string OverrideClipPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -107,9 +112,10 @@ struct AnimationUpperBodyActionRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Plays ClipPath at TimeSec on Entity for this tick instead of its Animator (SingleClip, not looping, not advanced),
-// leaving the Animator untouched; auto blink pauses meanwhile. An external clock (`runtime.timeline`) sends one every
-// tick before anim.prepare, which takes them; when they stop, the entity goes back to its Animator on the next tick.
+// Plays ClipPath at TimeSec on Entity for this tick instead of its Animator's player (as a clip player, not looping,
+// not advanced), leaving the Animator untouched; auto blink pauses meanwhile. An external clock (`runtime.timeline`)
+// sends one every tick before anim.prepare, which takes them; when they stop, the entity goes back to its Animator on
+// the next tick.
 struct AnimationExternalDriveRequest {
     world::EntityRef Target{};
     std::string ClipPath;

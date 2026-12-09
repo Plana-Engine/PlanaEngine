@@ -101,9 +101,11 @@ struct CachedHumanoidJoints {
 // and what other modules read in its SkeletalMeshRuntimeComponent, so dropping this table (ResetState) never changes
 // the result.
 struct EntityAnimationCache {
-    // This tick's evaluation copy of the Animator while an external clock drives it (AnimationExternalDriveRequest):
-    // rebuilt from the component every tick, so evaluation never writes the authored fields.
+    // This tick's evaluation copies of the Animator and the clip player that plays the timeline clip while an external
+    // clock drives it (AnimationExternalDriveRequest): rebuilt every tick, so evaluation never writes the authored
+    // fields.
     AnimatorComponent DrivenAnimator;
+    AnimationClipPlayerComponent DrivenClipPlayer;
 
     std::string LastActiveClipPath;
 
@@ -122,7 +124,7 @@ struct EntityAnimationCache {
     asset::HumanoidAvatarPtr Avatar;
 
     world::EntityId MasterPoseEntity{};
-    ClipLeaseSlot SingleClipLease{};
+    ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
     // Animator profile name already reported as missing from the animation graph (warn once per name).
     std::string ReportedMissingProfile;
@@ -159,6 +161,9 @@ struct EvaluationWorkItem {
     f32 EffectiveDeltaSec = 0.0f;
     SkeletalMeshComponent* SkeletonMesh = nullptr;
     AnimatorComponent* Animator = nullptr;
+    // What the Animator plays: at most one of the two (neither = the bind pose).
+    const AnimationClipPlayerComponent* ClipPlayer = nullptr;
+    const AnimationGraphPlayerComponent* GraphPlayer = nullptr;
     const FootPlacementComponent* FootComponent = nullptr;
     // What the runtime foot probe solved last; null until it ran (then foot placement is off this tick).
     const FootPlacementRuntimeComponent* FootRun = nullptr;
@@ -180,15 +185,17 @@ struct EvaluationWorkItem {
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
 
-    // The component pointers above, Carried and MeshRun are bound again at the start of every stage (BindWorkItem):
-    // another system may add or remove components between two stages. Valid only while that stage runs.
+    // The component pointers above and below (Carried, MeshRun, SpringComponent, SpringRun) are bound again at the
+    // start of every stage (BindWorkItem): another system may add or remove components between two stages. Valid only
+    // while that stage runs.
     EntityAnimationCache* State = nullptr;
     AnimatorRuntimeComponent* Carried = nullptr;
     SkeletalMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
     const AnimationGraphProfile* GraphProfile = nullptr;
 
-    ResolvedClipRef SingleClip{};
+    // The clip of the AnimationClipPlayer (or of the external drive).
+    ResolvedClipRef PlayerClip{};
 
     std::vector<EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
@@ -214,6 +221,7 @@ struct EvaluationWorkItem {
 
     // SpringBone secondary physics (nullptr SpringComponent = not simulated this evaluation).
     const SpringBoneComponent* SpringComponent = nullptr;
+    SpringBoneRuntimeComponent* SpringRun = nullptr;
     const SpringBoneTuningParams* SpringTuning = nullptr;
     f32 TickDeltaSec = 0.0f;
     f64 SpringSimTimeSec = 0.0;
@@ -225,14 +233,23 @@ struct EvaluationWorkItem {
     bool HoldRagdollPose = false;
     // The Animator poses the skeleton this tick (not the bind pose or a ragdoll): the adjust stage runs on it.
     bool AnimatedPose = false;
-    // Run.ModelSpaceMatrices and the skinning matrices match Run.LocalPoses (the finish stage computes them when the
-    // adjust stage did not run).
+    // MeshRun->ModelSpaceMatrices and the skinning matrices match MeshRun->LocalPoses (the finish stage computes them
+    // when the adjust stage did not run).
     bool MatricesCurrent = false;
     // Animator clock of this tick (state stage): the delta it advanced by and the clip time and cycle phase before.
     f32 SafeDeltaSec = 0.0f;
     f32 PreviousGlobalTime = 0.0f;
     f32 PreviousNormalizedPhase = 0.0f;
 };
+
+// The pose a state transition starts from: the last tick's base pose before its adjustments, or the shown pose when
+// there is none (a ragdoll drove it).
+[[nodiscard]] inline const std::vector<JointLocalTransform>& TransitionSourcePose(
+    const AnimatorRuntimeComponent& Run,
+    const SkeletalMeshRuntimeComponent& MeshRun
+) noexcept {
+    return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
+}
 
 // This worker thread's scratch (defined in PoseSampling.cpp). Functions, not extern thread_local variables: a
 // thread_local shared across translation units goes through compiler-generated TLS wrappers that UBSan reports as
@@ -372,17 +389,19 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
 // trajectory, motion_matching: PredictLocomotionTrajectory, SearchMotionMatching;
 // pose: the base pose (clip, graph or motion matching, root motion, transition, upper-body layer, MMD rig);
 // adjust: locomotion adjustments, look-at and hand IK;
-// finish: joint matrices (when adjust did not run), SpringBone, morphs and expressions.
+// spring_bone: joint matrices (when adjust did not run), SpringBone;
+// finish: joint matrices (when neither ran), morphs and expressions.
 void RunStateStage(EvaluationWorkItem& Item);
 void RunPoseStage(EvaluationWorkItem& Item);
 void RunAdjustStage(EvaluationWorkItem& Item);
+void RunSpringBoneStage(EvaluationWorkItem& Item);
 void RunFinishStage(EvaluationWorkItem& Item);
 
 // An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
 // the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
 void ReportMissingGraphProfile(
     const AnimationGraphStore& Graphs,
-    const AnimatorComponent& Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
     world::EntityId Entity,
     EntityAnimationCache& State
 );

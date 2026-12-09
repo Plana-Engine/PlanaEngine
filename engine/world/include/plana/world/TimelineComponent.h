@@ -31,7 +31,8 @@ struct TimelineComponent {
     // starts that many seconds after the motion, sample-exact).
     f32 AudioOffsetSec = 0.0f;
 
-    // Entity with the Animator / SkeletalMesh the clip's joint channels drive (SingleClip, clock-driven time).
+    // Entity with the Animator / SkeletalMesh the clip's joint channels drive (played as a clip player, clock-driven
+    // time).
     EntityRef Performer{};
     // Entity with Transform + Camera the CameraOrbit channel drives (position, rotation, FOV).
     EntityRef Camera{};

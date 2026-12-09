@@ -326,7 +326,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const world::EntityId Player = World.Spawn("Mannequin");
     auto& SkeletonMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Player, anim::SkeletalMeshComponent{});
     SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-    auto& Animator = World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
+    World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
+    auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
     World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps = 0.0f;
 
     AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
@@ -351,8 +352,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 
     // Transition into a custom state the graph does not have (OverrideClipPath plays) and step until the transition
     // has faded.
-    Animator.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    Animator.CustomStateName = "SitOverride";
+    GraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
+    GraphPlayer.CustomStateName = "SitOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
@@ -492,9 +493,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     const world::EntityId Npc = World.Spawn("RetainedNpc");
     auto& NpcMesh = World.AddOrReplace<anim::SkeletalMeshComponent>(Npc, anim::SkeletalMeshComponent{});
     NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-    auto& NpcAnimation = World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
-    NpcAnimation.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    NpcAnimation.CustomStateName = "SitOverride";
+    World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
+    auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
+    NpcGraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
+    NpcGraphPlayer.CustomStateName = "SitOverride";
 
     // Step 0 should start directly in SitDriving (no transition from Grounded) and
     // retain asset handles inside AnimationEngine.
@@ -632,6 +634,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<anim::SkeletalMeshComponent>(Npc).SkeletonAssetPath =
                 "engine://models/mpfb2_human/skeleton";
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
+            World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
         }
         // The first tick evaluates everyone (no pose yet to hold).
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
