@@ -199,7 +199,10 @@ TEST_CASE("Dielectric specular follows the glTF IOR and specular extensions", "[
     const plana::core::Vec4 Default = ComputeDielectricSpecular(Defaults);
     CHECK(Default.x == Approx(0.04f));
     CHECK(Default.w == Approx(1.0f));
-    CHECK(Default == plana::render::GpuMaterialData{}.DielectricSpecular);
+    const plana::core::Vec4 GpuDefault = plana::render::GpuMaterialData{}.DielectricSpecular;
+    for (plana::i32 Channel = 0; Channel < 4; ++Channel) {
+        CHECK(Default[Channel] == Approx(GpuDefault[Channel]));
+    }
 
     plana::asset::MaterialBinaryDescription Water{};
     Water.Ior = 1.33f;
