@@ -1,7 +1,7 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
-# clock/thread/file/unseeded-random access from games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
+# engine timer/job/file/process/platform headers or engine log macros in games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
 # exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
@@ -144,10 +144,10 @@ if(INHERITANCE_ERRORS)
         "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`):\n${INHERITANCE_TEXT}")
 endif()
 
-# Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not reach the clock, threads,
-# global/unseeded random numbers, files or processes. Game state changes only in fixed-tick systems and lives in
-# components and Tuning; random numbers come from GameWorld::MakeTickRandom; time from GameWorld::GetFixedTime(). Game code logs
-# only through plana/gameplay/GameLog.h, so its lines always carry the Game log category.
+# Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not include the engine's timer, job, file,
+# process or platform headers or use core::Timer; time comes from GameWorld::GetFixedTime(). Game code logs only
+# through plana/gameplay/GameLog.h, so its lines always carry the Game log category. Standard-library clock, thread,
+# file and random calls are checked by clang-tidy custom-game-nondeterministic-call (cmake/ClangTidyCustomChecks.yaml).
 file(GLOB_RECURSE GAME_CODE_FILES
     LIST_DIRECTORIES false
     "${SOURCE_ROOT}/games/*.h"
@@ -157,10 +157,10 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](random|chrono|ctime|time\\.h|thread|future|fstream|filesystem|cstdio|stdio\\.h|plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
-    "(^|[^A-Za-z0-9_])(std::rand|srand|std::random_device|std::mt19937|std::chrono|std::this_thread|std::thread|std::ifstream|std::ofstream|std::fstream|std::filesystem|fopen|time\\(nullptr\\)|core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"
+    "(^|[^A-Za-z0-9_])(core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"
 )
 set(GAME_CODE_ERRORS "")
 foreach(GAME_PATH IN LISTS GAME_CODE_FILES)
@@ -177,9 +177,9 @@ endforeach()
 if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
-        "Game code uses the clock, threads, files, unseeded random numbers or engine log macros (AGENTS.md rule "
-        "`multiplayer-ready`; use GameWorld::GetFixedTime() for time, GameWorld::MakeTickRandom for random numbers, components/Tuning for state, "
-        "PLANA_GAME_LOG_* from plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
+        "Game code uses an engine timer, job, file, process or platform header, core::Timer or an engine log macro "
+        "(AGENTS.md rule `multiplayer-ready`; use GameWorld::GetFixedTime() for time and PLANA_GAME_LOG_* from "
+        "plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
 # Game C++ code names prefabs only through the generated plana/games/<game>/Prefabs.h (cmake/PlanaGameProject.cmake),
