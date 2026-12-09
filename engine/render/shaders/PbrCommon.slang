@@ -83,7 +83,7 @@ public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
 public static const uint MaterialFlagAlphaBlend = 4u;
 
-// Matches GpuMaterialData in GpuAssetCache.h (160 bytes = 10 * 16B).
+// Matches GpuMaterialData in GpuAssetCache.h (192 bytes = 12 * 16B).
 public struct GpuMaterialData {
     public float4 BaseColorFactor;
     public float4 EmissiveAndNormalScale;
@@ -104,6 +104,8 @@ public struct GpuMaterialData {
     public uint FaceSdfBindlessIndex; // 0xFFFFFFFF = spherical-normal fallback
     public uint MatCapBindlessIndex; // 0xFFFFFFFF = global procedural MatCap
     public uint ToonFlags;
+    public float4 DielectricSpecular; // Lit PBR: rgb = dielectric F0, a = dielectric F90
+    public float4 ClearcoatParams;    // Lit PBR: x = clearcoat factor, y = clearcoat roughness
 };
 
 // Matches GpuInstanceData in Renderer.cpp (272 bytes = 17 * 16B).
@@ -400,6 +402,16 @@ public float3 FresnelSchlick(float CosTheta, float3 F0) {
     return F0 + (1.0 - F0) * pow(saturate(1.0 - CosTheta), 5.0);
 }
 
+// Schlick Fresnel with a reflectance at grazing angles below 1 (KHR_materials_specular scales a dielectric's F90).
+public float3 FresnelSchlick(float CosTheta, float3 F0, float F90) {
+    return F0 + (F90 - F0) * pow(saturate(1.0 - CosTheta), 5.0);
+}
+
+// The clear coat is a thin dielectric layer of IOR 1.5 (F0 = 0.04), scaled by how much of it covers the surface.
+public float ClearcoatFresnel(float CosTheta, float ClearcoatFactor) {
+    return (0.04 + 0.96 * pow(saturate(1.0 - CosTheta), 5.0)) * ClearcoatFactor;
+}
+
 public float3 FresnelSchlickRoughness(float CosTheta, float3 F0, float Roughness) {
     float3 MaxSpecular = max(float3(1.0 - Roughness, 1.0 - Roughness, 1.0 - Roughness), F0);
     return F0 + (MaxSpecular - F0) * pow(saturate(1.0 - CosTheta), 5.0);
@@ -413,11 +425,19 @@ public struct PbrSurface {
     public float NdotV;
     public float3 DiffuseAlbedo;
     public float3 F0;
+    // Reflectance at grazing angles: 1 for metals, the specular factor for dielectrics (KHR_materials_specular).
+    public float F90;
     public float Roughness;
     // Single-scattering GGX loses the light that bounces more than once between microfacets, so rough metals come
     // out too dark. 1 + F0 (1 / Ess - 1) adds it back to every specular lobe (Fdez-Aguera 2019 "A Multiple-
     // Scattering Microfacet Model for Real-Time Image-based Lighting"; Filament's energy compensation).
     public float3 EnergyCompensation;
+    // KHR_materials_clearcoat: a smooth layer over the base with its own roughness. It follows the geometric normal
+    // (the base normal map does not bend it). ClearcoatFactor 0 means no coat.
+    public float ClearcoatFactor;
+    public float ClearcoatRoughness;
+    public float3 ClearcoatN;
+    public float ClearcoatNdotV;
 };
 
 // The split-sum environment BRDF (x = scale, y = bias of F0) gives Ess = x + y, the share of light that single
@@ -438,9 +458,20 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float VdotH = saturate(dot(Surface.V, H));
     float D = DistributionGgx(NdotH, Surface.Roughness);
     float Visibility = VisibilitySmithGgxCorrelated(Surface.NdotV, NdotL, Surface.Roughness);
-    float3 F = FresnelSchlick(VdotH, Surface.F0);
+    float3 F = FresnelSchlick(VdotH, Surface.F0, Surface.F90);
     float3 Kd = 1.0 - F;
-    return (Kd * (Surface.DiffuseAlbedo / Pi) + D * Visibility * F * Surface.EnergyCompensation) * Radiance * NdotL;
+    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + D * Visibility * F * Surface.EnergyCompensation) * NdotL;
+    if (Surface.ClearcoatFactor <= 0.0) {
+        return Base * Radiance;
+    }
+    // The coat reflects Fc of the light on its own GGX lobe and passes the rest to the base layer (Filament).
+    float CoatNdotL = saturate(dot(Surface.ClearcoatN, L));
+    float CoatNdotH = saturate(dot(Surface.ClearcoatN, H));
+    float Fc = ClearcoatFresnel(VdotH, Surface.ClearcoatFactor);
+    float CoatD = DistributionGgx(CoatNdotH, Surface.ClearcoatRoughness);
+    float CoatVisibility =
+        VisibilitySmithGgxCorrelated(Surface.ClearcoatNdotV, CoatNdotL, Surface.ClearcoatRoughness);
+    return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL) * Radiance;
 }
 
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, float3 ZenithColor,

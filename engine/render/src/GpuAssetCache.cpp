@@ -291,6 +291,27 @@ struct CachedGpuMesh {
 
 }  // namespace
 
+core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept {
+    // KHR_materials_ior: IOR 0 means infinite (F0 = 1, the specular-glossiness compatibility mode); other values
+    // below 1 are invalid and clamp to 1.
+    f32 F0FromIor = 1.0f;
+    if (Description.Ior != 0.0f) {
+        const f32 Ior = std::max(Description.Ior, 1.0f);
+        const f32 Ratio = (Ior - 1.0f) / (Ior + 1.0f);
+        F0FromIor = Ratio * Ratio;
+    }
+    const f32 SpecularFactor = std::clamp(Description.SpecularFactor, 0.0f, 1.0f);
+    const auto Channel = [&](f32 Color) {
+        return std::min(F0FromIor * std::max(Color, 0.0f), 1.0f) * SpecularFactor;
+    };
+    return core::Vec4{
+        Channel(Description.SpecularColorFactor[0]),
+        Channel(Description.SpecularColorFactor[1]),
+        Channel(Description.SpecularColorFactor[2]),
+        SpecularFactor,
+    };
+}
+
 struct GpuAssetCache::ImplState {
     static constexpr u32 InitialMaxVertices = 262144;
     static constexpr u32 InitialMaxExtraVertices = 65536;
@@ -682,6 +703,13 @@ struct GpuAssetCache::ImplState {
         Updated.FaceSdfBindlessIndex = FaceSdfIndex;
         Updated.MatCapBindlessIndex = MatCapIndex;
         Updated.ToonFlags = Description.ToonFlags;
+        Updated.DielectricSpecular = ComputeDielectricSpecular(Description);
+        Updated.ClearcoatParams = core::Vec4{
+            std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
+            std::clamp(Description.ClearcoatRoughnessFactor, 0.045f, 1.0f),
+            0.0f,
+            0.0f,
+        };
 
         GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
         if (Destination != Updated) {

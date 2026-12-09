@@ -1967,6 +1967,19 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
     MaterialData.Description.DoubleSided = SourceMaterial.doubleSided ? 1u : 0u;
     MaterialData.Description.ShadingModel =
         SourceMaterial.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
+    MaterialData.Description.Ior = SourceMaterial.ior;
+    if (SourceMaterial.specular.has_value()) {
+        MaterialData.Description.SpecularFactor = SourceMaterial.specular->specularFactor;
+        MaterialData.Description.SpecularColorFactor = {
+            SourceMaterial.specular->specularColorFactor[0],
+            SourceMaterial.specular->specularColorFactor[1],
+            SourceMaterial.specular->specularColorFactor[2],
+        };
+    }
+    if (SourceMaterial.clearcoat.has_value()) {
+        MaterialData.Description.ClearcoatFactor = SourceMaterial.clearcoat->clearcoatFactor;
+        MaterialData.Description.ClearcoatRoughnessFactor = SourceMaterial.clearcoat->clearcoatRoughnessFactor;
+    }
 
     switch (SourceMaterial.alphaMode) {
         case fastgltf::AlphaMode::Mask:
@@ -3170,7 +3183,8 @@ GltfCookSummary CookGltfFile(
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
         fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_materials_emissive_strength |
-        fastgltf::Extensions::KHR_texture_transform;
+        fastgltf::Extensions::KHR_texture_transform | fastgltf::Extensions::KHR_materials_ior |
+        fastgltf::Extensions::KHR_materials_specular | fastgltf::Extensions::KHR_materials_clearcoat;
 
     constexpr auto LoadOptions = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
         fastgltf::Options::GenerateMeshIndices | fastgltf::Options::DecomposeNodeMatrices;

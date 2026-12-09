@@ -120,6 +120,8 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
     Cooked.ShadingModel = plana::asset::ShadingModelId::Toon;
     Cooked.PartRole = plana::asset::MaterialPartRole::Hair;
     Cooked.MatCapTextureHash = {0x1234u, 0x5678u};
+    Cooked.Ior = 1.33f;
+    Cooked.ClearcoatFactor = 0.8f;
     std::vector<plana::u8> Bytes(sizeof(MaterialBinaryDescription));
     std::memcpy(Bytes.data(), &Cooked, sizeof(MaterialBinaryDescription));
 
@@ -129,6 +131,8 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         CHECK(Decoded.BaseColorFactor == Cooked.BaseColorFactor);
         CHECK(Decoded.ShadingModel == Cooked.ShadingModel);
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
+        CHECK(Decoded.Ior == Cooked.Ior);
+        CHECK(Decoded.ClearcoatFactor == Cooked.ClearcoatFactor);
     }
 
     SECTION("the first cooked layout decodes with later fields at their defaults") {
@@ -146,6 +150,12 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         // MatCapTextureHash is the last field of the first layout.
         CHECK(Decoded.MatCapTextureHash == Cooked.MatCapTextureHash);
         // When fields are appended, check here that they decode to their defaults from this short chunk.
+        const MaterialBinaryDescription Defaults{};
+        CHECK(Decoded.Ior == Defaults.Ior);
+        CHECK(Decoded.SpecularFactor == Defaults.SpecularFactor);
+        CHECK(Decoded.SpecularColorFactor == Defaults.SpecularColorFactor);
+        CHECK(Decoded.ClearcoatFactor == Defaults.ClearcoatFactor);
+        CHECK(Decoded.ClearcoatRoughnessFactor == Defaults.ClearcoatRoughnessFactor);
     }
 
     SECTION("too short or larger than this build's layout is rejected") {

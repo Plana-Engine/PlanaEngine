@@ -10,6 +10,7 @@
 #include "TestPaths.h"
 #include "plana/core/Json.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/GpuAssetCache.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
 #include "plana/rhi/Device.h"
@@ -187,4 +188,32 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
 
     Dds[84] = 0;  // no DX10 header
     REQUIRE_FALSE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
+}
+
+TEST_CASE("Dielectric specular follows the glTF IOR and specular extensions", "[render][pbr]") {
+    using Catch::Approx;
+    using plana::render::ComputeDielectricSpecular;
+
+    // The glTF defaults (IOR 1.5, specular 1, white) give the classic 4% F0, the GpuMaterialData default.
+    const plana::asset::MaterialBinaryDescription Defaults{};
+    const plana::core::Vec4 Default = ComputeDielectricSpecular(Defaults);
+    CHECK(Default.x == Approx(0.04f));
+    CHECK(Default.w == Approx(1.0f));
+    CHECK(Default == plana::render::GpuMaterialData{}.DielectricSpecular);
+
+    plana::asset::MaterialBinaryDescription Water{};
+    Water.Ior = 1.33f;
+    Water.SpecularFactor = 0.5f;
+    Water.SpecularColorFactor = {1.0f, 0.5f, 0.0f};
+    const plana::core::Vec4 WaterSpecular = ComputeDielectricSpecular(Water);
+    const float WaterF0 = ((1.33f - 1.0f) / (1.33f + 1.0f)) * ((1.33f - 1.0f) / (1.33f + 1.0f));
+    CHECK(WaterSpecular.x == Approx(WaterF0 * 0.5f));
+    CHECK(WaterSpecular.y == Approx(WaterF0 * 0.25f));
+    CHECK(WaterSpecular.z == Approx(0.0f));
+    CHECK(WaterSpecular.w == Approx(0.5f));
+
+    // IOR 0 is the extension's "infinite IOR" mode: full reflectance.
+    plana::asset::MaterialBinaryDescription Mirror{};
+    Mirror.Ior = 0.0f;
+    CHECK(ComputeDielectricSpecular(Mirror).x == Approx(1.0f));
 }

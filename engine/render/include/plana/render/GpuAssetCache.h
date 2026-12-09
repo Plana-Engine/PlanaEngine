@@ -16,7 +16,7 @@
 
 namespace plana::render {
 
-// Matches GpuMaterialData in engine/render/shaders/PbrCommon.slang (160 bytes = 10 * 16B).
+// Matches GpuMaterialData in engine/render/shaders/PbrCommon.slang (192 bytes = 12 * 16B).
 struct GpuMaterialData {
     core::Vec4 BaseColorFactor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 EmissiveAndNormalScale{0.0f, 0.0f, 0.0f, 1.0f};
@@ -37,10 +37,18 @@ struct GpuMaterialData {
     u32 FaceSdfBindlessIndex = 0xFFFFFFFFu;
     u32 MatCapBindlessIndex = 0xFFFFFFFFu;
     u32 ToonFlags = 0;
+    // Lit PBR: rgb = dielectric F0 (from IOR and KHR_materials_specular), a = dielectric F90 (specular factor).
+    core::Vec4 DielectricSpecular{0.04f, 0.04f, 0.04f, 1.0f};
+    // Lit PBR: x = clearcoat factor, y = clearcoat roughness, zw = reserved.
+    core::Vec4 ClearcoatParams{0.0f, 0.0f, 0.0f, 0.0f};
 
     constexpr bool operator==(const GpuMaterialData&) const noexcept = default;
 };
-static_assert(sizeof(GpuMaterialData) == 160, "GpuMaterialData must be 160 bytes");
+static_assert(sizeof(GpuMaterialData) == 192, "GpuMaterialData must be 192 bytes");
+
+// GpuMaterialData::DielectricSpecular for a Lit PBR material: F0 = min(((Ior - 1) / (Ior + 1))^2 * SpecularColor, 1)
+// * SpecularFactor and F90 = SpecularFactor (glTF KHR_materials_ior + KHR_materials_specular).
+[[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
 
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
