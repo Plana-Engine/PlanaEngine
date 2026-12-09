@@ -501,7 +501,12 @@ flowchart TB
   - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 에디터 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다.
     Inspector의 직접 필드 쓰기도 명령으로 옮깁니다.
   - 되돌리기 기록 하나(`UndoStack`): 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸(`UndoStep`)입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침).
-    변경마다 출처(사람/AI)를 남깁니다.
+    `EditorCommand` 호출과 `UndoStep`마다 출처 `EditSource`(Human, Agent(어느 에이전트·AI 채팅 세션))가 붙습니다.
+    `scripts/`의 Python 도구는 JSON 파일을 직접 쓰고 에디터 명령·되돌리기 기록을 거치지 않으므로 값이 없고, 세 번째 값은 `EditorCommand`를 거치는 자동화가 실제로 생길 때 더합니다.
+    에디터 명령 층을 부르는 테스트는 흉내 내는 경로의 값(Agent, UI 경로 테스트는 Human)을 씁니다.
+    AI가 넘기는 인자가 아니라 명령이 들어오는 입구가 자동으로 채웁니다: 에이전트 IPC 서버·MCP 브리지는 Agent와 이미 아는 세션 ID, DevTools·에디터 UI는 Human입니다.
+    그래서 MCP 도구 인자 목록에는 나오지 않고, 호출을 만드는 C++ 입구 코드에는 기본값이 없어 빠뜨리면 컴파일 오류입니다.
+    출처는 되돌리기 목록, 편집마다 남는 로그 줄, 나중의 에디터 기록 패널에 보입니다.
   - 같은 엔티티를 사람이 잡고 있으면 AI 명령은 실패로 돌아갑니다.
     사람이 고른 엔티티를 에이전트가 읽는 조회를 둡니다.
   - 명령 등록부(`EditorCommandRegistry`)에서 MCP 도구 목록과 DevTools 명령 검색창(Command Palette) 항목이 함께 나옵니다.

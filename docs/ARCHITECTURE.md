@@ -447,6 +447,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **에디터 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-editor-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다.
     대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다.
     AI가 할 수 있는 것은 사람도 할 수 있고, 반대도 같습니다.
+    명령 호출과 되돌리기 한 칸마다 누가 했는지(`EditSource`: Human·Agent)를 명령이 들어오는 입구(DevTools·에디터 UI, 에이전트 IPC 서버·MCP 브리지)가 자동으로 채우며, MCP 도구 인자에는 없어 AI가 넘기지 않고, 되돌리기 목록·로그·기록 패널에 보입니다.
     사람은 손으로 만든 패널보다 범용 Inspector와 명령 검색창으로 먼저 닿고, 새 DevTools 동작은 에이전트 도구를 부릅니다(Content Browser 끌어다 놓기는 `prefab_spawn`).
     공유 명령 층(ROADMAP M21)이 들어오기 전까지 예외는 둘입니다: Inspector의 필드 직접 쓰기와, DevTools 실행 제어(재생·일시정지·정지·틱 진행·속도)가 `DevToolsCommand`로 `Runtime`을 직접 부르는 것입니다.
     명령 등록부 하나에서 MCP 도구 목록과 DevTools 명령 검색창이 함께 나오고, Inspector는 리플렉션에서 자동으로 그려 컴포넌트마다 패널을 손으로 만들지 않습니다(Blender 오퍼레이터, Godot Inspector 방식).
