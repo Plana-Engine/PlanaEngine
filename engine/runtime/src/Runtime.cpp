@@ -1151,18 +1151,18 @@ void Runtime::RecordRenderInterpolation() {
     std::vector<world::EntityId> Missing;
     std::as_const(World).Each<world::GlobalTransformComponent>(
         [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
-            if (!World.Has<world::RenderInterpolationRuntimeComponent>(Entity)) {
+            if (!World.Has<world::GlobalTransformRuntimeComponent>(Entity)) {
                 Missing.push_back(Entity);
             }
         }
     );
     for (const world::EntityId Entity : Missing) {
-        (void)World.AddOrReplace<world::RenderInterpolationRuntimeComponent>(RuntimeWrite, Entity);
+        (void)World.AddOrReplace<world::GlobalTransformRuntimeComponent>(RuntimeWrite, Entity);
     }
     const u64 Tick = Self->Stats.SimTicksExecuted;
-    World.Each<world::RenderInterpolationRuntimeComponent>(
+    World.Each<world::GlobalTransformRuntimeComponent>(
         RuntimeWrite,
-        [&](world::EntityId Entity, world::RenderInterpolationRuntimeComponent& Previous) {
+        [&](world::EntityId Entity, world::GlobalTransformRuntimeComponent& Previous) {
             const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
             if (Current == nullptr) {
                 // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.

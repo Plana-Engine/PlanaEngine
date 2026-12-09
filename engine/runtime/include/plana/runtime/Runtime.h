@@ -479,7 +479,7 @@ private:
     // reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
-    // RenderInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
+    // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.
     void RecordRenderInterpolation();
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;

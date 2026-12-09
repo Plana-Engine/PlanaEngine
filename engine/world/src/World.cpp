@@ -23,8 +23,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<RenderInterpolationComponent>();
-    RegisterComponent<RenderInterpolationRuntimeComponent>();
+    RegisterComponent<GlobalTransformRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();

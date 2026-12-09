@@ -101,10 +101,9 @@ f64 FrameInterpolationAlpha(const world::World& ActiveWorld) {
 }
 
 // The pose Entity is drawn at: its GlobalTransform blended from where it was when the latest tick started
-// (RenderInterpolationRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
+// (GlobalTransformRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
 // The tick pose as is when the frame shows the latest tick, when the entity has no record from right before that tick
-// (spawned by it, restored world), when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick, or
-// when its RenderInterpolation is off.
+// (spawned by it, restored world), or when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
 world::GlobalTransformComponent ResolveDrawTransform(
     const RenderExtractContext& Context,
     world::EntityId Entity,
@@ -113,11 +112,7 @@ world::GlobalTransformComponent ResolveDrawTransform(
     if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
         return Current;
     }
-    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(Entity);
-        Mode != nullptr && !Mode->Enabled) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::RenderInterpolationRuntimeComponent>(Entity);
+    const auto* Previous = Context.ActiveWorld.TryGet<world::GlobalTransformRuntimeComponent>(Entity);
     if (Previous == nullptr || Previous->Tick != Context.LatestTick - 1u ||
         Previous->TeleportSerial != Current.TeleportSerial) {
         return Current;
@@ -137,7 +132,7 @@ world::GlobalTransformComponent ResolveDrawTransform(
 // A first-person camera drawn between ticks looks where the look input no tick has taken yet already turned it
 // (PendingLook, mouse and stick), so turning the view waits for no tick; the tick that takes the input turns the rig
 // the same way. Its position still blends (ResolveDrawTransform). nullopt (draw the blended rotation) for any other
-// camera, when the frame shows the latest tick, or when the camera's RenderInterpolation is off.
+// camera or when the frame shows the latest tick.
 std::optional<core::Quat> ResolveFirstPersonDrawLook(
     const RenderExtractContext& Context,
     const gameplay::CameraRigEngine& CameraRig,
@@ -146,10 +141,6 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
     const world::GlobalTransformComponent& TickTransform
 ) {
     if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
-        return std::nullopt;
-    }
-    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(CameraEntity);
-        Mode != nullptr && !Mode->Enabled) {
         return std::nullopt;
     }
     const auto* Local = Context.ActiveWorld.TryGet<world::TransformComponent>(CameraEntity);
@@ -174,10 +165,6 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
     world::EntityId CameraEntity
 ) {
     if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u) {
-        return std::nullopt;
-    }
-    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(CameraEntity);
-        Mode != nullptr && !Mode->Enabled) {
         return std::nullopt;
     }
     const world::EntityId Pivot = CameraRig.FindThirdPersonPivot(Context.ActiveWorld, CameraEntity);
@@ -539,7 +526,7 @@ core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alp
 }
 
 // The skinning palette PoseOwner is drawn with: blended from the palette recorded when the latest tick started
-// (RenderInterpolationRuntimeComponent) by InterpolationAlpha, into Scratch; the latest palette as is in the cases
+// (GlobalTransformRuntimeComponent) by InterpolationAlpha, into Scratch; the latest palette as is in the cases
 // ResolveDrawTransform lists (teleports aside: a jump moves the body, not the pose) or when the joint count changed.
 std::span<const core::Mat4> ResolveDrawPalette(
     const RenderExtractContext& Context,
@@ -550,11 +537,7 @@ std::span<const core::Mat4> ResolveDrawPalette(
     if (!(Context.InterpolationAlpha < 1.0) || Context.LatestTick == 0u || Current.empty()) {
         return Current;
     }
-    if (const auto* Mode = Context.ActiveWorld.TryGet<world::RenderInterpolationComponent>(PoseOwner);
-        Mode != nullptr && !Mode->Enabled) {
-        return Current;
-    }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::RenderInterpolationRuntimeComponent>(PoseOwner);
+    const auto* Previous = Context.ActiveWorld.TryGet<world::GlobalTransformRuntimeComponent>(PoseOwner);
     if (Previous == nullptr || Previous->Tick != Context.LatestTick - 1u ||
         Previous->SkinningMatrices.size() != Current.size()) {
         return Current;

@@ -129,7 +129,7 @@ struct TransformComponent {
 
     // Bumped by MarkTeleported() when the entity jumps instead of moving (respawn, teleport; physics TeleportRequest
     // bumps it). A frame drawn between fixed ticks then shows the new place at once instead of sliding there (render
-    // interpolation, RenderInterpolationRuntimeComponent). Never saved.
+    // interpolation, GlobalTransformRuntimeComponent). Never saved.
     u32 TeleportSerial = 0;
 
     void MarkTeleported() noexcept {
@@ -170,22 +170,12 @@ struct GlobalTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Render interpolation of an entity (Godot physics_interpolation_mode, Bevy TransformInterpolation): frames rendered
-// between fixed ticks (a 120/144 Hz screen over 60 Hz ticks) draw its place and skeleton pose blended between the
-// previous and the latest tick. Optional: an entity without it is interpolated. Turn it off for something moved every
-// rendered frame instead of in ticks, which must be drawn where it is.
-struct RenderInterpolationComponent {
-    bool Enabled = true;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 // How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkinnedMesh that owns
 // its pose, its skinning palette. A frame rendered between ticks blends them with the current ones by
 // FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on every entity with a
 // GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`). Simulation, physics, picking
 // and raycasts use the tick state (GlobalTransform, SkinnedMeshRuntime), never the blended one.
-struct RenderInterpolationRuntimeComponent {
+struct GlobalTransformRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
 

@@ -114,7 +114,7 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(scene["entities"][0]["components"], {"RigidBody": {"layer": "DynamicProp", "mass_kg": 1420.0}})
 
     def test_drops_the_removed_engine_components(self):
-        scene = {"entities": [{"components": {"DebugWireBox": {}, "KinematicMotion": {}, "Mesh": {"mesh_asset_path": "engine://models/m"}}}]}
+        scene = {"entities": [{"components": {"DebugWireBox": {}, "KinematicMotion": {}, "TransformInterpolation": {"enabled": False}, "Mesh": {"mesh_asset_path": "engine://models/m"}}}]}
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"Mesh": {"mesh_asset_path": "engine://models/m"}})
