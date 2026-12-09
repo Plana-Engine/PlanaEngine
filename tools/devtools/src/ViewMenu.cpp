@@ -151,6 +151,7 @@ void DrawViewMenu(runtime::RenderTuningStore& Tuning) {
         ShowFlagItem(Tuning, "Physics Velocities", &Params::DrawPhysicsVelocities);
         ShowFlagItem(Tuning, "Physics Constraints", &Params::DrawPhysicsConstraints);
         ShowFlagItem(Tuning, "Humanoid Skeleton", &Params::DrawHumanoidSkeleton);
+        ShowFlagItem(Tuning, "Locomotion Debug", &Params::DrawLocomotionDebug);
         ShowFlagItem(Tuning, "World Origin Axes", &Params::DrawWorldOriginAxes);
         ImGui::EndMenu();
     }

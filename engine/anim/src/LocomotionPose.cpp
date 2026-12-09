@@ -121,6 +121,20 @@ void EmitMotionMatchingFootsteps(
     }
 }
 
+// The playing clip's root travel from From to To (world [x, z]) for a root shown facing ShownYawRad: the travel in the
+// clip root's own frame at From, turned to the shown facing and scaled to the variant's stride.
+core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 ShownYawRad, f32 StrideScale) {
+    const core::Vec3 Travel = To.PositionM - From.PositionM;
+    const f32 FromCos = std::cos(From.YawRad);
+    const f32 FromSin = std::sin(From.YawRad);
+    const f32 Side = (FromCos * Travel.x - FromSin * Travel.z) * StrideScale;
+    const f32 Ahead = (FromSin * Travel.x + FromCos * Travel.z) * StrideScale;
+    return core::Vec2{
+        std::cos(ShownYawRad) * Side + std::sin(ShownYawRad) * Ahead,
+        -std::sin(ShownYawRad) * Side + std::cos(ShownYawRad) * Ahead,
+    };
+}
+
 // Root follow: moves the shown root by the playing clip's own root motion over this tick, takes off the capsule's
 // motion, and eases what is left back toward the capsule (clamped). Writes the offset Item applies after blending.
 void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
@@ -146,17 +160,12 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * Playing.Variant.TimeScale);
         const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
         const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
-        // Clip travel in the clip root's own frame, then turned to the shown facing.
-        const core::Vec3 Travel = To.PositionM - From.PositionM;
-        const f32 FromCos = std::cos(From.YawRad);
-        const f32 FromSin = std::sin(From.YawRad);
-        const f32 Side = (FromCos * Travel.x - FromSin * Travel.z) * Playing.Variant.StrideScale();
-        const f32 Ahead = (FromSin * Travel.x + FromCos * Travel.z) * Playing.Variant.StrideScale();
-        const f32 ShownYawRad = Motion.PreviousEntityYawRad + Motion.RootYawOffsetRad;
-        const core::Vec2 Step{
-            std::cos(ShownYawRad) * Side + std::sin(ShownYawRad) * Ahead,
-            -std::sin(ShownYawRad) * Side + std::cos(ShownYawRad) * Ahead,
-        };
+        const core::Vec2 Step = ClipTravelShown(
+            From,
+            To,
+            Motion.PreviousEntityYawRad + Motion.RootYawOffsetRad,
+            Playing.Variant.StrideScale()
+        );
         Motion.RootOffsetM += Step - (EntityPositionM - Motion.PreviousEntityPositionM);
         Motion.RootYawOffsetRad = core::WrapSignedRad(
             Motion.RootYawOffsetRad + core::WrapSignedRad(To.YawRad - From.YawRad) -
@@ -224,6 +233,33 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootOffsetModelM =
         glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y};
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
+}
+
+// The paths the locomotion debug draw shows (MotionMatchingState::PredictedPathWorldM, PlayingPathWorldM).
+void RecordDebugPaths(EvaluationWorkItem& Item) {
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const core::Vec2 CapsuleM{
+        static_cast<f32>(Item.EntityWorldPosition.X),
+        static_cast<f32>(Item.EntityWorldPosition.Z)
+    };
+    const MotionTrajectoryQuery& Predicted = Item.Carried->Trajectory.Path;
+    for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
+        const core::Vec3 World =
+            Item.EntityWorldRotation * core::Vec3{Predicted.PositionsM[Point].x, 0.0f, Predicted.PositionsM[Point].y};
+        Motion.PredictedPathWorldM[Point] = CapsuleM + core::Vec2{World.x, World.z};
+    }
+    const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
+    const core::Vec2 ShownM = Motion.HasRootFollow ? CapsuleM + Motion.RootOffsetM : CapsuleM;
+    const f32 ShownYawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) +
+        (Motion.HasRootFollow ? Motion.RootYawOffsetRad : 0.0f);
+    const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
+    for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
+        const f32 AheadSec = MotionTrajectoryTimesSec[Point] * Playing.Variant.TimeScale;
+        const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec);
+        Motion.PlayingPathWorldM[Point] =
+            ShownM + ClipTravelShown(From, To, ShownYawRad, Playing.Variant.StrideScale());
+    }
 }
 
 // Records where the character is shown (the capsule plus the root follow offset) for the past trajectory features.
@@ -468,6 +504,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
     UpdateMotionRootFollow(Item, SafeDeltaSec);
     RecordShownRoot(Item, SafeDeltaSec);
+    RecordDebugPaths(Item);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
     if (CurrentFrame >= 0) {

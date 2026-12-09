@@ -198,6 +198,13 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 core::FieldFlags::Default,
                 "Emit humanoid skeleton joints and bone sockets as debug wireframes"
             )
+            .Field(
+                "DrawLocomotionDebug",
+                &Self::DrawLocomotionDebug,
+                core::FieldFlags::Default,
+                "Emit each character's move input, predicted and playing motion matching paths, body offset from the "
+                "capsule, pinned feet and foot IK targets as debug lines"
+            )
             .Build();
     return Descriptor;
 }

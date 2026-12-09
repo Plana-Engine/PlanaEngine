@@ -6,6 +6,7 @@
     "auto_exposure_max_compensation_ev": 2.0,
     "auto_exposure_min_compensation_ev": -2.737,
     "draw_humanoid_skeleton": false,
+    "draw_locomotion_debug": false,
     "draw_physics_colliders": false,
     "draw_physics_constraints": false,
     "draw_physics_contacts": false,

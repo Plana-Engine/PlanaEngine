@@ -110,6 +110,7 @@ add_library(plana_tests_objects OBJECT
     games/TestGamePrefabs.cpp
     games/TestGameProjects.cpp
     games/TestSampleGoldens.cpp
+    games/third_person_sample/TestLocomotionDebugDraw.cpp
     games/third_person_sample/TestMotionQuality.cpp
     games/third_person_sample/TestMotionReviewMovies.cpp
     games/third_person_sample/TestMotionVariants.cpp
