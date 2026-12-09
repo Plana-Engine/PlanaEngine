@@ -123,6 +123,8 @@ struct BodyFrame {
     std::array<LegPoints, 2> Legs{};
     std::array<std::optional<PalmPoints>, 2> Palms{};
     glm::dvec3 CapsuleVelocityMps{0.0};
+    // Where the character's capsule (its Transform) stands.
+    glm::dvec3 CapsuleM{0.0};
     bool Grounded = false;
     // The animation playing: "<state>: <clip>" (DescribeAnimation).
     std::string Animation;
@@ -187,49 +189,6 @@ struct BodyFrame {
     };
 }
 
-// "<state>: <clip>" of the player this tick: the clip motion matching plays, else the heaviest blend space clip, else
-// the state's own clip. The animation engine's inspection is slow for every tick, so each name is looked up once per
-// state, motion matching clip and heaviest blend space clip, and kept in Names.
-[[nodiscard]] std::string DescribeAnimation(
-    const ThirdPersonSampleSession& Session,
-    std::map<std::string, std::string>& Names
-) {
-    const auto* Run = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
-    if (Run == nullptr) {
-        return {};
-    }
-    const auto Heaviest = std::ranges::max_element(Run->BlendWeights);
-    const std::string Key = std::format(
-        "{}/{}/{}/{}",
-        core::EnumName(Run->ActiveState),
-        Run->ActiveCustomStateName,
-        Run->MotionMatching.Active ? Run->MotionMatching.ClipIndex : -1,
-        Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest)
-    );
-    if (const auto Found = Names.find(Key); Found != Names.end()) {
-        return Found->second;
-    }
-    const core::Json Animation =
-        Session.Engine.GetAnimationEngine().InspectEntity(Session.Engine.GetWorld(), Session.Player);
-    std::string Clip = Animation.StringOr("active_clip");
-    if (!Animation["motion_matching"]["active"].AsBool().value_or(false)) {
-        f64 HeaviestWeight = 0.0;
-        if (const core::Json* const Blend = Animation.Find("blend_space_2d"); Blend != nullptr && Blend->IsArray()) {
-            for (const core::Json& Entry : Blend->Elements()) {
-                const f64 Weight = Entry["weight"].AsF64().value_or(0.0);
-                if (Weight > HeaviestWeight) {
-                    HeaviestWeight = Weight;
-                    Clip = Entry.StringOr("clip");
-                }
-            }
-        }
-    }
-    const std::string State = Animation.StringOr("active_custom_state");
-    std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
-    Names.emplace(Key, Name);
-    return Name;
-}
-
 [[nodiscard]] BodyFrame ReadBody(const ThirdPersonSampleSession& Session, std::map<std::string, std::string>& Names) {
     BodyFrame Body;
     Body.Hips = RequireBone(Session, Bone::Hips);
@@ -251,6 +210,8 @@ struct BodyFrame {
     };
     const physics::CharacterControllerRuntimeComponent& Character = Session.PlayerCharacter();
     Body.CapsuleVelocityMps = glm::dvec3{Character.VelocityMps};
+    const core::WorldPosition64& Capsule = Session.PlayerTransform().Position;
+    Body.CapsuleM = glm::dvec3{Capsule.X, Capsule.Y, Capsule.Z};
     Body.Grounded = Character.IsGrounded;
     Body.Animation = DescribeAnimation(Session, Names);
     return Body;
@@ -321,6 +282,12 @@ public:
         AddFeet(Body);
         AddJerk(Body);
         AddOrientation(Body);
+        // How far the hips moved against the capsule in one tick: a snap of the shown body (a teleport) is a spike.
+        const glm::dvec3 HipsOffsetM = Body.Hips - Body.CapsuleM;
+        if (Ticks > 0) {
+            RaiseMax(MaxBodyPopM, glm::length(HipsOffsetM - PreviousHipsOffsetM), "body_pop_max_cm");
+        }
+        PreviousHipsOffsetM = HipsOffsetM;
         ++Ticks;
     }
 
@@ -358,6 +325,7 @@ public:
         const f64 JerkRms = JerkSamples > 0 ? std::sqrt(JerkSquaredSum / static_cast<f64>(JerkSamples)) : 0.0;
         Put("jerk_rms_mps3", JerkRms);
         Put("jerk_max_mps3", MaxJerk);
+        Put("body_pop_max_cm", MaxBodyPopM * 100.0);
         Put("knee_off_toe_direction_max_deg", MaxKneeOffToeDeg);
         Put("toe_out_max_deg", MaxToeOutDeg);
         if (Options.MeasureStandingPose && Ticks > 0) {
@@ -522,6 +490,8 @@ private:
     std::map<std::string, WorstMoment> Worst;
     f64 MaxSinkM = 0.0;
     f64 MaxFloatM = 0.0;
+    f64 MaxBodyPopM = 0.0;
+    glm::dvec3 PreviousHipsOffsetM{0.0};
     std::array<std::array<glm::dvec3, 6>, 4> History{};
     f64 JerkSquaredSum = 0.0;
     f64 MaxJerk = 0.0;
@@ -564,7 +534,7 @@ public:
     usize Hold(const StickHold& Input) {
         const usize First = Bodies.size();
         for (i32 Tick = 0; Tick < Input.Ticks; ++Tick) {
-            Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
+            Session.StepWithStick(1, Input.MoveAxis, Input.Sprint, Input.Jump && Tick == 0);
             Bodies.push_back(ReadBody(Session, AnimationNames));
         }
         return First;
@@ -750,6 +720,80 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Results);
 }
 
+// Writes one line per tick of Bodies (capsule and hips position, grounded, animation) to
+// <PLANA_MOTION_JUMP_TRACE>_<name>.csv when that variable is set, to follow a jump tick by tick.
+void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies) {
+    const std::string TracePath = platform::ReadEnvironmentVariable("PLANA_MOTION_JUMP_TRACE");
+    if (TracePath.empty()) {
+        return;
+    }
+    std::ofstream Trace(std::format("{}_{}.csv", TracePath, Name));
+    Trace << "tick,grounded,capsule_x,capsule_y,capsule_z,hips_x,hips_y,hips_z,animation\n";
+    for (usize Index = 0; Index < Bodies.size(); ++Index) {
+        const BodyFrame& Body = Bodies[Index];
+        Trace << std::format(
+            "{},{},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{}\n",
+            Index,
+            Body.Grounded ? 1 : 0,
+            Body.CapsuleM.x,
+            Body.CapsuleM.y,
+            Body.CapsuleM.z,
+            Body.Hips.x,
+            Body.Hips.y,
+            Body.Hips.z,
+            Body.Animation
+        );
+    }
+}
+
+// Jumps from standing, from walking and from sprinting on the flat lane (after 2 s of walking or sprinting), keeping
+// the stick for 2 s after the press: the jump and the landing are measured as two scenarios, plus how far the hips dip
+// at landing and the time in the air.
+void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
+    struct JumpCase {
+        std::string_view Name;
+        core::Vec2 Stick;
+        bool Sprint = false;
+    };
+    for (const JumpCase& Case :
+         {JumpCase{.Name = "jump_stand", .Stick = core::Vec2{0.0f, 0.0f}},
+          JumpCase{.Name = "jump_walk", .Stick = StickForward},
+          JumpCase{.Name = "jump_sprint", .Stick = StickForward, .Sprint = true}}) {
+        ScenarioRun Run(Session);
+        Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+        const bool Moving = Case.Stick.y != 0.0f;
+        if (Moving) {
+            Run.Hold({.Ticks = 120, .MoveAxis = Case.Stick, .Sprint = Case.Sprint});
+        }
+        const BodyFrame& Before = Run.Bodies.back();
+        const f64 BeforeHipsM = Before.Hips.y - Before.CapsuleM.y;
+        const usize JumpIndex = Run.Hold({.Ticks = 120, .MoveAxis = Case.Stick, .Sprint = Case.Sprint, .Jump = true});
+        usize Landed = Run.Bodies.size();
+        for (usize Index = JumpIndex + 1; Index < Run.Bodies.size(); ++Index) {
+            if (Run.Bodies[Index].Grounded && !Run.Bodies[Index - 1].Grounded) {
+                Landed = Index;
+                break;
+            }
+        }
+        REQUIRE(Landed < Run.Bodies.size());
+        // The lowest the hips get against the capsule in the 0.75 s after touching down.
+        constexpr usize LandingTicks = 45;
+        f64 LowestHipsM = BeforeHipsM;
+        for (usize Index = Landed; Index < std::min(Run.Bodies.size(), Landed + LandingTicks); ++Index) {
+            LowestHipsM = std::min(LowestHipsM, Run.Bodies[Index].Hips.y - Run.Bodies[Index].CapsuleM.y);
+        }
+        const std::string Name{Case.Name};
+        Results.Values[Name + ".landing_dip_cm"] = 100.0 * (BeforeHipsM - LowestHipsM);
+        Results.Values[Name + ".air_sec"] = static_cast<f64>(Landed - JumpIndex) * TickSec;
+        if (!Moving) {
+            Results.Values[Name + ".settle_sec"] = TimeToSettleSec(Run.Bodies, Landed, Rest);
+        }
+        WriteJumpTrace(Name, Run.Bodies);
+        Run.Measure(JumpIndex, Rest, {.MeasureFloat = false}).Report(Name, Results);
+        Run.Measure(Landed, Rest, {.MeasureFloat = false}).Report(Name + "_landing", Results);
+    }
+}
+
 // The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json next to <id>.baseline.json.
 [[nodiscard]] std::filesystem::path CommittedVariantDirectory() {
     return std::filesystem::path{PLANA_TEST_MOTION_VARIANT_DIR};
@@ -796,6 +840,7 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
             }
         }
     }
+    MeasureJumps(Session, Rest, Results);
     if (!Variant.FlatOnly) {
         MeasureStairs(Session, Rest, Results);
         MeasureSlope(Session, Rest, Results);
@@ -1008,6 +1053,31 @@ TEST_CASE(
 ) {
     SkipUnlessMotionMatchingQualityAsked();
     CheckMotionQuality("hybrid_o3de");
+}
+
+// Motion matching's root follow keeps the shown body ahead of or behind the capsule by the clip's own travel; a
+// teleport is no travel, so after one the body stands on the capsule at once, even when it stands still there (the root
+// follow does not pull a standing body across the floor).
+TEST_CASE(
+    "Third Person Sample: a teleported motion matching player stands on its capsule",
+    "[game_project][third_person_sample][anim][motion_quality]"
+) {
+    ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    const test::MotionVariant Variant = ReadCommittedVariant("motion_matching_o3de_follow");
+    if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
+        FAIL(VariantError);
+    }
+    StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+    Session.StepWithStick(90, StickForward, false);
+    // The next scenario's start, 10 m back along the lane, then a second of standing.
+    StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
+    const core::WorldPosition64& Capsule = Session.PlayerTransform().Position;
+    REQUIRE(Session.BoneWorldPosition(Bone::Hips).has_value());
+    const core::WorldPosition64 Hips = Session.BoneWorldPosition(Bone::Hips).value_or(Capsule);
+    const f64 OffCapsuleM = glm::length(glm::dvec2{Hips.X - Capsule.X, Hips.Z - Capsule.Z});
+    INFO("hips " << OffCapsuleM << " m from the capsule seen from above");
+    CHECK(OffCapsuleM < 0.15);
 }
 
 // Experiments: every <id>.variant.json in PLANA_MOTION_VARIANTS_DIR (MaxMotionVariantsPerRun at most), each in a

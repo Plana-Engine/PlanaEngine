@@ -37,6 +37,10 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
             Reader.Fail(Key, std::format("unknown KeyCode '{}' (e.g. KeyW, Space, MouseRight, GamepadSouth)", Name));
             return;
         }
+        if (*Parsed >= KeyCode::F1 && *Parsed <= KeyCode::F12) {
+            Reader.Fail(Key, std::format("'{}' is an engine and DevTools key; games do not bind function keys", Name));
+            return;
+        }
         Keys.push_back(*Parsed);
     }
     OutKeys = std::move(Keys);

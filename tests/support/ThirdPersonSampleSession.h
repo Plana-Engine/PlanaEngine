@@ -77,6 +77,7 @@ public:
         REQUIRE(Transform != nullptr);
         Transform->Position = Position;
         Transform->Rotation = Facing;
+        Transform->MarkTeleported();
         Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Facing);
     }
 
@@ -106,15 +107,20 @@ public:
     }
 
     // Steps Frames ticks holding the move stick at MoveAxis (x = right, y = forward, relative to the camera yaw) and,
-    // when Sprint is set, the sprint action.
-    void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint) {
+    // when Sprint is set, the sprint action; with Jump set, presses jump on the first tick.
+    void StepWithStick(i32 Frames, core::Vec2 MoveAxis, bool Sprint, bool Jump = false) {
         core::Json Input = {{"move_axis", {MoveAxis.x, MoveAxis.y}}};
+        Input["actions"] = core::Json::MakeArray();
         if (Sprint) {
-            Input["actions"] = {"sprint"};
+            Input["actions"].PushBack("sprint");
         }
         core::Json Inputs = core::Json::MakeArray();
         for (i32 Frame = 0; Frame < Frames; ++Frame) {
-            Inputs.PushBack(Input);
+            core::Json FrameInput = Input;
+            if (Jump && Frame == 0) {
+                FrameInput["actions"].PushBack("jump");
+            }
+            Inputs.PushBack(std::move(FrameInput));
         }
         ExecuteStep({{"frames", Frames}, {"inputs", std::move(Inputs)}});
     }
@@ -158,7 +164,7 @@ public:
         physics::RaycastQuery Ray{};
         Ray.Origin = Position.Translated(core::Vec3{0.0f, 0.5f, 0.0f});
         Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
-        Ray.MaxDistance = 2.0;
+        Ray.MaxDistance = 4.0;  // reaches the ground from a foot at the top of a jump
         Ray.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
         Ray.IgnoreEntity1 = Player;
         const physics::RaycastHit Hit = Engine.GetPhysicsWorld().RaycastClosest(Ray);
