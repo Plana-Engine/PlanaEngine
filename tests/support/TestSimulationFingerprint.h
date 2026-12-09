@@ -58,11 +58,11 @@ inline void AppendJsonDifferences(
     }
     if (Expected.IsObject() && Actual.IsObject()) {
         for (const auto& [Key, Value] : Expected.Members()) {
-            AppendJsonDifferences(Value, Actual[Key], Path + "/" + Key, Limit, OutLines);
+            AppendJsonDifferences(Value, Actual[Key], std::format("{}/{}", Path, Key), Limit, OutLines);
         }
         for (const auto& [Key, Value] : Actual.Members()) {
             if (!Expected.Contains(Key)) {
-                AppendJsonDifferences(core::Json{}, Value, Path + "/" + Key, Limit, OutLines);
+                AppendJsonDifferences(core::Json{}, Value, std::format("{}/{}", Path, Key), Limit, OutLines);
             }
         }
         return;
@@ -70,7 +70,7 @@ inline void AppendJsonDifferences(
     if (Expected.IsArray() && Actual.IsArray()) {
         const usize Count = std::max(Expected.Size(), Actual.Size());
         for (usize Index = 0; Index < Count; ++Index) {
-            AppendJsonDifferences(Expected[Index], Actual[Index], Path + "/" + std::to_string(Index), Limit, OutLines);
+            AppendJsonDifferences(Expected[Index], Actual[Index], std::format("{}/{}", Path, Index), Limit, OutLines);
         }
         return;
     }

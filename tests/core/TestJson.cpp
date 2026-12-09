@@ -176,13 +176,14 @@ TEST_CASE("Json merge patch follows RFC 7386", "[core]") {
 TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite floats, one-item braces", "[core]") {
     using namespace plana;
 
-    const std::optional<Json> Parsed =
+    const std::optional<Json> ParsedText =
         Json::Parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
-    REQUIRE(Parsed.has_value());
-    CHECK(Parsed->Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
-    CHECK(Parsed->Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
-    CHECK(core::ToCompactJsonText(*Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");
-    CHECK(Json::Parse(core::ToCompactJsonText(*Parsed)) == Parsed);
+    REQUIRE(ParsedText.has_value());
+    const Json Parsed = ParsedText.value_or(Json());
+    CHECK(Parsed.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
+    CHECK(Parsed.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
+    CHECK(core::ToCompactJsonText(Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");
+    CHECK(Json::Parse(core::ToCompactJsonText(Parsed)) == ParsedText);
     CHECK(core::ToCompactJsonText(Json(std::nan(""))) == "null");
     CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
     CHECK_FALSE(Json::Parse("{").has_value());
