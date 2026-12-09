@@ -205,12 +205,18 @@ public:
         Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
     }
 
+    // Starts a new timeline segment at the next saved frame without moving the player: Scenarios' ticks count from
+    // here.
+    void Mark(std::vector<std::string> Scenarios) {
+        Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
+    }
+
     [[nodiscard]] const MovieTimeline& GetTimeline() const {
         return Timeline;
     }
 
     void Hold(const StickHold& Input) {
-        Session.StepWithStick(Input.Ticks, Input.MoveAxis, Input.Sprint);
+        Session.StepWithStick(Input.Ticks, Input.MoveAxis, Input.Sprint, Input.Jump);
     }
 
     void HoldUntilZ(const StickHold& Input, f64 TargetZM, bool Increasing, i32 MaxTicks) {
@@ -247,6 +253,22 @@ void PlayScenarios(ReviewRun& Run) {
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f, {"sprint_turn180"});
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
     Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
+
+    // The jumps of TestMotionQuality.cpp (MeasureJumps), each after half a second of standing so the pose it leaves
+    // from shows; the standing and the walking jump share one shot.
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {});
+    Run.Hold({.Ticks = 30});
+    Run.Mark({"jump_stand"});
+    Run.Hold({.Ticks = 150, .Jump = true});
+    Run.Hold({.Ticks = 30});
+    Run.Hold({.Ticks = 120, .MoveAxis = StickForward});
+    Run.Mark({"jump_walk"});
+    Run.Hold({.Ticks = 150, .MoveAxis = StickForward, .Jump = true});
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {});
+    Run.Hold({.Ticks = 30});
+    Run.Hold({.Ticks = 120, .MoveAxis = StickForward, .Sprint = true});
+    Run.Mark({"jump_sprint"});
+    Run.Hold({.Ticks = 150, .MoveAxis = StickForward, .Sprint = true, .Jump = true});
 
     Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f, {"stairs_up_walk"});
     Run.HoldUntilZ({.MoveAxis = StickForward}, -7.0, false, 600);

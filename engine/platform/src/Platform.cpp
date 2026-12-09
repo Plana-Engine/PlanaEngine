@@ -516,8 +516,16 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
-                    if (Down && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_PRINTSCREEN) {
+                    // Engine window keys (DevTools Shortcuts window "Window" rows): F12 / PrintScreen screenshot, F11
+                    // full screen. Games never bind function keys (InputActionMap rejects them).
+                    if (Down && !Event.key.repeat &&
+                        (Event.key.scancode == SDL_SCANCODE_PRINTSCREEN || Event.key.scancode == SDL_SCANCODE_F12)) {
                         Impl->ScreenshotKeyPressed = true;
+                    }
+                    if (Down && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_F11 &&
+                        Impl->SdlWindow != nullptr) {
+                        const bool FullScreen = (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+                        (void)SDL_SetWindowFullscreen(Impl->SdlWindow, !FullScreen);
                     }
                     const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
                     if (MappedKey != KeyCode::Count) {

@@ -29,6 +29,9 @@ struct DevToolsConfig {
     // Start the AI agent as soon as DevTools opens. The plana executable turns it on; tests leave it off so they never
     // launch a real agent.
     bool ConnectAiChatAtStart = false;
+    // Open like an editor: the simulation starts paused, and every scene DevTools loads or creates opens paused too,
+    // until the person presses Play (F5). The plana executable turns it on; tests leave it off so their worlds run.
+    bool StartPaused = false;
     // Folder for agents.json, the saved conversation, undo copies and restart files. Empty =
     // `<executable directory>/ai_chat`.
     std::string AiChatStateDirectory;
@@ -42,11 +45,21 @@ struct DevToolsConfig {
     std::string ThumbnailRendererPath;
 };
 
-// One row of the Shortcuts window (Ctrl+/, Help > Shortcuts).
+// What the Menu Bar shows next to Play / Pause / Stop, so pausing and stopping never look alike.
+enum class DevToolsPlayState : u8 {
+    // The scene as opened (or after Stop), not played yet: the viewport has no border.
+    Editing,
+    // The game runs: green viewport border.
+    Playing,
+    // Played, then paused (F5, or a step): amber viewport border. Stop goes back to Editing.
+    Paused,
+};
+
+// One row of the Shortcuts window (F1, Help > Shortcuts).
 struct ShortcutInfo {
     // "DevTools", "View", "Window" or "Input: <context>" (live game input bindings).
     std::string Group;
-    // "Ctrl+S", "F9", "KeyW", "LeftShift / GamepadRightShoulder".
+    // "Ctrl+S", "F5", "KeyW", "LeftShift / GamepadRightShoulder".
     std::string Keys;
     std::string Action;
 };
@@ -73,8 +86,11 @@ public:
     void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
     [[nodiscard]] std::string GetScenePath() const;
     void InjectSaveShortcutInput() noexcept;
-    // Presses Ctrl+/ for the next frame, as a user would to open or close the Shortcuts window.
+    // Presses F1 for the next frame, as a user would to open or close the Shortcuts window.
     void InjectShortcutsWindowKey() noexcept;
+    // Presses Shift+F5 (Stop) for the next frame.
+    void InjectStopKey() noexcept;
+    [[nodiscard]] DevToolsPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
     // Viewport focus (Unreal Play In Editor, Unity Game view): the person's keyboard and mouse reach the game only
     // while the 3D Viewport has focus. A click on the viewport gives it; Esc, a click on another DevTools

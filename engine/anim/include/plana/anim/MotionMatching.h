@@ -338,6 +338,8 @@ struct MotionMatchingState {
     f32 RootYawOffsetRad = 0.0f;
     core::Vec2 PreviousEntityPositionM{0.0f, 0.0f};
     f32 PreviousEntityYawRad = 0.0f;
+    // The entity's TransformComponent::TeleportSerial last search: a change starts the search and the root follow over.
+    u32 TeleportSerial = 0;
     // Path the shown root took (past trajectory features).
     MotionRootHistory History;
     // Telemetry: cost of the frame playing after the last search and how many jumps searches made. At the last
