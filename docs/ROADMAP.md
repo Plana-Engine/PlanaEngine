@@ -515,6 +515,7 @@ flowchart TB
 - **편집/플레이 분리 (확정, `plana::runtime`, `plana::devtools`)**: Unity Play Mode·Unreal PIE처럼 DevTools의 Play가 편집 월드를 스냅샷으로 남기고 플레이 월드에서 게임을 돌리며, Stop이 그 스냅샷으로 편집 월드를 되돌립니다.
   플레이 중의 이동·스폰·물리 변화는 Stop 뒤에 남지 않고, 편집 상태에서 한 변경만 씬 저장 대상입니다.
   스냅샷은 틱 스냅샷 & 리와인드와 같은 저장 경로를 씁니다.
+  그 전까지 DevTools Stop(`Shift+F5`)은 씬 파일을 다시 열어 일시정지하며, 이 항목부터는 편집 스냅샷 복원으로 바뀝니다.
 - **세부 안** (근거: [REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md))
   - **Fast Restart 흐름**: 에이전트 `runtime.fast_restart`(또는 DevTools 버튼)가 이어하기 파일 저장 후 종료 → Ninja 증분 빌드 → 같은 씬·실행 옵션으로 다시 띄워 복원 → 일시정지 상태로 시작.
     빌드 실패 시 기존 실행 파일로 같은 지점에 돌아가고 빌드 오류를 에이전트에게 돌려줌.

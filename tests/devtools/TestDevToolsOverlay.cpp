@@ -200,7 +200,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
             return Row.Group == Group && Row.Keys == Keys && !Row.Action.empty();
         });
     };
-    for (const std::string_view Keys : {"F1", "F2", "Ctrl+S", "F4", "F5", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Escape"}) {
+    for (const std::string_view Keys : {"F1", "F2", "Ctrl+S", "F4", "F5", "Shift+F5", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Escape"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -409,11 +409,24 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Engine.IsSimulationPaused());
 
-    // Play, then load another scene: it opens paused again.
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+
+    // Play, then load another scene: it opens paused again, not yet played.
     Engine.SetSimulationPaused(false);
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
     std::string Error;
     REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json", Error));
     CHECK(Engine.IsSimulationPaused());
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+
+    // Stop (Shift+F5) while playing: the scene file reopens, paused, and the state is Editing again.
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    Session.InjectStopKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.IsSimulationPaused());
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Engine.GetLoadedScenePath() == "engine://scenes/default_sandbox.scene.json");
 
     // Closing DevTools leaves the runtime running.
     Session.Shutdown();

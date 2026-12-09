@@ -395,13 +395,15 @@ struct DevToolsSession::ImplState {
 
     world::EntityId SelectedEntity{};
     bool InitialSelectionDone = false;
+    // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
+    bool PlayedSinceOpen = true;
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
     // Key a test pressed through Inject*; released on the next frame.
     std::optional<KeyChord> PendingInjectedKeyRelease;
-    // Shortcuts window (Ctrl+/, Help > Shortcuts).
+    // Shortcuts window (F1, Help > Shortcuts).
     bool ShowShortcuts = false;
     // Viewport focus, as in Unreal's Play In Editor and Unity's Game view: only while the 3D Viewport has focus do
     // the person's keyboard and mouse reach the game (and the free camera), and the mouse may lock for mouse-look.
@@ -421,6 +423,8 @@ struct DevToolsSession::ImplState {
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
     bool OpenHandoffPopup = false;
+    // Stop asked to confirm because the scene has unsaved edits that reopening the file would drop.
+    bool OpenStopPopup = false;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     std::array<char, 256> LoadPathBuffer{};
     std::unique_ptr<AiChatPanel> ChatPanel;
@@ -538,6 +542,57 @@ struct DevToolsSession::ImplState {
         }
         std::string Error;
         (void)LoadSceneAndResetSelection(ScenePath, Error);
+    }
+
+    // Shift+F5 / Stop: back to the scene as its file has it, paused. Until edit/play separation (ROADMAP M21) keeps
+    // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
+    void StopPlay() {
+        if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
+            OpenStopPopup = true;
+            return;
+        }
+        ReopenSceneStopped();
+    }
+
+    void ReopenSceneStopped() {
+        const std::string Path = RuntimePtr->GetLoadedScenePath();
+        if (!Path.empty()) {
+            std::string Error;
+            (void)LoadSceneAndResetSelection(Path, Error);
+        }
+        RuntimePtr->SetSimulationPaused(true);
+        PlayedSinceOpen = false;
+        if (Path.empty()) {
+            StatusBanner = "Stopped (this scene has no file to reopen)";
+        }
+    }
+
+    void DrawStopPopup() {
+        constexpr const char* PopupId = "Stop and reopen the scene";
+        if (OpenStopPopup) {
+            ImGui::OpenPopup(PopupId);
+            OpenStopPopup = false;
+        }
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal(PopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            return;
+        }
+        ImGui::Text("Stop reopens '%s' from its file.", RuntimePtr->GetLoadedScenePath().c_str());
+        ImGui::TextColored(
+            ImVec4{1.0f, 0.72f, 0.25f, 1.0f},
+            "Unsaved scene edits are lost (Cancel, then %s to keep them).",
+            ShortcutLabel(DevToolsCommand::SaveScene).c_str()
+        );
+        ImGui::Spacing();
+        if (ImGui::Button("Stop")) {
+            ReopenSceneStopped();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     void DrawSceneHandoffPopup() {
@@ -718,7 +773,15 @@ struct DevToolsSession::ImplState {
     void PauseIfEditorStart() {
         if (Config.StartPaused) {
             RuntimePtr->SetSimulationPaused(true);
+            PlayedSinceOpen = false;
         }
+    }
+
+    [[nodiscard]] DevToolsPlayState CurrentPlayState() const {
+        if (!RuntimePtr->IsSimulationPaused()) {
+            return DevToolsPlayState::Playing;
+        }
+        return PlayedSinceOpen ? DevToolsPlayState::Paused : DevToolsPlayState::Editing;
     }
 
     // F6 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
@@ -728,6 +791,7 @@ struct DevToolsSession::ImplState {
             return;
         }
         RuntimePtr->RequestSimulationStep(1);
+        PlayedSinceOpen = true;
     }
 
     bool SaveSceneAndModifiedTuning() {
@@ -1055,6 +1119,10 @@ struct DevToolsSession::ImplState {
                 return;
             case DevToolsCommand::TogglePause:
                 RuntimePtr->SetSimulationPaused(!RuntimePtr->IsSimulationPaused());
+                PlayedSinceOpen = true;
+                return;
+            case DevToolsCommand::StopPlay:
+                StopPlay();
                 return;
             case DevToolsCommand::StepOneTick:
                 StepOneTick();
@@ -1091,30 +1159,126 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // Play / Pause and Step buttons in the Menu Bar, as on an editor's toolbar. They run the same commands as F5 / F6.
+    enum class TransportIcon : u8 { Play, Pause, Stop, Step };
+
+    // A Menu Bar button showing a standard media icon (the UI font has no such glyphs, so it is drawn).
+    static bool TransportButton(const char* Id, TransportIcon Icon, const ImVec4& Color, const std::string& Tooltip) {
+        const f32 Size = ImGui::GetFrameHeight();
+        ImGui::PushStyleColor(ImGuiCol_Button, Color);
+        const bool Pressed = ImGui::Button(Id, ImVec2{Size * 1.4f, Size});
+        ImGui::PopStyleColor();
+        const ImVec2 Min = ImGui::GetItemRectMin();
+        const ImVec2 Max = ImGui::GetItemRectMax();
+        const ImVec2 Center{(Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f};
+        const f32 Half = Size * 0.25f;
+        const ImU32 Ink = IM_COL32(240, 240, 240, 255);
+        ImDrawList* Draw = ImGui::GetWindowDrawList();
+        switch (Icon) {
+            case TransportIcon::Play:
+                Draw->AddTriangleFilled(
+                    ImVec2{Center.x - Half * 0.8f, Center.y - Half},
+                    ImVec2{Center.x - Half * 0.8f, Center.y + Half},
+                    ImVec2{Center.x + Half, Center.y},
+                    Ink
+                );
+                break;
+            case TransportIcon::Pause:
+                Draw->AddRectFilled(
+                    ImVec2{Center.x - Half, Center.y - Half}, ImVec2{Center.x - Half * 0.3f, Center.y + Half}, Ink
+                );
+                Draw->AddRectFilled(
+                    ImVec2{Center.x + Half * 0.3f, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink
+                );
+                break;
+            case TransportIcon::Stop:
+                Draw->AddRectFilled(ImVec2{Center.x - Half, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink);
+                break;
+            case TransportIcon::Step:
+                Draw->AddTriangleFilled(
+                    ImVec2{Center.x - Half, Center.y - Half},
+                    ImVec2{Center.x - Half, Center.y + Half},
+                    ImVec2{Center.x + Half * 0.4f, Center.y},
+                    Ink
+                );
+                Draw->AddRectFilled(
+                    ImVec2{Center.x + Half * 0.55f, Center.y - Half}, ImVec2{Center.x + Half, Center.y + Half}, Ink
+                );
+                break;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", Tooltip.c_str());
+        }
+        return Pressed;
+    }
+
+    // Viewport border and state label colors: Playing green, Paused amber; Editing has no border.
+    static constexpr ImVec4 PlayingColor{0.25f, 0.70f, 0.30f, 1.0f};
+    static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
+
+    // Play / Pause, Stop and Step buttons with the current state in the Menu Bar, as on an editor's toolbar. They run
+    // the same commands as their keys (F5, Shift+F5, F6).
     void DrawPlayControls() {
         ImGui::Separator();
-        const bool Paused = RuntimePtr->IsSimulationPaused();
-        const ImVec4 PlayColor = Paused ? ImVec4{0.20f, 0.55f, 0.25f, 1.0f} : ImVec4{0.55f, 0.45f, 0.15f, 1.0f};
-        ImGui::PushStyleColor(ImGuiCol_Button, PlayColor);
-        const bool PlayPressed = ImGui::Button(Paused ? "Play" : "Pause");
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(
-                "%s simulation (%s)",
-                Paused ? "Play" : "Pause",
-                ShortcutLabel(DevToolsCommand::TogglePause).c_str()
-            );
-        }
-        if (PlayPressed) {
+        const DevToolsPlayState State = CurrentPlayState();
+        const bool Running = State == DevToolsPlayState::Playing;
+        const ImVec4 Neutral = ImGui::GetStyleColorVec4(ImGuiCol_Button);
+        const std::string PlayKey = ShortcutLabel(DevToolsCommand::TogglePause);
+        if (TransportButton(
+                "##PlayPause",
+                Running ? TransportIcon::Pause : TransportIcon::Play,
+                Running ? Neutral : ImVec4{0.20f, 0.55f, 0.25f, 1.0f},
+                Running ? std::format("Pause: freeze the game where it is ({})", PlayKey)
+                        : std::format("Play: run the game from here ({})", PlayKey)
+            )) {
             RunCommand(DevToolsCommand::TogglePause);
         }
-        if (ImGui::Button("Step")) {
+        if (TransportButton(
+                "##Stop",
+                TransportIcon::Stop,
+                Neutral,
+                std::format(
+                    "Stop: end play and reopen the scene as its file has it, paused ({})",
+                    ShortcutLabel(DevToolsCommand::StopPlay)
+                )
+            )) {
+            RunCommand(DevToolsCommand::StopPlay);
+        }
+        if (TransportButton(
+                "##Step",
+                TransportIcon::Step,
+                Neutral,
+                std::format("Step 1 tick, then stay paused ({})", ShortcutLabel(DevToolsCommand::StepOneTick))
+            )) {
             RunCommand(DevToolsCommand::StepOneTick);
         }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Step 1 tick (%s)", ShortcutLabel(DevToolsCommand::StepOneTick).c_str());
+        switch (State) {
+            case DevToolsPlayState::Editing:
+                ImGui::TextDisabled("Editing");
+                break;
+            case DevToolsPlayState::Playing:
+                ImGui::TextColored(PlayingColor, "Playing");
+                break;
+            case DevToolsPlayState::Paused:
+                ImGui::TextColored(PausedColor, "Paused");
+                break;
         }
+    }
+
+    // A border around the game view while the game is playing or paused, so the state shows where the person looks.
+    void DrawViewportStateBorder(ImVec2 ImageMin, ImVec2 ImageMax) const {
+        const DevToolsPlayState State = CurrentPlayState();
+        if (State == DevToolsPlayState::Editing) {
+            return;
+        }
+        const ImVec4 Color = State == DevToolsPlayState::Playing ? PlayingColor : PausedColor;
+        ImGui::GetWindowDrawList()->AddRect(
+            ImVec2{ImageMin.x + 1.0f, ImageMin.y + 1.0f},
+            ImVec2{ImageMax.x - 1.0f, ImageMax.y - 1.0f},
+            ImGui::ColorConvertFloat4ToU32(Color),
+            0.0f,
+            0,
+            3.0f
+        );
     }
 
     void DrawMainMenuBar() {
@@ -1140,6 +1304,7 @@ struct DevToolsSession::ImplState {
 
         if (ImGui::BeginMenu("Simulation")) {
             CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", DevToolsCommand::TogglePause);
+            CommandMenuItem("Stop", DevToolsCommand::StopPlay);
             // Pauses first when running, so the first press freezes the frame and later presses advance it.
             CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
             CommandMenuItem("Step Back 1 Tick", DevToolsCommand::StepBackOneTick);
@@ -1244,6 +1409,7 @@ struct DevToolsSession::ImplState {
                 );
                 ViewportImageHovered = ImGui::IsItemHovered();
                 DrawViewportFocusHint(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                DrawViewportStateBorder(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
                 if (ContentBrowser != nullptr) {
                     const ImVec2 ImageMin = ImGui::GetItemRectMin();
                     const ImVec2 ImageSize = ImGui::GetItemRectSize();
@@ -1594,6 +1760,10 @@ struct DevToolsSession::ImplState {
                 RunCommand(Shortcut.Command);
             }
         }
+        // Running counts as played however it started (Play, the AI's sim tools, a test), so a later pause shows Paused.
+        if (!RuntimePtr->IsSimulationPaused()) {
+            PlayedSinceOpen = true;
+        }
         if (!Io.WantTextInput) {
             HandleViewHotkeys(RuntimePtr->GetRenderTuning());
         }
@@ -1613,6 +1783,7 @@ struct DevToolsSession::ImplState {
 
         DrawMainMenuBar();
         DrawSceneHandoffPopup();
+        DrawStopPopup();
 
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
@@ -1769,9 +1940,8 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 
     Impl->RuntimePtr = &TargetRuntime;
     Impl->Config = Config;
-    if (Config.StartPaused) {
-        TargetRuntime.SetSimulationPaused(true);
-    }
+    Impl->PlayedSinceOpen = true;
+    Impl->PauseIfEditorStart();
     Impl->BuiltFrames = 0;
     Impl->SavedOperationsCount = 0;
     Impl->PendingInjectedKeyRelease.reset();
@@ -1989,6 +2159,19 @@ void DevToolsSession::InjectShortcutsWindowKey() noexcept {
     if (Impl && Impl->Initialized) {
         Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ShowShortcuts).Chord);
     }
+}
+
+void DevToolsSession::InjectStopKey() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::StopPlay).Chord);
+    }
+}
+
+DevToolsPlayState DevToolsSession::GetPlayState() const noexcept {
+    if (!Impl || !Impl->Initialized) {
+        return DevToolsPlayState::Editing;
+    }
+    return Impl->CurrentPlayState();
 }
 
 void DevToolsSession::FocusViewport() noexcept {

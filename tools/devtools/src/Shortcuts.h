@@ -34,6 +34,7 @@ enum class DevToolsCommand : u8 {
     ShowShortcuts,
     SaveScene,
     TogglePause,
+    StopPlay,
     StepOneTick,
     StepBackOneTick,
     RenameSelected,
@@ -59,10 +60,10 @@ struct DevToolsShortcut {
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Ctrl chords also
 // work while a text box has focus (typing in the AI chat); the others only outside text input.
 // Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
-// reject them): F1 help, F2 rename, F4 / F5 / F6 step back / play-pause / step, F8
+// reject them): F1 help, F2 rename, F4 / F5 / F6 step back / play-pause / step, Shift+F5 stop, F8
 // eject from / possess the player, F11 full screen and F12 screenshot
 // (engine window, CollectShortcuts "Window" rows). F3, F7, F9 and F10 are free for later commands.
-inline constexpr std::array<DevToolsShortcut, 11> DevToolsShortcuts = {{
+inline constexpr std::array<DevToolsShortcut, 12> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts, .Chord = {.Key = ImGuiKey_F1}, .Action = "Show / hide this window"},
     {.Command = DevToolsCommand::RenameSelected,
      .Chord = {.Key = ImGuiKey_F2},
@@ -77,6 +78,10 @@ inline constexpr std::array<DevToolsShortcut, 11> DevToolsShortcuts = {{
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots, ROADMAP M21)"},
     {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F5}, .Action = "Play / pause simulation"},
+    // Visual Studio's Stop Debugging key. Esc stays with the game (its menus).
+    {.Command = DevToolsCommand::StopPlay,
+     .Chord = {.Key = ImGuiKey_F5, .Shift = true},
+     .Action = "Stop: reopen the scene from its file, paused"},
     {.Command = DevToolsCommand::StepOneTick,
      .Chord = {.Key = ImGuiKey_F6},
      .Repeat = true,
@@ -126,7 +131,7 @@ static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key
 // input bindings (every context of Inputs, so a binding edited in input_actions.json shows after Hot Reload).
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs);
 
-// The Shortcuts window (Ctrl+/, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.
+// The Shortcuts window (F1, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.
 void DrawShortcutsWindow(bool& Open, const platform::InputActionMap& Inputs);
 
 }  // namespace plana::devtools
