@@ -115,8 +115,8 @@ struct PostProcessTuningParams {
     // daylight.
     f32 ExposureCompensationEv = 0.0f;
 
-    // Lens state (focus distance / target, aperture, sensor) lives on world::DepthOfFieldComponent.
-    bool DofEnabled = false;
+    // Bokeh depth of field is on while the active camera has a world::DepthOfFieldComponent, which also holds the lens
+    // (focus distance / target, aperture, sensor); the profile sets only how far it may blur.
     f32 DofMaxCocRadiusPixels = 14.0f;
 
     // Camera and object motion blur (render::RenderMotionBlurSettings documents each value).

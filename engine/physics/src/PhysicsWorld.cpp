@@ -798,12 +798,12 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
         BodyInterface.SetLinearAndAngularVelocity(
             Body->second.BodyId,
             ToJoltVec3(Request.LinearVelocityMps),
-            ToJoltVec3(Request.AngularVelocityRad)
+            ToJoltVec3(Request.AngularVelocityRadPerSec)
         );
         BodyInterface.ActivateBody(Body->second.BodyId);
         if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
             BodyRun->LinearVelocityMps = Request.LinearVelocityMps;
-            BodyRun->AngularVelocityRad = Request.AngularVelocityRad;
+            BodyRun->AngularVelocityRadPerSec = Request.AngularVelocityRadPerSec;
         }
     }
 }
@@ -960,7 +960,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
                 Settings.mMassPropertiesOverride.mMass = EffectiveRigidBody.MassKg;
                 Settings.mLinearVelocity = ToJoltVec3(EffectiveRigidBody.InitialLinearVelocityMps);
-                Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.InitialAngularVelocityRad);
+                Settings.mAngularVelocity = ToJoltVec3(EffectiveRigidBody.InitialAngularVelocityRadPerSec);
             }
 
             const JPH::EActivation Activation = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
@@ -1028,7 +1028,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                 // A rebuilt body keeps the velocity it had.
                 if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
                     Settings.mLinearVelocity = ToJoltVec3(BodyRun->LinearVelocityMps);
-                    Settings.mAngularVelocity = ToJoltVec3(BodyRun->AngularVelocityRad);
+                    Settings.mAngularVelocity = ToJoltVec3(BodyRun->AngularVelocityRadPerSec);
                 }
             }
             const JPH::BodyID RebuiltId = BodyInterface.CreateAndAddBody(
@@ -1215,7 +1215,7 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
         const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
         if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
             BodyRun->LinearVelocityMps = LinearVelocity;
-            BodyRun->AngularVelocityRad = AngularVelocity;
+            BodyRun->AngularVelocityRadPerSec = AngularVelocity;
         }
         Record.LastLinearVelocity = LinearVelocity;
         Record.LastAngularVelocity = AngularVelocity;
@@ -1546,14 +1546,14 @@ void PhysicsWorld::SetLinearVelocity(world::EntityId Entity, const core::Vec3& L
     }
 }
 
-void PhysicsWorld::SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad) {
+void PhysicsWorld::SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRadPerSec) {
     if (!IsInitialized() || !Entity.IsValid()) {
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
     const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
     if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().SetAngularVelocity(BodyId, ToJoltVec3(AngularVelocityRad));
+        Sim.JoltSystem.GetBodyInterface().SetAngularVelocity(BodyId, ToJoltVec3(AngularVelocityRadPerSec));
     }
 }
 

@@ -793,7 +793,11 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(Description->SizeBytes > 0u);
         CHECK(static_cast<bool>(Description->RunTransactional));
         CHECK(ComponentNames.insert(Description->Name).second);
-        CHECK_FALSE(Description->Fields.empty());
+        // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
+        // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
+        if (Description->Name != "FreeFlyCamera") {
+            CHECK_FALSE(Description->Fields.empty());
+        }
 
         std::unordered_set<std::string> JsonKeys;
         std::unordered_set<std::string> CppNames;

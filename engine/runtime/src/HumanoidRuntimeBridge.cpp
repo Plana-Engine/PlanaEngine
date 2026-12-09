@@ -114,7 +114,7 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
             }
             anim::AnimationMovementRequest Movement{.Target = ActiveWorld.MakeRef(Entity)};
             const core::Vec3 LocalVelocity =
-                glm::inverse(Transform.Rotation) * (CharacterRun.Velocity - CharacterRun.BlockedVelocityMps);
+                glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
             Movement.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
             Movement.LocomotionSpeedMps =
                 std::min(CharacterRun.HorizontalSpeedMps, glm::length(Movement.LocalMoveVelocityMps));
@@ -344,7 +344,7 @@ void SolveFootPlacement(
                 // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
                 // reaches the edge of the next tread.
                 const core::Vec3 TravelMps = (CharacterRun != nullptr)
-                    ? glm::inverse(Transform.Rotation) * (CharacterRun->Velocity - CharacterRun->BlockedVelocityMps)
+                    ? glm::inverse(Transform.Rotation) * (CharacterRun->VelocityMps - CharacterRun->BlockedVelocityMps)
                     : core::Vec3{0.0f};
                 const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
                                              const core::Vec3& PreviousFootModel,
@@ -495,7 +495,7 @@ void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld&
         }
         core::Vec3 InheritedVelocity{0.0f, 0.0f, 0.0f};
         if (const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity)) {
-            InheritedVelocity = CharacterRun->Velocity;
+            InheritedVelocity = CharacterRun->VelocityMps;
         }
         const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
         const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);

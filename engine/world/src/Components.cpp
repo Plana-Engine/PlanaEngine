@@ -336,19 +336,16 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
 const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
     constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<DepthOfFieldComponent>("DepthOfField", "Thin-lens focus of a camera for Bokeh depth of field")
+        core::TypeBuilder<DepthOfFieldComponent>(
+            "DepthOfField",
+            "Bokeh depth of field of a camera (on while present) and its thin-lens focus"
+        )
             .Requires<CameraComponent>()
-            .EnumField(
-                "FocusMode",
-                &DepthOfFieldComponent::FocusMode,
-                LensFlags,
-                "Depth-of-field focus source: Manual distance or TrackTarget entity"
-            )
             .Field(
                 "FocusDistanceM",
                 &DepthOfFieldComponent::FocusDistanceM,
                 LensFlags,
-                "Manual focus distance along the view axis in meters (TrackTarget fallback)"
+                "Focus distance along the view axis in meters while no FocusTarget is set or found"
             )
             .AtLeast(0.05)
             .Step(0.05)
@@ -372,7 +369,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
                 "FocusTarget",
                 &DepthOfFieldComponent::FocusTarget,
                 LensFlags,
-                "Entity kept in focus when FocusMode is TrackTarget (humanoids: face center)"
+                "Entity kept in focus (humanoids: face center); unset = FocusDistanceM"
             )
             .Field(
                 "FocusSmoothingPerSec",
@@ -407,12 +404,6 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
             .Requires<CameraComponent>()
-            .Field(
-                "Enabled",
-                &FreeFlyCameraComponent::Enabled,
-                core::FieldFlags::Default,
-                "The free-fly controls move this camera"
-            )
             .Build();
     return Description;
 }
@@ -420,6 +411,7 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
 const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DirectionalLightComponent>("DirectionalLight", "Scene directional sun light")
+            .Field("Enabled", &DirectionalLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
             .Field(
                 "SunDirection",
                 &DirectionalLightComponent::SunDirection,
@@ -438,8 +430,8 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(100.0)
             .Field(
-                "ShadowMaxDistance",
-                &DirectionalLightComponent::ShadowMaxDistance,
+                "ShadowMaxDistanceM",
+                &DirectionalLightComponent::ShadowMaxDistanceM,
                 core::FieldFlags::Default,
                 "Maximum view distance covered by CSM cascades in meters"
             )
@@ -551,10 +543,10 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field(
-                "RecaptureCounter",
-                &ReflectionProbeComponent::RecaptureCounter,
+                "RecaptureSerial",
+                &ReflectionProbeComponent::RecaptureSerial,
                 core::FieldFlags::Default,
-                "Change this value to force a recapture"
+                "Bumped by MarkRecapture(); a change forces a recapture"
             )
             .Build();
     return Description;
@@ -637,8 +629,8 @@ const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
                                                             "World-space linear velocity [vx, vy, vz] in m/s"
                                                         )
                                                         .Field(
-                                                            "AngularVelocityRad",
-                                                            &KinematicMotionComponent::AngularVelocityRad,
+                                                            "AngularVelocityRadPerSec",
+                                                            &KinematicMotionComponent::AngularVelocityRadPerSec,
                                                             core::FieldFlags::Default | core::FieldFlags::Replicated,
                                                             "Angular velocity [wx, wy, wz] in rad/s"
                                                         )

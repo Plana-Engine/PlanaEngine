@@ -206,7 +206,7 @@ def build_scene():
             "components": {
                 "Camera": {"is_active": True},
                 "Exposure": {"ev100": 5.5},
-                "FreeFlyCamera": {"enabled": True},
+                "FreeFlyCamera": {},
                 "Projection": {"far_plane_m": 300.0, "fov_y_deg": 55.0, "near_plane_m": 0.1},
                 "Transform": transform(eye, look_at_quat(eye, target)),
             },
@@ -221,7 +221,7 @@ def build_scene():
                     "illuminance_lux": 40.0,
                     "shadow_cascade_count": 4,
                     "shadow_map_resolution": 2048,
-                    "shadow_max_distance": 40.0,
+                    "shadow_max_distance_m": 40.0,
                     "shadow_normal_bias": 0.02,
                     "sun_direction": [0.35, 0.5, 0.8],
                 },

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the character close-up scene (VRoid heroine with SpringBone hair + the procedural toon_test_kit
-bust, TrackTarget focus with depth of field). General lighting comparisons use the look-dev scenes
+bust, focus target tracked with depth of field). General lighting comparisons use the look-dev scenes
 (scripts/generate_lookdev_scenes.py); this scene covers the close-up lens and Toon pass features.
 
 Written to tests/scenes/ (test-only, not listed by the launcher or DevTools).
@@ -83,11 +83,10 @@ def build_scene(
             "components": {
                 "Camera": {"is_active": True},
                 "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
-                "FreeFlyCamera": {"enabled": True},
+                "FreeFlyCamera": {},
                 "Exposure": {"ev100": 14.5},  # sunny day (physical light units, ARCHITECTURE 3.3)
                 # Lens: the close-up keeps the heroine's face in focus wherever the camera moves.
                 "DepthOfField": {
-                    "focus_mode": "TrackTarget" if track_heroine_focus else "Manual",
                     "focus_target": uuid(7) if track_heroine_focus else ZERO_UUID,
                     "focus_distance_m": 0.75 if track_heroine_focus else 2.0,
                     "aperture_f_stop": 2.0,
@@ -107,7 +106,7 @@ def build_scene(
                     "illuminance_lux": sun_lux,
                     "shadow_cascade_count": 4,
                     "shadow_map_resolution": 2048,
-                    "shadow_max_distance": 40.0,
+                    "shadow_max_distance_m": 40.0,
                     "shadow_normal_bias": 0.012,
                     "sun_direction": normalize(sun_direction),
                 },

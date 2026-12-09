@@ -67,7 +67,7 @@ struct RenderEnvironmentSettings {
     // (world::light_units::ExposureFromEv100), so the renderer never sees raw physical magnitudes.
     f32 SunIntensity = 3.2f;
     f32 IblIntensity = 1.0f;
-    f32 ShadowMaxDistance = 85.0f;
+    f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
     u32 ShadowMapResolution = 1024;

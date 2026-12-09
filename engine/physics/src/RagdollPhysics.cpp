@@ -462,7 +462,7 @@ bool PhysicsWorld::ActivateRagdoll(
         CharacterRun->State = CharacterMovementState::Ragdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->IsGrounded = false;
-        CharacterRun->Velocity = InheritedVelocity;
+        CharacterRun->VelocityMps = InheritedVelocity;
         SetTrackedCharacterPresence(Sim, Entity, false);
     }
 
@@ -792,7 +792,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->RecoveryDurationSec = GetUpDuration;
-        CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+        CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
         CharacterRun->HorizontalSpeedMps = 0.0f;
         TeleportTrackedCharacter(Sim, Entity, GroundOrigin, UprightRotation);
         SetTrackedCharacterPresence(Sim, Entity, true);
@@ -848,7 +848,7 @@ void SyncRagdollsFromWorld(
                  CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll)) {
                 CharacterRun->State = CharacterMovementState::Grounded;
                 CharacterRun->StateTimerSec = 0.0f;
-                CharacterRun->Velocity = core::Vec3{0.0f, 0.0f, 0.0f};
+                CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
                 CharacterRun->HorizontalSpeedMps = 0.0f;
                 if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
                     TeleportTrackedCharacter(Sim, Entity, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
@@ -1051,8 +1051,9 @@ void SyncRagdollsToWorld(
         if (auto* CharacterRun =
                 TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Record.Entity)) {
             const JPH::BodyID PelvisBody = Instance.GetBodyID(0);
-            CharacterRun->Velocity = PelvisBody.IsInvalid() ? core::Vec3{0.0f, 0.0f, 0.0f}
-                                                            : FromJoltVec3(BodyInterface.GetLinearVelocity(PelvisBody));
+            CharacterRun->VelocityMps = PelvisBody.IsInvalid()
+                ? core::Vec3{0.0f, 0.0f, 0.0f}
+                : FromJoltVec3(BodyInterface.GetLinearVelocity(PelvisBody));
             CharacterRun->HorizontalSpeedMps = 0.0f;
             CharacterRun->IsGrounded = FloorHit.Hit;
         }

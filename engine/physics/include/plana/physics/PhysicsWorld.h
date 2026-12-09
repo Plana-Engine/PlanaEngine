@@ -109,7 +109,7 @@ public:
     void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPosition64& Point);
     void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
-    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRad);
+    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRadPerSec);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
     [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;

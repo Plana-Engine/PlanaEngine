@@ -57,9 +57,7 @@ try {
         "Exposure": {
           "ev100": 14.5
         },
-        "FreeFlyCamera": {
-          "enabled": true
-        },
+        "FreeFlyCamera": {},
         "Name": {
           "name": "MainCamera",
           "tag": ""
@@ -84,7 +82,7 @@ try {
           "illuminance_lux": 117000.0,
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
-          "shadow_max_distance": 90.0,
+          "shadow_max_distance_m": 90.0,
           "shadow_normal_bias": 0.02,
           "sun_direction": [0.32, 0.92, 0.22]
         },

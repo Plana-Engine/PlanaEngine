@@ -9,7 +9,6 @@
       "bloom_intensity": 0.08,
       "bloom_threshold": 1.0,
       "color_grading_enabled": true,
-      "dof_enabled": true,
       "dof_max_coc_radius_pixels": 14.0,
       "highlight_tint": [1.04, 1.01, 0.96],
       "saturation": 1.06,
@@ -35,7 +34,6 @@
       "bloom_threshold": 1.0,
       "color_grading_enabled": true,
       "contrast": 1.06,
-      "dof_enabled": true,
       "dof_max_coc_radius_pixels": 10.0,
       "saturation": 1.1
     }

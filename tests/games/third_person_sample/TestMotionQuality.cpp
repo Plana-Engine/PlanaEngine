@@ -250,7 +250,7 @@ struct BodyFrame {
         ),
     };
     const physics::CharacterControllerRuntimeComponent& Character = Session.PlayerCharacter();
-    Body.CapsuleVelocityMps = glm::dvec3{Character.Velocity};
+    Body.CapsuleVelocityMps = glm::dvec3{Character.VelocityMps};
     Body.Grounded = Character.IsGrounded;
     Body.Animation = DescribeAnimation(Session, Names);
     return Body;

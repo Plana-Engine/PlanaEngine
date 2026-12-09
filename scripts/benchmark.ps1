@@ -41,7 +41,7 @@ function Get-PbrScenePath {
             Camera = @{ is_active = $true }
             Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
             Exposure = @{ ev100 = 14.5 }
-            FreeFlyCamera = @{ enabled = $true }
+            FreeFlyCamera = @{}
             Transform = @{
                 position = @(0.0, 7.5, 22.0)
                 rotation = @(0.0, 0.0, 0.9807853, -0.1950903)
@@ -59,7 +59,7 @@ function Get-PbrScenePath {
                 sun_direction = @(0.52, 0.78, 0.34)
                 shadow_cascade_count = 4
                 shadow_map_resolution = 1024
-                shadow_max_distance = 85.0
+                shadow_max_distance_m = 85.0
                 shadow_normal_bias = 0.025
             }
             Environment = @{
