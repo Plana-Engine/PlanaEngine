@@ -87,7 +87,7 @@ struct AnimationClipPlayerComponent {
 // blend space or motion matching while Grounded, a state clip otherwise.
 struct AnimationGraphPlayerComponent {
     std::string Profile = "default";
-    // Graph state the entity stays in while it stands on the ground (sitting, driving); empty = the locomotion blend
+    // Graph state the entity stays in while it stands on the ground (sitting, an emote loop); empty = the locomotion blend
     // space. Jumping, ragdoll and getting up play over it, and an AnimationActionRequest plays once over it. A state
     // kept here should loop: its on_finish is not followed.
     std::string CustomStateName;

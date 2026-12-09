@@ -84,11 +84,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "turn_around": {
@@ -233,11 +228,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {
@@ -371,11 +361,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {
@@ -510,11 +495,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {

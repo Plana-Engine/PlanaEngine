@@ -36,8 +36,6 @@ namespace {
     Out.AutoAlignStrength = glm::mix(From.AutoAlignStrength, To.AutoAlignStrength, T);
     Out.AutoAlignMinSpeedKmh = glm::mix(From.AutoAlignMinSpeedKmh, To.AutoAlignMinSpeedKmh, T);
     Out.BaseFovDeg = core::Lerp(From.BaseFovDeg, To.BaseFovDeg, T);
-    Out.MaxSpeedFovDeg = core::Lerp(From.MaxSpeedFovDeg, To.MaxSpeedFovDeg, T);
-    Out.FovReferenceSpeedKmh = glm::mix(From.FovReferenceSpeedKmh, To.FovReferenceSpeedKmh, T);
     return Out;
 }
 
@@ -221,11 +219,6 @@ const core::TypeDescriptor& CameraTuningParams::DescribeType() {
             .Field("ManualLookCooldownSec", &CameraTuningParams::ManualLookCooldownSec)
             .Field("BaseFovDeg", &CameraTuningParams::BaseFovDeg)
             .Range(20.0, 130.0)
-            .Field("MaxSpeedFovDeg", &CameraTuningParams::MaxSpeedFovDeg)
-            .Range(20.0, 140.0)
-            .Field("FovReferenceSpeedKmh", &CameraTuningParams::FovReferenceSpeedKmh)
-            .AtLeast(1.0)
-            .Field("FovBlendRate", &CameraTuningParams::FovBlendRate)
             .Field("ProfileBlendDurationSec", &CameraTuningParams::ProfileBlendDurationSec)
             .AtLeast(0.01)
             .Build();
@@ -286,10 +279,6 @@ bool CameraTuningTraits::Validate(const Params& Candidate, std::string& OutError
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     if (Candidate.PitchMinDeg >= Candidate.PitchMaxDeg) {
         OutError = "pitch_min_deg must be below pitch_max_deg";
-        return false;
-    }
-    if (Candidate.MaxSpeedFovDeg < Candidate.BaseFovDeg) {
-        OutError = "max_speed_fov_deg must be at least base_fov_deg";
         return false;
     }
     return true;
@@ -451,8 +440,6 @@ bool CameraRigEngine::Step(
                 PivotVelocity = PivotCharacter->VelocityMps;
             }
 
-            const f32 PivotSpeedMps = glm::length(PivotVelocity);
-            const f32 PivotSpeedKmh = PivotSpeedMps * 3.6f;
             const core::Vec3 PivotHeading = PivotTransform->Rotation * core::Axis::Forward;
             const f32 PivotForwardSpeedKmh = glm::dot(PivotVelocity, PivotHeading) * 3.6f;
 
@@ -493,14 +480,9 @@ bool CameraRigEngine::Step(
                 RigRun.CurrentArmLengthM = glm::mix(RigRun.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
-            const f32 SpeedRatio = (Params.MaxSpeedFovDeg > Params.BaseFovDeg + core::Degrees{0.01f})
-                ? std::clamp(PivotSpeedKmh / Params.FovReferenceSpeedKmh, 0.0f, 1.0f)
-                : 0.0f;
-            const core::Degrees TargetFovDeg = core::Lerp(Params.BaseFovDeg, Params.MaxSpeedFovDeg, SpeedRatio);
-            // Zero dt (paused tick) keeps the current FOV instead of snapping to the target.
-            const f32 FovAlpha = (SafeDeltaSec > 0.0f) ? (1.0f - std::exp(-Params.FovBlendRate * SafeDeltaSec)) : 0.0f;
+            // The profile blend above already eases BaseFovDeg when the rig switches profiles.
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
-                Projection->FovYDeg = core::Lerp(Projection->FovYDeg, TargetFovDeg, FovAlpha);
+                Projection->FovYDeg = Params.BaseFovDeg;
             }
 
             CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);

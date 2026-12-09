@@ -2,116 +2,74 @@
   "schema_version": 1,
   "surfaces": {
     "Asphalt": {
-      "audio_tag": "surface.asphalt",
       "friction": 0.9,
       "restitution": 0.1,
-      "rolling_resistance": 0.012,
-      "tire_grip_multiplier": 1.05,
-      "vfx_tag": "vfx.tire_smoke"
+      "traction_scale": 1.05,
     },
     "Character": {
-      "audio_tag": "surface.character",
       "friction": 0.0,
       "restitution": 0.0,
-      "rolling_resistance": 0.0,
-      "tire_grip_multiplier": 1.0,
-      "vfx_tag": "vfx.impact_soft"
+      "traction_scale": 1.0,
     },
     "Concrete": {
-      "audio_tag": "surface.concrete",
       "friction": 0.85,
       "restitution": 0.12,
-      "rolling_resistance": 0.013,
-      "tire_grip_multiplier": 1.0,
-      "vfx_tag": "vfx.tire_smoke"
+      "traction_scale": 1.0,
     },
     "Default": {
-      "audio_tag": "surface.default",
       "friction": 0.65,
       "restitution": 0.15,
-      "rolling_resistance": 0.015,
-      "tire_grip_multiplier": 1.0,
-      "vfx_tag": "vfx.dust_light"
+      "traction_scale": 1.0,
     },
     "Dirt": {
-      "audio_tag": "surface.dirt",
       "friction": 0.6,
       "restitution": 0.08,
-      "rolling_resistance": 0.035,
-      "tire_grip_multiplier": 0.76,
-      "vfx_tag": "vfx.dirt_spray"
+      "traction_scale": 0.76,
     },
     "Glass": {
-      "audio_tag": "surface.glass",
       "friction": 0.3,
       "restitution": 0.35,
-      "rolling_resistance": 0.01,
-      "tire_grip_multiplier": 0.65,
-      "vfx_tag": "vfx.glass_shards"
+      "traction_scale": 0.65,
     },
     "Grass": {
-      "audio_tag": "surface.grass",
       "friction": 0.52,
       "restitution": 0.06,
-      "rolling_resistance": 0.045,
-      "tire_grip_multiplier": 0.68,
-      "vfx_tag": "vfx.grass_debris"
+      "traction_scale": 0.68,
     },
     "Gravel": {
-      "audio_tag": "surface.gravel",
       "friction": 0.58,
       "restitution": 0.1,
-      "rolling_resistance": 0.04,
-      "tire_grip_multiplier": 0.72,
-      "vfx_tag": "vfx.gravel_kick"
+      "traction_scale": 0.72,
     },
     "Ice": {
-      "audio_tag": "surface.ice",
       "friction": 0.1,
       "restitution": 0.15,
-      "rolling_resistance": 0.008,
-      "tire_grip_multiplier": 0.22,
-      "vfx_tag": "vfx.frost_mist"
+      "traction_scale": 0.22,
     },
     "Metal": {
-      "audio_tag": "surface.metal",
       "friction": 0.45,
       "restitution": 0.3,
-      "rolling_resistance": 0.01,
-      "tire_grip_multiplier": 0.82,
-      "vfx_tag": "vfx.sparks"
+      "traction_scale": 0.82,
     },
     "Rubber": {
-      "audio_tag": "surface.rubber",
       "friction": 0.95,
       "restitution": 0.55,
-      "rolling_resistance": 0.025,
-      "tire_grip_multiplier": 1.1,
-      "vfx_tag": "vfx.rubber_scuff"
+      "traction_scale": 1.1,
     },
     "Sand": {
-      "audio_tag": "surface.sand",
       "friction": 0.48,
       "restitution": 0.04,
-      "rolling_resistance": 0.075,
-      "tire_grip_multiplier": 0.58,
-      "vfx_tag": "vfx.sand_plume"
+      "traction_scale": 0.58,
     },
     "Water": {
-      "audio_tag": "surface.water",
       "friction": 0.25,
       "restitution": 0.02,
-      "rolling_resistance": 0.12,
-      "tire_grip_multiplier": 0.45,
-      "vfx_tag": "vfx.water_splash"
+      "traction_scale": 0.45,
     },
     "Wood": {
-      "audio_tag": "surface.wood",
       "friction": 0.55,
       "restitution": 0.22,
-      "rolling_resistance": 0.02,
-      "tire_grip_multiplier": 0.85,
-      "vfx_tag": "vfx.splinters"
+      "traction_scale": 0.85,
     }
   }
 }
