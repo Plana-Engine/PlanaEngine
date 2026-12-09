@@ -549,6 +549,10 @@ struct DevToolsSession::ImplState {
     // Shift+F5 / Stop: back to the scene as its file has it, paused. Until edit/play separation (ROADMAP M21) keeps
     // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
     void StopPlay() {
+        ViewportFocused = false;
+        if (CurrentPlayState() == DevToolsPlayState::Editing) {
+            return;
+        }
         if (!RuntimePtr->GetSceneEdits().IsEmpty()) {
             OpenStopPopup = true;
             return;
@@ -1250,7 +1254,7 @@ struct DevToolsSession::ImplState {
                 TransportIcon::Stop,
                 Neutral,
                 std::format(
-                    "Stop: end play and reopen the scene as its file has it, paused ({})",
+                    "Stop: end play and reopen the scene as its file has it, paused ({} or Shift+F5)",
                     ShortcutLabel(DevToolsCommand::StopPlay)
                 )
             )) {
@@ -1444,8 +1448,9 @@ struct DevToolsSession::ImplState {
     void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
         ImDrawList* DrawList = ImGui::GetWindowDrawList();
         const std::string Hint = ViewportFocused ? std::format(
-                                                       "Game has input  |  {}: back to DevTools",
-                                                       ShortcutLabel(DevToolsCommand::ReleaseViewportFocus)
+                                                       "Game has input  |  {}: back to DevTools  |  {}: stop",
+                                                       ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
+                                                       ShortcutLabel(DevToolsCommand::StopPlay)
                                                    )
                                                  : std::string{"Click to give the game input"};
         const ImVec2 TextPosition{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
@@ -1768,7 +1773,9 @@ struct DevToolsSession::ImplState {
         ImGui::NewFrame();
 
         for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
-            const bool Allowed = !Shortcut.Planned && (!Io.WantTextInput || Shortcut.InTextInput);
+            // An open popup (Stop or scene handoff question) answers its own keys, Esc included.
+            const bool Blocked = Io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
             }
@@ -1878,8 +1885,9 @@ struct DevToolsSession::ImplState {
             ViewportFocused = true;
             return;
         }
-        // Esc is also handled by the shortcut table in the UI frame; checking it here as well takes the focus away
-        // before this frame's input goes to the game, so the game never sees that Esc.
+        // Esc (Stop) is also handled by the shortcut table in the UI frame; checking it here as well takes the focus
+        // away before this frame's input goes to the game, so the game never sees that Esc. Its ui_cancel still has
+        // Backspace and the gamepad.
         if (Input.WasKeyPressed(platform::KeyCode::Escape)) {
             ViewportFocused = false;
         }

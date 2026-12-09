@@ -71,10 +71,10 @@ struct DevToolsShortcut {
 // InTextInput work while a text box has focus.
 // Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
 // reject them): F1 help, F2 rename, F3 next visualization mode, F4 / F5 / F6 step back / play-pause / step,
-// Shift+F5 stop, F7 debug drawing on / off, F8 eject from / possess the player, F11 full screen and F12 screenshot
+// Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the player, F11 full screen and F12 screenshot
 // (engine window, CollectShortcuts "Window" rows). F9 and F10 are free for later commands. Other keys follow the
-// common editors: F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 19> DevToolsShortcuts = {{
+// common editors: Alt+P play, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+inline constexpr std::array<DevToolsShortcut, 21> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
@@ -96,7 +96,15 @@ inline constexpr std::array<DevToolsShortcut, 19> DevToolsShortcuts = {{
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots, ROADMAP M21)"},
     {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F5}, .Action = "Play / pause simulation"},
-    // Visual Studio's Stop Debugging key. Esc stays with the game (its menus).
+    // Unreal's Play key, as a second binding (the menus show the first row of a command).
+    {.Command = DevToolsCommand::TogglePause,
+     .Chord = {.Key = ImGuiKey_P, .Alt = true},
+     .Action = "Play / pause simulation"},
+    // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
+    // the game. Shift+F5 (Visual Studio's Stop Debugging) is the second binding. Shipping games keep Esc.
+    {.Command = DevToolsCommand::StopPlay,
+     .Chord = {.Key = ImGuiKey_Escape},
+     .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
     {.Command = DevToolsCommand::StopPlay,
      .Chord = {.Key = ImGuiKey_F5, .Shift = true},
      .Action = "Stop: reopen the scene from its file, paused"},
@@ -145,10 +153,9 @@ inline constexpr std::array<DevToolsShortcut, 19> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .InTextInput = true,
      .Action = "New AI chat (ends the current conversation)"},
-    // Leaves the game viewport, as in Unity's Game view. That Esc does not reach the game (DevToolsApp.cpp
-    // UpdateViewportFocus); its ui_cancel still has Backspace and the gamepad.
+    // Takes the input back from the game view without stopping, as Unreal's Shift+F1.
     {.Command = DevToolsCommand::ReleaseViewportFocus,
-     .Chord = {.Key = ImGuiKey_Escape},
+     .Chord = {.Key = ImGuiKey_F1, .Shift = true},
      .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
 }};
 
@@ -167,6 +174,7 @@ inline constexpr std::array<DevToolsShortcut, 19> DevToolsShortcuts = {{
 }
 static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key");
 
+// The command's first row: what its menu item and tooltips show.
 [[nodiscard]] const DevToolsShortcut& FindShortcut(DevToolsCommand Command);
 // Menu label of the command's keys ("Ctrl+S").
 [[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
