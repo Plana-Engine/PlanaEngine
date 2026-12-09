@@ -439,12 +439,13 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
 - **DevTools 통합 경계 & Scope Cap (`plana::devtools`)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더·Content Browser 완료 / 편집 명령 층 M21 · 플레이·편집 모드·피킹·3D 기즈모·사람 편집 UI M22 예정]`: DevTools는 실행 중인 게임 위에서 보고 고치는 도구이고, 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 편집하는 곳입니다.
-  대규모 저작은 에이전트·절차 생성기·Blender(에셋만)가 맡습니다.
+  대규모 저작은 에이전트·절차 생성기·Blender(에셋만, 씬은 만들지 않음)가 맡습니다.
   `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠지고, `OverlayDrawList`로 렌더 그래프에 그립니다.
   - **편집 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-edit-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다.
     대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다.
     AI가 할 수 있는 것은 사람도 할 수 있고, 반대도 같습니다.
-    사람은 손으로 만든 패널보다 범용 Inspector와 명령 검색창으로 먼저 닿습니다.
+    사람은 손으로 만든 패널보다 범용 Inspector와 명령 검색창으로 먼저 닿고, 새 DevTools 동작은 에이전트 도구를 부릅니다(Content Browser 끌어다 놓기는 `prefab_spawn`).
+    공유 명령 층(ROADMAP M21)이 들어오기 전까지 예외는 둘입니다: Inspector의 필드 직접 쓰기와, DevTools 실행 제어(재생·일시정지·정지·틱 진행·속도)가 `DevToolsCommand`로 `Runtime`을 직접 부르는 것입니다.
     명령 등록부 하나에서 MCP 도구 목록과 DevTools 명령 검색창이 함께 나오고, Inspector는 리플렉션에서 자동으로 그려 컴포넌트마다 패널을 손으로 만들지 않습니다(Blender 오퍼레이터, Godot Inspector 방식).
     C++·새 시스템 작성과 노드 그래프를 처음부터 짜는 일은 대칭 대상이 아니고 AI(텍스트) 몫입니다.
     그래프 안의 값 조정은 사람도 합니다.
@@ -463,6 +464,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   에이전트·테스트가 `Platform::InjectInput`으로 넣은 입력(`InputFrame::Injected`)은 포커스와 상관없이 게임에 갑니다.
 - **통일 편집 모델 (Pending Changes)** `[부분: 변경 세트(world::SceneEditSet, 에이전트·Inspector) 완료 / 항목별 폐기·표시 M22 예정]`: 사람과 에이전트의 변경은 실행 중인 월드에 바로 적용되고 같은 변경 세트(`Runtime::GetSceneEdits()`)에 쌓이며, 저장(`scene_save`, DevTools `Ctrl+S`)은 그 필드만 씬 파일에 되씁니다.
   시뮬레이션이 움직인 값은 저장하지 않습니다.
+  에이전트는 요청받았을 때나 헤드리스 일괄 작업이 끝날 때만 저장합니다.
 - **오프라인 쿠커 분리 (`tools/cooker`)** `[부분: glTF/VRM 메시·텍스처·스킨·모프·SpringBone 쿠킹 M3~M6 완료 / .paudio·.vmd M8 완료 · 오프라인 .spv M20 · BC 압축 M20 예정]`: 임포터·텍스처 압축·메시 최적화·오디오 인코딩은 `tools/cooker`에 두고 바이너리 형식만 `plana::asset`과 공유합니다.
   런타임은 쿠킹된 바이너리만 읽습니다.
 - **배포 패키징 & 가상 파일시스템(VFS) 경계** `[부분: VFS·샌드박스·원자적 저장 M2~M3 · PLANA_SHIPPING 구성 완료 / .pak M20 예정]`: 씬·튜닝·에셋은 실행 파일 기준 논리 경로로만 읽고 씁니다.
@@ -495,7 +497,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 | **오디오 (`plana::audio`)** | miniaudio (MIT-0) + libopus (BSD) *(선택적 Steam Audio DSP 확장)* | `PLANA_HEADLESS_ONLY`/CI용 내장 Null Offline 결정적 믹싱, 제로 외부 의존성 정적 링크, 48kHz 고압축 스트리밍 및 커스텀 DSP 확장성 |
 | **게임플레이 로직** | C++20 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON `Tuning` / `Hot Reload` + 재빌드 후 이어 플레이(Fast Restart) | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
 | **게임·도구 UI (`plana::ui`)** | 자체 ECS UI + Yoga 배치 + FreeType·HarfBuzz·SDF 글자 (후보, M16) | 씬과 같은 엔티티·컴포넌트·`.ui.json` 형식이라 AI가 UI도 같은 도구로 다룸, 게임 UI와 DevTools 공용 기반, 게임 월드와 분리 |
-| **런타임 DevTools UI (`plana::devtools`)** | Dear ImGui (`imgui[docking-experimental,sdl3-binding]`, `vcpkg` `window` feature 분리) | 플레이(`F1` 오버레이)·편집(도킹·일시정지·자유 카메라) 두 모드 · 리플렉션 인스펙터 · `Tuning` 슬라이더 · 3D 트랜스폼 기즈모 Patch-Back 상한선 고정(중량급 저작 UI 미구축), `OverlayDrawList` Bindless 격리 및 `PLANA_HEADLESS_ONLY` 완전 제거 |
+| **런타임 DevTools UI (`plana::devtools`)** | Dear ImGui (`imgui[docking-experimental,sdl3-binding]`, `vcpkg` `window` feature 분리) | 도킹 창 하나, 씬은 일시정지로 열리고 재생·일시정지·정지·틱 진행(`F1` 도움말) · 리플렉션 인스펙터 · `Tuning` 슬라이더 · 3D 트랜스폼 기즈모 Patch-Back 상한선 고정(중량급 저작 UI 미구축), `OverlayDrawList` Bindless 격리 및 `PLANA_HEADLESS_ONLY` 완전 제거 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
 | **프로파일링** | Tracy Profiler (`tracy[on-demand]`, `PLANA_ENABLE_TRACY` 옵션 토글) | CPU/GPU 프레임 타임 실시간 및 Headless 캡처 (`plana::core::Profiler` 헤더 격리) |
 | **포매팅/린트** | `clang-format`, `clang-tidy`, Python은 `ruff` | AI 생성 코드의 일관성 및 품질 자동 강제 |
@@ -592,7 +594,7 @@ PlanaEngine/
 ├── tools/                 # 실행 도구
 │   ├── cli/               # plana::cli (headless runner, dedicated server, test harness)
 │   ├── cooker/            # offline asset & shader cooker
-│   └── devtools/          # plana::devtools (runtime DevTools: Play overlay / Edit docked mode, reflection & 3D gizmo)
+│   └── devtools/          # plana::devtools (runtime DevTools: docked window, opens paused with Play / Pause / Stop / Step, reflection & 3D gizmo)
 ├── games/                 # 게임 프로젝트 타깃: 마일스톤 검증용 데모와 실제 타이틀 (<이름>/plana_project.json 디스크립터 + 정적 IGameModule, 자동 발견, 예: third_person_sample)
 ├── scripts/               # 빌드·테스트·통합 실행기(launcher.ps1)
 ├── tests/                 # 유닛·통합·시각 회귀 테스트 + golden images
