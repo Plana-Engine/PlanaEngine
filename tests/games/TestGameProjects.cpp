@@ -96,24 +96,24 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     Source.SetRequiredGameModule("third_person_sample");
     (void)Source.Spawn("Probe");
 
-    const plana::core::Json Saved = world::SceneSerializer::SaveToJson(Source);
+    const plana::core::Json Saved = world::SceneSerializer::ToJson(Source);
     REQUIRE(Saved.Contains("required_game_module"));
     CHECK(Saved["required_game_module"] == "third_person_sample");
 
     world::World Loaded;
     std::string Error;
-    REQUIRE(world::SceneSerializer::LoadFromJson(Loaded, Saved, Error));
+    REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved, Error));
     CHECK(Loaded.GetRequiredGameModule() == "third_person_sample");
 
     // Engine-only scenes keep the header absent so existing scene files do not churn on save.
     world::World EngineOnly;
     EngineOnly.SetSceneName("engine_only");
-    CHECK_FALSE(world::SceneSerializer::SaveToJson(EngineOnly).Contains("required_game_module"));
+    CHECK_FALSE(world::SceneSerializer::ToJson(EngineOnly).Contains("required_game_module"));
 
     plana::core::Json Bad = Saved;
     Bad["required_game_module"] = 42;
     world::World Rejected;
-    CHECK_FALSE(world::SceneSerializer::LoadFromJson(Rejected, Bad, Error));
+    CHECK_FALSE(world::SceneSerializer::FromJson(Rejected, Bad, Error));
     CHECK(Error.find("required_game_module") != std::string::npos);
 }
 

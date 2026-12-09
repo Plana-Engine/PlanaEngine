@@ -137,10 +137,9 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     LiveWorld.AddOrReplace<plana::world::TransformComponent>(Lamp);
 
     const std::string Path = "engine://scenes/patch_back.scene.json";
-    REQUIRE(Vfs.WriteTextAtomic(
-        Path,
-        plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::SaveToJson(LiveWorld))
-    ));
+    REQUIRE(
+        Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(LiveWorld)))
+    );
 
     std::string SavedText;
     REQUIRE(Vfs.ReadText(Path, SavedText));

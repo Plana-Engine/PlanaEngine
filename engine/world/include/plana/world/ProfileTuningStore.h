@@ -22,10 +22,10 @@ struct ProfileTuningPolicy {
     i32 SchemaVersion = 1;
     // true: only SchemaVersion is accepted. false: any positive integer is accepted.
     bool StrictSchemaVersion = true;
-    // true: LoadFromJson rejects a document without profiles. false: it falls back to one
+    // true: FromJson rejects a document without profiles. false: it falls back to one
     // default-named profile holding the fallback parameters.
     bool RequireProfileOnLoad = true;
-    // true: LoadFromJson patches each profile on top of default-constructed parameters, so a field
+    // true: FromJson patches each profile on top of default-constructed parameters, so a field
     // removed from the file returns to its default. false: it patches on top of the previously
     // loaded default profile.
     bool ResetFallbackOnLoad = false;
@@ -99,7 +99,7 @@ public:
     [[nodiscard]] core::Json ToJson() const;
     // Replaces every profile from the file format (`schema_version` / `default_profile` / `profiles`). On failure
     // the store is left untouched.
-    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
     // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
     // only fields of the profile struct. On failure the store is left untouched.
     [[nodiscard]] bool PatchFromJson(

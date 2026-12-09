@@ -6,11 +6,14 @@
 #include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -105,67 +108,130 @@ template <typename T>
     return Out;
 }
 
-[[nodiscard]] bool IsScalar(const nlohmann::json& Value) {
-    return !Value.is_object() && !Value.is_array();
+// Text of a string, integer or non-float scalar exactly as nlohmann writes it (escapes, invalid UTF-8 replaced).
+[[nodiscard]] std::string DumpWithNlohmann(const nlohmann::json& Value) {
+    return Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
-[[nodiscard]] bool FitsOnOneLine(const nlohmann::json& Value) {
-    if (IsScalar(Value) || Value.empty()) {
+[[nodiscard]] bool IsScalar(const Json& Value) {
+    return !Value.IsObject() && !Value.IsArray();
+}
+
+[[nodiscard]] bool FitsOnOneLine(const Json& Value) {
+    if (IsScalar(Value) || Value.IsEmpty()) {
         return true;
     }
-    return Value.is_array() && std::ranges::all_of(Value, [](const nlohmann::json& Element) {
+    return Value.IsArray() && std::ranges::all_of(Value.Elements(), [](const Json& Element) {
                return IsScalar(Element);
            });
 }
 
-void WriteScalar(const nlohmann::json& Value, std::string& Out) {
-    if (Value.is_number_float()) {
-        Out += FormatFloat(Value.get<double>());
-    } else {
-        Out += Value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+// A scalar's text; Canonical writes floats in the stable FormatFloat form.
+void WriteScalar(const Json& Value, bool Canonical, std::string& Out) {
+    switch (Value.GetKind()) {
+        case Json::Kind::Null:
+            Out += "null";
+            return;
+        case Json::Kind::Bool:
+            Out += Value.AsBool().value_or(false) ? "true" : "false";
+            return;
+        case Json::Kind::Integer:
+            Out += std::to_string(Value.AsI64().value_or(0));
+            return;
+        case Json::Kind::Unsigned:
+            Out += std::to_string(Value.AsU64().value_or(0));
+            return;
+        case Json::Kind::Number: {
+            // AsF64 is empty only for NaN and infinities, which JSON writes as null.
+            const std::optional<f64> Number = Value.AsF64();
+            if (!Number.has_value()) {
+                Out += "null";
+            } else {
+                Out += Canonical ? FormatFloat(*Number) : DumpWithNlohmann(*Number);
+            }
+            return;
+        }
+        case Json::Kind::String:
+            Out += DumpWithNlohmann(*Value.AsString());
+            return;
+        case Json::Kind::Array:
+        case Json::Kind::Object:
+            return;
     }
 }
 
-void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
-    if (IsScalar(Value)) {
-        WriteScalar(Value, Out);
-        return;
-    }
-    if (Value.empty()) {
-        Out += Value.is_object() ? "{}" : "[]";
-        return;
-    }
-    if (Value.is_array() && FitsOnOneLine(Value)) {
+void WriteCompact(const Json& Value, std::string& Out) {
+    if (Value.IsArray()) {
         Out += '[';
         bool First = true;
-        for (const nlohmann::json& Element : Value) {
+        for (const Json& Element : Value.Elements()) {
+            if (!First) {
+                Out += ',';
+            }
+            First = false;
+            WriteCompact(Element, Out);
+        }
+        Out += ']';
+        return;
+    }
+    if (Value.IsObject()) {
+        Out += '{';
+        bool First = true;
+        for (const auto& [Key, Member] : Value.Members()) {
+            if (!First) {
+                Out += ',';
+            }
+            First = false;
+            Out += DumpWithNlohmann(Key);
+            Out += ':';
+            WriteCompact(Member, Out);
+        }
+        Out += '}';
+        return;
+    }
+    WriteScalar(Value, false, Out);
+}
+
+void WriteValue(const Json& Value, usize Indent, std::string& Out) {
+    if (IsScalar(Value)) {
+        WriteScalar(Value, true, Out);
+        return;
+    }
+    if (Value.IsEmpty()) {
+        Out += Value.IsObject() ? "{}" : "[]";
+        return;
+    }
+    if (Value.IsArray() && FitsOnOneLine(Value)) {
+        Out += '[';
+        bool First = true;
+        for (const Json& Element : Value.Elements()) {
             if (!First) {
                 Out += ", ";
             }
             First = false;
-            WriteScalar(Element, Out);
+            WriteScalar(Element, true, Out);
         }
         Out += ']';
         return;
     }
 
     const std::string ChildIndent(Indent + 2, ' ');
-    if (Value.is_array()) {
+    if (Value.IsArray()) {
         Out += "[\n";
         usize Index = 0;
-        for (const nlohmann::json& Element : Value) {
+        for (const Json& Element : Value.Elements()) {
             Out += ChildIndent;
             WriteValue(Element, Indent + 2, Out);
-            Out += ++Index < Value.size() ? ",\n" : "\n";
+            Out += ++Index < Value.Size() ? ",\n" : "\n";
         }
         Out.append(Indent, ' ');
         Out += ']';
         return;
     }
 
-    std::vector<std::pair<const std::string*, const nlohmann::json*>> Entries;
-    Entries.reserve(Value.size());
-    for (const auto& [Key, Child] : Value.items()) {
+    std::vector<std::pair<const std::string*, const Json*>> Entries;
+    Entries.reserve(Value.Size());
+    for (const auto& [Key, Child] : Value.Members()) {
         Entries.emplace_back(&Key, &Child);
     }
     std::ranges::stable_sort(Entries, [](const auto& Lhs, const auto& Rhs) {
@@ -180,7 +246,7 @@ void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
     Out += "{\n";
     for (usize Index = 0; Index < Entries.size(); ++Index) {
         Out += ChildIndent;
-        Out += nlohmann::json(*Entries[Index].first).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        Out += DumpWithNlohmann(*Entries[Index].first);
         Out += ": ";
         WriteValue(*Entries[Index].second, Indent + 2, Out);
         Out += Index + 1 < Entries.size() ? ",\n" : "\n";
@@ -192,16 +258,16 @@ void WriteValue(const nlohmann::json& Value, usize Indent, std::string& Out) {
 }  // namespace
 
 std::string ToCanonicalJsonText(const Json& Value) {
-    const nlohmann::json Text = Value;
     std::string Out;
-    WriteValue(Text, 0, Out);
+    WriteValue(Value, 0, Out);
     Out += '\n';
     return Out;
 }
 
 std::string ToCompactJsonText(const Json& Value) {
-    const nlohmann::json Text = Value;
-    return Text.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    std::string Out;
+    WriteCompact(Value, Out);
+    return Out;
 }
 
 }  // namespace plana::core

@@ -980,7 +980,7 @@ std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std:
     return Loaded.Effect;
 }
 
-bool ParticleEffectLibrary::LoadFromJson(std::string_view Path, const core::Json& Root, std::string& OutError) {
+bool ParticleEffectLibrary::FromJson(std::string_view Path, const core::Json& Root, std::string& OutError) {
     auto Effect = std::make_shared<ParticleEffectDescription>();
     if (!ParseParticleEffect(Root, Path, *Effect, OutError)) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {

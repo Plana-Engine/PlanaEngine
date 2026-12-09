@@ -251,13 +251,13 @@ public:
         if (Existing == nullptr) {
             return false;
         }
-        OutJson = Descriptor.SerializeToJson(Existing, RequiredFlag);
+        OutJson = Descriptor.ToJson(Existing, RequiredFlag);
         return true;
     }
 
     [[nodiscard]] core::Json SerializeDefaultJson() const override {
         const ComponentType DefaultValue{};
-        return Descriptor.SerializeToJson(&DefaultValue);
+        return Descriptor.ToJson(&DefaultValue);
     }
 
     [[nodiscard]] std::unique_ptr<IComponentPool> CloneEmpty() const override {

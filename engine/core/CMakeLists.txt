@@ -7,7 +7,6 @@ add_library(plana_core STATIC
     src/Json.cpp
     src/JsonObjectReader.cpp
     src/JobSystem.cpp
-    src/JsonRead.cpp
     src/Log.cpp
     src/LogHistory.cpp
     src/Profiler.cpp
@@ -28,6 +27,8 @@ target_link_libraries(plana_core
         plana::compiler_options
         glm::glm
         magic_enum::magic_enum
+    PRIVATE
+        # Hidden behind core::Json (Json.cpp parses, CanonicalJson.cpp formats numbers and strings).
         nlohmann_json::nlohmann_json
 )
 

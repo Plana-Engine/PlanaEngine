@@ -376,7 +376,7 @@ TEST_CASE(
         asset::HumanoidAvatarData Avatar{};
         Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
         Avatar.SpringBones = Set;
-        const std::string JsonText = asset::SerializeHumanoidAvatarToJson(Avatar);
+        const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
         const core::Json Parsed = plana::test::ParseJsonText(JsonText);
         REQUIRE(Parsed.Contains("spring_bones"));
         CHECK(Parsed["spring_bones"]["colliders"].Size() == 2u);
@@ -397,7 +397,7 @@ TEST_CASE(
 
         asset::HumanoidAvatarData Reloaded{};
         std::string ReloadError;
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(JsonText, Reloaded, ReloadError, &Skeleton));
+        REQUIRE(asset::HumanoidAvatarFromJsonText(JsonText, Reloaded, ReloadError, &Skeleton));
         CHECK(ReloadError.empty());
         REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
         CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
@@ -421,11 +421,9 @@ TEST_CASE(
         core::Json LegacyJson = Parsed;
         REQUIRE(LegacyJson.Erase("spring_bones"));
         std::string LegacyError;
-        REQUIRE(
-            asset::ParseHumanoidAvatarFromJson(core::ToCompactJsonText(LegacyJson), Legacy, LegacyError, &Skeleton)
-        );
+        REQUIRE(asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), Legacy, LegacyError, &Skeleton));
         CHECK(Legacy.SpringBones.IsEmpty());
-        CHECK_FALSE(plana::test::ParseJsonText(asset::SerializeHumanoidAvatarToJson(Legacy)).Contains("spring_bones"));
+        CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("spring_bones"));
     }
 
     SECTION("VRM 0.x secondaryAnimation") {
@@ -1031,9 +1029,9 @@ TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share"
     CHECK(PeakLag(0.4f, 0.5f) == Catch::Approx(Fifth).epsilon(1.0e-4));
 
     anim::SpringBoneTuningStore Store;
-    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 0.25}})"));
+    REQUIRE(Store.FromJsonText(R"({"inertia": {"anchor_inertia_scale": 0.25}})"));
     CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(0.25f));
-    REQUIRE(Store.LoadFromJsonString(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
+    REQUIRE(Store.FromJsonText(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
     CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
 }
 
@@ -1131,7 +1129,7 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
     CHECK(LinkedNeighbor > 0.002f);
 
     anim::SpringBoneTuningStore Store;
-    REQUIRE(Store.LoadFromJsonString(R"({"multipliers": {"side_share": 3.0}})"));
+    REQUIRE(Store.FromJsonText(R"({"multipliers": {"side_share": 3.0}})"));
     CHECK(Store.GetParams().SideShare == Catch::Approx(1.0f));
 }
 
@@ -1524,16 +1522,16 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     CHECK(Store.GetParams().Substeps == 8u);
     CHECK(Store.GetParams().CollisionIterations == 0u);
 
-    // Inspect() -> LoadFromJsonString() round trip.
+    // Inspect() -> FromJsonText() round trip.
     const core::Json Inspected = Store.Inspect();
     CHECK(Inspected["revision"] == Store.GetRevision());
     CHECK(Inspected["wind"]["strength"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
     anim::SpringBoneTuningStore Copy;
-    REQUIRE(Copy.LoadFromJsonString(core::ToCompactJsonText(Inspected)));
+    REQUIRE(Copy.FromJsonText(core::ToCompactJsonText(Inspected)));
     CHECK(Copy.GetParams().Substeps == 8u);
     CHECK(Copy.GetParams().Wind.Direction.z == Catch::Approx(-1.0f));
-    CHECK_FALSE(Copy.LoadFromJsonString("[1, 2, 3]"));
-    CHECK_FALSE(Copy.LoadFromJsonString("{ not json"));
+    CHECK_FALSE(Copy.FromJsonText("[1, 2, 3]"));
+    CHECK_FALSE(Copy.FromJsonText("{ not json"));
 
     Store.ResetDefaults();
     CHECK(Store.GetParams().Substeps == Defaults.Substeps);
@@ -1726,7 +1724,7 @@ TEST_CASE(
     Spring.StiffnessScale = 0.8f;
     Spring.GravityScale = 1.2f;
     Spring.DragScale = 0.9f;
-    const core::Json Saved = world::SceneSerializer::SaveToJson(Authoring);
+    const core::Json Saved = world::SceneSerializer::ToJson(Authoring);
     REQUIRE(Saved["entities"].Size() == 1u);
     const core::Json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
     CHECK(SpringJson["enabled"] == true);
@@ -1738,7 +1736,7 @@ TEST_CASE(
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
     std::string LoadError;
-    REQUIRE(world::SceneSerializer::LoadFromJson(Reloaded, Saved, LoadError));
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded, Saved, LoadError));
     const world::EntityId ReloadedEntity = Reloaded.FindEntityByName("SpringAuthored");
     REQUIRE(ReloadedEntity.IsValid());
     const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEntity);

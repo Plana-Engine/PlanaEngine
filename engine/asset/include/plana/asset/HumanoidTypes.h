@@ -258,9 +258,9 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 // Fallback heuristic mapper used at runtime if an older/in-memory skeleton lacks a .avatar.json.
 [[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
 
-[[nodiscard]] std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar);
+[[nodiscard]] std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar);
 // False with OutError naming the entry ("avatar.sockets[2].name: is required") when the file is not a valid avatar.
-[[nodiscard]] bool ParseHumanoidAvatarFromJson(
+[[nodiscard]] bool HumanoidAvatarFromJsonText(
     std::string_view JsonText,
     HumanoidAvatarData& OutAvatar,
     std::string& OutError,

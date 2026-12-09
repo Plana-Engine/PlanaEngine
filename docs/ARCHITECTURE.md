@@ -183,10 +183,11 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다.
   분류는 고정 목록 `core::LogCategory`에서 로그를 찍는 파일이 속한 모듈로 고르고(`cmake/CheckArchitecture.cmake`가 검사), 분류별 최소 심각도는 실행 중 `log_set_level`로 바꿉니다.
 - **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값(`bool` + `OutError`, `nullptr`, `std::optional`)으로 알립니다.
-  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: nlohmann::json 접근, 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
+  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
   잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
-  JSON 값은 타입을 먼저 확인하는 `core/JsonRead.h`(`JsonAs*`, `JsonFind`, `JsonElement`, `Json*Or`)와 `core::JsonObjectReader`로만 읽고, 파싱은 `json::parse(Text, nullptr, false)`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
-  예외를 던지는 nlohmann::json 호출(`get`, `at`, `value`, const `operator[]`, `dump` 등)은 clang-tidy `custom-json-throwing-access`가 막습니다.
+  JSON 값은 `core::Json`(`core/Json.h`)입니다: 읽기는 타입을 먼저 확인하고(`Find`, `As*`, `StringOr`) 예외를 던지지 않으며, 엔진 고유 형식은 `core::JsonObjectReader`로 읽습니다.
+  파싱은 `core::Json::Parse`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
+  nlohmann/json은 `engine/core/src` 안에서만 쓰며, 다른 곳의 include는 `cmake/CheckArchitecture.cmake`가 막습니다.
   허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPosition64`) 타입 분리.
 
@@ -268,6 +269,9 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `runtime.camera_rig` 같은 함수)에만 씁니다.
   상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
   `Runtime`·`GameWorld`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetFixedTime`).
+- **JSON 동사**: 값(`core::Json`)으로 쓰기는 `ToJson`, 값에서 채우기는 `FromJson`, 일부 키만 바꾸기는 `PatchFromJson`입니다.
+  텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`).
+  씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
 - **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
   에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
   프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.

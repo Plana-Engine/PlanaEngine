@@ -3,7 +3,6 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,7 +14,7 @@
 
 using plana::core::Json;
 
-TEST_CASE("Json builds objects and arrays like nlohmann and keeps members sorted", "[core]") {
+TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     using namespace plana;
 
     Json Entry{{"name", "Chisa"}, {"scale", 1.5}, {"tags", Json::MakeArray({"hero", "npc"})}};
@@ -174,23 +173,26 @@ TEST_CASE("Json merge patch follows RFC 7386", "[core]") {
     CHECK(Scalar == Json::MakeArray({1}));
 }
 
-TEST_CASE("Json converts to and from nlohmann while modules move over", "[core]") {
+TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite floats, one-item braces", "[core]") {
     using namespace plana;
 
-    const nlohmann::json Source =
-        nlohmann::json::parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
-    const Json Converted = Source;
-    CHECK(Converted.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
-    CHECK(Converted.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
-    CHECK(Converted == Source);
-    CHECK(Source == Converted);
-    const nlohmann::json Back = Converted;
-    CHECK(Back == Source);
-    CHECK(Back.dump() == Source.dump());
-    const nlohmann::json Nan = Json(std::nan(""));
-    CHECK(Nan.is_number_float());
-    const Json Discarded = nlohmann::json::parse("{", nullptr, false);
-    CHECK(Discarded.IsNull());
+    const std::optional<Json> ParsedText =
+        Json::Parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
+    REQUIRE(ParsedText.has_value());
+    const Json Parsed = ParsedText.value_or(Json());
+    CHECK(Parsed.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
+    CHECK(Parsed.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
+    CHECK(core::ToCompactJsonText(Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");
+    CHECK(Json::Parse(core::ToCompactJsonText(Parsed)) == ParsedText);
+    CHECK(core::ToCompactJsonText(Json(std::nan(""))) == "null");
+    CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
+    CHECK_FALSE(Json::Parse("{").has_value());
+
+    // A braced list holding one Json copies it on some compilers and wraps it on others; MakeArray always makes the
+    // one-element array.
+    const Json Item{{"x", 1}};
+    CHECK(Json::MakeArray({Item}).Size() == 1u);
+    CHECK(Json::MakeArray({Item})[0] == Item);
 }
 
 TEST_CASE("Json index operators, element erase and StringOr", "[core]") {

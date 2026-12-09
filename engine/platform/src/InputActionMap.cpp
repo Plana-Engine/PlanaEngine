@@ -616,12 +616,12 @@ core::Json InputActionMap::ToJson() const {
     return core::Json{
         {"schema_version", InputBindingsSchemaVersion},
         {"default_context", ActiveContext},
-        {"gamepad", GamepadCurveParams::DescribeType().SerializeToJson(&GamepadCurve)},
+        {"gamepad", GamepadCurveParams::DescribeType().ToJson(&GamepadCurve)},
         {"contexts", std::move(ContextsJson)},
     };
 }
 
-bool InputActionMap::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
+bool InputActionMap::FromJson(const core::Json& RootJson, std::string& OutError) {
     InputActionMap Staged;
     Staged.ActiveContext = ActiveContext;
     Staged.UiOverlayActive = UiOverlayActive;
@@ -700,7 +700,7 @@ bool InputActionMap::LoadFromFile(
         OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
         return false;
     }
-    return LoadFromJson(*Parsed, OutError);
+    return FromJson(*Parsed, OutError);
 }
 
 bool InputActionMap::SaveToFile(

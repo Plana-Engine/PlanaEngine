@@ -75,7 +75,7 @@ void ReadAppend(core::JsonObjectReader& Reader, u32 JointCount, MmdAppendDescrip
 
 }  // namespace
 
-std::string SerializeMmdRigJson(const MmdRigData& Rig) {
+std::string MmdRigToJsonText(const MmdRigData& Rig) {
     core::Json Root = core::Json::MakeObject();
     Root["version"] = MmdRigVersion;
     Root["order"] = Rig.EvaluationOrder;
@@ -114,7 +114,7 @@ std::string SerializeMmdRigJson(const MmdRigData& Rig) {
     return core::ToCanonicalJsonText(Root);
 }
 
-bool ParseMmdRigJson(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError) {
+bool MmdRigFromJsonText(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError) {
     Out = MmdRigData{};
     const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "MMD rig");

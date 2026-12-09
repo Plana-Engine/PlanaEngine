@@ -658,7 +658,7 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
             );
             asset::HumanoidAvatarData OverrideAvatar{};
             std::string SidecarError;
-            if (asset::ParseHumanoidAvatarFromJson(SidecarText, OverrideAvatar, SidecarError, &UnifiedSkeleton)) {
+            if (asset::HumanoidAvatarFromJsonText(SidecarText, OverrideAvatar, SidecarError, &UnifiedSkeleton)) {
                 OverrideAvatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
                 return OverrideAvatar;
             }

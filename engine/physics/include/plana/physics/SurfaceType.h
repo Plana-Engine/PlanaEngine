@@ -61,7 +61,7 @@ public:
 
     [[nodiscard]] core::Json ToJson() const;
     // Replaces every surface from the file format (`schema_version` / `surfaces`).
-    [[nodiscard]] bool LoadFromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
     // Patches surfaces: a JSON object of surface name -> fields, never the file format.
     [[nodiscard]] bool PatchFromJson(const core::Json& SurfacePatch, std::string& OutError);
 

@@ -560,7 +560,7 @@ public:
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
-    [[nodiscard]] Json SerializeToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
+    [[nodiscard]] Json ToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
 
     [[nodiscard]] bool PatchFromJson(
         void* Instance,
