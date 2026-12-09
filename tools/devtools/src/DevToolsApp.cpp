@@ -2001,6 +2001,10 @@ bool DevToolsSession::IsAiChatConnected() const noexcept {
     return Impl && Impl->ChatPanel != nullptr && Impl->ChatPanel->IsConnected();
 }
 
+std::shared_ptr<agent::RebuildRestartSwitch> DevToolsSession::GetRebuildRestartSwitch() const {
+    return (Impl && Impl->ChatPanel != nullptr) ? Impl->ChatPanel->GetRebuildRestartSwitch() : nullptr;
+}
+
 u64 DevToolsSession::GetSavedOperationsCount() const noexcept {
     return Impl ? Impl->SavedOperationsCount : 0ULL;
 }

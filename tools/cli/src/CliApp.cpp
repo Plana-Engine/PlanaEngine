@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -206,6 +207,9 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         return 1;
     }
 
+    // DevTools' AI chat can rebuild and restart this process; every agent dispatcher made here shares its switch, so
+    // engine_rebuild_restart works from any connection while DevTools is open (null without DevTools: refused).
+    std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
 #if !defined(PLANA_HEADLESS_ONLY)
     std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
     if (Parsed.Options.LaunchDevTools) {
@@ -218,6 +222,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
+        RebuildRestart = ActiveDevTools->GetRebuildRestartSwitch();
     }
 #endif
 
@@ -246,11 +251,13 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
+        IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
     // Execute inline/script JSON-RPC commands deterministically before/around frame loop.
     if (!BatchCommands.empty()) {
         agent::AgentDispatcher Dispatcher(EngineRuntime);
+        Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
         for (const std::string& Command : BatchCommands) {
             const std::string Response = Dispatcher.ExecuteRequestText(Command);
             if (!Response.empty()) {
@@ -270,6 +277,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
             agent::AgentDispatcher Dispatcher(EngineRuntime);
+            Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
         } else if (!Parsed.Options.MovieDirectory.empty()) {

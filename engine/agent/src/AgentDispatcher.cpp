@@ -249,14 +249,14 @@ bool AgentDispatcher::InvokeMethod(
     }
 
     if (Method == "engine_rebuild_restart") {
-        if (!RebuildRestartAllowed) {
+        if (RebuildRestart == nullptr || !RebuildRestart->IsAvailable()) {
             OutErrorCode = RpcExecutionError;
             OutErrorMessage =
                 "engine_rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
                 "and restart the engine";
             return false;
         }
-        RebuildRestartRequested = true;
+        RebuildRestart->Request();
         PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request");
         OutResult = core::Json{
             {"restart_scheduled", true},
