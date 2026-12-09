@@ -41,4 +41,9 @@ void SyncPostPhysicsHumanoidState(
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
 void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets);
 
+// RenderSync: per character, for tuning locomotion by eye (RenderTuningParams::DrawLocomotionDebug): the move input
+// (blue arrow from the capsule), motion matching's predicted path (green) and the playing clip's own path (orange),
+// the line from the capsule to the shown body root (white), pinned feet (red) and foot IK targets (yellow).
+void EmitLocomotionDebugDraw(world::World& ActiveWorld);
+
 }  // namespace plana::runtime

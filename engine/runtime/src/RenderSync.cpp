@@ -988,6 +988,9 @@ void AppendDebugLines(
     if (RenderParams.DrawHumanoidSkeleton) {
         EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Assets);
     }
+    if (RenderParams.DrawLocomotionDebug) {
+        EmitLocomotionDebugDraw(DebugDrawWorld);
+    }
 
     if (RenderParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
         world::DebugDrawBuffer TemporaryAxes;

@@ -63,6 +63,7 @@ struct RenderTuningParams {
     bool DrawPhysicsVelocities = false;
     bool DrawPhysicsConstraints = false;
     bool DrawHumanoidSkeleton = false;
+    bool DrawLocomotionDebug = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     [[nodiscard]] static std::string_view DomainKey() noexcept {
