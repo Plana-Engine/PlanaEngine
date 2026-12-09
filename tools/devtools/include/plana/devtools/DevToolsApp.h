@@ -13,6 +13,10 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
+namespace plana::agent {
+class RebuildRestartSwitch;
+}
+
 namespace plana::devtools {
 
 struct DevToolsConfig {
@@ -139,6 +143,10 @@ public:
     [[nodiscard]] u64 GetSavedOperationsCount() const noexcept;
     // The AI chat's agent is running and its conversation is open.
     [[nodiscard]] bool IsAiChatConnected() const noexcept;
+    // The AI chat's rebuild-restart switch (plana/agent/AgentDispatcher.h): the host gives it to every agent
+    // dispatcher it makes (--agent-port, --rpc), so they can request a rebuild and restart like the chat's AI. Null
+    // before Initialize.
+    [[nodiscard]] std::shared_ptr<agent::RebuildRestartSwitch> GetRebuildRestartSwitch() const;
 
 private:
     struct ImplState;

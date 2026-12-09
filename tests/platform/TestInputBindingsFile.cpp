@@ -98,10 +98,13 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
                 .find("unknown KeyCode 'Spacebar'") != std::string::npos
         );
         // Function keys belong to the engine and DevTools (F5 play, F12 screenshot...).
-        CHECK(
-            PatchError(Map, R"({"contexts": {"Walk": {"actions": {"menu": ["F5"]}}}})")
-                .find("games do not bind function keys") != std::string::npos
-        );
+        // F1 and F12, the two ends of the range, are refused too.
+        for (const char* Key : {"F1", "F5", "F12"}) {
+            INFO(Key);
+            const std::string Patch =
+                std::string(R"({"contexts": {"Walk": {"actions": {"menu": [")") + Key + R"("]}}}})";
+            CHECK(PatchError(Map, Patch).find("games do not bind function keys") != std::string::npos);
+        }
         CHECK(
             PatchError(Map, R"({"contexts": {"Walk": {"axes": {"zoom": {"min_value": 1.0, "max_value": 0.0}}}}})")
                 .find("must be >= min_value") != std::string::npos

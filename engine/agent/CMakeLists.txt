@@ -18,6 +18,7 @@ add_library(plana_agent STATIC
     src/JsonSchemaCheck.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
+    src/MaterialOverrides.cpp
     src/McpServerBridge.cpp
     src/SocketSubsystem.cpp
 )

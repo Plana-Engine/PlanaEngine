@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
@@ -271,7 +272,7 @@ void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, 
 
 void AgentUndoJournal::BeforeMaterialChange(const runtime::Runtime& SourceRuntime) {
     if (Impl->Current.has_value() && !Impl->Current->MaterialsBefore.has_value()) {
-        Impl->Current->MaterialsBefore = SourceRuntime.CaptureMaterialOverrides();
+        Impl->Current->MaterialsBefore = CaptureMaterialOverrides(SourceRuntime);
     }
 }
 
@@ -429,7 +430,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
 
     if (Turn.MaterialsBefore.has_value()) {
         std::string Error;
-        Result.MaterialsRestored = TargetRuntime.RestoreMaterialOverrides(*Turn.MaterialsBefore, Error);
+        Result.MaterialsRestored = RestoreMaterialOverrides(TargetRuntime, *Turn.MaterialsBefore, Error);
         if (!Result.MaterialsRestored) {
             Result.Problems.push_back(std::format("Materials: {}", Error));
         }
