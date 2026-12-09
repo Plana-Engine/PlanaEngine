@@ -801,18 +801,18 @@ using rhi::ShaderStage;
         bool WriteHairStencil;
     };
     constexpr std::array<NormalRoughnessPrepass, 3> NormalRoughnessPrepasses{{
-        {"PrepassNormalRoughnessSingleSidedPipeline",
-         &Pipes::PrepassNormalRoughnessSingleSidedPipeline,
-         CullMode::Back,
-         false},
-        {"PrepassNormalRoughnessDoubleSidedPipeline",
-         &Pipes::PrepassNormalRoughnessDoubleSidedPipeline,
-         CullMode::None,
-         false},
-        {"PrepassNormalRoughnessHairStencilPipeline",
-         &Pipes::PrepassNormalRoughnessHairStencilPipeline,
-         CullMode::None,
-         true},
+        {.Name = "PrepassNormalRoughnessSingleSidedPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessSingleSidedPipeline,
+         .Cull = CullMode::Back,
+         .WriteHairStencil = false},
+        {.Name = "PrepassNormalRoughnessDoubleSidedPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessDoubleSidedPipeline,
+         .Cull = CullMode::None,
+         .WriteHairStencil = false},
+        {.Name = "PrepassNormalRoughnessHairStencilPipeline",
+         .Slot = &Pipes::PrepassNormalRoughnessHairStencilPipeline,
+         .Cull = CullMode::None,
+         .WriteHairStencil = true},
     }};
     for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
         Out.push_back(Graphics(
