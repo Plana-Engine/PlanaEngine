@@ -613,32 +613,35 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
                                                 BaseColor.rgb, KeyLightIndex);
         }
     } else {
-        // Standard Metallic-Roughness LitPBR (Cook-Torrance GGX + Split-Sum IBL + 4-Cascade CSM)
+        // Standard Metallic-Roughness LitPBR (Cook-Torrance GGX with multiple-scattering energy compensation +
+        // Split-Sum IBL + 4-Cascade CSM)
         float NdotV = max(dot(N, V), 1e-4);
-        float NdotL = max(dot(N, L), 0.0);
-        float3 H = normalize(V + L);
-        float NdotH = max(dot(N, H), 0.0);
-        float VdotH = max(dot(V, H), 0.0);
-
         float3 F0 = lerp(float3(0.04, 0.04, 0.04), BaseColor.rgb, Metallic);
-        float3 DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
+
+        float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
+        if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
+            EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
+                          .SampleLevel(float2(NdotV, Roughness), 0.0)
+                          .rg;
+        }
+
+        PbrSurface Surface;
+        Surface.N = N;
+        Surface.V = V;
+        Surface.NdotV = NdotV;
+        Surface.DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
+        Surface.F0 = F0;
+        Surface.Roughness = Roughness;
+        Surface.EnergyCompensation = ComputeEnergyCompensation(F0, EnvironmentBrdf);
 
         float Shadow =
-            (NdotL > 0.0)
+            (dot(N, L) > 0.0)
                 ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition, GeomN, L) * ScreenOcclusion.y
                 : 0.0;
-
-        float D = DistributionGgx(NdotH, Roughness);
-        float Visibility = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
-        float3 F = FresnelSchlick(VdotH, F0);
-
-        float3 Kd = 1.0 - F;
-        float3 DirectLighting =
-            (Kd * (DiffuseAlbedo / Pi) + D * Visibility * F) * SunRadiance * NdotL * Shadow;
+        float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
 
         // Split-Sum IBL Ambient
         float3 FAmbient = FresnelSchlickRoughness(NdotV, F0, Roughness);
-        float3 KdAmbient = 1.0 - FAmbient;
 
         ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
         float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
@@ -649,18 +652,18 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * MaxReflectionLod,
                                   Irradiance);
 
-        float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
-        if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
-            EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
-                          .SampleLevel(float2(NdotV, Roughness), 0.0)
-                          .rg;
-        }
-
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
         HorizonOcclusion *= HorizonOcclusion;
 
+        // Single-scattered specular (FssEss) plus the multiple-scattered share (Fms * Ems), which is spread almost
+        // evenly over the hemisphere and so lit by the irradiance; the diffuse lobe gets what both leave
+        // (Fdez-Aguera 2019).
         float3 SpecularWeight = FAmbient * EnvironmentBrdf.x + EnvironmentBrdf.y;
-        float3 AmbientDiffuse = KdAmbient * DiffuseAlbedo * Irradiance;
+        float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
+        float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
+        float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
+        float3 AmbientDiffuse =
+            (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) * Irradiance;
         float3 AmbientSpecular = PrefilteredSpecular * SpecularWeight * HorizonOcclusion;
         float ScreenAo = ScreenOcclusion.x;
         // Where a screen-space reflection hit, it replaces the probe / IBL reflection. It is scene radiance already
@@ -675,8 +678,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
-                                               DiffuseAlbedo, F0, Roughness);
+            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface);
         }
     }
 

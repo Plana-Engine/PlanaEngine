@@ -405,6 +405,44 @@ public float3 FresnelSchlickRoughness(float CosTheta, float3 F0, float Roughness
     return F0 + (MaxSpecular - F0) * pow(saturate(1.0 - CosTheta), 5.0);
 }
 
+// A Lit PBR surface at one pixel: everything a light's GGX evaluation needs. Built once per pixel and handed to
+// the sun, every local light and the image-based terms, so all of them shade the same surface.
+public struct PbrSurface {
+    public float3 N;
+    public float3 V;
+    public float NdotV;
+    public float3 DiffuseAlbedo;
+    public float3 F0;
+    public float Roughness;
+    // Single-scattering GGX loses the light that bounces more than once between microfacets, so rough metals come
+    // out too dark. 1 + F0 (1 / Ess - 1) adds it back to every specular lobe (Fdez-Aguera 2019 "A Multiple-
+    // Scattering Microfacet Model for Real-Time Image-based Lighting"; Filament's energy compensation).
+    public float3 EnergyCompensation;
+};
+
+// The split-sum environment BRDF (x = scale, y = bias of F0) gives Ess = x + y, the share of light that single
+// scattering reflects at this view angle and roughness.
+public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
+    float Ess = max(EnvironmentBrdf.x + EnvironmentBrdf.y, 1e-3);
+    return 1.0 + F0 * (1.0 / Ess - 1.0);
+}
+
+// One light reaching the surface from direction L (unit) with Radiance (shadow already applied).
+public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radiance) {
+    float NdotL = saturate(dot(Surface.N, L));
+    if (NdotL <= 0.0) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float3 H = normalize(Surface.V + L);
+    float NdotH = saturate(dot(Surface.N, H));
+    float VdotH = saturate(dot(Surface.V, H));
+    float D = DistributionGgx(NdotH, Surface.Roughness);
+    float Visibility = VisibilitySmithGgxCorrelated(Surface.NdotV, NdotL, Surface.Roughness);
+    float3 F = FresnelSchlick(VdotH, Surface.F0);
+    float3 Kd = 1.0 - F;
+    return (Kd * (Surface.DiffuseAlbedo / Pi) + D * Visibility * F * Surface.EnergyCompensation) * Radiance * NdotL;
+}
+
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, float3 ZenithColor,
                                     float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);
