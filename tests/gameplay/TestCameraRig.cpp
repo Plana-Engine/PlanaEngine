@@ -8,7 +8,10 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-TEST_CASE("A spring-arm rig sets the field of view of its tuning profile and eases it on a switch", "[gameplay][camera]") {
+TEST_CASE(
+    "A spring-arm rig sets the field of view of its tuning profile and eases it on a switch",
+    "[gameplay][camera]"
+) {
     using namespace plana;
 
     runtime::Runtime Engine;

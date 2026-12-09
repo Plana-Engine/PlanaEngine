@@ -160,7 +160,7 @@ bool SurfaceMaterialTable::FromJson(const core::Json& RootJson, std::string& Out
     if (!Reader.Finish(OutError)) {
         return false;
     }
-    Entries = std::move(Staged.Entries);
+    Entries = Staged.Entries;
     ++Revision;
     return true;
 }
@@ -188,10 +188,10 @@ bool SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch, std::st
             OutError = std::format("surface '{}': {}", Key, FieldError);
             return false;
         }
-        Staged[static_cast<usize>(*Type)] = std::move(Candidate);
+        Staged[static_cast<usize>(*Type)] = Candidate;
     }
 
-    Entries = std::move(Staged);
+    Entries = Staged;
     ++Revision;
     return true;
 }
