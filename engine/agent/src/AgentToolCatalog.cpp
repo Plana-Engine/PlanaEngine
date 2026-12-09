@@ -240,7 +240,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
                 "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
                 "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
-                "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
+                "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities, subsystems, "
                 "game, input, capture}. While the simulation is paused (DevTools), each frame advances one tick "
                 "and the simulation stays paused.",

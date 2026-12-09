@@ -17,7 +17,7 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SurfaceMaterialParams>(
             "SurfaceMaterialParams",
-            "Physical friction, bounce, tire grip, and audio/VFX surface tags"
+            "Physical friction, bounce and character ground traction of a surface"
         )
             .Field(
                 "Friction",
@@ -34,31 +34,12 @@ const core::TypeDescriptor& SurfaceMaterialParams::DescribeType() {
             )
             .Range(0.0, 1.0)
             .Field(
-                "RollingResistance",
-                &SurfaceMaterialParams::RollingResistance,
+                "TractionScale",
+                &SurfaceMaterialParams::TractionScale,
                 core::FieldFlags::Default,
-                "Wheel rolling drag factor"
-            )
-            .AtLeast(0.0)
-            .Field(
-                "TireGripMultiplier",
-                &SurfaceMaterialParams::TireGripMultiplier,
-                core::FieldFlags::Default,
-                "Lateral and longitudinal tire grip scale"
+                "Scales a character's ground acceleration and deceleration on this surface"
             )
             .AtLeast(0.01)
-            .Field(
-                "AudioTag",
-                &SurfaceMaterialParams::AudioTag,
-                core::FieldFlags::Default,
-                "SoundCue routing tag for spatial audio (planned)"
-            )
-            .Field(
-                "VfxTag",
-                &SurfaceMaterialParams::VfxTag,
-                core::FieldFlags::Default,
-                "Particle and decal routing tag for VFX (planned)"
-            )
             .Build();
     return Descriptor;
 }
@@ -71,114 +52,72 @@ void SurfaceMaterialTable::ResetDefaults() {
     Entries[static_cast<usize>(SurfaceType::Default)] = {
         .Friction = 0.65f,
         .Restitution = 0.15f,
-        .RollingResistance = 0.015f,
-        .TireGripMultiplier = 1.0f,
-        .AudioTag = "surface.default",
-        .VfxTag = "vfx.dust_light",
+        .TractionScale = 1.0f,
     };
     Entries[static_cast<usize>(SurfaceType::Asphalt)] = {
         .Friction = 0.90f,
         .Restitution = 0.10f,
-        .RollingResistance = 0.012f,
-        .TireGripMultiplier = 1.05f,
-        .AudioTag = "surface.asphalt",
-        .VfxTag = "vfx.tire_smoke",
+        .TractionScale = 1.05f,
     };
     Entries[static_cast<usize>(SurfaceType::Concrete)] = {
         .Friction = 0.85f,
         .Restitution = 0.12f,
-        .RollingResistance = 0.013f,
-        .TireGripMultiplier = 1.0f,
-        .AudioTag = "surface.concrete",
-        .VfxTag = "vfx.tire_smoke",
+        .TractionScale = 1.0f,
     };
     Entries[static_cast<usize>(SurfaceType::Dirt)] = {
         .Friction = 0.60f,
         .Restitution = 0.08f,
-        .RollingResistance = 0.035f,
-        .TireGripMultiplier = 0.76f,
-        .AudioTag = "surface.dirt",
-        .VfxTag = "vfx.dirt_spray",
+        .TractionScale = 0.76f,
     };
     Entries[static_cast<usize>(SurfaceType::Grass)] = {
         .Friction = 0.52f,
         .Restitution = 0.06f,
-        .RollingResistance = 0.045f,
-        .TireGripMultiplier = 0.68f,
-        .AudioTag = "surface.grass",
-        .VfxTag = "vfx.grass_debris",
+        .TractionScale = 0.68f,
     };
     Entries[static_cast<usize>(SurfaceType::Gravel)] = {
         .Friction = 0.58f,
         .Restitution = 0.10f,
-        .RollingResistance = 0.040f,
-        .TireGripMultiplier = 0.72f,
-        .AudioTag = "surface.gravel",
-        .VfxTag = "vfx.gravel_kick",
+        .TractionScale = 0.72f,
     };
     Entries[static_cast<usize>(SurfaceType::Sand)] = {
         .Friction = 0.48f,
         .Restitution = 0.04f,
-        .RollingResistance = 0.075f,
-        .TireGripMultiplier = 0.58f,
-        .AudioTag = "surface.sand",
-        .VfxTag = "vfx.sand_plume",
+        .TractionScale = 0.58f,
     };
     Entries[static_cast<usize>(SurfaceType::Metal)] = {
         .Friction = 0.45f,
         .Restitution = 0.30f,
-        .RollingResistance = 0.010f,
-        .TireGripMultiplier = 0.82f,
-        .AudioTag = "surface.metal",
-        .VfxTag = "vfx.sparks",
+        .TractionScale = 0.82f,
     };
     Entries[static_cast<usize>(SurfaceType::Wood)] = {
         .Friction = 0.55f,
         .Restitution = 0.22f,
-        .RollingResistance = 0.020f,
-        .TireGripMultiplier = 0.85f,
-        .AudioTag = "surface.wood",
-        .VfxTag = "vfx.splinters",
+        .TractionScale = 0.85f,
     };
     Entries[static_cast<usize>(SurfaceType::Glass)] = {
         .Friction = 0.30f,
         .Restitution = 0.35f,
-        .RollingResistance = 0.010f,
-        .TireGripMultiplier = 0.65f,
-        .AudioTag = "surface.glass",
-        .VfxTag = "vfx.glass_shards",
+        .TractionScale = 0.65f,
     };
     Entries[static_cast<usize>(SurfaceType::Water)] = {
         .Friction = 0.25f,
         .Restitution = 0.02f,
-        .RollingResistance = 0.120f,
-        .TireGripMultiplier = 0.45f,
-        .AudioTag = "surface.water",
-        .VfxTag = "vfx.water_splash",
+        .TractionScale = 0.45f,
     };
     Entries[static_cast<usize>(SurfaceType::Ice)] = {
         .Friction = 0.10f,
         .Restitution = 0.15f,
-        .RollingResistance = 0.008f,
-        .TireGripMultiplier = 0.22f,
-        .AudioTag = "surface.ice",
-        .VfxTag = "vfx.frost_mist",
+        .TractionScale = 0.22f,
     };
     Entries[static_cast<usize>(SurfaceType::Rubber)] = {
         .Friction = 0.95f,
         .Restitution = 0.55f,
-        .RollingResistance = 0.025f,
-        .TireGripMultiplier = 1.10f,
-        .AudioTag = "surface.rubber",
-        .VfxTag = "vfx.rubber_scuff",
+        .TractionScale = 1.10f,
     };
     Entries[static_cast<usize>(SurfaceType::Character)] = {
         .Friction = 0.0f,
         .Restitution = 0.0f,
-        .RollingResistance = 0.0f,
-        .TireGripMultiplier = 1.0f,
-        .AudioTag = "surface.character",
-        .VfxTag = "vfx.impact_soft",
+        .TractionScale = 1.0f,
     };
     ++Revision;
 }
@@ -221,7 +160,7 @@ bool SurfaceMaterialTable::FromJson(const core::Json& RootJson, std::string& Out
     if (!Reader.Finish(OutError)) {
         return false;
     }
-    Entries = std::move(Staged.Entries);
+    Entries = Staged.Entries;
     ++Revision;
     return true;
 }
@@ -249,10 +188,10 @@ bool SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch, std::st
             OutError = std::format("surface '{}': {}", Key, FieldError);
             return false;
         }
-        Staged[static_cast<usize>(*Type)] = std::move(Candidate);
+        Staged[static_cast<usize>(*Type)] = Candidate;
     }
 
-    Entries = std::move(Staged);
+    Entries = Staged;
     ++Revision;
     return true;
 }
