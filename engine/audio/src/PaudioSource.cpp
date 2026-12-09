@@ -72,11 +72,14 @@ ma_result ReadSource(ma_data_source* DataSource, void* FramesOut, ma_uint64 Fram
             continue;
         }
         const u64 Take = std::min<u64>(Source.PendingCount, Wanted - Done);
-        std::memcpy(
-            Out + (Done * Source.Channels),
-            Source.Pending.data() + (static_cast<usize>(Source.PendingOffset) * Source.Channels),
-            static_cast<usize>(Take) * Source.Channels * sizeof(f32)
-        );
+        // miniaudio may read with no output buffer to discard frames.
+        if (Out != nullptr) {
+            std::memcpy(
+                Out + (Done * Source.Channels),
+                Source.Pending.data() + (static_cast<usize>(Source.PendingOffset) * Source.Channels),
+                static_cast<usize>(Take) * Source.Channels * sizeof(f32)
+            );
+        }
         Source.PendingOffset += static_cast<u32>(Take);
         Source.PendingCount -= static_cast<u32>(Take);
         Source.Cursor += Take;

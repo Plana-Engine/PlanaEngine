@@ -756,7 +756,7 @@ void StepCharacters(
                 .DecelerationMps2 = Tuning.AirControlAccelerationMps2,
             };
             if (OnSupportedGround) {
-                const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(GroundSurf).TireGripMultiplier, 0.15f, 1.5f);
+                const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(GroundSurf).TractionScale, 0.15f, 1.5f);
                 Limits = GroundMoveLimitsOf(Tuning);
                 Limits.AccelerationMps2 *= SurfaceTraction;
                 Limits.DecelerationMps2 *= SurfaceTraction;
