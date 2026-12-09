@@ -88,6 +88,8 @@ public:
     }
 
     void Wait(const JobHandle& Handle);
+    // Waits until every job of this pool has finished, except the jobs the calling thread is running: a job may call
+    // it.
     void WaitIdle();
 
     [[nodiscard]] Json Inspect() const;
