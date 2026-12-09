@@ -263,7 +263,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
   `Runtime`·`GameWorld`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetFixedTime`).
 - **JSON 동사**: 값(`core::Json`)으로 쓰기는 `ToJson`, 값에서 채우기는 `FromJson`, 일부 키만 바꾸기는 `PatchFromJson`입니다.
-  텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`), 씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
+  텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`).
+  씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
 - **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
   에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
   프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
