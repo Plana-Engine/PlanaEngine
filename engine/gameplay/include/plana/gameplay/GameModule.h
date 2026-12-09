@@ -410,7 +410,7 @@ public:
     }
 
     // Game-rule state for agents and tests (subsystem_inspect "game", sim_step observe): what the module
-    // knows that components alone do not say, e.g. "player is driving", score, mission step. Called only
+    // knows that components alone do not say, e.g. "player is sitting", score, mission step. Called only
     // on request, never per frame; the World is read-only. Default: an empty object.
     [[nodiscard]] virtual core::Json Inspect(const world::World& SourceWorld) const;
 

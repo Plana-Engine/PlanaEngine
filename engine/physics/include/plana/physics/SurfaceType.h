@@ -15,8 +15,8 @@ class VirtualFileSystem;
 
 namespace plana::physics {
 
-// Shared physical material tag consumed across plana::physics (friction/restitution/tire grip),
-// plana::audio (collision/footstep/skid SoundCue selection, planned), and plana::render/VFX (decals, planned).
+// Shared physical material tag: plana::physics reads each surface's friction, restitution and character traction;
+// planned audio (footsteps) and VFX (decals) select by the same tag.
 // Names in files and JSON are the enumerator names (core::EnumName / core::EnumFromName).
 enum class SurfaceType : u8 {
     Default = 0,
@@ -39,10 +39,7 @@ enum class SurfaceType : u8 {
 struct SurfaceMaterialParams {
     f32 Friction = 0.65f;
     f32 Restitution = 0.15f;
-    f32 RollingResistance = 0.015f;
-    f32 TireGripMultiplier = 1.0f;
-    std::string AudioTag = "surface.default";
-    std::string VfxTag = "vfx.dust_light";
+    f32 TractionScale = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

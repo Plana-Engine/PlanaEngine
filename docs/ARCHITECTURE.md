@@ -313,7 +313,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   캐릭터는 Unreal `AddMovementInput`처럼 플레이어 입력 시스템이나 AI가 `CharacterMoveInputComponent`(이동 방향·기준 yaw·속도·웅크리기)를 쓰고 물리는 읽기만 합니다.
   없으면 의도가 없어 멈춰 서고, `CharacterControllerComponent`에는 설정(`Enabled`, `TuningProfile`)만 남습니다.
   다른 게임 로직(탑승, 컷신, 사다리)이 `Transform`을 직접 움직이는 동안은 `CharacterExternalControlComponent` 표시 컴포넌트를 붙여 둡니다.
-  차량은 지원하지 않습니다(ROADMAP "마일스톤 밖 후보").
+  차량은 아직 없고, M25(Vehicles)에서 M23 복제·예측 위에 넣습니다.
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
   VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
   그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).

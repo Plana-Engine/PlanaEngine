@@ -52,9 +52,6 @@ struct CameraTuningParams {
     f32 ManualLookCooldownSec = 1.25f;
 
     core::Degrees BaseFovDeg{58.0f};
-    core::Degrees MaxSpeedFovDeg{58.0f};
-    f32 FovReferenceSpeedKmh = 140.0f;
-    f32 FovBlendRate = 6.0f;
 
     f32 ProfileBlendDurationSec = 0.32f;
 

@@ -84,17 +84,17 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
         return Entity;
     };
     const world::EntityId Still = SpawnCharacter("Still");
-    const world::EntityId Seated = SpawnCharacter("Seated");
-    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Seated).ClipAssetPath =
-        "engine://models/mpfb2_human/anim_SitDriving";
+    const world::EntityId Running = SpawnCharacter("Running");
+    World.AddOrReplace<anim::AnimationClipPlayerComponent>(Running).ClipAssetPath =
+        "engine://models/mpfb2_human/anim_RunFwd";
 
     for (i32 Tick = 0; Tick < 5; ++Tick) {
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
     const std::span<const core::Mat4> StillPose = anim::FindModelSpaceMatrices(World, Still);
-    const std::span<const core::Mat4> SeatedPose = anim::FindModelSpaceMatrices(World, Seated);
+    const std::span<const core::Mat4> RunningPose = anim::FindModelSpaceMatrices(World, Running);
     REQUIRE_FALSE(StillPose.empty());
-    REQUIRE(StillPose.size() == SeatedPose.size());
+    REQUIRE(StillPose.size() == RunningPose.size());
     const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Still);
     REQUIRE(Shown != nullptr);
     CHECK(Shown->LocalPoses.size() == StillPose.size());
@@ -110,7 +110,7 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
     }
     f32 Difference = 0.0f;
     for (usize Joint = 0; Joint < StillPose.size(); ++Joint) {
-        Difference += glm::length(core::Vec3{StillPose[Joint][3]} - core::Vec3{SeatedPose[Joint][3]});
+        Difference += glm::length(core::Vec3{StillPose[Joint][3]} - core::Vec3{RunningPose[Joint][3]});
     }
     CHECK(Difference > 0.1f);
 }
