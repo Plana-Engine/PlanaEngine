@@ -19,6 +19,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
