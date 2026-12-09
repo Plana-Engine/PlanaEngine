@@ -12,6 +12,23 @@ namespace plana::devtools {
 // saved for another change.
 void DrawViewMenu(runtime::RenderTuningStore& Tuning);
 
+// The View > Show debug-draw flags, as a set F7 turns off and back on.
+struct DebugDrawFlags {
+    bool PhysicsColliders = false;
+    bool PhysicsContacts = false;
+    bool PhysicsVelocities = false;
+    bool PhysicsConstraints = false;
+    bool HumanoidSkeleton = false;
+    bool WorldOriginAxes = false;
+};
+
+// F7: any debug drawing on -> all off (remembered in Hidden); all off -> the remembered set back on, or physics
+// colliders and the humanoid skeleton when nothing was remembered.
+void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidden);
+
+// F3: the next mode in View > Visualization Mode order, back to the first after the last.
+void CycleVisualizationMode(runtime::RenderTuningStore& Tuning);
+
 // Unreal-style Alt+number keys for the common Visualization modes (Alt+2 Wireframe, Alt+3 Unlit, Alt+4 Lit, ...).
 // Call once per ImGui frame, outside text input.
 void HandleViewHotkeys(runtime::RenderTuningStore& Tuning);

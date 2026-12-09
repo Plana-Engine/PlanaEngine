@@ -316,6 +316,14 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     Motion.JumpPending = false;
+    if (Motion.TeleportSerial != Item.EntityTeleportSerial) {
+        // A teleport (TransformComponent::MarkTeleported) is no travel of the clip's and no path walked: the search
+        // starts anew and the shown root starts on the capsule at the new place.
+        Motion.TeleportSerial = Item.EntityTeleportSerial;
+        Motion.Active = false;
+        Motion.History = MotionRootHistory{};
+        Motion.HasRootFollow = false;
+    }
     MotionTrajectoryQuery Trajectory = Run.Trajectory.Path;
     SeeTrajectoryFromShownRoot(Item, Trajectory);
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
@@ -943,7 +951,9 @@ void SampleAnimationGraphPose(
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
-        // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search.
+        // Leaving Grounded ends the motion matching playback: coming back starts with a fresh search. The shown
+        // root's offset from the capsule fades out meanwhile, so landing does not snap it by the distance flown.
+        FadeMotionRootOffset(Item, SafeDeltaSec);
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();

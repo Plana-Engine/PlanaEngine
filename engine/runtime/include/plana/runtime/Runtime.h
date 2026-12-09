@@ -305,6 +305,9 @@ public:
     [[nodiscard]] bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     [[nodiscard]] bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
     u32 PollHotReload();
+    // DevTools Ctrl+R: the next Hot Reload poll runs this frame, re-reads every watched file by content (not by
+    // timestamp) and reloads the cooked asset manifest, for changes the file watch missed.
+    void RequestFullReload() noexcept;
     // Rebuilds the renderer's shaders when a watched .slang file changed (separate from the JSON Hot Reload queue).
     // Returns 1 when a reload was applied.
     u32 PollShaderHotReload();

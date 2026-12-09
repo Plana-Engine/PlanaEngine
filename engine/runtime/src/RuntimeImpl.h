@@ -126,6 +126,8 @@ struct Runtime::Impl {
     bool FreeCameraEnabled = true;
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
+    // RequestFullReload: the next Input stage polls Hot Reload by content and reloads the asset manifest.
+    bool FullReloadRequested = false;
     // Fixed ticks still to run at normal speed while paused (RequestSimulationStep).
     u32 PendingSimulationSteps = 0;
     // SetPlaySpeed: below 1 scales each tick's dt, above 1 scales how much wall time the fixed stepper sees.
