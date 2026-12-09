@@ -72,11 +72,13 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Run.PendingInertialization = false;
         Run.MotionMatching.OwnsTransition = false;
     }
-    const f32 HalfLifeSec = std::max(
-        0.0f,
-        (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr) ? Item.GraphProfile->TurnAround.BlendHalfLifeSec
-                                                                        : Animation.TransitionHalfLifeSec
-    );
+    f32 HalfLifeSec = Animation.TransitionHalfLifeSec;
+    if (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr) {
+        HalfLifeSec = Item.GraphProfile->TurnAround.BlendHalfLifeSec;
+    } else if (Run.ActiveState == LocomotionAnimationState::Jumping && Animation.TakeoffTransitionHalfLifeSec > 0.0f) {
+        HalfLifeSec = Animation.TakeoffTransitionHalfLifeSec;
+    }
+    HalfLifeSec = std::max(0.0f, HalfLifeSec);
     std::vector<f32>& JointHalfLifeSec = WorkerScratch().BoneMask;
     JointHalfLifeSec.clear();
     if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Run.MotionMatching.OwnsTransition &&

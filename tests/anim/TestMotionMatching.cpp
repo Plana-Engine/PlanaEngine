@@ -575,12 +575,25 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     // A misspelled key is an error naming its path, not a silently ignored setting.
     CHECK_FALSE(Rejected.FromJsonText(
         R"({"profiles": {"default": {"states": {"Jumping": {
-        "clip": "a/jump", "loopping": true
+        "clip": "engine://a/jump", "loopping": true
     }}}}})",
         Error
     ));
     CHECK(Error.find("profiles.default.states.Jumping") != std::string::npos);
     CHECK(Error.find("'loopping'") != std::string::npos);
+
+    // A clip key without its content root never loads: the state would play nothing.
+    CHECK_FALSE(Rejected.FromJsonText(
+        R"({"profiles": {"default": {"states": {"Jumping": {
+        "clip": "engine://a/jump", "moving_clips": ["engine://a/jump_run", "a/jump_run_mirror"]
+    }}}}})",
+        Error
+    ));
+    CHECK(Error.find("moving_clips") != std::string::npos);
+    CHECK_FALSE(
+        Rejected.FromJsonText(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "a/jump"}}}}})", Error)
+    );
+    CHECK(Error.find("engine://") != std::string::npos);
     CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})", Error));
 }
 

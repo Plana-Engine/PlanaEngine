@@ -74,7 +74,7 @@
         "Jumping": {
           "clip": "engine://models/mpfb2_human/anim_Jump",
           "extract_root_motion": false,
-          "fall_start_sec": 0.5,
+          "fall_start_sec": 0.63,
           "looping": false,
           "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
@@ -223,9 +223,9 @@
         "Jumping": {
           "clip": "engine://models/mpfb2_human/anim_Jump",
           "extract_root_motion": false,
-          "fall_start_sec": 0.5,
+          "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": ["mpfb2_human/anim_JumpRun", "mpfb2_human/anim_JumpRunMirror"],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {
@@ -361,9 +361,9 @@
         "Jumping": {
           "clip": "engine://models/mpfb2_human/anim_Jump",
           "extract_root_motion": false,
-          "fall_start_sec": 0.5,
+          "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": ["mpfb2_human/anim_JumpRun", "mpfb2_human/anim_JumpRunMirror"],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {
@@ -500,9 +500,9 @@
         "Jumping": {
           "clip": "engine://models/mpfb2_human/anim_Jump",
           "extract_root_motion": false,
-          "fall_start_sec": 0.5,
+          "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": ["mpfb2_human/anim_JumpRun", "mpfb2_human/anim_JumpRunMirror"],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {

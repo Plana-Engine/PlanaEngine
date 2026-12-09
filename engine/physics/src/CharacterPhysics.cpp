@@ -95,6 +95,9 @@ const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
             .Field("JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
             .AtLeast(0.0)
             .Step(0.01)
+            .Field("JumpTakeoffDelaySec", &CharacterTuningParams::JumpTakeoffDelaySec)
+            .AtLeast(0.0)
+            .Step(0.01)
             .Field("GravityScale", &CharacterTuningParams::GravityScale)
             .AtLeast(0.0)
             .Step(0.05)
@@ -179,6 +182,7 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
             .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface, TelemetryFlags)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec, TelemetryFlags)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec, TelemetryFlags)
+            .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec, TelemetryFlags)
             .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, TelemetryFlags)
             .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, TelemetryFlags)
             .Build();
@@ -667,8 +671,25 @@ void StepCharacters(
             CharacterRun->CoyoteTimerSec = std::max(0.0f, CharacterRun->CoyoteTimerSec - DeltaSec);
         }
 
-        // A jump sent while getting up from a ragdoll is ignored.
-        if (Jumps.contains(Entity) && !IsRecoveringRagdoll) {
+        // A jump sent while getting up from a ragdoll is ignored. On the ground with a takeoff delay a press starts the
+        // push-off, and the jump is buffered when it ends; in the air a press is buffered at once (for coyote time).
+        const bool Pressed = Jumps.contains(Entity) && !IsRecoveringRagdoll;
+        const bool StartsPushOff = Pressed && OnSupportedGround && Tuning.JumpTakeoffDelaySec > 0.0f &&
+            CharacterRun->JumpTakeoffTimerSec <= 0.0f;
+        bool BufferJump = Pressed && !StartsPushOff && CharacterRun->JumpTakeoffTimerSec <= 0.0f;
+        if (StartsPushOff) {
+            CharacterRun->JumpTakeoffTimerSec = Tuning.JumpTakeoffDelaySec;
+        }
+        if (CharacterRun->JumpTakeoffTimerSec > 0.0f) {
+            // The press tick counts; within a rounding error of the tick that ends it, the push-off is over.
+            constexpr f32 TickRoundingSec = 1e-4f;
+            CharacterRun->JumpTakeoffTimerSec -= DeltaSec;
+            if (CharacterRun->JumpTakeoffTimerSec <= TickRoundingSec) {
+                CharacterRun->JumpTakeoffTimerSec = 0.0f;
+                BufferJump = true;
+            }
+        }
+        if (BufferJump) {
             CharacterRun->JumpBufferTimerSec = Tuning.JumpBufferTimeSec;
         } else {
             CharacterRun->JumpBufferTimerSec = std::max(0.0f, CharacterRun->JumpBufferTimerSec - DeltaSec);

@@ -118,6 +118,7 @@
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,
+          "takeoff_transition_half_life_sec": 0.03,
           "upper_body_action": "",
           "upper_body_weight": 0.0
         },
@@ -156,10 +157,10 @@
         },
         "LandingAbsorption": {
           "enabled": true,
-          "fall_speed_fraction": 1.0,
+          "fall_speed_fraction": 1.4,
           "hard_landing_speed_mps": 9.0,
           "max_drop_m": 0.32,
-          "recover_half_life_sec": 0.13,
+          "recover_half_life_sec": 0.18,
           "running_scale": 0.5,
           "running_speed_mps": 4.0,
           "spine_bend_deg_per_m": 70.0

@@ -81,6 +81,12 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "State change: seconds for the offset to the old pose to halve (0 = cut)"
             )
             .Field(
+                "TakeoffTransitionHalfLifeSec",
+                &AnimatorComponent::TakeoffTransitionHalfLifeSec,
+                core::FieldFlags::Default,
+                "Change into Jumping: replaces TransitionHalfLifeSec when above 0"
+            )
+            .Field(
                 "UpperBodyAction",
                 &AnimatorComponent::UpperBodyAction,
                 ReplicatedDefault,

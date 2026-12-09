@@ -332,6 +332,16 @@ bool ParseStates(
         if (Description.FallStartSec < 0.0f) {
             Reader.Fail("fall_start_sec", "must be >= 0");
         }
+        // A clip key without its content root never loads, and the state would quietly play no clip.
+        const auto HasContentRoot = [](const std::string& ClipPath) {
+            return ClipPath.starts_with("engine://") || ClipPath.starts_with("game://");
+        };
+        if (!HasContentRoot(Description.ClipPath)) {
+            Reader.Fail("clip", "must start with engine:// or game://");
+        }
+        if (!std::ranges::all_of(Description.MovingClips, HasContentRoot)) {
+            Reader.Fail("moving_clips", "every clip must start with engine:// or game://");
+        }
         if (!Reader.Finish(OutError)) {
             return false;
         }
