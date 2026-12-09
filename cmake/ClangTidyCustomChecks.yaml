@@ -1,6 +1,6 @@
 # Query-based clang-tidy custom checks (clang-tidy >= 21, `--experimental-custom-checks`).
-# CMakeLists.txt appends this file to .clang-tidy at configure time and enables `custom-*` only when the found
-# clang-tidy supports it, so older clang-tidy versions never see the CustomChecks key.
+# CMakeLists.txt appends this file to a build-local copy of .clang-tidy at configure time and enables `custom-*`;
+# configure fails when the found clang-tidy lacks the option, so no build skips these checks silently.
 #
 # custom-explicit-numeric-type (AGENTS.md rule `auto-when-obvious`): use `auto` only when the right-hand side spells
 # the type, and for iterators, lambdas and structured bindings. Checked here: `auto` must not hide a built-in

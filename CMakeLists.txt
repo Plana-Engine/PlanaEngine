@@ -126,8 +126,9 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     set(_plana_tidy_args "--quiet")
     # Query-based custom checks (cmake/ClangTidyCustomChecks.yaml) need a clang-tidy built with
     # --experimental-custom-checks (some distro builds of clang-tidy 21 lack it), so probe the option instead of
-    # the version. Merge them into a build-local copy of .clang-tidy so other clang-tidy builds never parse the
-    # CustomChecks key.
+    # the version, and stop configuring without it: a build that silently skipped them let the custom-* rules
+    # slip through to CI. Merge them into a build-local copy of .clang-tidy so clang-tidy runs outside this build
+    # (editors, other tools) never parse the CustomChecks key.
     execute_process(
         COMMAND "${PLANA_CLANG_TIDY_EXE}" --version
         OUTPUT_VARIABLE _plana_clang_tidy_version
@@ -152,9 +153,11 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
         unset(_plana_tidy_custom)
         unset(_plana_tidy_config)
     else()
-        message(WARNING
-            "${PLANA_CLANG_TIDY_EXE} (${_plana_clang_tidy_version}) has no --experimental-custom-checks; "
-            "custom checks in cmake/ClangTidyCustomChecks.yaml (AGENTS.md rule `auto-when-obvious`) are skipped.")
+        message(FATAL_ERROR
+            "${PLANA_CLANG_TIDY_EXE} (${_plana_clang_tidy_version}) has no --experimental-custom-checks, so it cannot "
+            "run the custom-* checks in cmake/ClangTidyCustomChecks.yaml. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" component or "
+            "pip install clang-tidy==22.1.8) and reconfigure, pointing -DPLANA_CLANG_TIDY_EXE=<path> at it if "
+            "another clang-tidy comes first on PATH.")
     endif()
     unset(_plana_clang_tidy_version)
     unset(_plana_clang_tidy_help)
