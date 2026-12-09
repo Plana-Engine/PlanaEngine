@@ -92,7 +92,6 @@
     },
     {
       "name": "Shot_Medium",
-      "tag": "",
       "uuid": "9ba8f8e3-611e-5985-ba7a-2f67153915bf",
       "components": {
         "FreeFlyCamera": {},

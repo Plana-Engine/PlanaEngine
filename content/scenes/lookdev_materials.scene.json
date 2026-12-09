@@ -97,7 +97,6 @@
     },
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "a17ce4ec-f8e4-56cd-805c-41dd55b77d1f",
       "components": {
         "DirectionalLight": {
@@ -107,8 +106,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012,
-          "sun_direction": [-0.3505437645797537, 0.6209632401127066, -0.7010875291595074]
+          "shadow_normal_bias": 0.012
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
@@ -117,12 +115,19 @@
           "sky_luminance_nits": 20000.0,
           "sky_zenith_color": [0.12, 0.3, 0.7],
           "toon_profile": "default"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2169821, -0.0755325, -0.919151, -0.3199609],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "SideWallLeft",
-      "tag": "",
       "uuid": "82752522-e56f-50f5-8ce9-bf364a1f4572",
       "components": {
         "MaterialOverride": {
@@ -144,7 +149,6 @@
     },
     {
       "name": "SideWallRight",
-      "tag": "",
       "uuid": "b6528f4c-063e-5d01-89ec-ddd229b1d636",
       "components": {
         "MaterialOverride": {
