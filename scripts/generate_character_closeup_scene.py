@@ -169,13 +169,10 @@ def build_scene(
             "name": "VrmHeroine",
             "tag": "",
             "components": {
+                "AnimationClipPlayer": {"clip_asset_path": "engine://models/mpfb2_human/anim_Idle", "looping": True},
                 "Animator": {
-                    "animation_graph_profile": "default",
-                    "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
                     "start_time_sec": 0.0,
                     "enable_root_motion": False,
-                    "looping": True,
-                    "mode": "SingleClip",
                     "playback_speed": 1.0,
                     "playing": True,
                 },

@@ -12,6 +12,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/HumanoidRetargeter.h"
 #include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
@@ -45,8 +46,8 @@ struct AnimationLodThrottleConfig {
 
 // The animation of a tick runs as these systems, in this order (each its own scheduler system, so Inspect shows its
 // time and DevTools can turn one off: without anim.adjust the base pose is shown as sampled):
-// prepare: takes the animation requests, adds missing AnimatorRuntime and SkeletalMeshRuntime components, resolves
-// assets, picks the entities
+// prepare: takes the animation requests, adds missing AnimatorRuntime, SkeletalMeshRuntime and SpringBoneRuntime
+// components, resolves assets, picks the entities
 //          evaluated this tick (distance throttling);
 // state:   advances the Animator clocks and the state machine (the state played, transition snapshot, turn-around);
 // trajectory: predicts the path of characters that use motion matching (AnimatorRuntimeComponent::Trajectory);
@@ -55,7 +56,9 @@ struct AnimationLodThrottleConfig {
 //          upper-body layer);
 // adjust:  locomotion adjustments (lean, crouch, landing, stride warping, foot placement, foot lock), look-at and hand
 //          IK;
-// finish:  SpringBone, morphs and expressions, notifies, bone sockets.
+// spring_bone: SpringBone secondary physics on the adjusted pose (SpringBoneRuntimeComponent), before the palette is
+//          used;
+// finish:  morphs and expressions, notifies, bone sockets.
 enum class AnimationStage : u8 {
     Prepare = 0,
     State = 1,
@@ -63,7 +66,8 @@ enum class AnimationStage : u8 {
     MotionMatching = 3,
     Pose = 4,
     Adjust = 5,
-    Finish = 6,
+    SpringBone = 6,
+    Finish = 7,
 };
 
 struct AnimationStageSystem {
@@ -71,13 +75,14 @@ struct AnimationStageSystem {
     std::string_view SystemName;
 };
 
-inline constexpr std::array<AnimationStageSystem, 7> AnimationStageOrder{{
+inline constexpr std::array<AnimationStageSystem, 8> AnimationStageOrder{{
     {.Stage = AnimationStage::Prepare, .SystemName = "anim.prepare"},
     {.Stage = AnimationStage::State, .SystemName = "anim.state"},
     {.Stage = AnimationStage::Trajectory, .SystemName = "anim.trajectory"},
     {.Stage = AnimationStage::MotionMatching, .SystemName = "anim.motion_matching"},
     {.Stage = AnimationStage::Pose, .SystemName = "anim.pose"},
     {.Stage = AnimationStage::Adjust, .SystemName = "anim.adjust"},
+    {.Stage = AnimationStage::SpringBone, .SystemName = "anim.spring_bone"},
     {.Stage = AnimationStage::Finish, .SystemName = "anim.finish"},
 }};
 

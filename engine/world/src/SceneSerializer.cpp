@@ -170,7 +170,7 @@ bool ParseEntityEntry(
 
 }  // namespace
 
-core::Json SceneSerializer::SaveToJson(const World& SourceWorld) {
+core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     struct SortedEntityRecord {
         std::string UuidText;
         EntityId Id{};
@@ -229,7 +229,7 @@ core::Json SceneSerializer::SceneComponentsOf(
     return Kept;
 }
 
-bool SceneSerializer::LoadFromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError) {
+bool SceneSerializer::FromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError) {
     SceneHeader Header;
     if (!ValidateSceneHeader(RootJson, Header, OutError)) {
         return false;
@@ -300,9 +300,10 @@ bool SceneSerializer::LoadFromJson(World& TargetWorld, const core::Json& RootJso
         OutError = HierarchyError;
         return false;
     }
-    // Every component's required components (TypeBuilder::Requires) are on its entity, prefab instances included.
-    if (const std::string Missing = Staging.FindAllMissingRequiredComponents(); !Missing.empty()) {
-        OutError = std::format("scene entities lack required components:\n{}", Missing);
+    // Every component's required components (TypeBuilder::Requires) are on its entity and none it conflicts with
+    // (TypeBuilder::ConflictsWith), prefab instances included.
+    if (const std::string RuleErrors = Staging.FindAllComponentRuleErrors(); !RuleErrors.empty()) {
+        OutError = std::format("scene entities break component rules:\n{}", RuleErrors);
         return false;
     }
 
@@ -362,7 +363,7 @@ bool SceneSerializer::HotReloadFromJson(
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
     ValidationWorld.GetPrefabs() = TargetWorld.GetPrefabs();
-    if (!LoadFromJson(ValidationWorld, RootJson, OutError)) {
+    if (!FromJson(ValidationWorld, RootJson, OutError)) {
         return false;
     }
 
@@ -544,7 +545,7 @@ bool SceneSerializer::LoadSceneFile(
     }
 
     const core::Json& Parsed = *ParsedText;
-    return LoadFromJson(TargetWorld, Parsed, OutError);
+    return FromJson(TargetWorld, Parsed, OutError);
 }
 
 }  // namespace plana::world

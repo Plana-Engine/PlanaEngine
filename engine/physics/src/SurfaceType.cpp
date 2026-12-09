@@ -196,7 +196,7 @@ core::Json SurfaceMaterialTable::ToJson() const {
     core::Json SurfacesObject = core::Json::MakeObject();
     for (u8 Index = 0; Index < static_cast<u8>(SurfaceType::Count); ++Index) {
         const auto Type = static_cast<SurfaceType>(Index);
-        SurfacesObject[std::string(core::EnumName(Type))] = Descriptor.SerializeToJson(&Entries[Index]);
+        SurfacesObject[std::string(core::EnumName(Type))] = Descriptor.ToJson(&Entries[Index]);
     }
     return core::Json{
         {"schema_version", 1},
@@ -204,7 +204,7 @@ core::Json SurfaceMaterialTable::ToJson() const {
     };
 }
 
-bool SurfaceMaterialTable::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
+bool SurfaceMaterialTable::FromJson(const core::Json& RootJson, std::string& OutError) {
     core::JsonObjectReader Reader(RootJson, "physics surfaces");
     i64 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);
@@ -272,7 +272,7 @@ bool SurfaceMaterialTable::LoadFromFile(
         OutError = std::format("malformed JSON in '{}'", LogicalOrPhysicalPath);
         return false;
     }
-    return LoadFromJson(*Parsed, OutError);
+    return FromJson(*Parsed, OutError);
 }
 
 bool SurfaceMaterialTable::SaveToFile(

@@ -8,7 +8,6 @@
 #include "plana/anim/Inertialization.h"
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MotionMatching.h"
-#include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TurnAround.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
@@ -21,10 +20,10 @@ namespace plana::anim {
 struct AnimationWriteKey;
 
 // Carried animation state of one SkeletalMesh entity: everything the next tick's animation systems read back to produce
-// its result (state machine, transition source pose, root-motion bookkeeping, SpringBone swing). Runtime only: never
+// its result (state machine, transition source pose, root-motion bookkeeping). Runtime only: never
 // saved to scenes, kept across scene hot reloads, shown by Inspect. AnimationEngine adds it to every
 // SkeletalMesh entity; its private per-entity table keeps only rebuildable caches (asset leases, joint indices,
-// skinning matrices, the SpringBone rig), so that table can be dropped at any time without changing the result.
+// skinning matrices), so that table can be dropped at any time without changing the result.
 struct AnimatorRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`); other modules send it requests.
     using WriteKey = AnimationWriteKey;
@@ -48,7 +47,7 @@ struct AnimatorRuntimeComponent {
     std::string TargetUpperBodyAction;
     f32 TargetUpperBodyWeight = 0.0f;
 
-    // Playback clocks anim.state advances: the clip time (SingleClip and state clips), the locomotion cycle phase
+    // Playback clocks anim.state advances: the clip time (clip player and state clips), the locomotion cycle phase
     // [0..1] and the upper-body layer time.
     f32 CurrentTimeSec = 0.0f;
     f32 NormalizedPhase = 0.0f;
@@ -83,12 +82,11 @@ struct AnimatorRuntimeComponent {
     i32 StateMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
-    // Last evaluated local pose (while ragdoll-driven, the held pose), and the pose frozen when the active state last
-    // changed (the start of the transition).
-    std::vector<JointLocalTransform> LocalPoses;
+    // The pose frozen when the active state last changed (the start of the transition).
     std::vector<JointLocalTransform> FrozenTransitionPose;
-    // LocalPoses before the upper body layer, lean and IK of that tick. Transitions start from it: those adjustments
-    // are applied again on top, and would otherwise count twice. Empty = LocalPoses (a ragdoll drives the pose).
+    // SkeletalMeshRuntimeComponent::LocalPoses before the upper body layer, lean and IK of that tick. Transitions start
+    // from it: those adjustments are applied again on top, and would otherwise count twice. Empty = the shown
+    // LocalPoses (a ragdoll drives the pose).
     std::vector<JointLocalTransform> BasePoses;
     // The base pose one advancing tick before the last one (the velocity of a transition's source pose), the
     // offsets an Inertialization transition is still fading out, and whether a transition waits for its
@@ -111,9 +109,6 @@ struct AnimatorRuntimeComponent {
     // Captured turn playing over the blend space (TurnAround.h).
     TurnAroundState TurnAround;
     bool RagdollDriven = false;
-    // Model-space joint matrices of the last evaluation (after IK and SpringBone). Read back on the next tick by
-    // runtime systems (foot IK probes, ragdoll activation, camera targets) before the animation systems run again.
-    std::vector<core::Mat4> ModelSpaceMatrices;
 
     // Root motion delta waiting for the physics hand-off.
     RootMotionDelta PendingRootMotion{};
@@ -121,19 +116,17 @@ struct AnimatorRuntimeComponent {
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.
     f32 AccumulatedThrottleSec = 0.0f;
 
-    SpringBoneSimState SpringSim;
-
-    [[nodiscard]] const std::vector<JointLocalTransform>& TransitionSourcePose() const noexcept {
-        return BasePoses.empty() ? LocalPoses : BasePoses;
-    }
-
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // The state anim.state plays for this posture, action and Animator: a posture other than Grounded wins (and ends the
-// action), then the action, then the Animator's CustomStateName, then the locomotion blend space. The upper-body layer
-// likewise: the one-shot, then the Animator's UpperBodyAction.
-void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run);
+// action), then the action, then the graph player's CustomStateName, then the locomotion blend space. The upper-body
+// layer likewise: the one-shot, then the Animator's UpperBodyAction.
+void ResolveTargetState(
+    const AnimatorComponent& Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    AnimatorRuntimeComponent& Run
+);
 
 // The carried state an entity starts with: its clip clock at the Animator's StartTimeSec (0 without an Animator).
 [[nodiscard]] inline AnimatorRuntimeComponent MakeAnimatorRuntime(const AnimatorComponent* Animator) {

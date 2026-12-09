@@ -9,7 +9,7 @@
 //   {
 //       "title": "Hybrid, softer capsule turn",
 //       "player_components": {                            // the agent's entity_patch on the player
-//           "Animator": {"animation_graph_profile": "hybrid_o3de", "transition_half_life_sec": 0.1},
+//           "AnimationGraphPlayer": {"profile": "hybrid_o3de"}, "Animator": {"transition_half_life_sec": 0.1},
 //           "CharacterController": {"tuning_profile": "motion_matching_o3de"}
 //       },
 //       "flat_only": true,                                // skip stairs and slopes
@@ -158,10 +158,10 @@ struct MotionVariant {
         OutError = std::format("{}: player_components: {}", Variant.Id, PatchError);
         return false;
     }
-    const auto* Animator = World.TryGet<anim::AnimatorComponent>(Player);
+    const auto* GraphPlayer = World.TryGet<anim::AnimationGraphPlayerComponent>(Player);
     const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
-    if (Animator == nullptr || Character == nullptr) {
-        OutError = "the player needs an Animator and a CharacterController";
+    if (GraphPlayer == nullptr || Character == nullptr) {
+        OutError = "the player needs an AnimationGraphPlayer and a CharacterController";
         return false;
     }
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
@@ -169,7 +169,7 @@ struct MotionVariant {
         if (Profile.empty() && Patch.Domain == "character") {
             Profile = Character->TuningProfile;
         } else if (Profile.empty() && Patch.Domain == "animation_graph") {
-            Profile = Animator->AnimationGraphProfile;
+            Profile = GraphPlayer->Profile;
         }
         core::Json Result;
         std::string PatchError;

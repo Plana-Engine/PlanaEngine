@@ -67,6 +67,7 @@ add_library(plana_tests_objects OBJECT
     physics/TestRagdoll.cpp
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
+    anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
     anim/TestLocomotionQuality.cpp

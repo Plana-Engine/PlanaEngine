@@ -620,7 +620,7 @@ bool ParseSkeletonContainerFromVfs(
             return false;
         }
         std::string RigError;
-        if (!ParseMmdRigJson(
+        if (!MmdRigFromJsonText(
                 std::string_view(reinterpret_cast<const char*>(RigBytes.data()), RigBytes.size()),
                 SkeletonHdr.JointCount,
                 OutSkeleton.MmdRig,
@@ -1376,7 +1376,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         }
         HumanoidAvatarData Parsed{};
         std::string ParseError;
-        if (!ParseHumanoidAvatarFromJson(JsonText, Parsed, ParseError, ReadySkeleton.get())) {
+        if (!HumanoidAvatarFromJsonText(JsonText, Parsed, ParseError, ReadySkeleton.get())) {
             PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParseError);
             continue;
         }

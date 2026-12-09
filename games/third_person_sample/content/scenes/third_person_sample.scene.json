@@ -99,12 +99,12 @@
       "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
       "components": {
         "PlayerCharacterControl": {},
-        "Animator": {
-          "animation_graph_profile": "default",
-          "enable_root_motion": false,
-          "looping": true,
-          "mode": "AnimationGraph",
+        "AnimationGraphPlayer": {
           "override_clip_path": "",
+          "profile": "default"
+        },
+        "Animator": {
+          "enable_root_motion": false,
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,

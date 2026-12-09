@@ -549,14 +549,18 @@ public:
     bool RootOnly = false;
     // Components this one does nothing without (TypeBuilder::Requires), by type name. Nothing adds them for you: scene
     // and prefab loads, agent / DevTools edits and spawns refuse an entity that holds this component without them
-    // (World::FindMissingRequiredComponents), and removing one of them while this stays is refused the same way.
+    // (World::FindComponentRuleErrors), and removing one of them while this stays is refused the same way.
     std::vector<std::string> RequiredComponents;
+    // Components an entity holding this one may not also hold (TypeBuilder::ConflictsWith), by type name: two ways to
+    // do the same job (AnimationClipPlayer, AnimationGraphPlayer). Every edit path refuses an entity holding both, the
+    // same way as a missing required component.
+    std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
     std::function<bool(void*, const std::function<bool(void*)>&)> RunTransactional;
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
-    [[nodiscard]] Json SerializeToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
+    [[nodiscard]] Json ToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
 
     [[nodiscard]] bool PatchFromJson(
         void* Instance,
@@ -603,6 +607,14 @@ public:
     template <typename... RequiredTypes>
     TypeBuilder& Requires() {
         (Descriptor.RequiredComponents.push_back(RequiredTypes::DescribeType().Name), ...);
+        return *this;
+    }
+
+    // The components an entity holding this one may not also hold (see TypeDescriptor::ConflictingComponents). Declare
+    // a pair on one of its two types only: each DescribeType() would otherwise wait for the other's.
+    template <typename... ConflictingTypes>
+    TypeBuilder& ConflictsWith() {
+        (Descriptor.ConflictingComponents.push_back(ConflictingTypes::DescribeType().Name), ...);
         return *this;
     }
 

@@ -85,10 +85,10 @@ core::Json Runtime::BuildCaptureMetadata() {
          {
              {std::string{world::EngineTuningParams::DomainKey()},
               world::EngineTuningParams::DescribeType()
-                  .SerializeToJson(&Self->EngineTuning.GetParams(), core::FieldFlags::LiveTunable)},
+                  .ToJson(&Self->EngineTuning.GetParams(), core::FieldFlags::LiveTunable)},
              {std::string{RenderTuningParams::DomainKey()},
               RenderTuningParams::DescribeType()
-                  .SerializeToJson(&Self->RenderTuning.GetParams(), core::FieldFlags::LiveTunable)},
+                  .ToJson(&Self->RenderTuning.GetParams(), core::FieldFlags::LiveTunable)},
          }},
     };
 }

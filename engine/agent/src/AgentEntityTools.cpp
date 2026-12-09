@@ -349,7 +349,7 @@ bool AgentDispatcher::HandleEntitySpawn(const core::Json& Params, core::Json& Ou
     if (!ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt, OutError)) {
         return false;
     }
-    OutError = WorldRef.FindMissingRequiredComponents(
+    OutError = WorldRef.FindComponentRuleErrors(
         world::EntityId{},
         SpawnComponents != nullptr ? core::Json(*SpawnComponents) : core::Json{}
     );
@@ -489,7 +489,7 @@ bool AgentDispatcher::HandleEntityPatch(const core::Json& Params, core::Json& Ou
     if (!ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt, OutError)) {
         return false;
     }
-    OutError = WorldRef.FindMissingRequiredComponents(
+    OutError = WorldRef.FindComponentRuleErrors(
         Target,
         ComponentPatch != nullptr ? core::Json(*ComponentPatch) : core::Json{},
         RemoveNames

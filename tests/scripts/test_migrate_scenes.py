@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once, with a
 backup, current scenes stay untouched, asset keys gain their content root (scenes and scene generators), parented
-transforms become relative to the parent (schema_version 4), the world turns to face -Z (schema_version 5), and the
-camera lens moves to its own components."""
+transforms become relative to the parent (schema_version 4), the world turns to face -Z (schema_version 5), the
+camera lens moves to its own components, and an Animator's mode becomes its player component."""
 
 import json
 import os
@@ -19,8 +19,8 @@ import migrate_scenes  # noqa: E402
 
 class MigrateScenesTest(unittest.TestCase):
     def test_renames_old_keys_once_and_keeps_a_backup(self):
-        old = {"entities": [{"components": {"Animator": {"anim_graph_profile": "x", "gone": 1, "looping": True}}}]}
-        renames = {"Animator": {"anim_graph_profile": "animation_graph_profile", "gone": None}}
+        old = {"entities": [{"components": {"Animator": {"old_speed": 2.0, "gone": 1, "playing": True}}}]}
+        renames = {"Animator": {"old_speed": "playback_speed", "gone": None}}
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"
             scene.write_text(json.dumps(old), encoding="utf-8")
@@ -29,7 +29,7 @@ class MigrateScenesTest(unittest.TestCase):
                 self.assertTrue(migrate_scenes.migrate(scene, backups))
                 self.assertFalse(migrate_scenes.migrate(scene, backups))
             animator = json.loads(scene.read_text(encoding="utf-8"))["entities"][0]["components"]["Animator"]
-            self.assertEqual(animator, {"animation_graph_profile": "x", "looping": True})
+            self.assertEqual(animator, {"playback_speed": 2.0, "playing": True})
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
@@ -37,7 +37,7 @@ class MigrateScenesTest(unittest.TestCase):
         scene = {"entities": [{"components": {"Animator": {"mode": "LocomotionBlend", "idle_clip_path": "x"}}}]}
         for step in migrate_scenes.STEPS:
             step(scene)
-        self.assertEqual(scene["entities"][0]["components"]["Animator"], {"mode": "AnimationGraph"})
+        self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
 
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
@@ -327,6 +327,31 @@ class MigrateScenesTest(unittest.TestCase):
             manual["entities"][1]["components"]["DepthOfField"], {"focus_target": migrate_scenes.ZERO_UUID}
         )
         self.assertEqual(unblurred["entities"][1]["components"], {"Camera": {}})
+
+    def test_animator_mode_becomes_its_player_component(self):
+        clip = {"mode": "SingleClip", "clip_asset_path": "a", "looping": False, "animation_graph_profile": "default"}
+        graph = {"mode": "AnimationGraph", "animation_graph_profile": "p", "override_clip_path": "o", "looping": True}
+        scene = {
+            "entities": [
+                {"components": {"Animator": {**clip, "playback_speed": 2.0}}},
+                {"components": {"Animator": {**graph, "start_time_sec": 0.5}}},
+                {"components": {"Animator": {"custom_state_name": "Sit"}}},  # no mode: the old default, a graph
+                {"components": {"Animator": {"playing": False}}},  # current: no player, the bind pose
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.animator_players(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {"AnimationClipPlayer": {"clip_asset_path": "a", "looping": False}, "Animator": {"playback_speed": 2.0}},
+        )
+        self.assertEqual(
+            components[1],
+            {"AnimationGraphPlayer": {"profile": "p", "override_clip_path": "o"}, "Animator": {"start_time_sec": 0.5}},
+        )
+        self.assertEqual(components[2], {"AnimationGraphPlayer": {"custom_state_name": "Sit"}, "Animator": {}})
+        self.assertEqual(components[3], {"Animator": {"playing": False}})
 
     def test_renamed_fields_name_their_unit(self):
         scene = {
