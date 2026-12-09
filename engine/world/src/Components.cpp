@@ -682,34 +682,6 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
-    static const core::TypeDescriptor Description = core::TypeBuilder<KinematicMotionComponent>(
-                                                        "KinematicMotion",
-                                                        "Deterministic fixed-timestep linear and angular motion"
-    )
-                                                        .Requires<TransformComponent>()
-                                                        .Field(
-                                                            "LinearVelocity",
-                                                            &KinematicMotionComponent::LinearVelocity,
-                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                            "World-space linear velocity [vx, vy, vz] in m/s"
-                                                        )
-                                                        .Field(
-                                                            "AngularVelocityRadPerSec",
-                                                            &KinematicMotionComponent::AngularVelocityRadPerSec,
-                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                            "Angular velocity [wx, wy, wz] in rad/s"
-                                                        )
-                                                        .Field(
-                                                            "Enabled",
-                                                            &KinematicMotionComponent::Enabled,
-                                                            core::FieldFlags::Default,
-                                                            "Enable motion integration during fixed ticks"
-                                                        )
-                                                        .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<TimelineSeekRequest>("TimelineSeekRequest", "Jumps a timeline to a time")

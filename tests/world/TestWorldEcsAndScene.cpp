@@ -43,8 +43,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
         auto& Transform = WorldA.AddOrReplace<plana::world::TransformComponent>(Entity);
         Transform.Position = plana::core::WorldPosition64{static_cast<double>(Index), 1.0, -2.0};
         if ((Index % 2u) == 0u) {
-            auto& Motion = WorldA.AddOrReplace<plana::world::KinematicMotionComponent>(Entity);
-            Motion.LinearVelocity = plana::core::Vec3{1.0f, 0.0f, 0.0f};
+            WorldA.AddOrReplace<plana::world::TagComponent>(Entity).Tag = "Even";
         }
         Handles.push_back(Entity);
     }
@@ -66,11 +65,11 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE_FALSE(WorldA.IsAlive(Handles[1]));
     REQUIRE(WorldA.IsAlive(Recycled));
 
-    // Step deterministic kinematic motion and verify positions.
-    WorldA.StepKinematicMotion(0.5);
-    const auto* Moved0 = WorldA.TryGet<plana::world::TransformComponent>(Handles[0]);
-    REQUIRE(Moved0 != nullptr);
-    REQUIRE(Moved0->Position.X == Catch::Approx(0.5));
+    // Survivors keep their components.
+    const auto* Kept0 = WorldA.TryGet<plana::world::TagComponent>(Handles[0]);
+    REQUIRE(Kept0 != nullptr);
+    CHECK(Kept0->Tag == "Even");
+    CHECK(WorldA.TryGet<plana::world::TransformComponent>(Handles[0])->Position.X == Catch::Approx(0.0));
 }
 
 TEST_CASE("Each on a const World visits the same entities and locks iteration", "[world][ecs]") {
@@ -81,29 +80,28 @@ TEST_CASE("Each on a const World visits the same entities and locks iteration", 
         MutableWorld.AddOrReplace<plana::world::TransformComponent>(Entity).Position =
             plana::core::WorldPosition64{static_cast<double>(Index), 0.0, 0.0};
         if ((Index % 3u) != 1u) {
-            MutableWorld.AddOrReplace<plana::world::KinematicMotionComponent>(Entity).LinearVelocity =
-                plana::core::Vec3{static_cast<float>(Index), 0.0f, 0.0f};
+            MutableWorld.AddOrReplace<plana::world::TagComponent>(Entity).Tag = std::to_string(Index);
             WithBoth.push_back(Entity);
         }
     }
 
     std::vector<plana::world::EntityId> MutableVisits;
-    MutableWorld.Each<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+    MutableWorld.Each<plana::world::TransformComponent, plana::world::TagComponent>(
         [&](plana::world::EntityId Entity,
             plana::world::TransformComponent& /*Transform*/,
-            plana::world::KinematicMotionComponent& /*Motion*/) {
+            plana::world::TagComponent& /*Tag*/) {
             MutableVisits.push_back(Entity);
         }
     );
 
     const plana::world::World& ReadOnlyWorld = MutableWorld;
     std::vector<plana::world::EntityId> ReadOnlyVisits;
-    ReadOnlyWorld.Each<plana::world::TransformComponent, plana::world::KinematicMotionComponent>(
+    ReadOnlyWorld.Each<plana::world::TransformComponent, plana::world::TagComponent>(
         [&](plana::world::EntityId Entity,
             const plana::world::TransformComponent& Transform,
-            const plana::world::KinematicMotionComponent& Motion) {
+            const plana::world::TagComponent& Tag) {
             CHECK(ReadOnlyWorld.IsIterating());
-            CHECK(Transform.Position.X == Catch::Approx(static_cast<double>(Motion.LinearVelocity.x)));
+            CHECK(std::to_string(static_cast<plana::i32>(Transform.Position.X)) == Tag.Tag);
             ReadOnlyVisits.push_back(Entity);
         }
     );

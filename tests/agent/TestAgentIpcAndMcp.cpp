@@ -31,6 +31,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -63,6 +64,16 @@ plana::core::Json CallMcpTool(
     return Response["result"];
 }
 
+
+// A weightless dynamic body that drifts at a constant velocity: something the simulation moves, which scene saves leave
+// out. Its Collider comes from DriftCollider().
+[[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
+    return {{"gravity_factor", 0.0}, {"initial_linear_velocity_mps", LinearVelocityMps}, {"linear_damping", 0.0}};
+}
+
+[[nodiscard]] plana::core::Json DriftCollider() {
+    return {{"shape", "Sphere"}, {"radius", 0.25}};
+}
 }  // namespace
 
 TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig ports", "[agent][ipc][multiinstance]") {
@@ -448,7 +459,11 @@ TEST_CASE(
                      {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
                      {"MaterialOverride",
                       {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
-                     {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}, {"enabled", true}}},
+                     {"RigidBody",
+                      {{"angular_damping", 0.0},
+                       {"gravity_factor", 0.0},
+                       {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
+                     {"Collider", DriftCollider()},
                  }},
             }
         )["isError"]
@@ -935,7 +950,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "scenes", Ec);
 
-    // "Mover" drifts +X under KinematicMotion; "Post" stands still; "Crate" will lose a component.
+    // "Mover" drifts +X as a weightless body; "Post" stands still; "Crate" will lose a component.
     const plana::core::Json SceneJson = {
         {"schema_version", 5},
         {"scene_name", "agent_edits"},
@@ -945,15 +960,15 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
               {"name", "Mover"},
               {"components",
                {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
-                {"KinematicMotion", {{"linear_velocity", {1.0, 0.0, 0.0}}}}}}},
+                {"RigidBody", DriftBody({1.0, 0.0, 0.0})},
+                {"Collider", DriftCollider()}}}},
              {{"uuid", "018f3a10-0000-4000-8000-000000000002"},
               {"name", "Post"},
               {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
              {{"uuid", "018f3a10-0000-4000-8000-000000000003"},
               {"name", "Crate"},
               {"components",
-               {{"Transform", {{"position", {0.0, 0.0, 9.0}}}},
-                {"KinematicMotion", {{"linear_velocity", {0.0, 0.0, 0.0}}}}}}},
+               {{"Transform", {{"position", {0.0, 0.0, 9.0}}}}, {"Tag", {{"tag", "crate"}}}}}},
          }},
     };
     {
@@ -999,10 +1014,11 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
          {"uuid", "018f3a10-0000-4000-8000-000000000004"},
          {"components",
           {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-           {"KinematicMotion", {{"linear_velocity", {0.0, 2.0, 0.0}}}}}}}
+           {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
+           {"Collider", DriftCollider()}}}}
     );
     (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}});
-    (void)Invoke("entity_patch", {{"name", "Crate"}, {"remove_components", {"KinematicMotion"}}});
+    (void)Invoke("entity_patch", {{"name", "Crate"}, {"remove_components", {"Tag"}}});
     (void)Invoke("sim_step", {{"frames", 30}});
 
     // The simulation really moved Mover and Lamp...
@@ -1025,7 +1041,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     REQUIRE((Mover != nullptr && Post != nullptr && Crate != nullptr && Lamp != nullptr));
     CHECK((*Mover)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 0.0});
     CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{2.0, 0.0, 5.0});
-    CHECK_FALSE((*Crate)["components"].Contains("KinematicMotion"));
+    CHECK_FALSE((*Crate)["components"].Contains("Tag"));
     CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
 
     // Destroying a saved entity removes it on the next save; a copy elsewhere keeps the change set.
@@ -1247,8 +1263,8 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
 
 namespace {
 
-// A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X under
-// KinematicMotion, "Post" stands still with only a Transform.
+// A headless runtime on a temp content root holding scenes/agent.scene.json: "Mover" drifts +X as a weightless body,
+// "Post" stands still with only a Transform.
 struct AgentSceneFixture {
     std::filesystem::path TemporaryContent;
     plana::runtime::Runtime Engine;
@@ -1267,7 +1283,8 @@ struct AgentSceneFixture {
                   {"name", "Mover"},
                   {"components",
                    {{"Transform", {{"position", {0.0, 0.0, 0.0}}}},
-                    {"KinematicMotion", {{"linear_velocity", {1.0, 0.0, 0.0}}}}}}},
+                    {"RigidBody", DriftBody({1.0, 0.0, 0.0})},
+                    {"Collider", DriftCollider()}}}},
                  {{"uuid", "018f3a10-0000-4000-8000-0000000000c2"},
                   {"name", "Post"},
                   {"components", {{"Transform", {{"position", {0.0, 0.0, 5.0}}}}}}},
@@ -1336,7 +1353,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         CHECK_FALSE(TryInvoke(
             "entity_spawn",
             {{"uuid", "018f3a10-0000-4000-8000-0000000000c1"},
-             {"components", {{"KinematicMotion", {{"linear_velocity", {2.0, 0.0, 0.0}}}}}}},
+             {"components", {{"Tag", {{"tag", "respawned"}}}}}},
             Error
         ));
         CHECK(Error.find("entity_patch") != std::string::npos);
@@ -1349,7 +1366,8 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
              {"uuid", "018f3a10-0000-4000-8000-0000000000c3"},
              {"components",
               {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-               {"KinematicMotion", {{"linear_velocity", {0.0, 2.0, 0.0}}}}}}},
+               {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
+               {"Collider", DriftCollider()}}}},
             Error
         ));
         (void)TryInvoke("sim_step", {{"frames", 30}}, Error);
@@ -1362,19 +1380,22 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         // Mover: one changed field of a component the file has; its drifted position stays out.
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"name", "Mover"}, {"components", {{"KinematicMotion", {{"linear_velocity", {2.0, 0.0, 0.0}}}}}}},
+            {{"name", "Mover"}, {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {2.0, 0.0, 0.0}}}}}}},
             Error
         ));
 
         // Post: a component a game system added (file lacks it) moved by the simulation, then one field patched.
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
-        auto& GameAdded =
-            LiveWorld.AddOrReplace<plana::world::KinematicMotionComponent>(LiveWorld.FindEntityByName("Post"));
-        GameAdded.LinearVelocity = plana::core::Vec3{0.0f, 0.0f, 4.0f};
+        const plana::world::EntityId PostEntity = LiveWorld.FindEntityByName("Post");
+        LiveWorld.AddOrReplace<plana::physics::ColliderComponent>(PostEntity);
+        auto& GameAdded = LiveWorld.AddOrReplace<plana::physics::RigidBodyComponent>(PostEntity);
+        GameAdded.GravityFactor = 0.0f;
+        GameAdded.LinearDamping = 0.0f;
+        GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
         (void)TryInvoke("sim_step", {{"frames", 10}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"name", "Post"}, {"components", {{"KinematicMotion", {{"enabled", false}}}}}},
+            {{"name", "Post"}, {"components", {{"RigidBody", {{"enabled", false}}}}}},
             Error
         ));
 
@@ -1385,11 +1406,13 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         const plana::core::Json* Lamp = FindSavedEntity(Saved, "Lamp");
         REQUIRE((Mover != nullptr && Post != nullptr && Lamp != nullptr));
         CHECK((*Mover)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 0.0});
-        CHECK((*Mover)["components"]["KinematicMotion"]["linear_velocity"] == plana::core::Json{2.0, 0.0, 0.0});
+        CHECK(
+            (*Mover)["components"]["RigidBody"]["initial_linear_velocity_mps"] == plana::core::Json{2.0, 0.0, 0.0}
+        );
         CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
         CHECK((*Lamp)["components"]["Transform"]["scale"] == plana::core::Json{2.0, 2.0, 2.0});
         CHECK((*Post)["components"]["Transform"]["position"] == plana::core::Json{0.0, 0.0, 5.0});
-        CHECK((*Post)["components"]["KinematicMotion"] == plana::core::Json{{"enabled", false}});
+        CHECK((*Post)["components"]["RigidBody"] == plana::core::Json{{"enabled", false}});
     }
 }
 
@@ -1557,12 +1580,14 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
                {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-                 {"KinematicMotion", {{"angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}}}}}}},
+                 {"RigidBody", {{"gravity_factor", 0.0}, {"initial_angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}},
+                 {"Collider", DriftCollider()}}}}}},
             {{"method", "sim_step"},
              {"params", {{"frames", 20}, {"inputs", {{{"move_axis", {0.5, 1.0}}, {"repeat", 20}}}}}}},
             {{"method", "entity_patch"},
              {"params",
-              {{"name", "Mover"}, {"components", {{"KinematicMotion", {{"linear_velocity", {0.0, 0.0, -3.0}}}}}}}}},
+              {{"name", "Mover"},
+               {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {0.0, 0.0, -3.0}}}}}}}}},
             {{"method", "sim_step"}, {"params", {{"frames", 25}}}},
             {{"method", "entity_patch"}, {"params", {{"name", "Post"}, {"look_at", {1.0, 2.0, 3.0}}}}},
             {{"method", "sim_step"}, {"params", {{"frames", 15}}}},
@@ -1652,18 +1677,18 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         // Destroying an entity and removing a component come back too.
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke("entity_despawn", {{"name", "Post"}});
-        (void)Invoke("entity_patch", {{"name", "Mover"}, {"remove_components", {"KinematicMotion"}}});
+        (void)Invoke("entity_patch", {{"name", "Mover"}, {"remove_components", {"RigidBody"}}});
         CHECK(Journal.EndTurn());
         REQUIRE_FALSE(Find("Post").IsValid());
-        REQUIRE(LiveWorld.TryGet<plana::world::KinematicMotionComponent>(Mover) == nullptr);
+        REQUIRE(LiveWorld.TryGet<plana::physics::RigidBodyComponent>(Mover) == nullptr);
         CHECK(Journal.UndoLastTurn(Fixture.Engine).Problems.empty());
         const plana::world::EntityId RestoredPost = Find("Post");
         REQUIRE(RestoredPost.IsValid());
         CHECK(LiveWorld.GetUuid(RestoredPost).ToString() == "018f3a10-0000-4000-8000-0000000000c2");
         CHECK(PositionOf(RestoredPost).Z == 5.0);
-        const auto* Motion = LiveWorld.TryGet<plana::world::KinematicMotionComponent>(Mover);
-        REQUIRE(Motion != nullptr);
-        CHECK(Motion->LinearVelocity.x == 1.0f);
+        const auto* Body = LiveWorld.TryGet<plana::physics::RigidBodyComponent>(Mover);
+        REQUIRE(Body != nullptr);
+        CHECK(Body->InitialLinearVelocityMps.x == 1.0f);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         // Destroying a parent takes its child along, and undo brings both back with the link intact.

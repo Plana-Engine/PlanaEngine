@@ -428,14 +428,6 @@ struct ReflectionProbeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct KinematicMotionComponent {
-    core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
-    bool Enabled = true;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 // A particle effect file (`.particle.json`, world::ParticleEffectDescription) played on the entity: it emits along
 // the entity's forward (core::Axis::Forward), continuously while enabled and in bursts that game code requests
 // (ParticleBurstRequest). Particles are not entities: the GPU simulates them (world::ParticleSimulation only decides

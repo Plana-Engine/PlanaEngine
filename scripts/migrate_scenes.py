@@ -657,11 +657,12 @@ def tag_component(scene: dict) -> None:
 
 
 # Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
-DROPPED_COMPONENTS = ("DebugWireBox",)
+DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion")
 
 
 def drop_removed_components(scene: dict) -> None:
-    """Components the engine no longer has are dropped (DebugWireBox: unused debug marker)."""
+    """Components the engine no longer has are dropped: DebugWireBox (unused debug marker), KinematicMotion (constant
+    velocity; a game system moves a kinematic body by its Transform)."""
     for entity in scene.get("entities", []):
         components = entity.get("components", {})
         for name in DROPPED_COMPONENTS:

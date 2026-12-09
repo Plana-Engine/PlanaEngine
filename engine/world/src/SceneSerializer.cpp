@@ -420,7 +420,7 @@ bool SceneSerializer::HotReloadFromJson(
         } else {
             // Delta-only patch: overwrite component fields that changed on disk AND revert fields
             // explicitly deleted from disk back to component defaults, while preserving untouched
-            // live runtime state (such as FreeCamera / KinematicMotion).
+            // live runtime state (such as FreeCamera).
             const core::Json& PreviousComponents = (*PreviousEntry)["components"];
             core::Json DeltaComponents = core::Json::MakeObject();
             for (const auto& [ComponentName, ComponentValue] : Components->Members()) {

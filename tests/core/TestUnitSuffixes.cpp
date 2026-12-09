@@ -85,7 +85,6 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "CameraTuningParams.FovBlendRate",
     "GamepadCurveParams.GamepadLookSensitivity",
     "DirectionalLight.ShadowNormalBias",
-    "KinematicMotion.LinearVelocity",
     "EngineTuning.CameraMoveSpeed",
     "EngineTuning.CameraLookSensitivity",
     "RenderTuningParams.ExposureAdaptationSpeed",

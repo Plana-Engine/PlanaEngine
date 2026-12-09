@@ -519,7 +519,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
-            "world.kinematic_motion",
             "world.apply_commands",
             "physics.sync_from_world",
         }
@@ -605,10 +604,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE(
-    "KinematicMotion drives a Kinematic RigidBody through the scheduled systems",
-    "[runtime][physics][scheduler]"
-) {
+TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[runtime][physics][scheduler]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
@@ -619,8 +615,8 @@ TEST_CASE(
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    // KinematicMotion is the one way to move a kinematic body: world.kinematic_motion integrates it before
-    // physics.sync_from_world, so physics.sync_to_world reads back the moved body instead of snapping it back.
+    // Whoever moves a kinematic body writes its Transform before physics.sync_from_world (a game's PrePhysics system;
+    // here an Input stage callback), and physics moves the Jolt body there instead of snapping the Transform back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
     const plana::world::EntityId Platform = WorldRef.Spawn("MovingPlatform");
     WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
@@ -628,8 +624,13 @@ TEST_CASE(
     WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =
         plana::physics::BodyMotionKind::Kinematic;
     WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);
-    WorldRef.AddOrReplace<plana::world::KinematicMotionComponent>(Platform).LinearVelocity =
-        plana::core::Vec3{2.0f, 0.0f, 0.0f};
+    constexpr plana::f64 SpeedMps = 2.0;
+    const plana::u64 MoveHook = EngineRuntime.RegisterStageCallback(
+        plana::world::SystemStage::Input,
+        [&](const plana::runtime::FrameContext& Context, plana::core::JobSystem& /*Jobs*/) {
+            WorldRef.TryGet<plana::world::TransformComponent>(Platform)->Position.X += SpeedMps * Context.FixedDeltaSec;
+        }
+    );
 
     const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
     const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
@@ -641,7 +642,7 @@ TEST_CASE(
 
     const auto* Transform = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
     REQUIRE(Transform != nullptr);
-    CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
+    CHECK(Transform->Position.X == Catch::Approx(SpeedMps * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
     CHECK(Transform->Position.Y == Catch::Approx(1.0));
     // The RigidBodyRuntime velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
@@ -649,6 +650,7 @@ TEST_CASE(
         Catch::Approx(2.0f).epsilon(0.02)
     );
 
+    EngineRuntime.UnregisterStageCallback(plana::world::SystemStage::Input, MoveHook);
     EngineRuntime.Shutdown();
 }
 
