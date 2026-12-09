@@ -7,7 +7,8 @@ Output (deterministic, re-runnable):
   content/models/pbr_material_kit/tile_detail_normal.png       (tiling 4 x 4 tile normal map)
 
 The props of the lookdev_materials scene (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md), which checks the
-Lit PBR features the background uses. Origin = center of the wet floor slab, rows run along X, camera side is -Z:
+Lit PBR features the background uses. Origin = center of the wet floor slab, rows run along X. Like every glTF
+model the kit faces +Z (camera side +Z, back wall at -Z); the cooker turns it to face the engine's -Z:
   - metal row     5 iron spheres, roughness 0.1 / 0.3 / 0.5 / 0.7 / 0.9: multiple-scattering energy compensation
                   (rough metal must not go dark) and probe / SSR reflections on the smooth ones
   - special row   car paint (red base + KHR_materials_clearcoat), glass (alpha blend, KHR_materials_ior 1.5),
@@ -36,10 +37,10 @@ DETAIL_NORMAL_FILE = "tile_detail_normal.png"
 
 FLOOR_SIZE = (4.0, 0.05, 3.0)  # x, y, z; top face at y = 0
 WALL_SIZE = (4.0, 2.4, 0.1)
-WALL_Z = 1.5
+WALL_Z = -1.5
 SPHERE_RADIUS = 0.22
-METAL_ROW_Z = 0.55
-SPECIAL_ROW_Z = -0.25
+METAL_ROW_Z = -0.55
+SPECIAL_ROW_Z = 0.25
 PLINTH_HEIGHT = 0.12
 
 METAL_F0 = (0.56, 0.57, 0.58)  # iron
@@ -117,7 +118,9 @@ def add_sphere(mesh, center, radius, segments=40, rings=20):
 
 
 def row_x(index, count, spacing=0.7):
-    return (index - (count - 1) * 0.5) * spacing
+    """Rows run toward -X in glTF, so after the cooker's turn the first item is on the engine's -X (left from the
+    camera)."""
+    return ((count - 1) * 0.5 - index) * spacing
 
 
 def build_parts():
