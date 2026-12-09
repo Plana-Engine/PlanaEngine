@@ -158,7 +158,7 @@ struct AnimationEngine::ImplState {
         ClipLeaseSlot& Slot,
         std::string_view LogicalPath,
         const asset::SkeletonAssetData& TargetSkeleton,
-        const asset::HumanoidAvatarData* TargetAvatar,
+        const asset::HumanoidAvatarPtr& TargetAvatar,
         bool WaitIfLoading
     ) {
         ResolvedClipRef Out{};
@@ -236,7 +236,7 @@ struct AnimationEngine::ImplState {
         }
 
         if (Slot.CachedRigPair && Slot.CachedSourceSkeletonHash == Out.SourceSkeleton->ContentHash &&
-            Slot.CachedTargetSkeletonHash == TargetSkeleton.ContentHash && Slot.CachedTargetAvatarPtr == TargetAvatar) {
+            Slot.CachedTargetSkeletonHash == TargetSkeleton.ContentHash && Slot.CachedTargetAvatar == TargetAvatar) {
             Out.RigPair = Slot.CachedRigPair;
             return Out;
         }
@@ -244,6 +244,8 @@ struct AnimationEngine::ImplState {
         const RetargetPairKey PairKey{
             .SourceSkeletonHash = Out.SourceSkeleton->ContentHash,
             .TargetSkeletonHash = TargetSkeleton.ContentHash,
+            .SourceAvatar = Slot.CachedSourceAvatar,
+            .TargetAvatar = TargetAvatar,
         };
         if (const auto FoundPair = RigPairs.find(PairKey); FoundPair != RigPairs.end()) {
             Out.RigPair = FoundPair->second;
@@ -257,7 +259,7 @@ struct AnimationEngine::ImplState {
 
         Slot.CachedSourceSkeletonHash = Out.SourceSkeleton->ContentHash;
         Slot.CachedTargetSkeletonHash = TargetSkeleton.ContentHash;
-        Slot.CachedTargetAvatarPtr = TargetAvatar;
+        Slot.CachedTargetAvatar = TargetAvatar;
         Slot.CachedRigPair = Out.RigPair;
         return Out;
     }
@@ -275,7 +277,7 @@ struct AnimationEngine::ImplState {
             for (const std::string& ClipPath : *Paths) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
                 Item.TurnAroundClips.push_back(
-                    ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar.get(), WaitIfLoading)
+                    ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar, WaitIfLoading)
                 );
                 AllLoaded = AllLoaded && Item.TurnAroundClips.back().Clip != nullptr;
             }
@@ -304,7 +306,7 @@ struct AnimationEngine::ImplState {
         for (const std::string& ClipPath : Settings.Clips) {
             ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
             Item.MotionClips.push_back(
-                ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar.get(), WaitIfLoading)
+                ResolveClipWithRetarget(Assets, Slot, ClipPath, Skeleton, State.Avatar, WaitIfLoading)
             );
             AllLoaded = AllLoaded && Item.MotionClips.back().Clip != nullptr;
         }
@@ -497,7 +499,7 @@ struct AnimationEngine::ImplState {
                 State.PlayerClipLease,
                 Item.ClipPlayer->ClipAssetPath,
                 *SkeletonPtr,
-                State.Avatar.get(),
+                State.Avatar,
                 WaitForAssets
             );
         } else if (Item.GraphProfile != nullptr) {
@@ -511,7 +513,7 @@ struct AnimationEngine::ImplState {
                             Slot,
                             Sample.ClipPath,
                             *SkeletonPtr,
-                            State.Avatar.get(),
+                            State.Avatar,
                             WaitForAssets
                         ),
                         .VelocityLocal = Sample.VelocityLocal,
@@ -534,7 +536,7 @@ struct AnimationEngine::ImplState {
                         Slot,
                         StIt->second.ClipPath,
                         *SkeletonPtr,
-                        State.Avatar.get(),
+                        State.Avatar,
                         WaitForAssets
                     );
                     Item.ActiveStateLooping = StIt->second.Looping;
@@ -548,7 +550,7 @@ struct AnimationEngine::ImplState {
                             State.GraphClipLeases[ClipPath],
                             ClipPath,
                             *SkeletonPtr,
-                            State.Avatar.get(),
+                            State.Avatar,
                             WaitForAssets
                         ));
                     }
@@ -561,7 +563,7 @@ struct AnimationEngine::ImplState {
                         State.OverrideClipLease,
                         Item.GraphPlayer->OverrideClipPath,
                         *SkeletonPtr,
-                        State.Avatar.get(),
+                        State.Avatar,
                         WaitForAssets
                     );
                     Item.ActiveStateLooping = true;
@@ -589,14 +591,8 @@ struct AnimationEngine::ImplState {
             }
             if (!LayerClipPath.empty()) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[LayerClipPath];
-                Item.UpperLayerClip = ResolveClipWithRetarget(
-                    Assets,
-                    Slot,
-                    LayerClipPath,
-                    *SkeletonPtr,
-                    State.Avatar.get(),
-                    WaitForAssets
-                );
+                Item.UpperLayerClip =
+                    ResolveClipWithRetarget(Assets, Slot, LayerClipPath, *SkeletonPtr, State.Avatar, WaitForAssets);
             }
         }
     }

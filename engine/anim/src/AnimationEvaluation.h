@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <span>
@@ -46,23 +48,33 @@ struct ClipLeaseSlot {
     asset::SkeletonLease SourceSkeletonLease;
     core::Uuid CachedSourceSkeletonHash{};
     core::Uuid CachedTargetSkeletonHash{};
-    const asset::HumanoidAvatarData* CachedTargetAvatarPtr = nullptr;
+    asset::HumanoidAvatarPtr CachedTargetAvatar;
     RetargetRigPairPtr CachedRigPair;
 };
 
+// A rig pair depends on both skeletons and both avatars' bone mappings. An avatar whose mapping changes is a new
+// object, so avatars are compared by identity; the key holds them, so an address is never reused while its pair lives.
 struct RetargetPairKey {
     core::Uuid SourceSkeletonHash{};
     core::Uuid TargetSkeletonHash{};
+    asset::HumanoidAvatarPtr SourceAvatar;
+    asset::HumanoidAvatarPtr TargetAvatar;
 
-    constexpr bool operator==(const RetargetPairKey&) const noexcept = default;
+    bool operator==(const RetargetPairKey&) const noexcept = default;
 };
 
 struct RetargetPairKeyHasher {
-    [[nodiscard]] constexpr usize operator()(const RetargetPairKey& Key) const noexcept {
+    [[nodiscard]] usize operator()(const RetargetPairKey& Key) const noexcept {
         const core::UuidHasher Hasher{};
-        const usize H1 = Hasher(Key.SourceSkeletonHash);
-        const usize H2 = Hasher(Key.TargetSkeletonHash);
-        return H1 ^ (H2 + 0x9E3779B97F4A7C15ULL + (H1 << 6u) + (H1 >> 2u));
+        const std::hash<const asset::HumanoidAvatarData*> AvatarHasher{};
+        usize Hash = Hasher(Key.SourceSkeletonHash);
+        for (const usize Part :
+             {Hasher(Key.TargetSkeletonHash),
+              AvatarHasher(Key.SourceAvatar.get()),
+              AvatarHasher(Key.TargetAvatar.get())}) {
+            Hash ^= Part + 0x9E3779B97F4A7C15ULL + (Hash << 6u) + (Hash >> 2u);
+        }
+        return Hash;
     }
 };
 
