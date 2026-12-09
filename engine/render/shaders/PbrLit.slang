@@ -13,7 +13,7 @@ struct PbrPushConstants {
 
 static const uint PassFlagSeeThrough = 1u;      // Toon see-through blend (facing fade)
 static const uint PassFlagNoSceneDepth = 2u;     // prepass depth is bound as an attachment
-static const uint PassFlagNoScreenOcclusion = 4u; // transparent draws: the occlusion texture is the opaque behind
+static const uint PassFlagNoScreenSpaceTextures = 4u; // transparent draws: screen textures hold the opaque behind
 static const uint PassFlagWireframe = 8u;         // Wireframe visualization mode: line-raster overlay draw
 static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply pass: fog the surface at its depth
 
@@ -333,12 +333,23 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
 
 // Screen-space occlusion of this pixel (ScreenOcclusion.slang): x = AO visibility, y = sun contact shadow visibility.
 float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenOcclusion) != 0u) {
+    if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return float2(1.0, 1.0);
     }
     return BindlessTextures[NonUniformResourceIndex(Globals.ScreenOcclusionBindless)]
         .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
         .rg;
+}
+
+// Screen-space reflection of this pixel (ScreenReflections.slang): rgb = reflected radiance, a = confidence (0 = keep
+// the probes / sky IBL). The target can be half resolution; it is sampled at this pixel's screen position.
+float4 SampleScreenReflection(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
+    if (Globals.ScreenReflectionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float4 Reflection = BindlessTextures[NonUniformResourceIndex(Globals.ScreenReflectionBindless)]
+                            .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0);
+    return float4(max(Reflection.rgb, float3(0.0, 0.0, 0.0)), saturate(Reflection.a));
 }
 
 // Specular occlusion from diffuse AO (Lagarde & de Rousiers 2014, "Moving Frostbite to PBR"); 1 when Ao == 1.
@@ -431,6 +442,54 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
     return Shadow;
 }
 
+// Geometric normal (flipped on the back of double-sided materials) and the tangent frame around it.
+struct SurfaceFrame {
+    float3 GeomN;
+    float3 T;
+    float3 B;
+};
+
+SurfaceFrame ComputeSurfaceFrame(PbrVertexOutput Input, GpuMaterialData Material, bool IsFrontFace) {
+    SurfaceFrame Frame;
+    Frame.GeomN = normalize(Input.WorldNormal);
+    float FaceSign = 1.0;
+    if (!IsFrontFace && (Material.MaterialFlags & MaterialFlagDoubleSided) != 0u) {
+        Frame.GeomN = -Frame.GeomN;
+        FaceSign = -1.0;
+    }
+
+    float3 T = (Input.WorldTangent.xyz * FaceSign) -
+               Frame.GeomN * dot(Frame.GeomN, Input.WorldTangent.xyz * FaceSign);
+    float TLengthSquared = dot(T, T);
+    Frame.T = (TLengthSquared > 1e-6)
+                  ? (T * rsqrt(TLengthSquared))
+                  : normalize((abs(Frame.GeomN.y) < 0.99) ? cross(float3(0.0, 1.0, 0.0), Frame.GeomN)
+                                                          : cross(float3(1.0, 0.0, 0.0), Frame.GeomN));
+    Frame.B = cross(Frame.GeomN, Frame.T) * (Input.WorldTangent.w * FaceSign);
+    return Frame;
+}
+
+// Shading normal: the material's normal map in the surface frame.
+float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
+    float3 NormalMapSample =
+        BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv).xyz * 2.0 - 1.0;
+    NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
+    return normalize(Frame.T * NormalMapSample.x + Frame.B * NormalMapSample.y + Frame.GeomN * NormalMapSample.z);
+}
+
+float SampleRoughness(GpuMaterialData Material, float2 Uv) {
+    float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Uv).g;
+    return clamp(OrmRoughness * Material.PbrFactors.y, 0.045, 1.0);
+}
+
+// The shading model this instance draws with: the material's, unless the instance overrides it.
+uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
+    if ((Instance.Flags & InstanceFlagOverrideShading) != 0u) {
+        return (Instance.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
+    }
+    return Material.ShadingModel;
+}
+
 PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -439,20 +498,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
-    float3 GeomN = normalize(Input.WorldNormal);
-    float FaceSign = 1.0;
-    if (!IsFrontFace && (Material.MaterialFlags & MaterialFlagDoubleSided) != 0u) {
-        GeomN = -GeomN;
-        FaceSign = -1.0;
-    }
-
-    float3 T = (Input.WorldTangent.xyz * FaceSign) -
-               GeomN * dot(GeomN, Input.WorldTangent.xyz * FaceSign);
-    float TLengthSquared = dot(T, T);
-    T = (TLengthSquared > 1e-6) ? (T * rsqrt(TLengthSquared))
-                        : normalize((abs(GeomN.y) < 0.99) ? cross(float3(0.0, 1.0, 0.0), GeomN)
-                                                          : cross(float3(1.0, 0.0, 0.0), GeomN));
-    float3 B = cross(GeomN, T) * (Input.WorldTangent.w * FaceSign);
+    SurfaceFrame Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
+    float3 GeomN = Frame.GeomN;
+    float3 T = Frame.T;
+    float3 B = Frame.B;
 
     // ToonEye parallax iris: shift the albedo lookup against the view direction in tangent space.
     float2 AlbedoUv = Input.Uv0 +
@@ -467,17 +516,12 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         discard;
     }
 
-    float3 NormalMapSample =
-        BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Input.Uv0).xyz *
-            2.0 -
-        1.0;
-    NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
-    float3 N = normalize(T * NormalMapSample.x + B * NormalMapSample.y + GeomN * NormalMapSample.z);
+    float3 N = SampleShadingNormal(Material, Frame, Input.Uv0);
 
     float3 OrmSample =
         BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).rgb;
     float Ao = lerp(1.0, OrmSample.r, saturate(Material.PbrFactors.z));
-    float Roughness = clamp(OrmSample.g * Material.PbrFactors.y, 0.045, 1.0);
+    float Roughness = SampleRoughness(Material, Input.Uv0);
     float Metallic = saturate(OrmSample.b * Material.PbrFactors.x);
 
     float3 Emissive =
@@ -497,10 +541,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         }
     }
 
-    uint ShadingModel = Material.ShadingModel;
-    if ((Instance.Flags & InstanceFlagOverrideShading) != 0u) {
-        ShadingModel = (Instance.Flags >> InstanceOverrideModelShift) & InstanceOverrideModelMask;
-    }
+    uint ShadingModel = ResolveShadingModel(Instance, Material);
 
     float3 V = normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
     float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
@@ -511,6 +552,7 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
     float3 ToonDebugColor = float3(0.0, 0.0, 0.0);
     float2 ScreenOcclusion = SampleScreenOcclusion(Globals, Input.Position.xy);
+    float4 ScreenReflection = float4(0.0, 0.0, 0.0, 0.0);
 
     if (ShadingModel == ShadingModelUnlit) {
         // Unlit shading model
@@ -617,13 +659,19 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
         HorizonOcclusion *= HorizonOcclusion;
 
+        float3 SpecularWeight = FAmbient * EnvironmentBrdf.x + EnvironmentBrdf.y;
         float3 AmbientDiffuse = KdAmbient * DiffuseAlbedo * Irradiance;
-        float3 AmbientSpecular =
-            PrefilteredSpecular * (FAmbient * EnvironmentBrdf.x + EnvironmentBrdf.y) * HorizonOcclusion;
+        float3 AmbientSpecular = PrefilteredSpecular * SpecularWeight * HorizonOcclusion;
         float ScreenAo = ScreenOcclusion.x;
-        float3 Ambient = (AmbientDiffuse * ScreenAo +
-                          AmbientSpecular * ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness)) *
-                         (Ao * IblIntensity);
+        // Where a screen-space reflection hit, it replaces the probe / IBL reflection. It is scene radiance already
+        // (last frame's lit image), so the IBL intensity and the screen AO, which the ray itself accounts for, do
+        // not scale it; the material's own AO still does.
+        ScreenReflection = SampleScreenReflection(Globals, Input.Position.xy);
+        float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
+                                                          ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) *
+                                                          (1.0 - ScreenReflection.a)) *
+                             (Ao * IblIntensity) +
+                         ScreenReflection.rgb * SpecularWeight * (ScreenReflection.a * Ao);
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
@@ -694,6 +742,9 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     } else if (Mode == VisualizationModeMotionVectors) {
         float2 VelocityPixels = (Velocity.x > 1.5) ? float2(0.0, 0.0) : Velocity * Globals.ViewportSizeAndInverse.xy;
         FinalHdr = MotionVisualizationColor(VelocityPixels);
+    } else if (Mode == VisualizationModeScreenReflections) {
+        // Black where no reflection hit (and on Toon / Unlit surfaces, which never take one).
+        FinalHdr = ScreenReflection.rgb * ScreenReflection.a;
     } else if (Mode == VisualizationModeLightComplexity) {
         uint LightCount = 0u;
         if (Globals.LocalLightCount > 0u) {
@@ -758,6 +809,34 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
             discard;
         }
     }
+}
+
+// Depth / stencil prepass that also writes the thin normal / roughness target screen-space reflections trace
+// against: rgb = world normal with the normal map, a = roughness. Surfaces that take no screen-space reflection
+// (Toon, Unlit) write roughness 1.
+[shader("fragment")]
+float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    GpuSceneGlobals Globals =
+        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuInstanceData Instance =
+        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+    GpuMaterialData Material =
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
+        float Alpha =
+            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
+            Material.BaseColorFactor.a * Input.VertexColor.a;
+        if (Alpha < Material.PbrFactors.w) {
+            discard;
+        }
+    }
+    SurfaceFrame Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
+    float3 N = SampleShadingNormal(Material, Frame, Input.Uv0);
+    uint ShadingModel = ResolveShadingModel(Instance, Material);
+    float Roughness = (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit)
+                          ? 1.0
+                          : SampleRoughness(Material, Input.Uv0);
+    return float4(N, Roughness);
 }
 
 // CharacterOutlinePass (inverted hull): albedo darkened by the outline tint, lit by the same

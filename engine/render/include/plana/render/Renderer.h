@@ -47,6 +47,8 @@ struct RenderFrameStats {
     bool DepthPrepassRendered = false;
     // Screen-space AO and/or sun contact shadows ran this frame.
     bool ScreenOcclusionRendered = false;
+    // Screen-space reflections ran this frame.
+    bool ScreenReflectionsRendered = false;
     bool DepthOfFieldRendered = false;
     bool MotionBlurRendered = false;
     bool ColorGradingApplied = false;

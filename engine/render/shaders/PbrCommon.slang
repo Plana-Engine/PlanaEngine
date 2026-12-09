@@ -29,13 +29,15 @@ public static const uint VisualizationModeMeshLod = 17u;
 public static const uint VisualizationModeSceneDepth = 18u;
 public static const uint VisualizationModeMotionVectors = 19u;
 public static const uint VisualizationModeLightComplexity = 20u;
+public static const uint VisualizationModeScreenReflections = 21u;
 
 // These data modes draw a black sky so only surfaces carry the shown value.
 public bool VisualizationModeHidesSky(uint Mode) {
     return Mode == VisualizationModeRoughness || Mode == VisualizationModeMetallic ||
            Mode == VisualizationModeShadingModel || Mode == VisualizationModeWireframe ||
            Mode == VisualizationModeMeshLod || Mode == VisualizationModeSceneDepth ||
-           Mode == VisualizationModeMotionVectors || Mode == VisualizationModeLightComplexity;
+           Mode == VisualizationModeMotionVectors || Mode == VisualizationModeLightComplexity ||
+           Mode == VisualizationModeScreenReflections;
 }
 
 // Toon character part roles (asset::MaterialPartRole) selecting the Toon sub-profile.
@@ -248,7 +250,9 @@ public struct GpuSceneGlobals {
     // Reflection probe block (16 bytes). ReflectionProbeCount == 0 = the sky IBL lights everything.
     public uint ReflectionProbeBufferBindless;
     public uint ReflectionProbeCount;
-    public uint ReflectionProbeReserved0;
+    // RGBA16F screen-space reflections (ScreenReflections.slang): rgb = reflected radiance, a = confidence, sampled
+    // at the pixel's own screen position. 0xFFFFFFFF = off this frame.
+    public uint ScreenReflectionBindless;
     public uint ReflectionProbeReserved1;
     // xyz = camera-relative eye position for view vectors: the origin for the main camera, the probe center while
     // a reflection probe is captured.

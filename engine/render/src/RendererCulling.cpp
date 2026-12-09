@@ -380,17 +380,27 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     const u32 IndirectSliceCapacity = F.IndirectSliceCapacity;
     const bool HasDoubleSidedInstances = F.HasDoubleSidedInstances;
     const bool RunSeeThrough = F.RunSeeThrough;
+    const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
     Graph.AddPass(
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteDepth(F.RenderGraphPrepassDepth, false, 1.0f);
+            if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
+                Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, false);
+            }
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
             Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);
         },
-        [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity, HasDoubleSidedInstances, RunSeeThrough](
-            rhi::CommandList& PassCommand
-        ) {
+        [this,
+         RingSlot,
+         ViewW,
+         ViewH,
+         PbrInstanceCount,
+         IndirectSliceCapacity,
+         HasDoubleSidedInstances,
+         RunSeeThrough,
+         PrepassPipelines](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -411,13 +421,13 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
                 ++LastStats.DrawCalls;
                 LastStats.IndirectDrawMaxCount += PbrInstanceCount;
             };
-            DrawView(Pipelines.PrepassSingleSidedPipeline, interop::IndirectViewMainLateSingleSided);
+            DrawView(PrepassPipelines.SingleSided, interop::IndirectViewMainLateSingleSided);
             if (HasDoubleSidedInstances) {
-                DrawView(Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainLateDoubleSided);
+                DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainLateDoubleSided);
             }
             if (RunSeeThrough) {
                 // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most.
-                DrawView(Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
+                DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
             }
         }
     );
@@ -448,11 +458,23 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     if (RunDepthPrepass || RunOcclusionCulling) {
         RenderGraphPrepassDepth =
             Graph.ImportTexture("DepthStencilPrepass", Targets.PrepassDepth, Targets.PrepassDepthState);
+        if (F.RunScreenReflections) {
+            F.RenderGraphPrepassNormalRoughness = Graph.ImportTexture(
+                "PrepassNormalRoughness",
+                Targets.PrepassNormalRoughness,
+                Targets.PrepassNormalRoughnessState
+            );
+        }
         LastStats.DepthPrepassRendered = true;
+        const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
         Graph.AddPass(
             "DepthStencilPrepass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteDepth(RenderGraphPrepassDepth, true, 1.0f);
+                if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
+                    // Sky pixels keep roughness 1: no reflection.
+                    Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, true, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
+                }
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
@@ -465,7 +487,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
              IndirectSliceCapacity,
              HasDoubleSidedInstances,
              RunSeeThrough,
-             RunOcclusionCulling](rhi::CommandList& PassCommand) {
+             RunOcclusionCulling,
+             PrepassPipelines](rhi::CommandList& PassCommand) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
@@ -491,14 +514,14 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                     ++LastStats.DrawCalls;
                     LastStats.IndirectDrawMaxCount += PbrInstanceCount;
                 };
-                DrawView(Pipelines.PrepassSingleSidedPipeline, interop::IndirectViewMainSingleSided);
+                DrawView(PrepassPipelines.SingleSided, interop::IndirectViewMainSingleSided);
                 if (HasDoubleSidedInstances) {
-                    DrawView(Pipelines.PrepassDoubleSidedPipeline, interop::IndirectViewMainDoubleSided);
+                    DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainDoubleSided);
                 }
                 if (RunSeeThrough && !RunOcclusionCulling) {
                     // Hair re-drawn at equal depth: stencil = StencilRefHair where bangs are front-most (after the
                     // late occlusion phase instead when occlusion culling runs).
-                    DrawView(Pipelines.PrepassHairStencilPipeline, interop::IndirectViewHairStencil);
+                    DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
                 }
             }
         );

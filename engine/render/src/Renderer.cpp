@@ -288,6 +288,12 @@ void Renderer::Shutdown() {
     Impl->Targets.PrepassDepth = {};
     Impl->Targets.ScreenOcclusion = {};
     Impl->Targets.ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
+    Impl->Targets.PrepassNormalRoughness = {};
+    Impl->Targets.PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Targets.ScreenReflection = {};
+    Impl->Targets.ScreenReflectionBindless.fill(rhi::Device::InvalidBindlessIndex);
+    Impl->Targets.ScreenReflectionWidth = 0;
+    Impl->Targets.ScreenReflectionHeight = 0;
     Impl->Targets.DofColor = {};
     Impl->Targets.MotionBlurColor = {};
     Impl->Targets.BloomChain = {};
@@ -623,6 +629,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     Impl->AddShadowPasses(F);
     Impl->AddReflectionProbeCapturePasses(F);
     Impl->AddPrepassAndOcclusionPasses(F);
+    Impl->AddScreenReflectionPasses(F);
     Impl->AddOpaquePass(F);
     Impl->AddOutlineAndSeeThroughPasses(F);
     Impl->AddVolumetricFogPasses(F);
@@ -711,6 +718,14 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
             Impl->Targets.ScreenOcclusionStates[Index] =
                 Impl->Graph.GetFinalTextureState(RenderGraphScreenOcclusion[Index]);
         }
+        if (F.RenderGraphScreenReflection[Index].IsValid()) {
+            Impl->Targets.ScreenReflectionStates[Index] =
+                Impl->Graph.GetFinalTextureState(F.RenderGraphScreenReflection[Index]);
+        }
+    }
+    if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
+        Impl->Targets.PrepassNormalRoughnessState =
+            Impl->Graph.GetFinalTextureState(F.RenderGraphPrepassNormalRoughness);
     }
     if (RenderGraphDofColor.IsValid()) {
         Impl->Targets.DofColorState = Impl->Graph.GetFinalTextureState(RenderGraphDofColor);
@@ -929,6 +944,7 @@ core::Json Renderer::Inspect() const {
              {"bloom_diffusion_mips_rendered", Impl->LastStats.BloomDiffusionMipsRendered},
              {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
              {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
+             {"screen_reflections_rendered", Impl->LastStats.ScreenReflectionsRendered},
              {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
              {"motion_blur_rendered", Impl->LastStats.MotionBlurRendered},
              {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
