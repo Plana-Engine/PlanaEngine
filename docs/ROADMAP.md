@@ -25,7 +25,7 @@ flowchart TB
     end
     subgraph Tools["편집 도구"]
         direction LR
-        M21["M21<br/>Edit Commands & Fast Restart"] --> M22["M22<br/>Editor"]
+        M21["M21<br/>Editor Commands, Undo & Fast Restart"] --> M22["M22<br/>Editor"]
     end
     subgraph Stage4["멀티플레이·전투"]
         direction LR
@@ -54,7 +54,7 @@ flowchart TB
   이 방식을 M9에서 먼저 만들었고, 편집·재시작 기능(M21 Fast Restart, M22 통일 편집 모델)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 - **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령(월드 편집, 데이터 파일 값, 실행 제어, 확인 도구)은 등록된 명령 하나이고 DevTools UI와 AI(MCP)는 그 명령을 부르는 두 입구입니다.
   C++·새 시스템 작성은 AI 몫입니다.
-  편집 명령 층(M21)과 기본 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 샘플 레벨은 씬 생성 스크립트와 AI 채팅으로 배치합니다.
+  에디터 명령 층(M21)과 기본 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 샘플 레벨은 씬 생성 스크립트와 AI 채팅으로 배치합니다.
   설계는 ARCHITECTURE 3.6 "DevTools 통합 경계 & Scope Cap".
 - **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다.
   데디케이티드 서버는 마일스톤 밖 후보로 둡니다.
@@ -244,7 +244,7 @@ flowchart TB
   - **전부 아니면 전무**: 스폰은 파일 읽기와 검사(위 형식, 컴포넌트 이름·필드, 루트 하나, 부모와 엔티티 링크가 프리팹 안, 루트 전용 컴포넌트는 루트에만)를 먼저 끝내고, 하나라도 틀리면 엔티티를 하나도 만들지 않습니다.
 - **프리팹은 복사 템플릿 (확정)**: 스폰된 엔티티는 일반 엔티티이고, 실행 중에는 템플릿을 참조하지 않습니다.
   인스턴스 루트에만 프리팹 경로 표시가 붙으며 저장과 핫리로드에만 씁니다(ECS 아키타입이나 상속이 아님).
-- **스폰은 명령 버퍼 (확정)**: 게임·에이전트는 `Commands.SpawnPrefab`을 넣고, 게임 시스템 뒤·물리 앞의 동기화 지점(`World::ApplyCommands`)이 반영합니다(ARCHITECTURE 3.3 "엔티티 생명주기").
+- **스폰은 `Commands` 버퍼 (확정)**: 게임·에이전트는 `Commands.SpawnPrefab`을 넣고, 게임 시스템 뒤·물리 앞의 동기화 지점(`World::ApplyCommands`)이 반영합니다(ARCHITECTURE 3.3 "엔티티 생명주기").
   프리팹 하나는 한 틱에 통째로 월드에 들어갑니다.
 - **스폰 경로는 하나 (확정)**: 씬 로드, 게임 스폰, 에이전트 `prefab_spawn`, M26 셀 스트리밍이 같은 스폰 경로를 씁니다.
 - **(확정) 인스턴스 오버라이드 없이 시작합니다**(근거는 [PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)): 씬의 인스턴스는 프리팹 경로와 루트 `Transform`(위치·회전·스케일)과 `ChildOf`(부모, 있으면)만 인스턴스 자체 데이터로 가지며, 다르게 만들려면 프리팹을 하나 더 만듭니다.
@@ -256,7 +256,7 @@ flowchart TB
   - **프리팹으로 저장**: 실행 중인 엔티티(하위 트리 포함)를 골라 `.prefab.json`으로 저장하고, 그 자리의 엔티티는 새 프리팹의 인스턴스가 됩니다.
   - **인스턴스 안 수정은 원본에 저장**: 인스턴스 안 엔티티를 고치면 실행 중에는 그 인스턴스에만 즉시 적용되고(변경 세트에 쌓임), 저장하면 프리팹 원본에 Patch-Back되어 같은 프리팹의 모든 인스턴스에 반영됩니다.
     저장 전에 영향받는 인스턴스 개수를 보여 줍니다.
-  - **썸네일 브라우저**: DevTools에서 프리팹 목록을 썸네일로 보고 골라 에이전트 `prefab_spawn`으로 띄웁니다(사람과 AI가 같은 편집 명령을 씀, AGENTS.md 규칙 `shared-edit-commands`).
+  - **썸네일 브라우저**: DevTools에서 프리팹 목록을 썸네일로 보고 골라 에이전트 `prefab_spawn`으로 띄웁니다(사람과 AI가 같은 에디터 명령을 씀, AGENTS.md 규칙 `shared-editor-commands`).
   - **원본이 바뀌면 실행 중 인스턴스에 반영**: 프리팹 파일이 바뀌면(저장·외부 편집) 위 핫리로드 규칙으로 살아 있는 인스턴스에 반영합니다.
   - **에이전트 명령**: `prefab_create`(엔티티 → 프리팹), `prefab_spawn`, 프리팹 원본 수정 명령을 MCP 도구로 1:1 노출하고, 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     AI 답변 하나 되돌리기(`AgentUndoJournal`)가 프리팹 생성·수정·스폰도 되돌립니다.
@@ -494,17 +494,17 @@ flowchart TB
 
 ---
 
-## M21: Edit Commands & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
+## M21: Editor Commands, Undo & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
 **목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, C++ 재빌드 뒤에도 멈춘 자리에서 이어 플레이하며, 시뮬레이션을 과거 틱으로 되감습니다.
 
-- **편집 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M22에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
-  - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 편집 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다.
+- **에디터 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M22에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
+  - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 에디터 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다.
     Inspector의 직접 필드 쓰기도 명령으로 옮깁니다.
-  - 되돌리기 기록 하나: 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침).
+  - 되돌리기 기록 하나(`UndoStack`): 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸(`UndoStep`)입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침).
     변경마다 출처(사람/AI)를 남깁니다.
   - 같은 엔티티를 사람이 잡고 있으면 AI 명령은 실패로 돌아갑니다.
     사람이 고른 엔티티를 에이전트가 읽는 조회를 둡니다.
-  - 명령 등록부에서 MCP 도구 목록과 DevTools 명령 검색창 항목이 함께 나옵니다.
+  - 명령 등록부(`EditorCommandRegistry`)에서 MCP 도구 목록과 DevTools 명령 검색창(Command Palette) 항목이 함께 나옵니다.
     월드 편집 다음으로 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터)·실행 제어·확인 도구도 같은 등록부로 옮깁니다.
 - **Fast Restart: C++ 재빌드 후 이어 플레이**: AI 에이전트가 C++로 기능을 구현하고 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다.
   엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원하며, 게임 모듈 상태는 M17 `SaveState()`/`LoadState()` 훅으로 담습니다.
@@ -557,7 +557,7 @@ flowchart TB
 
 - **핵심 산출물**
   - **DevTools를 `plana::ui`로 (확정)**: DevTools의 모든 패널을 M16 `plana::ui`로 옮기고 Dear ImGui를 엔진에서 뺍니다.
-    이에 필요한 텍스트 입력(한글 IME 조합)·긴 스크롤 목록·도킹 패널 위젯을 `plana::ui`에 더하고, 옮기는 패널은 M21 편집 명령 위에서 짭니다.
+    이에 필요한 텍스트 입력(한글 IME 조합)·긴 스크롤 목록·도킹 패널 위젯을 `plana::ui`에 더하고, 옮기는 패널은 M21 에디터 명령 위에서 짭니다.
   - **통일 편집 모델: 저장 안 된 변경 목록 + 필드 단위 저장 (`plana::runtime`, `plana::devtools`, `plana::agent`)**: 사람(Inspector·`Tuning`·기즈모)이 바꾸든 에이전트(`entity_*`·`component.*`·`prefab_*`)가 바꾸든 모든 변경은 실행 중인 월드에 즉시 적용되고, 엔티티 UUID + 필드 경로 단위의 **변경 세트(Pending Changes)**에 출처(사람/에이전트)와 함께 쌓입니다.
     저장(DevTools `Ctrl+S`, 에이전트 `scene_save`)은 변경 세트에 있는 필드만 디스크 파일에 Patch-Back하므로 시뮬레이션이 움직인 값은 저장되지 않고 다른 사람의 변경도 보존됩니다(에이전트 `scene_save`와 DevTools Inspector 변경은 이미 이 방식).
     - **저장 의도는 추측하지 않음**: 에이전트는 "차 10대 띄워봐"(테스트)와 "가로등 2m 옮겨"(영구 변경)를 구분하려 하지 않습니다.
@@ -566,7 +566,7 @@ flowchart TB
       씬 전환·종료 시 미저장 변경 개수를 경고합니다.
     - 엔진이 직접 쓴 파일 변경은 파일 감시가 전체 씬 `Hot Reload`로 처리하지 않습니다(자기 쓰기 무시 또는 바뀐 필드만 적용).
       플레이가 끊기지 않아야 합니다.
-  - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: 사람 UI와 에이전트가 같은 편집 명령을 쓰므로(ROADMAP 앞부분 원칙), 현재 `entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`이 있는 명령 세트에 `component_add`·`component_remove`를 더해 MCP 도구로 1:1 노출합니다.
+  - **에이전트 월드 에디터 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: 사람 UI와 에이전트가 같은 에디터 명령을 쓰므로(ROADMAP 앞부분 원칙), 현재 `entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`이 있는 명령 세트에 `component_add`·`component_remove`를 더해 MCP 도구로 1:1 노출합니다.
     또한 `render_capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다.
     모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
@@ -579,7 +579,7 @@ flowchart TB
       어느 모드든 위 통일 편집 모델을 따릅니다.
   - **기본 사람 편집 UI (확정, `plana::devtools`)**: 아티스트·레벨 디자이너가 말 대신 손으로 배치합니다.
     뷰포트 다중 선택, 복제·삭제, Inspector 컴포넌트 추가·제거, 프리팹 만들기, 되돌리기·다시 하기(`Ctrl+Z`·`Ctrl+Y`), 명령 검색창.
-    모두 M21 편집 명령을 부르는 입구이고 같은 기능의 MCP 도구가 있습니다.
+    모두 M21 에디터 명령을 부르는 입구이고 같은 기능의 MCP 도구가 있습니다.
   - **이름을 Editor로 (확정)**: 기즈모·뷰포트 선택·프리팹 끌어다 놓기로 사람이 씬을 직접 편집할 수 있게 되면 PR 하나로 DevTools를 Editor로 바꿉니다(`plana::devtools` → `plana::editor`, 빌드 대상·메뉴·문서).
     플레이/편집 두 모드와 Debug 메뉴는 그대로 에디터 안에 있고 배포 빌드에서 빠지는 것도 같습니다.
   - **변경 표시 (`plana::devtools`)**: Inspector에서 변경 세트에 든 필드를 색으로 강조, 상단에 미저장 변경 개수 배지, 변경 목록에 출처(사람/에이전트) 표시.

@@ -26,7 +26,7 @@ namespace plana::devtools {
 
 // The "Content Browser" DevTools window: the prefabs of the engine and the game as tiles. A tile dragged onto the
 // 3D viewport spawns that prefab where the view ray hits the world, through the agent's prefab_spawn (one edit command
-// for people and agents, AGENTS.md rule `shared-edit-commands`). Each tile shows a thumbnail: a PNG in
+// for people and agents, AGENTS.md rule `shared-editor-commands`). Each tile shows a thumbnail: a PNG in
 // captures/thumbnails named by the prefab and its content hash, rendered when missing by a headless copy of this
 // program (agent prefab_thumbnail in engine://scenes/prefab_thumbnail.scene.json), one prefab at a time. Editing a
 // prefab changes its hash, so the next Refresh renders it again.
