@@ -7,6 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -119,7 +120,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     const std::filesystem::path TemporaryDirectory =
-        std::filesystem::temp_directory_path() / "plana_scene_patch_back_test";
+        plana::test::MakeUniqueTemporaryPath("plana_scene_patch_back_test");
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryDirectory, Ec);
     std::filesystem::create_directories(TemporaryDirectory / "scenes", Ec);

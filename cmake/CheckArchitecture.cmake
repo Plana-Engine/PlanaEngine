@@ -3,7 +3,7 @@
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
-# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names and milestone labels in code.
+# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -776,4 +776,28 @@ if(WRITE_OWNER_ERRORS)
     string(JOIN "\n" WRITE_OWNER_TEXT ${WRITE_OWNER_ERRORS})
     message(FATAL_ERROR
         "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
+endif()
+
+# AGENTS.md rule `tests-with-every-change`: tests make temp files and folders only through tests/support
+# TestTemporaryPath.h (MakeUniqueTemporaryPath, ScopedTemporaryDirectory), so plana_tests running at once in several
+# worktrees never write or delete each other's files. A fixed `temp_directory_path() / "name"` path made the Shader Hot
+# Reload test fail when two worktrees ran it together. TestCoreReflection.cpp checks the helper's folder.
+set(TEMP_PATH_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(NOT RELATIVE_FILE MATCHES "^tests/" OR RELATIVE_FILE STREQUAL "tests/support/TestTemporaryPath.h"
+       OR RELATIVE_FILE STREQUAL "tests/core/TestCoreReflection.cpp")
+        continue()
+    endif()
+    file(READ "${FILE_PATH}" FILE_TEXT)
+    if(FILE_TEXT MATCHES "temp_directory_path[ \t]*\\(")
+        list(APPEND TEMP_PATH_ERRORS "  - ${RELATIVE_FILE}")
+    endif()
+endforeach()
+if(TEMP_PATH_ERRORS)
+    string(JOIN "\n" TEMP_PATH_TEXT ${TEMP_PATH_ERRORS})
+    message(FATAL_ERROR
+        "Tests take temp paths only from plana::test::MakeUniqueTemporaryPath or ScopedTemporaryDirectory "
+        "(tests/support/TestTemporaryPath.h), never std::filesystem::temp_directory_path() (AGENTS.md rule "
+        "`tests-with-every-change`):\n${TEMP_PATH_TEXT}")
 endif()
