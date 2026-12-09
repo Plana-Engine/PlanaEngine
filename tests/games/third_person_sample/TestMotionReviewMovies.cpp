@@ -4,11 +4,14 @@
 // front-left side. Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it for pull requests that touch
 // animation, encodes the folders into side-by-side MP4s (scripts/encode_movie.py) and uploads them. With
 // PLANA_MOTION_VARIANTS_DIR set, one more test records each variant file of that folder (tests/support/MotionVariant.h)
-// into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/motion_variants.py.
+// into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/motion_variants.py. Beside each movie folder <name>.movie (or
+// <name>) a <name>.timeline.json holds one sample per saved frame (MovieTimeline) for the comparison page's graph.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +25,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/platform/Process.h"
@@ -97,6 +101,77 @@ private:
     glm::dvec3 Position{0.0};
 };
 
+// What the comparison page draws under a review movie (scripts/motion_variants.py), one sample per saved frame: the
+// height of each foot above the ground below it, the capsule's planar speed, the animation playing, and how far the
+// hips moved against the capsule since the frame before (a snap of the body shows as a spike). Each scenario starts a
+// segment named after the motion quality scenarios (TestMotionQuality.cpp) whose worst moments its frames show.
+class MovieTimeline final {
+public:
+    void BeginSegment(std::vector<std::string> Scenarios, usize FirstFrame) {
+        core::Json Segment = core::Json::MakeObject();
+        core::Json Names = core::Json::MakeArray();
+        for (std::string& Name : Scenarios) {
+            Names.PushBack(std::move(Name));
+        }
+        Segment["scenarios"] = std::move(Names);
+        Segment["first_frame"] = static_cast<i64>(FirstFrame);
+        Segments.PushBack(std::move(Segment));
+        HasPrevious = false;
+    }
+
+    void AddFrame(const ThirdPersonSampleSession& Session) {
+        const core::WorldPosition64& Capsule = Session.PlayerTransform().Position;
+        const glm::dvec3 CapsuleM{Capsule.X, Capsule.Y, Capsule.Z};
+        core::Json Sample = core::Json::MakeObject();
+        Sample["left_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::LeftFoot);
+        Sample["right_foot_cm"] = FootAboveGroundCm(Session, asset::HumanoidBoneId::RightFoot);
+        Sample["speed_mps"] = Rounded(Session.PlayerCharacter().HorizontalSpeedMps);
+        Sample["animation"] = DescribeAnimation(Session, AnimationNames);
+        glm::dvec3 HipsOffsetM{0.0};
+        if (const std::optional<core::WorldPosition64> Hips = Session.BoneWorldPosition(asset::HumanoidBoneId::Hips)) {
+            HipsOffsetM = glm::dvec3{Hips->X, Hips->Y, Hips->Z} - CapsuleM;
+        }
+        Sample["body_pop_cm"] = HasPrevious ? Rounded(100.0 * glm::length(HipsOffsetM - PreviousHipsOffsetM)) : 0.0;
+        PreviousHipsOffsetM = HipsOffsetM;
+        HasPrevious = true;
+        Frames.PushBack(std::move(Sample));
+    }
+
+    [[nodiscard]] usize FrameCount() const {
+        return Frames.Size();
+    }
+
+    void Write(const std::filesystem::path& Path) const {
+        core::Json Timeline = core::Json::MakeObject();
+        Timeline["frame_sec"] = 1.0 / 60.0;
+        Timeline["segments"] = Segments;
+        Timeline["frames"] = Frames;
+        std::ofstream File(Path, std::ios::binary | std::ios::trunc);
+        REQUIRE(File);
+        File << core::ToCanonicalJsonText(Timeline);
+    }
+
+private:
+    [[nodiscard]] static f64 Rounded(f64 Value) {
+        return std::round(Value * 100.0) / 100.0;
+    }
+
+    [[nodiscard]] static f64 FootAboveGroundCm(const ThirdPersonSampleSession& Session, asset::HumanoidBoneId Foot) {
+        const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Foot);
+        if (!Position.has_value()) {
+            return 0.0;
+        }
+        const std::optional<f64> GroundY = Session.GroundHeightBelow(*Position);
+        return GroundY.has_value() ? Rounded(100.0 * (Position->Y - *GroundY)) : 0.0;
+    }
+
+    core::Json Segments = core::Json::MakeArray();
+    core::Json Frames = core::Json::MakeArray();
+    std::map<std::string, std::string> AnimationNames;
+    glm::dvec3 PreviousHipsOffsetM{0.0};
+    bool HasPrevious = false;
+};
+
 // Drives the scenarios with the recorder saving every frame; the second of standing still that starts each scenario
 // (after the player is teleported) is left out.
 class ReviewRun final {
@@ -107,6 +182,9 @@ public:
         , Camera(Sample) {
         HookId = Session.Engine.RegisterFrameBoundaryHook([this] {
             (void)Recorder.CaptureNewFrames();
+            while (Timeline.FrameCount() < Recorder.GetFramesWritten()) {
+                Timeline.AddFrame(Session);
+            }
             Camera.Follow(false);
         });
     }
@@ -116,13 +194,19 @@ public:
     ReviewRun(const ReviewRun&) = delete;
     ReviewRun& operator=(const ReviewRun&) = delete;
 
-    void Start(const glm::dvec3& Position, f32 YawDeg) {
+    // Scenarios: the motion quality scenarios (TestMotionQuality.cpp) this one plays, for the page's worst moments.
+    void Start(const glm::dvec3& Position, f32 YawDeg, std::vector<std::string> Scenarios) {
         (void)Recorder.CaptureNewFrames();
         Recorder.SetPaused(true);
         StartScenario(Session, Position, YawDeg);
         (void)Recorder.CaptureNewFrames();
         Camera.Follow(true);
         Recorder.SetPaused(false);
+        Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
+    }
+
+    [[nodiscard]] const MovieTimeline& GetTimeline() const {
+        return Timeline;
     }
 
     void Hold(const StickHold& Input) {
@@ -144,29 +228,30 @@ private:
     ThirdPersonSampleSession& Session;
     cli::MovieRecorder& Recorder;
     ReviewCamera Camera;
+    MovieTimeline Timeline;
     u64 HookId = 0;
 };
 
 // The moves of TestMotionQuality.cpp (MeasureGait walk, MeasureTurn walk_turn90 and sprint_turn180, MeasureStairs
 // stairs_up_walk, MeasureSlope slope20_up_walk) with the same inputs, about 21 s in all.
 void PlayScenarios(ReviewRun& Run) {
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f, {"walk_start", "walk", "walk_stop"});
     Run.Hold({.Ticks = 60, .MoveAxis = StickForward});
     Run.Hold({.Ticks = 180, .MoveAxis = StickForward});
     Run.Hold({.Ticks = 120});
 
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f, {"walk_turn90"});
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward});
     Run.Hold({.Ticks = 120, .MoveAxis = StickRight});
 
-    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
+    Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f, {"sprint_turn180"});
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = true});
     Run.Hold({.Ticks = 120, .MoveAxis = StickBack, .Sprint = true});
 
-    Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f);
+    Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f, {"stairs_up_walk"});
     Run.HoldUntilZ({.MoveAxis = StickForward}, -7.0, false, 600);
 
-    Run.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
+    Run.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f, {"slope20_up_walk"});
     Run.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
 }
 
@@ -189,6 +274,9 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
         ReviewRun Run(Session, Recorder);
         PlayScenarios(Run);
         (void)Recorder.CaptureNewFrames();
+        std::filesystem::path TimelinePath = Directory;
+        TimelinePath.replace_extension(".timeline.json");
+        Run.GetTimeline().Write(TimelinePath);
     }
     const cli::MovieWriteResult Result = Recorder.Finish();
     INFO(Result.ErrorMessage);

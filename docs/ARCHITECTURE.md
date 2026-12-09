@@ -530,7 +530,7 @@ python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
 $env:PLANA_UPDATE_MOTION_BASELINE = 1; .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"; Remove-Item Env:PLANA_UPDATE_MOTION_BASELINE
 
-# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
+# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie with buttons that play its worst foot slide, jerk and body snap at half speed and a graph of foot heights, speed and clip switches that follows the video, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
 python scripts/motion_variants.py run scratch/variants/<date> --batch A
 python scripts/motion_variants.py page scratch/variants/<date> --batch A
 
