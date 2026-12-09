@@ -4,9 +4,9 @@ on:
   push:
     branches: ["main"]
   # Draft pull requests run no CI (see Detect changes); marking one ready for review starts the pull request run.
-  # A pull request runs the fast jobs (clang-format, Linux headless-debug and headless-release, mutation); the slow
-  # jobs (Windows, Linux sanitizers) report success without building and run for real in the merge queue. See
-  # "Queue-only jobs" below.
+  # A pull request runs the fast jobs (clang-format, Linux headless-debug and headless-release, Windows (windows-debug)
+  # build, mutation); the slow jobs (Windows clang-tidy and release, Linux sanitizers) report success without building
+  # and run for real in the merge queue. See "Queue-only jobs" below.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue: GitHub tests each queued pull request merged on top of main and the pull requests ahead of it,
@@ -36,12 +36,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'merge_group' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Queue-only jobs: Windows (all presets) and Linux headless-sanitize-* take the longest and rarely fail where the
-# fast jobs pass, so a pull request run skips their steps (the job still runs and succeeds, which satisfies the
+# Queue-only jobs: Windows clang-tidy, Windows release and Linux headless-sanitize-* take the longest and rarely fail
+# where the fast jobs pass, so a pull request run skips their steps (the job still runs and succeeds, which satisfies the
 # required checks so the pull request can enter the merge queue). The merge queue, main pushes, manual runs and the
 # nightly run build and test them in full. main only takes changes through the merge queue, and the queue requires the
 # checks of its own run, so a pull request's skipped success never lets a change into main. To run the whole matrix on
 # a pull request's branch before queueing it, start this workflow by hand on that branch (workflow_dispatch).
+# A pull request still builds and tests Windows (windows-debug) without clang-tidy, so Windows-only code (DevTools)
+# that does not compile fails on the pull request instead of in the merge queue.
 
 jobs:
   # Decides whether the C++ matrix must build. Only pull requests and merge queue entries that touch nothing but
@@ -164,9 +166,9 @@ jobs:
     needs: changes
     # Run even if `changes` failed: its output is then empty and the steps below fall back to a full build.
     if: ${{ !cancelled() }}
-    # A pull request run only reports the check (see Queue-only jobs at the top), so it takes a Linux runner, which
-    # starts sooner than a Windows one.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'windows-latest' }}
+    # On a pull request only `Windows (windows-debug) build` builds; the other jobs only report the check (see
+    # Queue-only jobs at the top), so they take a Linux runner, which starts sooner than a Windows one.
+    runs-on: ${{ (github.event_name != 'pull_request' || (matrix.preset == 'windows-debug' && matrix.part.name == 'build')) && 'windows-latest' || 'ubuntu-latest' }}
     # A hung test fails at its CTest timeout (CMakePresets.json, 20 min); this catches anything else that hangs, well above
     # a cold run that rebuilds every vcpkg port (~2 h on Windows), instead of GitHub's 6 h default holding the merge queue.
     timeout-minutes: 180
@@ -183,8 +185,9 @@ jobs:
           - { name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
           - { name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
     env:
-      # Queue-only job: pull requests skip the build (see Queue-only jobs at the top).
-      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && github.event_name != 'pull_request' }}
+      # Queue-only jobs: pull requests skip the build except in `Windows (windows-debug) build` (see Queue-only jobs at
+      # the top).
+      RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || (matrix.preset == 'windows-debug' && matrix.part.name == 'build')) }}
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty for the build job.
       TIDY_SHARD: ${{ matrix.part.tidy_shard }}
       SHARDS: ${{ matrix.part.shards }}
@@ -198,7 +201,7 @@ jobs:
       - name: Skip build (pull request or docs-only change)
         if: env.RUN_BUILD != 'true'
         shell: pwsh
-        run: echo "Docs-only change, or a pull request run (Windows builds and tests in the merge queue); skipping the C++ build and tests."
+        run: echo "Docs-only change, or a pull request run (Windows clang-tidy and release run in the merge queue); skipping the C++ build and tests."
 
       - name: Checkout repository
         if: env.RUN_BUILD == 'true'
@@ -813,25 +816,31 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
   # Report each preset's jobs under the preset's own name, the required checks "Windows (<preset>)" and
-  # "Linux (<preset>)". GitHub gives a matrix job one joint result, so a failure in any Windows (or Linux) job fails
-  # every Windows (or Linux) check: read the failing "Windows (...)" or "Linux (...)" job above.
+  # "Linux (<preset>)". GitHub gives a matrix job one joint result, so each check reads the results of its own
+  # preset's jobs from this run (scripts/ci/preset_result.sh): a failing headless-debug job no longer marks the
+  # sanitizer checks failed. The check fails if the matrix was cancelled, if no job of the preset is found, or if any
+  # of them did not succeed.
   windows-result:
     name: Windows (${{ matrix.preset }})
     needs: windows
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # lists this run's jobs
     strategy:
       matrix:
         preset: [windows-debug, windows-release]
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
       - name: Result of the Windows jobs
         env:
-          RESULT: ${{ needs.windows.result }}
-          PRESET: ${{ matrix.preset }}
-        run: |
-          echo "Windows jobs: $RESULT ($PRESET ran in 'Windows ($PRESET) build' and 'clang-tidy 1/3' to '3/3')."
-          [ "$RESULT" = "success" ]
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MATRIX_RESULT: ${{ needs.windows.result }}
+        run: bash scripts/ci/preset_result.sh "Windows (${{ matrix.preset }}) "
 
   linux-result:
     name: Linux (${{ matrix.preset }})
@@ -839,14 +848,18 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # lists this run's jobs
     strategy:
       matrix:
         preset: [headless-debug, headless-release, headless-sanitize-address, headless-sanitize-thread]
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
       - name: Result of the Linux jobs
         env:
-          RESULT: ${{ needs.linux-headless.result }}
-          PRESET: ${{ matrix.preset }}
-        run: |
-          echo "Linux jobs: $RESULT (see the 'Linux ($PRESET) ...' jobs above)."
-          [ "$RESULT" = "success" ]
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MATRIX_RESULT: ${{ needs.linux-headless.result }}
+        run: bash scripts/ci/preset_result.sh "Linux (${{ matrix.preset }}) "

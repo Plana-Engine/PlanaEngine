@@ -13,7 +13,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -25,6 +24,7 @@
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Timer.h"

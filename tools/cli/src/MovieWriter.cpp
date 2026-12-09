@@ -4,12 +4,14 @@
 #include <cmath>
 #include <format>
 #include <fstream>
-#include <nlohmann/json.hpp>
+#include <optional>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -53,9 +55,9 @@ bool PrepareDirectory(const std::filesystem::path& Directory, std::string& OutEr
 
 // Engine audio frames that belong to video frames [0, FrameNumber): rounded so any tick length stays in sync.
 // The PNG capture metadata text as JSON (an empty object when there is none or it does not parse).
-nlohmann::json ParseCaptureMetadata(const std::string& Text) {
-    nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
-    return Parsed.is_discarded() || Text.empty() ? nlohmann::json::object() : Parsed;
+core::Json ParseCaptureMetadata(const std::string& Text) {
+    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    return Parsed.has_value() ? std::move(*Parsed) : core::Json::MakeObject();
 }
 
 u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
@@ -248,7 +250,7 @@ MovieWriteResult MovieRecorder::Finish() {
     }
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
 
-    const nlohmann::json Description = {
+    const core::Json Description = {
         {"frame_rate", 1.0 / FrameDurationSec},
         {"frame_count", FramesWritten},
         {"dropped_frames", FramesDropped},

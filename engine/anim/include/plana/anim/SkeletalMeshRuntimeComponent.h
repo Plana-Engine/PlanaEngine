@@ -13,6 +13,8 @@ namespace plana::anim {
 
 // Defined in engine/anim/src only (AnimatorRuntimeComponent.h declares it too).
 struct AnimationWriteKey;
+// The game component this one follows (AnimationComponents.h).
+struct SkeletalMeshComponent;
 
 // What the animation of one SkeletalMesh entity shows this tick, for the modules that draw or follow it (render
 // extraction, ragdoll activation, foot IK, camera targets): skinning matrices, morph weights and the humanoid avatar
@@ -23,6 +25,7 @@ struct AnimationWriteKey;
 struct SkeletalMeshRuntimeComponent {
     // Only anim changes this component (AGENTS.md rule `write-owner`).
     using WriteKey = AnimationWriteKey;
+    using RuntimeOf = SkeletalMeshComponent;
 
     // The entity shows its SkeletalMesh MasterPose's pose (skeletons compatible); its own fields below stay empty.
     bool UsesMasterPose = false;

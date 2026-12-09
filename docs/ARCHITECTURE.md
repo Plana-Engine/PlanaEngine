@@ -234,6 +234,9 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르면 다른 컴포넌트, 동시에 켤 수 있는 기능은 기능마다 컴포넌트, 여럿 중 하나를 고르는 상태는 enum 필드로 둡니다.
+  다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkeletalMesh`, `Animator`; `Projection` → `Camera`).
+  엔진은 빠진 것을 대신 붙이지 않고(Bevy required components와 다름), 씬·프리팹 로드, 프리팹 스폰, 에이전트·DevTools 편집이 빠진 것을 모두 적은 오류로 편집 전체를 거절하며, 남은 컴포넌트가 필요로 하는 컴포넌트를 떼는 편집도 거절합니다(`World::FindMissingRequiredComponents`).
+  게임 코드는 컴포넌트를 붙이거나 떼지 않고 프리팹으로만 엔티티를 만들며, assert가 켜진 빌드는 매 고정 틱 C++ 코드(테스트, 엔진 모듈)가 직접 만든 엔티티도 검사합니다.
   컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
   - **명령 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다.
@@ -332,6 +335,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   엔진 시스템은 `Reads`/`Writes` 선언과 접근 기록 검사로 같은 규칙을 지킵니다.
   엔진 시스템이 계산해 쓰는 값은 모두 `<Name>RuntimeComponent`에 둡니다.
   이름은 짝이 되는 게임 값 컴포넌트 이름 뒤에 `Runtime`을 붙이고(`CharacterController` → `CharacterControllerRuntime`; 월드 기준 결과는 Bevy처럼 `Global` 접두사, `Transform` → `GlobalTransform`), 이 컴포넌트는 게임 값 컴포넌트(`<Name>Component`)가 있는 엔티티에 주인 모듈이 붙이고 떼며(`World::MatchRuntimeComponents`), 저장하지 않습니다.
+  런타임 컴포넌트는 `using RuntimeOf = <Name>Component;`로 짝이 되는 게임 값 컴포넌트를 밝히므로, 짝은 컴파일할 때 검사됩니다.
   쓰기 열쇠(`<Module>WriteKey`)는 주인 모듈마다 하나이고 그 모듈 `src/`에만 정의되므로, 다른 모듈과 게임이 쓰면 컴파일 에러가 납니다.
   `Transform`은 엔티티마다 주인이 하나입니다.
   물리가 움직이는 엔티티(동적 바디, 캐릭터, 켜진 래그돌; `physics::TransformMovedByPhysics`)는 물리가 쓰고 다른 쪽은 `physics::TeleportRequest`를 보내며, 나머지는 그 엔티티를 움직이는 모듈 하나(키네마틱 이동, 카메라 리그, 타임라인, 소켓, 게임)가 씁니다.
@@ -501,9 +505,13 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 # Reproduction info inside any engine PNG (PrtScr in a window, render_capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
-# Motion quality numbers of the Third Person Sample player (foot slide, sink/float, jerk, response times, joint directions) vs tests/games/third_person_sample/motion_quality_baseline.json (O3DE motion matching on flat ground, capsule turning itself or following the animation: tests/games/third_person_sample/motion_quality_baseline_o3de.json, tests/games/third_person_sample/motion_quality_baseline_o3de_follow.json); every scenario starts its animation over and the flat ones are the mean of three start times; CI adds the table to the job summary. Re-record only for an intended motion change, and say why in the commit
+# Motion quality numbers of the Third Person Sample player (foot slide, sink/float, jerk, response times, joint directions) for each committed locomotion variant in tests/games/third_person_sample/motion_variants/ (<id>.variant.json: player component fields such as profiles, tuning patches) vs its <id>.baseline.json; every scenario starts its animation over and the flat ones are the mean of three start times; CI adds the table to the job summary. Re-record only for an intended motion change, and say why in the commit
 .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
 $env:PLANA_UPDATE_MOTION_BASELINE = 1; .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"; Remove-Item Env:PLANA_UPDATE_MOTION_BASELINE
+
+# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
+python scripts/motion_variants.py run scratch/variants/<date> --batch A
+python scripts/motion_variants.py page scratch/variants/<date> --batch A
 
 # Headless-load every gitignored content/local scene (CI never sees them; -All adds committed scenes, -Render uses the GPU).
 # scripts/build.ps1 runs it after every build: a scene that fails is backed up and converted with scripts/migrate_scenes.py,

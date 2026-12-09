@@ -238,6 +238,13 @@ public:
             !PoolsByName.contains(Descriptor.Name),
             "Duplicate component descriptor name registered under a different C++ type"
         );
+        // Every `<Name>Runtime` declares the game component it follows, and only those do (AGENTS.md rule
+        // `write-owner`).
+        PLANA_ASSERT(
+            Descriptor.Name.ends_with("Runtime") == RuntimeComponent<ComponentType>,
+            "component '{}': a name ending in Runtime and `using RuntimeOf = <Name>Component;` go together",
+            Descriptor.Name
+        );
 
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
@@ -342,12 +349,13 @@ public:
         requires OwnedComponent<ComponentType>
     [[nodiscard]] bool Remove(EntityId Entity) = delete;
 
-    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding InputType gets a
-    // RuntimeType with default values, and a RuntimeType whose InputType is gone is removed. The owning module calls
-    // it once per tick before its systems write RuntimeType.
-    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
-        requires OwnedComponent<RuntimeType>
+    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding
+    // RuntimeType::RuntimeOf gets a RuntimeType with default values, and a RuntimeType whose game component is gone is
+    // removed. The owning module calls it once per tick before its systems write RuntimeType.
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
     void MatchRuntimeComponents(const typename RuntimeType::WriteKey& Key) {
+        using InputType = typename RuntimeType::RuntimeOf;
         const World& ReadWorld = *this;
         std::vector<EntityId> Missing;
         ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
@@ -369,12 +377,12 @@ public:
         }
     }
 
-    // The writable RuntimeType of an entity holding InputType (added when MatchRuntimeComponents has not run yet), or
-    // nullptr without InputType. The pointer is valid until the next add or remove of a RuntimeType.
-    template <ReflectableComponent RuntimeType, ReflectableComponent InputType>
-        requires OwnedComponent<RuntimeType>
+    // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (added when MatchRuntimeComponents has not
+    // run yet), or nullptr without it. The pointer is valid until the next add or remove of a RuntimeType.
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
     [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& Key, EntityId Entity) {
-        if (!Has<InputType>(Entity)) {
+        if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
             return nullptr;
         }
         return &GetOrAdd<RuntimeType>(Key, Entity);
@@ -615,6 +623,23 @@ public:
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
     // have a ChildOf parent.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
+    // Every required component (TypeBuilder::Requires) the entity would lack once AddedComponents (a {"Name": {...}}
+    // object, or null) are put on and RemovedComponents taken off, as one message naming all of them; empty when
+    // nothing is missing. Entity may be invalid (a new entity: only AddedComponents count). Every edit path calls
+    // this before it changes the world and refuses the edit on a message: scene and prefab loads, prefab spawns, agent
+    // and DevTools edits. Nothing is ever added for you.
+    [[nodiscard]] std::string FindMissingRequiredComponents(
+        EntityId Entity,
+        const core::Json& AddedComponents = core::Json{},
+        std::span<const std::string> RemovedComponents = {}
+    ) const;
+    // FindMissingRequiredComponents for every alive entity, listing each that lacks one ("entity <uuid> (<name>): ...",
+    // one per line); empty when none does.
+    [[nodiscard]] std::string FindAllMissingRequiredComponents() const;
+    // FindAllMissingRequiredComponents, but only when components were added or removed since the last call (empty
+    // otherwise). Runtime calls it every fixed tick in builds with asserts, which catches what C++ code (tests,
+    // engine modules) put together without going through a checked edit path.
+    [[nodiscard]] std::string RecheckRequiredComponents() const;
     // Keeps "GlobalTransform exactly where Transform is": adds it (with the Transform values, exact for a root) or
     // removes it. World calls this whenever a Transform is added or removed, so readers never miss a GlobalTransform.
     void MatchGlobalTransform(EntityId Entity);
@@ -761,6 +786,8 @@ private:
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
+    // Alive entity count and pool sizes at the last RecheckRequiredComponents.
+    mutable u64 LastRequiredCheckSignature = 0;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 UuidNamespace = 0;

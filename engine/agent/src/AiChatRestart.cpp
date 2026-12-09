@@ -5,13 +5,13 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <system_error>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/ChildProcess.h"
 
@@ -23,18 +23,18 @@ namespace {
 constexpr std::size_t MaxLogTailLines = 60;
 constexpr std::size_t MaxLogTailCharacters = 6000;
 
-[[nodiscard]] std::optional<nlohmann::json> ReadJsonFile(const std::filesystem::path& Path) {
+[[nodiscard]] std::optional<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
     std::ifstream Stream(Path, std::ios::binary);
     if (!Stream.is_open()) {
         return std::nullopt;
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    nlohmann::json Root = nlohmann::json::parse(Text.str(), nullptr, false);
-    if (!Root.is_object()) {
+    core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    if (!Root.IsObject()) {
         return std::nullopt;
     }
-    return std::optional<nlohmann::json>{std::in_place, std::move(Root)};
+    return std::optional<core::Json>{std::in_place, std::move(Root)};
 }
 
 [[nodiscard]] std::string ReadLogTail(const std::filesystem::path& Path) {
@@ -107,7 +107,7 @@ bool WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& 
     if (!ArgumentLine.empty() && ArgumentLine.front() == ' ') {
         ArgumentLine.erase(0, 1);
     }
-    const nlohmann::json Root = {
+    const core::Json Root = {
         {"wait_process_id", Plan.WaitProcessId},
         {"build_directory", Plan.BuildDirectory},
         {"targets", Plan.Targets},
@@ -159,7 +159,7 @@ platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
 }
 
 std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPath) {
-    const std::optional<nlohmann::json> Plan = ReadJsonFile(std::filesystem::path(PlanPath));
+    const std::optional<core::Json> Plan = ReadJsonFile(std::filesystem::path(PlanPath));
     if (!Plan.has_value()) {
         return std::nullopt;
     }
@@ -176,7 +176,7 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
         return std::nullopt;
     }
     const std::filesystem::path ResultPath(ResultPathText);
-    const std::optional<nlohmann::json> Result = ReadJsonFile(ResultPath);
+    const std::optional<core::Json> Result = ReadJsonFile(ResultPath);
     if (!Result.has_value()) {
         return std::nullopt;
     }

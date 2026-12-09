@@ -2,11 +2,16 @@
 // stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
 // bones are read after animation and IK. Every scenario starts its animation over; the flat ones run once per start
 // time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
-// response times, knee/foot/palm directions and left/right symmetry) are compared with
-// tests/games/third_person_sample/motion_quality_baseline.json: a number worse than its baseline by more than the
-// tolerance fails the test. Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull
-// request shows the numbers before and after its change. An intended change records new baselines: run the test with
-// PLANA_UPDATE_MOTION_BASELINE=1 and commit the file.
+// response times, knee/foot/palm directions and left/right symmetry) of each committed locomotion variant
+// (tests/games/third_person_sample/motion_variants/<id>.variant.json: player component fields, tuning patches) are
+// compared with its <id>.baseline.json: a number worse than its baseline by more than the tolerance fails the test.
+// Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull request shows the numbers
+// before and after its change. An intended change records new baselines: run the test with
+// PLANA_UPDATE_MOTION_BASELINE=1 and commit the files. Every largest-value number also names its worst moment: the
+// scenario time, the start time it happened in and the animation playing then (the clip motion matching chose, or the
+// heaviest blend space clip). With PLANA_MOTION_RESULT_DIR set, each variant also writes its numbers and worst moments
+// to <dir>/<variant id>.metrics.json for scripts to compare runs; PLANA_MOTION_VARIANTS_DIR measures experimental
+// variants from another folder the same way.
 
 #include <algorithm>
 #include <array>
@@ -16,23 +21,29 @@
 #include <format>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "MotionVariant.h"
 #include "TestGpu.h"
 #include "ThirdPersonMotionScenarios.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/platform/Process.h"
 
-#if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_BASELINE_PATH)
+#if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_VARIANT_DIR)
 
 namespace {
 
@@ -112,6 +123,8 @@ struct BodyFrame {
     std::array<std::optional<PalmPoints>, 2> Palms{};
     glm::dvec3 CapsuleVelocityMps{0.0};
     bool Grounded = false;
+    // The animation playing: "<state>: <clip>" (DescribeAnimation).
+    std::string Animation;
 
     // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the -X side of a body
     // facing -Z).
@@ -173,7 +186,50 @@ struct BodyFrame {
     };
 }
 
-[[nodiscard]] BodyFrame ReadBody(const ThirdPersonSampleSession& Session) {
+// "<state>: <clip>" of the player this tick: the clip motion matching plays, else the heaviest blend space clip, else
+// the state's own clip. The animation engine's inspection is slow for every tick, so each name is looked up once per
+// state, motion matching clip and heaviest blend space clip, and kept in Names.
+[[nodiscard]] std::string DescribeAnimation(
+    const ThirdPersonSampleSession& Session,
+    std::map<std::string, std::string>& Names
+) {
+    const auto* Run = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
+    if (Run == nullptr) {
+        return {};
+    }
+    const auto Heaviest = std::ranges::max_element(Run->BlendWeights);
+    const std::string Key = std::format(
+        "{}/{}/{}/{}",
+        core::EnumName(Run->ActiveState),
+        Run->ActiveCustomStateName,
+        Run->MotionMatching.Active ? Run->MotionMatching.ClipIndex : -1,
+        Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest)
+    );
+    if (const auto Found = Names.find(Key); Found != Names.end()) {
+        return Found->second;
+    }
+    const nlohmann::json Animation =
+        Session.Engine.GetAnimationEngine().InspectEntity(Session.Engine.GetWorld(), Session.Player);
+    std::string Clip = Animation.value("active_clip", std::string{});
+    const nlohmann::json& Motion = Animation.value("motion_matching", nlohmann::json::object());
+    if (!Motion.value("active", false)) {
+        f64 HeaviestWeight = 0.0;
+        for (const nlohmann::json& Entry : Animation.value("blend_space_2d", nlohmann::json::array())) {
+            const f64 Weight = Entry.value("weight", 0.0);
+            if (Weight > HeaviestWeight) {
+                HeaviestWeight = Weight;
+                Clip = Entry.value("clip", std::string{});
+            }
+        }
+    }
+    const std::string State = Animation.value("active_custom_state", std::string{});
+    std::string Name =
+        std::format("{}: {}", State.empty() ? Animation.value("active_state", std::string{}) : State, Clip);
+    Names.emplace(Key, Name);
+    return Name;
+}
+
+[[nodiscard]] BodyFrame ReadBody(const ThirdPersonSampleSession& Session, std::map<std::string, std::string>& Names) {
     BodyFrame Body;
     Body.Hips = RequireBone(Session, Bone::Hips);
     Body.Head = RequireBone(Session, Bone::Head);
@@ -195,6 +251,7 @@ struct BodyFrame {
     const physics::CharacterControllerRuntimeComponent& Character = Session.PlayerCharacter();
     Body.CapsuleVelocityMps = glm::dvec3{Character.Velocity};
     Body.Grounded = Character.IsGrounded;
+    Body.Animation = DescribeAnimation(Session, Names);
     return Body;
 }
 
@@ -228,6 +285,21 @@ struct FootContact {
     return Contact;
 }
 
+// When a largest-value number happened: the tick from the scenario's start (after standing), the extra standing ticks
+// of the run it happened in, and the animation playing then.
+struct WorstMoment {
+    f64 Value = 0.0;
+    i32 StartStandTicks = 0;
+    usize Tick = 0;
+    std::string Animation;
+};
+
+// One setup's numbers ("<scenario>.<name>_<unit>") and the worst moment of each largest-value number.
+struct MotionResults {
+    std::map<std::string, f64> Values;
+    std::map<std::string, WorstMoment> Worst;
+};
+
 // What a scenario measures beyond the common numbers.
 struct ScenarioOptions {
     // Both feet leave the ground in a running stride, so a floating support foot is only measured without flight.
@@ -243,28 +315,39 @@ public:
         : Rest(FootRest)
         , Options(MeasureOptions) {}
 
-    void Add(const BodyFrame& Body) {
+    void Add(const BodyFrame& Body, usize Tick) {
+        Now = {.Tick = Tick, .Animation = Body.Animation};
         AddFeet(Body);
         AddJerk(Body);
         AddOrientation(Body);
         ++Ticks;
     }
 
-    // Writes the scenario's numbers as "<Scenario>.<name>_<unit>".
-    void Report(std::string_view Scenario, std::map<std::string, f64>& Metrics) {
+    // Writes the scenario's numbers as "<Scenario>.<name>_<unit>", and the worst moment of each largest-value one.
+    void Report(std::string_view Scenario, MotionResults& Results, i32 StartStandTicks = 0) {
         const auto Put = [&](std::string_view Name, f64 Value) {
-            Metrics[std::format("{}.{}", Scenario, Name)] = Value;
+            const std::string Key = std::format("{}.{}", Scenario, Name);
+            Results.Values[Key] = Value;
+            if (const auto Found = Worst.find(std::string(Name)); Found != Worst.end()) {
+                WorstMoment Moment = Found->second;
+                Moment.Value = Value;
+                Moment.StartStandTicks = StartStandTicks;
+                Results.Worst[Key] = std::move(Moment);
+            }
         };
         for (usize Side = 0; Side < 2; ++Side) {
             EndContact(Side);
         }
         f64 SlideSumM = 0.0;
         f64 SlideMaxM = 0.0;
-        for (const f64 SlideM : StepSlidesM) {
-            SlideSumM += SlideM;
-            SlideMaxM = std::max(SlideMaxM, SlideM);
+        for (const StepSlide& Step : StepSlides) {
+            SlideSumM += Step.SlideM;
+            if (Step.SlideM > SlideMaxM) {
+                SlideMaxM = Step.SlideM;
+                Worst["foot_slide_max_step_cm"] = Step.Start;
+            }
         }
-        const f64 SlideMeanM = StepSlidesM.empty() ? 0.0 : SlideSumM / static_cast<f64>(StepSlidesM.size());
+        const f64 SlideMeanM = StepSlides.empty() ? 0.0 : SlideSumM / static_cast<f64>(StepSlides.size());
         Put("foot_slide_per_step_cm", SlideMeanM * 100.0);
         Put("foot_slide_max_step_cm", SlideMaxM * 100.0);
         Put("foot_sink_max_cm", MaxSinkM * 100.0);
@@ -298,7 +381,22 @@ private:
         bool Active = false;
         i32 Ticks = 0;
         f64 SlideM = 0.0;
+        // The tick the foot touched down.
+        WorstMoment Start;
     };
+
+    struct StepSlide {
+        f64 SlideM = 0.0;
+        WorstMoment Start;
+    };
+
+    // Raises Max to Value, remembering this tick as the worst moment of Metric.
+    void RaiseMax(f64& Max, f64 Value, std::string_view Metric) {
+        if (Value > Max) {
+            Max = Value;
+            Worst[std::string(Metric)] = Now;
+        }
+    }
 
     // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
     // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps
@@ -310,7 +408,7 @@ private:
         for (usize Side = 0; Side < 2; ++Side) {
             const LegPoints& Leg = Body.Legs[Side];
             const FootContact Foot = MeasureFoot(Leg, Rest, Side);
-            MaxSinkM = std::max(MaxSinkM, Foot.SinkM);
+            RaiseMax(MaxSinkM, Foot.SinkM, "foot_sink_max_cm");
             LowestM = std::min(LowestM, Foot.HeightM);
             HeightSumM[Side] += Foot.HeightM;
             if (Ticks == 0) {
@@ -326,13 +424,16 @@ private:
                 continue;
             }
             ContactSpan& Span = Contacts[Side];
+            if (!Span.Active) {
+                Span.Start = Now;
+            }
             Span.Active = true;
             ++Span.Ticks;
             Span.SlideM +=
                 std::min(glm::length(Flat(Leg.Ankle - Previous.Ankle)), glm::length(Flat(Leg.Toes - Previous.Toes)));
         }
         if (Body.Grounded) {
-            MaxFloatM = std::max(MaxFloatM, LowestM);
+            RaiseMax(MaxFloatM, LowestM, "support_foot_float_max_cm");
         }
         PreviousLegs = Body.Legs;
     }
@@ -340,7 +441,7 @@ private:
     void EndContact(usize Side) {
         ContactSpan& Span = Contacts[Side];
         if (Span.Active && Span.Ticks >= MinContactTicks) {
-            StepSlidesM.push_back(Span.SlideM);
+            StepSlides.push_back({.SlideM = Span.SlideM, .Start = Span.Start});
         }
         Span = ContactSpan{};
     }
@@ -368,7 +469,7 @@ private:
                 History[3][Joint] - 3.0 * History[2][Joint] + 3.0 * History[1][Joint] - History[0][Joint];
             const f64 Jerk = glm::length(Difference) / TickCubedSec;
             JerkSquaredSum += Jerk * Jerk;
-            MaxJerk = std::max(MaxJerk, Jerk);
+            RaiseMax(MaxJerk, Jerk, "jerk_max_mps3");
             ++JerkSamples;
         }
     }
@@ -389,14 +490,14 @@ private:
             const glm::dvec3 KneeBend = Flat(Leg.Knee - (Leg.UpperLeg + Along * HipToAnkle));
             // Only on the ground: a swinging leg kicked back points its toes backward behind a forward knee.
             if (Contacts[Side].Active && glm::length(KneeBend) >= MinKneeBendM) {
-                MaxKneeOffToeDeg = std::max(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward));
+                RaiseMax(MaxKneeOffToeDeg, AngleBetweenDeg(KneeBend, FootForward), "knee_off_toe_direction_max_deg");
             }
             // Toe-out turns the left foot toward its outside (-X when facing -Z) and the right foot toward +X.
             const f64 YawDeg = SignedYawDeg(Forward, FootForward);
             const f64 ToeOutDeg = Side == 0 ? YawDeg : -YawDeg;
             ToeOutSumDeg[Side] += ToeOutDeg;
             if (Contacts[Side].Active) {
-                MaxToeOutDeg = std::max(MaxToeOutDeg, std::abs(ToeOutDeg));
+                RaiseMax(MaxToeOutDeg, std::abs(ToeOutDeg), "toe_out_max_deg");
             }
         }
         const std::optional<PalmPoints>& LeftPalm = Body.Palms[0];
@@ -414,7 +515,10 @@ private:
     i32 Ticks = 0;
     std::array<ContactSpan, 2> Contacts{};
     std::array<LegPoints, 2> PreviousLegs{};
-    std::vector<f64> StepSlidesM;
+    std::vector<StepSlide> StepSlides;
+    // This tick (Add), and the worst moment of each largest-value number by its name without the scenario.
+    WorstMoment Now;
+    std::map<std::string, WorstMoment> Worst;
     f64 MaxSinkM = 0.0;
     f64 MaxFloatM = 0.0;
     std::array<std::array<glm::dvec3, 6>, 4> History{};
@@ -452,7 +556,7 @@ public:
             Session.Step(StandTicks);
         }
         Bodies.clear();
-        Bodies.push_back(ReadBody(Session));
+        Bodies.push_back(ReadBody(Session, AnimationNames));
     }
 
     // Holds the stick; returns the index of the first body recorded under this input.
@@ -460,7 +564,7 @@ public:
         const usize First = Bodies.size();
         for (i32 Tick = 0; Tick < Input.Ticks; ++Tick) {
             Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
-            Bodies.push_back(ReadBody(Session));
+            Bodies.push_back(ReadBody(Session, AnimationNames));
         }
         return First;
     }
@@ -473,7 +577,7 @@ public:
                 return;
             }
             Session.StepWithStick(1, Input.MoveAxis, Input.Sprint);
-            Bodies.push_back(ReadBody(Session));
+            Bodies.push_back(ReadBody(Session, AnimationNames));
         }
         FAIL(std::format("the player did not reach z = {} m in {} ticks", TargetZM, MaxTicks));
     }
@@ -482,7 +586,7 @@ public:
     [[nodiscard]] MotionMeasure Measure(usize First, const RestHeights& Rest, ScenarioOptions Options) const {
         MotionMeasure Result(Rest, Options);
         for (usize Index = First; Index < Bodies.size(); ++Index) {
-            Result.Add(Bodies[Index]);
+            Result.Add(Bodies[Index], Index);
         }
         return Result;
     }
@@ -491,6 +595,7 @@ public:
 
 private:
     ThirdPersonSampleSession& Session;
+    std::map<std::string, std::string> AnimationNames;
     i32 StandTicks = 0;
 };
 
@@ -566,16 +671,11 @@ private:
     return Rest;
 }
 
-void MeasureIdle(
-    ThirdPersonSampleSession& Session,
-    const RestHeights& Rest,
-    i32 StandTicks,
-    std::map<std::string, f64>& Metrics
-) {
+void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, i32 StandTicks, MotionResults& Results) {
     ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     const usize First = Run.Hold({.Ticks = 180});
-    Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Metrics);
+    Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Results, StandTicks);
 }
 
 // Starts from standing, holds the stick forward for 4 s and lets go for 2 s on the flat lane.
@@ -585,22 +685,22 @@ void MeasureGait(
     std::string_view Name,
     bool Sprint,
     i32 StandTicks,
-    std::map<std::string, f64>& Metrics
+    MotionResults& Results
 ) {
     ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     const usize StartIndex = Run.Hold({.Ticks = 60, .MoveAxis = StickForward, .Sprint = Sprint});
     const usize SteadyIndex = Run.Hold({.Ticks = 180, .MoveAxis = StickForward, .Sprint = Sprint});
-    Metrics[std::format("{}.start_to_speed_sec", Name)] = TimeToSpeedSec(Run.Bodies, StartIndex);
+    Results.Values[std::format("{}.start_to_speed_sec", Name)] = TimeToSpeedSec(Run.Bodies, StartIndex);
     const ScenarioOptions Moving{.MeasureFloat = !Sprint};
-    Run.Measure(SteadyIndex, Rest, Moving).Report(Name, Metrics);
-    Run.Measure(StartIndex, Rest, Moving).Report(std::format("{}_start", Name), Metrics);
+    Run.Measure(SteadyIndex, Rest, Moving).Report(Name, Results, StandTicks);
+    Run.Measure(StartIndex, Rest, Moving).Report(std::format("{}_start", Name), Results, StandTicks);
 
     const usize StopIndex = Run.Hold({.Ticks = 120});
     const std::string StopName = std::format("{}_stop", Name);
-    Metrics[StopName + ".capsule_stop_sec"] = TimeToStopSec(Run.Bodies, StopIndex);
-    Metrics[StopName + ".settle_sec"] = TimeToSettleSec(Run.Bodies, StopIndex, Rest);
-    Run.Measure(StopIndex, Rest, {}).Report(StopName, Metrics);
+    Results.Values[StopName + ".capsule_stop_sec"] = TimeToStopSec(Run.Bodies, StopIndex);
+    Results.Values[StopName + ".settle_sec"] = TimeToSettleSec(Run.Bodies, StopIndex, Rest);
+    Run.Measure(StopIndex, Rest, {}).Report(StopName, Results, StandTicks);
 }
 
 // Moves forward for 1.5 s, then turns the stick to Stick and keeps it there for 2 s.
@@ -611,122 +711,95 @@ void MeasureTurn(
     core::Vec2 Stick,
     bool Sprint,
     i32 StandTicks,
-    std::map<std::string, f64>& Metrics
+    MotionResults& Results
 ) {
     ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM - 10.0}, 0.0f);
     Run.Hold({.Ticks = 90, .MoveAxis = StickForward, .Sprint = Sprint});
     const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
-    Metrics[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
-    Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Metrics);
+    Results.Values[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
+    Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Results, StandTicks);
 }
 
 // Walks or sprints up the 0.2 m stairs to the landing, and walks back down them.
-void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
+void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
     for (const bool Sprint : {false, true}) {
         ScenarioRun Run(Session);
         Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f);
         Run.HoldUntilZ({.MoveAxis = StickForward, .Sprint = Sprint}, -7.0, false, 600);
         REQUIRE(Session.PlayerTransform().Position.Y > StairsLandingTopM - 0.1);
-        Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Sprint ? "stairs_up_sprint" : "stairs_up_walk", Metrics);
+        Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Sprint ? "stairs_up_sprint" : "stairs_up_walk", Results);
     }
     ScenarioRun Run(Session);
     Run.Start(glm::dvec3{StairsXM, StairsLandingTopM + 0.05, -7.0}, 180.0f);
     Run.HoldUntilZ({.MoveAxis = StickForward}, -1.0, true, 600);
-    Run.Measure(1, Rest, {}).Report("stairs_down_walk", Metrics);
+    Run.Measure(1, Rest, {}).Report("stairs_down_walk", Results);
 }
 
 // Walks up the 20 degree slope to its platform and back down.
-void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, std::map<std::string, f64>& Metrics) {
+void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
     ScenarioRun Up(Session);
     Up.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
     Up.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
-    Up.Measure(1, Rest, {}).Report("slope20_up_walk", Metrics);
+    Up.Measure(1, Rest, {}).Report("slope20_up_walk", Results);
 
     ScenarioRun Down(Session);
     Down.Start(glm::dvec3{SlopeXM, SlopeTopM + 0.05, SlopeTopZM - 1.5}, 180.0f);
     Down.HoldUntilZ({.MoveAxis = StickForward}, -6.0, true, 600);
-    Down.Measure(1, Rest, {}).Report("slope20_down_walk", Metrics);
+    Down.Measure(1, Rest, {}).Report("slope20_down_walk", Results);
 }
 
-// One measured setup: the character's animation graph and tuning profiles (empty = the scene's own) and the baseline
-// file next to tests/games/third_person_sample/motion_quality_baseline.json.
-struct MotionQualitySetup {
-    std::string_view Title;
-    std::string_view GraphProfile;
-    std::string_view TuningProfile;
-    std::string_view BaselineFileName;
-    // Stairs and slopes are measured only for the scene's own setup.
-    bool FlatOnly = false;
-};
+// The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json next to <id>.baseline.json.
+[[nodiscard]] std::filesystem::path CommittedVariantDirectory() {
+    return std::filesystem::path{PLANA_TEST_MOTION_VARIANT_DIR};
+}
 
-constexpr MotionQualitySetup SceneSetup{
-    .Title = "Third Person Sample",
-    .BaselineFileName = "motion_quality_baseline.json",
-};
-// Motion matching on the O3DE takes, the capsule turning itself (turn_follows_animation_blend 0) or following the
-// animation's own turn (1).
-constexpr MotionQualitySetup MotionMatchingSetup{
-    .Title = "O3DE motion matching, capsule turns itself",
-    .GraphProfile = "motion_matching_o3de",
-    .TuningProfile = "motion_matching_o3de",
-    .BaselineFileName = "motion_quality_baseline_o3de.json",
-    .FlatOnly = true,
-};
-constexpr MotionQualitySetup MotionMatchingFollowSetup{
-    .Title = "O3DE motion matching, capsule follows the animation's turn",
-    .GraphProfile = "motion_matching_o3de",
-    .TuningProfile = "motion_matching_o3de_follow",
-    .BaselineFileName = "motion_quality_baseline_o3de_follow.json",
-    .FlatOnly = true,
-};
+[[nodiscard]] test::MotionVariant ReadCommittedVariant(std::string_view Id) {
+    std::string Error;
+    const std::optional<test::MotionVariant> Variant = test::ReadMotionVariantFile(
+        CommittedVariantDirectory() / std::format("{}{}", Id, test::MotionVariantFileSuffix),
+        Error
+    );
+    INFO(Error);
+    REQUIRE(Variant.has_value());
+    return Variant.value_or(test::MotionVariant{});
+}
 
-// Hybrid: the scene's blend space for the steady gait, O3DE motion matching for starts, stops and turns, with the
-// scene's own capsule tuning.
-constexpr MotionQualitySetup HybridSetup{
-    .Title = "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns",
-    .GraphProfile = "hybrid_o3de",
-    .BaselineFileName = "motion_quality_baseline_hybrid.json",
-    .FlatOnly = true,
-};
-
-[[nodiscard]] std::map<std::string, f64> MeasureAll(const MotionQualitySetup& Setup) {
+[[nodiscard]] MotionResults MeasureAll(const test::MotionVariant& Variant) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
     REQUIRE(Session.Player.IsValid());
     Session.Step(10);
     // Rest heights come from the scene's own setup, so every setup is measured against the same flat stance.
     const RestHeights Rest = MeasureRestHeights(Session);
-    world::World& World = Session.Engine.GetWorld();
-    if (!Setup.GraphProfile.empty()) {
-        auto* Animator = World.TryGet<anim::AnimatorComponent>(Session.Player);
-        REQUIRE(Animator != nullptr);
-        Animator->AnimationGraphProfile = std::string(Setup.GraphProfile);
+    if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
+        FAIL(VariantError);
     }
-    if (!Setup.TuningProfile.empty()) {
-        auto* Character = World.TryGet<physics::CharacterControllerComponent>(Session.Player);
-        REQUIRE(Character != nullptr);
-        Character->TuningProfile = std::string(Setup.TuningProfile);
-    }
-    // Flat scenarios: the mean of one run per start time.
-    std::map<std::string, f64> Metrics;
+    // Flat scenarios: the mean of one run per start time; a worst moment is the one of the run with the largest value.
+    MotionResults Results;
     for (const i32 StandTicks : StartStandTicks) {
-        std::map<std::string, f64> Run;
+        MotionResults Run;
         MeasureIdle(Session, Rest, StandTicks, Run);
         MeasureGait(Session, Rest, "walk", false, StandTicks, Run);
         MeasureGait(Session, Rest, "sprint", true, StandTicks, Run);
         MeasureTurn(Session, Rest, "walk_turn90", StickRight, false, StandTicks, Run);
         MeasureTurn(Session, Rest, "walk_turn180", StickBack, false, StandTicks, Run);
         MeasureTurn(Session, Rest, "sprint_turn180", StickBack, true, StandTicks, Run);
-        for (const auto& [Name, Value] : Run) {
-            Metrics[Name] += Value / static_cast<f64>(StartStandTicks.size());
+        for (const auto& [Name, Value] : Run.Values) {
+            Results.Values[Name] += Value / static_cast<f64>(StartStandTicks.size());
+        }
+        for (auto& [Name, Moment] : Run.Worst) {
+            const auto Found = Results.Worst.find(Name);
+            if (Found == Results.Worst.end() || Moment.Value > Found->second.Value) {
+                Results.Worst[Name] = std::move(Moment);
+            }
         }
     }
-    if (!Setup.FlatOnly) {
-        MeasureStairs(Session, Rest, Metrics);
-        MeasureSlope(Session, Rest, Metrics);
+    if (!Variant.FlatOnly) {
+        MeasureStairs(Session, Rest, Results);
+        MeasureSlope(Session, Rest, Results);
     }
-    return Metrics;
+    return Results;
 }
 
 // How much worse than its baseline a number may get, by its unit: a share of the baseline plus a fixed amount that
@@ -775,6 +848,51 @@ void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string
     File << core::ToCanonicalJsonText({{"metrics", Values}});
 }
 
+// "1.23 s, stand +10, Grounded: walk_forward" for the table; empty when the number has no worst moment.
+[[nodiscard]] std::string DescribeMoment(const MotionResults& Results, const std::string& Name) {
+    const auto Found = Results.Worst.find(Name);
+    if (Found == Results.Worst.end()) {
+        return {};
+    }
+    const WorstMoment& Moment = Found->second;
+    return std::format(
+        "{:.2f} s, stand +{}, {}",
+        static_cast<f64>(Moment.Tick) * TickSec,
+        Moment.StartStandTicks,
+        Moment.Animation
+    );
+}
+
+// With PLANA_MOTION_RESULT_DIR set: <dir>/<variant id>.metrics.json with every number and the worst moments.
+void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Results) {
+    const std::string Directory = platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR");
+    if (Directory.empty()) {
+        return;
+    }
+    nlohmann::json Values = nlohmann::json::object();
+    for (const auto& [Name, Value] : Results.Values) {
+        Values[Name] = Rounded(Value);
+    }
+    nlohmann::json Moments = nlohmann::json::object();
+    for (const auto& [Name, Moment] : Results.Worst) {
+        Moments[Name] = {
+            {"value", Rounded(Moment.Value)},
+            {"start_stand_ticks", Moment.StartStandTicks},
+            {"tick", Moment.Tick},
+            {"time_sec", Rounded(static_cast<f64>(Moment.Tick) * TickSec)},
+            {"animation", Moment.Animation},
+        };
+    }
+    std::error_code Error;
+    std::filesystem::create_directories(Directory, Error);
+    const std::filesystem::path Path = std::filesystem::path{Directory} / std::format("{}.metrics.json", Variant.Id);
+    std::ofstream File(Path, std::ios::binary | std::ios::trunc);
+    REQUIRE(File);
+    File << core::ToCanonicalJsonText(
+        {{"variant", Variant.Id}, {"title", Variant.Title}, {"metrics", Values}, {"worst_moments", Moments}}
+    );
+}
+
 // Every number with its baseline as a Markdown table: printed, and added to the GitHub job summary in CI.
 void PublishTable(const std::string& Table) {
     std::cout << Table << '\n';
@@ -794,11 +912,14 @@ void SkipUnlessMotionMatchingQualityAsked() {
     }
 }
 
-// Measures Setup and compares every number with its baseline file.
-void CheckMotionQuality(const MotionQualitySetup& Setup) {
-    const std::map<std::string, f64> Metrics = MeasureAll(Setup);
+// Measures a committed variant and compares every number with its <id>.baseline.json.
+void CheckMotionQuality(std::string_view VariantId) {
+    const test::MotionVariant Variant = ReadCommittedVariant(VariantId);
+    const MotionResults Results = MeasureAll(Variant);
+    const std::map<std::string, f64>& Metrics = Results.Values;
+    WriteResultFile(Variant, Results);
     const std::filesystem::path BaselinePath =
-        std::filesystem::path{PLANA_TEST_MOTION_BASELINE_PATH}.parent_path() / Setup.BaselineFileName;
+        CommittedVariantDirectory() / std::format("{}.baseline.json", Variant.Id);
     const std::string UpdateValue = platform::ReadEnvironmentVariable("PLANA_UPDATE_MOTION_BASELINE");
     if (!UpdateValue.empty() && UpdateValue != "0") {
         WriteBaseline(BaselinePath, Metrics);
@@ -808,11 +929,11 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
 
     std::ostringstream Table;
     Table << "### Motion quality (Third Person Sample)\n\n"
-          << "| metric | baseline | now | limit | |\n|---|---:|---:|---:|---|\n";
+          << "| metric | baseline | now | limit | | worst moment |\n|---|---:|---:|---:|---|---|\n";
     std::vector<std::string> Failures;
     for (const auto& [Name, Value] : Metrics) {
         if (!Baseline.contains(Name)) {
-            Table << std::format("| {} | none | {:.3f} | | NEW |\n", Name, Value);
+            Table << std::format("| {} | none | {:.3f} | | NEW | {} |\n", Name, Value, DescribeMoment(Results, Name));
             Failures.push_back(std::format("{} = {:.3f} has no baseline", Name, Value));
             continue;
         }
@@ -829,16 +950,24 @@ void CheckMotionQuality(const MotionQualitySetup& Setup) {
         } else if (Value < Better) {
             Status = "better";
         }
-        Table << std::format("| {} | {:.3f} | {:.3f} | {:.3f} | {} |\n", Name, BaselineValue, Value, Limit, Status);
+        Table << std::format(
+            "| {} | {:.3f} | {:.3f} | {:.3f} | {} | {} |\n",
+            Name,
+            BaselineValue,
+            Value,
+            Limit,
+            Status,
+            DescribeMoment(Results, Name)
+        );
     }
     for (const auto& [Name, Value] : Baseline.items()) {
         if (!Metrics.contains(Name)) {
             Failures.push_back(std::format("baseline {} is no longer measured", Name));
         }
     }
-    Table
-        << "\nA number marked better can become the new baseline: run the test with "
-           "PLANA_UPDATE_MOTION_BASELINE=1 and commit tests/games/third_person_sample/motion_quality_baseline.json.\n";
+    Table << "\nA number marked better can become the new baseline: run the test with "
+             "PLANA_UPDATE_MOTION_BASELINE=1 and commit "
+             "tests/games/third_person_sample/motion_variants/*.baseline.json.\n";
     PublishTable(Table.str());
 
     for (const std::string& Failure : Failures) {
@@ -853,7 +982,7 @@ TEST_CASE(
     "Third Person Sample: motion quality stays within its baselines",
     "[game_project][third_person_sample][anim][motion_quality]"
 ) {
-    CheckMotionQuality(SceneSetup);
+    CheckMotionQuality("scene");
 }
 
 TEST_CASE(
@@ -861,7 +990,7 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(MotionMatchingSetup);
+    CheckMotionQuality("motion_matching_o3de");
 }
 
 TEST_CASE(
@@ -869,7 +998,7 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(MotionMatchingFollowSetup);
+    CheckMotionQuality("motion_matching_o3de_follow");
 }
 
 TEST_CASE(
@@ -877,7 +1006,39 @@ TEST_CASE(
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality(HybridSetup);
+    CheckMotionQuality("hybrid_o3de");
+}
+
+// Experiments: every <id>.variant.json in PLANA_MOTION_VARIANTS_DIR (MaxMotionVariantsPerRun at most), each in a
+// fresh session, measured and written to PLANA_MOTION_RESULT_DIR; nothing is compared here (the comparison page reads
+// the result files).
+TEST_CASE(
+    "Third Person Sample: motion variants in PLANA_MOTION_VARIANTS_DIR are measured",
+    "[game_project][third_person_sample][anim][motion_quality][motion_variants]"
+) {
+    const std::string Directory = platform::ReadEnvironmentVariable("PLANA_MOTION_VARIANTS_DIR");
+    if (Directory.empty()) {
+        SKIP("set PLANA_MOTION_VARIANTS_DIR (and PLANA_MOTION_RESULT_DIR) to measure locomotion variants");
+    }
+    REQUIRE_FALSE(platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR").empty());
+    const std::vector<std::filesystem::path> Paths = test::ListMotionVariantFiles(Directory);
+    INFO(Directory);
+    REQUIRE_FALSE(Paths.empty());
+    REQUIRE(Paths.size() <= test::MaxMotionVariantsPerRun);
+    std::vector<test::MotionVariant> Variants;
+    for (const std::filesystem::path& Path : Paths) {
+        std::string Error;
+        std::optional<test::MotionVariant> Variant = test::ReadMotionVariantFile(Path, Error);
+        if (!Variant) {
+            FAIL(Error);
+            return;
+        }
+        Variants.push_back(std::move(*Variant));
+    }
+    for (const test::MotionVariant& Variant : Variants) {
+        INFO(Variant.Id);
+        WriteResultFile(Variant, MeasureAll(Variant));
+    }
 }
 
 #endif
