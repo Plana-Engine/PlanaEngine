@@ -397,6 +397,8 @@ struct DevToolsSession::ImplState {
     bool InitialSelectionDone = false;
     // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
     bool PlayedSinceOpen = true;
+    // The View > Show flags F7 turned off, turned back on by the next F7.
+    DebugDrawFlags HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;
@@ -1128,8 +1130,19 @@ struct DevToolsSession::ImplState {
                 StepOneTick();
                 return;
             case DevToolsCommand::StepBackOneTick:
+            case DevToolsCommand::CycleVisualization:
+                CycleVisualizationMode(RuntimePtr->GetRenderTuning());
+                return;
+            case DevToolsCommand::ToggleDebugDraw:
+                ToggleDebugDrawing(RuntimePtr->GetRenderTuning(), HiddenDebugDraw);
+                return;
             case DevToolsCommand::RenameSelected:
             case DevToolsCommand::ToggleEject:
+            case DevToolsCommand::FocusSelection:
+            case DevToolsCommand::Undo:
+            case DevToolsCommand::Redo:
+            case DevToolsCommand::DuplicateSelected:
+            case DevToolsCommand::DeleteSelected:
                 // Planned keys: held in the shortcut table, nothing to run yet.
                 return;
             case DevToolsCommand::PlaySlower:
@@ -1755,7 +1768,7 @@ struct DevToolsSession::ImplState {
         ImGui::NewFrame();
 
         for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
-            const bool Allowed = !Shortcut.Planned && (!Io.WantTextInput || Shortcut.Chord.Ctrl);
+            const bool Allowed = !Shortcut.Planned && (!Io.WantTextInput || Shortcut.InTextInput);
             if (Allowed && WasChordPressed(Shortcut.Chord, Shortcut.Repeat)) {
                 RunCommand(Shortcut.Command);
             }
