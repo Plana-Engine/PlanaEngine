@@ -54,8 +54,10 @@ void ExtractRootMotion(
             const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
             const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
             if (T1 >= T0) {
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
-                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
+                const core::Vec3 P1 =
+                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
+                const f32 Y1 =
+                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
                 TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
             } else {
@@ -65,11 +67,13 @@ void ExtractRootMotion(
                 SampleResolvedClip(Skeleton, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
                 const core::Vec3 PEnd = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseB);
                 const core::Vec3 PStart = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseC);
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
+                const core::Vec3 P1 =
+                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
                 const f32 YEnd = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseB);
                 const f32 YStart =
                     ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
-                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
+                const f32 Y1 =
+                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
                 const f32 TailYaw = core::WrapSignedRad(YEnd - Y0);
                 const core::Vec3 TailDelta = RebaseSegment(PEnd - P0, Y0);
                 // The new cycle's authoring frame sits TailYaw ahead of this tick's character
@@ -84,9 +88,11 @@ void ExtractRootMotion(
             if (T1 > T0) {
                 SampleResolvedClip(Skeleton, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
                 const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
-                const core::Vec3 P1 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Run.LocalPoses);
+                const core::Vec3 P1 =
+                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
                 const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
-                const f32 Y1 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
+                const f32 Y1 =
+                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
                 TotalDelta = RebaseSegment(P1 - P0, Y0);
                 TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
             }
@@ -99,29 +105,32 @@ void ExtractRootMotion(
     const usize HipsU = (State.Joints.Hips >= 0 && std::cmp_less(State.Joints.Hips, Skeleton.Joints.size()))
         ? static_cast<usize>(State.Joints.Hips)
         : (Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u);
-    if (HipsU < Run.LocalPoses.size()) {
+    if (HipsU < Item.MeshRun->LocalPoses.size()) {
         const core::Vec3 CurrentHipsModel =
-            ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(HipsU), Run.LocalPoses);
+            ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(HipsU), Item.MeshRun->LocalPoses);
         const core::Vec3 BindHipsModel = ExtractHipsBindModelPosition(Skeleton, HipsU);
         const core::Vec3 LockModelDelta{
             BindHipsModel.x - CurrentHipsModel.x,
             0.0f,
             BindHipsModel.z - CurrentHipsModel.z,
         };
-        Run.LocalPoses[HipsU].Translation +=
-            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Run.LocalPoses, LockModelDelta);
+        Item.MeshRun->LocalPoses[HipsU].Translation +=
+            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Item.MeshRun->LocalPoses, LockModelDelta);
 
         if (ClipDuration > 1e-4f) {
-            const f32 YCurrent = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Run.LocalPoses);
+            const f32 YCurrent =
+                ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
             const f32 RelativeYaw = core::WrapSignedRad(YCurrent - YBase);
             if (std::abs(RelativeYaw) > 1e-4f) {
                 core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
                 core::Vec3 UnusedScale{1.0f, 1.0f, 1.0f};
-                EvaluateJointParentChain(Skeleton, HipsU, Run.LocalPoses, ParentRotation, UnusedScale);
-                const core::Quat CurrentModelRotation = glm::normalize(ParentRotation * Run.LocalPoses[HipsU].Rotation);
+                EvaluateJointParentChain(Skeleton, HipsU, Item.MeshRun->LocalPoses, ParentRotation, UnusedScale);
+                const core::Quat CurrentModelRotation =
+                    glm::normalize(ParentRotation * Item.MeshRun->LocalPoses[HipsU].Rotation);
                 const core::Quat LockedModelRotation =
                     glm::normalize(glm::angleAxis(-RelativeYaw, core::Vec3{0.0f, 1.0f, 0.0f}) * CurrentModelRotation);
-                Run.LocalPoses[HipsU].Rotation = glm::normalize(glm::inverse(ParentRotation) * LockedModelRotation);
+                Item.MeshRun->LocalPoses[HipsU].Rotation =
+                    glm::normalize(glm::inverse(ParentRotation) * LockedModelRotation);
             }
         }
     }
@@ -180,7 +189,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch.BoneMask,
             Weight,
             Item.UpperLayerAdditive,
-            Run.LocalPoses,
+            Item.MeshRun->LocalPoses,
             AdditiveRef
         );
         if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
@@ -264,7 +273,7 @@ void ApplyLocomotionLeanStep(EvaluationWorkItem& Item, core::Vec3& OutVelocityMp
             OutVelocityMps,
             AccelerationMps2,
             Run.Locomotion,
-            Run.LocalPoses
+            Item.MeshRun->LocalPoses
         );
     } else {
         Run.Locomotion.LeanRad = core::Vec2{0.0f, 0.0f};
@@ -294,8 +303,8 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         VelocityMps,
         ClipDirection * Run.PoseOutput.ClipSpeedMps,
         Run.Locomotion,
-        Run.LocalPoses,
-        Run.ModelSpaceMatrices,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
         Item.MeshRun->SkinningMatrices,
         WorkerScratch().VisitState
     );
@@ -327,8 +336,8 @@ void ApplyFootLockStep(EvaluationWorkItem& Item) {
         *Item.FootLock,
         Frame,
         Run.Locomotion,
-        Run.LocalPoses,
-        Run.ModelSpaceMatrices,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
         Item.MeshRun->SkinningMatrices,
         WorkerScratch().VisitState
     );
@@ -408,7 +417,7 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
 // left behind while walking does not hold the hips down: it pushes off and leaves the ground.
 f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     constexpr f32 StraightLeg = 0.975f;
-    const std::vector<core::Mat4>& Model = Item.Carried->ModelSpaceMatrices;
+    const std::vector<core::Mat4>& Model = Item.MeshRun->ModelSpaceMatrices;
     const f32 SoleM = std::max(0.0f, Item.FootComponent->SoleHeightM);
     const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
     const f32 SpeedMps = std::hypot(Travel.x, Travel.z);
@@ -458,8 +467,8 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         // The reach is measured on this tick's clip pose.
         ComputeModelAndSkinningMatrices(
             *Item.Skeleton,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
+            Item.MeshRun->LocalPoses,
+            Item.MeshRun->ModelSpaceMatrices,
             Item.MeshRun->SkinningMatrices,
             WorkerScratch().VisitState
         );
@@ -486,16 +495,16 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
 
 // Puts one foot on its ground, keeping the clip's swing lift and bending the knee outward.
 void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 PelvisOffsetM) {
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
     const FootPlacementComponent& Foot = *Item.FootComponent;
     if (Leg.Thigh < 0 || Leg.Calf < 0 || Leg.Foot < 0) {
         return;
     }
     core::Vec3 TargetPosition = Leg.TargetModel;
-    if (std::cmp_less(Leg.Foot, Run.ModelSpaceMatrices.size())) {
+    if (std::cmp_less(Leg.Foot, Shown.ModelSpaceMatrices.size())) {
         // The probe only decides the height: the planar position follows this tick's animated foot (the probed one is
         // last tick's shown foot, and chasing it drags the foot behind the clip).
-        const core::Vec4& AnimatedFoot = Run.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
+        const core::Vec4& AnimatedFoot = Shown.ModelSpaceMatrices[static_cast<usize>(Leg.Foot)][3];
         const f32 ClipSwingLift = std::max(0.0f, AnimatedFoot.y - PelvisOffsetM - Foot.SoleHeightM);
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
@@ -503,9 +512,9 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
     // A false return only means a limb joint is missing; the animated pose is then kept as is.
     (void)SolveTwoBoneIk(
         *Item.Skeleton,
-        Run.LocalPoses,
-        Run.ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
+        Shown.LocalPoses,
+        Shown.ModelSpaceMatrices,
+        Shown.SkinningMatrices,
         TwoBoneIkTarget{
             .Enabled = true,
             .RootJointIndex = Leg.Thigh,
@@ -541,16 +550,20 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 
     const f32 PelvisOffsetM = PelvisGroundOffsetM(Item, VelocityMps);
     if (std::abs(PelvisOffsetM) > 1e-4f && State.Joints.Hips >= 0 &&
-        std::cmp_less(State.Joints.Hips, Run.LocalPoses.size())) {
+        std::cmp_less(State.Joints.Hips, Item.MeshRun->LocalPoses.size())) {
         const auto HipsU = static_cast<usize>(State.Joints.Hips);
-        Run.LocalPoses[HipsU].Translation +=
-            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Run.LocalPoses, core::Vec3{0.0f, PelvisOffsetM, 0.0f});
+        Item.MeshRun->LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
+            Skeleton,
+            HipsU,
+            Item.MeshRun->LocalPoses,
+            core::Vec3{0.0f, PelvisOffsetM, 0.0f}
+        );
     }
 
     ComputeModelAndSkinningMatrices(
         Skeleton,
-        Run.LocalPoses,
-        Run.ModelSpaceMatrices,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
         Item.MeshRun->SkinningMatrices,
         Scratch.VisitState
     );
@@ -561,8 +574,8 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             *Item.Crouch,
             MakeLocomotionFrame(Item),
             Run.Locomotion,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
+            Item.MeshRun->LocalPoses,
+            Item.MeshRun->ModelSpaceMatrices,
             Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
@@ -575,8 +588,8 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             MakeLocomotionFrame(Item),
             VelocityMps,
             Run.Locomotion,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
+            Item.MeshRun->LocalPoses,
+            Item.MeshRun->ModelSpaceMatrices,
             Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
         );
@@ -597,7 +610,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (const LookAtIkComponent* LookAt = Item.LookAtComponent;
@@ -617,9 +630,9 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
 
         (void)SolveLookAtIk(
             Skeleton,
-            Run.LocalPoses,
-            Run.ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices,
+            Shown.LocalPoses,
+            Shown.ModelSpaceMatrices,
+            Shown.SkinningMatrices,
             LookAtIkTarget{
                 .Enabled = true,
                 .UpperChestJointIndex = State.Joints.UpperChest,
@@ -649,9 +662,9 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
             (void)SolveTwoBoneIk(
                 Skeleton,
-                Run.LocalPoses,
-                Run.ModelSpaceMatrices,
-                Item.MeshRun->SkinningMatrices,
+                Shown.LocalPoses,
+                Shown.ModelSpaceMatrices,
+                Shown.SkinningMatrices,
                 TwoBoneIkTarget{
                     .Enabled = true,
                     .RootJointIndex = State.Joints.LeftUpperArm,
@@ -667,9 +680,9 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
             (void)SolveTwoBoneIk(
                 Skeleton,
-                Run.LocalPoses,
-                Run.ModelSpaceMatrices,
-                Item.MeshRun->SkinningMatrices,
+                Shown.LocalPoses,
+                Shown.ModelSpaceMatrices,
+                Shown.SkinningMatrices,
                 TwoBoneIkTarget{
                     .Enabled = true,
                     .RootJointIndex = State.Joints.RightUpperArm,

@@ -941,10 +941,10 @@ bool Runtime::StepFrame() {
         TickGameTimeSec += EffectiveSimDeltaSec;
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-        // Every edit path refuses an entity without the components its components require; this catches the C++ code
-        // (tests, engine modules) that puts entities together directly.
-        if (const std::string Missing = Self->ActiveWorld.RecheckRequiredComponents(); !Missing.empty()) {
-            PLANA_ASSERT(false, "entities lack required components:\n{}", Missing);
+        // Every edit path refuses an entity without the components its components require or with two that conflict;
+        // this catches the C++ code (tests, engine modules) that puts entities together directly.
+        if (const std::string RuleErrors = Self->ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
+            PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
         }
 #endif
         // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.

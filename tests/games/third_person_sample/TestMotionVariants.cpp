@@ -99,8 +99,8 @@ TEST_CASE(
     REQUIRE(
         test::ParseMotionVariant(
             ParseText(R"({"title": "t",
-                      "player_components": {"Animator": {"animation_graph_profile": "hybrid_o3de",
-                                                         "transition_half_life_sec": 0.125},
+                      "player_components": {"AnimationGraphPlayer": {"profile": "hybrid_o3de"},
+                                            "Animator": {"transition_half_life_sec": 0.125},
                                             "CharacterController": {"tuning_profile": "motion_matching_o3de"}},
                       "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 123.0}}]})"),
             "patched",
@@ -111,7 +111,7 @@ TEST_CASE(
     INFO(Error);
     REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));
     world::World& World = Session.Engine.GetWorld();
-    CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->AnimationGraphProfile == "hybrid_o3de");
+    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Profile == "hybrid_o3de");
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de");
     core::Json Character;

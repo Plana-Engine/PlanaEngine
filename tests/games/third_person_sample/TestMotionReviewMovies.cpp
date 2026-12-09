@@ -198,10 +198,10 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
 
 // The scene with only its animation graph profile changed.
 [[nodiscard]] test::MotionVariant GraphProfileVariant(std::string_view Profile) {
-    core::Json Animator = core::Json::MakeObject();
-    Animator["animation_graph_profile"] = std::string(Profile);
+    core::Json GraphPlayer = core::Json::MakeObject();
+    GraphPlayer["profile"] = std::string(Profile);
     core::Json Components = core::Json::MakeObject();
-    Components["Animator"] = std::move(Animator);
+    Components["AnimationGraphPlayer"] = std::move(GraphPlayer);
     return {.Id = std::string(Profile), .Title = std::string(Profile), .PlayerComponents = std::move(Components)};
 }
 

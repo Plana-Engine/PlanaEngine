@@ -224,9 +224,9 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
                 return false;
             }
         }
-        if (const std::string Missing = ComponentSource.FindMissingRequiredComponents(EntityId{}, Entity.Components);
-            !Missing.empty()) {
-            OutError = std::format("{}: {}", DescribeEntity(Entity), Missing);
+        if (const std::string RuleErrors = ComponentSource.FindComponentRuleErrors(EntityId{}, Entity.Components);
+            !RuleErrors.empty()) {
+            OutError = std::format("{}: {}", DescribeEntity(Entity), RuleErrors);
             return false;
         }
         ForEachEntityLink(
@@ -539,9 +539,9 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     for (const std::function<void(World&, EntityId)>& Setter : Spawn.Options.RootSetters) {
         Setter(Target, Root);
     }
-    // A root value set for this spawn may add a component whose required ones the prefab lacks.
-    if (const std::string Missing = Target.FindMissingRequiredComponents(Root); !Missing.empty()) {
-        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), Missing);
+    // A root value set for this spawn may add a component whose required ones the prefab lacks, or one that conflicts.
+    if (const std::string RuleErrors = Target.FindComponentRuleErrors(Root); !RuleErrors.empty()) {
+        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), RuleErrors);
         RollBack();
         return false;
     }

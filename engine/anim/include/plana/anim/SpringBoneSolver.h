@@ -166,7 +166,7 @@ struct SpringBoneRig {
 };
 
 // Per-entity Verlet state (character model space): carried from tick to tick, so it lives in the entity's
-// AnimatorRuntimeComponent. PrepareSpringBoneSimulation sizes its buffers for a rig, so StepSpringBones never
+// SpringBoneRuntimeComponent. PrepareSpringBoneSimulation sizes its buffers for a rig, so StepSpringBones never
 // allocates.
 struct SpringBoneSimState {
     bool SimInitialized = false;

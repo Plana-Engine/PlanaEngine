@@ -495,6 +495,37 @@ def depth_of_field_presence(scene: dict) -> None:
             lens["focus_target"] = ZERO_UUID
 
 
+# Animator fields that moved to the component of the player that reads them (old key -> new key).
+CLIP_PLAYER_FIELDS = {"clip_asset_path": "clip_asset_path", "looping": "looping"}
+GRAPH_PLAYER_FIELDS = {
+    "animation_graph_profile": "profile",
+    "custom_state_name": "custom_state_name",
+    "override_clip_path": "override_clip_path",
+}
+
+
+def animator_players(scene: dict) -> None:
+    """Animator.mode left: what an Animator plays is a component of its own. mode SingleClip becomes an
+    AnimationClipPlayer (clip_asset_path, looping), AnimationGraph (the old default) an AnimationGraphPlayer (profile,
+    custom_state_name, override_clip_path); the other mode's fields go. An Animator with none of these keys is
+    current (without a player it holds the bind pose)."""
+    moved = {"mode", *CLIP_PLAYER_FIELDS, *GRAPH_PLAYER_FIELDS}
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        animator = components.get("Animator")
+        if not isinstance(animator, dict) or not moved & animator.keys():
+            continue
+        single_clip = animator.pop("mode", "AnimationGraph") == "SingleClip"
+        clip = {new: animator.pop(old) for old, new in CLIP_PLAYER_FIELDS.items() if old in animator}
+        graph = {new: animator.pop(old) for old, new in GRAPH_PLAYER_FIELDS.items() if old in animator}
+        if "AnimationClipPlayer" not in components and "AnimationGraphPlayer" not in components:
+            if single_clip:
+                components["AnimationClipPlayer"] = clip
+            else:
+                components["AnimationGraphPlayer"] = graph
+            entity["components"] = dict(sorted(components.items()))
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -515,6 +546,7 @@ STEPS = [
     rename_components,
     free_fly_camera_presence,
     depth_of_field_presence,
+    animator_players,
 ]
 
 

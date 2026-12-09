@@ -5,6 +5,7 @@
 
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkeletalMeshRuntimeComponent.h"
+#include "plana/anim/SpringBoneRuntimeComponent.h"
 
 namespace plana::anim {
 
@@ -76,52 +77,16 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorComponent>(
             "Animator",
-            "Skeletal clip playback, 2D blend space, upper-body layers, and root motion"
+            "Playback speed, clock, state transitions, upper-body layer and root motion of the entity's clip or graph "
+            "player"
         )
             .Requires<SkeletalMeshComponent>()
             .MarkRootOnly()
-            .EnumField(
-                "Mode",
-                &AnimatorComponent::Mode,
-                ReplicatedDefault,
-                "SingleClip (ClipAssetPath) or AnimationGraph (profile AnimationGraphProfile)"
-            )
-            .Field(
-                "AnimationGraphProfile",
-                &AnimatorComponent::AnimationGraphProfile,
-                core::FieldFlags::Default,
-                "AnimationGraph profile key in animation_graph.json"
-            )
-            .Field(
-                "ClipAssetPath",
-                &AnimatorComponent::ClipAssetPath,
-                core::FieldFlags::Default,
-                "Clip path when Mode == SingleClip"
-            )
-            .Field(
-                "CustomStateName",
-                &AnimatorComponent::CustomStateName,
-                core::FieldFlags::Default,
-                "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play "
-                "over it"
-            )
-            .Field(
-                "OverrideClipPath",
-                &AnimatorComponent::OverrideClipPath,
-                core::FieldFlags::Default,
-                "Clip played for CustomStateName when the graph profile has no state of that name"
-            )
             .Field(
                 "PlaybackSpeed",
                 &AnimatorComponent::PlaybackSpeed,
                 core::FieldFlags::Default,
                 "Animation playback rate multiplier"
-            )
-            .Field(
-                "Looping",
-                &AnimatorComponent::Looping,
-                core::FieldFlags::Default,
-                "Wrap clip playback at duration boundary"
             )
             .Field(
                 "StartTimeSec",
@@ -139,7 +104,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "UpperBodyAction",
                 &AnimatorComponent::UpperBodyAction,
                 ReplicatedDefault,
-                "Named upper-body masked/additive layer action"
+                "Upper-body masked/additive layer: a clip path, or a layer of the graph player's profile"
             )
             .Field(
                 "UpperBodyWeight",
@@ -158,6 +123,59 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 &AnimatorComponent::Playing,
                 core::FieldFlags::Default,
                 "Advance animation time on fixed ticks"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
+    static const core::TypeDescriptor Description = core::TypeBuilder<AnimationClipPlayerComponent>(
+                                                        "AnimationClipPlayer",
+                                                        "The Animator plays one clip (posed characters, timelines)"
+    )
+                                                        .Requires<SkeletalMeshComponent, AnimatorComponent>()
+                                                        .Field(
+                                                            "ClipAssetPath",
+                                                            &AnimationClipPlayerComponent::ClipAssetPath,
+                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
+                                                            "Clip the Animator plays"
+                                                        )
+                                                        .Field(
+                                                            "Looping",
+                                                            &AnimationClipPlayerComponent::Looping,
+                                                            core::FieldFlags::Default,
+                                                            "Wrap clip playback at duration boundary"
+                                                        )
+                                                        .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationGraphPlayerComponent>(
+            "AnimationGraphPlayer",
+            "The Animator plays an animation graph profile (locomotion blend space or motion matching, states, actions)"
+        )
+            .Requires<SkeletalMeshComponent, AnimatorComponent>()
+            .ConflictsWith<AnimationClipPlayerComponent>()
+            .Field(
+                "Profile",
+                &AnimationGraphPlayerComponent::Profile,
+                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                "AnimationGraph profile key in animation_graph.json"
+            )
+            .Field(
+                "CustomStateName",
+                &AnimationGraphPlayerComponent::CustomStateName,
+                core::FieldFlags::Default,
+                "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play "
+                "over it"
+            )
+            .Field(
+                "OverrideClipPath",
+                &AnimationGraphPlayerComponent::OverrideClipPath,
+                core::FieldFlags::Default,
+                "Clip played for CustomStateName when the graph profile has no state of that name"
             )
             .Build();
     return Description;
@@ -521,8 +539,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
         core::TypeBuilder<AnimatorRuntimeComponent>(
             "AnimatorRuntime",
             "Carried animation state (runtime only, added by anim.prepare): state machine, transition pose, root "
-            "motion, "
-            "SpringBone swing"
+            "motion"
         )
             .MarkRuntimeOnly()
             .EnumField("LocomotionState", &AnimatorRuntimeComponent::LocomotionState, TelemetryFlags)
@@ -554,6 +571,29 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("PendingInertialization", &AnimatorRuntimeComponent::PendingInertialization, TelemetryFlags)
             .Field("AccumulatedThrottleSec", &AnimatorRuntimeComponent::AccumulatedThrottleSec, TelemetryFlags)
             .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description = core::TypeBuilder<SpringBoneRuntimeComponent>(
+                                                        "SpringBoneRuntime",
+                                                        "SpringBone swing carried from tick to tick (runtime only, "
+                                                        "added by anim.prepare, stepped by anim.spring_bone)"
+    )
+                                                        .MarkRuntimeOnly()
+                                                        .Field(
+                                                            "Simulation.SimInitialized",
+                                                            &SpringBoneRuntimeComponent::Simulation,
+                                                            &SpringBoneSimState::SimInitialized,
+                                                            core::FieldFlags::Inspectable
+                                                        )
+                                                        .Field(
+                                                            "Simulation.ResetCount",
+                                                            &SpringBoneRuntimeComponent::Simulation,
+                                                            &SpringBoneSimState::ResetCount,
+                                                            core::FieldFlags::Inspectable
+                                                        )
+                                                        .Build();
     return Description;
 }
 
@@ -597,8 +637,8 @@ std::span<const core::Mat4> FindSkinningPalette(const world::World& World, world
 }
 
 std::span<const core::Mat4> FindModelSpaceMatrices(const world::World& World, world::EntityId Entity) noexcept {
-    const auto* Run = World.TryGet<AnimatorRuntimeComponent>(FindPoseOwner(World, Entity));
-    return Run != nullptr ? std::span<const core::Mat4>(Run->ModelSpaceMatrices) : std::span<const core::Mat4>{};
+    const SkeletalMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
+    return Shown != nullptr ? std::span<const core::Mat4>(Shown->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 
 const asset::HumanoidAvatarData* FindEntityAvatar(const world::World& World, world::EntityId Entity) noexcept {
@@ -624,7 +664,11 @@ std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
                             : std::span<const ActiveMorphWeightEntry>{};
 }
 
-void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeComponent& Run) {
+void ResolveTargetState(
+    const AnimatorComponent& Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
+    AnimatorRuntimeComponent& Run
+) {
     if (Run.LocomotionState != LocomotionAnimationState::Grounded &&
         Run.LocomotionState != LocomotionAnimationState::CustomState) {
         Run.ActionStateName.clear();
@@ -634,9 +678,9 @@ void ResolveTargetState(const AnimatorComponent& Animator, AnimatorRuntimeCompon
     } else if (!Run.ActionStateName.empty()) {
         Run.TargetState = LocomotionAnimationState::CustomState;
         Run.TargetCustomStateName = Run.ActionStateName;
-    } else if (!Animator.CustomStateName.empty()) {
+    } else if (GraphPlayer != nullptr && !GraphPlayer->CustomStateName.empty()) {
         Run.TargetState = LocomotionAnimationState::CustomState;
-        Run.TargetCustomStateName = Animator.CustomStateName;
+        Run.TargetCustomStateName = GraphPlayer->CustomStateName;
     } else {
         Run.TargetState = LocomotionAnimationState::Grounded;
         Run.TargetCustomStateName.clear();

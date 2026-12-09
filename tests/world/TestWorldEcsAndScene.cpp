@@ -869,10 +869,20 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     }
 
     // Full-world ToJson -> FromJson round-trip with every registered component attached. A prefab
-    // instance root holds only Transform, ChildOf and Prefab, so the probe drops Prefab and keeps the rest.
+    // instance root holds only Transform, ChildOf and Prefab, so the probe drops Prefab, and of two components that
+    // conflict (TypeBuilder::ConflictsWith) it drops the one named as the conflict; it keeps the rest.
     plana::world::IComponentPool* PrefabPool = StagingWorld.FindPoolByName("Prefab");
     REQUIRE(PrefabPool != nullptr);
     REQUIRE(PrefabPool->Remove(ProbeEntity));
+    for (const plana::core::TypeDescriptor* Description : Registered) {
+        for (const std::string& Conflicting : Description->ConflictingComponents) {
+            plana::world::IComponentPool* ConflictingPool = StagingWorld.FindPoolByName(Conflicting);
+            REQUIRE(ConflictingPool != nullptr);
+            if (ConflictingPool->Contains(ProbeEntity)) {
+                REQUIRE(ConflictingPool->Remove(ProbeEntity));
+            }
+        }
+    }
     const plana::core::Json FullScene = plana::world::SceneSerializer::ToJson(StagingWorld);
     plana::world::World ReloadedWorld(0xA0D17ULL);
     RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
@@ -1200,33 +1210,33 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
 
     world::World TestWorld;
     const core::Json LensOnly = test::ParseJsonText(R"({"Projection": {}, "Exposure": {}})");
-    const std::string Missing = TestWorld.FindMissingRequiredComponents(world::EntityId{}, LensOnly);
+    const std::string Missing = TestWorld.FindComponentRuleErrors(world::EntityId{}, LensOnly);
     CHECK(Missing.find("Projection needs Camera") != std::string::npos);
     CHECK(Missing.find("Exposure needs Camera") != std::string::npos);
 
     const core::Json FullCamera =
         test::ParseJsonText(R"({"Camera": {}, "Transform": {}, "Projection": {}, "Exposure": {}})");
-    CHECK(TestWorld.FindMissingRequiredComponents(world::EntityId{}, FullCamera).empty());
+    CHECK(TestWorld.FindComponentRuleErrors(world::EntityId{}, FullCamera).empty());
 
     // Removing a component another one needs is refused too.
     const world::EntityId Camera = TestWorld.Spawn("Camera");
     TestWorld.AddOrReplace<world::TransformComponent>(Camera);
     TestWorld.AddOrReplace<world::CameraComponent>(Camera);
-    CHECK(TestWorld.FindMissingRequiredComponents(Camera).empty());
+    CHECK(TestWorld.FindComponentRuleErrors(Camera).empty());
     const std::vector<std::string> RemoveTransform{"Transform"};
     CHECK(
-        TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveTransform).find("Camera needs Transform") !=
+        TestWorld.FindComponentRuleErrors(Camera, {}, RemoveTransform).find("Camera needs Transform") !=
         std::string::npos
     );
     const std::vector<std::string> RemoveBoth{"Transform", "Camera"};
-    CHECK(TestWorld.FindMissingRequiredComponents(Camera, {}, RemoveBoth).empty());
+    CHECK(TestWorld.FindComponentRuleErrors(Camera, {}, RemoveBoth).empty());
 
     // C++ code that puts an entity together directly is caught by the per-tick recheck, once per change.
-    CHECK(TestWorld.RecheckRequiredComponents().empty());
+    CHECK(TestWorld.RecheckComponentRules().empty());
     const world::EntityId Lens = TestWorld.Spawn("Lens");
     TestWorld.AddOrReplace<world::ProjectionComponent>(Lens);
-    CHECK(TestWorld.RecheckRequiredComponents().find("Projection needs Camera") != std::string::npos);
-    CHECK(TestWorld.RecheckRequiredComponents().empty());
+    CHECK(TestWorld.RecheckComponentRules().find("Projection needs Camera") != std::string::npos);
+    CHECK(TestWorld.RecheckComponentRules().empty());
 
     // A scene with such an entity does not load, and the world keeps what it had.
     world::World SceneWorld;

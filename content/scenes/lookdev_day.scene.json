@@ -169,12 +169,12 @@
       "tag": "",
       "uuid": "58dc54fa-d374-5b56-afc9-620b42ce76e3",
       "components": {
-        "Animator": {
-          "animation_graph_profile": "default",
+        "AnimationClipPlayer": {
           "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
+          "looping": true
+        },
+        "Animator": {
           "enable_root_motion": false,
-          "looping": true,
-          "mode": "SingleClip",
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0

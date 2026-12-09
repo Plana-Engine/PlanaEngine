@@ -15,7 +15,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
     const EntityAnimationCache& State = *Item.State;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    std::vector<JointLocalTransform>& Poses = Item.Carried->LocalPoses;
+    std::vector<JointLocalTransform>& Poses = Item.MeshRun->LocalPoses;
     std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
     const std::ptrdiff_t Valid = std::ranges::count_if(Chain, [&](i32 Joint) {
         return Joint >= 0 && std::cmp_less(Joint, Poses.size()) &&
@@ -64,7 +64,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         BeginPoseInertialization(
             Run.FrozenTransitionPose,
             Run.PreviousLocalPoses,
-            Run.LocalPoses,
+            Item.MeshRun->LocalPoses,
             SafeDeltaSec,
             Run.Inertialization
         );
@@ -94,7 +94,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         }
     }
     StepPoseInertialization(Run.Inertialization, JointHalfLifeSec, HalfLifeSec, SafeDeltaSec);
-    ApplyPoseInertialization(Run.Inertialization, Run.LocalPoses);
+    ApplyPoseInertialization(Run.Inertialization, Item.MeshRun->LocalPoses);
 }
 
 // Samples the base pose for the active state, then root motion, the state transition, upper-body layer, MMD rig and IK.
@@ -118,7 +118,7 @@ void EvaluateAnimatedPose(
     ResolvedClipRef RootMotionClipRef{};
     f32 RootPreviousEvaluationTime = PreviousGlobalTime;
     f32 RootCurrentEvaluationTime = Run.CurrentTimeSec;
-    bool RootLooping = Animation.Looping;
+    bool RootLooping = Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping;
     bool CheckStateOnFinish = false;
 
     State.LastBlendWeights2D.clear();
@@ -126,25 +126,25 @@ void EvaluateAnimatedPose(
     State.LastActiveClipPath.clear();
 
     MmdIkEnabledScratch().clear();
-    if (Animation.Mode == AnimationPlaybackMode::SingleClip) {
+    if (Item.ClipPlayer != nullptr) {
         // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
-        if (!Skeleton.MmdRig.IkChains.empty() && Item.SingleClip.Clip && !Item.SingleClip.RigPair) {
-            const asset::AnimationAssetData& Clip = *Item.SingleClip.Clip;
-            const f32 IkTime = ResolveClipTime(Clip, Run.CurrentTimeSec, Animation.Looping);
+        if (!Skeleton.MmdRig.IkChains.empty() && Item.PlayerClip.Clip && !Item.PlayerClip.RigPair) {
+            const asset::AnimationAssetData& Clip = *Item.PlayerClip.Clip;
+            const f32 IkTime = ResolveClipTime(Clip, Run.CurrentTimeSec, Item.ClipPlayer->Looping);
             SampleMmdIkEnabled(Skeleton.MmdRig, Clip, IkTime, MmdIkEnabledScratch());
         }
         SampleResolvedClip(
             Skeleton,
-            Item.SingleClip,
+            Item.PlayerClip,
             Run.CurrentTimeSec,
-            Animation.Looping,
-            Run.LocalPoses,
+            Item.ClipPlayer->Looping,
+            Item.MeshRun->LocalPoses,
             Scratch,
             &Item.State->ClipMorphs
         );
-        RootMotionClipRef = Item.SingleClip;
-        if (Item.SingleClip.Clip) {
-            State.LastActiveClipPath = Item.SingleClip.Clip->LogicalPath;
+        RootMotionClipRef = Item.PlayerClip;
+        if (Item.PlayerClip.Clip) {
+            State.LastActiveClipPath = Item.PlayerClip.Clip->LogicalPath;
         }
     } else if (Item.GraphProfile != nullptr) {
         SampleAnimationGraphPose(
@@ -160,7 +160,7 @@ void EvaluateAnimatedPose(
         );
     } else {
         // No animation graph loaded: hold the bind pose (the missing profile is reported when resolving clips).
-        InitializeBindPose(Skeleton, Run.LocalPoses);
+        InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
 
     // Extract Root Motion translation + yaw deltas on Hips & lock horizontal offset out of visual pose!
@@ -206,12 +206,12 @@ void EvaluateAnimatedPose(
 
     BlendStateTransition(Item, SafeDeltaSec);
     // Transitions start from the pose before the root follow offset (motion matching samples its clips without it).
-    Run.BasePoses = Run.LocalPoses;
+    Run.BasePoses = Item.MeshRun->LocalPoses;
     if (Item.HasRootOffset && State.Joints.Hips >= 0) {
         // Motion matching root follow: the whole pose moves to where the clip's own root motion put it.
         ComputeModelAndSkinningMatrices(
             Skeleton,
-            Run.LocalPoses,
+            Item.MeshRun->LocalPoses,
             Scratch.SourceModelMatrices,
             Item.MeshRun->SkinningMatrices,
             Scratch.VisitState
@@ -224,7 +224,7 @@ void EvaluateAnimatedPose(
             .PositionM = glm::angleAxis(-Yaw, core::Vec3{0.0f, 1.0f, 0.0f}) * -Offset,
             .YawRad = -Yaw,
         };
-        RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Run.LocalPoses);
+        RemoveMotionRoot(Skeleton, State.Joints.Hips, Shift, Scratch.SourceModelMatrices, Item.MeshRun->LocalPoses);
         LeadTorsoTowardFacing(Item, Yaw);
     }
 
@@ -232,7 +232,7 @@ void EvaluateAnimatedPose(
 
     // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
     if (!Skeleton.MmdRig.IsEmpty()) {
-        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Run.LocalPoses, MmdWorkerScratch(), &State.MmdStats);
+        SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Item.MeshRun->LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
     Run.PoseOutput.PoseJumpCount = Run.MotionMatching.JumpCount + Run.MotionMatching.SourceSwitchCount;
@@ -285,8 +285,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.ActionRestart
     ) {
         Run.ActionRestart = false;
-        Run.FrozenTransitionPose = Run.TransitionSourcePose();
-        Run.PendingInertialization = !Run.LocalPoses.empty();
+        Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
+        Run.PendingInertialization = !Item.MeshRun->LocalPoses.empty();
         const bool Landed = Run.ActiveState == LocomotionAnimationState::Jumping &&
             Run.TargetState == LocomotionAnimationState::Grounded;
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
@@ -316,12 +316,27 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     // History for the source velocity of the next transition (kept as is on the transition tick itself, where
     // BlendStateTransition still needs the pose before FrozenTransitionPose).
     if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
-        Run.PreviousLocalPoses = Run.TransitionSourcePose();
+        Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
     Item.SafeDeltaSec = SafeDeltaSec;
     Item.PreviousGlobalTime = PreviousGlobalTime;
     Item.PreviousNormalizedPhase = PreviousNormalizedPhase;
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
+}
+
+// The joint matrices of this tick's pose, when no stage since the pose stage built them (adjust turned off).
+void MakeMatricesCurrent(EvaluationWorkItem& Item) {
+    if (Item.HoldRagdollPose || Item.MatricesCurrent) {
+        return;
+    }
+    ComputeModelAndSkinningMatrices(
+        *Item.Skeleton,
+        Item.MeshRun->LocalPoses,
+        Item.MeshRun->ModelSpaceMatrices,
+        Item.MeshRun->SkinningMatrices,
+        WorkerScratch().VisitState
+    );
+    Item.MatricesCurrent = true;
 }
 
 void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
@@ -334,7 +349,7 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
         const bool RagdollActive =
             HoldRagdollPose || (Item.Animator != nullptr && Run.ActiveState == LocomotionAnimationState::Ragdoll);
         if (RagdollActive) {
-            ResetSpringBoneSimulation(Run.SpringSim);
+            ResetSpringBoneSimulation(Item.SpringRun->Simulation);
         } else {
             const SpringBoneComponent& Spring = *Item.SpringComponent;
             const auto SafeScale = [](f32 Value) noexcept {
@@ -356,11 +371,11 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
                     .DragScale = std::max(0.0f, SafeScale(Spring.DragScale)),
                     .AnchorInertiaScale = std::max(0.0f, SafeScale(Spring.AnchorInertiaScale)),
                 },
-                Run.LocalPoses,
-                Run.ModelSpaceMatrices,
+                Item.MeshRun->LocalPoses,
+                Item.MeshRun->ModelSpaceMatrices,
                 Item.MeshRun->SkinningMatrices,
                 State.SpringRig,
-                Run.SpringSim
+                Item.SpringRun->Simulation
             );
         }
     }
@@ -481,16 +496,16 @@ void RunPoseStage(EvaluationWorkItem& Item) {
         return;
     }
     // No Animator (bind pose), or the Ragdoll state before physics hands over its pose (the held pose stays).
-    AnimatorRuntimeComponent& Run = *Item.Carried;
+    SkeletalMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    if (Item.Animator == nullptr || Run.LocalPoses.size() != Skeleton.Joints.size()) {
-        InitializeBindPose(Skeleton, Run.LocalPoses);
+    if (Item.Animator == nullptr || Shown.LocalPoses.size() != Skeleton.Joints.size()) {
+        InitializeBindPose(Skeleton, Shown.LocalPoses);
     }
     ComputeModelAndSkinningMatrices(
         Skeleton,
-        Run.LocalPoses,
-        Run.ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
+        Shown.LocalPoses,
+        Shown.ModelSpaceMatrices,
+        Shown.SkinningMatrices,
         WorkerScratch().VisitState
     );
     Item.MatricesCurrent = true;
@@ -506,18 +521,13 @@ void RunAdjustStage(EvaluationWorkItem& Item) {
 }
 
 // SpringBone secondary physics after the pose and its adjustments, before the palette is consumed.
-void RunFinishStage(EvaluationWorkItem& Item) {
-    if (!Item.HoldRagdollPose && !Item.MatricesCurrent) {
-        ComputeModelAndSkinningMatrices(
-            *Item.Skeleton,
-            Item.Carried->LocalPoses,
-            Item.Carried->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices,
-            WorkerScratch().VisitState
-        );
-        Item.MatricesCurrent = true;
-    }
+void RunSpringBoneStage(EvaluationWorkItem& Item) {
+    MakeMatricesCurrent(Item);
     StepItemSpringBones(Item, Item.HoldRagdollPose);
+}
+
+void RunFinishStage(EvaluationWorkItem& Item) {
+    MakeMatricesCurrent(Item);
     EvaluateMorphsAndExpressions(Item);
 }
 
@@ -525,26 +535,26 @@ void RunFinishStage(EvaluationWorkItem& Item) {
 // the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
 void ReportMissingGraphProfile(
     const AnimationGraphStore& Graphs,
-    const AnimatorComponent& Animator,
+    const AnimationGraphPlayerComponent* GraphPlayer,
     world::EntityId Entity,
     EntityAnimationCache& State
 ) {
-    if (Animator.Mode != AnimationPlaybackMode::AnimationGraph || Graphs.HasProfile(Animator.AnimationGraphProfile)) {
+    if (GraphPlayer == nullptr || Graphs.HasProfile(GraphPlayer->Profile)) {
         State.ReportedMissingProfile.clear();
         return;
     }
-    if (State.ReportedMissingProfile == Animator.AnimationGraphProfile) {
+    if (State.ReportedMissingProfile == GraphPlayer->Profile) {
         return;
     }
-    State.ReportedMissingProfile = Animator.AnimationGraphProfile;
+    State.ReportedMissingProfile = GraphPlayer->Profile;
     PLANA_LOG_WARN(
         Animation,
         "Entity {}:{} asks for animation graph profile '{}', which is not loaded; {}",
         Entity.Index,
         Entity.Generation,
-        Animator.AnimationGraphProfile,
-        Graphs.FindProfile(Animator.AnimationGraphProfile) != nullptr ? "playing the default profile"
-                                                                      : "holding the bind pose (no graph loaded)"
+        GraphPlayer->Profile,
+        Graphs.FindProfile(GraphPlayer->Profile) != nullptr ? "playing the default profile"
+                                                            : "holding the bind pose (no graph loaded)"
     );
 }
 
