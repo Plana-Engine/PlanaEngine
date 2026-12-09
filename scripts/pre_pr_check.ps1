@@ -7,7 +7,7 @@
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
       1. merge   git fetch origin main, then merge origin/main into the current branch (stops on a conflict)
-      2. format  clang-format / canonical JSON / ruff on the files changed vs origin/main
+      2. format  clang-format / canonical JSON / one-sentence-per-line Markdown / ruff on the files changed vs origin/main
       3. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
       4. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included

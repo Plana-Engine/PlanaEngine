@@ -8,9 +8,12 @@
 
 결론:
 
-- **그대로 가져다 쓸 만한 엔진 독립 C++ "본 흔들림 전용" 라이브러리는 사실상 없습니다.** 이 분야 구현은 거의 다 특정 엔진의 플러그인(Unity, Unreal, Godot)이거나, 범용 물리 엔진(Bullet, Jolt)의 강체·소프트바디 기능을 쓰는 방식입니다.
-- 가장 범용적인 것은 라이브러리가 아니라 **스펙**입니다: VRM의 `VRMC_springBone-1.0`과 `VRMC_springBone_extended_collider-1.0`(둘 다 MIT). Plana의 `SpringBoneSolver`는 이미 앞의 것을 기반으로 합니다.
-- 추천: **현재 자체 솔버를 유지**하고, 아래 2.1~2.3의 오픈소스에서 *기능 설계만* 빌려옵니다. MMD 원본과 똑같은 흔들림이 꼭 필요하다고 확인되면(Stage 1 비교 스크린샷 S3) 그때 Jolt 강체 기반 "MMD 호환 모드"를 별도로 검토합니다.
+- **그대로 가져다 쓸 만한 엔진 독립 C++ "본 흔들림 전용" 라이브러리는 사실상 없습니다.**
+  이 분야 구현은 거의 다 특정 엔진의 플러그인(Unity, Unreal, Godot)이거나, 범용 물리 엔진(Bullet, Jolt)의 강체·소프트바디 기능을 쓰는 방식입니다.
+- 가장 범용적인 것은 라이브러리가 아니라 **스펙**입니다: VRM의 `VRMC_springBone-1.0`과 `VRMC_springBone_extended_collider-1.0`(둘 다 MIT).
+  Plana의 `SpringBoneSolver`는 이미 앞의 것을 기반으로 합니다.
+- 추천: **현재 자체 솔버를 유지**하고, 아래 2.1~2.3의 오픈소스에서 *기능 설계만* 빌려옵니다.
+  MMD 원본과 똑같은 흔들림이 꼭 필요하다고 확인되면(Stage 1 비교 스크린샷 S3) 그때 Jolt 강체 기반 "MMD 호환 모드"를 별도로 검토합니다.
 
 ## 2. 후보 목록
 
@@ -53,8 +56,10 @@
 
 ### 2.5 상용 엔진 내장 (참고만, 이식 불가)
 
-- Unreal: AnimDynamics 노드, RigidBody AnimNode(Physics Asset을 애님 그래프 안에서 시뮬), Chaos Cloth. Epic EULA라 코드 차용 불가.
-- Unity: 내장 Cloth(구 PhysX 기반). 본 흔들림 기능은 없어서 위 유료 에셋이 쓰임.
+- Unreal: AnimDynamics 노드, RigidBody AnimNode(Physics Asset을 애님 그래프 안에서 시뮬), Chaos Cloth.
+  Epic EULA라 코드 차용 불가.
+- Unity: 내장 Cloth(구 PhysX 기반).
+  본 흔들림 기능은 없어서 위 유료 에셋이 쓰임.
 
 ## 3. Plana에 맞는 선택
 
@@ -65,15 +70,17 @@
 | **A. 자체 SpringBone 유지 + 기능 차용** | 이미 있음, 결정적, 의존성 0, 파라미터 단순 | MMD 원본과 완전히 같지는 않음 | **추천** |
 | B. Saba식 Bullet 강체 모드 추가 | MMD 원본과 가장 비슷 | 물리 엔진 2개(Jolt + Bullet), 계층 규칙 위반 위험 | 비추천 |
 | C. Jolt 강체·조인트로 MMD 강체 재현 ("MMD 호환 모드") | 엔진 하나 유지, 원본에 근접 | `plana::anim` 밖(physics 쪽 또는 둘을 잇는 게임 계층)에 둬야 함, 조인트 튜닝이 Bullet과 달라 똑같지는 않음 | Stage 1 비교에서 차이가 크면 그때 검토 |
-| D. Jolt 소프트바디 (메시 천) | 긴 치마·망토 품질 | 툰 MMD 모델은 대부분 본 체인 리깅이라 맞는 모델이 적음, 비용 큼 | 나중(M19 이후)에 필요할 때 |
+| D. Jolt 소프트바디 (메시 천) | 긴 치마·망토 품질 | 툰 MMD 모델은 대부분 본 체인 리깅이라 맞는 모델이 적음, 비용 큼 | 나중에 필요할 때 |
 
 ### 3.1 A안에서 빌려올 기능 (우선순위 순)
 
 현재 솔버에 이미 있는 것: VRM 체인, 구/캡슐 콜라이더, 관성 클램프, 텔레포트 리셋(`TeleportResetDistanceM`), 결정적 바람, MMD 조인트 한계에서 온 최대 각도 원뿔.
 
-1. **체인 사이 거리 제약** (KawaiiPhysics BoneConstraint, Magica BoneCloth의 가로 연결) — 치마가 다리 사이로 갈라지거나 뚫리는 문제에 가장 효과가 큼. PMX에서는 같은 층 강체를 잇는 가로 조인트에서 자동 생성 가능.
+1. **체인 사이 거리 제약** (KawaiiPhysics BoneConstraint, Magica BoneCloth의 가로 연결) — 치마가 다리 사이로 갈라지거나 뚫리는 문제에 가장 효과가 큼.
+   PMX에서는 같은 층 강체를 잇는 가로 조인트에서 자동 생성 가능.
 2. **inside 콜라이더 + 평면 콜라이더** (VRM extended collider 스펙 그대로) — 스펙이 있어 형식을 새로 정하지 않아도 됨.
-3. **조인트별 값 커브** (Godot, KawaiiPhysics) — 체인 뿌리→끝 stiffness/drag 변화를 숫자 배열 대신 커브 하나로. PMX 변환 결과는 지금처럼 조인트별 값, 수동 튜닝용으로만 추가.
+3. **조인트별 값 커브** (Godot, KawaiiPhysics) — 체인 뿌리→끝 stiffness/drag 변화를 숫자 배열 대신 커브 하나로.
+   PMX 변환 결과는 지금처럼 조인트별 값, 수동 튜닝용으로만 추가.
 4. **축별 각도 제한(힌지)** (Godot `rotation_axis`, KawaiiPhysics Per Axis) — 앞머리·리본처럼 한쪽으로만 꺾여야 하는 부분.
 5. **SyncBone** — 애니메이션 본 움직임을 콜라이더 외에도 반영. 1·2번으로 부족할 때만.
 

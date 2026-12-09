@@ -108,6 +108,7 @@ add_library(plana_tests_objects OBJECT
     games/TestSampleGoldens.cpp
     games/third_person_sample/TestMotionQuality.cpp
     games/third_person_sample/TestMotionReviewMovies.cpp
+    games/third_person_sample/TestMotionVariants.cpp
     games/third_person_sample/TestThirdPersonSample.cpp
     games/third_person_sample/TestThirdPersonSlopes.cpp
     games/third_person_sample/TestThirdPersonStairs.cpp
@@ -139,7 +140,7 @@ target_compile_definitions(plana_tests_objects
         PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
         PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
         PLANA_TEST_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
-        PLANA_TEST_MOTION_BASELINE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_quality_baseline.json"
+        PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
         PLANA_TEST_STAGED_CONTENT_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
         PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
         PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"

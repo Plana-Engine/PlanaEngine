@@ -932,6 +932,7 @@ void Device::Shutdown() {
     Impl->NextTimelineValue = 0;
     Impl->CurrentFrameSlot = 0;
     Impl->FrameActive = false;
+    Impl->DeviceLost = false;
     Impl->ValidationEnabled = false;
     Impl->Initialized = false;
 }
