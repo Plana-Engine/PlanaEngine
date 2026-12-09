@@ -317,7 +317,6 @@ def build_materials_scene(output_directory):
         entities.append(
             {
                 "name": f"Shot_{name}",
-                "tag": "",
                 "uuid": uuid(index, shot_index),
                 "components": {
                     "Camera": {"is_active": name == "Wide"},
@@ -347,7 +346,6 @@ def build_materials_scene(output_directory):
         box(index, 10, "SideWallRight", [2.05, 1.2, 0.0], [0.1, 2.4, 3.0], [0.25, 0.3, 0.38]),
         {
             "name": "Ground",
-            "tag": "",
             "uuid": uuid(index, 11),
             "components": {
                 **mesh("engine://primitives/plane", tint=(0.18, 0.18, 0.18, 1.0)),
@@ -356,13 +354,11 @@ def build_materials_scene(output_directory):
         },
         {
             "name": "MaterialKit",
-            "tag": "",
             "uuid": uuid(index, 12),
             "components": {**mesh("engine://models/pbr_material_kit"), "Transform": transform([0.0, 0.0, 0.0])},
         },
         {
             "name": "CourtyardProbe",
-            "tag": "",
             "uuid": uuid(index, 13),
             "components": {
                 "ReflectionProbe": {

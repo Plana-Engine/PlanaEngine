@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Wide",
-      "tag": "",
       "uuid": "1743d381-b4fd-52ec-bb72-01c178317c43",
       "components": {
         "FreeFlyCamera": {},
@@ -28,7 +27,6 @@
     },
     {
       "name": "Shot_Floor",
-      "tag": "",
       "uuid": "b05a9fe7-c338-5aba-a470-cbb1bf2c8b17",
       "components": {
         "Camera": {
@@ -51,7 +49,6 @@
     },
     {
       "name": "Shot_Metals",
-      "tag": "",
       "uuid": "6bddd06b-8086-5311-8819-a1ce79412621",
       "components": {
         "Camera": {
@@ -74,7 +71,6 @@
     },
     {
       "name": "Shot_Specials",
-      "tag": "",
       "uuid": "0c150c9b-54bb-5f47-b87e-e66fb50ce1dd",
       "components": {
         "Camera": {
@@ -170,7 +166,6 @@
     },
     {
       "name": "Ground",
-      "tag": "",
       "uuid": "f8f7719c-ec93-5896-8d57-02823391b901",
       "components": {
         "MaterialOverride": {
@@ -192,7 +187,6 @@
     },
     {
       "name": "MaterialKit",
-      "tag": "",
       "uuid": "3d3f87fe-f850-55b5-801e-d15ae34226ee",
       "components": {
         "Mesh": {
@@ -208,7 +202,6 @@
     },
     {
       "name": "CourtyardProbe",
-      "tag": "",
       "uuid": "05d9df74-7eba-5a1e-ac0f-c474b27e1fca",
       "components": {
         "ReflectionProbe": {
