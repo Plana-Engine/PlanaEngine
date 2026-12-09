@@ -1,4 +1,4 @@
-// Agent simulation tools: sim_step with its observation, sim_set_speed and timeline_play/pause/seek/inspect.
+// Agent simulation tools: sim_step with its observation, sim_set_speed and timeline_inspect.
 
 #include <algorithm>
 #include <format>
@@ -344,8 +344,7 @@ bool AgentDispatcher::HandleSimSetSpeed(const core::Json& Params, core::Json& Ou
     return true;
 }
 
-bool AgentDispatcher::HandleTimeline(
-    std::string_view Action,
+bool AgentDispatcher::HandleTimelineInspect(
     const core::Json& Params,
     core::Json& OutResult,
     std::string& OutError
@@ -366,41 +365,10 @@ bool AgentDispatcher::HandleTimeline(
             }
         });
     }
-    auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
+    const auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
     if (Timeline == nullptr) {
         OutError = Explicit ? "target entity has no Timeline component" : "the world has no Timeline entity";
         return false;
-    }
-
-    if (Action == "seek") {
-        f64 Sec = 0.0;
-        if (!Params.Contains("time_sec")) {
-            OutError = "timeline_seek requires 'time_sec'";
-            return false;
-        }
-        if (!ReadOptionalF64(Params, "time_sec", 0.0, Sec, OutError)) {
-            return false;
-        }
-        if (Sec < 0.0 || Sec > 86400.0) {
-            OutError = "'time_sec' must be within [0, 86400]";
-            return false;
-        }
-        bool Play = Timeline->Playing;
-        if (Params.Contains("play") && !Params["play"].IsNull()) {
-            if (!Params["play"].IsBool()) {
-                OutError = "'play' must be a boolean";
-                return false;
-            }
-            Play = Params["play"].AsBool().value_or(false);
-        }
-        WorldRef.SendRequest(
-            world::TimelineSeekRequest{.Target = WorldRef.MakeRef(Entity), .TimeSec = static_cast<f32>(Sec)}
-        );
-        Timeline->Playing = Play;
-    } else if (Action == "play") {
-        Timeline->Playing = true;
-    } else if (Action == "pause") {
-        Timeline->Playing = false;
     }
 
     const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {

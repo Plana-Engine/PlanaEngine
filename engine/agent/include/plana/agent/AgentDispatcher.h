@@ -154,9 +154,7 @@ private:
         core::Json& OutResult,
         std::string& OutError
     );
-    // timeline_play / pause / seek / inspect; Action is the part after "timeline_".
-    [[nodiscard]] bool HandleTimeline(
-        std::string_view Action,
+    [[nodiscard]] bool HandleTimelineInspect(
         const core::Json& Params,
         core::Json& OutResult,
         std::string& OutError

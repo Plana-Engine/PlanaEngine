@@ -369,7 +369,12 @@ public static class RealtimeRecorder {
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline_seek" @{ time_sec = 0.0; play = $false } }
+    # Rewinds the timeline to 0 on the next tick, playing or held: the same edit commands DevTools uses.
+    function Reset-Timeline([bool]$Play) {
+        $null = Invoke-Agent $Agent "world_send_request" @{ type = "TimelineSeekRequest"; fields = @{ target = $Timeline.uuid; time_sec = 0.0 } }
+        $null = Invoke-Agent $Agent "entity_patch" @{ uuid = $Timeline.uuid; components = @{ Timeline = @{ playing = $Play } } }
+    }
+    if ($HasTimeline) { Reset-Timeline $false }
     if ($Seconds -le 0) {
         if ($HasTimeline) { $Seconds = [double]$Timeline.duration_sec + 0.5 } else { $Seconds = 20 }
     }
@@ -429,7 +434,7 @@ public static class RealtimeRecorder {
     # ---- Play and sample ---------------------------------------------------------------------------------------------
     while ($script:Clock.Elapsed.TotalSeconds -lt $VideoStart + $LeadIn) { Start-Sleep -Milliseconds 5 }
     $Baseline = Get-Perf $Agent
-    if ($HasTimeline) { $null = Invoke-Agent $Agent "timeline_seek" @{ time_sec = 0.0; play = $true } }
+    if ($HasTimeline) { Reset-Timeline $true }
     $PlayAt = $script:Clock.Elapsed.TotalSeconds
     $WindowEnd = $PlayAt + $Seconds
     Write-Step ("Playing; video started at {0:F3} s, audio at {1:F3} s, play at {2:F3} s (script clock)" -f $VideoStart, $AudioStart, $PlayAt)

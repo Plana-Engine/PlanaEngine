@@ -578,41 +578,11 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
     Tools.push_back(
         AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_play",
-            .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
-            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
-        }
-    );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_pause",
-            .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
-            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
-        }
-    );
-    core::Json SeekProperties = TimelineTarget;
-    SeekProperties["time_sec"] = {{"type", "number"}, {"minimum", 0}};
-    SeekProperties["play"] = {{"type", "boolean"}};
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_seek",
-            .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
-                           "the same time gives the same state wherever playback was",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", SeekProperties},
-                {"required", {"time_sec"}},
-            },
-        }
-    );
-    Tools.push_back(
-        AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "timeline_inspect",
-            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
+            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings. "
+                           "Play or pause with entity_patch {Timeline: {playing}}; seek with world_send_request "
+                           "TimelineSeekRequest {target: <uuid>, time_sec}",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
     );
