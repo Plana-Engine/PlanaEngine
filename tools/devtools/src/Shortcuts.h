@@ -60,7 +60,7 @@ inline constexpr std::array<DevToolsShortcut, 8> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::SaveScene,
      .Chord = {.Key = ImGuiKey_S, .Ctrl = true},
      .Action = "Save scene and changed tuning"},
-    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F9}, .Action = "Pause / resume simulation"},
+    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F9}, .Action = "Play / pause simulation"},
     {.Command = DevToolsCommand::StepOneTick,
      .Chord = {.Key = ImGuiKey_F10},
      .Repeat = true,

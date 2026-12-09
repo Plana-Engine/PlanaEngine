@@ -29,6 +29,9 @@ struct DevToolsConfig {
     // Start the AI agent as soon as DevTools opens. The plana executable turns it on; tests leave it off so they never
     // launch a real agent.
     bool ConnectAiChatAtStart = false;
+    // Open like an editor: the simulation starts paused, and every scene DevTools loads or creates opens paused too,
+    // until the person presses Play (F9). The plana executable turns it on; tests leave it off so their worlds run.
+    bool StartPaused = false;
     // Folder for agents.json, the saved conversation, undo copies and restart files. Empty =
     // `<executable directory>/ai_chat`.
     std::string AiChatStateDirectory;

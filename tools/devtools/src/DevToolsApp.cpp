@@ -623,6 +623,7 @@ struct DevToolsSession::ImplState {
             StatusBanner = std::format("Load failed: {}", OutError);
             return false;
         }
+        PauseIfEditorStart();
         SetScenePathText(PathCopy);
         SelectedEntity = {};
         InitialSelectionDone = false;
@@ -711,6 +712,13 @@ struct DevToolsSession::ImplState {
             Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
         }
         RuntimePtr->SetPlaySpeed(Next);
+    }
+
+    // DevToolsConfig::StartPaused: a scene opened in DevTools waits for Play, as in an editor.
+    void PauseIfEditorStart() {
+        if (Config.StartPaused) {
+            RuntimePtr->SetSimulationPaused(true);
+        }
     }
 
     // F10 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
@@ -1077,6 +1085,32 @@ struct DevToolsSession::ImplState {
         }
     }
 
+    // Play / Pause and Step buttons in the Menu Bar, as on an editor's toolbar. They run the same commands as F9 / F10.
+    void DrawPlayControls() {
+        ImGui::Separator();
+        const bool Paused = RuntimePtr->IsSimulationPaused();
+        const ImVec4 PlayColor = Paused ? ImVec4{0.20f, 0.55f, 0.25f, 1.0f} : ImVec4{0.55f, 0.45f, 0.15f, 1.0f};
+        ImGui::PushStyleColor(ImGuiCol_Button, PlayColor);
+        const bool PlayPressed = ImGui::Button(Paused ? "Play" : "Pause");
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(
+                "%s simulation (%s)",
+                Paused ? "Play" : "Pause",
+                ShortcutLabel(DevToolsCommand::TogglePause).c_str()
+            );
+        }
+        if (PlayPressed) {
+            RunCommand(DevToolsCommand::TogglePause);
+        }
+        if (ImGui::Button("Step")) {
+            RunCommand(DevToolsCommand::StepOneTick);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Step 1 tick (%s)", ShortcutLabel(DevToolsCommand::StepOneTick).c_str());
+        }
+    }
+
     void DrawMainMenuBar() {
         if (!ImGui::BeginMainMenuBar()) {
             return;
@@ -1085,6 +1119,7 @@ struct DevToolsSession::ImplState {
         if (ImGui::BeginMenu("Scene")) {
             if (ImGui::MenuItem("New Empty Scene")) {
                 RuntimePtr->ClearWorldScene("empty");
+                PauseIfEditorStart();
                 SetScenePathText("engine://scenes/untitled.scene.json");
                 StatusBanner = "Created new empty scene";
                 SelectedEntity = {};
@@ -1098,7 +1133,7 @@ struct DevToolsSession::ImplState {
         }
 
         if (ImGui::BeginMenu("Simulation")) {
-            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Resume" : "Pause", DevToolsCommand::TogglePause);
+            CommandMenuItem(RuntimePtr->IsSimulationPaused() ? "Play" : "Pause", DevToolsCommand::TogglePause);
             // Pauses first when running, so the first press freezes the frame and later presses advance it.
             CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
             ImGui::Separator();
@@ -1128,6 +1163,8 @@ struct DevToolsSession::ImplState {
             CommandMenuItem("Shortcuts", DevToolsCommand::ShowShortcuts);
             ImGui::EndMenu();
         }
+
+        DrawPlayControls();
 
         ImGui::Separator();
         ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
@@ -1724,6 +1761,9 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
 
     Impl->RuntimePtr = &TargetRuntime;
     Impl->Config = Config;
+    if (Config.StartPaused) {
+        TargetRuntime.SetSimulationPaused(true);
+    }
     Impl->BuiltFrames = 0;
     Impl->SavedOperationsCount = 0;
     Impl->PendingInjectedKeyRelease.reset();

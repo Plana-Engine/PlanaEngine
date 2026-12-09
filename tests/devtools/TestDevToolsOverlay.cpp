@@ -377,6 +377,49 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     Engine.Shutdown();
 }
 
+TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[devtools]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-start-paused-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools StartPaused test");
+    }
+
+    {
+        // Without StartPaused (tests, tools) the world keeps running.
+        plana::devtools::DevToolsSession Session;
+        REQUIRE(Session.Initialize(Engine));
+        CHECK_FALSE(Engine.IsSimulationPaused());
+        Session.Shutdown();
+    }
+
+    plana::devtools::DevToolsConfig ToolsConfig{};
+    ToolsConfig.StartPaused = true;
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    CHECK(Engine.IsSimulationPaused());
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.IsSimulationPaused());
+
+    // Play, then load another scene: it opens paused again.
+    Engine.SetSimulationPaused(false);
+    std::string Error;
+    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json", Error));
+    CHECK(Engine.IsSimulationPaused());
+
+    // Closing DevTools leaves the runtime running.
+    Session.Shutdown();
+    CHECK_FALSE(Engine.IsSimulationPaused());
+    Engine.Shutdown();
+}
+
 namespace {
 
 // A chat state folder whose agents.json replaces the first built-in agent (the one DevTools starts) with Command,
