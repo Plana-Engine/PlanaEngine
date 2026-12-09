@@ -5,8 +5,8 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <nlohmann/json.hpp>
 
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ProfileTuningStoreImpl.h"
 #include "plana/world/TuningStoreImpl.h"
@@ -720,8 +720,8 @@ void RenderLookLutCache::Resolve(
     OutGrading.LutStripRgba8 = Strip;
 }
 
-nlohmann::json RenderLookLutCache::Inspect() const {
-    return nlohmann::json{
+core::Json RenderLookLutCache::Inspect() const {
+    return core::Json{
         {"lut_path", LoadedPath},
         {"lut_size", LutSize},
         {"lut_revision", LutRevision},

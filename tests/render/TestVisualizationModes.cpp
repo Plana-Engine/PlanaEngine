@@ -3,16 +3,17 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/render/GoldenImage.h"
@@ -68,10 +69,10 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
 
     runtime::RenderTuningStore Tuning;
     std::string Error;
-    REQUIRE(Tuning.PatchFromJson(nlohmann::json{{"visualization_mode", "Wireframe"}}, Error));
+    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}, Error));
     CHECK(Tuning.GetParams().VisualizationMode == render::VisualizationMode::Wireframe);
     CHECK(Tuning.ToJson()["render"]["visualization_mode"] == "Wireframe");
-    CHECK_FALSE(Tuning.PatchFromJson(nlohmann::json{{"visualization_mode", "ShaderComplexity"}}, Error));
+    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}, Error));
 }
 
 TEST_CASE(
@@ -110,9 +111,7 @@ TEST_CASE(
             continue;
         }
         INFO("visualization_mode " << Option.Name);
-        REQUIRE(
-            Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", Option.Name}}, PatchError)
-        );
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}, PatchError));
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -148,9 +147,9 @@ TEST_CASE(
     }
 
     // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
     agent::AgentDispatcher Dispatcher(Engine);
-    nlohmann::json Result;
+    core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
     REQUIRE(Dispatcher.InvokeMethod(
@@ -163,8 +162,8 @@ TEST_CASE(
     CHECK(Result["visualization_mode"] == "Wireframe");
     CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);
     std::string MetadataText;
-    REQUIRE(render::ReadPngCaptureMetadata(Result["output_path"].get<std::string>(), MetadataText));
-    CHECK(nlohmann::json::parse(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
+    REQUIRE(render::ReadPngCaptureMetadata(*Result["output_path"].AsString(), MetadataText));
+    CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
 
     CHECK_FALSE(
         Dispatcher

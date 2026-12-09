@@ -18,8 +18,10 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MaterialRule.h"
+#include "plana/core/Assert.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/core/ScopeExit.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -628,6 +630,69 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
 
     Assets.Shutdown();
     Jobs.Shutdown();
+    Vfs.Shutdown();
+}
+
+TEST_CASE("AssetManager fails the requests its job system refuses and still shuts down", "[asset]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    // A dispatch to a stopped job system is a caller error that PLANA_VERIFY reports; this test counts the reports.
+    plana::u32 RefusedDispatches = 0;
+    plana::core::SetAssertionHandler([&RefusedDispatches](const plana::core::AssertionInfo&) {
+        ++RefusedDispatches;
+        return plana::core::AssertionAction::Ignore;
+    });
+    const plana::core::ScopeExit RestoreHandler([] {
+        plana::core::ResetAssertionHandler();
+    });
+
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_refused_dispatch_test");
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    Jobs.Shutdown();
+
+    // Every kind's load slot fails instead of staying Loading, and nothing is left pending.
+    const auto CheckRefusedLoad = [&Assets](auto LoadAsync, auto GetState) {
+        CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
+        const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
+        REQUIRE(Lease.IsValid());
+        CHECK((Assets.*GetState)(Lease.Get()) == plana::asset::AssetLoadState::Failed);
+        CHECK(Assets.GetPendingAsyncCount() == 0u);
+    };
+    using plana::asset::AssetManager;
+    CheckRefusedLoad(&AssetManager::LoadMeshAsync, &AssetManager::GetMeshState);
+    CheckRefusedLoad(&AssetManager::LoadTextureAsync, &AssetManager::GetTextureState);
+    CheckRefusedLoad(&AssetManager::LoadMaterialAsync, &AssetManager::GetMaterialState);
+    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync, &AssetManager::GetSkeletonState);
+    CheckRefusedLoad(&AssetManager::LoadAnimationAsync, &AssetManager::GetAnimationState);
+
+    // The chunk read reports a failed result to its callback at once.
+    bool CallbackRan = false;
+    plana::asset::ChunkReadResult Chunk{.Success = true};
+    const plana::core::JobHandle ChunkJob = Assets.ReadChunkAsync(
+        "engine://refused/asset",
+        16,
+        8,
+        [&CallbackRan, &Chunk](plana::asset::ChunkReadResult&& Result) {
+            CallbackRan = true;
+            Chunk = std::move(Result);
+        }
+    );
+    CHECK_FALSE(ChunkJob.IsValid());
+    CHECK(CallbackRan);
+    CHECK_FALSE(Chunk.Success);
+    CHECK(Chunk.OffsetBytes == 16u);
+    CHECK(Assets.GetPendingAsyncCount() == 0u);
+    CHECK(RefusedDispatches == 6u);
+
+    // Shutdown returns instead of waiting for loads that never started; later requests are refused.
+    Assets.Shutdown();
+    CHECK_FALSE(Assets.LoadMeshAsync("engine://refused/asset").IsValid());
     Vfs.Shutdown();
 }
 

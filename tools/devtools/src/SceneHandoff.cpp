@@ -2,23 +2,22 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 
+#include "plana/core/Json.h"
 #include "plana/platform/FileUtility.h"
 
 namespace plana::devtools {
 
-std::string FindProjectExecutable(const nlohmann::json& Registry, std::string_view GameName) {
-    if (GameName.empty() || !Registry.is_object() || !Registry.contains("projects") ||
-        !Registry["projects"].is_array()) {
+std::string FindProjectExecutable(const core::Json& Registry, std::string_view GameName) {
+    if (GameName.empty() || !Registry.IsObject() || !Registry.Contains("projects") || !Registry["projects"].IsArray()) {
         return {};
     }
-    for (const nlohmann::json& Project : Registry["projects"]) {
-        if (!Project.is_object()) {
+    for (const core::Json& Project : Registry["projects"].Elements()) {
+        if (!Project.IsObject()) {
             continue;
         }
-        const std::string Name = Project.value("name", std::string{});
-        const std::string Executable = Project.value("executable", std::string{});
+        const std::string Name = Project.StringOr("name");
+        const std::string Executable = Project.StringOr("executable");
         if (Name == GameName && !Executable.empty()) {
             return Executable;
         }
@@ -26,20 +25,17 @@ std::string FindProjectExecutable(const nlohmann::json& Registry, std::string_vi
     return {};
 }
 
-std::vector<GameProjectScene> ListRegisteredGameScenes(
-    const nlohmann::json& Registry,
-    std::string_view ExcludeProject
-) {
+std::vector<GameProjectScene> ListRegisteredGameScenes(const core::Json& Registry, std::string_view ExcludeProject) {
     std::vector<GameProjectScene> Out;
-    if (!Registry.is_object() || !Registry.contains("projects") || !Registry["projects"].is_array()) {
+    if (!Registry.IsObject() || !Registry.Contains("projects") || !Registry["projects"].IsArray()) {
         return Out;
     }
-    for (const nlohmann::json& Project : Registry["projects"]) {
-        if (!Project.is_object()) {
+    for (const core::Json& Project : Registry["projects"].Elements()) {
+        if (!Project.IsObject()) {
             continue;
         }
-        const std::string Name = Project.value("name", std::string{});
-        const std::string ContentDirectory = Project.value("content_dir", std::string{});
+        const std::string Name = Project.StringOr("name");
+        const std::string ContentDirectory = Project.StringOr("content_dir");
         if (Name.empty() || Name == ExcludeProject || ContentDirectory.empty()) {
             continue;
         }

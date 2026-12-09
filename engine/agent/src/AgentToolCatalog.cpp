@@ -1,0 +1,831 @@
+// The agent tool catalog: every RPC tool's name, kind, description and JSON Schema for its params.
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "JsonSchemaCheck.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
+#include "plana/core/Types.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
+
+namespace plana::agent {
+
+namespace {
+
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World& SourceWorld) {
+    core::Json ComponentProperties = core::Json::MakeObject();
+    for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
+        if (Description->Name != "Name") {
+            ComponentProperties[Description->Name] = Description->BuildJsonSchema();
+        }
+    }
+    const core::Json ComponentsMapSchema{
+        {"type", "object"},
+        {"properties", ComponentProperties},
+        {"additionalProperties", false},
+    };
+    const core::Json Vector2Schema{
+        {"type", "array"},
+        {"items", {{"type", "number"}}},
+        {"minItems", 2},
+        {"maxItems", 2},
+    };
+    const core::Json WorldPositionSchema{
+        {"type", "array"},
+        {"items", {{"type", "number"}}},
+        {"minItems", 3},
+        {"maxItems", 3},
+    };
+
+    std::vector<AgentToolSpecification> Tools;
+    core::Json SubsystemTargets = core::Json::MakeArray({"all", "agent"});
+    for (const std::string_view Name : runtime::Runtime::GetSubsystemNames()) {
+        SubsystemTargets.PushBack(Name);
+    }
+    core::Json LogCategoryNames = core::Json::MakeArray();
+    for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
+        LogCategoryNames.PushBack(std::string(core::Logger::CategoryToString(Category)));
+    }
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "world_query",
+            .Description = "Query alive ECS entities, component values, and registered component schemas",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"with_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"without_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"name", {{"type", "string"}}},
+                     {"name_contains", {{"type", "string"}}},
+                     {"tag", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"include_components", {{"type", "boolean"}}},
+                     {"include_schemas", {{"type", "boolean"}}},
+                     {"limit", {{"type", "integer"}, {"minimum", 1}}},
+                     {"offset", {{"type", "integer"}, {"minimum", 0}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "subsystem_inspect",
+            .Description =
+                "Inspect live engine subsystem state as structured JSON ('all' = every subsystem). 'game' returns "
+                "the game module's rule state (IGameModule::Inspect). One entity's state is entity_inspect",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"subsystem", {{"type", "string"}, {"enum", SubsystemTargets}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "entity_inspect",
+            .Description = "Inspect one entity by uuid or unique name: its components (world) and its live engine "
+                           "state (physics: Jolt body/character/ragdoll; anim: graph, blend space, IK, retarget, "
+                           "morphs)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "entity_spawn",
+            .Description = "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
+                           "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
+                           "+X. look_at turns local -Z toward the point",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"name", {{"type", "string"}}},
+                     {"tag", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"components", ComponentsMapSchema},
+                     {"look_at", WorldPositionSchema},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "prefab_spawn",
+            .Description =
+                "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
+                "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
+                "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
+                "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
+                "to that entity; position is then relative to it and look_at is refused",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"prefab", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                     {"uuid", {{"type", "string"}}},
+                     {"parent", {{"type", "string"}}},
+                     {"position", WorldPositionSchema},
+                     {"look_at", WorldPositionSchema},
+                 }},
+                {"required", {"prefab"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "prefab_create",
+            .Description = "Save an entity and its children as a new prefab file (engine:// or "
+                           "game://prefabs/<name>.prefab.json; an existing file is refused) and turn them into an "
+                           "instance of it: the root keeps its uuid, name, placement and parent, the children get "
+                           "prefab instance uuids. Entities already in a prefab instance, or links to entities outside "
+                           "the selection, are refused. Writes the file right away; the scene records the instance "
+                           "root for scene_save",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"uuid", {{"type", "string"}}}, {"path", {{"type", "string"}}}}},
+                {"required", {"uuid", "path"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "prefab_thumbnail",
+            .Description = "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
+                           "active camera from the front, captures, then removes the instance and puts the camera "
+                           "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+                           "output_path is a logical VFS path such as 'captures/thumbnails/<name>.png'",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"prefab", {{"type", "string"}}}, {"output_path", {{"type", "string"}}}}},
+                {"required", {"prefab", "output_path"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "entity_patch",
+            .Description = "Modify an existing entity by uuid or unique name (partial field patch). Removing "
+                           "an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
+                           "every entity (cameras too) faces local -Z, "
+                           "right is local +X. look_at turns local -Z toward the point",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                     {"set_name", {{"type", "string"}}},
+                     {"set_tag", {{"type", "string"}}},
+                     {"components", ComponentsMapSchema},
+                     {"remove_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                     {"look_at", WorldPositionSchema},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Edit,
+            .Name = "entity_despawn",
+            .Description = "Despawn an entity by uuid or unique name, with its children (entities whose ChildOf "
+                           "chain leads to it); returns every removed uuid in despawned_uuids",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"uuid", {{"type", "string"}}},
+                     {"name", {{"type", "string"}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "sim_step",
+            .Description =
+                "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
+                "then optionally observe the result in the same call. Each inputs[] entry is one frame "
+                "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
+                "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
+                "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
+                "active input context, then Default, then other contexts. observe: {entities, subsystems, "
+                "game, input, capture}. While the simulation is paused (DevTools), each frame advances one tick "
+                "and the simulation stays paused.",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"frames", {{"type", "integer"}, {"minimum", 0}, {"maximum", 100000}}},
+                     {"inputs",
+                      {{"type", "array"},
+                       {"items",
+                        {{"type", "object"},
+                         {"properties",
+                          {
+                              {"move_axis", Vector2Schema},
+                              {"look_delta", Vector2Schema},
+                              {"left_trigger", {{"type", "number"}}},
+                              {"right_trigger", {{"type", "number"}}},
+                              {"raw_left_trigger", {{"type", "number"}}},
+                              {"raw_right_trigger", {{"type", "number"}}},
+                              {"has_gamepad_analog", {{"type", "boolean"}}},
+                              {"raw_left_stick", Vector2Schema},
+                              {"raw_right_stick", Vector2Schema},
+                              {"actions", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                              {"axes", {{"type", "object"}, {"additionalProperties", {{"type", "number"}}}}},
+                              {"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                              {"repeat", {{"type", "integer"}, {"minimum", 1}, {"maximum", 10000}}},
+                          }}}}}},
+                     {"observe",
+                      {{"type", "object"},
+                       {"properties",
+                        {
+                            {"entities", {{"type", "array"}}},
+                            {"subsystems", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                            {"game", {{"type", "boolean"}}},
+                            {"input", {{"type", "boolean"}}},
+                            {"capture", {{"type", {"boolean", "object"}}}},
+                        }}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "world_send_request",
+            .Description =
+                "Send a one-shot command to an engine system, the same request game code sends with "
+                "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
+                "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
+                "world_query include_schemas lists every request type and its fields under request_schemas",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"type", {{"type", "string"}}},
+                     {"fields", {{"type", "object"}}},
+                 }},
+                {"required", {"type"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "sim_set_speed",
+            .Description =
+                "Set how fast the game plays for watching: 1 normal, below 1 slow motion (each tick advances "
+                "less time), above 1 fast forward (more ticks per frame). Range 0.05 to 4; sound plays only "
+                "at 1. The person changes it with F7/F8 in DevTools; set it back to 1 when you are done. "
+                "Headless runs (deterministic clock) keep one tick per sim_step frame and ignore fast forward",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"speed", {{"type", "number"}, {"minimum", 0.05}, {"maximum", 4.0}}}}},
+                {"required", {"speed"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "render_capture",
+            .Description = "Render the current scene offscreen, save PNG, and optionally run Golden Image "
+                           "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
+                           "'captures/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
+                           "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
+                           "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
+                           "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
+                           "CsmCascades, ScreenOcclusion, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
+                           "tuning_inspect render visualization_mode description). To keep a mode on, "
+                           "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"output_path", {{"type", "string"}}},
+                     {"golden_path", {{"type", "string"}}},
+                     {"diff_output_path", {{"type", "string"}}},
+                     {"max_rmse", {{"type", "number"}}},
+                     {"min_ssim", {{"type", "number"}}},
+                     {"include_base64", {{"type", "boolean"}}},
+                     {"visualization_mode", {{"type", "string"}}},
+                 }},
+            },
+        }
+    );
+
+    const core::Json CapturePathSchema{
+        {"type", "object"},
+        {"properties", {{"path", {{"type", "string"}}}}},
+        {"required", {"path"}},
+    };
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "capture_read",
+            .Description = "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
+                           "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
+                           "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
+                           "logical VFS path such as 'captures/<name>.png'",
+            .InputSchema = CapturePathSchema,
+        }
+    );
+    core::Json RestoreSchema = CapturePathSchema;
+    RestoreSchema["properties"]["load_scene"] = {{"type", "boolean"}};
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "capture_restore",
+            .Description =
+                "Put the view of an engine capture PNG back: loads its scene (load_scene=false keeps the "
+                "loaded one), applies its engine and render Tuning, seeks its timelines to the captured time "
+                "(paused) and moves the camera there; then render_capture shows the same view. Live only "
+                "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
+                "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
+                "and same_config in the reply before comparing pixels",
+            .InputSchema = RestoreSchema,
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "log_read",
+            .Description =
+                "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
+                "after_sequence = the last_sequence of your previous read to get only new lines; check this "
+                "after changing the game or rebuilding, since problems often show only in the log. A line logged "
+                "inside a scheduled system also has system (its name) and tick (the simulation tick). contains "
+                "filters by text (message, category or system); category keeps one category (the module that "
+                "logged: Render, Physics, Game ...). min_levels in the reply is each category's lowest kept level "
+                "(log_set_level changes it)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"after_sequence", {{"type", "integer"}, {"minimum", 0}}},
+                     {"min_level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
+                     {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}}},
+                     {"contains", {{"type", "string"}}},
+                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "log_set_level",
+            .Description =
+                "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
+                "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
+                "info; use debug on one category while chasing a problem, then set it back to info. "
+                "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
+                "current levels",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"level", {{"type", "string"}, {"enum", {"debug", "info", "warn", "error", "fatal"}}}},
+                     {"category", {{"type", "string"}, {"enum", LogCategoryNames}}},
+                 }},
+                {"required", {"level"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "perf_inspect",
+            .Description = "Capture 8-stage CPU timings, Vulkan GPU timestamp queries, arena memory, "
+                           "drawcall stats, long frames and audio output underruns. gpu=false skips the GPU section "
+                           "and its device wait (for sampling a live run without stalling it)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"reset_peaks", {{"type", "boolean"}}},
+                     {"gpu", {{"type", "boolean"}}},
+                 }},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "scene_load",
+            .Description = "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
+                           "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
+                           "'game://scenes/<name>.scene.json'",
+            .InputSchema = {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "scene_save",
+            .Description = "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
+                           "was loaded (values as they were set; positions the simulation moved are never saved). "
+                           "'path' is a logical VFS path inside a writable mount such as "
+                           "'game://scenes/<name>.scene.json'; another path saves a copy. Edits inside a prefab "
+                           "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
+                           "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
+                           "Save only when the user asks or at the end of a headless batch job",
+            .InputSchema = {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "scene_reload",
+            .Description = "Restart the loaded scene: read its .scene.json file from disk again and reset the "
+                           "simulation to the file's starting state. Unsaved entity_spawn / entity_patch changes "
+                           "are discarded (scene_save first to keep them); live tuning_patch values stay. Fails "
+                           "when no scene file is loaded",
+            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "scene_clear",
+            .Description = "Clear all entities and switch to an empty scene",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"scene_name", {{"type", "string"}}}}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "tuning_inspect",
+            .Description = "Read current tuning parameters of one registered tuning domain, or of every domain ('all', "
+                           "the default)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"domain", {{"type", "string"}}}}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "tuning_patch",
+            .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
+                           "fields only (tuning_inspect shows them), profile names a non-default profile. Live only: "
+                           "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"domain",
+                      {{"type", "string"},
+                       {"description", "Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)"}}},
+                     {"patch",
+                      {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
+                     {"profile",
+                      {{"type", "string"}, {"description", "Profile to patch; leave out for the default profile"}}},
+                 }},
+                {"required", {"domain", "patch"}},
+                {"additionalProperties", false},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "debug_draw",
+            .Description = "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"kind", {{"type", "string"}, {"enum", {"line", "box", "sphere", "axes", "clear"}}}},
+                     {"start", WorldPositionSchema},
+                     {"end", WorldPositionSchema},
+                     {"center", WorldPositionSchema},
+                     {"origin", WorldPositionSchema},
+                     {"half_extents", WorldPositionSchema},
+                     {"radius", {{"type", "number"}}},
+                     {"length", {{"type", "number"}}},
+                     {"color", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 4}, {"maxItems", 4}}},
+                     {"depth_test", {{"type", "boolean"}}},
+                     {"duration_frames", {{"type", "integer"}, {"minimum", 0}}},
+                 }},
+            },
+        }
+    );
+
+    const core::Json TimelineTarget = {
+        {"uuid", {{"type", "string"}}},
+        {"name", {{"type", "string"}}},
+    };
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "timeline_play",
+            .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "timeline_pause",
+            .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
+        }
+    );
+    core::Json SeekProperties = TimelineTarget;
+    SeekProperties["time_sec"] = {{"type", "number"}, {"minimum", 0}};
+    SeekProperties["play"] = {{"type", "boolean"}};
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "timeline_seek",
+            .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
+                           "the same time gives the same state wherever playback was",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", SeekProperties},
+                {"required", {"time_sec"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "timeline_inspect",
+            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
+            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "engine_quit",
+            .Description = "Quit the running engine: its window closes and the process exits after this reply, so "
+                           "every later tool call fails until the user starts the engine again. Unsaved "
+                           "entity_spawn / entity_patch changes are lost (scene_save first to keep them). Quit "
+                           "only when the user asks or at the end of a headless batch job; to restart the scene "
+                           "use scene_reload instead",
+            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "engine_rebuild_restart",
+            .Description = "After changing C++ code: when your reply ends, the engine quits, rebuilds its "
+                           "executables, starts again in the same scene and the conversation continues with a "
+                           "message carrying the build result (on a failed build the previous executable starts "
+                           "and the message has the compiler errors). Works only from the DevTools AI chat. "
+                           "Unsaved scene changes are lost, so ask the user about saving first when there are any",
+            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+        }
+    );
+
+    const core::Json NumberArray{{"type", "array"}, {"items", {{"type", "number"}}}};
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "material_inspect",
+            .Description =
+                "Material look values in the <model>.cook.json rule vocabulary. target = a cooked model name "
+                "(lists every material its meshes use) or a material path <model>/mat_<n>. Each entry "
+                "has path, source_name (the glTF material name a cook.json rule matches with \"name\"), "
+                "values, and for overridden materials the cooked values plus cook_json_rule",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"target", {{"type", "string"}}}}},
+                {"required", {"target"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "material_patch",
+            .Description = "Change a material's look live (seen next frame). fields uses the <model>.cook.json keys: "
+                           "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
+                           "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
+                           "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
+                           "shade_color [r,g,b], outline_color [r,g,b,blend]; shorter arrays keep the rest. Live "
+                           "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
+                           "to the materials list of the model's .cook.json (after rules it must win over) and "
+                           "recook",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"path", {{"type", "string"}}},
+                     {"fields",
+                      {
+                          {"type", "object"},
+                          {"properties",
+                           {
+                               {"shading_model", {{"type", "string"}, {"enum", {"LitPbr", "Unlit", "Toon"}}}},
+                               {"role",
+                                {{"type", "string"},
+                                 {"enum", {"None", "Face", "Skin", "Hair", "Eye", "Brow", "Cloth", "Metal"}}}},
+                               {"outline", {{"type", "boolean"}}},
+                               {"see_through", {{"type", "boolean"}}},
+                               {"eye_parallax", {{"type", "boolean"}}},
+                               {"custom_params", NumberArray},
+                               {"toon_params", NumberArray},
+                               {"shade_color", NumberArray},
+                               {"outline_color", NumberArray},
+                           }},
+                          {"additionalProperties", false},
+                      }},
+                 }},
+                {"required", {"path", "fields"}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "material_reset",
+            .Description = "Drop live material_patch overrides: one material (path) or all (no path); the cooked "
+                           "values show again",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "replay_save",
+            .Description = "Save the input the engine recorded since the scene last started (load, reload or replay; "
+                           "up to an hour) as a .replay.json file, with the start state (scene with its unsaved "
+                           "changes, tuning) and the current simulation state hash as the expected end. Use it when "
+                           "the person says something just looked wrong, then replay_play it to see it again. "
+                           "'path' is a logical path ending in .replay.json (default "
+                           "captures/replays/replay_<time>.replay.json)",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "replay_play",
+            .Description = "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
+                           "changes are dropped) and feed its recorded input tick by tick instead of live input. "
+                           "watch_last_sec: run everything before the last N seconds fast and play those at the play "
+                           "speed (default: play all). run_to_end: run the whole replay inside this call (no "
+                           "watching) and return the result. At the end the simulation pauses on the last recorded "
+                           "tick; replay_inspect says whether the state matches the recording (same build and "
+                           "platform only)",
+            .InputSchema = {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties",
+                 {
+                     {"path", {{"type", "string"}}},
+                     {"watch_last_sec", {{"type", "number"}, {"minimum", 0.0}}},
+                     {"run_to_end", {{"type", "boolean"}}},
+                 }},
+            },
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "replay_inspect",
+            .Description = "Replay progress and result (phase idle / playing / finished / stopped, tick, matches "
+                           "with expected and actual state hash) and what is being recorded now (start tick, ticks, "
+                           "changes a replay would not repeat)",
+            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+        }
+    );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "replay_stop",
+            .Description = "Stop a running replay; live input drives the game again from the current state",
+            .InputSchema = {{"type", "object"}, {"properties", core::Json::MakeObject()}},
+        }
+    );
+
+    for (AgentToolSpecification& Tool : Tools) {
+        switch (Tool.Kind) {
+            case AgentToolKind::Query:
+                Tool.Description += ". [query: reads only]";
+                break;
+            case AgentToolKind::Edit:
+                Tool.Description += ". [edit: recorded for scene_save]";
+                break;
+            case AgentToolKind::Control:
+                Tool.Description += ". [control: drives the running engine; scene_save never keeps it]";
+                break;
+        }
+    }
+    for (AgentToolSpecification& Tool : Tools) {
+        CloseObjectSchemas(Tool.InputSchema);
+    }
+    return Tools;
+}
+
+}  // namespace
+
+const char* AgentToolKindToString(AgentToolKind Kind) noexcept {
+    switch (Kind) {
+        case AgentToolKind::Query:
+            return "query";
+        case AgentToolKind::Edit:
+            return "edit";
+        case AgentToolKind::Control:
+            return "control";
+    }
+    return "control";
+}
+
+std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalog() const {
+    return BuildToolCatalogForWorld(TargetRuntime.GetWorld());
+}
+
+const AgentToolSpecification* AgentDispatcher::FindTool(std::string_view Name) {
+    // Game modules register components at startup, so the catalog (whose component schemas follow the registry) is
+    // rebuilt only when the number of registered components changes.
+    const usize ComponentCount = TargetRuntime.GetWorld().GetRegisteredComponents().size();
+    if (CachedToolCatalog.empty() || CachedToolCatalogComponentCount != ComponentCount) {
+        CachedToolCatalog = BuildToolCatalog();
+        CachedToolCatalogComponentCount = ComponentCount;
+    }
+    const auto It = std::ranges::find(CachedToolCatalog, Name, &AgentToolSpecification::Name);
+    return It == CachedToolCatalog.end() ? nullptr : &*It;
+}
+
+std::vector<AgentToolSpecification> AgentDispatcher::BuildDefaultToolCatalog() {
+    world::World DefaultWorld;
+    runtime::Runtime::RegisterEngineComponents(DefaultWorld);
+    return BuildToolCatalogForWorld(DefaultWorld);
+}
+
+}  // namespace plana::agent

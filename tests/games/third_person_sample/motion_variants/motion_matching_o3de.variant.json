@@ -1,0 +1,12 @@
+{
+  "flat_only": true,
+  "player_components": {
+    "Animator": {
+      "animation_graph_profile": "motion_matching_o3de"
+    },
+    "CharacterController": {
+      "tuning_profile": "motion_matching_o3de"
+    }
+  },
+  "title": "O3DE motion matching, capsule turns itself"
+}

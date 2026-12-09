@@ -6,7 +6,6 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -14,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
@@ -33,9 +33,9 @@ namespace {
 struct ComponentBefore {
     bool Existed = false;
     // Field key -> value before the turn, for every field the turn set.
-    nlohmann::json Fields = nlohmann::json::object();
+    core::Json Fields = core::Json::MakeObject();
     // The whole component when the turn removed it (live-tunable fields), so undo can add it back.
-    nlohmann::json Removed;
+    core::Json Removed;
 };
 
 struct EntityBefore {
@@ -44,7 +44,7 @@ struct EntityBefore {
     // Name and tag before the turn, when the turn changed them.
     std::optional<std::pair<std::string, std::string>> NameAndTag;
     // The whole entity when the turn destroyed it (as the scene file would keep it, plus live-tunable fields).
-    nlohmann::json Destroyed;
+    core::Json Destroyed;
     std::map<std::string, ComponentBefore, std::less<>> Components;
 };
 
@@ -52,8 +52,8 @@ struct EntityBefore {
 struct TurnRecord {
     world::SceneEditSet SceneEditsBefore;
     std::vector<EntityBefore> Entities;  // first touch order
-    std::map<std::string, nlohmann::json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
-    std::optional<nlohmann::json> MaterialsBefore;
+    std::map<std::string, core::Json, std::less<>> TuningBefore;  // domain -> snapshot (null: no snapshot)
+    std::optional<core::Json> MaterialsBefore;
     // Physical path -> file content before the turn (nullopt: the file did not exist).
     std::map<std::string, std::optional<std::string>, std::less<>> PrefabFilesBefore;
     bool SceneReplaced = false;
@@ -64,7 +64,7 @@ struct TurnRecord {
     }
 };
 
-[[nodiscard]] nlohmann::json ReadComponent(
+[[nodiscard]] core::Json ReadComponent(
     const world::World& SourceWorld,
     world::EntityId Entity,
     std::string_view Component
@@ -73,7 +73,7 @@ struct TurnRecord {
     core::Json Value;
     if (Pool == nullptr || !Pool->Contains(Entity) ||
         !Pool->SerializeEntityJson(Entity, Value, core::FieldFlags::LiveTunable)) {
-        return nlohmann::json{};
+        return core::Json{};
     }
     return Value;
 }
@@ -168,17 +168,17 @@ void AgentUndoJournal::BeforeComponentFields(
     }
     auto [Iterator, Inserted] = Record->Components.try_emplace(std::string(Component));
     ComponentBefore& Before = Iterator->second;
-    const nlohmann::json Value = ReadComponent(SourceWorld, Entity, Component);
+    const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
     if (Inserted) {
-        Before.Existed = !Value.is_null();
+        Before.Existed = !Value.IsNull();
     }
-    if (!Before.Existed || !Before.Removed.is_null()) {
+    if (!Before.Existed || !Before.Removed.IsNull()) {
         return;  // undo removes it, or puts the whole removed component back
     }
     // A component's serialized fields: only the ones this change touches are kept.
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
     for (const std::string& Field : Fields) {
-        if (Reader.Has(Field) && !Before.Fields.contains(Field)) {
+        if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
             Reader.ReadRaw(Field, Before.Fields[Field]);
         }
     }
@@ -195,11 +195,11 @@ void AgentUndoJournal::BeforeComponentRemoved(
     }
     auto [Iterator, Inserted] = Record->Components.try_emplace(std::string(Component));
     ComponentBefore& Before = Iterator->second;
-    const nlohmann::json Value = ReadComponent(SourceWorld, Entity, Component);
+    const core::Json Value = ReadComponent(SourceWorld, Entity, Component);
     if (Inserted) {
-        Before.Existed = !Value.is_null();
+        Before.Existed = !Value.IsNull();
     }
-    if (Before.Existed && Before.Removed.is_null() && !Value.is_null()) {
+    if (Before.Existed && Before.Removed.IsNull() && !Value.IsNull()) {
         Before.Removed = Value;  // field changes recorded earlier this turn still apply on top
     }
 }
@@ -216,20 +216,23 @@ void AgentUndoJournal::BeforeNameAndTag(const world::World& SourceWorld, world::
 
 void AgentUndoJournal::BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity) {
     EntityBefore* Record = Impl->Touch(SourceWorld, Entity);
-    if (Record == nullptr || !Record->Existed || !Record->Destroyed.is_null()) {
+    if (Record == nullptr || !Record->Existed || !Record->Destroyed.IsNull()) {
         return;
     }
-    nlohmann::json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFlags::Serializable);
-    const nlohmann::json Live = SourceWorld.SerializeEntity(Entity, core::FieldFlags::LiveTunable);
+    core::Json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFlags::Serializable);
+    const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFlags::LiveTunable);
     core::JsonObjectReader LiveReader(Live, "entity", core::JsonObjectReader::UnknownKeys::Allow);
-    nlohmann::json LiveComponents = nlohmann::json::object();
+    core::Json LiveComponents = core::Json::MakeObject();
     LiveReader.ReadRaw("components", LiveComponents);
-    if (LiveComponents.is_object()) {
-        for (const auto& [Component, Values] : LiveComponents.items()) {
-            if (!Whole["components"].contains(Component)) {
+    if (LiveComponents.IsObject()) {
+        for (const auto& [Component, Values] : LiveComponents.Members()) {
+            if (!Whole["components"].Contains(Component)) {
                 continue;  // runtime-only components come back from their systems
             }
-            Whole["components"][Component].update(Values);
+            core::Json& Target = Whole["components"][Component];
+            for (const auto& [Field, Value] : Values.Members()) {
+                Target[Field] = Value;
+            }
         }
     }
     Record->Destroyed = std::move(Whole);
@@ -263,7 +266,7 @@ void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, 
     }
     Impl->Current->TuningBefore.emplace(
         std::string(Domain),
-        Entry->SnapshotFunction ? Entry->SnapshotFunction() : nlohmann::json{}
+        Entry->SnapshotFunction ? Entry->SnapshotFunction() : core::Json{}
     );
 }
 
@@ -313,7 +316,7 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
 
     std::string Error;
     if (!TargetWorld.IsAlive(Entity)) {
-        if (Before.Destroyed.is_null()) {
+        if (Before.Destroyed.IsNull()) {
             Result.Problems.push_back(
                 std::format("Entity {} is gone (the game removed it), so its changes stay undone", Before.Id.ToString())
             );
@@ -322,7 +325,7 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         core::JsonObjectReader DestroyedReader(Before.Destroyed, "entity", core::JsonObjectReader::UnknownKeys::Allow);
         std::string Name;
         std::string Tag;
-        nlohmann::json Components;
+        core::Json Components;
         DestroyedReader.Read("name", Name);
         DestroyedReader.Read("tag", Tag);
         DestroyedReader.ReadRaw("components", Components);
@@ -336,7 +339,7 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         auto& NameEntry = TargetWorld.AddOrReplace<world::NameComponent>(Entity);
         NameEntry.Name = Name;
         NameEntry.Tag = std::move(Tag);
-        if (!Components.is_null() && !TargetWorld.ApplyEntityComponentsJson(Entity, Components, Error)) {
+        if (!Components.IsNull() && !TargetWorld.ApplyEntityComponentsJson(Entity, Components, Error)) {
             Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Error));
         }
     }
@@ -357,14 +360,16 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
             }
             continue;
         }
-        nlohmann::json Patch = Values.Removed.is_null() ? nlohmann::json::object() : Values.Removed;
-        if (!Pool->Contains(Entity) && Patch.empty()) {
+        core::Json Patch = Values.Removed.IsNull() ? core::Json::MakeObject() : Values.Removed;
+        if (!Pool->Contains(Entity) && Patch.IsEmpty()) {
             Result.Problems.push_back(std::format("{} of entity {} is gone", Component, Before.Id.ToString()));
             continue;
         }
-        Patch.update(Values.Fields);
-        if (!Patch.empty() &&
-            !TargetWorld.ApplyEntityComponentsJson(Entity, nlohmann::json{{Component, std::move(Patch)}}, Error)) {
+        for (const auto& [Field, Value] : Values.Fields.Members()) {
+            Patch[Field] = Value;
+        }
+        if (!Patch.IsEmpty() &&
+            !TargetWorld.ApplyEntityComponentsJson(Entity, core::Json{{Component, std::move(Patch)}}, Error)) {
             Result.Problems.push_back(std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Error));
         }
     }
@@ -397,7 +402,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     // instance) goes first, with what came with it, so its old self and children can come back.
     for (const EntityBefore& Before : Turn.Entities) {
         const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
-        if (Before.Existed && !Before.Destroyed.is_null() && TargetWorld.IsAlive(Replacement)) {
+        if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
             (void)TargetWorld.Despawn(Replacement);
         }
     }
@@ -419,7 +424,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
         const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningDomainRegistry().Find(Domain);
         std::string Error;
-        if (Snapshot.is_null() || Entry == nullptr || !Entry->LoadFromJsonFunction) {
+        if (Snapshot.IsNull() || Entry == nullptr || !Entry->LoadFromJsonFunction) {
             Result.Problems.push_back(
                 std::format("Tuning '{}' cannot be undone here; reload its file to reset it", Domain)
             );

@@ -3,12 +3,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -82,7 +82,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     render::Renderer* Renderer = Engine.GetRenderer();
     REQUIRE(Renderer != nullptr);
     REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));
-    REQUIRE(Engine.Inspect()["stats"]["shader_files_watched"].get<u64>() > 0u);
+    REQUIRE(Engine.Inspect()["stats"]["shader_files_watched"].AsU64().value_or(0) > 0u);
 
     REQUIRE(Engine.StepFrame());
     render::ImageRgba8 Before{};
@@ -104,9 +104,9 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Center[0] > 200u);
     CHECK(Center[1] < 40u);
     CHECK(Center[2] > 200u);
-    nlohmann::json Status = Renderer->Inspect()["shader_hot_reload"];
+    core::Json Status = Renderer->Inspect()["shader_hot_reload"];
     CHECK(Status["last_result"] == "ok");
-    CHECK(Status["applied"].get<u64>() == 1u);
+    CHECK(Status["applied"].AsU64().value_or(0) == 1u);
 
     // 2. A broken edit: nothing is swapped, the previous image stays, and Inspect() carries the diagnostics.
     WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
@@ -114,8 +114,8 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
     Status = Renderer->Inspect()["shader_hot_reload"];
     CHECK(Status["last_result"] == "failed");
-    CHECK(Status["applied"].get<u64>() == 1u);
-    CHECK_FALSE(Status["last_diagnostics"].get<std::string>().empty());
+    CHECK(Status["applied"].AsU64().value_or(0) == 1u);
+    CHECK_FALSE(Status["last_diagnostics"].AsString()->empty());
     render::ImageRgba8 AfterError{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(AfterError));
     CHECK(AfterError.Pixels == After.Pixels);
