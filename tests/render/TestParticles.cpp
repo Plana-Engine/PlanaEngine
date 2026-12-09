@@ -1471,7 +1471,7 @@ namespace {
         {"components",
          {{"Camera", {{"is_active", true}}},
           {"Exposure", {{"ev100", 5.5}}},
-          {"FreeFlyCamera", nlohmann::json::object()},
+          {"FreeFlyCamera", core::Json::MakeObject()},
           {"Projection", {{"far_plane_m", 100.0}, {"fov_y_deg", 50.0}, {"near_plane_m", 0.1}}},
           {"Transform",
            {{"position", {-0.4, 2.2, -5.5}}, {"rotation", {0.0, 0.0, 0.9830, 0.1836}}, {"scale", {1.0, 1.0, 1.0}}}}}},

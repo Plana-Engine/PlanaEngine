@@ -1,8 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/anim/AnimationComponents.h"
@@ -11,6 +12,7 @@
 #include "plana/anim/SpringBoneRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
@@ -19,24 +21,34 @@
 
 using namespace plana;
 
+namespace {
+
+[[nodiscard]] core::Json ComponentsFromText(std::string_view Text) {
+    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    REQUIRE(Parsed.has_value());
+    return *std::move(Parsed);
+}
+
+}  // namespace
+
 TEST_CASE("An Animator plays through one player; an entity holding both players is refused", "[anim][players]") {
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
 
-    const nlohmann::json BothPlayers = nlohmann::json::parse(
+    const core::Json BothPlayers = ComponentsFromText(
         R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationClipPlayer": {}, "AnimationGraphPlayer": {}})"
     );
     const std::string Conflict = World.FindComponentRuleErrors(world::EntityId{}, BothPlayers);
     CHECK(Conflict.find("AnimationClipPlayer conflicts with AnimationGraphPlayer") != std::string::npos);
 
-    const nlohmann::json ClipOnly =
-        nlohmann::json::parse(R"({"Transform": {}, "SkeletalMesh": {}, "AnimationClipPlayer": {}})");
+    const core::Json ClipOnly =
+        ComponentsFromText(R"({"Transform": {}, "SkeletalMesh": {}, "AnimationClipPlayer": {}})");
     CHECK(
         World.FindComponentRuleErrors(world::EntityId{}, ClipOnly).find("AnimationClipPlayer needs Animator") !=
         std::string::npos
     );
-    const nlohmann::json GraphCharacter =
-        nlohmann::json::parse(R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})");
+    const core::Json GraphCharacter =
+        ComponentsFromText(R"({"Transform": {}, "SkeletalMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})");
     CHECK(World.FindComponentRuleErrors(world::EntityId{}, GraphCharacter).empty());
 
     // Swapping one player for the other in one edit is allowed; adding the second is not.
@@ -45,7 +57,7 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     World.AddOrReplace<anim::SkeletalMeshComponent>(Character);
     World.AddOrReplace<anim::AnimatorComponent>(Character);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Character);
-    const nlohmann::json AddClip = nlohmann::json::parse(R"({"AnimationClipPlayer": {}})");
+    const core::Json AddClip = ComponentsFromText(R"({"AnimationClipPlayer": {}})");
     CHECK_FALSE(World.FindComponentRuleErrors(Character, AddClip).empty());
     const std::vector<std::string> RemoveGraph{"AnimationGraphPlayer"};
     CHECK(World.FindComponentRuleErrors(Character, AddClip, RemoveGraph).empty());
