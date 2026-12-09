@@ -130,13 +130,6 @@ public:
         return ActiveContext;
     }
 
-    void SetUiOverlayActive(bool Enabled) noexcept {
-        UiOverlayActive = Enabled;
-    }
-    [[nodiscard]] bool IsUiOverlayActive() const noexcept {
-        return UiOverlayActive;
-    }
-
     // Adds or replaces a context from code. It survives FromJson (Hot Reload of the bindings file) unless the
     // file defines a context with the same name; ResetDefaults removes it.
     void RegisterContext(std::string Name, InputContextBindings Bindings);
@@ -164,15 +157,11 @@ public:
         f32 Exponent
     ) noexcept;
     [[nodiscard]] static f32 ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept;
-    [[nodiscard]] static f32 ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept;
 
     [[nodiscard]] ResolvedInputActions Evaluate(const InputFrame& Frame);
     // The LookDelta Evaluate would resolve for Frame in the active context, without changing LastResolved (the
     // runtime turns the drawn first-person camera by look input no tick has taken yet).
     [[nodiscard]] core::Vec2 ResolveLookDelta(const InputFrame& Frame) const;
-    [[nodiscard]] const ResolvedInputActions& GetLastResolved() const noexcept {
-        return LastResolved;
-    }
 
     [[nodiscard]] u64 GetRevision() const noexcept {
         return Revision;
@@ -231,7 +220,6 @@ private:
     ) const noexcept;
 
     std::string ActiveContext = "Default";
-    bool UiOverlayActive = false;
     GamepadCurveParams GamepadCurve{};
     std::unordered_map<std::string, InputContextBindings> Contexts;
     // Contexts registered from code (game modules). FromJson keeps them unless the JSON defines the same name,

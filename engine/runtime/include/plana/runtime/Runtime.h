@@ -269,8 +269,8 @@ public:
     // Play speed for watching the game (DevTools F7/F8, agent `sim_set_speed`), clamped to [MinPlaySpeed,
     // MaxPlaySpeed]. Below 1 every tick advances a shorter time (smooth slow motion); above 1 more ticks run per
     // frame at the normal step, so physics keeps its usual step size (the headless deterministic clock keeps one tick
-    // per frame and ignores fast forward). Not saved anywhere and independent of the `simulation_speed_scale` tuning
-    // (both multiply). Sound plays only at real-time speed.
+    // per frame and ignores fast forward). The only simulation speed control; not saved anywhere. Sound plays only at
+    // real-time speed.
     static constexpr f64 MinPlaySpeed = 0.05;
     static constexpr f64 MaxPlaySpeed = 4.0;
     void SetPlaySpeed(f64 Speed) noexcept;
@@ -479,7 +479,7 @@ private:
     // reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
-    // RenderInterpolationRuntimeComponent, the pose frames between this tick and the next blend from.
+    // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.
     void RecordRenderInterpolation();
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;

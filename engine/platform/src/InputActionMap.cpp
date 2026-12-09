@@ -274,7 +274,6 @@ InputActionMap::InputActionMap() {
 
 void InputActionMap::ResetDefaults() {
     ActiveContext = "Default";
-    UiOverlayActive = false;
     GamepadCurve = GamepadCurveParams{};
     Contexts.clear();
     CodeContexts.clear();
@@ -286,7 +285,6 @@ void InputActionMap::ResetDefaults() {
         .Right = {KeyCode::KeyD},
     };
     const std::vector<KeyCode> SprintKeys{KeyCode::LeftShift, KeyCode::RightShift, KeyCode::GamepadRightShoulder};
-    const std::vector<KeyCode> CameraToggleKeys{KeyCode::KeyV, KeyCode::GamepadNorth};
 
     InputContextBindings DefaultContext{};
     DefaultContext.Move = WasdMove;
@@ -294,15 +292,12 @@ void InputActionMap::ResetDefaults() {
     DefaultContext.Actions["sprint"] = SprintKeys;
     DefaultContext.Actions["crouch"] = {KeyCode::LeftControl, KeyCode::KeyC, KeyCode::GamepadLeftStick};
     DefaultContext.Actions["interact"] = {KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest};
-    DefaultContext.Actions["camera_toggle"] = CameraToggleKeys;
     DefaultContext.Actions["primary_action"] = {KeyCode::MouseLeft};
-    DefaultContext.Actions["secondary_action"] = {KeyCode::MouseRight};
     Contexts.emplace("Default", std::move(DefaultContext));
 
     InputContextBindings FreeCameraContext{};
     FreeCameraContext.Move = WasdMove;
     FreeCameraContext.Actions["sprint"] = SprintKeys;
-    FreeCameraContext.Actions["camera_toggle"] = CameraToggleKeys;
     // Unreal-style viewport fly: the camera moves and turns only while "look" is held.
     FreeCameraContext.Actions["look"] = {KeyCode::MouseRight};
     FreeCameraContext.Actions["fly_up"] = {KeyCode::KeyE};
@@ -413,16 +408,6 @@ f32 InputActionMap::ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept 
     return std::clamp((Clamped - SafeDz) / (1.0f - SafeDz), 0.0f, 1.0f);
 }
 
-f32 InputActionMap::ApplySignedAxisCurve(f32 Value, f32 Exponent) noexcept {
-    const f32 Clamped = std::clamp(Value, -1.0f, 1.0f);
-    const f32 AbsoluteValue = std::abs(Clamped);
-    if (AbsoluteValue <= 1e-6f) {
-        return 0.0f;
-    }
-    const f32 Sign = (Clamped >= 0.0f) ? 1.0f : -1.0f;
-    return Sign * std::pow(AbsoluteValue, std::clamp(Exponent, 0.25f, 4.0f));
-}
-
 void ResolvedInputActions::CheckKnownName(std::string_view Name, bool IsAxis) const {
     if (KnownNames == nullptr) {
         return;
@@ -454,7 +439,7 @@ core::Vec2 InputActionMap::CombineLook(
 }
 
 core::Vec2 InputActionMap::ResolveLookDelta(const InputFrame& Frame) const {
-    const bool IsUiActive = UiOverlayActive || (ActiveContext == "Ui");
+    const bool IsUiActive = ActiveContext == "Ui";
     const InputContextBindings* Bindings = FindContext(IsUiActive ? std::string_view("Ui") : ActiveContext);
     if (Bindings == nullptr) {
         Bindings = FindContext("Default");
@@ -492,7 +477,7 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
 
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
-    const bool IsUiActive = UiOverlayActive || (ActiveContext == "Ui");
+    const bool IsUiActive = ActiveContext == "Ui";
     Out.UiOverlayActive = IsUiActive;
     std::string EffectiveContextName = IsUiActive ? std::string("Ui") : ActiveContext;
     const InputContextBindings* ActiveBindings = FindContext(EffectiveContextName);
@@ -628,7 +613,6 @@ core::Json InputActionMap::ToJson() const {
 bool InputActionMap::FromJson(const core::Json& RootJson, std::string& OutError) {
     InputActionMap Staged;
     Staged.ActiveContext = ActiveContext;
-    Staged.UiOverlayActive = UiOverlayActive;
     for (const auto& [Name, Bindings] : CodeContexts) {
         Staged.RegisterContext(Name, Bindings);  // The file below wins where it defines the same context.
     }
@@ -893,7 +877,6 @@ core::Json InputActionMap::Inspect() const {
     Json["subsystem"] = "plana::platform::InputActionMap";
     Json["revision"] = Revision;
     Json["active_context"] = ActiveContext;
-    Json["ui_overlay_active"] = UiOverlayActive;
     Json["last_resolved"] = InspectLastResolved();
     return Json;
 }

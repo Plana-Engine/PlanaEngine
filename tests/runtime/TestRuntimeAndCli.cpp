@@ -331,7 +331,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     REQUIRE(
         EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error)
     );
-    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
+    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -519,7 +519,6 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
-            "world.kinematic_motion",
             "world.apply_commands",
             "physics.sync_from_world",
         }
@@ -605,10 +604,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE(
-    "KinematicMotion drives a Kinematic RigidBody through the scheduled systems",
-    "[runtime][physics][scheduler]"
-) {
+TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[runtime][physics][scheduler]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime EngineRuntime;
@@ -619,8 +615,8 @@ TEST_CASE(
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    // KinematicMotion is the one way to move a kinematic body: world.kinematic_motion integrates it before
-    // physics.sync_from_world, so physics.sync_to_world reads back the moved body instead of snapping it back.
+    // Whoever moves a kinematic body writes its Transform before physics.sync_from_world (a game's PrePhysics system;
+    // here an Input stage callback), and physics moves the Jolt body there instead of snapping the Transform back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
     const plana::world::EntityId Platform = WorldRef.Spawn("MovingPlatform");
     WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
@@ -628,8 +624,13 @@ TEST_CASE(
     WorldRef.AddOrReplace<plana::physics::RigidBodyComponent>(Platform).MotionKind =
         plana::physics::BodyMotionKind::Kinematic;
     WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);
-    WorldRef.AddOrReplace<plana::world::KinematicMotionComponent>(Platform).LinearVelocity =
-        plana::core::Vec3{2.0f, 0.0f, 0.0f};
+    constexpr plana::f64 SpeedMps = 2.0;
+    const plana::u64 MoveHook = EngineRuntime.RegisterStageCallback(
+        plana::world::SystemStage::Input,
+        [&](const plana::runtime::FrameContext& Context, plana::core::JobSystem& /*Jobs*/) {
+            WorldRef.TryGet<plana::world::TransformComponent>(Platform)->Position.X += SpeedMps * Context.FixedDeltaSec;
+        }
+    );
 
     const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
     const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
@@ -641,13 +642,38 @@ TEST_CASE(
 
     const auto* Transform = WorldRef.TryGet<plana::world::TransformComponent>(Platform);
     REQUIRE(Transform != nullptr);
-    CHECK(Transform->Position.X == Catch::Approx(2.0 * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
+    CHECK(Transform->Position.X == Catch::Approx(SpeedMps * FixedDeltaSec * static_cast<double>(Ticks)).epsilon(0.02));
     CHECK(Transform->Position.Y == Catch::Approx(1.0));
     // The RigidBodyRuntime velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
         WorldRef.TryGet<plana::physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.x ==
         Catch::Approx(2.0f).epsilon(0.02)
     );
+
+    EngineRuntime.UnregisterStageCallback(plana::world::SystemStage::Input, MoveHook);
+    EngineRuntime.Shutdown();
+}
+
+TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runtime][time]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = false;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    // On the wall clock, a play speed above 1 runs more ticks per frame and the frame's game time grows with it.
+    EngineRuntime.SetPlaySpeed(2.0);
+    REQUIRE(EngineRuntime.StepFrame());
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    REQUIRE(EngineRuntime.StepFrame());
+    const auto* Frame = EngineRuntime.GetWorld().TryGetResource<plana::world::FrameTime>();
+    REQUIRE(Frame != nullptr);
+    REQUIRE(Frame->DeltaSec > 0.0);
+    CHECK(Frame->GameDeltaSec == Catch::Approx(Frame->DeltaSec * 2.0));
 
     EngineRuntime.Shutdown();
 }
@@ -882,7 +908,7 @@ namespace {
     REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":2.5}})"
+        R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"
     ));
     if (FullReload) {
         Engine.RequestFullReload();

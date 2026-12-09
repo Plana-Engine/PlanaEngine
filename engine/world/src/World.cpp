@@ -23,14 +23,12 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<RenderInterpolationComponent>();
-    RegisterComponent<RenderInterpolationRuntimeComponent>();
+    RegisterComponent<GlobalTransformRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
-    RegisterComponent<DebugWireBoxComponent>();
     RegisterComponent<VisibilityComponent>();
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
@@ -41,7 +39,6 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DepthOfFieldRuntimeComponent>();
     RegisterComponent<FreeFlyCameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
-    RegisterComponent<KinematicMotionComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();
@@ -628,39 +625,6 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobalVisibility) {
         (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
     }
-}
-
-void World::StepKinematicMotion(f64 DeltaSec) {
-    const f64 EffectiveDeltaSec = DeltaSec;
-    if (EffectiveDeltaSec == 0.0) {
-        return;
-    }
-
-    Each<TransformComponent, KinematicMotionComponent>([EffectiveDeltaSec](
-                                                           EntityId /*Entity*/,
-                                                           TransformComponent& Transform,
-                                                           const KinematicMotionComponent& Motion
-                                                       ) {
-        if (!Motion.Enabled) {
-            return;
-        }
-
-        const core::DVec3 WorldDelta{
-            static_cast<f64>(Motion.LinearVelocity.x) * EffectiveDeltaSec,
-            static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDeltaSec,
-            static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDeltaSec,
-        };
-        // Velocities are in the space Transform lives in: the parent's for a child, the world's for a root.
-        Transform.Position = Transform.Position.Translated(WorldDelta);
-
-        const f32 AngularSpeed = glm::length(Motion.AngularVelocityRadPerSec);
-        if (AngularSpeed > 1e-7f) {
-            const core::Vec3 Axis = Motion.AngularVelocityRadPerSec / AngularSpeed;
-            const f32 Angle = AngularSpeed * static_cast<f32>(EffectiveDeltaSec);
-            const core::Quat DeltaRotation = glm::angleAxis(Angle, Axis);
-            Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);
-        }
-    });
 }
 
 void World::SyncTransforms() {

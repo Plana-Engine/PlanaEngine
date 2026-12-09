@@ -32,6 +32,8 @@ namespace {
     Scene.PostProcess.Bloom.DiffusionStrength = DiffusionStrength;
 
     render::RenderObject Cube{};
+    Cube.MeshKind = render::RenderMeshKind::Box;
+    Cube.Scale = core::Vec3{1.6f, 1.6f, 1.6f};
     Cube.WorldPosition = core::WorldPosition64{0.0, 0.0, -3.0};
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Scene.Objects.push_back(Cube);

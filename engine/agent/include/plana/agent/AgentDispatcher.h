@@ -154,13 +154,7 @@ private:
         core::Json& OutResult,
         std::string& OutError
     );
-    // timeline_play / pause / seek / inspect; Action is the part after "timeline_".
-    [[nodiscard]] bool HandleTimeline(
-        std::string_view Action,
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] bool HandleTimelineInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
 
     // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
     [[nodiscard]] bool HandleReplay(

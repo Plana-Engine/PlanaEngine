@@ -242,7 +242,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   켜고 끄는 일은 셋으로 나눕니다.
   기본으로 켜진 성질은 필드입니다(`DirectionalLight`·`PointLight`·`SpotLight`의 `Enabled`).
   골라 켜는 기능은 컴포넌트이고 있으면 켜지며, 지킬 설정이 없으면 `Enabled` 필드를 두지 않습니다(`FreeFlyCamera`; `DepthOfField`가 있으면 보케가 켜짐).
-  선택 설정 컴포넌트는 없으면 기본값입니다(`Projection`, `Exposure`, `RenderInterpolation`).
+  선택 설정 컴포넌트는 없으면 기본값입니다(`Projection`, `Exposure`).
   끄는 표시 컴포넌트는 두지 않으므로 Bevy와 일부러 다릅니다(`NotShadowCaster` 대신 `Mesh`의 `CastShadows` 필드).
   다른 컴포넌트 없이는 아무 일도 하지 않는 컴포넌트는 등록할 때 `TypeBuilder::Requires<...>()`로 그 컴포넌트를 적습니다(`FootLock` → `SkinnedMesh`, `Animator`; `SkinnedMesh` → `Mesh`; `Projection` → `Camera`).
   엔진은 빠진 것을 대신 붙이지 않고(Bevy required components와 다름), 씬·프리팹 로드, 프리팹 스폰, 에이전트·DevTools 편집이 빠진 것을 모두 적은 오류로 편집 전체를 거절하며, 남은 컴포넌트가 필요로 하는 컴포넌트를 떼는 편집도 거절합니다(`World::FindComponentRuleErrors`).
@@ -412,8 +412,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
        시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `GameWorld::GetFixedTime()`(`FixedTime` 리소스), `GameWorld::MakeTickRandom`, `GamePhysics` 조회를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
-       섞기 전 자세는 `Runtime`이 각 틱의 시스템이 돌기 직전에 `RenderInterpolationRuntimeComponent`에 남기고, 섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹·레이캐스트는 틱 상태(`GlobalTransform`)를 씁니다.
-       순간이동(`Transform::MarkTeleported`, `physics::TeleportRequest`)과 카메라 컷(`Camera::CutSerial`)은 그 틱에서 섞지 않고, 틱 밖에서 매 프레임 움직이는 것은 `RenderInterpolation`을 끕니다.
+       섞기 전 자세는 `Runtime`이 각 틱의 시스템이 돌기 직전에 `GlobalTransformRuntimeComponent`에 남기고, 섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹·레이캐스트는 틱 상태(`GlobalTransform`)를 씁니다.
+       순간이동(`Transform::MarkTeleported`, `physics::TeleportRequest`)과 카메라 컷(`Camera::CutSerial`)은 그 틱에서 섞지 않습니다.
        스켈레톤 포즈도 두 틱의 스키닝 행렬을 섞어 그립니다. 1인칭·3인칭 카메라 리그의 시점은 섞지 않고 마지막 틱의 시점에 아직 틱이 가져가지 않은 시점 입력(래치된 마우스, 지난 시간만큼의 오른쪽 스틱)을 더해 그리므로 마우스 시점이 틱을 기다리지 않으며, 그 입력을 가져가는 틱이 같은 시점을 계산합니다(게임 상태는 틱에서만 바뀜). 3인칭은 그 방향으로 벽 검사를 다시 합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
        한 `Uuid`는 한 엔티티이고, 만든 곳마다 `Uuid` 규칙이 하나입니다(편집 = OS 난수, 실행 중 생성 = 시드 수열, 씬 생성 스크립트 = 씬·엔티티 이름의 UUID v5, 프리팹 인스턴스 안 = `Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`(M12)).

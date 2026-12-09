@@ -904,7 +904,7 @@ bool Runtime::StepFrame() {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        f64 SimSpeed = TickPaused ? 0.0 : Self->EngineTuning.GetParams().SimulationSpeedScale * SlowMotion;
+        f64 SimSpeed = TickPaused ? 0.0 : SlowMotion;
         f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
@@ -1034,9 +1034,7 @@ bool Runtime::StepFrame() {
         world::FrameTime{
             .Frame = Context.FrameIndex,
             .DeltaSec = FrameDeltaSec,
-            .GameDeltaSec = Self->SimulationPaused
-                ? TickGameTimeSec
-                : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetParams().SimulationSpeedScale,
+            .GameDeltaSec = Self->SimulationPaused ? TickGameTimeSec : FrameDeltaSec * FastForward * SlowMotion,
             .InterpolationAlpha = InterpolationAlpha,
         }
     );
@@ -1151,18 +1149,18 @@ void Runtime::RecordRenderInterpolation() {
     std::vector<world::EntityId> Missing;
     std::as_const(World).Each<world::GlobalTransformComponent>(
         [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
-            if (!World.Has<world::RenderInterpolationRuntimeComponent>(Entity)) {
+            if (!World.Has<world::GlobalTransformRuntimeComponent>(Entity)) {
                 Missing.push_back(Entity);
             }
         }
     );
     for (const world::EntityId Entity : Missing) {
-        (void)World.AddOrReplace<world::RenderInterpolationRuntimeComponent>(RuntimeWrite, Entity);
+        (void)World.AddOrReplace<world::GlobalTransformRuntimeComponent>(RuntimeWrite, Entity);
     }
     const u64 Tick = Self->Stats.SimTicksExecuted;
-    World.Each<world::RenderInterpolationRuntimeComponent>(
+    World.Each<world::GlobalTransformRuntimeComponent>(
         RuntimeWrite,
-        [&](world::EntityId Entity, world::RenderInterpolationRuntimeComponent& Previous) {
+        [&](world::EntityId Entity, world::GlobalTransformRuntimeComponent& Previous) {
             const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
             if (Current == nullptr) {
                 // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.

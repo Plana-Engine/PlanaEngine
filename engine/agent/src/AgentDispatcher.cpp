@@ -236,9 +236,8 @@ bool AgentDispatcher::InvokeMethod(
     if (Method == "material_inspect" || Method == "material_patch" || Method == "material_reset") {
         return HandleMaterial(Method.substr(9), Params, OutResult, OutErrorMessage);
     }
-    if (Method == "timeline_play" || Method == "timeline_pause" || Method == "timeline_seek" ||
-        Method == "timeline_inspect") {
-        return HandleTimeline(Method.substr(9), Params, OutResult, OutErrorMessage);
+    if (Method == "timeline_inspect") {
+        return HandleTimelineInspect(Params, OutResult, OutErrorMessage);
     }
     if (Method == "engine_quit") {
         QuitRequested = true;

@@ -18,18 +18,18 @@
 
 namespace plana::render {
 
+// The built-in primitives (asset::BuiltinPrimitiveMeshPaths), drawn from the procedural geometry atlas.
 enum class RenderMeshKind : u8 {
-    DemoCube = 0,
-    Box = 1,
-    Sphere = 2,
-    Plane = 3,
-    Capsule = 4,
-    Cylinder = 5,
-    Cone = 6,
-    Ramp = 7,
+    Box = 0,
+    Sphere = 1,
+    Plane = 2,
+    Capsule = 3,
+    Cylinder = 4,
+    Cone = 5,
+    Ramp = 6,
 };
 
-inline constexpr usize RenderMeshKindCount = 8;
+inline constexpr usize RenderMeshKindCount = 7;
 
 enum class RenderShadingModelOverride : u8 {
     FromMaterial = 0,
@@ -47,7 +47,8 @@ struct RenderMorphWeight {
 
 struct RenderObject {
     u64 EntityId = 0;
-    RenderMeshKind MeshKind = RenderMeshKind::DemoCube;
+    // Drawn when CookedMeshPath is empty.
+    RenderMeshKind MeshKind = RenderMeshKind::Box;
     std::string CookedMeshPath;
     std::string MaterialOverridePath;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
@@ -105,18 +106,6 @@ struct RenderObject {
         const core::Mat4 ScaleMatrix = glm::scale(core::Mat4{1.0f}, PreviousScale);
         const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
-    }
-
-    [[nodiscard]] core::Mat3 BuildNormalMatrix() const noexcept {
-        const core::Mat4 Linear4 = HasLocalMatrix
-            ? (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale) * LocalMatrix)
-            : (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale));
-        const core::Mat3 Upper3 = glm::mat3(Linear4);
-        return core::Mat3{
-            glm::cross(Upper3[1], Upper3[2]),
-            glm::cross(Upper3[2], Upper3[0]),
-            glm::cross(Upper3[0], Upper3[1]),
-        };
     }
 };
 

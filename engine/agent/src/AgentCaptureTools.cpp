@@ -136,7 +136,7 @@ constexpr u32 MaxClipWaitFrames = 120;
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
 
-    // 1. Engine-wide Tuning: "engine" (simulation speed, free camera) and "render" (tone mapper, visualization mode,
+    // 1. Engine-wide Tuning: "engine" (free camera, animation LOD) and "render" (tone mapper, visualization mode,
     // auto exposure, anti-aliasing, ...).
     if (Metadata.Contains("tuning") && Metadata["tuning"].IsObject()) {
         const auto RestoreDomain = [&](const std::string& Domain, auto& Store) {

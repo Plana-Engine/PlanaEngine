@@ -143,36 +143,20 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& RenderInterpolationComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<RenderInterpolationComponent>(
-            "RenderInterpolation",
-            "Frames rendered between fixed ticks draw the entity blended between ticks (on without this component)"
-        )
-            .Field(
-                "Enabled",
-                &RenderInterpolationComponent::Enabled,
-                core::FieldFlags::Default,
-                "Off for something moved every rendered frame instead of in ticks: drawn where it is"
-            )
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& RenderInterpolationRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
     constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<RenderInterpolationRuntimeComponent>(
-            "RenderInterpolationRuntime",
+        core::TypeBuilder<GlobalTransformRuntimeComponent>(
+            "GlobalTransformRuntime",
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("Position", &RenderInterpolationRuntimeComponent::Position, Telemetry)
-            .Field("Rotation", &RenderInterpolationRuntimeComponent::Rotation, Telemetry)
-            .Field("Scale", &RenderInterpolationRuntimeComponent::Scale, Telemetry)
-            .Field("TeleportSerial", &RenderInterpolationRuntimeComponent::TeleportSerial, Telemetry)
-            .Field("CameraCutSerial", &RenderInterpolationRuntimeComponent::CameraCutSerial, Telemetry)
-            .Field("Tick", &RenderInterpolationRuntimeComponent::Tick, Telemetry)
+            .Field("Position", &GlobalTransformRuntimeComponent::Position, Telemetry)
+            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation, Telemetry)
+            .Field("Scale", &GlobalTransformRuntimeComponent::Scale, Telemetry)
+            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial, Telemetry)
+            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial, Telemetry)
+            .Field("Tick", &GlobalTransformRuntimeComponent::Tick, Telemetry)
             .Build();
     return Description;
 }
@@ -235,17 +219,6 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Debug/preview shading override; keep FromMaterial for unified scene materials"
             )
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& DebugWireBoxComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<DebugWireBoxComponent>(
-            "DebugWireBox",
-            "Draws a debug wire box of the unit cube scaled by the transform"
-        )
-            .Requires<MeshComponent>()
             .Build();
     return Description;
 }
@@ -690,34 +663,6 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Toon characters use this light instead of the sun as their key light"
             )
             .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& KinematicMotionComponent::DescribeType() {
-    static const core::TypeDescriptor Description = core::TypeBuilder<KinematicMotionComponent>(
-                                                        "KinematicMotion",
-                                                        "Deterministic fixed-timestep linear and angular motion"
-    )
-                                                        .Requires<TransformComponent>()
-                                                        .Field(
-                                                            "LinearVelocity",
-                                                            &KinematicMotionComponent::LinearVelocity,
-                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                            "World-space linear velocity [vx, vy, vz] in m/s"
-                                                        )
-                                                        .Field(
-                                                            "AngularVelocityRadPerSec",
-                                                            &KinematicMotionComponent::AngularVelocityRadPerSec,
-                                                            core::FieldFlags::Default | core::FieldFlags::Replicated,
-                                                            "Angular velocity [wx, wy, wz] in rad/s"
-                                                        )
-                                                        .Field(
-                                                            "Enabled",
-                                                            &KinematicMotionComponent::Enabled,
-                                                            core::FieldFlags::Default,
-                                                            "Enable motion integration during fixed ticks"
-                                                        )
-                                                        .Build();
     return Description;
 }
 

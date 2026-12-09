@@ -137,8 +137,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(CustomResolved.IsActionDown("boost"));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
 
-    // 4. The UI overlay switches evaluation to "Ui": gameplay axes and the camera stop, ui_confirm routes.
-    ActionMap.SetUiOverlayActive(true);
+    // 4. The "Ui" context: gameplay axes and the camera stop, ui_confirm routes.
+    ActionMap.SetActiveContext("Ui");
     platform::InputFrame Frame3 = Frame2;
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
@@ -150,7 +150,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK_FALSE(UiBlocked.IsActionDown("boost"));
     CHECK(UiBlocked.WasActionPressed("ui_confirm"));
     CHECK(UiBlocked.LookDelta.x == 0.0f);
-    ActionMap.SetUiOverlayActive(false);
+    ActionMap.SetActiveContext("CustomMount");
 
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PreviousRevision = ActionMap.GetRevision();

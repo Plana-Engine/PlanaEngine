@@ -341,7 +341,7 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     };
     Options.SetRootField(&plana::world::ProjectionComponent::NearPlaneM, 0.5f)
         .SetRootComponent(plana::world::CameraComponent{})  // Projection needs a camera
-        .SetRootComponent(plana::world::KinematicMotionComponent{});
+        .SetRootComponent(plana::world::TagComponent{.Tag = "Spawned"});
     const plana::world::EntityRef Root = World.GetCommands().SpawnPrefab(GunPrefab(), std::move(Options));
     REQUIRE(Root.IsSet());
     CHECK_FALSE(World.Resolve(Root).IsValid());
@@ -360,7 +360,8 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
     REQUIRE(World.TryGet<plana::world::ProjectionComponent>(RootEntity) != nullptr);
     CHECK(World.TryGet<plana::world::ProjectionComponent>(RootEntity)->NearPlaneM == 0.5f);
-    CHECK(World.TryGet<plana::world::KinematicMotionComponent>(RootEntity) != nullptr);
+    REQUIRE(World.TryGet<plana::world::TagComponent>(RootEntity) != nullptr);
+    CHECK(World.TryGet<plana::world::TagComponent>(RootEntity)->Tag == "Spawned");
 
     const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
     REQUIRE(Barrel.IsValid());

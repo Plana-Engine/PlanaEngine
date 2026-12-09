@@ -20,7 +20,7 @@ struct AudioClock {
     u64 Frames = 0;
     u32 SampleRate = 48000;
     // Fraction of a frame carried to the next tick when a tick's duration is not a whole number of frames
-    // (simulation speed scaling, odd tick rates).
+    // (slow-motion play speed, odd tick rates).
     f64 CarriedFraction = 0.0;
 
     [[nodiscard]] f64 GetSec() const noexcept {

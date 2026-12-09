@@ -65,8 +65,6 @@ public:
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
-    void SetGravity(const core::Vec3& Gravity);
-
     [[nodiscard]] SurfaceMaterialTable& GetSurfaceMaterialTable() noexcept;
     [[nodiscard]] const SurfaceMaterialTable& GetSurfaceMaterialTable() const noexcept;
 
@@ -106,10 +104,7 @@ public:
 
     // Impulse, force, velocity & character teleport helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
-    void AddImpulseAtPosition(world::EntityId Entity, const core::Vec3& ImpulseNs, const core::WorldPosition64& Point);
-    void AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate = false);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
-    void SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRadPerSec);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
     [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
