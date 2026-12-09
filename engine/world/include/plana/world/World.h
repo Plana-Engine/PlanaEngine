@@ -137,9 +137,6 @@ public:
     void SetUuidNamespace(u32 Namespace) noexcept {
         UuidNamespace = Namespace;
     }
-    [[nodiscard]] u32 GetUuidNamespace() const noexcept {
-        return UuidNamespace;
-    }
     // How many seeded Uuids were handed out since the last Clear(). It is simulation state: a tick snapshot or save
     // that restores entities must restore it too, so the next spawn gets the same Uuid as in the original run.
     [[nodiscard]] u64 GetUuidCounter() const noexcept {

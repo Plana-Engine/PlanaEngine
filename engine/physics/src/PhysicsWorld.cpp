@@ -693,13 +693,6 @@ void PhysicsWorld::DestroyAllBodies() {
     Sim.LastContacts.clear();
 }
 
-void PhysicsWorld::SetGravity(const core::Vec3& Gravity) {
-    Impl->Config.Gravity = Gravity;
-    if (IsInitialized()) {
-        Impl->Sim->JoltSystem.SetGravity(ToJoltVec3(Gravity));
-    }
-}
-
 SurfaceMaterialTable& PhysicsWorld::GetSurfaceMaterialTable() noexcept {
     return Impl->Surfaces;
 }
@@ -1483,60 +1476,6 @@ void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseN
     }
 }
 
-void PhysicsWorld::AddImpulseAtPosition(
-    world::EntityId Entity,
-    const core::Vec3& ImpulseNs,
-    const core::WorldPosition64& Point
-) {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
-        RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second->RagdollInstance != nullptr) {
-        JPH::Ragdoll& JoltRagdoll = *RagdollIt->second->RagdollInstance;
-        JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-        JPH::BodyID ClosestBody{};
-        f64 BestDistanceSquared = 1.0e18;
-        const JPH::RVec3 TargetPoint = ToJoltRVec3(Point);
-        for (const JPH::BodyID& CandidateId : JoltRagdoll.GetBodyIDs()) {
-            if (CandidateId.IsInvalid()) {
-                continue;
-            }
-            const JPH::RVec3 Diff = BodyInterface.GetCenterOfMassPosition(CandidateId) - TargetPoint;
-            const f64 DistanceSquared = static_cast<f64>(Diff.LengthSq());
-            if (DistanceSquared < BestDistanceSquared) {
-                BestDistanceSquared = DistanceSquared;
-                ClosestBody = CandidateId;
-            }
-        }
-        if (!ClosestBody.IsInvalid()) {
-            BodyInterface.AddImpulse(ClosestBody, ToJoltVec3(ImpulseNs), TargetPoint);
-            JoltRagdoll.Activate();
-        }
-        return;
-    }
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs), ToJoltRVec3(Point));
-    }
-}
-
-void PhysicsWorld::AddForce(world::EntityId Entity, const core::Vec3& ForceN, bool Activate) {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().AddForce(
-            BodyId,
-            ToJoltVec3(ForceN),
-            Activate ? JPH::EActivation::Activate : JPH::EActivation::DontActivate
-        );
-    }
-}
-
 void PhysicsWorld::SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps) {
     if (!IsInitialized() || !Entity.IsValid()) {
         return;
@@ -1545,17 +1484,6 @@ void PhysicsWorld::SetLinearVelocity(world::EntityId Entity, const core::Vec3& L
     const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
     if (!BodyId.IsInvalid()) {
         Sim.JoltSystem.GetBodyInterface().SetLinearVelocity(BodyId, ToJoltVec3(LinearVelocityMps));
-    }
-}
-
-void PhysicsWorld::SetAngularVelocity(world::EntityId Entity, const core::Vec3& AngularVelocityRadPerSec) {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().SetAngularVelocity(BodyId, ToJoltVec3(AngularVelocityRadPerSec));
     }
 }
 

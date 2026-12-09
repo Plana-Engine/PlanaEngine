@@ -106,18 +106,6 @@ struct RenderObject {
         const core::Mat4 EntityMatrix = Translation * RotationMatrix * ScaleMatrix;
         return HasLocalMatrix ? (EntityMatrix * LocalMatrix) : EntityMatrix;
     }
-
-    [[nodiscard]] core::Mat3 BuildNormalMatrix() const noexcept {
-        const core::Mat4 Linear4 = HasLocalMatrix
-            ? (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale) * LocalMatrix)
-            : (glm::mat4_cast(Rotation) * glm::scale(core::Mat4{1.0f}, Scale));
-        const core::Mat3 Upper3 = glm::mat3(Linear4);
-        return core::Mat3{
-            glm::cross(Upper3[1], Upper3[2]),
-            glm::cross(Upper3[2], Upper3[0]),
-            glm::cross(Upper3[0], Upper3[1]),
-        };
-    }
 };
 
 struct DebugLineSegment {

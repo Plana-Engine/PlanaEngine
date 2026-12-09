@@ -157,8 +157,7 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
     plana::physics::PhysicsWorld PhysicsA;
     plana::physics::PhysicsWorld PhysicsB;
     REQUIRE(PhysicsA.Initialize(JobsA));
-    REQUIRE(PhysicsB.Initialize(JobsB));
-    PhysicsB.SetGravity(plana::core::Vec3{0.0f, 0.0f, 0.0f});
+    REQUIRE(PhysicsB.Initialize(JobsB, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}}));
 
     const auto SpawnBall = [](plana::world::World& TargetWorld) {
         const plana::world::EntityId Ball = TargetWorld.Spawn("Ball");
@@ -632,8 +631,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
-    Physics.SetGravity(plana::core::Vec3{0.0f, 0.0f, 0.0f});
+    REQUIRE(Physics.Initialize(Jobs, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}}));
 
     const auto SpawnBody = [&](const char* Name, physics::BodyMotionKind Motion, f64 X) {
         const world::EntityId Body = SimWorld.Spawn(Name);
@@ -771,7 +769,6 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.SetGravity(plana::core::Vec3{0.0f, -9.81f, 0.0f});
 
     const auto SpawnBall = [&](const char* Name, f64 X) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
