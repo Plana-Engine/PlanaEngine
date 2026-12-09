@@ -48,7 +48,7 @@ bool Runtime::LoadSceneJson(
     std::string Text,
     std::string& OutError
 ) {
-    if (!world::SceneSerializer::LoadFromJson(Self->ActiveWorld, Root, OutError)) {
+    if (!world::SceneSerializer::FromJson(Self->ActiveWorld, Root, OutError)) {
         return false;
     }
 
@@ -347,7 +347,7 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (Self->EngineTuning.LoadFromJson(Parsed, Error)) {
+            if (Self->EngineTuning.FromJson(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
@@ -361,7 +361,7 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
-            if (Self->Particles.GetEffects().LoadFromJson(Event.LogicalPath, Parsed, Error)) {
+            if (Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
@@ -379,9 +379,9 @@ u32 Runtime::PollHotReload() {
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
-            Domain != nullptr && Domain->LoadFromJsonFunction
+            Domain != nullptr && Domain->FromJsonFunction
         ) {
-            if (Domain->LoadFromJsonFunction(Parsed, Error)) {
+            if (Domain->FromJsonFunction(Parsed, Error)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);

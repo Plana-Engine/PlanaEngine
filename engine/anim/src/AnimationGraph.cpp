@@ -436,14 +436,14 @@ bool AnimationGraphStore::LoadFromFile(
         OutError = std::format("cannot read '{}'", LogicalPath);
         return false;
     }
-    if (!LoadFromJsonString(Text, OutError)) {
+    if (!FromJsonText(Text, OutError)) {
         OutError = std::format("{}: {}", LogicalPath, OutError);
         return false;
     }
     return true;
 }
 
-bool AnimationGraphStore::LoadFromJsonString(std::string_view JsonText, std::string& OutError) {
+bool AnimationGraphStore::FromJsonText(std::string_view JsonText, std::string& OutError) {
     std::optional<core::Json> ParsedRoot = core::Json::Parse(JsonText);
     if (!ParsedRoot.has_value()) {
         OutError = "not valid JSON";

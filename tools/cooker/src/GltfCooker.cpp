@@ -1198,7 +1198,7 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, co
             }
         );
     }
-    const std::string RigText = Skeleton.MmdRig.IsEmpty() ? std::string{} : asset::SerializeMmdRigJson(Skeleton.MmdRig);
+    const std::string RigText = Skeleton.MmdRig.IsEmpty() ? std::string{} : asset::MmdRigToJsonText(Skeleton.MmdRig);
     if (!RigText.empty()) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{
@@ -2735,7 +2735,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             std::ranges::replace(FlatPrefix, '/', '_');
             const std::string AvatarFileName = FlatPrefix + ".avatar.json";
             const std::filesystem::path AvatarOutPath = OutputDirectory / AvatarFileName;
-            const std::string AvatarJsonText = asset::SerializeHumanoidAvatarToJson(CookedAvatar);
+            const std::string AvatarJsonText = asset::HumanoidAvatarToJsonText(CookedAvatar);
             const std::span<const u8> AvatarBytes(
                 reinterpret_cast<const u8*>(AvatarJsonText.data()),
                 AvatarJsonText.size()

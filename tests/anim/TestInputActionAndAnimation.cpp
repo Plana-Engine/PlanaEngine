@@ -193,7 +193,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(RpgResolved.GetAxis("zoom") == Catch::Approx(1.0f));
 
     platform::InputActionMap RoundTripMap;
-    REQUIRE(RoundTripMap.LoadFromJson(ActionMap.ToJson(), Error));
+    REQUIRE(RoundTripMap.FromJson(ActionMap.ToJson(), Error));
     RoundTripMap.SetActiveContext("RpgMenu");
     const platform::ResolvedInputActions RoundTripResolved = RoundTripMap.Evaluate(RawKeyFrame);
     CHECK(RoundTripResolved.IsActionDown("inventory"));
@@ -544,7 +544,7 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
     // A Hot Reload of the bindings file keeps contexts registered from code (a game's context never vanishes).
     std::string Error;
-    REQUIRE(ActionMap.LoadFromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}, Error));
+    REQUIRE(ActionMap.FromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}, Error));
     CHECK(ActionMap.HasContext("Mount"));
     CHECK(ActionMap.HasContext("Default"));
 

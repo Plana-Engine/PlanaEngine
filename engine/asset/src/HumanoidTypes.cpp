@@ -1124,7 +1124,7 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
 
 }  // namespace
 
-std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
+std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar) {
     core::Json BonesObject = core::Json::MakeObject();
     for (usize Index = 0; Index < HumanoidBoneCount; ++Index) {
         const HumanoidBoneMapping& Entry = Avatar.Bones[Index];
@@ -1202,7 +1202,7 @@ std::string SerializeHumanoidAvatarToJson(const HumanoidAvatarData& Avatar) {
     return core::ToCanonicalJsonText(Root);
 }
 
-bool ParseHumanoidAvatarFromJson(
+bool HumanoidAvatarFromJsonText(
     std::string_view JsonText,
     HumanoidAvatarData& OutAvatar,
     std::string& OutError,

@@ -203,10 +203,10 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
 
 TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
-    const std::string Text = asset::SerializeMmdRigJson(Skeleton.MmdRig);
+    const std::string Text = asset::MmdRigToJsonText(Skeleton.MmdRig);
     asset::MmdRigData Parsed{};
     std::string Error;
-    REQUIRE(asset::ParseMmdRigJson(Text, static_cast<u32>(Skeleton.Joints.size()), Parsed, Error));
+    REQUIRE(asset::MmdRigFromJsonText(Text, static_cast<u32>(Skeleton.Joints.size()), Parsed, Error));
     CHECK(Parsed.EvaluationOrder == Skeleton.MmdRig.EvaluationOrder);
     REQUIRE(Parsed.IkChains.size() == 1u);
     CHECK(Parsed.IkChains[0].EffectorJoint == Ankle);
@@ -216,17 +216,17 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") 
     CHECK_FALSE(Parsed.IkChains[0].Links[1].HasLimit);
     REQUIRE(Parsed.Appends.size() == 2u);
     CHECK(Parsed.Appends[0].Ratio == 0.5f);
-    CHECK(asset::SerializeMmdRigJson(Parsed) == Text);
+    CHECK(asset::MmdRigToJsonText(Parsed) == Text);
 
-    CHECK_FALSE(asset::ParseMmdRigJson(Text, 4u, Parsed, Error));
+    CHECK_FALSE(asset::MmdRigFromJsonText(Text, 4u, Parsed, Error));
     CHECK(Parsed.IsEmpty());
     CHECK_FALSE(
-        asset::ParseMmdRigJson(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u, Parsed, Error)
+        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u, Parsed, Error)
     );
-    CHECK_FALSE(asset::ParseMmdRigJson("not json", 7u, Parsed, Error));
+    CHECK_FALSE(asset::MmdRigFromJsonText("not json", 7u, Parsed, Error));
     // A key the parser does not know is an error that names it, not a silently ignored setting.
     CHECK_FALSE(
-        asset::ParseMmdRigJson(
+        asset::MmdRigFromJsonText(
             R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})",
             7u,
             Parsed,

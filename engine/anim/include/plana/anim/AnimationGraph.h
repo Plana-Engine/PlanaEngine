@@ -148,7 +148,7 @@ public:
         std::string_view LogicalPath,
         std::string& OutError
     );
-    [[nodiscard]] bool LoadFromJsonString(std::string_view JsonText, std::string& OutError);
+    [[nodiscard]] bool FromJsonText(std::string_view JsonText, std::string& OutError);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
     // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
     [[nodiscard]] core::Json ToJson() const;

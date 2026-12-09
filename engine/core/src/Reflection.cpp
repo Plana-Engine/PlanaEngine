@@ -243,7 +243,7 @@ const FieldDescriptor* TypeDescriptor::FindField(std::string_view JsonKey) const
     return nullptr;
 }
 
-Json TypeDescriptor::SerializeToJson(const void* Instance, FieldFlags RequiredFlag) const {
+Json TypeDescriptor::ToJson(const void* Instance, FieldFlags RequiredFlag) const {
     Json Result = Json::MakeObject();
     for (const FieldDescriptor& Field : Fields) {
         if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field.Flags, RequiredFlag)) {
