@@ -1,11 +1,11 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <string>
 
 #include "TestConsoleSilence.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
@@ -126,13 +126,13 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     // Live patch SurfaceMaterialTable and Inspect JSON telemetry.
     std::string SurfError;
     REQUIRE(Physics.GetSurfaceMaterialTable()
-                .PatchFromJson(nlohmann::json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfError));
+                .PatchFromJson(plana::core::Json{{"Asphalt", {{"tire_grip_multiplier", 1.25f}}}}, SurfError));
     CHECK(
         Physics.GetSurfaceMaterialTable().Get(plana::physics::SurfaceType::Asphalt).TireGripMultiplier ==
         Catch::Approx(1.25f)
     );
 
-    const nlohmann::json Inspected = Physics.Inspect();
+    const plana::core::Json Inspected = Physics.Inspect();
     CHECK(Inspected["initialized"] == true);
     CHECK(Inspected["double_precision"] == true);
     CHECK(Inspected["total_bodies"] == 2);
@@ -199,7 +199,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -209,13 +209,13 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     REQUIRE(Physics.Initialize(Jobs));
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
 
     const world::EntityId Walker = SimWorld.Spawn("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -228,19 +228,20 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     };
     StepTicks(30);
 
-    // Reference yaw 0 is -Z (core::Axis::Forward); +60 deg turns left, toward -X. Forward input must walk along that
-    // heading, the body must turn to face it, and GetForward() must report the same direction.
+    // Reference yaw 0 is -Z (plana::core::Axis::Forward); +60 deg turns left, toward -X. Forward input must walk along
+    // that heading, the body must turn to face it, and GetForward() must report the same direction.
     const f32 Yaw = glm::radians(60.0f);
-    const core::Vec3 ExpectedForward{-std::sin(Yaw), 0.0f, -std::cos(Yaw)};
-    CHECK(glm::dot(core::YawForward(Yaw), ExpectedForward) > 0.9999f);
+    const plana::core::Vec3 ExpectedForward{-std::sin(Yaw), 0.0f, -std::cos(Yaw)};
+    CHECK(glm::dot(plana::core::YawForward(Yaw), ExpectedForward) > 0.9999f);
     auto* Character = SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
     REQUIRE(Character != nullptr);
-    Character->ReferenceYawRad = core::Radians{Yaw};
-    Character->MoveInput = core::Vec2{0.0f, 1.0f};
+    Character->ReferenceYawRad = plana::core::Radians{Yaw};
+    Character->MoveInput = plana::core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
-    const core::Vec3 Velocity = SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
-    const core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
+    const plana::core::Vec3 Velocity =
+        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
+    const plana::core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
     REQUIRE(glm::length(HorizontalVelocity) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizontalVelocity), ExpectedForward) > 0.99f);
 
@@ -249,29 +250,29 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     CHECK(glm::dot(Transform->GetForward(), ExpectedForward) > 0.99f);
 
     // MoveInput.x = +1 walks to the character's right (+X at yaw 0), which is TransformComponent::GetRight().
-    const core::Vec3 ExpectedRight{std::cos(Yaw), 0.0f, -std::sin(Yaw)};
-    CHECK(glm::dot(core::YawRight(Yaw), ExpectedRight) > 0.9999f);
+    const plana::core::Vec3 ExpectedRight{std::cos(Yaw), 0.0f, -std::sin(Yaw)};
+    CHECK(glm::dot(plana::core::YawRight(Yaw), ExpectedRight) > 0.9999f);
     CHECK(glm::dot(Transform->GetRight(), ExpectedRight) > 0.99f);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 0.0f};
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{0.0f, 0.0f};
     StepTicks(90);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{1.0f, 0.0f};
     StepTicks(6);
-    const core::Vec3 StrafeVelocity =
+    const plana::core::Vec3 StrafeVelocity =
         SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
-    const core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
+    const plana::core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
 
     // A full reversal turns the body at the tuned speed at most, and still finishes facing the new direction.
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{0.0f, 1.0f};
     StepTicks(120);
-    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, -1.0f};
+    SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{0.0f, -1.0f};
     const f32 TurnSpeedDegPerSec = physics::CharacterTuningParams{}.TurnSpeedDegPerSec;
     const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
     for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
-        const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         StepTicks(1);
-        const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         CHECK(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)) < MaxTickTurnRad * 1.05f);
     }
     CHECK(glm::dot(SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward(), ExpectedForward) < -0.99f);
@@ -291,7 +292,7 @@ TEST_CASE(
     // Walks forward at full speed, then the input turns 90 degrees: returns the lowest horizontal speed during the
     // turn.
     const auto SlowestTurnSpeed = [](f32 TurnFrictionPerSec) {
-        core::JobSystem Jobs;
+        plana::core::JobSystem Jobs;
         Jobs.Initialize(2);
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -304,12 +305,13 @@ TEST_CASE(
         Physics.GetCharacterTuning().SetProfile("turning", Tuning);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
-        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
-        FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+        FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
-        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position =
+            plana::core::WorldPosition64{0.0, 0.95, 0.0};
         auto& TurningCharacter = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
         TurningCharacter.TuningProfile = "turning";
         TurningCharacter.MoveSpeedMps = 1.5f;
@@ -323,15 +325,15 @@ TEST_CASE(
             }
         };
         StepTicks(30);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{0.0f, 1.0f};
         StepTicks(120);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{1.0f, 0.0f};
         f32 Slowest = 100.0f;
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
-            const core::Vec3 Velocity =
+            const plana::core::Vec3 Velocity =
                 SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
-            Slowest = std::min(Slowest, glm::length(core::Vec2{Velocity.x, Velocity.z}));
+            Slowest = std::min(Slowest, glm::length(plana::core::Vec2{Velocity.x, Velocity.z}));
         }
         Physics.Shutdown();
         Jobs.Shutdown();
@@ -355,7 +357,7 @@ TEST_CASE(
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -365,14 +367,14 @@ TEST_CASE(
     REQUIRE(Physics.Initialize(Jobs));
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
-    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
     auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
     FloorCollider.Shape = physics::ColliderShapeKind::Box;
-    FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+    FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
     FloorCollider.Surface = physics::SurfaceType::Asphalt;
 
     const world::EntityId Walker = SimWorld.Spawn("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{0.0, 0.95, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -421,7 +423,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
@@ -433,15 +435,16 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         REQUIRE(Physics.Initialize(Jobs));
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
-        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{50.0f, 0.5f, 50.0f};
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
         const world::EntityId Ledge = SimWorld.Spawn("Ledge");
-        SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = core::WorldPosition64{0.0, 0.3, 5.0};
-        SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = core::Vec3{1.5f, 0.3f, 1.0f};
+        SimWorld.AddOrReplace<world::TransformComponent>(Ledge).Position = plana::core::WorldPosition64{0.0, 0.3, 5.0};
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Ledge).HalfExtents = plana::core::Vec3{1.5f, 0.3f, 1.0f};
 
         const f64 TakeOffZ = 2.5 + (0.05 * static_cast<f64>(TakeOffStep));
         const world::EntityId Walker = SimWorld.Spawn("Walker");
-        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.05, 1.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position =
+            plana::core::WorldPosition64{0.0, 0.05, 1.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
         const auto CharacterOf = [&]() -> physics::CharacterControllerComponent& {
             return *SimWorld.TryGet<physics::CharacterControllerComponent>(Walker);
@@ -463,7 +466,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             if (SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z >= TakeOffZ) {
                 break;
             }
-            CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
+            CharacterOf().MoveInput = plana::core::Vec2{0.0f, 1.0f};
             StepTick();
         }
         SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
@@ -474,7 +477,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         // Until the top of the jump, gravity alone changes the vertical speed, however often jump is pressed.
         INFO("take-off z " << TakeOffZ);
         for (plana::i32 Tick = 0; Tick < 60 && PreviousRiseMps > 0.3f; ++Tick) {
-            CharacterOf().MoveInput = core::Vec2{0.0f, 1.0f};
+            CharacterOf().MoveInput = plana::core::Vec2{0.0f, 1.0f};
             SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
             StepTick();
             const f32 RiseMps = CharacterRunOf().VelocityMps.y;
@@ -497,7 +500,7 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
     // per tick: returns how far the body turned in the first ten ticks (degrees).
     static constexpr f64 TickSec = 1.0 / 60.0;
     const auto TurnAfterTenTicks = [](f32 Blend, f32 AnimationDeg) {
-        core::JobSystem Jobs;
+        plana::core::JobSystem Jobs;
         Jobs.Initialize(2);
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -509,12 +512,13 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         Physics.GetCharacterTuning().SetProfile("following", Tuning);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
-        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = core::WorldPosition64{0.0, -0.5, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
         auto& FloorCollider = SimWorld.AddOrReplace<physics::ColliderComponent>(Floor);
         FloorCollider.Shape = physics::ColliderShapeKind::Box;
-        FloorCollider.HalfExtents = core::Vec3{200.0f, 0.5f, 200.0f};
+        FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
-        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position =
+            plana::core::WorldPosition64{0.0, 0.95, 0.0};
         SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "following";
 
         const auto StepTicks = [&](plana::i32 Ticks, f32 TurnDeg, bool Report) {
@@ -533,13 +537,13 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
             }
         };
         StepTicks(30, 0.0f, false);
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{0.0f, 1.0f};
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{0.0f, 1.0f};
         StepTicks(60, 0.0f, true);
-        const core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         // Right is -X at yaw 0: the animation turns that way (negative yaw).
-        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = core::Vec2{1.0f, 0.0f};
+        SimWorld.TryGet<physics::CharacterControllerComponent>(Walker)->MoveInput = plana::core::Vec2{1.0f, 0.0f};
         StepTicks(10, -AnimationDeg, true);
-        const core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
         Physics.Shutdown();
         Jobs.Shutdown();
         return glm::degrees(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)));
@@ -569,7 +573,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -577,15 +581,15 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.SetGravity(core::Vec3{0.0f, 0.0f, 0.0f});
+    Physics.SetGravity(plana::core::Vec3{0.0f, 0.0f, 0.0f});
 
     const auto SpawnBody = [&](const char* Name, physics::BodyMotionKind Motion, f64 X) {
         const world::EntityId Body = SimWorld.Spawn(Name);
-        SimWorld.AddOrReplace<world::TransformComponent>(Body).Position = core::WorldPosition64{X, 5.0, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Body).Position = plana::core::WorldPosition64{X, 5.0, 0.0};
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Body);
         RigidBody.MotionKind = Motion;
         RigidBody.LinearDamping = 0.0f;
-        RigidBody.InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
+        RigidBody.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 2.0f};
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Body);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
         Collider.Radius = 0.25f;
@@ -594,7 +598,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     const world::EntityId Ball = SpawnBody("Ball", physics::BodyMotionKind::Dynamic, 0.0);
     const world::EntityId Platform = SpawnBody("Platform", physics::BodyMotionKind::Kinematic, 10.0);
     const world::EntityId Walker = SimWorld.Spawn("Walker");
-    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{-10.0, 0.0, 0.0};
+    SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{-10.0, 0.0, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
 
     CHECK(physics::TransformMovedByPhysics(SimWorld, Ball));
@@ -621,7 +625,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.Z == Catch::Approx(1.0).margin(0.05));
 
     // Writing a dynamic body's Transform does not move it: physics writes it back.
-    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = core::WorldPosition64{50.0, 5.0, 0.0};
+    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = plana::core::WorldPosition64{50.0, 5.0, 0.0};
     StepTicks(1);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(0.0).margin(1e-3));
 
@@ -629,8 +633,8 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Ball),
-            .Position = core::WorldPosition64{3.0, 5.0, 0.0},
-            .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            .Position = plana::core::WorldPosition64{3.0, 5.0, 0.0},
+            .Rotation = plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
         }
     );
     StepTicks(1);
@@ -640,28 +644,37 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
 
     // A SetVelocityRequest sets the velocity; the last one of a tick wins.
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{.Target = SimWorld.MakeRef(Ball), .LinearVelocityMps = core::Vec3{9.0f, 0.0f, 0.0f}}
+        physics::SetVelocityRequest{
+            .Target = SimWorld.MakeRef(Ball),
+            .LinearVelocityMps = plana::core::Vec3{9.0f, 0.0f, 0.0f}
+        }
     );
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{.Target = SimWorld.MakeRef(Ball), .LinearVelocityMps = core::Vec3{0.0f, 4.0f, 0.0f}}
+        physics::SetVelocityRequest{
+            .Target = SimWorld.MakeRef(Ball),
+            .LinearVelocityMps = plana::core::Vec3{0.0f, 4.0f, 0.0f}
+        }
     );
     StepTicks(1);
     CHECK(BallRun->LinearVelocityMps.x == Catch::Approx(0.0f).margin(1e-3));
     CHECK(BallRun->LinearVelocityMps.y == Catch::Approx(4.0f).margin(1e-3));
 
     // A kinematic body follows the Transform its owner writes; physics does not write it back.
-    SimWorld.TryGet<world::TransformComponent>(Platform)->Position = core::WorldPosition64{10.0, 5.0, 1.0};
+    SimWorld.TryGet<world::TransformComponent>(Platform)->Position = plana::core::WorldPosition64{10.0, 5.0, 1.0};
     StepTicks(1);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.Z == Catch::Approx(1.0));
     CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.z > 1.0f);
     // Neither request applies to it.
     SimWorld.SendRequest(
-        physics::TeleportRequest{.Target = SimWorld.MakeRef(Platform), .Position = core::WorldPosition64{0.0, 0.0, 0.0}}
+        physics::TeleportRequest{
+            .Target = SimWorld.MakeRef(Platform),
+            .Position = plana::core::WorldPosition64{0.0, 0.0, 0.0}
+        }
     );
     SimWorld.SendRequest(
         physics::SetVelocityRequest{
             .Target = SimWorld.MakeRef(Platform),
-            .LinearVelocityMps = core::Vec3{0.0f, 7.0f, 0.0f}
+            .LinearVelocityMps = plana::core::Vec3{0.0f, 7.0f, 0.0f}
         }
     );
     StepTicks(1);
@@ -669,22 +682,22 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.y < 1.0f);
 
     // A character: a Transform write is overwritten, a TeleportRequest moves it.
-    const core::WorldPosition64 WalkerStart = SimWorld.TryGet<world::TransformComponent>(Walker)->Position;
-    SimWorld.TryGet<world::TransformComponent>(Walker)->Position = core::WorldPosition64{-20.0, 0.0, 0.0};
+    const plana::core::WorldPosition64 WalkerStart = SimWorld.TryGet<world::TransformComponent>(Walker)->Position;
+    SimWorld.TryGet<world::TransformComponent>(Walker)->Position = plana::core::WorldPosition64{-20.0, 0.0, 0.0};
     StepTicks(1);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(WalkerStart.X).margin(1e-3));
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Walker),
-            .Position = core::WorldPosition64{-20.0, 0.0, 0.0},
-            .Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+            .Position = plana::core::WorldPosition64{-20.0, 0.0, 0.0},
+            .Rotation = plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
         }
     );
     StepTicks(1);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(-20.0).margin(1e-3));
 
     // An editing tool's Transform write is followed through FollowEditedTransform.
-    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = core::WorldPosition64{6.0, 5.0, 0.0};
+    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
     physics::FollowEditedTransform(SimWorld, Ball);
     StepTicks(1);
     CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(6.0).margin(1e-3));
@@ -698,7 +711,7 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
 
     world::World SimWorld;
@@ -706,16 +719,16 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    Physics.SetGravity(core::Vec3{0.0f, -9.81f, 0.0f});
+    Physics.SetGravity(plana::core::Vec3{0.0f, -9.81f, 0.0f});
 
     const auto SpawnBall = [&](const char* Name, f64 X) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
-        SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = core::WorldPosition64{X, 10.0, 0.0};
+        SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = plana::core::WorldPosition64{X, 10.0, 0.0};
         auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
         RigidBody.LinearDamping = 0.0f;
         RigidBody.AngularDamping = 0.0f;
-        RigidBody.InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
-        RigidBody.InitialAngularVelocityRadPerSec = core::Vec3{0.0f, 3.0f, 0.0f};
+        RigidBody.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 2.0f};
+        RigidBody.InitialAngularVelocityRadPerSec = plana::core::Vec3{0.0f, 3.0f, 0.0f};
         auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
         Collider.Shape = physics::ColliderShapeKind::Sphere;
         Collider.Radius = 0.25f;

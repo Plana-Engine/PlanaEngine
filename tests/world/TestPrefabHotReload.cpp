@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -34,11 +34,11 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
     return Parsed;
 }
 
-[[nodiscard]] nlohmann::json MakeEntity(const char* Uuid, const char* Name, nlohmann::json Components) {
+[[nodiscard]] plana::core::Json MakeEntity(const char* Uuid, const char* Name, plana::core::Json Components) {
     return {{"uuid", Uuid}, {"name", Name}, {"components", std::move(Components)}};
 }
 
-[[nodiscard]] nlohmann::json MakeShade(const char* Name, nlohmann::json StaticMesh) {
+[[nodiscard]] plana::core::Json MakeShade(const char* Name, plana::core::Json StaticMesh) {
     return MakeEntity(
         ShadeUuid,
         Name,
@@ -49,14 +49,14 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 }
 
 // Version 1: a lamp with a sphere mesh and a shade above it.
-[[nodiscard]] nlohmann::json MakeLampV1() {
+[[nodiscard]] plana::core::Json MakeLampV1() {
     return {
         {"schema_version", 5},
         {"entities",
          {MakeEntity(
               LampUuid,
               "Lamp",
-              {{"Transform", nlohmann::json::object()},
+              {{"Transform", plana::core::Json::MakeObject()},
                {"StaticMesh", {{"mesh_asset_path", "engine://primitives/sphere"}}}}
           ),
           MakeShade("Shade", {{"mesh_asset_path", "engine://primitives/box"}, {"cast_shadows", false}})}},
@@ -107,14 +107,14 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     Lamps.Target.GetOrAdd<plana::world::StaticMeshComponent>(Lamps.Part(First, ShadeUuid))
         .TintColor = {0.2f, 0.4f, 0.6f, 1.0f};
 
-    nlohmann::json Version2 = MakeLampV1();
+    plana::core::Json Version2 = MakeLampV1();
     // The root moves in the file and its mesh changes; only the mesh reaches the instances.
     Version2["entities"][0]["components"]["Transform"]["position"] = {9.0, 9.0, 9.0};
     Version2["entities"][0]["components"]["StaticMesh"]["mesh_asset_path"] = "engine://primitives/box";
     // The shade is renamed and drops cast_shadows (back to the default, true).
     Version2["entities"][1] = MakeShade("Glass", {{"mesh_asset_path", "engine://primitives/box"}});
     // A switch is added under the root.
-    Version2["entities"].push_back(MakeEntity(
+    Version2["entities"].PushBack(MakeEntity(
         SwitchUuid,
         "Switch",
         {{"Transform", {{"position", {0.2, 0.5, 0.0}}}}, {"ChildOf", {{"parent", LampUuid}}}}
@@ -138,9 +138,9 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     CHECK(Lamps.Target.GetAliveEntityCount() == 6u);
 
     // Version 3 drops the switch and the root's mesh.
-    nlohmann::json Version3 = Version2;
-    Version3["entities"].erase(2);
-    Version3["entities"][0]["components"].erase("StaticMesh");
+    plana::core::Json Version3 = Version2;
+    REQUIRE(Version3["entities"].EraseElement(2));
+    REQUIRE(Version3["entities"][0]["components"].Erase("StaticMesh"));
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version3, Lamps.Error));
     CHECK(Lamps.Target.GetAliveEntityCount() == 4u);
     CHECK(Lamps.Target.TryGet<plana::world::StaticMeshComponent>(First) == nullptr);
@@ -154,19 +154,19 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
 
     SECTION("a part gameplay removed is not brought back, nor are children under it") {
         REQUIRE(Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid)));
-        nlohmann::json Version2 = MakeLampV1();
+        plana::core::Json Version2 = MakeLampV1();
         Version2["entities"][1]["name"] = "Glass";
-        Version2["entities"].push_back(MakeEntity(
+        Version2["entities"].PushBack(MakeEntity(
             SwitchUuid,
             "Switch",
-            {{"Transform", nlohmann::json::object()}, {"ChildOf", {{"parent", ShadeUuid}}}}
+            {{"Transform", plana::core::Json::MakeObject()}, {"ChildOf", {{"parent", ShadeUuid}}}}
         ));
         REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version2, Lamps.Error));
         CHECK_FALSE(Lamps.Target.FindEntityByUuid(ShadeInstance).IsValid());
         CHECK(Lamps.Target.GetAliveEntityCount() == 1u);
     }
     SECTION("a file that fails the checks changes nothing") {
-        nlohmann::json Broken = MakeLampV1();
+        plana::core::Json Broken = MakeLampV1();
         Broken["entities"][1]["components"]["StaticMesh"]["no_such_field"] = 1;
         Broken["entities"][0]["name"] = "Renamed";
         CHECK_FALSE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Broken, Lamps.Error));
@@ -177,7 +177,7 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
         );
     }
     SECTION("a new root uuid cannot be matched to live instances") {
-        nlohmann::json Moved = MakeLampV1();
+        plana::core::Json Moved = MakeLampV1();
         Moved["entities"][0]["uuid"] = OtherRootUuid;
         Moved["entities"][1]["components"]["ChildOf"]["parent"] = OtherRootUuid;
         CHECK_FALSE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Moved, Lamps.Error));

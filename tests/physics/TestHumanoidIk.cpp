@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <span>
 #include <vector>
 
@@ -12,6 +11,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"

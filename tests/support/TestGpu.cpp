@@ -7,11 +7,11 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
 
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/Process.h"
 #include "plana/render/Renderer.h"
@@ -159,12 +159,12 @@ double MeanLuma(const render::ImageRgba8& Image, u32 X0, u32 Y0, u32 X1, u32 Y1)
 }
 
 bool GraphHasPass(const render::Renderer& TargetRenderer, std::string_view PassName) {
-    const nlohmann::json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
-    if (!GraphJson.contains("scheduled_passes")) {
+    const core::Json GraphJson = TargetRenderer.GetLastRenderGraph().Inspect();
+    if (!GraphJson.Contains("scheduled_passes")) {
         return false;
     }
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"].get<std::string>() == PassName) {
+    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
+        if (PassEntry.Contains("name") && *PassEntry["name"].AsString() == PassName) {
             return true;
         }
     }

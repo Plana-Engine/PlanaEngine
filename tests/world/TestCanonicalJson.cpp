@@ -1,13 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -29,17 +30,17 @@ namespace {
 TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]") {
     using plana::core::ToCanonicalJsonText;
 
-    const nlohmann::json Value{
+    const plana::core::Json Value{
         {"zeta", 1},
         {"components", {{"Transform", {{"scale", {1.0f, 1.0f, 1.0f}}, {"position", {0.1f, 2.0, -3.5}}}}}},
         {"alpha", "가나다 \"quoted\""},
-        {"empty_object", nlohmann::json::object()},
+        {"empty_object", plana::core::Json::MakeObject()},
         {"flag", true},
         {"nothing", nullptr},
         {"tiny", 2.5e-7},
         {"big", 1.0e20},
         {"double_only", 0.1},
-        {"list", nlohmann::json::array({nlohmann::json{{"b", 2}, {"a", 1}}})},
+        {"list", plana::core::Json::MakeArray({plana::core::Json{{"b", 2}, {"a", 1}}})},
     };
 
     // One-line values first (sorted), then multi-line values (sorted); f32 values print without float noise.
@@ -69,9 +70,9 @@ TEST_CASE("Canonical JSON text is stable and line-local", "[world][core][json]")
     CHECK(ToCanonicalJsonText(Value) == Expected);
 
     // Parse -> write is a fixed point, and f32 values survive the text round trip exactly.
-    const nlohmann::json Reparsed = nlohmann::json::parse(Expected);
+    const plana::core::Json Reparsed = plana::test::ParseJsonText(Expected);
     CHECK(ToCanonicalJsonText(Reparsed) == Expected);
-    CHECK(Reparsed["components"]["Transform"]["position"][0].get<float>() == 0.1f);
+    CHECK(Reparsed["components"]["Transform"]["position"][0].AsF32().value_or(0.0f) == 0.1f);
 }
 
 TEST_CASE("Committed content JSON files are in canonical form", "[world][core][json][content]") {
@@ -92,8 +93,8 @@ TEST_CASE("Committed content JSON files are in canonical form", "[world][core][j
             continue;
         }
         const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
-        if (Parsed.is_discarded() || plana::core::ToCanonicalJsonText(Parsed) != Text) {
+        const std::optional<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
+        if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
             NotCanonical.push_back(Relative);
         }
     }
@@ -103,8 +104,8 @@ TEST_CASE("Committed content JSON files are in canonical form", "[world][core][j
             continue;
         }
         const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const nlohmann::json Parsed = nlohmann::json::parse(Text, nullptr, false);
-        if (Parsed.is_discarded() || plana::core::ToCanonicalJsonText(Parsed) != Text) {
+        const std::optional<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
+        if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
             NotCanonical.push_back("tests/scenes/" + DirectoryEntry.path().filename().generic_string());
         }
     }
@@ -143,12 +144,12 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 
     std::string SavedText;
     REQUIRE(Vfs.ReadText(Path, SavedText));
-    CHECK(plana::core::ToCanonicalJsonText(nlohmann::json::parse(SavedText)) == SavedText);
+    CHECK(plana::core::ToCanonicalJsonText(plana::test::ParseJsonText(SavedText)) == SavedText);
 
     // Another designer moved the Lamp in the file (e.g. merged from git) after this session loaded it.
-    nlohmann::json OnDisk = nlohmann::json::parse(SavedText);
+    plana::core::Json OnDisk = plana::test::ParseJsonText(SavedText);
     const std::string LampUuid = LiveWorld.GetUuid(Lamp).ToString();
-    for (nlohmann::json& Entry : OnDisk["entities"]) {
+    for (plana::core::Json& Entry : OnDisk["entities"].Elements()) {
         if (Entry["uuid"] == LampUuid) {
             Entry["components"]["Transform"]["position"] = {7.0, 0.0, 0.0};
         }
@@ -174,15 +175,15 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 
     std::string PatchedText;
     REQUIRE(Vfs.ReadText(Path, PatchedText));
-    const nlohmann::json Patched = nlohmann::json::parse(PatchedText);
+    const plana::core::Json Patched = plana::test::ParseJsonText(PatchedText);
     const std::string CrateUuid = LiveWorld.GetUuid(Crate).ToString();
-    for (const nlohmann::json& Entry : Patched["entities"]) {
-        const nlohmann::json& Transform = Entry["components"]["Transform"];
+    for (const plana::core::Json& Entry : Patched["entities"].Elements()) {
+        const plana::core::Json& Transform = Entry["components"]["Transform"];
         if (Entry["uuid"] == CrateUuid) {
-            CHECK(Transform["scale"] == nlohmann::json({2.0, 2.0, 2.0}));
-            CHECK(Transform["position"] == nlohmann::json({0.0, 0.0, 0.0}));
+            CHECK(Transform["scale"] == plana::core::Json({2.0, 2.0, 2.0}));
+            CHECK(Transform["position"] == plana::core::Json({0.0, 0.0, 0.0}));
         } else {
-            CHECK(Transform["position"] == nlohmann::json({7.0, 0.0, 0.0}));
+            CHECK(Transform["position"] == plana::core::Json({7.0, 0.0, 0.0}));
         }
     }
 
@@ -203,6 +204,6 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
 TEST_CASE("Compact JSON text is one line and replaces invalid UTF-8 instead of throwing", "[world][core][json]") {
     using plana::core::ToCompactJsonText;
     CHECK(ToCompactJsonText({{"id", 1}, {"ok", true}}) == R"({"id":1,"ok":true})");
-    const nlohmann::json BadText = std::string("a\xff");
+    const plana::core::Json BadText = std::string("a\xff");
     CHECK(ToCompactJsonText(BadText) == "\"a\xEF\xBF\xBD\"");
 }

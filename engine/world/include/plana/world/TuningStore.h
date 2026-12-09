@@ -22,8 +22,8 @@ namespace plana::world {
 //   static std::string_view DomainKey();   // domain name, the file's section key and the config file stem
 //
 // Member definitions live in TuningStoreImpl.h; the .cpp that defines Params includes it and explicitly instantiates
-// the store (`template class TuningStore<Params>;`), so headers that only name the store keep depending on
-// <nlohmann/json_fwd.hpp>.
+// the store (`template class TuningStore<Params>;`), so headers that only name the store need only
+// plana/core/Json.h.
 template <typename Params>
 class TuningStore {
 public:
