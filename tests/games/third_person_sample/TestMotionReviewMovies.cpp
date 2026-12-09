@@ -22,6 +22,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/platform/Process.h"
 #include "plana/world/Components.h"
@@ -197,7 +198,11 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
 
 // The scene with only its animation graph profile changed.
 [[nodiscard]] test::MotionVariant GraphProfileVariant(std::string_view Profile) {
-    return {.Id = std::string(Profile), .Title = std::string(Profile), .AnimationGraphProfile = std::string(Profile)};
+    core::Json GraphPlayer = core::Json::MakeObject();
+    GraphPlayer["profile"] = std::string(Profile);
+    core::Json Components = core::Json::MakeObject();
+    Components["AnimationGraphPlayer"] = std::move(GraphPlayer);
+    return {.Id = std::string(Profile), .Title = std::string(Profile), .PlayerComponents = std::move(Components)};
 }
 
 void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {
