@@ -79,8 +79,8 @@ public:
         requires std::is_constructible_v<Json, const ElementType&>
     Json(const std::array<ElementType, Count>& Elements);
     // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
-    // array. Json{} is null, and a braced list holding one Json ({X}) copies X instead of making a one-element array:
-    // use MakeArray / MakeObject when the shape must not depend on the items.
+    // array. Json{} is null, and a braced list holding one Json ({X}) copies X on some compilers (MSVC) and wraps it
+    // on others (GCC): use MakeArray / MakeObject when the shape must not depend on the items.
     Json(std::initializer_list<Json> Items);
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
