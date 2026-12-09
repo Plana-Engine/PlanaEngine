@@ -654,6 +654,30 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     EngineRuntime.Shutdown();
 }
 
+TEST_CASE("Fast forward scales the frame's game time by the play speed", "[runtime][time]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = false;
+    REQUIRE(EngineRuntime.Initialize(Config));
+
+    // On the wall clock, a play speed above 1 runs more ticks per frame and the frame's game time grows with it.
+    EngineRuntime.SetPlaySpeed(2.0);
+    REQUIRE(EngineRuntime.StepFrame());
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    REQUIRE(EngineRuntime.StepFrame());
+    const auto* Frame = EngineRuntime.GetWorld().TryGetResource<plana::world::FrameTime>();
+    REQUIRE(Frame != nullptr);
+    REQUIRE(Frame->DeltaSec > 0.0);
+    CHECK(Frame->GameDeltaSec == Catch::Approx(Frame->DeltaSec * 2.0));
+
+    EngineRuntime.Shutdown();
+}
+
 TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

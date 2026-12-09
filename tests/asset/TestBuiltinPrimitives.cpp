@@ -161,7 +161,7 @@ TEST_CASE(
         INFO(std::string(MeshAssetPath));
         const std::optional<plana::render::RenderMeshKind> Kind = plana::render::FindBuiltinMesh(MeshAssetPath);
         REQUIRE(Kind.has_value());
-        const plana::render::RenderMeshKind MeshKind = *Kind;
+        const plana::render::RenderMeshKind MeshKind = Kind.value_or(plana::render::RenderMeshKind::Box);
         CHECK(SeenKinds.insert(MeshKind).second);
 
         const plana::asset::BuiltinPrimitiveMesh Mesh = plana::asset::BuildBuiltinPrimitiveMesh(MeshAssetPath);
