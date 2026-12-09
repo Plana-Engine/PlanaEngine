@@ -33,10 +33,11 @@ constexpr std::array<std::string_view, 27> UnitSuffixes{
 };
 
 // Words that are unitless by definition.
-constexpr std::array<std::string_view, 27> UnitlessSuffixes{
-    "Scale",     "Ratio",    "Strength",   "Factor",   "Multiplier", "Coefficient", "Weight",   "Fraction", "Blend",
-    "Alpha",     "Exponent", "Saturation", "Tint",     "Color",      "Opacity",     "Albedo",   "Phase",    "Input",
-    "Direction", "Axis",     "Normal",     "Contrast", "Friction",   "Restitution", "Deadzone", "Pivot",    "Split",
+constexpr std::array<std::string_view, 28> UnitlessSuffixes{
+    "Scale",    "Ratio",    "Strength",    "Factor",   "Multiplier", "Coefficient", "Weight",
+    "Fraction", "Blend",    "Alpha",       "Exponent", "Saturation", "Tint",        "Color",
+    "Opacity",  "Albedo",   "Phase",       "Input",    "Direction",  "Axis",        "Normal",
+    "Contrast", "Friction", "Restitution", "Deadzone", "Pivot",      "Split",       "Roughness",
 };
 
 // Fields named before this rule. Rename one (and the keys in content files) when you next change it, then delete
