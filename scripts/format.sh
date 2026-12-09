@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Formats (or checks) all tracked C++ sources with the repository .clang-format, the repository JSON data files
-# (content/, games/) with scripts/format_json.py (canonical layout), and Python with ruff (pyproject.toml: `ruff format`
-# plus `ruff check`) and scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
+# (content/, games/) with scripts/format_json.py (canonical layout), Markdown with scripts/format_markdown.py (one
+# sentence per line), and Python with ruff (pyproject.toml: `ruff format` plus `ruff check`) and
+# scripts/check_python_names.py (banned abbreviations, reported, never rewritten).
 #
 #   scripts/format.sh            # rewrite files in place
 #   scripts/format.sh --check    # exit 1 if any file is not formatted (used by CI)
@@ -55,6 +56,17 @@ else
         "${PYTHON}" scripts/format_json.py "${JSON_MODE[@]}" -- "${JSON_FILES[@]}" || JSON_STATUS=$?
     fi
 fi
+
+MARKDOWN_STATUS=0
+if [ ${#FILES[@]} -eq 0 ]; then
+    "${PYTHON}" -B scripts/format_markdown.py "${JSON_MODE[@]}" || MARKDOWN_STATUS=$?
+else
+    mapfile -t MARKDOWN_FILES < <(printf '%s\n' "${FILES[@]}" | grep -E '\.md$' || true)
+    if [ ${#MARKDOWN_FILES[@]} -ne 0 ]; then
+        "${PYTHON}" -B scripts/format_markdown.py "${JSON_MODE[@]}" -- "${MARKDOWN_FILES[@]}" || MARKDOWN_STATUS=$?
+    fi
+fi
+[ "${JSON_STATUS}" -eq 0 ] && JSON_STATUS="${MARKDOWN_STATUS}"
 
 if [ ${#FILES[@]} -eq 0 ]; then
     mapfile -t PY_FILES < <(git ls-files -- '*.py')
