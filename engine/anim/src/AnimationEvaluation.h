@@ -184,6 +184,8 @@ struct EvaluationWorkItem {
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
+    // TransformComponent::TeleportSerial: bumped when the entity jumped to a new place.
+    u32 EntityTeleportSerial = 0;
 
     // The component pointers above and below (Carried, MeshRun, SpringComponent, SpringRun) are bound again at the
     // start of every stage (BindWorkItem): another system may add or remove components between two stages. Valid only
