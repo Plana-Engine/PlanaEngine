@@ -297,9 +297,9 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         const world::TuningDomainEntry* Entry = Self->TuningRegistry.Find(Domain);
         std::string Error;
-        if (Entry == nullptr || !Entry->LoadFromJsonFunction) {
+        if (Entry == nullptr || !Entry->FromJsonFunction) {
             Warnings.PushBack(std::format("tuning '{}' does not exist here and was not restored", Domain));
-        } else if (!Entry->LoadFromJsonFunction(Snapshot, Error)) {
+        } else if (!Entry->FromJsonFunction(Snapshot, Error)) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Error));
         }
     }

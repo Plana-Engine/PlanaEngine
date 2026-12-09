@@ -23,7 +23,7 @@ public:
     // (core::Axis::Forward; v4 faced +Z, so the step turns the whole scene 180 degrees about +Y).
     static constexpr i32 CurrentSchemaVersion = 5;
 
-    [[nodiscard]] static core::Json SaveToJson(const World& SourceWorld);
+    [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
     // The components a scene entry of Entity holds, from its serialized components: all of them, or only Transform,
     // ChildOf and Prefab for a prefab instance root (loading brings in the rest from the prefab).
     [[nodiscard]] static core::Json SceneComponentsOf(
@@ -32,7 +32,7 @@ public:
         const core::Json& SerializedComponents
     );
 
-    [[nodiscard]] static bool LoadFromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] static bool FromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError);
 
     // Non-destructive live reload matching entities by stable UUID (in-place field diff when
     // PreviousJson is provided, preserving runtime camera/motion state of untouched fields).

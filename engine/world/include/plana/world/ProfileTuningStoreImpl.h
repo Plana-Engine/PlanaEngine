@@ -20,7 +20,7 @@ namespace profile_tuning_detail {
 
 template <typename Traits>
 [[nodiscard]] core::Json SerializeProfile(const typename Traits::Params& Profile) {
-    return Traits::Params::DescribeType().SerializeToJson(&Profile);
+    return Traits::Params::DescribeType().ToJson(&Profile);
 }
 
 // Patches then validates a staged copy, so `InOutProfile` only changes on success.
@@ -102,7 +102,7 @@ core::Json ProfileTuningStore<Traits>::ToJson() const {
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
+bool ProfileTuningStore<Traits>::FromJson(const core::Json& RootJson, std::string& OutError) {
     ProfileTuningFile File;
     if (!ReadProfileTuningFile(RootJson, Traits::Policy, Traits::DomainKey(), File, OutError)) {
         return false;
@@ -178,7 +178,7 @@ bool ProfileTuningStore<Traits>::LoadFromFile(
         return false;
     }
     const core::Json& Parsed = *ParsedText;
-    return LoadFromJson(Parsed, OutError);
+    return FromJson(Parsed, OutError);
 }
 
 template <typename Traits>

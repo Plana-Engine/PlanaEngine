@@ -28,7 +28,7 @@ struct TuningDomainEntry {
     bool HasProfiles = false;
 
     std::function<core::Json()> InspectFunction;
-    std::function<bool(const core::Json&, std::string&)> LoadFromJsonFunction;
+    std::function<bool(const core::Json&, std::string&)> FromJsonFunction;
     // Patches fields of the domain's parameters: a JSON object of fields, never the file format. The profile name is
     // empty for the default profile (and always empty for a domain without profiles).
     std::function<bool(const core::Json&, std::string_view, std::string&)> PatchFromJsonFunction;
@@ -39,7 +39,7 @@ struct TuningDomainEntry {
     // config files, so a missing or invalid file never leaves values from an earlier run. RegisterDomain aborts
     // without it.
     std::function<void()> ResetToDefaultsFunction;
-    // Whole domain state in its file format; LoadFromJsonFunction takes it back (undo of an AI chat turn). Optional:
+    // Whole domain state in its file format; FromJsonFunction takes it back (undo of an AI chat turn). Optional:
     // a domain without it cannot be undone.
     std::function<core::Json()> SnapshotFunction;
 
@@ -90,8 +90,8 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.LoadFromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
-        return Store.LoadFromJson(Root, OutError);
+    Entry.FromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
+        return Store.FromJson(Root, OutError);
     };
     Entry.HasProfiles = true;
     Entry.PatchFromJsonFunction =
@@ -151,8 +151,8 @@ void RegisterTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.LoadFromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
-        return Store.LoadFromJson(Root, OutError);
+    Entry.FromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
+        return Store.FromJson(Root, OutError);
     };
     Entry.PatchFromJsonFunction =
         [&Store](const core::Json& FieldPatch, std::string_view /*ProfileName*/, std::string& OutError) {

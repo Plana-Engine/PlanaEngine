@@ -25,12 +25,12 @@ template <typename Params>
 core::Json TuningStore<Params>::ToJson() const {
     return core::Json{
         {"schema_version", 1},
-        {std::string(ParamsType::DomainKey()), ParamsType::DescribeType().SerializeToJson(&Values)},
+        {std::string(ParamsType::DomainKey()), ParamsType::DescribeType().ToJson(&Values)},
     };
 }
 
 template <typename Params>
-bool TuningStore<Params>::LoadFromJson(const core::Json& RootJson, std::string& OutError) {
+bool TuningStore<Params>::FromJson(const core::Json& RootJson, std::string& OutError) {
     const std::string_view DomainKey = ParamsType::DomainKey();
     core::JsonObjectReader Reader(RootJson, std::format("{} tuning", DomainKey));
     i64 SchemaVersion = 1;
@@ -85,7 +85,7 @@ bool TuningStore<Params>::LoadFromFile(
         return false;
     }
     const core::Json& Parsed = *ParsedText;
-    return LoadFromJson(Parsed, OutError);
+    return FromJson(Parsed, OutError);
 }
 
 template <typename Params>
