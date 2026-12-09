@@ -331,7 +331,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     REQUIRE(
         EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error)
     );
-    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"simulation_speed_scale", 0.5}}, Error));
+    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}, Error));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -882,7 +882,7 @@ namespace {
     REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":2.5}})"
+        R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"
     ));
     if (FullReload) {
         Engine.RequestFullReload();

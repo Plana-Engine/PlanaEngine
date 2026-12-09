@@ -269,8 +269,8 @@ public:
     // Play speed for watching the game (DevTools F7/F8, agent `sim_set_speed`), clamped to [MinPlaySpeed,
     // MaxPlaySpeed]. Below 1 every tick advances a shorter time (smooth slow motion); above 1 more ticks run per
     // frame at the normal step, so physics keeps its usual step size (the headless deterministic clock keeps one tick
-    // per frame and ignores fast forward). Not saved anywhere and independent of the `simulation_speed_scale` tuning
-    // (both multiply). Sound plays only at real-time speed.
+    // per frame and ignores fast forward). The only simulation speed control; not saved anywhere. Sound plays only at
+    // real-time speed.
     static constexpr f64 MinPlaySpeed = 0.05;
     static constexpr f64 MaxPlaySpeed = 4.0;
     void SetPlaySpeed(f64 Speed) noexcept;

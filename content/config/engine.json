@@ -6,7 +6,6 @@
     "camera_look_sensitivity": 0.0025,
     "camera_move_speed": 8.0,
     "camera_sprint_multiplier": 2.5,
-    "enable_animation_lod_throttling": true,
-    "simulation_speed_scale": 1.0
+    "enable_animation_lod_throttling": true
   }
 }

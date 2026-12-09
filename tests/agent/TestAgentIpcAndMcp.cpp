@@ -376,7 +376,7 @@ TEST_CASE(
                       "tuning_patch",
                       {
                           {"domain", "engine"},
-                          {"patch", {{"simulation_speed_scale", 1.0}}},
+                          {"patch", {{"camera_move_speed", 8.0}}},
                       }
     )["isError"]
                       .AsBool()
@@ -1428,7 +1428,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("subsystem_inspect", {{"subsystem", "world"}});
         (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
         (void)Invoke("tuning_inspect", plana::core::Json::MakeObject());
-        (void)Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"simulation_speed_scale", 1.0}}}});
+        (void)Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", 8.0}}}});
         (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());

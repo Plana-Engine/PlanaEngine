@@ -11,7 +11,6 @@
 #include "plana/core/Log.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/World.h"
 
 // The runtime's `audio.update` system and the world::AudioClock resource. Headless, no GPU, no sound card.
@@ -75,15 +74,11 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(ClockFrames(Engine) == 8800u);
     Engine.SetSimulationPaused(false);
 
-    // Half simulation speed: half the frames per tick.
-    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams& Params) {
-        Params.SimulationSpeedScale = 0.5;
-    });
+    // Half play speed: half the frames per tick.
+    Engine.SetPlaySpeed(0.5);
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(ClockFrames(Engine) == 8800u + (4u * 400u));
-    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams& Params) {
-        Params.SimulationSpeedScale = 1.0;
-    });
+    Engine.SetPlaySpeed(1.0);
 
     // A playing stream advances with the clock.
     std::string Error;

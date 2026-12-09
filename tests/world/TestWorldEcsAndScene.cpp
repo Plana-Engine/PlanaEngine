@@ -211,7 +211,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
         "engine://config/live_tuning.json",
-        R"({"schema_version":1,"engine":{"simulation_speed_scale":3.5,"camera_move_speed":18.0}})"
+        R"({"schema_version":1,"engine":{"camera_move_speed":18.0,"camera_sprint_multiplier":3.5}})"
     ));
 
     // Step 1 frame -> hot-reload automatically applies at SystemStage::Input without restart!
@@ -224,7 +224,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
             .TryGet<plana::world::TagComponent>(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere"))
             ->Tag == "Dynamic"
     );
-    REQUIRE(EngineRuntime.GetEngineTuning().GetParams().SimulationSpeedScale == Catch::Approx(3.5));
+    REQUIRE(EngineRuntime.GetEngineTuning().GetParams().CameraSprintMultiplier == Catch::Approx(3.5));
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");

@@ -904,7 +904,7 @@ bool Runtime::StepFrame() {
             --Self->PendingSimulationSteps;
         }
         const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
-        f64 SimSpeed = TickPaused ? 0.0 : Self->EngineTuning.GetParams().SimulationSpeedScale * SlowMotion;
+        f64 SimSpeed = TickPaused ? 0.0 : SlowMotion;
         f64 EffectiveSimDeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * SimSpeed);
         Context.SimTick = Self->Stats.SimTicksExecuted;
         Context.Input.Tick = Context.SimTick;
@@ -1036,7 +1036,7 @@ bool Runtime::StepFrame() {
             .DeltaSec = FrameDeltaSec,
             .GameDeltaSec = Self->SimulationPaused
                 ? TickGameTimeSec
-                : FrameDeltaSec * FastForward * SlowMotion * Self->EngineTuning.GetParams().SimulationSpeedScale,
+                : FrameDeltaSec * FastForward * SlowMotion,
             .InterpolationAlpha = InterpolationAlpha,
         }
     );
