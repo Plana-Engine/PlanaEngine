@@ -3,13 +3,13 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
 #include <vector>
 
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
@@ -19,6 +19,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Angle.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -502,24 +503,24 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"motion_matching": {"search_interval_sec": -1}})"),
+        plana::test::ParseJsonText(R"({"motion_matching": {"search_interval_sec": -1}})"),
         Error,
         "matched"
     ));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
+        plana::test::ParseJsonText(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
         Error,
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"motion_matching": {"upper_body_jump_half_life_sec": 0.2}})"),
+        plana::test::ParseJsonText(R"({"motion_matching": {"upper_body_jump_half_life_sec": 0.2}})"),
         Error,
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json::parse(
+        plana::test::ParseJsonText(
             R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
                 "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
         ),
@@ -535,12 +536,12 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
+        plana::test::ParseJsonText(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
         Error,
         "matched"
     ));
     CHECK_FALSE(Store.PatchFromJson(
-        nlohmann::json::parse(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
+        plana::test::ParseJsonText(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
         Error,
         "matched"
     ));
@@ -626,7 +627,9 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     }
     if (ProfilePatch != nullptr) {
         std::string Error;
-        REQUIRE(Animation.GetAnimationGraphStore().PatchFromJson(nlohmann::json::parse(ProfilePatch), Error, Profile));
+        REQUIRE(
+            Animation.GetAnimationGraphStore().PatchFromJson(plana::test::ParseJsonText(ProfilePatch), Error, Profile)
+        );
     }
 
     world::World World;
@@ -728,25 +731,24 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     Result.Active = Run->MotionMatching.Active;
     Result.JumpCount = Run->MotionMatching.JumpCount;
     Result.SourceSwitchCount = Run->MotionMatching.SourceSwitchCount;
-    const nlohmann::json Inspect = Animation.InspectEntity(World, Entity);
-    Result.DatabaseFrames = Inspect.value("motion_matching", nlohmann::json::object()).value("database_frames", 0u);
+    const core::Json Inspect = Animation.InspectEntity(World, Entity);
+    Result.DatabaseFrames = Inspect["motion_matching"]["database_frames"].AsU32().value_or(0u);
     // The last search reports the cost parts of the best other frame.
-    const nlohmann::json BestCosts = Inspect.value("motion_matching", nlohmann::json::object())
-                                         .value("last_search", nlohmann::json::object())["best"];
-    REQUIRE(BestCosts.is_object());
-    CHECK(BestCosts.value("total", -1.0f) >= 0.0f);
+    const core::Json& BestCosts = Inspect["motion_matching"]["last_search"]["best"];
+    REQUIRE(BestCosts.IsObject());
+    CHECK(BestCosts["total"].AsF32().value_or(-1.0f) >= 0.0f);
     // anim.trajectory predicted the path the capsule stops along, and the last search of anim.motion_matching matched
     // it; Inspect shows both.
     CHECK(Run->Trajectory.Predicted);
     CHECK(Run->MotionMatching.CurrentFrame >= 0);
     CHECK_FALSE(Run->MotionMatching.JumpPending);
-    const nlohmann::json Matching = Inspect.value("motion_matching", nlohmann::json::object());
-    CHECK(Matching.value("trajectory", nlohmann::json::object())["positions_m"].size() == 3u);
-    CHECK(Matching.value("last_query", nlohmann::json::object())["directions"].size() == 3u);
+    const core::Json& Matching = Inspect["motion_matching"];
+    CHECK(Matching["trajectory"]["positions_m"].Size() == 3u);
+    CHECK(Matching["last_query"]["directions"].Size() == 3u);
     // anim.pose handed the adjustments its contract, without them reading which source played.
     CHECK(Run->PoseOutput.CapturedTurnLean == Run->MotionMatching.Active);
     CHECK(Run->PoseOutput.PoseJumpCount == Run->MotionMatching.JumpCount + Run->MotionMatching.SourceSwitchCount);
-    CHECK(Inspect.value("pose_output", nlohmann::json::object()).contains("captured_turn_lean"));
+    CHECK(Inspect["pose_output"].Contains("captured_turn_lean"));
     Result.SteadyFootSkateMps = SkateSum / static_cast<f32>(std::max(1, SkateSamples));
     const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
     Result.FinalModel.assign(Model.begin(), Model.end());

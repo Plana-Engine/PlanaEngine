@@ -7,7 +7,6 @@
 #include <fstream>
 #include <functional>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <string>
 #include <unordered_map>
@@ -25,7 +24,9 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -38,6 +39,7 @@
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/SpringBoneCooker.h"
 #endif
 
@@ -272,7 +274,7 @@ TEST_CASE(
     const std::unordered_map<usize, u32> NodeToJoint{{0u, 0u}, {1u, 1u}, {2u, 2u}, {3u, 3u}, {4u, 4u}, {5u, 5u}};
 
     SECTION("VRM 1.0 VRMC_springBone") {
-        const nlohmann::json Gltf = nlohmann::json::parse(R"({
+        const core::Json Gltf = plana::test::ParseJsonText(R"({
             "nodes": [
                 {"name": "Root"}, {"name": "Head"}, {"name": "HairA"}, {"name": "HairB"}, {"name": "HairC"},
                 {"name": "HairSide"}, {"name": "HairTailEnd", "translation": [0.0, -0.1, 0.0]}
@@ -375,17 +377,22 @@ TEST_CASE(
         Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
         Avatar.SpringBones = Set;
         const std::string JsonText = asset::SerializeHumanoidAvatarToJson(Avatar);
-        const nlohmann::json Parsed = nlohmann::json::parse(JsonText);
-        REQUIRE(Parsed.contains("spring_bones"));
-        CHECK(Parsed["spring_bones"]["colliders"].size() == 2u);
+        const core::Json Parsed = plana::test::ParseJsonText(JsonText);
+        REQUIRE(Parsed.Contains("spring_bones"));
+        CHECK(Parsed["spring_bones"]["colliders"].Size() == 2u);
         CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
         // Unlimited joints keep the older avatar JSON (no "max_angle_rad" key).
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("max_angle_rad"));
-        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"] == Catch::Approx(0.5f));
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].contains("pose_pull"));
-        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"] == Catch::Approx(0.1f));
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].contains("rigid"));
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("max_angle_rad"));
+        CHECK(
+            Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32().value_or(0.0f) ==
+            Catch::Approx(0.5f)
+        );
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("pose_pull"));
+        CHECK(
+            Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32().value_or(0.0f) == Catch::Approx(0.1f)
+        );
+        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
         asset::HumanoidAvatarData Reloaded{};
@@ -411,16 +418,18 @@ TEST_CASE(
 
         // Avatars cooked without spring bones (no "spring_bones" key) still load.
         asset::HumanoidAvatarData Legacy{};
-        nlohmann::json LegacyJson = Parsed;
-        LegacyJson.erase("spring_bones");
+        core::Json LegacyJson = Parsed;
+        REQUIRE(LegacyJson.Erase("spring_bones"));
         std::string LegacyError;
-        REQUIRE(asset::ParseHumanoidAvatarFromJson(LegacyJson.dump(), Legacy, LegacyError, &Skeleton));
+        REQUIRE(
+            asset::ParseHumanoidAvatarFromJson(core::ToCompactJsonText(LegacyJson), Legacy, LegacyError, &Skeleton)
+        );
         CHECK(Legacy.SpringBones.IsEmpty());
-        CHECK_FALSE(nlohmann::json::parse(asset::SerializeHumanoidAvatarToJson(Legacy)).contains("spring_bones"));
+        CHECK_FALSE(plana::test::ParseJsonText(asset::SerializeHumanoidAvatarToJson(Legacy)).Contains("spring_bones"));
     }
 
     SECTION("VRM 0.x secondaryAnimation") {
-        const nlohmann::json Gltf = nlohmann::json::parse(R"({
+        const core::Json Gltf = plana::test::ParseJsonText(R"({
             "extensions": {"VRM": {"secondaryAnimation": {
                 "boneGroups": [{
                     "comment": "Hair", "stiffiness": 0.6, "gravityPower": 0.2,
@@ -486,12 +495,12 @@ TEST_CASE(
     SECTION("Non-VRM glTF yields no spring data") {
         cooker::VrmRawSpringBoneData Raw;
         std::string ExtractError;
-        REQUIRE(cooker::ExtractVrmSpringBones(nlohmann::json::parse(R"({"nodes": []})"), Raw, ExtractError));
+        REQUIRE(cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(R"({"nodes": []})"), Raw, ExtractError));
         CHECK(Raw.IsEmpty());
     }
 
     SECTION("Raw extraction keeps node 0 and drops out-of-range indices") {
-        const nlohmann::json Vrm1 = nlohmann::json::parse(R"({
+        const core::Json Vrm1 = plana::test::ParseJsonText(R"({
             "nodes": [{"translation": [0.0, 0.25, 0.0]}, {"matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.5,0,0,1]}],
             "extensions": {"VRMC_springBone": {
                 "colliders": [{"node": 0, "shape": {"sphere": {"radius": 0.1}}}],
@@ -513,7 +522,7 @@ TEST_CASE(
         CHECK(Raw.Springs[0].Joints[1].NodeLocalTranslation.x == Catch::Approx(0.5f));
         CHECK(Raw.Springs[0].Joints[2].NodeLocalTranslation == core::Vec3{0.0f, 0.0f, 0.0f});
 
-        const nlohmann::json Vrm0 = nlohmann::json::parse(R"({"extensions": {"VRM": {"secondaryAnimation": {
+        const core::Json Vrm0 = plana::test::ParseJsonText(R"({"extensions": {"VRM": {"secondaryAnimation": {
             "colliderGroups": [
                 {"node": 0, "colliders": [{"radius": 0.1}]},
                 {"node": -1, "colliders": [{"radius": 0.2}]}
@@ -535,7 +544,7 @@ TEST_CASE(
     SECTION("Wrong types in VRM spring bones fail with the JSON path") {
         cooker::VrmRawSpringBoneData Raw;
         std::string ExtractError;
-        const nlohmann::json Gltf = nlohmann::json::parse(R"({
+        const core::Json Gltf = plana::test::ParseJsonText(R"({
             "extensions": {"VRMC_springBone": {"springs": [{"joints": [{"node": "two"}]}]}}
         })");
         CHECK_FALSE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
@@ -1491,7 +1500,7 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     // Merge-patch keeps untouched fields.
     std::string Error;
     REQUIRE(Store.PatchFromJson(
-        nlohmann::json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}},
+        core::Json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}},
         Error
     ));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
@@ -1502,25 +1511,25 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     CHECK(Store.GetParams().CollisionIterations == Defaults.CollisionIterations);
 
     // Invalid patches are rejected atomically.
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", "many"}}}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", "many"}}}}, Error));
     CHECK_FALSE(Error.empty());
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"wind", {{"direction", {1.0, 2.0}}}}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json{{"inertia", 3}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(nlohmann::json::array(), Error));
+    CHECK_FALSE(Store.PatchFromJson(core::Json{{"wind", {{"direction", {1.0, 2.0}}}}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(core::Json{{"inertia", 3}}, Error));
+    CHECK_FALSE(Store.PatchFromJson(core::Json::MakeArray(), Error));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
     CHECK(Store.GetParams().Substeps == 4u);
 
     // Out-of-range values are clamped to safe solver limits.
-    REQUIRE(Store.PatchFromJson(nlohmann::json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}, Error));
+    REQUIRE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}, Error));
     CHECK(Store.GetParams().Substeps == 8u);
     CHECK(Store.GetParams().CollisionIterations == 0u);
 
     // Inspect() -> LoadFromJsonString() round trip.
-    const nlohmann::json Inspected = Store.Inspect();
+    const core::Json Inspected = Store.Inspect();
     CHECK(Inspected["revision"] == Store.GetRevision());
-    CHECK(Inspected["wind"]["strength"].get<f32>() == Catch::Approx(0.8f));
+    CHECK(Inspected["wind"]["strength"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
     anim::SpringBoneTuningStore Copy;
-    REQUIRE(Copy.LoadFromJsonString(Inspected.dump()));
+    REQUIRE(Copy.LoadFromJsonString(core::ToCompactJsonText(Inspected)));
     CHECK(Copy.GetParams().Substeps == 8u);
     CHECK(Copy.GetParams().Wind.Direction.z == Catch::Approx(-1.0f));
     CHECK_FALSE(Copy.LoadFromJsonString("[1, 2, 3]"));
@@ -1542,11 +1551,11 @@ TEST_CASE(
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
     const std::filesystem::path ConfigPath = TemporaryContent / "config" / "spring_bone.json";
 
-    const auto WriteConfig = [&](const nlohmann::json& Root) {
+    const auto WriteConfig = [&](const core::Json& Root) {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
-        Out << Root.dump(2) << "\n";
+        Out << plana::core::ToCanonicalJsonText(Root) << "\n";
     };
-    WriteConfig(nlohmann::json{{"schema_version", 1}, {"solver", {{"substeps", 3}}}, {"wind", {{"strength", 0.33}}}});
+    WriteConfig(core::Json{{"schema_version", 1}, {"solver", {{"substeps", 3}}}, {"wind", {{"strength", 0.33}}}});
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
@@ -1569,7 +1578,7 @@ TEST_CASE(
     // 2. Agent JSON-RPC tuning_patch / tuning_inspect go through the TuningDomainRegistry.
     agent::AgentDispatcher Dispatcher(Engine);
     const u64 RevisionBeforePatch = Store.GetRevision();
-    const nlohmann::json GoodPatch = Dispatcher.ExecuteRequest({
+    const core::Json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "tuning_patch"},
@@ -1577,36 +1586,36 @@ TEST_CASE(
          {{"domain", "spring_bone"},
           {"patch", {{"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}}}},
     });
-    REQUIRE(GoodPatch.contains("result"));
+    REQUIRE(GoodPatch.Contains("result"));
     CHECK(Store.GetParams().Wind.GustAmplitude == Catch::Approx(0.6f));
     CHECK(Store.GetParams().StiffnessScale == Catch::Approx(1.5f));
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
 
-    const nlohmann::json BadPatch = Dispatcher.ExecuteRequest({
+    const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning_patch"},
         {"params", {{"domain", "spring_bone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
     });
-    CHECK(BadPatch.contains("error"));
+    CHECK(BadPatch.Contains("error"));
     CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
 
-    const nlohmann::json GetResponse = Dispatcher.ExecuteRequest({
+    const core::Json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_inspect"},
         {"params", {{"domain", "spring_bone"}}},
     });
-    REQUIRE(GetResponse.contains("result"));
-    CHECK(GetResponse["result"].dump().find("gust_amplitude") != std::string::npos);
+    REQUIRE(GetResponse.Contains("result"));
+    CHECK(core::ToCompactJsonText(GetResponse["result"]).find("gust_amplitude") != std::string::npos);
 
     CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
 
     // 3. Editing the file on disk is applied without restart.
     const u64 RevisionBeforeReload = Store.GetRevision();
     WriteConfig(
-        nlohmann::json{
+        core::Json{
             {"schema_version", 1},
             {"enabled", true},
             {"solver", {{"substeps", 5}, {"collision_iterations", 3}}},
@@ -1650,7 +1659,7 @@ TEST_CASE(
     };
 
     constexpr i32 FrameCount = 90;
-    const auto RunVariant = [&](Variant Mode, nlohmann::json& OutAnimationInspect, nlohmann::json& OutEntityInspect) {
+    const auto RunVariant = [&](Variant Mode, core::Json& OutAnimationInspect, core::Json& OutEntityInspect) {
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeHumanoidShowcaseConfig("plana-springbone-optin", 2u)));
         world::World& W = Engine.GetWorld();
@@ -1672,33 +1681,33 @@ TEST_CASE(
         return Hash;
     };
 
-    nlohmann::json BaseAnimation;
-    nlohmann::json BaseEntity;
+    core::Json BaseAnimation;
+    core::Json BaseEntity;
     const u64 BaseHash = RunVariant(Variant::SceneAsAuthored, BaseAnimation, BaseEntity);
     CHECK(BaseAnimation["spring_bones"]["last_simulated_entities"] == 0u);
     CHECK(BaseAnimation["spring_bones"]["last_simulated_joints"] == 0u);
     CHECK(BaseEntity["spring_bones"]["has_component"] == false);
     CHECK(BaseEntity["spring_bones"]["enabled"] == false);
     CHECK(BaseEntity["spring_bones"]["joint_count"] == 0u);
-    CHECK(BaseEntity["spring_bones"]["avatar_spring_count"].get<u32>() >= 10u);
+    CHECK(BaseEntity["spring_bones"]["avatar_spring_count"].AsU32().value_or(0) >= 10u);
 
-    nlohmann::json OnAnimation;
-    nlohmann::json OnEntity;
+    core::Json OnAnimation;
+    core::Json OnEntity;
     const u64 OnHash = RunVariant(Variant::ComponentEnabled, OnAnimation, OnEntity);
     CHECK(OnAnimation["spring_bones"]["last_simulated_entities"] == 1u);
-    CHECK(OnAnimation["spring_bones"]["last_simulated_joints"].get<u32>() >= 30u);
+    CHECK(OnAnimation["spring_bones"]["last_simulated_joints"].AsU32().value_or(0) >= 30u);
     CHECK(OnAnimation["spring_bones"]["last_joints_over_budget"] == 0u);
     CHECK(OnEntity["spring_bones"]["enabled"] == true);
     CHECK(OnEntity["spring_bones"]["simulating"] == true);
-    CHECK(OnEntity["spring_bones"]["chain_count"].get<u32>() >= 10u);
-    CHECK(OnEntity["spring_bones"]["joint_count"].get<u32>() >= 30u);
+    CHECK(OnEntity["spring_bones"]["chain_count"].AsU32().value_or(0) >= 10u);
+    CHECK(OnEntity["spring_bones"]["joint_count"].AsU32().value_or(0) >= 30u);
     CHECK(OnEntity["spring_bones"]["collider_count"] == 22u);
-    CHECK(OnEntity["spring_bones"]["last_substeps"].get<u32>() >= 1u);
-    CHECK(OnEntity["spring_bones"].contains("tuning_revision"));
+    CHECK(OnEntity["spring_bones"]["last_substeps"].AsU32().value_or(0) >= 1u);
+    CHECK(OnEntity["spring_bones"].Contains("tuning_revision"));
     CHECK(OnHash != BaseHash);  // hair / cloth actually moved (default wind + gravity)
 
-    nlohmann::json DisabledAnimation;
-    nlohmann::json DisabledEntity;
+    core::Json DisabledAnimation;
+    core::Json DisabledEntity;
     const u64 DisabledHash = RunVariant(Variant::ComponentDisabled, DisabledAnimation, DisabledEntity);
     CHECK(DisabledAnimation["spring_bones"]["last_simulated_entities"] == 0u);
     CHECK(DisabledEntity["spring_bones"]["has_component"] == true);
@@ -1717,14 +1726,14 @@ TEST_CASE(
     Spring.StiffnessScale = 0.8f;
     Spring.GravityScale = 1.2f;
     Spring.DragScale = 0.9f;
-    const nlohmann::json Saved = world::SceneSerializer::SaveToJson(Authoring);
-    REQUIRE(Saved["entities"].size() == 1u);
-    const nlohmann::json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
+    const core::Json Saved = world::SceneSerializer::SaveToJson(Authoring);
+    REQUIRE(Saved["entities"].Size() == 1u);
+    const core::Json& SpringJson = Saved["entities"][0]["components"]["SpringBone"];
     CHECK(SpringJson["enabled"] == true);
-    CHECK(SpringJson["wind_scale"].get<f32>() == Catch::Approx(1.5f));
-    CHECK(SpringJson["stiffness_scale"].get<f32>() == Catch::Approx(0.8f));
-    CHECK(SpringJson["gravity_scale"].get<f32>() == Catch::Approx(1.2f));
-    CHECK(SpringJson["drag_scale"].get<f32>() == Catch::Approx(0.9f));
+    CHECK(SpringJson["wind_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.5f));
+    CHECK(SpringJson["stiffness_scale"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
+    CHECK(SpringJson["gravity_scale"].AsF32().value_or(0.0f) == Catch::Approx(1.2f));
+    CHECK(SpringJson["drag_scale"].AsF32().value_or(0.0f) == Catch::Approx(0.9f));
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
@@ -1758,7 +1767,7 @@ TEST_CASE(
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
         std::string PatchError;
         REQUIRE(OutEngine.GetAnimationEngine().GetSpringBoneTuning().PatchFromJson(
-            nlohmann::json{
+            core::Json{
                 {"solver", {{"substeps", 3}, {"collision_iterations", 2}}},
                 {"wind",
                  {{"direction", {0.7, -0.15, -1.0}},
@@ -1897,12 +1906,12 @@ TEST_CASE(
     const world::World& WorldA = EngineA.GetWorld();
     const world::World& WorldB = EngineB.GetWorld();
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
-    const nlohmann::json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
+    const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
     CHECK(HeroSpring["simulating"] == true);
-    CHECK(HeroSpring["reset_count"].get<u32>() >= 1u);  // ragdoll hand-off
-    const nlohmann::json TeleportedSpring =
+    CHECK(HeroSpring["reset_count"].AsU32().value_or(0) >= 1u);  // ragdoll hand-off
+    const core::Json TeleportedSpring =
         EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
-    CHECK(TeleportedSpring["reset_count"].get<u32>() >= 1u);  // teleport
+    CHECK(TeleportedSpring["reset_count"].AsU32().value_or(0) >= 1u);  // teleport
     CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
 
     // Per-frame palette hashes are identical for all 1,000 frames ...

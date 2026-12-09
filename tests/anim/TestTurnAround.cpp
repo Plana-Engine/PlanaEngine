@@ -3,7 +3,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <nlohmann/json.hpp>
 #include <string>
 
 #include "AnimationWriteKey.h"
@@ -16,6 +15,7 @@
 #include "plana/anim/TurnAround.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -47,7 +47,7 @@ TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot dis
 TEST_CASE("Turn-around settings round-trip and reject bad values", "[anim][turnaround]") {
     anim::AnimationGraphStore Store;
     std::string Error;
-    const auto Patch = [&](const nlohmann::json& TurnAround) {
+    const auto Patch = [&](const core::Json& TurnAround) {
         return Store.PatchFromJson({{"turn_around", TurnAround}}, Error);
     };
     REQUIRE(Patch({{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}));
@@ -192,7 +192,7 @@ TEST_CASE(
     REQUIRE(StartTurn(1.6f));
     std::string Error;
     REQUIRE(Driver.Animation.GetAnimationGraphStore().PatchFromJson(
-        {{"turn_around", {{"clips", nlohmann::json::array()}, {"run_clips", nlohmann::json::array()}}}},
+        {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}},
         Error
     ));
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);

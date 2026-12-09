@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -13,10 +12,12 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "TestTemporaryPath.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
+#include "plana/core/Json.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
@@ -161,13 +162,12 @@ TEST_CASE(
         REQUIRE(Wav.Samples[Index] > 100);
     }
 
-    std::ifstream DescriptionStream(Directory / "movie.json");
-    const nlohmann::json Description = nlohmann::json::parse(DescriptionStream);
+    const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
     REQUIRE(Description["frame_count"] == Frames);
     REQUIRE(Description["dropped_frames"] == WarmupFrames);
-    REQUIRE(Description["frame_rate"].get<double>() == 60.0);
+    REQUIRE(Description["frame_rate"].AsF64().value_or(0.0) == 60.0);
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
-    REQUIRE(Description["capture_metadata"].is_object());
+    REQUIRE(Description["capture_metadata"].IsObject());
 
     // Frames of two runs never mix: a folder that already holds files is refused.
     const cli::MovieWriteResult Again =

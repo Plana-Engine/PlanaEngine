@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -12,6 +11,7 @@
 #include "TestPaths.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -48,11 +48,11 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     REQUIRE(TargetRenderer != nullptr);
 
     // 1. Verify HdrTransparentPbrPass executed inside RenderGraph v2 for AlphaMode::Blend visors.
-    const nlohmann::json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
-    REQUIRE(GraphJson.contains("scheduled_passes"));
+    const core::Json GraphJson = TargetRenderer->GetLastRenderGraph().Inspect();
+    REQUIRE(GraphJson.Contains("scheduled_passes"));
     bool FoundTransparentPass = false;
-    for (const auto& PassEntry : GraphJson["scheduled_passes"]) {
-        if (PassEntry.contains("name") && PassEntry["name"] == "HdrTransparentPbrPass") {
+    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
+        if (PassEntry.Contains("name") && PassEntry["name"] == "HdrTransparentPbrPass") {
             FoundTransparentPass = true;
             break;
         }
@@ -130,12 +130,12 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
     std::string PatchError;
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", true}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", true}}, PatchError));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
     CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted >= 40u);
     TargetRenderer->SetSelectedEntityId(0ULL);
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"draw_humanoid_skeleton", false}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", false}}, PatchError));
 
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on VrmHeroine (eyes ~1.41 m)!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
@@ -265,10 +265,8 @@ TEST_CASE(
     }
 
     std::string PatchError;
-    REQUIRE(
-        Engine.GetEngineTuning().PatchFromJson(nlohmann::json{{"enable_animation_lod_throttling", true}}, PatchError)
-    );
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"force_mesh_lod", -1}}, PatchError));
+    REQUIRE(Engine.GetEngineTuning().PatchFromJson(core::Json{{"enable_animation_lod_throttling", true}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", -1}}, PatchError));
 
     // Warm up streaming + PSOs + IBL bake.
     REQUIRE(Engine.StepFrames(6) == 6ULL);
@@ -288,7 +286,7 @@ TEST_CASE(
     CHECK(TargetRenderer->GetLastFrameStats().InstancesSubmitted >= 56u);
 
     // Force all 56 humanoids to LOD0 and verify automatic distance LOD reduced triangle count!
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(nlohmann::json{{"force_mesh_lod", 0}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", 0}}, PatchError));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const u32 ForcedLod0Triangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     CHECK(LodTriangles < ForcedLod0Triangles);

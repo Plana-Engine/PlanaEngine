@@ -1,11 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
@@ -21,21 +20,11 @@
 
 using namespace plana;
 
-namespace {
-
-[[nodiscard]] core::Json ComponentsFromText(std::string_view Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
-    REQUIRE(Parsed.has_value());
-    return *std::move(Parsed);
-}
-
-}  // namespace
-
 TEST_CASE("An Animator plays through one player; an entity holding both players is refused", "[anim][players]") {
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
 
-    const core::Json BothPlayers = ComponentsFromText(
+    const core::Json BothPlayers = test::ParseJsonText(
         R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "Animator": {}, )"
         R"("AnimationClipPlayer": {}, "AnimationGraphPlayer": {}})"
     );
@@ -43,12 +32,12 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     CHECK(Conflict.find("AnimationClipPlayer conflicts with AnimationGraphPlayer") != std::string::npos);
 
     const core::Json ClipOnly =
-        ComponentsFromText(R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "AnimationClipPlayer": {}})");
+        test::ParseJsonText(R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "AnimationClipPlayer": {}})");
     CHECK(
         World.FindComponentRuleErrors(world::EntityId{}, ClipOnly).find("AnimationClipPlayer needs Animator") !=
         std::string::npos
     );
-    const core::Json GraphCharacter = ComponentsFromText(
+    const core::Json GraphCharacter = test::ParseJsonText(
         R"({"Transform": {}, "Mesh": {}, "SkinnedMesh": {}, "Animator": {}, "AnimationGraphPlayer": {}})"
     );
     CHECK(World.FindComponentRuleErrors(world::EntityId{}, GraphCharacter).empty());
@@ -60,7 +49,7 @@ TEST_CASE("An Animator plays through one player; an entity holding both players 
     World.AddOrReplace<anim::SkinnedMeshComponent>(Character);
     World.AddOrReplace<anim::AnimatorComponent>(Character);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Character);
-    const core::Json AddClip = ComponentsFromText(R"({"AnimationClipPlayer": {}})");
+    const core::Json AddClip = test::ParseJsonText(R"({"AnimationClipPlayer": {}})");
     CHECK_FALSE(World.FindComponentRuleErrors(Character, AddClip).empty());
     const std::vector<std::string> RemoveGraph{"AnimationGraphPlayer"};
     CHECK(World.FindComponentRuleErrors(Character, AddClip, RemoveGraph).empty());

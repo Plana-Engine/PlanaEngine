@@ -5,12 +5,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -24,6 +26,7 @@
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/VmdCooker.h"
 #endif
@@ -60,33 +63,33 @@ constexpr f32 Pi = std::numbers::pi_v<f32>;
 
 // The converter's output for a 4-joint model with 3 morph targets (only the JSON the VMD cooker reads).
 [[nodiscard]] std::string MakeModelGltf() {
-    const nlohmann::json Gltf{
+    const core::Json Gltf{
         {"asset", {{"version", "2.0"}}},
         {"nodes",
-         nlohmann::json::array({
+         core::Json::MakeArray({
              {{"name", "MmdRoot"}, {"children", {1, 3}}},
              {{"name", "Center"}, {"translation", {0.0, 0.64, 0.0}}, {"children", {2}}},
              {{"name", "mmd_2"}, {"translation", {0.08, -0.56, 0.0}}},
              {{"name", "mmd_3"}, {"translation", {0.0, 1.2, 0.0}}},
          })},
-        {"skins", nlohmann::json::array({{{"joints", {0, 1, 2, 3}}}})},
-        {"meshes", nlohmann::json::array({{{"weights", {0.0, 0.0, 0.0}}}})},
+        {"skins", core::Json::MakeArray({{{"joints", {0, 1, 2, 3}}}})},
+        {"meshes", core::Json::MakeArray({{{"weights", {0.0, 0.0, 0.0}}}})},
         {"extras",
          {{"mmd",
            {{"bones",
-             nlohmann::json::array({
+             core::Json::MakeArray({
                  {{"node", 1}, {"name_sjis", ToHex(CenterSjis)}},
                  {{"node", 2}, {"name_sjis", ToHex(LeftLegIkSjis)}},
                  {{"node", 3}, {"name_sjis", ToHex(LongBoneSjis)}},
              })},
             {"morphs",
-             nlohmann::json::array({
+             core::Json::MakeArray({
                  {{"name_sjis", ToHex(AaSjis)}, {"target", 0}},
                  {{"name_sjis", ToHex(BlinkSjis)}, {"target", 1}},
                  {{"name_sjis", ToHex(SmileSjis)}, {"target_weights", {{"0", 0.25}, {"2", 0.5}}}},
              })}}}}},
     };
-    return Gltf.dump();
+    return core::ToCompactJsonText(Gltf);
 }
 
 class VmdWriter final {
@@ -454,10 +457,10 @@ TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cook
 TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim]") {
     // A node between the root and Center that no skin lists: the glTF cooker makes it a joint and switches to
     // parent-before-child order (root, Gap, Center, mmd_2, mmd_3), so Center is joint 2, not its skins[0] slot 1.
-    nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+    core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
     Gltf["nodes"][0]["children"] = {4, 3};
-    Gltf["nodes"].push_back({{"name", "Gap"}, {"children", {1}}});
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump());
+    Gltf["nodes"].PushBack({{"name", "Gap"}, {"children", {1}}});
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
     INFO(Baked.ErrorMessage);
     REQUIRE(Baked.Success);
     const asset::AnimationChannelBinaryDescription* const Move =
@@ -473,9 +476,9 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
 TEST_CASE("VMD motion of a root joint takes the glTF cooker's turn to the engine's forward", "[cooker][anim]") {
     // Without MmdRoot in the skin, Center has no joint above it: the glTF cooker turned its bind pose 180 degrees
     // about +Y (glTF +Z front to engine -Z front), so its baked motion is turned the same way.
-    nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+    core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
     Gltf["skins"][0]["joints"] = {1, 2, 3};
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump());
+    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
     INFO(Baked.ErrorMessage);
     REQUIRE(Baked.Success);
     const asset::AnimationChannelBinaryDescription* const Move =
@@ -499,53 +502,53 @@ TEST_CASE("VMD motion of a root joint takes the glTF cooker's turn to the engine
 TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the entry", "[cooker][anim]") {
     struct BrokenCase {
         std::string_view Expected;
-        void (*Break)(nlohmann::json& Gltf);
+        void (*Break)(core::Json& Gltf);
     };
     const std::array<BrokenCase, 8> Cases{{
         {.Expected = "translation",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["nodes"][1]["translation"] = {"x", 0.64, 0.0};
              }},
         {.Expected = "name",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["nodes"][2]["name"] = 12;
              }},
         {.Expected = "morphs[0]",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][0]["target"] = -1;
              }},
         {.Expected = "\"0abc\"",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"0abc", 0.25}};
              }},
         {.Expected = "\"\"",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"", 0.25}};
              }},
         {.Expected = "must be an object",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = 5;
              }},
         {.Expected = "finite",
          .Break =
-             [](nlohmann::json& Gltf) {
+             [](core::Json& Gltf) {
                  Gltf["extras"]["mmd"]["morphs"][2]["target_weights"] = {{"2", "heavy"}};
              }},
-        {.Expected = "morphs[3]", .Break = [](nlohmann::json& Gltf) {
-             Gltf["extras"]["mmd"]["morphs"].push_back({{"name_sjis", 7}});
+        {.Expected = "morphs[3]", .Break = [](core::Json& Gltf) {
+             Gltf["extras"]["mmd"]["morphs"].PushBack({{"name_sjis", 7}});
          }},
     }};
     for (const BrokenCase& Case : Cases) {
-        nlohmann::json Gltf = nlohmann::json::parse(MakeModelGltf());
+        core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
         Case.Break(Gltf);
         cooker::VmdBakeResult Baked;
-        REQUIRE_NOTHROW(Baked = cooker::BakeVmdMotion(MakeVmd(), Gltf.dump()));
+        REQUIRE_NOTHROW(Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf)));
         INFO(Baked.ErrorMessage);
         CHECK_FALSE(Baked.Success);
         CHECK(Baked.ErrorMessage.find(Case.Expected) != std::string::npos);

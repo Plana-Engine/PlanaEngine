@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +10,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -73,7 +73,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(Compiled.Reflection.Bindings[0].Set == 0);
     REQUIRE(Compiled.Reflection.Bindings[0].Binding == 1);
     // The JSON form names enum values by their enumerator.
-    const nlohmann::json ReflectionJson = Compiled.Reflection.ToJson();
+    const plana::core::Json ReflectionJson = Compiled.Reflection.ToJson();
     CHECK(ReflectionJson["stage"] == "Compute");
     CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
 
@@ -169,7 +169,7 @@ TEST_CASE(
     REQUIRE(LwcDiff.Rmse == Catch::Approx(0.0).margin(1e-12));
 
     // Verify Inspect() JSON completeness & 0 Validation Layer warnings/errors
-    const nlohmann::json RendererJson = OffscreenRenderer.Inspect();
+    const plana::core::Json RendererJson = OffscreenRenderer.Inspect();
     REQUIRE(RendererJson["initialized"] == true);
 
     const auto ValidationStats = RhiDevice.GetValidationStats();

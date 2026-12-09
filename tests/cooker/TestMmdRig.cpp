@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstring>
-#include <nlohmann/json.hpp>
 #include <numbers>
 #include <ranges>
 #include <string>
@@ -12,8 +11,10 @@
 #include "plana/anim/MmdRigSolver.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/core/Json.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestJsonText.h"
 #include "plana/cooker/MmdRigCooker.h"
 #endif
 
@@ -241,7 +242,7 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") 
 TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]") {
     // glTF nodes 10..13 are skeleton joints 0..3; node 20 has no joint.
     const std::unordered_map<usize, u32> NodeToJoint{{10, 0u}, {11, 1u}, {12, 2u}, {13, 3u}};
-    const nlohmann::json Gltf = nlohmann::json::parse(R"({
+    const core::Json Gltf = plana::test::ParseJsonText(R"({
         "asset": {"version": "2.0"},
         "extras": {"mmd": {
             "bones": [
@@ -277,13 +278,13 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     CHECK(Rig.Appends[0].Ratio == -0.5f);
 
     // No extras.mmd: no rig, no error.
-    REQUIRE(cooker::BuildMmdRigFromGltfExtras(nlohmann::json::parse(R"({"asset":{}})"), NodeToJoint, Rig, Error));
+    REQUIRE(cooker::BuildMmdRigFromGltfExtras(plana::test::ParseJsonText(R"({"asset":{}})"), NodeToJoint, Rig, Error));
     CHECK(Rig.IsEmpty());
 
     // extras.mmd is read strictly: a wrong type or an unknown key fails with its JSON path.
     CHECK_FALSE(
         cooker::BuildMmdRigFromGltfExtras(
-            nlohmann::json::parse(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
+            plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
             NodeToJoint,
             Rig,
             Error
@@ -293,7 +294,7 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     CHECK(Rig.IsEmpty());
     CHECK_FALSE(
         cooker::BuildMmdRigFromGltfExtras(
-            nlohmann::json::parse(R"({"extras": {"mmd": {"append": [{"node": 11, "ratoi": 0.5}]}}})"),
+            plana::test::ParseJsonText(R"({"extras": {"mmd": {"append": [{"node": 11, "ratoi": 0.5}]}}})"),
             NodeToJoint,
             Rig,
             Error
@@ -303,7 +304,7 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     // A limit angle of zero or below falls back to the PMX default of 2 radians; loop counts clamp to 1..1024.
     REQUIRE(
         cooker::BuildMmdRigFromGltfExtras(
-            nlohmann::json::parse(R"({"extras": {"mmd": {"ik": [
+            plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [
             {"node": 13, "target": 12, "limit_angle": 0.0, "loop_count": 0, "links": [{"node": 11}]},
             {"node": 13, "target": 12, "limit_angle": -1.0, "loop_count": 5000, "links": [{"node": 11}]},
             {"node": 13, "target": 12, "limit_angle": 0.25, "links": [{"node": 11}]}
@@ -323,7 +324,7 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
     // Other tools' extras are left alone.
     REQUIRE(
         cooker::BuildMmdRigFromGltfExtras(
-            nlohmann::json::parse(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
+            plana::test::ParseJsonText(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
             NodeToJoint,
             Rig,
             Error

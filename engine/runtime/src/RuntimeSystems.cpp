@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
-#include <nlohmann/json.hpp>
 #include <thread>
 #include <vector>
 

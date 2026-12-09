@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <format>
 #include <iterator>
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <thread>
