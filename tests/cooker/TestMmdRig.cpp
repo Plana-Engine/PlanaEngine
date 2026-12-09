@@ -336,7 +336,7 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
 TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[cooker]") {
     // Shaped exactly like build_mmd_rig in scripts/convert_pmx_to_gltf.py writes it, one entry of each table.
     const std::unordered_map<usize, u32> NodeToJoint{{10, 0u}, {11, 1u}, {12, 2u}, {13, 3u}};
-    nlohmann::json Gltf = nlohmann::json::parse(R"({
+    core::Json Gltf = plana::test::ParseJsonText(R"({
         "asset": {"version": "2.0"},
         "extras": {"mmd": {
             "version": 1,

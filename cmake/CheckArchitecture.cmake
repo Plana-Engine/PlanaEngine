@@ -1,9 +1,9 @@
 # Enforces PlanaEngine architecture rules that are not code style: public header isolation (AGENTS.md rule
 # `header-isolation`), no Plana*/plana_* type prefixes (rule `names`), interface-only inheritance (rule
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
-# clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5) and no Vulkan outside engine/rhi/src
-# (rule `vulkan-in-rhi`), log categories matching the module folder, plus exceptions (rule `exception-boundary`), the
-# function-size ratchet, reflected field names and milestone labels in code.
+# clock/thread/file/unseeded-random access from games/* (ARCHITECTURE.md 3.5), no Vulkan outside engine/rhi/src
+# (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
+# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names and milestone labels in code.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -360,10 +360,31 @@ if(VULKAN_CONTAINMENT_ERRORS)
         "${VULKAN_CONTAINMENT_TEXT}")
 endif()
 
+# nlohmann/json is core's private JSON library: every other file uses core::Json (plana/core/Json.h) and
+# core::ToCompactJsonText / ToCanonicalJsonText (plana/core/CanonicalJson.h).
+set(NLOHMANN_INCLUDE_REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]nlohmann/")
+set(NLOHMANN_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(RELATIVE_FILE MATCHES "^engine/core/src/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" NLOHMANN_LINES REGEX "${NLOHMANN_INCLUDE_REGEX}")
+    foreach(BAD_LINE IN LISTS NLOHMANN_LINES)
+        list(APPEND NLOHMANN_ERRORS "  - ${RELATIVE_FILE}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(NLOHMANN_ERRORS)
+    string(JOIN "\n" NLOHMANN_TEXT ${NLOHMANN_ERRORS})
+    message(FATAL_ERROR
+        "nlohmann/json included outside engine/core/src (use plana::core::Json from plana/core/Json.h):\n"
+        "${NLOHMANN_TEXT}")
+endif()
+
 # AGENTS.md rule `exception-boundary`: engine, tools and games code never throws, and `try` appears only in the files
 # below, at most the given number of times. Each entry is a place where a call throws by design: a destructor calling
-# a Shutdown() that may throw, a noexcept function guarding std::format / locking / logging, nlohmann::json access
-# that throws, the crash handler reading the active exception, or a process entry point. Removing a `try` needs no
+# a Shutdown() that may throw, a noexcept function guarding std::format / locking / logging, a loop that must survive
+# one failing request, the crash handler reading the active exception, or a process entry point. Removing a `try` needs no
 # edit here; a new one needs a new or raised entry with its reason. Tests are not checked.
 set(EXCEPTION_TRY_ALLOWLIST
     # Destructors guarding Shutdown()/Stop()/Disconnect().
@@ -379,13 +400,12 @@ set(EXCEPTION_TRY_ALLOWLIST
     "tools/devtools/src/DevToolsApp.cpp=1"
     "engine/asset/src/AssetManager.cpp=2"  # + noexcept AssetLease::Reset
     "engine/agent/src/AgentIpcServer.cpp=2"  # + one RPC request failing must not stop the queue
+    "engine/agent/src/AgentDispatcher.cpp=1"  # one tool call failing must not stop the dispatcher
     # noexcept logging and assert reporting (std::format, mutexes).
     "engine/core/include/plana/core/Assert.h=1"
     "engine/core/include/plana/core/Log.h=1"
     "engine/core/src/Assert.cpp=1"
     "engine/core/src/Log.cpp=1"
-    # nlohmann::json access or parsing that throws.
-    "engine/agent/src/AgentDispatcher.cpp=1"
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"
     # Process entry points.
@@ -426,8 +446,8 @@ if(EXCEPTION_ERRORS)
     string(JOIN "\n" EXCEPTION_TEXT ${EXCEPTION_ERRORS})
     message(FATAL_ERROR
         "Exceptions are used only where a call throws by design (AGENTS.md rule `exception-boundary`). Report failures "
-        "as return values; wrap a throwing third-party or standard call in `try` only if it cannot be avoided (for "
-        "nlohmann::json, json::parse(Text, nullptr, false) and value checks do not throw), and then add the file to "
+        "as return values; wrap a throwing third-party or standard call in `try` only if it cannot be avoided, and then "
+        "add the file to "
         "EXCEPTION_TRY_ALLOWLIST in cmake/CheckArchitecture.cmake with the reason:\n${EXCEPTION_TEXT}")
 endif()
 

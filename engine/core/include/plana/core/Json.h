@@ -1,5 +1,5 @@
 #pragma once
-// The engine's JSON value: null, bool, integer, number, string, array or object. Building reads like nlohmann:
+// The engine's JSON value: null, bool, integer, number, string, array or object. Building:
 //
 //   core::Json Entry{{"name", "Chisa"}, {"scale", 1.5}, {"tags", core::Json::MakeArray({"hero", "npc"})}};
 //   Entry["hidden"] = true;                 // writing a key of a null value makes it an object
@@ -12,7 +12,7 @@
 //   for (const auto& [Key, Value] : Entry.Members()) { ... }      // sorted by key (byte order)
 //
 // References and pointers to members and elements stay valid while other members are added or removed (objects
-// are a std::map, like nlohmann's); adding or removing array elements moves the elements after it.
+// are a std::map); adding or removing array elements moves the elements after it.
 //   for (const Json& Element : Entry.Elements()) { ... }
 //
 // Files in the engine's own formats are read with core::JsonObjectReader, which reports unknown keys and wrong types
@@ -24,8 +24,6 @@
 #include <functional>
 #include <initializer_list>
 #include <map>
-// Transitional: the full nlohmann header stays visible through this one until every module uses core::Json.
-#include <nlohmann/json.hpp>
 #include <optional>
 #include <span>
 #include <string>
@@ -63,7 +61,7 @@ public:
     Json& operator=(const Json& Other);
     Json& operator=(Json&& Other) noexcept;
     ~Json();
-    // Implicit on purpose: values convert like nlohmann's.
+    // Implicit on purpose, so values and braced lists build a Json directly.
     Json(std::nullptr_t) noexcept;
     Json(bool Value) noexcept;
     template <typename IntegerType>
@@ -81,7 +79,8 @@ public:
         requires std::is_constructible_v<Json, const ElementType&>
     Json(const std::array<ElementType, Count>& Elements);
     // An object when every item is a two-element array starting with a string ({{"key", value}, ...}), otherwise an
-    // array (nlohmann's rule). Json{} is null; use MakeArray / MakeObject when the shape must not depend on the items.
+    // array. Json{} is null, and a braced list holding one Json ({X}) copies X on some compilers (MSVC) and wraps it
+    // on others (GCC): use MakeArray / MakeObject when the shape must not depend on the items.
     Json(std::initializer_list<Json> Items);
 
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
@@ -177,24 +176,13 @@ public:
     // not an object replaces this value.
     void MergePatch(const Json& Patch);
 
-    // Numbers compare by value across integer and floating kinds (1 == 1.0), like nlohmann.
+    // Numbers compare by value across integer and floating kinds (1 == 1.0).
     [[nodiscard]] bool operator==(const Json& Other) const;
-
-    // Transitional bridge while modules move off nlohmann (removed once nlohmann is private to core).
-    Json(const nlohmann::json& Other);
-    template <typename NlohmannType>
-        requires std::same_as<NlohmannType, nlohmann::json>
-    [[nodiscard]] bool operator==(const NlohmannType& Other) const {
-        return EqualsNlohmann(Other);
-    }
 
 private:
     using ArrayStorage = std::vector<Json>;
     using ObjectStorage = MemberMap;
 
-    friend void to_json(nlohmann::json& Out, const Json& Value);  // NOLINT(readability-identifier-naming)
-
-    [[nodiscard]] bool EqualsNlohmann(const nlohmann::json& Other) const;
     [[nodiscard]] ObjectStorage& EnsureObject();
     [[nodiscard]] ArrayStorage& EnsureArray();
 
@@ -235,9 +223,5 @@ template <typename ElementType, usize Count>
     requires std::is_constructible_v<Json, const ElementType&>
 Json::Json(const std::array<ElementType, Count>& Elements)
     : Storage(ArrayStorage(Elements.begin(), Elements.end())) {}
-
-// Transitional bridge: lets nlohmann::json be built from a core::Json (nlohmann finds this by argument-dependent
-// lookup). Removed with the constructor above.
-void to_json(nlohmann::json& Out, const Json& Value);  // NOLINT(readability-identifier-naming): nlohmann's name
 
 }  // namespace plana::core
