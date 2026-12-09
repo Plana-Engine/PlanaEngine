@@ -45,6 +45,7 @@ add_library(plana_tests_objects OBJECT
     render/TestPbrAndRender.cpp
     render/TestReflectionProbes.cpp
     render/TestRenderGraph.cpp
+    render/TestScreenReflections.cpp
     render/TestShaderHotReload.cpp
     render/TestShaderInterop.cpp
     render/TestStageLighting.cpp

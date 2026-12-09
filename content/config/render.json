@@ -18,6 +18,10 @@
     "local_shadow_max_lights": 8,
     "mesh_lod_bias": 1.0,
     "occlusion_culling_enabled": true,
+    "screen_reflection_max_distance_m": 30.0,
+    "screen_reflection_max_roughness": 0.5,
+    "screen_reflection_quality": "Off",
+    "screen_reflection_thickness_m": 0.15,
     "tone_mapper": "Neutral",
     "visualization_mode": "Lit"
   }

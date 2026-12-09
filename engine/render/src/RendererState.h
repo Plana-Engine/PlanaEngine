@@ -47,6 +47,27 @@ static_assert(static_cast<u32>(RenderShadingModelOverride::Toon) - 1u <= interop
 
 // Visualization modes that show data rather than a lit image. Lit, the tinted CsmCascades and the two lighting modes
 // (lighting on gray surfaces) keep exposure and the post chain.
+// Trace resolution and ray steps of a screen-space reflection quality level.
+struct ScreenReflectionTraceShape {
+    // Trace target size = view size / ResolutionDivisor.
+    u32 ResolutionDivisor = 1;
+    u32 StepCount = 0;
+};
+
+[[nodiscard]] constexpr ScreenReflectionTraceShape ScreenReflectionTraceShapeFor(ScreenReflectionQuality Quality) {
+    switch (Quality) {
+        case ScreenReflectionQuality::Off:
+            return {.ResolutionDivisor = 1, .StepCount = 0};
+        case ScreenReflectionQuality::Low:
+            return {.ResolutionDivisor = 2, .StepCount = 16};
+        case ScreenReflectionQuality::Medium:
+            return {.ResolutionDivisor = 2, .StepCount = 32};
+        case ScreenReflectionQuality::High:
+            return {.ResolutionDivisor = 1, .StepCount = 48};
+    }
+    return {.ResolutionDivisor = 1, .StepCount = 0};
+}
+
 [[nodiscard]] inline bool IsRawVisualizationMode(u32 VisualizationMode) noexcept {
     return VisualizationMode != interop::VisualizationModeLit &&
         VisualizationMode != interop::VisualizationModeCsmCascades &&
@@ -640,6 +661,20 @@ struct Renderer::ImplState {
             rhi::Device::InvalidBindlessIndex,
         };
         u32 PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
+        // Thin normal / roughness target the prepass writes while screen-space reflections run.
+        rhi::TextureHandle PrepassNormalRoughness{};
+        rhi::ResourceState PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
+        u32 PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
+        // Screen-space reflections (ScreenReflections.slang): raw trace and the resolved result the forward pass
+        // samples, at the trace resolution of the quality level (EnsureScreenReflectionTargets).
+        std::array<rhi::TextureHandle, 2> ScreenReflection{};
+        std::array<rhi::ResourceState, 2> ScreenReflectionStates{};
+        std::array<u32, 2> ScreenReflectionBindless{
+            rhi::Device::InvalidBindlessIndex,
+            rhi::Device::InvalidBindlessIndex,
+        };
+        u32 ScreenReflectionWidth = 0;
+        u32 ScreenReflectionHeight = 0;
         u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
         u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
         u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
@@ -1046,6 +1081,8 @@ struct Renderer::ImplState {
         bool RunOcclusionCulling{false};
         bool RunSeeThrough{false};
         bool RunScreenOcclusion{false};
+        // Screen-space reflections this frame: the prepass also writes the thin normal / roughness target.
+        bool RunScreenReflections{false};
         core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
         RenderToonSettings ToonConfig{};
         u32 RingSlot{0};
@@ -1088,6 +1125,10 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphParticleReactive{};
         RenderGraphTextureHandle RenderGraphPrepassDepth{};
         std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
+        RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
+        std::array<RenderGraphTextureHandle, 2> RenderGraphScreenReflection{};
+        // Last frame's TAA output, imported by the screen-space reflection pass and reused by the TAA pass.
+        RenderGraphTextureHandle RenderGraphTaaPrevious{};
         RenderGraphTextureHandle RenderGraphDofColor{};
         RenderGraphTextureHandle RenderGraphMotionBlurColor{};
         BloomChainFrame BloomFrame{};
@@ -1158,6 +1199,19 @@ struct Renderer::ImplState {
     void AddOcclusionCullLatePasses(FrameState& F);
     // Pass 6b-6c (optional): Toon depth / stencil prepass, then screen-space AO + sun contact shadows.
     void AddPrepassAndOcclusionPasses(FrameState& F);
+    // The prepass pipelines of one frame: with the thin normal / roughness target while screen-space reflections
+    // run, depth / stencil only otherwise.
+    struct PrepassPipelineSet {
+        rhi::GraphicsPipelineHandle SingleSided{};
+        rhi::GraphicsPipelineHandle DoubleSided{};
+        rhi::GraphicsPipelineHandle HairStencil{};
+    };
+    [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    // Pass 6d (optional): screen-space reflection trace + resolve from the prepass and last frame's TAA output.
+    void AddScreenReflectionPasses(FrameState& F);
+    // (Re)creates the two screen-space reflection targets at Width x Height; false when they cannot be created.
+    [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
+    void DestroyScreenReflectionTargets();
     // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
     void AddOpaquePass(FrameState& F);
     void DrawWireframeOverlay(

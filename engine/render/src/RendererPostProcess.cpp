@@ -70,11 +70,14 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
             Targets.TaaHistory[CurrentIndex],
             Targets.TaaHistoryStates[CurrentIndex]
         );
-        const RenderGraphTextureHandle RenderGraphTaaPrevious = Graph.ImportTexture(
-            "TaaHistoryPrevious",
-            Targets.TaaHistory[PreviousIndex],
-            Targets.TaaHistoryStates[PreviousIndex]
-        );
+        // Screen-space reflections imported it already this frame (AddScreenReflectionPasses).
+        const RenderGraphTextureHandle RenderGraphTaaPrevious = F.RenderGraphTaaPrevious.IsValid()
+            ? F.RenderGraphTaaPrevious
+            : Graph.ImportTexture(
+                  "TaaHistoryPrevious",
+                  Targets.TaaHistory[PreviousIndex],
+                  Targets.TaaHistoryStates[PreviousIndex]
+              );
         const bool ResetHistory = !Targets.TaaHistoryValid;
         const bool HasReactive = F.RenderGraphParticleReactive.IsValid();
 

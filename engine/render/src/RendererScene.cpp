@@ -429,12 +429,24 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
         Targets.ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
         Targets.ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+    // Screen-space reflections read last frame's TAA output and rely on TAA to average their noise.
+    const RenderScreenReflectionSettings& ReflectionConfig = ActiveScene.PostProcess.ScreenReflections;
+    const bool WantsScreenReflections = !CpuInstances.empty() &&
+        ReflectionConfig.Quality != ScreenReflectionQuality::Off && ReflectionConfig.MaxRoughness > 0.0f &&
+        ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa &&
+        Targets.PrepassNormalRoughnessBindless != rhi::Device::InvalidBindlessIndex &&
+        Pipelines.PrepassNormalRoughnessSingleSidedPipeline.IsValid() &&
+        Pipelines.PrepassNormalRoughnessDoubleSidedPipeline.IsValid() &&
+        Pipelines.PrepassNormalRoughnessHairStencilPipeline.IsValid() &&
+        Pipelines.ScreenReflectionTracePipeline.IsValid() && Pipelines.ScreenReflectionResolvePipeline.IsValid();
     RunDepthPrepass = PrepassAvailable &&
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough)) ||
-         WantsScreenOcclusion);
+         WantsScreenOcclusion || WantsScreenReflections);
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
+    // UploadPbrFrameData drops it again when there is no TAA history to read (first frame, resize, camera cut).
+    F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
@@ -650,6 +662,15 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.PrepassDepthBindless = RunDepthPrepass ? Targets.PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
         RunScreenOcclusion ? Targets.ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+    // After any resize in BeginFrame: the targets and the TAA history are those of this frame's size.
+    if (F.RunScreenReflections) {
+        const ScreenReflectionTraceShape Shape =
+            ScreenReflectionTraceShapeFor(ActiveScene.PostProcess.ScreenReflections.Quality);
+        F.RunScreenReflections = Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
+            EnsureScreenReflectionTargets(ViewW / Shape.ResolutionDivisor, ViewH / Shape.ResolutionDivisor);
+    }
+    Globals.ScreenReflectionBindless =
+        F.RunScreenReflections ? Targets.ScreenReflectionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||

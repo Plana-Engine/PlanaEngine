@@ -431,6 +431,10 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         Targets.TaaHistoryStates[Index] = rhi::ResourceState::Undefined;
     }
     UnregisterAndDestroyTexture(Targets.PrepassDepth, Targets.PrepassDepthBindless);
+    UnregisterAndDestroyTexture(Targets.PrepassNormalRoughness, Targets.PrepassNormalRoughnessBindless);
+    Targets.PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
+    // Recreated at the new size by the next frame that traces (EnsureScreenReflectionTargets).
+    DestroyScreenReflectionTargets();
     for (u32 Index = 0; Index < 2u; ++Index) {
         UnregisterAndDestroyTexture(Targets.ScreenOcclusion[Index], Targets.ScreenOcclusionBindless[Index]);
         Targets.ScreenOcclusionStates[Index] = rhi::ResourceState::Undefined;
@@ -489,6 +493,19 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     );
     if (Targets.PrepassDepth.IsValid()) {
         Targets.PrepassDepthBindless = RhiDevice.RegisterBindlessTexture(Targets.PrepassDepth, NearestClampSampler);
+    }
+    Targets.PrepassNormalRoughness = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = NewViewW,
+            .Height = NewViewH,
+            .PixelFormat = PrepassNormalRoughnessFormat,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "PrepassNormalRoughnessTarget",
+        }
+    );
+    if (Targets.PrepassNormalRoughness.IsValid()) {
+        Targets.PrepassNormalRoughnessBindless =
+            RhiDevice.RegisterBindlessTexture(Targets.PrepassNormalRoughness, NearestClampSampler);
     }
     for (u32 Index = 0; Index < 2u; ++Index) {
         Targets.ScreenOcclusion[Index] = RhiDevice.CreateTexture(

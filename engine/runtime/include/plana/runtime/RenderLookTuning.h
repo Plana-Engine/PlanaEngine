@@ -48,6 +48,13 @@ struct RenderTuningParams {
     i32 LocalShadowMaxLights = 8;
     i32 LocalShadowAtlasResolution = 2048;
 
+    // Screen-space reflections of Lit PBR surfaces (render::RenderScreenReflectionSettings documents each value).
+    // They run only with AntiAliasing = Taa.
+    render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
+    f32 ScreenReflectionMaxRoughness = 0.5f;
+    f32 ScreenReflectionMaxDistanceM = 30.0f;
+    f32 ScreenReflectionThicknessM = 0.15f;
+
     // Viewport debug views (DevTools View menu, agent render_capture).
     render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
     bool DrawWorldOriginAxes = false;

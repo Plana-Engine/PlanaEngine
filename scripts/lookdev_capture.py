@@ -44,6 +44,7 @@ VIEWS = (
     "SceneDepth",
     "MotionVectors",
     "LightComplexity",
+    "ScreenReflections",
 )
 
 

@@ -29,13 +29,14 @@ struct VisualizationMenuEntry {
 
 // Menu order and groups: lighting, material, geometry, performance, Toon. A mode missing here is still listed at the
 // end of the menu (from the reflected enum), so adding a mode never hides it.
-constexpr std::array<VisualizationMenuEntry, 21> MenuEntries = {{
+constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::Lit, .Key = ImGuiKey_4},
     {.Mode = VisualizationMode::Unlit, .Key = ImGuiKey_3},
     {.Mode = VisualizationMode::DetailLighting, .Key = ImGuiKey_5},
     {.Mode = VisualizationMode::LightingOnly, .Key = ImGuiKey_6},
     {.Mode = VisualizationMode::CsmCascades},
     {.Mode = VisualizationMode::ScreenOcclusion},
+    {.Mode = VisualizationMode::ScreenReflections},
     {.Mode = VisualizationMode::BaseColor, .StartsGroup = true},
     {.Mode = VisualizationMode::WorldNormal},
     {.Mode = VisualizationMode::OrmMaterial},

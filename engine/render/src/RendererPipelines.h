@@ -31,6 +31,7 @@ struct RendererShaders {
     rhi::ShaderHandle PbrFs{};
     rhi::ShaderHandle PbrTransparentFs{};
     rhi::ShaderHandle PbrDepthOnlyFs{};
+    rhi::ShaderHandle PbrNormalRoughnessFs{};
     rhi::ShaderHandle OutlineVs{};
     rhi::ShaderHandle OutlineFs{};
     rhi::ShaderHandle DofVs{};
@@ -42,6 +43,9 @@ struct RendererShaders {
     rhi::ShaderHandle ScreenOcclusionVs{};
     rhi::ShaderHandle ScreenOcclusionFs{};
     rhi::ShaderHandle ScreenOcclusionDenoiseFs{};
+    rhi::ShaderHandle ScreenReflectionVs{};
+    rhi::ShaderHandle ScreenReflectionTraceFs{};
+    rhi::ShaderHandle ScreenReflectionResolveFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
     rhi::ShaderHandle SkyboxVs{};
@@ -97,6 +101,10 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassHairStencilPipeline{};
+    // The same three prepass draws that also write the thin normal / roughness target (screen-space reflections).
+    rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
     rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};
     rhi::GraphicsPipelineHandle SeeThroughSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle SeeThroughDoubleSidedPipeline{};
@@ -105,6 +113,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ReflectionProbeCapturePipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionPipeline{};
     rhi::GraphicsPipelineHandle ScreenOcclusionDenoisePipeline{};
+    rhi::GraphicsPipelineHandle ScreenReflectionTracePipeline{};
+    rhi::GraphicsPipelineHandle ScreenReflectionResolvePipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
     rhi::GraphicsPipelineHandle SkyboxPipeline{};
     rhi::GraphicsPipelineHandle TaaPipeline{};
