@@ -637,21 +637,21 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         }
         // The first tick evaluates everyone (no pose yet to hold).
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-        CHECK(Animation.Inspect().value("last_throttled_entities", 99u) == 0u);
+        CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
 
         // Over four ticks the half-rate animator skips two and the quarter-rate one three.
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
             Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-            ThrottledSum += Animation.Inspect().value("last_throttled_entities", 99u);
+            ThrottledSum += Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u);
         }
         CHECK(ThrottledSum == 5u);
-        CHECK(Animation.Inspect().value("steps_executed", 0ULL) == 5ULL);
+        CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
 
         // A zero-dt refresh evaluates everyone and does not move the throttle phase.
         Animation.Step(World, Assets, Jobs, 0.0f, true);
-        CHECK(Animation.Inspect().value("last_throttled_entities", 99u) == 0u);
-        CHECK(Animation.Inspect().value("steps_executed", 0ULL) == 5ULL);
+        CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
+        CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
     }
 
     SECTION("stage order") {

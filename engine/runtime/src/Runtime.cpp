@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <format>
 #include <limits>
-#include <nlohmann/json.hpp>
 #include <thread>
 #include <utility>
 
@@ -17,6 +16,7 @@
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
@@ -1095,8 +1095,8 @@ bool Runtime::StepFrame() {
     return !Self->PlatformLayer.ShouldQuit();
 }
 
-nlohmann::json Runtime::BuildTickStatsJson() const {
-    return nlohmann::json{
+core::Json Runtime::BuildTickStatsJson() const {
+    return core::Json{
         {"last_frame_ticks", Self->Stats.LastFrameTicks},
         {"max_frame_ticks", Self->Stats.MaxFrameTicks},
         {"max_ticks_per_frame", Self->Config.MaxTicksPerFrame},
@@ -1221,8 +1221,8 @@ RuntimeStats Runtime::Run() {
     return Self->Stats;
 }
 
-nlohmann::json Runtime::BuildCpuStageTimingsJson() const {
-    nlohmann::json CpuStagesJson = nlohmann::json::object();
+core::Json Runtime::BuildCpuStageTimingsJson() const {
+    core::Json CpuStagesJson = core::Json::MakeObject();
     for (usize Index = 0; Index < Self->Stats.StageTimings.size(); ++Index) {
         const auto Stage = static_cast<world::SystemStage>(Index);
         const StageTimingStats& Timing = Self->Stats.StageTimings[Index];
@@ -1239,10 +1239,10 @@ f64 Runtime::GetLongFrameThresholdMs() const noexcept {
     return Self->Config.FixedTimestepSec * 1500.0;
 }
 
-nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu) {
-    nlohmann::json CpuStagesJson = BuildCpuStageTimingsJson();
+core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu) {
+    core::Json CpuStagesJson = BuildCpuStageTimingsJson();
 
-    nlohmann::json GpuJson{
+    core::Json GpuJson{
         {"graphics_active", IsGraphicsActive()},
         {"timestamps_supported", false},
         {"frame_time_ms", 0.0},
@@ -1253,10 +1253,10 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
         {"debug_lines_submitted", 0u},
         {"overlay_draw_calls", 0u},
         {"uploaded_asset_bytes", 0u},
-        {"passes", nlohmann::json::array()},
+        {"passes", core::Json::MakeArray()},
     };
 
-    nlohmann::json ValidationJson{
+    core::Json ValidationJson{
         {"enabled", false},
         {"error_count", 0u},
         {"warning_count", 0u},
@@ -1269,9 +1269,9 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
         Device.WaitIdle();
 
         const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
-        nlohmann::json PassesArray = nlohmann::json::array();
+        core::Json PassesArray = core::Json::MakeArray();
         for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {
-            PassesArray.push_back({
+            PassesArray.PushBack({
                 {"name", Pass.Name},
                 {"duration_ms", Pass.DurationMs},
             });
@@ -1299,7 +1299,7 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
         };
     }
 
-    nlohmann::json Snapshot{
+    core::Json Snapshot{
         {"instance_name", Self->Config.InstanceName},
         {"frames_executed", Self->Stats.FramesExecuted},
         {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
@@ -1349,13 +1349,13 @@ nlohmann::json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool Include
     return Snapshot;
 }
 
-nlohmann::json Runtime::Inspect() const {
+core::Json Runtime::Inspect() const {
     const auto InspectOne = [this](std::string_view Name) {
-        nlohmann::json Result;
+        core::Json Result;
         (void)InspectSubsystem(Name, Result);
         return Result;
     };
-    nlohmann::json Json{
+    core::Json Json{
         {"subsystem", "plana::runtime::Runtime"},
         {"instance_name", Self->Config.InstanceName},
         {"initialized", Self->Initialized},
