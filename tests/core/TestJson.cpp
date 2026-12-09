@@ -188,11 +188,11 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
     CHECK_FALSE(Json::Parse("{").has_value());
 
-    // A braced list holding one Json copies it; MakeArray makes the one-element array.
+    // A braced list holding one Json copies it on some compilers and wraps it on others; MakeArray always makes the
+    // one-element array.
     const Json Item{{"x", 1}};
-    const Json Copied{Item};
-    CHECK(Copied == Item);
     CHECK(Json::MakeArray({Item}).Size() == 1u);
+    CHECK(Json::MakeArray({Item})[0] == Item);
 }
 
 TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
