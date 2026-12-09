@@ -26,7 +26,7 @@ import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from generate_character_closeup_scene import look_at_quat, primitive, transform  # noqa: E402
-from sample_scene_parts import mesh, normalize, stable_uuid, write_scene  # noqa: E402
+from sample_scene_parts import mesh, normalize, stable_uuid, sun_transform, write_scene  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -85,7 +85,9 @@ class SceneBuilder:
         self.entities = []
 
     def add(self, name, tag, components):
-        self.entities.append({"uuid": uuid(len(self.entities) + 1), "name": name, "tag": tag, "components": components})
+        if tag:
+            components = {**components, "Tag": {"tag": tag}}
+        self.entities.append({"uuid": uuid(len(self.entities) + 1), "name": name, "components": components})
         return self.entities[-1]["uuid"]
 
     def box(self, name, position, scale, tint):
@@ -185,8 +187,8 @@ def build_stage_entities():
                 "shadow_map_resolution": 1024,
                 "shadow_max_distance_m": 30.0,
                 "shadow_normal_bias": 0.02,
-                "sun_direction": normalize([-0.3, 0.85, -0.4]),
             },
+            "Transform": sun_transform(normalize([-0.3, 0.85, -0.4])),
             "Environment": {
                 "fog_profile": "stage_show",
                 "ground_color": [0.02, 0.02, 0.025],
@@ -344,7 +346,8 @@ def camera_key_bytes(frame, target, rotation, distance, fov):
 
 
 def light_key_bytes(frame, color, to_sun):
-    # The cooker turns MMD's travel direction d into sun_direction (dx, -dy, -dz).
+    # MMD stores where the light travels; the cooker mirrors X and turns the light entity to face that way, so the
+    # toward-sun direction (sx, sy, sz) travels (sx, -sy, -sz) in MMD.
     travel = tuple(value + 0.0 for value in (to_sun[0], -to_sun[1], -to_sun[2]))  # No -0.0.
     return struct.pack("<I3f3f", frame, *color, *travel)
 
@@ -393,7 +396,7 @@ def build_scene():
     camera = next(entity for entity in scene["entities"] if entity["uuid"] == CAMERA_UUID)
     # The timeline owns this camera; the free-fly camera (tag FreeCamera) would fight it.
     camera["name"] = "TimelineCamera"
-    camera["tag"] = "Timeline"
+    camera["components"]["Tag"] = {"tag": "Timeline"}
     assert any(
         entity["uuid"] == MOON_UUID and "DirectionalLight" in entity["components"] for entity in scene["entities"]
     )
@@ -401,8 +404,8 @@ def build_scene():
         {
             "uuid": TIMELINE_UUID,
             "name": "StageTimeline",
-            "tag": "Timeline",
             "components": {
+                "Tag": {"tag": "Timeline"},
                 "Timeline": {
                     "clip_path": "engine://motions/stage_timeline_camera",
                     "camera_clip_path": "",

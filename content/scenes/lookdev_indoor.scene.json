@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "tag": "",
       "uuid": "87787085-b2c6-5f8b-b573-f69353cc1fed",
       "components": {
         "Camera": {
@@ -27,7 +26,6 @@
     },
     {
       "name": "Shot_Face",
-      "tag": "",
       "uuid": "4a69037d-0d0a-54fe-86ae-fe3f118eeb18",
       "components": {
         "Camera": {
@@ -50,7 +48,6 @@
     },
     {
       "name": "Shot_Feet",
-      "tag": "",
       "uuid": "076e1f80-071e-5a3a-ac32-e97ac7ac3250",
       "components": {
         "Camera": {
@@ -73,7 +70,6 @@
     },
     {
       "name": "Shot_Kit",
-      "tag": "",
       "uuid": "f4f61680-73b3-5fb3-abd1-97d8e9e6c4c3",
       "components": {
         "Camera": {
@@ -120,7 +116,6 @@
     },
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "0aecd1a1-0a91-559e-96ac-4ac5960ad6b8",
       "components": {
         "DirectionalLight": {
@@ -130,8 +125,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012,
-          "sun_direction": [-0.5503027497914861, 0.600330272499803, -0.5803192634164761]
+          "shadow_normal_bias": 0.012
         },
         "Environment": {
           "ground_color": [0.25, 0.2, 0.16],
@@ -140,12 +134,19 @@
           "sky_luminance_nits": 15.0,
           "sky_zenith_color": [0.5, 0.48, 0.45],
           "toon_profile": "default"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "CeilingSpot",
-      "tag": "",
       "uuid": "ccdc517d-6b9c-52f6-9e07-c08da2c70976",
       "components": {
         "SpotLight": {
@@ -168,7 +169,6 @@
     },
     {
       "name": "TableLamp",
-      "tag": "",
       "uuid": "81b140be-1a78-5fab-a697-03fa8b41d78d",
       "components": {
         "PointLight": {
@@ -188,7 +188,6 @@
     },
     {
       "name": "BackWall",
-      "tag": "",
       "uuid": "52e045aa-efbf-5c1d-b76f-152dc87522c9",
       "components": {
         "MaterialOverride": {
@@ -210,7 +209,6 @@
     },
     {
       "name": "SideWall",
-      "tag": "",
       "uuid": "004fa141-f223-5a7b-a447-f9677f5a0a1b",
       "components": {
         "MaterialOverride": {
@@ -232,7 +230,6 @@
     },
     {
       "name": "Floor",
-      "tag": "",
       "uuid": "d1284de5-d116-5269-81a0-4195b3fc6d28",
       "components": {
         "MaterialOverride": {
@@ -254,7 +251,6 @@
     },
     {
       "name": "LookDevKit",
-      "tag": "",
       "uuid": "6d1536e7-9b77-5c39-953a-d914e854633e",
       "components": {
         "Mesh": {
@@ -270,7 +266,6 @@
     },
     {
       "name": "Character",
-      "tag": "",
       "uuid": "daf37d1e-889f-5752-bf69-7594d5f3aefc",
       "components": {
         "AnimationClipPlayer": {

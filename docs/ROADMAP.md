@@ -354,7 +354,7 @@ flowchart TB
 소리 감지가 M14 효과음 요청을 쓰므로 그 뒤에 합니다.
 
 - **길찾기**: 정적 NavMesh 경로 탐색(닫힌 문을 열고 지나가기 포함).
-  Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹하고(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterControllerComponent` 이동 입력으로 연결합니다.
+  Recast/Detour(`vcpkg` `recastnavigation`, `.cpp` PIMPL 격리)로 정적 콜라이더에서 오프라인 베이킹하고(`tools/cooker`, 씬 파일은 쓰지 않음), 경로 추종은 `CharacterMoveInputComponent`에 써서 연결합니다.
 - **감지**: 시야는 시야각·거리 + 레이캐스트 차단, 소리는 M14 사운드 이벤트를 받아 거리와 벽 수로 줄어드는 들림 정도로 판정합니다.
 - **물리 겹침 질의와 데이터 충돌 레이어 (`plana::physics`)**: 시야와 숨는 곳 판정에 쓰는 겹침 질의, 데이터로 정하는 충돌 레이어(씬 이전 단계 포함).
 - **행동**: 데이터로 정의하는 행동(순찰·의심·추적·놓친 뒤 수색·복귀)을 선언적 상태 머신/행동 트리(`.behavior.json` `Tuning` + `Hot Reload`)로 실행합니다.

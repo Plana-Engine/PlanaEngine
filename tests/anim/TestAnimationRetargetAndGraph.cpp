@@ -257,13 +257,16 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(glm::distance(BaseFootPosition, AdditiveFootPosition) < 1e-4f);
     CHECK(std::abs(glm::dot(BaseChestRotation, AdditiveChestRotation)) < 0.999f);
 
-    // 4. Deterministic Locomotion Footstep Notifies & SocketAttachment sync.
+    // 4. Deterministic Locomotion Footstep Notifies & a baton on the right hand's BoneSocket.
     const world::EntityId Baton = World.Spawn("TestBaton");
-    World.AddOrReplace<world::TransformComponent>(Baton);
-    auto& Socket = World.AddOrReplace<anim::SocketAttachmentComponent>(Baton);
-    Socket.Target = World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
-    Socket.SocketName = "RightHandSocket";
-    Socket.LocalOffset = core::Vec3{0.0f, 0.10f, 0.0f};
+    World.AddOrReplace<world::TransformComponent>(Baton).Position = core::WorldPosition64{0.0, 0.10, 0.0};
+    World.AddOrReplace<world::ChildOfComponent>(Baton).Parent =
+        World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
+    World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket";
+    // A plain child of the baton follows it like any other hierarchy.
+    const world::EntityId Tip = World.Spawn("TestBatonTip");
+    World.AddOrReplace<world::TransformComponent>(Tip).Position = core::WorldPosition64{0.0, 0.20, 0.0};
+    World.AddOrReplace<world::ChildOfComponent>(Tip).Parent = World.MakeRef(Baton);
 
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
@@ -281,7 +284,17 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
     CHECK(SawLeftFootstep);
     CHECK(SawRightFootstep);
-    CHECK(World.TryGet<world::TransformComponent>(Baton)->Position.Y > 0.60);
+    // The baton hangs from the hand, well above the ground; its own Transform stays the offset from the socket.
+    REQUIRE(World.TryGet<world::BoneSocketRuntimeComponent>(Baton)->Found);
+    CHECK(World.TryGet<world::GlobalTransformComponent>(Baton)->Position.Y > 0.60);
+    CHECK(World.TryGet<world::TransformComponent>(Baton)->Position.Y == 0.10);
+    const auto* BatonGlobal = World.TryGet<world::GlobalTransformComponent>(Baton);
+    const core::Vec3 TipOffset{
+        World.TryGet<world::GlobalTransformComponent>(Tip)->Position.OffsetFrom(BatonGlobal->Position)
+    };
+    CHECK(
+        glm::distance(TipOffset, BatonGlobal->Rotation * (BatonGlobal->Scale * core::Vec3{0.0f, 0.20f, 0.0f})) < 1e-4f
+    );
 
     Assets.Shutdown();
     Jobs.Shutdown();

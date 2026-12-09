@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "MainCamera",
-      "tag": "",
       "uuid": "70de775f-043a-5d08-9aeb-6ea4244b8195",
       "components": {
         "FreeFlyCamera": {},
@@ -28,19 +27,24 @@
     },
     {
       "name": "SunLight",
-      "tag": "Lighting",
       "uuid": "e7b3671d-e021-5c41-8bce-518ed386d27a",
       "components": {
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 27800.0,
-          "sun_direction": [-0.52, 0.78, -0.35]
+          "illuminance_lux": 27800.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.4237515, -0.2030924, -0.796015, -0.381508],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "GroundPlane",
-      "tag": "Environment",
       "uuid": "68bc88a0-7c24-5667-bd71-fd619b8d9afb",
       "components": {
         "MaterialOverride": {
@@ -53,6 +57,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -62,12 +69,14 @@
     },
     {
       "name": "Fountain1",
-      "tag": "Effect",
       "uuid": "61137871-e422-51ef-8c2d-4459cbfcd19f",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
           "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
         },
         "Transform": {
           "position": [4.0, 0.2, 2.0],
@@ -78,12 +87,14 @@
     },
     {
       "name": "Fountain2",
-      "tag": "Effect",
       "uuid": "fd60bc1b-d46e-5186-b3a0-119b55d77e3e",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
           "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
         },
         "Transform": {
           "position": [-4.0, 0.2, 2.0],
@@ -94,12 +105,14 @@
     },
     {
       "name": "Fountain3",
-      "tag": "Effect",
       "uuid": "37b4541d-2f88-5c81-abf7-c53e2f707e56",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
           "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
         },
         "Transform": {
           "position": [4.0, 0.2, -4.0],
@@ -110,12 +123,14 @@
     },
     {
       "name": "Fountain4",
-      "tag": "Effect",
       "uuid": "e11a74ec-d3e7-584f-9b35-5c9225589526",
       "components": {
         "ParticleEffect": {
           "effect_path": "engine://particles/benchmark_fountain.particle.json",
           "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
         },
         "Transform": {
           "position": [-4.0, 0.2, -4.0],

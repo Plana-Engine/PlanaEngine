@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "Shot_Full",
-      "tag": "",
       "uuid": "203310cc-6a5b-5ea4-86d6-38107b755e92",
       "components": {
         "Camera": {
@@ -27,7 +26,6 @@
     },
     {
       "name": "Shot_Face",
-      "tag": "",
       "uuid": "f3be6f01-85ea-5f8f-9e63-83b4d32cc72c",
       "components": {
         "Camera": {
@@ -50,7 +48,6 @@
     },
     {
       "name": "Shot_Feet",
-      "tag": "",
       "uuid": "e1976fe9-c6ad-523d-b0a5-168ecf8ae5a1",
       "components": {
         "Camera": {
@@ -73,7 +70,6 @@
     },
     {
       "name": "Shot_Kit",
-      "tag": "",
       "uuid": "f0806002-47b0-55ba-bbdd-74bf0b5eb663",
       "components": {
         "Camera": {
@@ -120,7 +116,6 @@
     },
     {
       "name": "SunAndSky",
-      "tag": "Environment",
       "uuid": "ec63648c-34f5-5d88-91c6-69b3d2651034",
       "components": {
         "DirectionalLight": {
@@ -130,8 +125,7 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 2048,
           "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012,
-          "sun_direction": [-0.5503027497914861, 0.600330272499803, -0.5803192634164761]
+          "shadow_normal_bias": 0.012
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
@@ -140,12 +134,19 @@
           "sky_luminance_nits": 27800.0,
           "sky_zenith_color": [0.12, 0.3, 0.7],
           "toon_profile": "default"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "Floor",
-      "tag": "",
       "uuid": "5086ac3d-ec10-5af3-90f3-f7caa16426b8",
       "components": {
         "MaterialOverride": {
@@ -167,7 +168,6 @@
     },
     {
       "name": "LookDevKit",
-      "tag": "",
       "uuid": "96c2abad-63a0-58d9-81a9-7402326e4924",
       "components": {
         "Mesh": {
@@ -183,7 +183,6 @@
     },
     {
       "name": "Character",
-      "tag": "",
       "uuid": "58dc54fa-d374-5b56-afc9-620b42ce76e3",
       "components": {
         "AnimationClipPlayer": {

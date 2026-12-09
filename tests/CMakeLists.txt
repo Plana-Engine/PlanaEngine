@@ -63,6 +63,7 @@ add_library(plana_tests_objects OBJECT
     world/TestSystemScheduler.cpp
     world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
+    physics/TestCharacterMoveInput.cpp
     physics/TestCharacterPhysics.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp

@@ -25,13 +25,13 @@ void RecordPatchForUndo(
     AgentUndoJournal& Journal,
     const world::World& SourceWorld,
     world::EntityId Target,
-    bool ChangesNameOrTag,
+    bool ChangesName,
     const core::Json* ComponentPatch,
     const std::vector<std::string>& RemoveNames,
     bool HasLookAt
 ) {
-    if (ChangesNameOrTag) {
-        Journal.BeforeNameAndTag(SourceWorld, Target);
+    if (ChangesName) {
+        Journal.BeforeName(SourceWorld, Target);
     }
     if (ComponentPatch != nullptr) {
         for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
@@ -176,7 +176,8 @@ bool AgentDispatcher::HandleWorldQuery(const core::Json& Params, core::Json& Out
 
         const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Entity);
         const std::string EntityName = NameEntry != nullptr ? NameEntry->Name : std::string{};
-        const std::string EntityTag = NameEntry != nullptr ? NameEntry->Tag : std::string{};
+        const auto* TagEntry = WorldRef.TryGet<world::TagComponent>(Entity);
+        const std::string EntityTag = TagEntry != nullptr ? TagEntry->Tag : std::string{};
 
         if (!ExactName.empty() && EntityName != ExactName) {
             continue;
@@ -306,9 +307,7 @@ bool AgentDispatcher::HandleEntitySpawn(const core::Json& Params, core::Json& Ou
     }
 
     std::string Name;
-    std::string Tag;
-    if (!ReadOptionalString(Params, "name", {}, Name, OutError) ||
-        !ReadOptionalString(Params, "tag", {}, Tag, OutError)) {
+    if (!ReadOptionalString(Params, "name", {}, Name, OutError)) {
         return false;
     }
 
@@ -365,12 +364,6 @@ bool AgentDispatcher::HandleEntitySpawn(const core::Json& Params, core::Json& Ou
         OutError =
             std::format("an entity with uuid {} already exists; use entity_patch to change it", SpawnUuid.ToString());
         return false;
-    }
-
-    if (!Name.empty() || !Tag.empty()) {
-        auto& NameEntry = WorldRef.AddOrReplace<world::NameComponent>(Created);
-        NameEntry.Name = Name;
-        NameEntry.Tag = Tag;
     }
 
     if (Params.Contains("components") && !Params["components"].IsNull()) {
@@ -434,13 +427,8 @@ bool AgentDispatcher::HandleEntityPatch(const core::Json& Params, core::Json& Ou
 
     // Phase 1: Validate all patch fields BEFORE mutating Target (transactional patch).
     const bool HasSetName = Params.Contains("set_name") && !Params["set_name"].IsNull();
-    const bool HasSetTag = Params.Contains("set_tag") && !Params["set_tag"].IsNull();
     std::string NewName;
-    std::string NewTag;
     if (HasSetName && !ReadOptionalString(Params, "set_name", {}, NewName, OutError)) {
-        return false;
-    }
-    if (HasSetTag && !ReadOptionalString(Params, "set_tag", {}, NewTag, OutError)) {
         return false;
     }
 
@@ -500,30 +488,18 @@ bool AgentDispatcher::HandleEntityPatch(const core::Json& Params, core::Json& Ou
 
     // Phase 2: Commit validated mutations (the undo journal keeps the values they replace first).
     if (UndoJournal != nullptr) {
-        RecordPatchForUndo(
-            *UndoJournal,
-            WorldRef,
-            Target,
-            (HasSetName || HasSetTag),
-            ComponentPatch,
-            RemoveNames,
-            HasLookAt
-        );
+        RecordPatchForUndo(*UndoJournal, WorldRef, Target, HasSetName, ComponentPatch, RemoveNames, HasLookAt);
     }
     if (HasSetName) {
         auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
         NameEntry.Name = std::move(NewName);
     }
-    if (HasSetTag) {
-        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
-        NameEntry.Tag = std::move(NewTag);
-    }
 
     // Each applied change is recorded right away (values as set, before any tick) for scene_save.
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     const core::Uuid TargetUuid = WorldRef.GetUuid(Target);
-    if (HasSetName || HasSetTag) {
-        SceneEdits.RecordNameAndTag(WorldRef, Target);
+    if (HasSetName) {
+        SceneEdits.RecordName(WorldRef, Target);
     }
 
     if (ComponentPatch != nullptr) {

@@ -63,6 +63,7 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     WorldRef.AddOrReplace<world::ExposureComponent>(CameraEntity).Ev100 = 10.0f;
 
     const world::EntityId SunEntity = WorldRef.Spawn("Sun");
+    WorldRef.AddOrReplace<world::TransformComponent>(SunEntity);
     WorldRef.AddOrReplace<world::DirectionalLightComponent>(SunEntity).IlluminanceLux = 12288.0f;
     WorldRef.AddOrReplace<world::EnvironmentComponent>(SunEntity).SkyLuminanceNits = 2457.6f;
 
@@ -89,7 +90,10 @@ TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[
     Engine.Shutdown();
 }
 
-TEST_CASE("Light units: the sun is the first directional light that has a direction", "[world][lights]") {
+TEST_CASE(
+    "Light units: the sun is the first enabled directional light, shining along its entity's forward",
+    "[world][lights]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
@@ -99,13 +103,17 @@ TEST_CASE("Light units: the sun is the first directional light that has a direct
     REQUIRE(Engine.Initialize(Config));
 
     world::World& WorldRef = Engine.GetWorld();
-    // Comes first in entity order but has no direction: skipped.
-    auto& Flat = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Flat"));
-    Flat.SunDirection = core::Vec3{0.0f, 0.0f, 0.0f};
-    Flat.Color = core::Vec3{1.0f, 0.0f, 0.0f};
-    auto& Sun = WorldRef.AddOrReplace<world::DirectionalLightComponent>(WorldRef.Spawn("Sun"));
-    Sun.SunDirection = core::Vec3{0.0f, 2.0f, 0.0f};
-    Sun.Color = core::Vec3{0.0f, 1.0f, 0.0f};
+    // Comes first in entity order but is off: skipped.
+    const world::EntityId Off = WorldRef.Spawn("Off");
+    WorldRef.AddOrReplace<world::TransformComponent>(Off);
+    auto& OffLight = WorldRef.AddOrReplace<world::DirectionalLightComponent>(Off);
+    OffLight.Enabled = false;
+    OffLight.Color = core::Vec3{1.0f, 0.0f, 0.0f};
+    // Turned to shine straight down: the sun is straight up.
+    const world::EntityId Sun = WorldRef.Spawn("Sun");
+    WorldRef.AddOrReplace<world::TransformComponent>(Sun).Rotation = core::RotationFacing(-core::Axis::Up);
+    WorldRef.AddOrReplace<world::DirectionalLightComponent>(Sun).Color = core::Vec3{0.0f, 1.0f, 0.0f};
+    WorldRef.SyncTransforms();
 
     const render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.SunDirection.y == Catch::Approx(1.0f));

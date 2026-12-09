@@ -4,7 +4,6 @@
   "entities": [
     {
       "name": "ShowcaseCamera",
-      "tag": "",
       "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
       "components": {
         "FreeFlyCamera": {},
@@ -28,7 +27,6 @@
     },
     {
       "name": "SunAndIblSky",
-      "tag": "Environment",
       "uuid": "73de3057-63bc-5b95-bc9a-49dc55ccb4b7",
       "components": {
         "DirectionalLight": {
@@ -37,20 +35,26 @@
           "shadow_cascade_count": 4,
           "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias": 0.02,
-          "sun_direction": [-0.46, 0.72, -0.52]
+          "shadow_normal_bias": 0.02
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
           "sky_horizon_color": [0.6, 0.76, 0.95],
           "sky_luminance_nits": 29200.0,
           "sky_zenith_color": [0.1, 0.28, 0.7]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.3260486, -0.1385425, -0.8606707, -0.3657107],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
       "name": "PlazaFloor",
-      "tag": "Environment",
       "uuid": "dcdcf269-0b77-5624-9e2c-9543e34de667",
       "components": {
         "Collider": {
@@ -77,6 +81,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/plane"
         },
+        "Tag": {
+          "tag": "Environment"
+        },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -86,7 +93,6 @@
     },
     {
       "name": "IkFootStepBlock",
-      "tag": "Prop",
       "uuid": "238d4585-a2e4-5cf1-8e75-ceed54c3c6e9",
       "components": {
         "Collider": {
@@ -113,6 +119,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [-1.08, 0.1, 0.05],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -122,7 +131,6 @@
     },
     {
       "name": "IkSlopeRamp",
-      "tag": "Prop",
       "uuid": "a054c158-2e6c-5c3f-8d75-307573f36b67",
       "components": {
         "Collider": {
@@ -149,6 +157,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [3.2, 0.22, 1.0],
           "rotation": [0.99254615, 0.12186934, 0.0, 0.0],
@@ -158,7 +169,6 @@
     },
     {
       "name": "LookAtBeacon",
-      "tag": "Prop",
       "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
         "MaterialOverride": {
@@ -171,6 +181,9 @@
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/sphere"
         },
+        "Tag": {
+          "tag": "Prop"
+        },
         "Transform": {
           "position": [0.0, 1.48, -1.55],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -180,9 +193,9 @@
     },
     {
       "name": "VrmHeroine",
-      "tag": "Player",
       "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
+        "CharacterMoveInput": {},
         "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
           "override_clip_path": "engine://models/mpfb2_human/anim_SitDriving",
@@ -248,6 +261,9 @@
           "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
           "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
         },
+        "Tag": {
+          "tag": "Player"
+        },
         "Transform": {
           "position": [0.82, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
@@ -257,7 +273,6 @@
     },
     {
       "name": "Mannequin",
-      "tag": "HumanoidNpc",
       "uuid": "0515235a-047b-5942-bd01-9d104edf2d88",
       "components": {
         "AnimationGraphPlayer": {
@@ -300,6 +315,9 @@
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/ual_mannequin/avatar",
           "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+        },
+        "Tag": {
+          "tag": "HumanoidNpc"
         },
         "Transform": {
           "position": [-0.8, 0.2, 0.05],
