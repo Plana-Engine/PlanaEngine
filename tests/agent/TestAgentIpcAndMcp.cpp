@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
@@ -676,8 +677,14 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         std::string ProbeError;
         if (Specification.Name != "engine_quit" && Specification.Name != "scene_clear") {
             // Empty params: the call may be refused for missing arguments, but never as an unknown method.
-            (void)Dispatcher
-                .InvokeMethod(Specification.Name, plana::core::Json::MakeObject(), ProbeResult, ProbeCode, ProbeError);
+            (void)plana::test::InvokeTool(
+                Dispatcher,
+                Specification.Name,
+                plana::core::Json::MakeObject(),
+                ProbeResult,
+                ProbeCode,
+                ProbeError
+            );
             CHECK(ProbeCode != -32601);
         }
     }
@@ -687,13 +694,26 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         plana::i32 DottedCode = 0;
         std::string DottedError;
         CHECK_FALSE(
-            Dispatcher
-                .InvokeMethod("sim.advance", plana::core::Json::MakeObject(), DottedResult, DottedCode, DottedError)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "sim.advance",
+                plana::core::Json::MakeObject(),
+                DottedResult,
+                DottedCode,
+                DottedError
+            )
         );
         CHECK(DottedCode == -32601);
         CHECK(DottedError.find("'_'") != std::string::npos);
         CHECK_FALSE(
-            Dispatcher.InvokeMethod("sim_step", plana::core::Json::MakeArray(), DottedResult, DottedCode, DottedError)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "sim_step",
+                plana::core::Json::MakeArray(),
+                DottedResult,
+                DottedCode,
+                DottedError
+            )
         );
         CHECK(DottedError == "sim_step params must be a JSON object");
     }
@@ -999,7 +1019,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
         plana::i32 ErrorCode = 0;
         std::string Error;
         INFO(Method << " " << plana::core::ToCompactJsonText(Params));
-        REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error));
         return Result;
     };
     const auto ReadSaved = [&TemporaryContent](const char* FileName) {
@@ -1089,7 +1109,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         OutError.clear();
-        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+        return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, OutError);
     };
     constexpr const char* ParentUuid = "018f3a10-0000-4000-8000-0000000000a1";
     constexpr const char* ChildUuid = "018f3a10-0000-4000-8000-0000000000a2";
@@ -1168,7 +1188,7 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         OutError.clear();
-        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+        return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, OutError);
     };
     constexpr const char* FirstUuid = "018f3a10-0000-4000-8000-0000000000b1";
     constexpr const char* SecondUuid = "018f3a10-0000-4000-8000-0000000000b2";
@@ -1210,7 +1230,7 @@ TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         std::string Error;
-        REQUIRE(Dispatcher.InvokeMethod("entity_spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "entity_spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
         const std::string Spawned = Result.StringOr("uuid");
         plana::core::Uuid Parsed{};
         REQUIRE(plana::core::Uuid::TryParse(Spawned, Parsed));
@@ -1236,7 +1256,7 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         OutError.clear();
-        return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, OutError);
+        return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, OutError);
     };
     std::string Error;
     REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}}, Error));
@@ -1350,7 +1370,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
                 plana::core::Json Result;
                 plana::i32 ErrorCode = 0;
                 Error.clear();
-                return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+                return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error);
             };
         std::string Error;
 
@@ -1446,7 +1466,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(Method << " " << plana::core::ToCompactJsonText(Params) << " -> " << Error);
-            REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+            REQUIRE(plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error));
             return Result;
         };
         (void)Invoke("world_query", plana::core::Json::MakeObject());
@@ -1480,7 +1500,7 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
             [&Dispatcher](std::string_view Method, const plana::core::Json& Params, plana::core::Json& Result) {
                 plana::i32 ErrorCode = 0;
                 std::string Error;
-                return Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+                return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error);
             };
         const auto MoverX = [&LiveWorld] {
             const auto* Mover = LiveWorld.TryGet<plana::world::TransformComponent>(LiveWorld.FindEntityByName("Mover"));
@@ -1531,25 +1551,54 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
 
         // Headless or plain runs have no host that rebuilds and relaunches: the command fails and quits nothing.
         CHECK_FALSE(
-            Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "engine_rebuild_restart",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK(Error.find("DevTools AI chat") != std::string::npos);
         Dispatcher.SetRebuildRestartSwitch(Switch);
         CHECK_FALSE(
-            Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "engine_rebuild_restart",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK_FALSE(Switch->TakeRequest());
 
         // The chat marks it available: an external connection's request reaches the chat host.
         Switch->SetAvailable(true);
         REQUIRE(
-            Dispatcher.InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "engine_rebuild_restart",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK(Result["restart_scheduled"] == true);
         CHECK(Switch->TakeRequest());
         CHECK_FALSE(Switch->TakeRequest());  // taken once
-        REQUIRE(ChatDispatcher
-                    .InvokeMethod("engine_rebuild_restart", plana::core::Json::MakeObject(), Result, ErrorCode, Error));
+        REQUIRE(
+            plana::test::InvokeTool(
+                ChatDispatcher,
+                "engine_rebuild_restart",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         // The chat closing drops a request it has not taken.
         Switch->SetAvailable(false);
         CHECK_FALSE(Switch->TakeRequest());
@@ -1599,12 +1648,23 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
             plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(plana::core::ToCompactJsonText(Step) << " -> " << Error);
-            REQUIRE(Dispatcher.InvokeMethod(*Step["method"].AsString(), Step["params"], Result, ErrorCode, Error));
+            REQUIRE(
+                plana::test::InvokeTool(
+                    Dispatcher,
+                    *Step["method"].AsString(),
+                    Step["params"],
+                    Result,
+                    ErrorCode,
+                    Error
+                )
+            );
         }
         plana::core::Json Final;
         plana::i32 ErrorCode = 0;
         std::string Error;
-        REQUIRE(Dispatcher.InvokeMethod("world_query", plana::core::Json::MakeObject(), Final, ErrorCode, Error));
+        REQUIRE(
+            plana::test::InvokeTool(Dispatcher, "world_query", plana::core::Json::MakeObject(), Final, ErrorCode, Error)
+        );
         return std::make_pair(plana::core::ToCompactJsonText(Final), Fixture.Engine.GetStats().SimTicksExecuted);
     };
 
@@ -1628,7 +1688,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
             plana::i32 ErrorCode = 0;
             std::string Error;
             INFO(Method << " " << plana::core::ToCompactJsonText(Params) << " -> " << Error);
-            REQUIRE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+            REQUIRE(plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error));
             return Result;
         };
         const auto Find = [&LiveWorld](std::string_view Name) {
@@ -1743,7 +1803,9 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
         std::string Error;
 
         PLANA_LOG_WARN(Test, "log read marker {}", 42);
-        REQUIRE(Dispatcher.InvokeMethod("log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error));
+        REQUIRE(
+            plana::test::InvokeTool(Dispatcher, "log_read", {{"contains", "log read marker"}}, Result, ErrorCode, Error)
+        );
         REQUIRE(Result["lines"].Size() == 1u);
         CHECK(Result["lines"][0]["level"] == "WARN");
         CHECK(Result["lines"][0]["category"] == "Test");
@@ -1754,21 +1816,26 @@ TEST_CASE("log_read returns new warnings and errors after a sequence", "[agent][
 
         // Only lines after the cursor; info lines only when asked for.
         PLANA_LOG_INFO(Test, "log read info marker");
-        REQUIRE(Dispatcher.InvokeMethod("log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "log_read", {{"after_sequence", Last}}, Result, ErrorCode, Error));
         for (const plana::core::Json& Line : Result["lines"].Elements()) {
             CHECK(Line["message"] != "log read info marker");
         }
-        REQUIRE(Dispatcher.InvokeMethod(
-            "log_read",
-            {{"after_sequence", Last}, {"min_level", "info"}, {"contains", "log read info marker"}},
-            Result,
-            ErrorCode,
-            Error
-        ));
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "log_read",
+                {{"after_sequence", Last}, {"min_level", "info"}, {"contains", "log read info marker"}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         CHECK(Result["lines"].Size() == 1u);
 
-        CHECK_FALSE(Dispatcher.InvokeMethod("log_read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
-        CHECK_FALSE(Dispatcher.InvokeMethod("log_read", {{"category", "Rendering"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "log_read", {{"min_level", "loud"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(
+            plana::test::InvokeTool(Dispatcher, "log_read", {{"category", "Rendering"}}, Result, ErrorCode, Error)
+        );
     }
 }
 
@@ -1785,37 +1852,57 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
             plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics);
 
         REQUIRE(
-            Dispatcher
-                .InvokeMethod("log_set_level", {{"category", "Physics"}, {"level", "debug"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "log_set_level",
+                {{"category", "Physics"}, {"level", "debug"}},
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK(Result["min_levels"]["Physics"] == "debug");
         PLANA_LOG_DEBUG(Physics, "set level physics marker");
         PLANA_LOG_DEBUG(Render, "set level render marker");
 
-        REQUIRE(Dispatcher.InvokeMethod(
-            "log_read",
-            {{"min_level", "debug"}, {"contains", "set level"}, {"category", "Physics"}},
-            Result,
-            ErrorCode,
-            Error
-        ));
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "log_read",
+                {{"min_level", "debug"}, {"contains", "set level"}, {"category", "Physics"}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         REQUIRE(Result["lines"].Size() == 1u);
         CHECK(Result["lines"][0]["message"] == "set level physics marker");
         CHECK(Result["lines"][0]["category"] == "Physics");
         CHECK(Result["min_levels"]["Physics"] == "debug");
-        REQUIRE(Dispatcher.InvokeMethod(
-            "log_read",
-            {{"min_level", "debug"}, {"contains", "set level render marker"}},
-            Result,
-            ErrorCode,
-            Error
-        ));
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "log_read",
+                {{"min_level", "debug"}, {"contains", "set level render marker"}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         CHECK(Result["lines"].IsEmpty());  // Render stayed at its level, so the line was never made
 
-        CHECK_FALSE(Dispatcher.InvokeMethod("log_set_level", {{"level", "loud"}}, Result, ErrorCode, Error));
         CHECK_FALSE(
-            Dispatcher
-                .InvokeMethod("log_set_level", {{"category", "Physic"}, {"level", "info"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(Dispatcher, "log_set_level", {{"level", "loud"}}, Result, ErrorCode, Error)
+        );
+        CHECK_FALSE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "log_set_level",
+                {{"category", "Physic"}, {"level", "info"}},
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         plana::core::Logger::SetMinLevel(plana::core::LogCategory::Physics, PreviousPhysics);
     }
@@ -1834,13 +1921,16 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        REQUIRE(Dispatcher.InvokeMethod(
-            "world_send_request",
-            {{"type", "ParticleBurstRequest"}, {"fields", {{"effect", MoverUuid}}}},
-            Result,
-            ErrorCode,
-            Error
-        ));
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_send_request",
+                {{"type", "ParticleBurstRequest"}, {"fields", {{"effect", MoverUuid}}}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         CHECK(Result["sent"] == true);
         const std::vector<plana::particles::ParticleBurstRequest> Sent =
             LiveWorld.TakeRequests<plana::particles::ParticleBurstRequest>();
@@ -1848,18 +1938,25 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
         CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
 
         // An unknown type names the registered ones; an unknown field is refused and nothing is queued.
-        CHECK_FALSE(Dispatcher.InvokeMethod("world_send_request", {{"type", "Jump"}}, Result, ErrorCode, Error));
+        CHECK_FALSE(
+            plana::test::InvokeTool(Dispatcher, "world_send_request", {{"type", "Jump"}}, Result, ErrorCode, Error)
+        );
         CHECK(Error.find("AnimationActionRequest") != std::string::npos);
-        CHECK_FALSE(Dispatcher.InvokeMethod(
-            "world_send_request",
-            {{"type", "ParticleBurstRequest"}, {"fields", {{"entity", MoverUuid}}}},
-            Result,
-            ErrorCode,
-            Error
-        ));
+        CHECK_FALSE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_send_request",
+                {{"type", "ParticleBurstRequest"}, {"fields", {{"entity", MoverUuid}}}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
         CHECK(LiveWorld.TakeRequests<plana::particles::ParticleBurstRequest>().empty());
 
-        REQUIRE(Dispatcher.InvokeMethod("world_query", {{"include_schemas", true}}, Result, ErrorCode, Error));
+        REQUIRE(
+            plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)
+        );
         CHECK(Result["request_schemas"].Contains("AnimationActionRequest"));
     }
 }
@@ -1880,22 +1977,29 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         std::string Error;
 
         // Mover goes 1 m/s; at half speed 60 deterministic frames move it half a meter.
-        REQUIRE(Dispatcher.InvokeMethod("sim_set_speed", {{"speed", 0.5}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 0.5}}, Result, ErrorCode, Error));
         CHECK(Result["speed"] == 0.5);
         CHECK(Result["previous_speed"] == 1.0);
         CHECK(Fixture.Engine.GetPlaySpeed() == 0.5);
-        REQUIRE(Dispatcher.InvokeMethod("sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(0.5).margin(1.0e-6));
 
         // The deterministic clock keeps one tick per frame under fast forward.
-        REQUIRE(Dispatcher.InvokeMethod("sim_set_speed", {{"speed", 2.0}}, Result, ErrorCode, Error));
-        REQUIRE(Dispatcher.InvokeMethod("sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 2.0}}, Result, ErrorCode, Error));
+        REQUIRE(plana::test::InvokeTool(Dispatcher, "sim_step", {{"frames", 60}}, Result, ErrorCode, Error));
         CHECK(MoverX() == Catch::Approx(1.5).margin(1.0e-6));
         CHECK(Fixture.Engine.Inspect()["play_speed"] == 2.0);
 
-        CHECK_FALSE(Dispatcher.InvokeMethod("sim_set_speed", {{"speed", 10.0}}, Result, ErrorCode, Error));
+        CHECK_FALSE(plana::test::InvokeTool(Dispatcher, "sim_set_speed", {{"speed", 10.0}}, Result, ErrorCode, Error));
         CHECK_FALSE(
-            Dispatcher.InvokeMethod("sim_set_speed", plana::core::Json::MakeObject(), Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "sim_set_speed",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK(Fixture.Engine.GetPlaySpeed() == 2.0);
         Fixture.Engine.SetPlaySpeed(1.0);
