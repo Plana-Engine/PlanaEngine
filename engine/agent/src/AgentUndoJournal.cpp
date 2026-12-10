@@ -429,10 +429,10 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
 
     if (Turn.MaterialsBefore.has_value()) {
-        std::string Error;
-        Result.MaterialsRestored = RestoreMaterialOverrides(TargetRuntime, *Turn.MaterialsBefore, Error);
-        if (!Result.MaterialsRestored) {
-            Result.Problems.push_back(std::format("Materials: {}", Error));
+        const core::Result<void> Restored = RestoreMaterialOverrides(TargetRuntime, *Turn.MaterialsBefore);
+        Result.MaterialsRestored = Restored.has_value();
+        if (!Restored) {
+            Result.Problems.push_back(std::format("Materials: {}", Restored.error().Message));
         }
     }
 

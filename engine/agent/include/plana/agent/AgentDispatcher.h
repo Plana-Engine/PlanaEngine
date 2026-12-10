@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::runtime {
@@ -111,61 +112,45 @@ public:
 private:
     // The catalog entry for an RPC method (its InputSchema checks the params), or null for an unknown method.
     [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view Name);
+    // Runs the handler of a catalog tool whose params passed its schema.
+    [[nodiscard]] core::Result<core::Json> RunTool(std::string_view Method, const core::Json& Params);
 
-    [[nodiscard]] bool HandleWorldQuery(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSubsystemInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleEntityInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleEntitySpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleEntityDespawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] core::Result<core::Json> HandleWorldQuery(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSubsystemInspect(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntityInspect(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntitySpawn(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntityDespawn(const core::Json& Params);
     // AgentPrefabTools.cpp
-    [[nodiscard]] bool HandlePrefabSpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandlePrefabCreate(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandlePrefabThumbnail(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleEntityPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSimStep(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleRenderCapture(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleCaptureRead(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleCaptureRestore(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] core::Result<core::Json> HandlePrefabSpawn(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimStep(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const core::Json& Params);
     // Reads the capture metadata JSON of the PNG named by Params["path"] (logical VFS path).
-    [[nodiscard]] bool ReadCaptureMetadataParam(
-        const core::Json& Params,
-        core::Json& OutMetadata,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandlePerformanceSnapshot(
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleSceneLoad(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSceneSave(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSceneReload(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSceneClear(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleTuningGet(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleTuningPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleLogRead(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleWorldSendRequest(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleLogSetLevel(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleSimSetSpeed(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleDebugDraw(const core::Json& Params, core::Json& OutResult, std::string& OutError);
-    [[nodiscard]] bool HandleMaterial(
-        std::string_view Action,
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
-    [[nodiscard]] bool HandleTimelineInspect(const core::Json& Params, core::Json& OutResult, std::string& OutError);
+    [[nodiscard]] core::Result<core::Json> ReadCaptureMetadataParam(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneSave(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneReload(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneClear(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleTuningGet(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleMaterial(std::string_view Action, const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleTimelineInspect(const core::Json& Params);
 
     // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
-    [[nodiscard]] bool HandleReplay(
-        std::string_view Action,
-        const core::Json& Params,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);
 
     // sim_step "observe": validated before stepping, built after the frames ran.
-    [[nodiscard]] static bool ValidateObserveSpecification(const core::Json& Specification, std::string& OutError);
+    [[nodiscard]] static core::Result<void> ValidateObserveSpecification(const core::Json& Specification);
     [[nodiscard]] core::Json BuildObservation(const core::Json& Specification);
 
     runtime::Runtime& TargetRuntime;
