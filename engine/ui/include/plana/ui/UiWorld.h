@@ -1,0 +1,152 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <string_view>
+
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+#include "plana/core/UiDrawList.h"
+#include "plana/world/SystemScheduler.h"
+
+namespace plana::world {
+class World;
+}  // namespace plana::world
+
+namespace plana::ui {
+
+// The stages of the UI world, run in this order once per rendered frame (Bevy UI's system sets).
+enum class UiStage : u8 {
+    // Pointer, gamepad and keyboard focus.
+    Focus = 0,
+    // UI state made from the game (bindings, lists): may spawn and despawn UI entities.
+    Prepare = 1,
+    // Flexbox layout into NodeRuntimeComponent.
+    Layout = 2,
+    // What needs final boxes: clipping, transforms.
+    PostLayout = 3,
+    // Draw order and the frame's draw list (UiDrawOutput).
+    Stack = 4,
+};
+
+[[nodiscard]] constexpr world::StageRules DescribeStage(UiStage Stage) noexcept {
+    switch (Stage) {
+        case UiStage::Focus:
+        case UiStage::Prepare:
+        case UiStage::Layout:
+            return world::StageRules{.Clock = world::StageClock::Frame, .ChangesStructure = true};
+        case UiStage::PostLayout:
+        case UiStage::Stack:
+            return world::StageRules{.Clock = world::StageClock::Frame, .ChangesStructure = false};
+    }
+    return world::StageRules{};
+}
+
+}  // namespace plana::ui
+
+namespace plana::world {
+// Instantiated once, in engine/ui/src/UiWorld.cpp.
+extern template class BasicSystemScheduler<ui::UiStage>;
+}  // namespace plana::world
+
+namespace plana::ui {
+
+using UiScheduler = world::BasicSystemScheduler<UiStage>;
+using UiSystemDescription = world::BasicSystemDescription<UiStage>;
+
+// The UI clock (Bevy `Time<Real>` for UI): advances every rendered frame by real time, also while the game is paused
+// or rewound.
+struct UiTime {
+    static constexpr std::string_view ResourceName = "UiTime";
+
+    f64 DeltaSec = 0.0;
+    f64 ElapsedSec = 0.0;
+    u64 Frame = 0;
+};
+
+// The display the UI is drawn on: the window, or the DevTools game viewport.
+struct UiScreen {
+    static constexpr std::string_view ResourceName = "UiScreen";
+
+    u32 WidthPixels = 0;
+    u32 HeightPixels = 0;
+};
+
+// How reference pixels become display pixels (Bevy `UiScale`, plus the reference resolution). Every length in a
+// .ui.json file is a reference pixel; Factor = min(display width / reference width, display height / reference height)
+// x UserScale, so the whole UI fits any aspect ratio and the spare axis grows through percentages and flex.
+struct UiScale {
+    static constexpr std::string_view ResourceName = "UiScale";
+
+    f32 ReferenceWidthPixels = 1920.0f;
+    f32 ReferenceHeightPixels = 1080.0f;
+    // The player's UI size setting.
+    f32 UserScale = 1.0f;
+    // Computed each frame by UiWorld::Update.
+    f32 Factor = 1.0f;
+};
+
+// Display pixels at each edge no UI root may cover: the window's safe area (notches, rounded corners) plus a TV
+// overscan margin. Roots are laid out inside the rest of the display.
+struct UiSafeArea {
+    static constexpr std::string_view ResourceName = "UiSafeArea";
+
+    f32 LeftPixels = 0.0f;
+    f32 TopPixels = 0.0f;
+    f32 RightPixels = 0.0f;
+    f32 BottomPixels = 0.0f;
+};
+
+// The frame's draw list, made by ui.stack in display pixels.
+struct UiDrawOutput {
+    static constexpr std::string_view ResourceName = "UiDrawOutput";
+
+    core::UiDrawList DrawList;
+};
+
+// Input of UiWorld::Update: one rendered frame.
+struct UiFrameOptions {
+    f64 DeltaSec = 0.0;
+    u32 DisplayWidthPixels = 0;
+    u32 DisplayHeightPixels = 0;
+    UiSafeArea SafeArea{};
+};
+
+// The UI's own world: UI entities live here, apart from the game World, so rewinds, saves and network sync never see
+// them. It is a world::World run by its own scheduler with the UiStage stages and the UI clock; a different type from
+// the game World, so the two cannot be mixed up. Owned by the runtime (one per Runtime), empty until RegisterUi.
+class UiWorld {
+public:
+    UiWorld();
+    ~UiWorld();
+
+    UiWorld(const UiWorld&) = delete;
+    UiWorld& operator=(const UiWorld&) = delete;
+
+    [[nodiscard]] world::World& GetWorld() noexcept;
+    [[nodiscard]] const world::World& GetWorld() const noexcept;
+    [[nodiscard]] UiScheduler& GetSystems() noexcept;
+
+    // Advances the UI clock, sets the display, safe area and scale, then runs every stage. False when the schedule
+    // cannot be built (nothing runs).
+    [[nodiscard]] bool Update(const UiFrameOptions& Options);
+
+    // The draw list of the last Update (empty before the first, or without RegisterUi).
+    [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+
+    // Entity count, resources and the schedule.
+    [[nodiscard]] core::Json Inspect() const;
+
+private:
+    friend bool RegisterUi(UiWorld& Ui, std::string& OutError);
+
+    struct Impl;
+    std::unique_ptr<Impl> Self;
+};
+
+// Adds the UI: components, resources, the layout service and the ui.* systems (Bevy `UiPlugin`). Only plana::runtime
+// calls it; a build or run without UI (headless servers) never does.
+[[nodiscard]] bool RegisterUi(UiWorld& Ui, std::string& OutError);
+
+}  // namespace plana::ui

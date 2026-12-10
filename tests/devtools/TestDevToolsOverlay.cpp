@@ -122,7 +122,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
                 .BindlessTextureIndex = plana::core::UiNoTexture,
             }
         );
-        Engine.GetRenderer()->SetUiDrawList(std::move(HeavyOverlay));
+        Engine.GetRenderer()->SetUiDrawList(plana::render::UiDrawLayer::Tools, std::move(HeavyOverlay));
         REQUIRE(Engine.GetRenderer()->RenderFrame(false));
     }
 

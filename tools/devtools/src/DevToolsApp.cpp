@@ -1868,7 +1868,7 @@ struct DevToolsSession::ImplState {
         ImGui::Render();
         const ImDrawData* DrawData = ImGui::GetDrawData();
         SyncImGuiTextures(DrawData);
-        RuntimePtr->GetRenderer()->SetUiDrawList(BuildUiDrawList(DrawData));
+        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, BuildUiDrawList(DrawData));
         ++BuiltFrames;
     }
 

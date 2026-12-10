@@ -1,0 +1,123 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <string>
+
+#include "plana/core/Log.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+
+namespace {
+
+constexpr u32 PanelCount = 50;
+constexpr u32 RowsPerPanel = 19;
+
+// 1000 nodes: a root, 50 panels in a wrapping row, 19 colored rows in each (minus one to land on 1000).
+usize BuildThousandNodes(world::World& Entities) {
+    ui::NodeComponent RootNode{};
+    RootNode.Width = ui::Val::Percent(100.0f);
+    RootNode.Height = ui::Val::Percent(100.0f);
+    RootNode.FlexWrap = ui::UiFlexWrap::Wrap;
+    const world::EntityId Root = Entities.Spawn();
+    Entities.AddOrReplace<ui::NodeComponent>(Root, RootNode);
+    usize Count = 1;
+    for (u32 Panel = 0; Panel < PanelCount; ++Panel) {
+        ui::NodeComponent PanelNode{};
+        PanelNode.Width = ui::Val::Px(180.0f);
+        PanelNode.FlexDirection = ui::UiFlexDirection::Column;
+        PanelNode.Padding = {
+            .Left = ui::Val::Px(4.0f),
+            .Right = ui::Val::Px(4.0f),
+            .Top = ui::Val::Px(4.0f),
+            .Bottom = ui::Val::Px(4.0f)
+        };
+        const world::EntityId PanelEntity = Entities.Spawn();
+        Entities.AddOrReplace<ui::NodeComponent>(PanelEntity, PanelNode);
+        Entities.AddOrReplace<world::ChildOfComponent>(
+            PanelEntity,
+            world::ChildOfComponent{.Parent = Entities.MakeRef(Root)}
+        );
+        ++Count;
+        const u32 Rows = Panel + 1 == PanelCount ? RowsPerPanel - 1 : RowsPerPanel;
+        for (u32 Row = 0; Row < Rows; ++Row) {
+            ui::NodeComponent RowNode{};
+            RowNode.Height = ui::Val::Px(10.0f);
+            RowNode.Margin.Bottom = ui::Val::Px(2.0f);
+            const world::EntityId RowEntity = Entities.Spawn();
+            Entities.AddOrReplace<ui::NodeComponent>(RowEntity, RowNode);
+            Entities.AddOrReplace<world::ChildOfComponent>(
+                RowEntity,
+                world::ChildOfComponent{.Parent = Entities.MakeRef(PanelEntity)}
+            );
+            Entities.AddOrReplace<ui::BackgroundColorComponent>(
+                RowEntity,
+                ui::BackgroundColorComponent{.Color = {0.5f, 0.5f, 0.5f, 1.0f}}
+            );
+            ++Count;
+        }
+    }
+    return Count;
+}
+
+f64 MeasureUpdateMs(ui::UiWorld& Ui) {
+    const auto Start = std::chrono::steady_clock::now();
+    REQUIRE(
+        Ui.Update(ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080})
+    );
+    return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
+}
+
+// Budget: 1.5x the best of several runs measured on the reference PC (Windows Release: first layout 1.8 ms, frame
+// with nothing changed 0.5 ms, frame after 50 panels changed width 1.2 ms). Checked only in optimized builds: Debug and
+// sanitizer builds run many times slower and only log their times.
+constexpr f64 FirstLayoutBudgetMs = 1.8 * 1.5;
+constexpr f64 UnchangedFrameBudgetMs = 0.5 * 1.5;
+constexpr f64 ChangedFrameBudgetMs = 1.2 * 1.5;
+
+}  // namespace
+
+TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
+    // The first layout of a fresh UI world, best of three worlds.
+    f64 FirstMs = 1.0e9;
+    for (u32 Run = 0; Run < 3; ++Run) {
+        ui::UiWorld Fresh;
+        std::string Error;
+        REQUIRE(ui::RegisterUi(Fresh, Error));
+        REQUIRE(BuildThousandNodes(Fresh.GetWorld()) == 1000u);
+        FirstMs = std::min(FirstMs, MeasureUpdateMs(Fresh));
+        REQUIRE(Fresh.GetDrawList().Commands.size() == 949u);
+    }
+
+    ui::UiWorld Ui;
+    std::string Error;
+    REQUIRE(ui::RegisterUi(Ui, Error));
+    REQUIRE(BuildThousandNodes(Ui.GetWorld()) == 1000u);
+    (void)MeasureUpdateMs(Ui);
+    f64 UnchangedMs = 1.0e9;
+    f64 ChangedMs = 1.0e9;
+    for (u32 Run = 0; Run < 5; ++Run) {
+        UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
+        Ui.GetWorld().Each<ui::NodeComponent>([Run](world::EntityId, ui::NodeComponent& Node) {
+            if (Node.FlexDirection == ui::UiFlexDirection::Column) {
+                Node.Width = ui::Val::Px(180.0f + static_cast<f32>(Run + 1));
+            }
+        });
+        ChangedMs = std::min(ChangedMs, MeasureUpdateMs(Ui));
+    }
+    PLANA_LOG_INFO(
+        Test,
+        "UI perf: first {:.2f} ms, unchanged {:.2f} ms, changed {:.2f} ms",
+        FirstMs,
+        UnchangedMs,
+        ChangedMs
+    );
+#ifdef NDEBUG
+    CHECK(FirstMs < FirstLayoutBudgetMs);
+    CHECK(UnchangedMs < UnchangedFrameBudgetMs);
+    CHECK(ChangedMs < ChangedFrameBudgetMs);
+#endif
+}

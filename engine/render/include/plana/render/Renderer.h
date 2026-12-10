@@ -102,6 +102,13 @@ struct RendererConfig {
     asset::AssetManager* Assets = nullptr;
 };
 
+// The two 2D draw lists of a frame. Game: the game UI, drawn on the game image (the window, or the DevTools viewport
+// texture in viewport composition mode), in that image's pixels. Tools: DevTools, drawn last over the whole window.
+enum class UiDrawLayer : u8 {
+    Game,
+    Tools,
+};
+
 class Renderer {
 public:
     Renderer();
@@ -126,8 +133,8 @@ public:
     // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
-    // Submits the 2D draw list (DevTools or game UI) the next frame draws on top of the 3D image.
-    void SetUiDrawList(core::UiDrawList DrawList);
+    // Submits one layer's 2D draw list for the next frame (each frame draws the lists submitted since the last).
+    void SetUiDrawList(UiDrawLayer Layer, core::UiDrawList DrawList);
 
     // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
     // texture (GetViewportBindlessTextureIndex) while the UI draw list renders the full DevTools UI.

@@ -311,6 +311,10 @@ render::Renderer* Runtime::GetRenderer() noexcept {
     return Self->RendererLayer.get();
 }
 
+ui::UiWorld* Runtime::GetUi() noexcept {
+    return Self->Ui.get();
+}
+
 const render::Renderer* Runtime::GetRenderer() const noexcept {
     return Self->RendererLayer.get();
 }
@@ -513,6 +517,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (CandidateRenderer->Initialize(RenderConfig)) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
+            auto CandidateUi = std::make_unique<ui::UiWorld>();
+            std::string UiError;
+            if (!ui::RegisterUi(*CandidateUi, UiError)) {
+                PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", UiError);
+                return AbortInitialize();
+            }
+            Self->Ui = std::move(CandidateUi);
         } else if (RequireGraphics) {
             PLANA_LOG_ERROR(Runtime, "Required Vulkan 1.3 Renderer failed to initialize");
             return AbortInitialize();
@@ -627,6 +638,7 @@ void Runtime::Shutdown() {
     Self->TuningRegistry.Clear();
 
     Self->Assets.Shutdown();
+    Self->Ui.reset();
     if (Self->RendererLayer) {
         Self->RendererLayer->Shutdown();
         Self->RendererLayer.reset();
@@ -743,6 +755,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
             .RandomSeed = Self->Config.RandomSeed,
         };
         RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
+        RunUiFrame(0.0);
     }
     if (!Self->RendererLayer->RenderFrame(true)) {
         return false;
@@ -981,7 +994,35 @@ core::Json Runtime::Inspect() const {
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();
     }
+    if (Self->Ui != nullptr) {
+        Json["ui"] = Self->Ui->Inspect();
+    }
     return Json;
+}
+
+void Runtime::RunUiFrame(f64 DeltaSec) {
+    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
+        return;
+    }
+    render::Renderer& Target = *Self->RendererLayer;
+    // The DevTools viewport is a picture inside the window: no notch reaches it.
+    const bool OnViewport = Target.IsViewportCompositionMode();
+    const platform::WindowSafeArea Safe =
+        OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
+    const ui::UiFrameOptions Options{
+        .DeltaSec = DeltaSec,
+        .DisplayWidthPixels = OnViewport ? Target.GetViewportWidth() : Target.GetTargetWidth(),
+        .DisplayHeightPixels = OnViewport ? Target.GetViewportHeight() : Target.GetTargetHeight(),
+        .SafeArea = ui::UiSafeArea{
+            .LeftPixels = static_cast<f32>(Safe.LeftPixels),
+            .TopPixels = static_cast<f32>(Safe.TopPixels),
+            .RightPixels = static_cast<f32>(Safe.RightPixels),
+            .BottomPixels = static_cast<f32>(Safe.BottomPixels),
+        },
+    };
+    if (Self->Ui->Update(Options)) {
+        Target.SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
+    }
 }
 
 void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {

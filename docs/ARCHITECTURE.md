@@ -67,7 +67,7 @@ flowchart TD
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
         Particles["plana::particles<br/>(Effect Files / Emitter Spawning)"]
-        UI["plana::ui (planned)<br/>(ECS UI / HUD & Menus / 2D draw list)"]
+        UI["plana::ui<br/>(ECS UI / HUD & Menus / 2D draw list)"]
     end
 
     subgraph Data["World Data & Runtime Assets"]
@@ -153,6 +153,7 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
+| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
@@ -164,7 +165,7 @@ flowchart TD
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
 
 *Content-layer projects (`games/*`) are discovered from their `plana_project.json` and DAG-checked automatically ([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
-Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
+Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allowed dependency edges pre-declared in [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake).*
 
 ---
 
@@ -348,12 +349,15 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·3D 음향 · 차폐·잔향 M14 · 스트리밍 M26 · 보이스 가상화 M28]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다.
   `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다.
   `plana::audio`는 `plana::world`·`plana::physics`를 모르고 `plana::runtime`이 추출한 스냅샷만 받습니다.
-- **런타임 게임 UI (`plana::ui`)** `[예정 M16]`:
+- **런타임 게임 UI (`plana::ui`)** `[진행 M16]`:
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
     화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
-    외부 UI 라이브러리는 쓰지 않고 배치(Yoga 후보)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
+    외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
+    `ui::UiWorld`는 런타임이 렌더러와 함께 만들고(그래픽이 없으면 없음) `ui::RegisterUi`로 컴포넌트·리소스·시스템을 받으며, 자기 `world::World`와 `UiStage` 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)의 스케줄러를 렌더 프레임마다 실시간 UI 시계로 돌립니다.
+    길이는 1920×1080 기준 픽셀이고 `UiScale`이 화면 픽셀로 바꾸며, 루트는 창의 `UiSafeArea` 안에 놓입니다.
+    UI 그리기 목록은 렌더러의 게임 층으로 가고 DevTools는 도구 층에 그려, DevTools 뷰포트 모드에서는 게임 UI가 뷰포트 그림 위에 합성됩니다.
     UI는 게임 `World`를 직접 바꾸지 않고, 버튼의 `UiActionRequest`가 다음 틱에 게임으로 들어갑니다.
     게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).

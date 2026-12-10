@@ -485,6 +485,7 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
             return false;
         }
         RunFrameHooks(FrameHookPoint::BeforeRender, Context);
+        RunUiFrame(Context.FrameDeltaSec);
     }
     Stages.Lap(world::SystemStage::RenderSync);
 

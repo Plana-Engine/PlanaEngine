@@ -64,6 +64,10 @@ namespace plana::anim {
 class AnimationEngine;
 }  // namespace plana::anim
 
+namespace plana::ui {
+class UiWorld;
+}  // namespace plana::ui
+
 namespace plana::runtime {
 
 enum class RuntimeMode : u8 {
@@ -404,6 +408,8 @@ public:
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
+    // The game UI's world, drawn on every rendered frame; nullptr without graphics (headless servers have no UI).
+    [[nodiscard]] ui::UiWorld* GetUi() noexcept;
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
@@ -471,6 +477,8 @@ private:
     void RegisterCoreTuningDomains();
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] bool RegisterEngineSystems();
+    // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.
+    void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.
