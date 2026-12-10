@@ -455,8 +455,7 @@ static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformCompon
 // Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
 static_assert(
-    !CanSpawn<
-        plana::gameplay::GameWorld<plana::world::Reads<>, plana::world::Writes<plana::world::NameComponent>>>
+    !CanSpawn<plana::gameplay::GameWorld<plana::world::Reads<>, plana::world::Writes<plana::world::NameComponent>>>
 );
 
 // Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const

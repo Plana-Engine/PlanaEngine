@@ -365,7 +365,12 @@ void StepParticles(ParticlesSystemWorld& World) {
 
 }  // namespace
 
-bool AddParticleSystems(SystemScheduler& Systems, World& TargetWorld, ParticleSimulation& Particles, std::string& OutError) {
+bool AddParticleSystems(
+    SystemScheduler& Systems,
+    World& TargetWorld,
+    ParticleSimulation& Particles,
+    std::string& OutError
+) {
     TargetWorld.SetService(Particles);
     return Systems.AddSystem(
         MakeSystem({.Name = "world.particles", .Stage = SystemStage::Animation}, &StepParticles),

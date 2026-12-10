@@ -116,8 +116,8 @@ public:
         return Target->GetUuid(Entity);
     }
     // Deferred structural changes (world::Commands), applied at the next sync point (World::ApplyCommands). Game code
-    // makes entities only as prefabs: GetCommands().SpawnPrefab(prefabs::Name(), Options); GetCommands().Despawn(Entity)
-    // despawns Entity with its children.
+    // makes entities only as prefabs: GetCommands().SpawnPrefab(prefabs::Name(), Options);
+    // GetCommands().Despawn(Entity) despawns Entity with its children.
     [[nodiscard]] Commands& GetCommands() const noexcept {
         return Target->GetCommands();
     }

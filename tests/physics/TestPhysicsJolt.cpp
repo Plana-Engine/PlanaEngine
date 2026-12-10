@@ -3,8 +3,8 @@
 #include <cmath>
 #include <string>
 
-#include "TestPhysicsSync.h"
 #include "TestConsoleSilence.h"
+#include "TestPhysicsSync.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"

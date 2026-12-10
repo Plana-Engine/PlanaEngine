@@ -59,9 +59,9 @@ template <typename ViewType>
 concept HasWorldGetter = requires(const ViewType& View) { View.GetWorld(); };
 
 // Reads come back const, Writes mutable, anything undeclared does not compile.
-static_assert(std::is_same_v<
-              decltype(std::declval<WideWorld&>().TryGet<world::NameComponent>({})),
-              const world::NameComponent*>);
+static_assert(
+    std::is_same_v<decltype(std::declval<WideWorld&>().TryGet<world::NameComponent>({})), const world::NameComponent*>
+);
 static_assert(std::is_same_v<
               decltype(std::declval<WideWorld&>().TryGet<world::TransformComponent>({})),
               world::TransformComponent*>);

@@ -1,8 +1,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include "TestPhysicsSync.h"
 #include "TestConsoleSilence.h"
+#include "TestPhysicsSync.h"
 #include "plana/core/JobSystem.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"

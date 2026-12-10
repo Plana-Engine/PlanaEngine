@@ -76,7 +76,8 @@ TEST_CASE(
                 [this](InputOnlyWorld& World) {
                     World.Each<gameplay::PlayerComponent>([&](world::EntityId,
                                                               const gameplay::PlayerComponent& Player) {
-                        const platform::ResolvedInputActions& Input = World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
+                        const platform::ResolvedInputActions& Input =
+                            World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
                         SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory");
                         SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1");
                     });

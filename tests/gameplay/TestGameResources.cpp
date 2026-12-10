@@ -62,9 +62,7 @@ public:
             return false;
         }
         return Systems.Add<ObserveWorld>(
-            {.Name = "key_game.observe",
-             .Stage = world::SystemStage::PostPhysics,
-             .After = {"key_game.collect"}},
+            {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
             [this](ObserveWorld& World) {
                 const KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                 LastSeenCount = Keys.Count;

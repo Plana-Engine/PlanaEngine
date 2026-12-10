@@ -1047,8 +1047,7 @@ void SyncRagdollsToWorld(
         const f32 MaxLinearSpeed = std::sqrt(MaxLinearSpeedSquared);
         const f32 MaxAngularSpeed = std::sqrt(MaxAngularSpeedSquared);
 
-        if (auto* CharacterRun =
-                TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity)) {
+        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity)) {
             const JPH::BodyID PelvisBody = Instance.GetBodyID(0);
             CharacterRun->VelocityMps = PelvisBody.IsInvalid()
                 ? core::Vec3{0.0f, 0.0f, 0.0f}

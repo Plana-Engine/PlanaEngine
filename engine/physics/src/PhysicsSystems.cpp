@@ -33,7 +33,11 @@ bool AddPhysicsSystems(
 ) {
     TargetWorld.SetService(Physics);
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync}, &SyncToWorld, PhysicsWrite),
+        world::MakeSystem(
+            {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
+            &SyncToWorld,
+            PhysicsWrite
+        ),
         OutError
     );
 }

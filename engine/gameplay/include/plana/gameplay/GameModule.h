@@ -53,11 +53,12 @@ private:
 };
 
 // The part of PhysicsWorld game code may use: queries only (scene queries, body activity, read-only tuning). Contacts
-// are CollisionMessage messages (ReadMessages on the system's view). Commands are requests (plana/physics/PhysicsRequests.h):
-// physics owns the Transform of what it moves and every body's RigidBodyRuntimeComponent velocity, so a game moves a
-// body or character with TeleportRequest and changes a velocity with SetVelocityRequest; one-shots are
-// BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest. Stepping, syncing, resetting and shutting down the
-// simulation, and editing tuning stores, stay with the engine (ARCHITECTURE.md 3.5).
+// are CollisionMessage messages (ReadMessages on the system's view). Commands are requests
+// (plana/physics/PhysicsRequests.h): physics owns the Transform of what it moves and every body's
+// RigidBodyRuntimeComponent velocity, so a game moves a body or character with TeleportRequest and changes a velocity
+// with SetVelocityRequest; one-shots are BodyImpulseRequest, CharacterJumpRequest, RagdollActivateRequest. Stepping,
+// syncing, resetting and shutting down the simulation, and editing tuning stores, stay with the engine
+// (ARCHITECTURE.md 3.5).
 class GamePhysics {
 public:
     // An engine service game systems declare in Reads<> (GetResource<GamePhysics>()).
@@ -144,7 +145,8 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
         "Reads<>/Writes<> lists an engine service; a game reads only gameplay::GamePhysics (in Reads<>)"
     );
 
-    using Type = world::SystemWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>, world::Sends<SendTypes...>>;
+    using Type =
+        world::SystemWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>, world::Sends<SendTypes...>>;
 };
 
 // What a game system body gets instead of the World: the engine's one system view (world::SystemWorld) with the
