@@ -1168,15 +1168,15 @@ void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
     ++Sim.StepsExecuted;
 }
 
-void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
+void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncToWorld");
     if (!IsInitialized()) {
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    SyncCharactersToWorld(*Impl, Sim, TargetWorld);
-    SyncRagdollsToWorld(*this, *Impl, Sim, TargetWorld, Sim.LastFixedDeltaSec);
+    SyncCharactersToWorld(Sim, TargetWorld);
+    SyncRagdollsToWorld(*this, Sim, TargetWorld, Sim.LastFixedDeltaSec);
 
     const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
 
@@ -1216,7 +1216,7 @@ void PhysicsWorld::SyncToWorld(world::World& TargetWorld) {
 
         const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
         const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
-        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
             BodyRun->LinearVelocityMps = LinearVelocity;
             BodyRun->AngularVelocityRadPerSec = AngularVelocity;
         }

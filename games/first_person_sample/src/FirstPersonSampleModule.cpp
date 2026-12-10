@@ -37,16 +37,20 @@ struct PendingShot {
 };
 
 using FireWorld = gameplay::GameWorld<
-    gameplay::Reads<
+    world::Reads<
+        world::FixedTime,
+        gameplay::PlayerInputs,
         gameplay::FirstPersonCameraComponent,
         gameplay::PlayerComponent,
         physics::CharacterControllerComponent,
         world::ChildOfComponent,
         world::TransformComponent>,
-    gameplay::Writes<ProjectileLauncherComponent, ProjectileComponent>>;
+    world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
+    world::Sends<world::ParticleBurstRequest>>;
 using HitsWorld = gameplay::GameWorld<
-    gameplay::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
-    gameplay::Writes<ProjectileComponent>>;
+    world::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
+    world::Writes<ProjectileComponent>,
+    world::Sends<world::ParticlePlayRequest>>;
 
 // Live balls of one launcher, for the MaxLiveProjectiles limit.
 struct LauncherBalls {
@@ -97,7 +101,7 @@ struct LauncherBalls {
     WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*PlayerEntity*/,
                                                  const gameplay::PlayerComponent& Player) {
         if (Found == nullptr && WorldRef.Resolve(Player.Controlled) == Character) {
-            Found = &WorldRef.GetPlayerInput(Player);
+            Found = &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
         }
     });
     return Found;
@@ -126,7 +130,7 @@ void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
 
 // Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.
 void FireProjectiles(FireWorld& WorldRef) {
-    const auto DeltaSec = static_cast<f32>(WorldRef.GetFixedTime().DeltaSec);
+    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
 
     std::vector<PendingShot> Shots;
@@ -260,9 +264,9 @@ void FirstPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
 
 bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
     // Input: the player's keyboard and pad drive the player character.
-    gameplay::GameSystemDescription PlayerInput{};
+    world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "first_person_sample.player_character_input";
-    PlayerInput.Stage = gameplay::GameSystemStage::Input;
+    PlayerInput.Stage = world::SystemStage::Input;
     if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
             std::move(PlayerInput),
             gameplay::ApplyPlayerCharacterInput,
@@ -272,18 +276,18 @@ bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     }
 
     // PrePhysics, before the physics sync: a ball created this tick gets its body in the same physics step.
-    gameplay::GameSystemDescription Fire{};
+    world::SystemPlacement Fire{};
     Fire.Name = "first_person_sample.fire_projectiles";
-    Fire.Stage = gameplay::GameSystemStage::PrePhysics;
+    Fire.Stage = world::SystemStage::PrePhysics;
     Fire.Before = {"physics.sync_from_world"};
     if (!Systems.Add<FireWorld>(std::move(Fire), FireProjectiles, OutError)) {
         return false;
     }
 
     // PostPhysics: reads the contacts of the physics step that just ran.
-    gameplay::GameSystemDescription Hits{};
+    world::SystemPlacement Hits{};
     Hits.Name = "first_person_sample.projectile_hits";
-    Hits.Stage = gameplay::GameSystemStage::PostPhysics;
+    Hits.Stage = world::SystemStage::PostPhysics;
     return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits, OutError);
 }
 

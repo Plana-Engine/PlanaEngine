@@ -42,6 +42,9 @@ struct AudioStreamHandle {
 
 class AudioEngine final {
 public:
+    // An engine service (plana::world EngineService): the audio.update system declares it to mix the tick's frames.
+    static constexpr std::string_view ServiceName = "AudioEngine";
+
     AudioEngine();
     ~AudioEngine();
     AudioEngine(const AudioEngine&) = delete;

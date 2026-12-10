@@ -9,6 +9,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestPhysicsSync.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -250,7 +251,7 @@ TEST_CASE(
     for (plana::i32 Tick = 0; Tick < 30; ++Tick) {
         Physics.SyncFromWorld(World, 1.0 / 60.0);
         Physics.Step(World, 1.0 / 60.0);
-        Physics.SyncToWorld(World);
+        plana::test::SyncPhysicsToWorld(Physics, World);
     }
 
     // Floor (1) + Character native inner body (1) = 2 total Jolt bodies (no 3rd leaked standalone collider).
@@ -277,7 +278,7 @@ TEST_CASE(
     World.ClearMessages();
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
-    Physics.SyncToWorld(World);
+    plana::test::SyncPhysicsToWorld(Physics, World);
     bool SawCharacterTrigger = false;
     for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
         if (Contact.IsTriggerOverlap &&
@@ -301,7 +302,7 @@ TEST_CASE(
     World.AddOrReplace<physics::CharacterExternalControlComponent>(Driver);
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
-    Physics.SyncToWorld(World);
+    plana::test::SyncPhysicsToWorld(Physics, World);
     const core::WorldPosition64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
@@ -309,7 +310,7 @@ TEST_CASE(
     REQUIRE(World.Despawn(Driver));
     Physics.SyncFromWorld(World, 1.0 / 60.0);
     Physics.Step(World, 1.0 / 60.0);
-    Physics.SyncToWorld(World);
+    plana::test::SyncPhysicsToWorld(Physics, World);
     CHECK(Physics.GetTotalBodyCount() == 1u);
 
     Physics.Shutdown();

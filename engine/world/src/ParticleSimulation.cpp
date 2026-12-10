@@ -9,6 +9,8 @@
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
 #include "plana/world/Components.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -215,7 +217,7 @@ void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     }
 }
 
-void ParticleSimulation::Step(World& TargetWorld) {
+void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
     for (auto& [Id, Instance] : EntityInstances) {
         Instance.Detached = true;
     }
@@ -226,10 +228,9 @@ void ParticleSimulation::Step(World& TargetWorld) {
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     // Components are only read: nothing particles do changes the simulation state.
-    const World& ReadWorld = TargetWorld;
-    ReadWorld.Each<GlobalTransformComponent, ParticleEffectComponent>(
+    TargetWorld.Each<GlobalTransformComponent, ParticleEffectComponent>(
         [&](EntityId Entity, const GlobalTransformComponent& Transform, const ParticleEffectComponent& Component) {
-            const core::Uuid Id = ReadWorld.GetUuid(Entity);
+            const core::Uuid Id = TargetWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
                 Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
@@ -348,6 +349,33 @@ core::Json ParticleSimulation::Inspect() const {
 u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept {
     core::RandomStream Random = core::RandomStream::FromKeys({State.RenderKey, State.SpawnedTotal});
     return static_cast<u32>(Random.NextU64() >> 32U);
+}
+
+namespace {
+
+using ParticlesSystemWorld = SystemWorld<
+    Reads<GlobalTransformComponent, ParticleEffectComponent>,
+    Writes<ParticleSimulation>,
+    Sends<>,
+    Takes<ParticlePlayRequest, ParticleBurstRequest>>;
+
+void StepParticles(ParticlesSystemWorld& World) {
+    World.GetResource<ParticleSimulation>().Step(World);
+}
+
+}  // namespace
+
+bool AddParticleSystems(
+    SystemScheduler& Systems,
+    World& TargetWorld,
+    ParticleSimulation& Particles,
+    std::string& OutError
+) {
+    TargetWorld.SetService(Particles);
+    return Systems.AddSystem(
+        MakeSystem({.Name = "world.particles", .Stage = SystemStage::Animation}, &StepParticles),
+        OutError
+    );
 }
 
 }  // namespace plana::world

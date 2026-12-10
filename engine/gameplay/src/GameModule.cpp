@@ -28,64 +28,47 @@ std::string GameInputContexts::GetActiveContext() const {
     return Map != nullptr ? Map->GetActiveContext() : std::string{};
 }
 
-world::SystemStage ToSystemStage(GameSystemStage Stage) noexcept {
-    switch (Stage) {
-        case GameSystemStage::Input:
-            return world::SystemStage::Input;
-        case GameSystemStage::PrePhysics:
-            return world::SystemStage::PrePhysics;
-        case GameSystemStage::Physics:
-            return world::SystemStage::Physics;
-        case GameSystemStage::TransformSync:
-            return world::SystemStage::TransformSync;
-        case GameSystemStage::PostPhysics:
-            return world::SystemStage::PostPhysics;
-        case GameSystemStage::Animation:
-            return world::SystemStage::Animation;
-    }
-    return world::SystemStage::PrePhysics;
-}
-
 GameSystemRegistrar::GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix)
     : Systems(&InSystems)
     , NamePrefix(std::move(InNamePrefix)) {}
 
 bool GameSystemRegistrar::AddErased(
-    GameSystemDescription Description,
+    world::SystemPlacement Placement,
     const world::SystemAccess& ReadNames,
     world::SystemAccess WriteNames,
     ErasedRun Run,
     std::string& OutError
 ) {
-    if (!Description.Name.starts_with(NamePrefix) || Description.Name.size() == NamePrefix.size()) {
-        OutError = std::format("game system '{}' must be named '{}<system>'", Description.Name, NamePrefix);
+    if (!Placement.Name.starts_with(NamePrefix) || Placement.Name.size() == NamePrefix.size()) {
+        OutError = std::format("game system '{}' must be named '{}<system>'", Placement.Name, NamePrefix);
+        return false;
+    }
+    // Game state changes only in fixed ticks; rendering only reads it (ARCHITECTURE.md 3.5).
+    if (!world::IsFixedTickStage(Placement.Stage)) {
+        OutError = std::format(
+            "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages Input..Animation",
+            Placement.Name,
+            world::SystemStageToString(Placement.Stage)
+        );
         return false;
     }
     world::SystemDescription EngineDescription{};
-    EngineDescription.Name = std::move(Description.Name);
-    EngineDescription.Stage = ToSystemStage(Description.Stage);
-    EngineDescription.After = std::move(Description.After);
-    EngineDescription.Before = std::move(Description.Before);
+    EngineDescription.Name = std::move(Placement.Name);
+    EngineDescription.Stage = Placement.Stage;
+    EngineDescription.After = std::move(Placement.After);
+    EngineDescription.Before = std::move(Placement.Before);
     // Prefabs a PrePhysics game system spawns enter at the world.apply_commands sync point, before physics.
     if (EngineDescription.Stage == world::SystemStage::PrePhysics) {
         EngineDescription.Before.emplace_back("world.apply_commands");
     }
-    // Every game system gets the tick's time and input (GameWorld::GetFixedTime / GetPlayerInput).
-    EngineDescription.Reads = ReadNames.With(world::Access<world::FixedTime, PlayerInputs>());
+    EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
-        if (RunContext.TargetWorld == nullptr) {
+        const auto* const Time = std::as_const(*RunContext.TargetWorld).TryGetResource<world::FixedTime>();
+        if (Time == nullptr || Time->IsPaused()) {
             return;
         }
-        const world::World& ReadWorld = *RunContext.TargetWorld;
-        const auto* const Context = ReadWorld.TryGetResource<GameModuleContext>();
-        const auto* const Time = ReadWorld.TryGetResource<world::FixedTime>();
-        const auto* const Input = ReadWorld.TryGetResource<PlayerInputs>();
-        if (Context == nullptr || Time == nullptr || Input == nullptr || !Context->Physics.IsValid() ||
-            Time->IsPaused()) {
-            return;
-        }
-        Body(*RunContext.TargetWorld, *Time, *Input, Context->Physics);
+        Body(*RunContext.TargetWorld);
     };
     return Systems->AddSystem(std::move(EngineDescription), OutError);
 }

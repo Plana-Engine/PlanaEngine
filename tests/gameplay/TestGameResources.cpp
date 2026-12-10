@@ -33,8 +33,8 @@ struct KeysCollectedResource {
     }
 };
 
-using CollectWorld = gameplay::GameWorld<gameplay::Reads<>, gameplay::Writes<KeysCollectedResource>>;
-using ObserveWorld = gameplay::GameWorld<gameplay::Reads<KeysCollectedResource>, gameplay::Writes<>>;
+using CollectWorld = gameplay::GameWorld<world::Reads<>, world::Writes<KeysCollectedResource>>;
+using ObserveWorld = gameplay::GameWorld<world::Reads<KeysCollectedResource>, world::Writes<>>;
 
 // Counts one key per tick and lets a later system read the count.
 class KeyGameModule final : public gameplay::IGameModule {
@@ -51,7 +51,7 @@ public:
 
     bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
         if (!Systems.Add<CollectWorld>(
-                {.Name = "key_game.collect", .Stage = gameplay::GameSystemStage::PrePhysics},
+                {.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics},
                 [](CollectWorld& World) {
                     KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                     ++Keys.Count;
@@ -62,9 +62,7 @@ public:
             return false;
         }
         return Systems.Add<ObserveWorld>(
-            {.Name = "key_game.observe",
-             .Stage = gameplay::GameSystemStage::PostPhysics,
-             .After = {"key_game.collect"}},
+            {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
             [this](ObserveWorld& World) {
                 const KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                 LastSeenCount = Keys.Count;

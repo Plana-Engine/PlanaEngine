@@ -18,9 +18,9 @@ public:
 
     [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
         return Systems.Add<gameplay::PlayerCharacterInputWorld>(
-            gameplay::GameSystemDescription{
+            world::SystemPlacement{
                 .Name = "player_input_test.player_character_input",
-                .Stage = gameplay::GameSystemStage::Input,
+                .Stage = world::SystemStage::Input,
             },
             gameplay::ApplyPlayerCharacterInput,
             OutError

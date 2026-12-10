@@ -156,6 +156,11 @@ bool SystemScheduler::IsSystemEnabled(std::string_view Name) const noexcept {
     return Entry != nullptr && Entry->Enabled;
 }
 
+void SystemScheduler::SetEngineOrder(std::vector<std::string> Order) {
+    EngineOrder = std::move(Order);
+    Dirty = true;
+}
+
 bool SystemScheduler::Build(std::string& OutError) {
     if (Running) {
         OutError = "cannot rebuild the schedule while a stage is running";
@@ -183,6 +188,35 @@ bool SystemScheduler::Build(std::string& OutError) {
         PLANA_LOG_ERROR(World, "System schedule build failed: {}", LastBuildError);
         return false;
     };
+
+    // The engine stage table (SetEngineOrder): a name runs after the one before it in the same stage.
+    usize Previous = Count;
+    for (const std::string& Name : EngineOrder) {
+        const usize Current = IndexOf(Name);
+        if (Current == Count) {
+            return Fail(std::format("the engine order names unknown system '{}'", Name));
+        }
+        if (Previous != Count) {
+            const SystemStage PreviousStage = Systems[Previous].Description.Stage;
+            const SystemStage CurrentStage = Systems[Current].Description.Stage;
+            if (CurrentStage < PreviousStage) {
+                return Fail(
+                    std::format(
+                        "the engine order lists '{}' ({}) after '{}' of the later stage {}",
+                        Name,
+                        SystemStageToString(CurrentStage),
+                        Systems[Previous].Description.Name,
+                        SystemStageToString(PreviousStage)
+                    )
+                );
+            }
+            if (CurrentStage == PreviousStage) {
+                Successors[Previous].push_back(Current);
+                ++InDegree[Current];
+            }
+        }
+        Previous = Current;
+    }
 
     for (usize Index = 0; Index < Count; ++Index) {
         const SystemDescription& Description = Systems[Index].Description;
@@ -507,6 +541,7 @@ core::Json SystemScheduler::Inspect() const {
     return core::Json{
         {"subsystem", "plana::world::SystemScheduler"},
         {"built", !Dirty},
+        {"engine_order", ToJsonArray(EngineOrder)},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
         {"access_check", AccessCheckEnabled},
