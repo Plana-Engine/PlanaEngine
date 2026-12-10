@@ -145,7 +145,7 @@ if(INHERITANCE_ERRORS)
 endif()
 
 # Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not include the engine's timer, job, file,
-# process or platform headers or use core::Timer; time comes from GameWorld::GetFixedTime(). Game code logs only
+# process or platform headers or use core::Timer; time comes from the world::FixedTime resource. Game code logs only
 # through plana/gameplay/GameLog.h, so its lines always carry the Game log category. Standard-library clock, thread,
 # file and random calls are checked by clang-tidy custom-game-nondeterministic-call (cmake/ClangTidyCustomChecks.yaml).
 file(GLOB_RECURSE GAME_CODE_FILES
@@ -178,7 +178,7 @@ if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
         "Game code uses an engine timer, job, file, process or platform header, core::Timer or an engine log macro "
-        "(AGENTS.md rule `multiplayer-ready`; use GameWorld::GetFixedTime() for time and PLANA_GAME_LOG_* from "
+        "(AGENTS.md rule `multiplayer-ready`; read the world::FixedTime resource for time and PLANA_GAME_LOG_* from "
         "plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 

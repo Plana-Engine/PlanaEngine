@@ -411,8 +411,8 @@ public:
 
     // --- Game resources ---
     // Game-wide simulation state (plana/world/GameResource.h). The game module registers each type once, in
-    // IGameModule::OnRegisterComponents; registering it again only puts it back to its default. Unlike the engine
-    // resources above, Clear() (scene load) resets it to its default like entities.
+    // IGameModule::OnRegisterComponents (gameplay::GameComponentRegistrar); registering it again only puts it back to
+    // its default. Unlike the engine resources above, Clear() (scene load) resets it to its default like entities.
     template <GameResource ResourceType>
     void RegisterGameResource() {
         const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();

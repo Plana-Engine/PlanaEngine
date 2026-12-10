@@ -1036,7 +1036,8 @@ TEST_CASE(
             Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
             if (Module != nullptr) {
-                Module->OnRegisterComponents(Staging);
+                plana::gameplay::GameComponentRegistrar Registrar(Staging);
+                Module->OnRegisterComponents(Registrar);
             }
             std::string LoadError;
             CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath, LoadError));
