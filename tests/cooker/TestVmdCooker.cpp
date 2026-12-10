@@ -460,6 +460,68 @@ TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cook
     CHECK(TruncatedBake.error().Code == core::ErrorCode::InvalidData);
 }
 
+TEST_CASE("VMD sections are read to their exact size and a cut-off one is named", "[cooker][anim]") {
+    // A motion that parses fails next on the model, so "not valid glTF JSON" means the VMD bytes were accepted.
+    const auto Bake = [](const VmdWriter& Writer) {
+        return cooker::BakeVmdMotion(Writer.Bytes, "not json");
+    };
+    const auto ExpectParsed = [&](const VmdWriter& Writer) {
+        const core::Result<cooker::BakedVmdMotion> Baked = Bake(Writer);
+        REQUIRE_FALSE(Baked);
+        CHECK(Baked.error().Message == "model is not valid glTF JSON");
+    };
+    const auto ExpectFails = [&](const VmdWriter& Writer, std::string_view MessagePart) {
+        const core::Result<cooker::BakedVmdMotion> Baked = Bake(Writer);
+        REQUIRE_FALSE(Baked);
+        CHECK(Baked.error().Code == core::ErrorCode::InvalidData);
+        INFO(Baked.error().Message);
+        CHECK(Baked.error().Message.find(MessagePart) != std::string::npos);
+    };
+
+    // One bone key that exactly fills the rest of the file; the later sections are missing, which is allowed.
+    VmdWriter ExactFit;
+    ExactFit.Put(u32{1});
+    ExactFit.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {20, 20, 107, 107});
+    ExpectParsed(ExactFit);
+
+    // Morph, camera, light, self-shadow and IK counts each cut off after two bytes.
+    for (u32 EmptySections = 1; EmptySections <= 5u; ++EmptySections) {
+        VmdWriter Cut;
+        for (u32 Section = 0; Section < EmptySections; ++Section) {
+            Cut.Put(u32{0});
+        }
+        Cut.Put(u16{1});
+        ExpectFails(Cut, "truncated section count");
+    }
+
+    // Self-shadow keys are 9 bytes each and skipped whole: the IK count after them reads as zero.
+    VmdWriter Shadow;
+    for (u32 Section = 0; Section < 4u; ++Section) {
+        Shadow.Put(u32{0});
+    }
+    Shadow.Put(u32{1});
+    Shadow.Name(std::string(9, '\xff'), 9);
+    Shadow.Put(u32{0});
+    ExpectParsed(Shadow);
+
+    // An IK key that claims more states than the file holds.
+    VmdWriter IkStates;
+    for (u32 Section = 0; Section < 5u; ++Section) {
+        IkStates.Put(u32{0});
+    }
+    IkStates.Put(u32{1});
+    IkStates.Put(u32{0});
+    IkStates.Put(u8{1});
+    IkStates.Put(u32{5});
+    ExpectFails(IkStates, "truncated IK states");
+
+    cooker::VmdCookOptions ZeroRate{};
+    ZeroRate.SampleRateHz = 0.0f;
+    const core::Result<cooker::BakedVmdMotion> Zero = cooker::BakeVmdMotion(MakeVmd(), MakeModelGltf(), ZeroRate);
+    REQUIRE_FALSE(Zero);
+    CHECK(Zero.error().Message == "sample rate must be 1..1000 Hz");
+}
+
 TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim]") {
     // A node between the root and Center that no skin lists: the glTF cooker makes it a joint and switches to
     // parent-before-child order (root, Gap, Center, mmd_2, mmd_3), so Center is joint 2, not its skins[0] slot 1.
