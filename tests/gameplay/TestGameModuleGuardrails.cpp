@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,36 +55,31 @@ TEST_CASE(
             Context.InputContexts.SetActiveContext("Dialogue");
         }
 
-        bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+        core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
             // The usual player controls: they must see no move or sprint while "Dialogue" is active.
-            if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+            if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
                     world::SystemPlacement{
                         .Name = "custom_input_module.player_character_input",
                         .Stage = world::SystemStage::Input,
                     },
-                    gameplay::ApplyPlayerCharacterInput,
-                    OutError
-                )) {
-                return false;
+                    gameplay::ApplyPlayerCharacterInput
+                );
+                !Added) {
+                return Added;
             }
             world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = world::SystemStage::Input;
             using InputOnlyWorld =
                 gameplay::GameWorld<world::Reads<gameplay::PlayerInputs, gameplay::PlayerComponent>, world::Writes<>>;
-            return Systems.Add<InputOnlyWorld>(
-                std::move(Description),
-                [this](InputOnlyWorld& World) {
-                    World.Each<gameplay::PlayerComponent>([&](world::EntityId,
-                                                              const gameplay::PlayerComponent& Player) {
-                        const platform::ResolvedInputActions& Input =
-                            World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
-                        SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory");
-                        SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1");
-                    });
-                },
-                OutError
-            );
+            return Systems.Add<InputOnlyWorld>(std::move(Description), [this](InputOnlyWorld& World) {
+                World.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
+                    const platform::ResolvedInputActions& Input =
+                        World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
+                    SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory");
+                    SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1");
+                });
+            });
         }
     };
 
@@ -312,18 +308,29 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     using namespace plana;
     world::SystemScheduler Scheduler;
     gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
-    std::string Error;
-    CHECK_FALSE(Registrar.Add<PlayerOnlyWorld>(
+    const core::Result<void> PerFrame = Registrar.Add<PlayerOnlyWorld>(
         {.Name = "stage_game.draw", .Stage = world::SystemStage::RenderSync},
-        ReadNothing,
-        Error
-    ));
-    CHECK(Error.find("per-frame stage") != std::string::npos);
-    CHECK(Registrar.Add<PlayerOnlyWorld>(
+        ReadNothing
+    );
+    REQUIRE_FALSE(PerFrame);
+    CHECK(PerFrame.error().Code == core::ErrorCode::InvalidData);
+    CHECK(PerFrame.error().Message.find("per-frame stage") != std::string::npos);
+    const core::Result<void> NoRun = Registrar.Add<PlayerOnlyWorld>(
+        {.Name = "stage_game.empty", .Stage = world::SystemStage::Animation},
+        std::function<void(PlayerOnlyWorld&)>{}
+    );
+    REQUIRE_FALSE(NoRun);
+    CHECK(NoRun.error().Message == "game system 'stage_game.empty' has no Run function");
+    CHECK(
+        Registrar.Add<PlayerOnlyWorld>({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing)
+    );
+    // The scheduler refuses a second system with the same name.
+    const core::Result<void> Twice = Registrar.Add<PlayerOnlyWorld>(
         {.Name = "stage_game.tick", .Stage = world::SystemStage::Animation},
-        ReadNothing,
-        Error
-    ));
+        ReadNothing
+    );
+    REQUIRE_FALSE(Twice);
+    CHECK(Twice.error().Message == "system 'stage_game.tick' is already registered");
 
     gameplay::PlayerInputs Inputs{};
     Inputs.Slots[2].ActiveContext = "Driving";

@@ -128,10 +128,14 @@ bool Runtime::RegisterEngineSystems() {
         (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (AllAdded && Module != nullptr) {
-        std::string ModuleError;
         gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
-        if (!Module->OnRegisterSystems(Registrar, ModuleError)) {
-            PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnRegisterSystems: {}", Module->GetName(), ModuleError);
+        if (const core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
+            PLANA_LOG_ERROR(
+                Runtime,
+                "GameModule '{}' failed OnRegisterSystems: {}",
+                Module->GetName(),
+                Registered.error().Message
+            );
             AllAdded = false;
         }
     }
