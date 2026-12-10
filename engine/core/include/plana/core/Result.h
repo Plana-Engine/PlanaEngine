@@ -57,7 +57,7 @@ struct Error {
 
     // "<Context>: <Message>", so the full chain reads from the outermost caller down to the first failure.
     [[nodiscard]] Error WithContext(std::string_view Context) const& {
-        return Error{Code, std::string(Context) + ": " + Message};
+        return Error{.Code = Code, .Message = std::string(Context) + ": " + Message};
     }
     [[nodiscard]] Error WithContext(std::string_view Context) && {
         Message.insert(0, std::string(Context) + ": ");
@@ -86,7 +86,7 @@ private:
 };
 
 [[nodiscard]] inline Unexpected Fail(ErrorCode Code, std::string Message) {
-    return Unexpected(Error{Code, std::move(Message)});
+    return Unexpected(Error{.Code = Code, .Message = std::move(Message)});
 }
 
 // Passes an error from a callee up, usually with context: return core::Fail(Loaded.error().WithContext("scene"));

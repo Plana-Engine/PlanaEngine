@@ -107,7 +107,8 @@ TEST_CASE("Result moves its value and error out without copying", "[core][result
     REQUIRE(Moved.Code == ErrorCode::DeviceLost);
     REQUIRE(Moved.Message == "gpu");
 
-    const Error Chained = Error{ErrorCode::Cancelled, "stopped"}.WithContext("cook").WithContext("batch");
+    const Error Chained =
+        Error{.Code = ErrorCode::Cancelled, .Message = "stopped"}.WithContext("cook").WithContext("batch");
     REQUIRE(Chained.Code == ErrorCode::Cancelled);
     REQUIRE(Chained.Message == "batch: cook: stopped");
 }
@@ -123,7 +124,7 @@ TEST_CASE("Result<void> is success by default and carries an error on failure", 
     REQUIRE(Odd.error().Code == ErrorCode::Refused);
     REQUIRE(Odd.error().Message == "odd");
 
-    Result<void> Unsupported = Fail(Error{ErrorCode::Unsupported, "format 2"});
+    Result<void> Unsupported = Fail(Error{.Code = ErrorCode::Unsupported, .Message = "format 2"});
     const Error Taken = std::move(Unsupported).error();
     REQUIRE(Taken.Code == ErrorCode::Unsupported);
     REQUIRE(Taken.Message == "format 2");
