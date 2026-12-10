@@ -788,6 +788,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationPostureRequest>();
     TargetWorld.RegisterRequest<AnimationMovementRequest>();
     TargetWorld.RegisterRequest<AnimationRagdollPoseRequest>();
+    TargetWorld.RegisterMessage<AnimationNotifyMessage>();
 }
 
 void AnimationEngine::ResetCaches() {
@@ -1133,8 +1134,9 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
             continue;
         }
         TotalJoints += static_cast<u32>(Item.MeshRun->SkinningMatrices.size());
-        for (const AnimationNotifyMessage& Notify : Item.State->LocalNotifies) {
-            TargetWorld.WriteMessage(Notify);
+        for (AnimationNotifyMessage Notify : Item.State->LocalNotifies) {
+            Notify.Source = TargetWorld.MakeRef(Item.Entity);
+            TargetWorld.WriteMessage(std::move(Notify));
         }
     }
 

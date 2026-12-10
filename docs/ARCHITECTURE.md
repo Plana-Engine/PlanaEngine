@@ -404,7 +404,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **엔진 → 게임 메시지**: 이번 틱에 일어난 일(물리 접촉 `physics::CollisionMessage`, 애니메이션 알림 `anim::AnimationNotifyMessage`)은 쓰는 시스템이 `World::WriteMessage`로 남기고, 읽는 시스템은 `Reads<...>`에 메시지 타입을 적고 `ReadMessages`로 읽습니다(Bevy `Message`).
   스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두므로(쓰는 쪽보다 앞 단계에 둔 읽기는 `Build` 오류) 각 메시지를 일어난 틱에 정확히 한 번 봅니다.
   메시지는 다음 고정 틱이 시작할 때 지웁니다.
-  이름은 `<무엇>Message`이고 `static constexpr std::string_view MessageName`으로 자기 이름을 적습니다(`plana/world/Message.h`).
+  이름은 `<무엇>Message`이고, 요청처럼 반사 가능한 일반 데이터(`using IsMessage = std::true_type;` + `DescribeType`)이며 엔티티는 `EntityRef`로 적습니다(`plana/world/Message.h`).
+  쓰는 모듈이 `World::RegisterMessage`로 등록해 에이전트도 이름으로 읽고(`world_read_messages`, 지난 틱의 메시지) 넣습니다(`world_write_message`, 다음 틱의 모든 읽는 시스템이 봄).
 - **무중단 `Hot Reload` + Fast Restart** `[부분: 씬·Tuning JSON·에셋 매니페스트 Hot Reload M2~M6 · Slang 셰이더 Hot Reload M7 완료 / IGameModule 상태 훅 M17 · Fast Restart·틱 되감기 M21 · UI Hot Reload M16 예정]`: 데이터(`Tuning`·씬·재질 JSON)와 셰이더·UI 변경은 재시작 없이 `Hot Reload`로 반영합니다.
   C++ 변경은 DLL 언로드 대신 Ninja 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
   재빌드 없이 처음 상태로 되돌리는 씬 재시작은 틱 스냅샷의 0틱 복원으로 별개입니다.

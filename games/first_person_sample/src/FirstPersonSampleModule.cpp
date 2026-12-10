@@ -181,9 +181,11 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
         if (Contact.IsTriggerOverlap) {
             continue;
         }
+        const world::EntityId EntityA = WorldRef.Resolve(Contact.EntityA);
+        const world::EntityId EntityB = WorldRef.Resolve(Contact.EntityB);
         const std::array<std::pair<world::EntityId, world::EntityId>, 2> BallOtherPairs{{
-            {Contact.EntityA, Contact.EntityB},
-            {Contact.EntityB, Contact.EntityA},
+            {EntityA, EntityB},
+            {EntityB, EntityA},
         }};
         for (const auto& [BallEntity, OtherEntity] : BallOtherPairs) {
             auto* Projectile = WorldRef.TryGet<ProjectileComponent>(BallEntity);
@@ -194,7 +196,7 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
             Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
             // The contact normal points from EntityA to EntityB: the debris flies back out of the other body.
             const core::Vec3 AwayFromSurface =
-                (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
+                (BallEntity == EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
                 WorldRef.SendRequest(

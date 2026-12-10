@@ -105,7 +105,7 @@ concept NamedResource = requires {
 // (plana/world/Message.h).
 template <typename AccessType>
 concept DeclarableAccess =
-    NamedResource<AccessType> || EngineService<AccessType> || NamedMessage<AccessType> || requires {
+    NamedResource<AccessType> || EngineService<AccessType> || requires {
         { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
@@ -145,16 +145,15 @@ private:
             return AccessType::ResourceName;
         } else if constexpr (EngineService<AccessType>) {
             return AccessType::ServiceName;
-        } else if constexpr (NamedMessage<AccessType>) {
-            return AccessType::MessageName;
         } else {
+
             return AccessType::DescribeType().Name;
         }
     }
     template <DeclarableAccess AccessType>
     void AddMessage() {
-        if constexpr (NamedMessage<AccessType>) {
-            AddUnique(MessageList, AccessType::MessageName);
+        if constexpr (ReflectableMessage<AccessType>) {
+            AddUnique(MessageList, AccessType::DescribeType().Name);
         }
     }
     void Add(std::string_view Name);

@@ -52,11 +52,14 @@ template <typename ComponentType, typename KeyType>
 concept WritableWithKey = !OwnedComponent<ComponentType> || std::same_as<typename ComponentType::WriteKey, KeyType>;
 
 // Contract on every World request type (World::SendRequest): a movable value struct that exposes
-// `static const core::TypeDescriptor& DescribeType()`, so agents and DevTools can send it by name.
+// `static const core::TypeDescriptor& DescribeType()`, so agents and DevTools can send it by name. A message type
+// (plana/world/Message.h) is not a request.
 template <typename RequestType>
 concept ReflectableRequest =
     std::is_class_v<RequestType> && !std::is_const_v<RequestType> && !std::is_volatile_v<RequestType> &&
-    std::default_initializable<RequestType> && std::movable<RequestType> && requires {
+    std::default_initializable<RequestType> && std::movable<RequestType> && !requires {
+        typename RequestType::IsMessage;
+    } && requires {
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 

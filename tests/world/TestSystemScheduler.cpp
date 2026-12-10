@@ -21,8 +21,17 @@ namespace {
 
 // A message the scheduler tests write and read.
 struct BumpMessage {
-    static constexpr std::string_view MessageName = "BumpMessage";
+    using IsMessage = std::true_type;
+
     plana::i32 Strength = 0;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Description =
+            plana::core::TypeBuilder<BumpMessage>("BumpMessage", "Test message")
+                .Field("Strength", &BumpMessage::Strength)
+                .Build();
+        return Description;
+    }
 };
 
 // A World resource the scheduler tests declare in Reads/Writes.
@@ -369,6 +378,41 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(TargetWorld.EndRequestTick().empty());
 }
 
+TEST_CASE("World messages are read and written by type name; one written by name reaches the next tick", "[world][ecs]") {
+    plana::world::World TargetWorld;
+    CHECK_FALSE(TargetWorld.ReadMessagesJson("BumpMessage"));
+    CHECK(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 1}}).error().Code == plana::core::ErrorCode::NotFound);
+
+    TargetWorld.RegisterMessage<BumpMessage>();
+    const auto Types = TargetWorld.GetMessageTypes();
+    REQUIRE(Types.size() == 1);
+    CHECK(Types[0]->Name == "BumpMessage");
+    // A message is not a request.
+    CHECK(TargetWorld.GetRequestTypes().empty());
+
+    TargetWorld.WriteMessage(BumpMessage{.Strength = 2});
+    REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 7}}));
+    CHECK(
+        TargetWorld.WriteMessageJson("BumpMessage", {{"force", 7}}).error().Code == plana::core::ErrorCode::InvalidData
+    );
+    // Written by name between ticks: this tick's readers do not see it.
+    const plana::core::Result<plana::core::Json> ThisTick = TargetWorld.ReadMessagesJson("BumpMessage");
+    REQUIRE(ThisTick);
+    REQUIRE(ThisTick->Size() == 1);
+    CHECK((*ThisTick)[plana::usize{0}]["strength"].AsI64() == 2);
+
+    // The next tick starts with it, and the tick after drops it.
+    TargetWorld.ClearMessages();
+    REQUIRE(TargetWorld.ReadMessages<BumpMessage>().size() == 1);
+    CHECK(TargetWorld.ReadMessages<BumpMessage>()[0].Strength == 7);
+    TargetWorld.ClearMessages();
+    CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
+
+    REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 3}}));
+    TargetWorld.Clear();
+    TargetWorld.ClearMessages();
+    CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
+}
 TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
     SystemScheduler Scheduler;
     std::vector<std::string> Log;

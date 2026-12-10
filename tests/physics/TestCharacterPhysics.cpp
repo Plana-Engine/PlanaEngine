@@ -282,8 +282,8 @@ TEST_CASE(
     bool SawCharacterTrigger = false;
     for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
         if (Contact.IsTriggerOverlap &&
-            ((Contact.EntityA == Driver && Contact.EntityB == ZoneTrigger) ||
-             (Contact.EntityA == ZoneTrigger && Contact.EntityB == Driver))) {
+            ((World.Resolve(Contact.EntityA) == Driver && World.Resolve(Contact.EntityB) == ZoneTrigger) ||
+             (World.Resolve(Contact.EntityA) == ZoneTrigger && World.Resolve(Contact.EntityB) == Driver))) {
             SawCharacterTrigger = true;
         }
     }

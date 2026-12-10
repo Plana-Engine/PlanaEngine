@@ -29,9 +29,11 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
         if (!Contact.IsTriggerOverlap) {
             continue;
         }
+        const world::EntityId EntityA = WorldRef.Resolve(Contact.EntityA);
+        const world::EntityId EntityB = WorldRef.Resolve(Contact.EntityB);
         const std::array<std::pair<world::EntityId, world::EntityId>, 2> RunnerGoalPairs{{
-            {Contact.EntityA, Contact.EntityB},
-            {Contact.EntityB, Contact.EntityA},
+            {EntityA, EntityB},
+            {EntityB, EntityA},
         }};
         for (const auto& [RunnerEntity, GoalEntity] : RunnerGoalPairs) {
             auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(RunnerEntity);
