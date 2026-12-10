@@ -18,17 +18,17 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
 
     plana::physics::SurfaceMaterialTable Table;
     REQUIRE(Table.PatchFromJson(Json{{"Ice", {{"friction", 0.07}}}}));
-    REQUIRE(Table.SaveToFile(Vfs, "config/surfaces.json"));
+    REQUIRE(Table.SaveToFile(Vfs, "engine://config/surfaces.json"));
     plana::physics::SurfaceMaterialTable Loaded;
-    REQUIRE(Loaded.LoadFromFile(Vfs, "config/surfaces.json"));
+    REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/surfaces.json"));
     CHECK(Loaded.Get(plana::physics::SurfaceType::Ice).Friction == Catch::Approx(0.07f));
 
-    const plana::core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "config/missing.json");
+    const plana::core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "engine://config/missing.json");
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == ErrorCode::NotFound);
 
-    REQUIRE(Vfs.WriteTextAtomic("config/broken.json", "{ not json"));
-    const plana::core::Result<void> Broken = Loaded.LoadFromFile(Vfs, "config/broken.json");
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{ not json"));
+    const plana::core::Result<void> Broken = Loaded.LoadFromFile(Vfs, "engine://config/broken.json");
     REQUIRE_FALSE(Broken);
     CHECK(Broken.error().Code == ErrorCode::InvalidData);
     CHECK_THAT(Broken.error().Message, ContainsSubstring("malformed JSON"));

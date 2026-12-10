@@ -137,16 +137,16 @@ TEST_CASE("InputActionMap binding files save, load and refuse what they cannot r
 
     platform::InputActionMap Map;
     REQUIRE(Map.PatchFromJson(test::ParseJsonText(R"({"contexts": {"Walk": {"actions": {"jump": ["Space"]}}}})")));
-    REQUIRE(Map.SaveToFile(Vfs, "config/bindings.json"));
+    REQUIRE(Map.SaveToFile(Vfs, "engine://config/bindings.json"));
     platform::InputActionMap Loaded;
-    REQUIRE(Loaded.LoadFromFile(Vfs, "config/bindings.json"));
+    REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/bindings.json"));
     CHECK(Loaded.HasContext("Walk"));
 
-    const core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "config/missing.json");
+    const core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "engine://config/missing.json");
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
-    REQUIRE(Vfs.WriteTextAtomic("config/broken.json", "{ not json"));
-    const core::Result<void> Broken = Loaded.LoadFromFile(Vfs, "config/broken.json");
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{ not json"));
+    const core::Result<void> Broken = Loaded.LoadFromFile(Vfs, "engine://config/broken.json");
     REQUIRE_FALSE(Broken);
     CHECK(Broken.error().Code == core::ErrorCode::InvalidData);
     const core::Result<void> NotObject = Loaded.FromJson(core::Json::MakeArray());

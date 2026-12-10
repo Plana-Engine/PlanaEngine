@@ -38,15 +38,15 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
     plana::platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
     plana::anim::AnimationGraphStore Store;
-    const plana::core::Result<void> Missing = Store.LoadFromFile(Vfs, "config/missing_graph.json");
+    const plana::core::Result<void> Missing = Store.LoadFromFile(Vfs, "engine://config/missing_graph.json");
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == plana::core::ErrorCode::NotFound);
 
-    REQUIRE(Vfs.WriteTextAtomic("config/bad_graph.json", R"({"profiles": {}})"));
-    const plana::core::Result<void> Bad = Store.LoadFromFile(Vfs, "config/bad_graph.json");
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/bad_graph.json", R"({"profiles": {}})"));
+    const plana::core::Result<void> Bad = Store.LoadFromFile(Vfs, "engine://config/bad_graph.json");
     REQUIRE_FALSE(Bad);
     CHECK(Bad.error().Code == plana::core::ErrorCode::InvalidData);
-    CHECK_THAT(Bad.error().Message, ContainsSubstring("config/bad_graph.json: "));
+    CHECK_THAT(Bad.error().Message, ContainsSubstring("engine://config/bad_graph.json: "));
 
     CHECK_THAT(GraphRefusal("{ not json"), ContainsSubstring("not valid JSON"));
     CHECK_THAT(
