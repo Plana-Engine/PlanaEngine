@@ -107,25 +107,22 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     // or Vulkan Validation errors
     Session.Shutdown();
     {
-        plana::render::OverlayDrawList HeavyOverlay{};
+        plana::core::UiDrawList HeavyOverlay{};
         HeavyOverlay.DisplayWidth = 960;
         HeavyOverlay.DisplayHeight = 540;
         constexpr plana::u32 QuadCount = 17000u;  // 68,000 vertices (> 65,535 16-bit limit)
         HeavyOverlay.Vertices.resize(static_cast<plana::usize>(QuadCount) * 4ULL);
         HeavyOverlay.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
         HeavyOverlay.Commands.push_back(
-            plana::render::OverlayDrawCommand{
+            plana::core::UiDrawCommand{
                 .FirstIndex = 0u,
                 .IndexCount = 6u,
                 .VertexOffset = static_cast<plana::i32>((QuadCount - 1u) * 4u),
-                .ScissorX = -20,
-                .ScissorY = -15,
-                .ScissorWidth = 80u,
-                .ScissorHeight = 60u,
-                .BindlessTextureIndex = plana::rhi::Device::InvalidBindlessIndex,
+                .Scissor = {.X = -20, .Y = -15, .Width = 80u, .Height = 60u},
+                .BindlessTextureIndex = plana::core::UiNoTexture,
             }
         );
-        Engine.GetRenderer()->SetOverlayDrawList(std::move(HeavyOverlay));
+        Engine.GetRenderer()->SetUiDrawList(std::move(HeavyOverlay));
         REQUIRE(Engine.GetRenderer()->RenderFrame(false));
     }
 

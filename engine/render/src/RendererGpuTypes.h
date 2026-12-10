@@ -642,14 +642,22 @@ struct FxaaPushConstants {
     core::Vec2 InverseResolution{1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
+// Overlay2D.slang push constants: one core::UiDrawCommand (its shape kind and core::UiRect) per draw.
 struct OverlayPushConstants {
     core::Vec2 Scale{1.0f, 1.0f};
     core::Vec2 Translate{-1.0f, -1.0f};
+    core::Vec4 CornerRadii{0.0f};
+    core::Vec2 RectMin{0.0f, 0.0f};
+    core::Vec2 RectSize{0.0f, 0.0f};
+    core::Vec2 GradientDirection{0.0f, 0.0f};
     u32 BindlessTextureIndex = rhi::Device::InvalidBindlessIndex;
+    u32 ShapeKind = 0;
+    f32 BorderWidth = 0.0f;
+    u32 BorderColorRgba8 = 0;
+    u32 GradientEndColorRgba8 = 0;
     u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-    u32 Reserved2 = 0;
 };
+static_assert(sizeof(OverlayPushConstants) == 80, "OverlayPushConstants must match Overlay2D.slang");
 
 struct SelectionOutlinePushConstants {
     core::Mat4 Mvp{1.0f};

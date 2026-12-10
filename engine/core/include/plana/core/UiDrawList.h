@@ -1,0 +1,105 @@
+#pragma once
+
+#include <optional>
+#include <vector>
+
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+
+namespace plana::core {
+
+// The one 2D draw list of a frame: everything drawn on top of the 3D image. plana::devtools (Dear ImGui) and the game
+// UI (plana::ui) build it, and the renderer's final overlay pass (Overlay2D.slang) draws it. It is plain data (display
+// pixels, packed colors, bindless texture indices) and lives in core so the UI modules never link plana::render.
+
+// BindlessTextureIndex of a command without a texture (the renderer samples its white texture instead).
+inline constexpr u32 UiNoTexture = 0xFFFFFFFFu;
+
+struct UiVertex {
+    // Display pixels, origin top-left, +Y down.
+    Vec2 Position{0.0f, 0.0f};
+    Vec2 Uv{0.0f, 0.0f};
+    u32 ColorRgba8 = 0xFFFFFFFFu;
+};
+static_assert(sizeof(UiVertex) == 20, "UiVertex must be 20 bytes");
+
+// How the overlay shader fills the triangles of one command. A new look (blur, glow, a game shader) is a new kind with
+// its own branch in Overlay2D.slang, never a change to what an existing kind draws.
+enum class UiShapeKind : u32 {
+    // Vertex color times the texture: Dear ImGui's output.
+    Triangles,
+    // One quad covering UiRect: a rectangle with rounded corners, an inner border and a solid or linear gradient fill,
+    // anti-aliased along its signed distance. The fill is the vertex color (or the gradient) times the texture, so a
+    // textured Rect is an image.
+    Rect,
+};
+
+// What a Rect command draws, in display pixels.
+struct UiRect {
+    Vec2 Min{0.0f, 0.0f};
+    Vec2 Size{0.0f, 0.0f};
+    // Corner radii in pixels: top-left, top-right, bottom-right, bottom-left. The shader clamps each to half the
+    // shorter side.
+    Vec4 CornerRadii{0.0f};
+    // Border drawn inside the rectangle; zero width draws none.
+    f32 BorderWidth = 0.0f;
+    u32 BorderColorRgba8 = 0;
+    // Linear gradient from the fill color on the side GradientDirection points away from to GradientEndColorRgba8 on
+    // the side it points to (+X right, +Y down). A zero direction fills with the fill color alone.
+    Vec2 GradientDirection{0.0f, 0.0f};
+    u32 GradientEndColorRgba8 = 0;
+};
+
+// Scissor rectangle in display pixels.
+struct UiScissor {
+    i32 X = 0;
+    i32 Y = 0;
+    u32 Width = 0;
+    u32 Height = 0;
+};
+
+struct UiDrawCommand {
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 VertexOffset = 0;
+    UiScissor Scissor{};
+    u32 BindlessTextureIndex = UiNoTexture;
+    UiShapeKind Kind = UiShapeKind::Triangles;
+    // Read only when Kind is Rect.
+    UiRect Rect{};
+};
+
+// Input of UiDrawList::AddRect.
+struct UiRectDrawOptions {
+    UiRect Rect{};
+    u32 FillColorRgba8 = 0xFFFFFFFFu;
+    u32 BindlessTextureIndex = UiNoTexture;
+    // Texture coordinates at Rect.Min and at the opposite corner.
+    Vec2 UvMin{0.0f, 0.0f};
+    Vec2 UvMax{1.0f, 1.0f};
+    // Clips the rectangle; none clips to the display.
+    std::optional<UiScissor> Scissor;
+};
+
+struct UiDrawList {
+    u32 DisplayWidth = 0;
+    u32 DisplayHeight = 0;
+    std::vector<UiVertex> Vertices;
+    std::vector<u32> Indices;
+    std::vector<UiDrawCommand> Commands;
+
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return Vertices.empty() || Indices.empty() || Commands.empty();
+    }
+
+    void Clear() noexcept {
+        Vertices.clear();
+        Indices.clear();
+        Commands.clear();
+    }
+
+    // Appends one Rect command: a quad of four vertices and six indices covering Options.Rect.
+    void AddRect(const UiRectDrawOptions& Options);
+};
+
+}  // namespace plana::core

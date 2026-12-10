@@ -25,6 +25,7 @@ add_library(plana_tests_objects OBJECT
     core/TestResult.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
+    core/TestUiDrawList.cpp
     asset/TestAsset.cpp
     asset/TestBuiltinPrimitives.cpp
     rhi/TestRhi.cpp
@@ -51,6 +52,7 @@ add_library(plana_tests_objects OBJECT
     render/TestShaderInterop.cpp
     render/TestStageLighting.cpp
     render/TestStageTimeline.cpp
+    render/TestUiDrawListRender.cpp
     render/TestVisualizationModes.cpp
     render/TestVolumetrics.cpp
     world/TestCanonicalJson.cpp
