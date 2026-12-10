@@ -160,7 +160,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json FirstSave = plana::world::SceneSerializer::ToJson(SourceWorld);
     plana::world::World ReloadedWorld(0xBEEFULL);
     std::string Error;
-    REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FirstSave, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FirstSave));
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
@@ -292,22 +292,22 @@ TEST_CASE("Engine axis convention: every entity faces -Z, right is +X, up is +Y"
 
     // Only the current scene format loads; older files (and files without a version) point at the migration script.
     plana::world::World SceneWorld;
-    std::string Error;
     for (const char* OldHeader :
          {R"("schema_version": 1, )", R"("schema_version": 2, )", R"("schema_version": 4, )", ""}) {
         const plana::core::Json OldScene = plana::test::ParseJsonText(
             std::string("{") + OldHeader +
             R"("entities": [{"uuid": "00000000-0000-4000-8000-00000000c002", "name": "Crate", "components": {}}]})"
         );
-        CHECK_FALSE(plana::world::SceneSerializer::FromJson(SceneWorld, OldScene, Error));
-        CHECK(Error.find("migrate_scenes.py") != std::string::npos);
+        const plana::core::Result<void> Refused = plana::world::SceneSerializer::FromJson(SceneWorld, OldScene);
+        REQUIRE_FALSE(Refused);
+        CHECK(Refused.error().Message.find("migrate_scenes.py") != std::string::npos);
     }
 
     // Cameras face -Z: a camera rotated half a turn about +Y looks down world +Z.
     const plana::core::Json CurrentCamera = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c003", "name": "NewCamera",
          "components": {"Camera": {}, "Transform": {"rotation": [0.0, 0.0, 1.0, 0.0]}}}]})");
-    REQUIRE(plana::world::SceneSerializer::FromJson(SceneWorld, CurrentCamera, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(SceneWorld, CurrentCamera));
     const auto* CameraTransform =
         SceneWorld.TryGet<plana::world::TransformComponent>(SceneWorld.FindEntityByName("NewCamera"));
     REQUIRE(CameraTransform != nullptr);
@@ -372,17 +372,18 @@ TEST_CASE("A root-only component refuses a parent at scene load", "[world][ecs]"
             "Transform": {},
             "ChildOf": {"parent": "00000000-0000-4000-8000-00000000e001"},
             "RigidBody": {}}}]})");
-    std::string Error;
-    CHECK_FALSE(world::SceneSerializer::FromJson(TestWorld, Scene, Error));
-    CHECK(Error.find("RigidBody") != std::string::npos);
+    const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(TestWorld, Scene);
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("RigidBody") != std::string::npos);
 
     // A v3 scene with a parent must go through the migrator (its child positions were world values).
     const plana::core::Json OldScene = plana::test::ParseJsonText(R"({"schema_version": 3, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000e001", "name": "Cart", "components": {"Transform": {}}},
         {"uuid": "00000000-0000-4000-8000-00000000e002", "name": "Flag", "components": {
             "Transform": {"parent_uuid": "00000000-0000-4000-8000-00000000e001", "local_offset": [0, 1, 0]}}}]})");
-    CHECK_FALSE(world::SceneSerializer::FromJson(TestWorld, OldScene, Error));
-    CHECK(Error.find("migrate_scenes.py") != std::string::npos);
+    const plana::core::Result<void> RefusedOld = world::SceneSerializer::FromJson(TestWorld, OldScene);
+    REQUIRE_FALSE(RefusedOld);
+    CHECK(RefusedOld.error().Message.find("migrate_scenes.py") != std::string::npos);
 }
 
 TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy SyncTransforms", "[world][ecs]") {
@@ -541,7 +542,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     const plana::core::Json SavedScene = plana::world::SceneSerializer::ToJson(WorldA);
     plana::world::World WorldB(0x999ULL);
     WorldB.RegisterComponent<CustomQuestMarkerComponent>();
-    REQUIRE(plana::world::SceneSerializer::FromJson(WorldB, SavedScene, Error));
+    REQUIRE(plana::world::SceneSerializer::FromJson(WorldB, SavedScene));
     const auto LoadedHero = WorldB.FindEntityByName("HeroAfterClear");
     REQUIRE(LoadedHero.IsValid());
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(12.5f));
@@ -553,7 +554,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     plana::core::Json EditedScene = SavedScene;
     REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
-    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, Error, &SavedScene));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
     REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(5.0f));
     REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
@@ -561,7 +562,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
     plana::core::Json DuplicateUuidScene = SavedScene;
     DuplicateUuidScene["entities"].PushBack(SavedScene["entities"][0]);
-    REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(WorldB, DuplicateUuidScene, Error));
+    REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(WorldB, DuplicateUuidScene));
     REQUIRE(WorldB.GetAliveEntityCount() == 1);
 }
 
@@ -724,8 +725,7 @@ TEST_CASE(
 
         plana::core::Json TamperedScene = SceneJson;
         TamperedScene["entities"][0]["components"]["CharacterController"]["is_grounded"] = true;
-        std::string LoadError;
-        REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(Engine.GetWorld(), TamperedScene, LoadError));
+        REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(Engine.GetWorld(), TamperedScene));
 
         // 3. Commands.Despawn inside a PrePhysics system must auto-flush before Physics!
         const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInTestSystem");
@@ -899,8 +899,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
     const plana::core::Json FullScene = plana::world::SceneSerializer::ToJson(StagingWorld);
     plana::world::World ReloadedWorld(0xA0D17ULL);
     RuntimeWorld.CloneRegisteredComponentsTo(ReloadedWorld);
-    std::string LoadError;
-    REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FullScene, LoadError));
+    REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FullScene));
     CHECK(
         plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(ReloadedWorld)) ==
         plana::core::ToCanonicalJsonText(FullScene)
@@ -1039,9 +1038,10 @@ TEST_CASE(
                 plana::gameplay::GameComponentRegistrar Registrar(Staging);
                 Module->OnRegisterComponents(Registrar);
             }
-            std::string LoadError;
-            CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath, LoadError));
-            CHECK(LoadError.empty());
+            const plana::core::Result<void> Loaded =
+                plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath);
+            INFO((Loaded ? std::string() : Loaded.error().Message));
+            CHECK(Loaded);
             ++CheckedScenes;
         }
     }
@@ -1265,11 +1265,11 @@ TEST_CASE("Required components: edits that leave one missing are refused, listin
 
     // A scene with such an entity does not load, and the world keeps what it had.
     world::World SceneWorld;
-    std::string Error;
     const core::Json LensScene = test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000c010", "name": "Lens",
          "components": {"Transform": {}, "Projection": {}}}]})");
-    CHECK_FALSE(world::SceneSerializer::FromJson(SceneWorld, LensScene, Error));
-    CHECK(Error.find("Projection needs Camera") != std::string::npos);
+    const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(SceneWorld, LensScene);
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("Projection needs Camera") != std::string::npos);
     CHECK_FALSE(SceneWorld.FindEntityByName("Lens").IsValid());
 }

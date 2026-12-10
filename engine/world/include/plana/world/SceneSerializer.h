@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 
@@ -32,22 +33,21 @@ public:
         const core::Json& SerializedComponents
     );
 
-    [[nodiscard]] static bool FromJson(World& TargetWorld, const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] static core::Result<void> FromJson(World& TargetWorld, const core::Json& RootJson);
 
     // Non-destructive live reload matching entities by stable UUID (in-place field diff when
     // PreviousJson is provided, preserving runtime camera/motion state of untouched fields).
-    [[nodiscard]] static bool HotReloadFromJson(
+    [[nodiscard]] static core::Result<void> HotReloadFromJson(
         World& TargetWorld,
         const core::Json& RootJson,
-        std::string& OutError,
         const core::Json* PreviousJson = nullptr
     );
 
-    [[nodiscard]] static bool LoadSceneFile(
+    // A missing file is NotFound; a broken file or scene is InvalidData.
+    [[nodiscard]] static core::Result<void> LoadSceneFile(
         World& TargetWorld,
         const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
+        std::string_view LogicalOrPhysicalPath
     );
 };
 
