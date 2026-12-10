@@ -143,7 +143,8 @@ def run(build_directory: Path, base: str) -> int:
     environment.pop("PLANA_REQUIRE_GPU", None)
     test_program = build_directory / "bin" / "plana_tests"
     # The runner lists the test cases the filter selects and runs each alone, with --filenames-as-tags on every call.
-    runner_arguments = [str(SEPARATE_RUNNER), str(test_program), test_filter, "--filenames-as-tags"]
+    test_arguments = [str(test_program), test_filter, "--filenames-as-tags"]
+    runner_arguments = [str(SEPARATE_RUNNER), *test_arguments]
     # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
     # reads that from an LLVM profile of one plain run of the same tests: one raw profile per test process (%p).
     profile_directory = build_directory / "mull-profiles"
@@ -201,6 +202,7 @@ def run(build_directory: Path, base: str) -> int:
         ],
         check=True,
     )
+    timeout_sec = max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec)
     command = [
         "mull-runner",
         "--coverage-info",
@@ -215,14 +217,21 @@ def run(build_directory: Path, base: str) -> int:
         # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
         # tests hang still times out, at a few times the plain run.
         "--timeout",
-        str(int(max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec) * 1000)),
+        str(int(timeout_sec * 1000)),
         # Mull reads the mutants from plana_tests and runs the test program with them switched on through the
         # environment, which the per-test-case processes inherit.
         "--test-program",
         sys.executable,
         str(test_program),
         "--",
-        *runner_arguments,
+        # A mutant is noticed once one test case fails; the rest of the cases would only take time (a mutant that
+        # survives still runs them all).
+        str(SEPARATE_RUNNER),
+        "--stop-at-first-failure",
+        # No test case of a passing run takes longer than all of them did, so a case past that hangs on the mutant.
+        "--case-timeout-sec",
+        str(int(timeout_sec)),
+        *test_arguments,
     ]
     print("Mutated files:", *files, sep="\n  ")
     print("Test files:", *test_files, sep="\n  ")
