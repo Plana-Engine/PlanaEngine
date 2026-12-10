@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/particles/ParticleSimulation.h"
@@ -97,14 +98,9 @@ struct LauncherBalls {
     if (Controller == nullptr || !Controller->Enabled) {
         return nullptr;
     }
-    const platform::ResolvedInputActions* Found = nullptr;
-    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*PlayerEntity*/,
-                                                 const gameplay::PlayerComponent& Player) {
-        if (Found == nullptr && WorldRef.Resolve(Player.Controlled) == Character) {
-            Found = &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
-        }
-    });
-    return Found;
+    const auto* Player =
+        WorldRef.TryGet<gameplay::PlayerComponent>(gameplay::FindControllingPlayer(WorldRef, Character));
+    return Player != nullptr ? &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
 }
 
 // Queues the ball prefab with this shot's placement, size, mass, velocity and lifetime; it enters at the
