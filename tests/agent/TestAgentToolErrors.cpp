@@ -88,10 +88,8 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         REQUIRE(Response.Contains("result"));
         const core::Json& Observed = Response["result"]["observe"];
         CHECK(Observed["entities"][0].Contains("error"));
-        CHECK(
-            *Observed["subsystems"]["no_such_subsystem"]["error"].AsString() == "unknown subsystem 'no_such_subsystem'"
-        );
-        CHECK(Observed["capture"]["error"].AsString()->find("GPU rendering is inactive") != std::string::npos);
+        CHECK(ErrorMessageOf(Observed["subsystems"]["no_such_subsystem"]) == "unknown subsystem 'no_such_subsystem'");
+        CHECK(ErrorMessageOf(Observed["capture"]).find("GPU rendering is inactive") != std::string::npos);
     }
 
     SECTION("Entity tools refuse a bad uuid, a taken uuid and an unknown component") {
