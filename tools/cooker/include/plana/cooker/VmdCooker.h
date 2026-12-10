@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -51,23 +52,20 @@ struct VmdCookStats {
     u64 KeptSamples = 0;
 };
 
-struct VmdBakeResult {
-    bool Success = false;
+struct BakedVmdMotion {
     asset::AnimationAssetData Clip;
     VmdCookStats Stats;
-    std::string ErrorMessage;
 };
 
 // Bakes VMD bytes onto the model described by ModelGltfJson (the converter's .gltf text). The clip name is the VMD's
 // model name field.
-[[nodiscard]] VmdBakeResult BakeVmdMotion(
+[[nodiscard]] core::Result<BakedVmdMotion> BakeVmdMotion(
     std::span<const u8> VmdBytes,
     std::string_view ModelGltfJson,
     const VmdCookOptions& Options = {}
 );
 
 struct VmdCookSummary {
-    bool Success = false;
     std::string LogicalKey;
     std::string CookedRelativePath;
     core::Uuid ContentHash{};
@@ -76,14 +74,13 @@ struct VmdCookSummary {
     std::vector<f32> CutTimes;
     VmdCookStats Stats;
     std::string ManifestPath;
-    std::string ErrorMessage;
 };
 
 [[nodiscard]] bool IsVmdExtension(std::string_view Extension);
 
 // Cooks VmdPhysicalPath against ModelGltfPhysicalPath into OutputCookedPhysicalDirectory/<content hash>.passet and
 // merges its manifest entry (kind "Animation").
-[[nodiscard]] VmdCookSummary CookVmdFile(
+[[nodiscard]] core::Result<VmdCookSummary> CookVmdFile(
     std::string_view VmdPhysicalPath,
     std::string_view ModelGltfPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,

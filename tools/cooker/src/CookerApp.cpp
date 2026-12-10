@@ -5,6 +5,9 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "CookerFiles.h"
@@ -41,91 +44,82 @@ std::string GetCookerUsageText() {
            "  -h, --help                 Show this help message\n";
 }
 
-CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args) {
-    CookerParseResult Result{};
+core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view> Args) {
+    CookerCliOptions Options{};
 
     for (std::size_t Index = 0; Index < Args.size(); ++Index) {
         const std::string_view Arg = Args[Index];
-        auto RequireValue = [&](std::string_view Flag) -> std::string_view {
+        // The value after a flag that takes one; std::nullopt when the flag is the last argument.
+        const auto TakeValue = [&]() -> std::optional<std::string> {
             if (Index + 1 >= Args.size()) {
-                Result.Ok = false;
-                Result.ErrorMessage = std::format("Missing value for '{}'", Flag);
-                return {};
+                return std::nullopt;
             }
-            return Args[++Index];
+            return std::string(Args[++Index]);
+        };
+        const auto MissingValue = [Arg]() {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("Missing value for '{}'", Arg));
         };
 
         if (Arg == "-h" || Arg == "--help") {
-            Result.Options.ShowHelp = true;
-            return Result;
-        } else if (Arg == "--input" || Arg == "-i") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            Result.Options.InputPath = std::string(Value);
+            Options.ShowHelp = true;
+            return Options;
+        }
+        std::string* ValueTarget = nullptr;
+        if (Arg == "--input" || Arg == "-i") {
+            ValueTarget = &Options.InputPath;
         } else if (Arg == "--output" || Arg == "-o") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            Result.Options.OutputCookedDirectory = std::string(Value);
+            ValueTarget = &Options.OutputCookedDirectory;
         } else if (Arg == "--prefix") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            Result.Options.LogicalPrefix = std::string(Value);
-        } else if (Arg == "--model" || Arg == "--model-prefix") {
-            const auto Value = RequireValue(Arg);
-            if (!Result.Ok) {
-                return Result;
-            }
-            (Arg == "--model" ? Result.Options.ModelPath : Result.Options.ModelPrefix) = std::string(Value);
+            ValueTarget = &Options.LogicalPrefix;
+        } else if (Arg == "--model") {
+            ValueTarget = &Options.ModelPath;
+        } else if (Arg == "--model-prefix") {
+            ValueTarget = &Options.ModelPrefix;
         } else if (Arg == "--no-lods") {
-            Result.Options.GenerateLods = false;
+            Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
-            Result.Options.GenerateMipmaps = false;
+            Options.GenerateMipmaps = false;
         } else if (Arg == "--force") {
-            Result.Options.ForceRecook = true;
+            Options.ForceRecook = true;
         } else if (Arg == "--json") {
-            Result.Options.PrintJson = true;
+            Options.PrintJson = true;
         } else {
-            Result.Ok = false;
-            Result.ErrorMessage = std::format("Unknown option: '{}'", Arg);
-            return Result;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("Unknown option: '{}'", Arg));
+        }
+        if (ValueTarget != nullptr) {
+            std::optional<std::string> Value = TakeValue();
+            if (!Value) {
+                return MissingValue();
+            }
+            *ValueTarget = std::move(*Value);
         }
     }
 
-    if (!Result.Options.ShowHelp) {
-        if (Result.Options.InputPath.empty()) {
-            Result.Ok = false;
-            Result.ErrorMessage = "--input <FILE|DIR> is required";
-            return Result;
-        }
-        if (Result.Options.OutputCookedDirectory.empty()) {
-            Result.Options.OutputCookedDirectory = "content/cooked";
-        }
+    if (Options.InputPath.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
     }
-
-    return Result;
+    if (Options.OutputCookedDirectory.empty()) {
+        Options.OutputCookedDirectory = "content/cooked";
+    }
+    return Options;
 }
 
 namespace {
 
 // --input <image>: one color texture.
 i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& InPath) {
-    const ImageCookSummary Image = CookImageFile(
+    const core::Result<ImageCookSummary> Cooked = CookImageFile(
         PathToUtf8(InPath),
         Options.OutputCookedDirectory,
         Options.LogicalPrefix,
         Options.GenerateMipmaps,
         Options.ForceRecook
     );
-    if (!Image.Success) {
-        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Image.ErrorMessage << "\n";
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
         return 1;
     }
+    const ImageCookSummary& Image = *Cooked;
     if (Options.PrintJson) {
         const core::Json Report{
             {"ok", true},
@@ -155,22 +149,23 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 i32 RunCookerCli(std::span<const std::string_view> Args) {
-    const CookerParseResult Parsed = ParseCookerArgs(Args);
-    if (!Parsed.Ok) {
-        std::cerr << "Error: " << Parsed.ErrorMessage << "\n\n" << GetCookerUsageText();
+    const core::Result<CookerCliOptions> ParsedOptions = ParseCookerArgs(Args);
+    if (!ParsedOptions) {
+        std::cerr << "Error: " << ParsedOptions.error().Message << "\n\n" << GetCookerUsageText();
         return 1;
     }
-    if (Parsed.Options.ShowHelp) {
+    const CookerCliOptions& Options = *ParsedOptions;
+    if (Options.ShowHelp) {
         std::cout << GetCookerUsageText();
         return 0;
     }
 
-    if (Parsed.Options.PrintJson) {
+    if (Options.PrintJson) {
         core::Logger::SetConsoleEnabled(false);
     }
 
     std::error_code Ec;
-    const std::filesystem::path InPath = Utf8ToPath(Parsed.Options.InputPath);
+    const std::filesystem::path InPath = Utf8ToPath(Options.InputPath);
     if (!std::filesystem::exists(InPath, Ec)) {
         std::cerr << "Error: Input path not found: " << PathToUtf8(InPath) << "\n";
         return 1;
@@ -181,15 +176,16 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     // A single audio source becomes a .paudio stream keyed by --prefix (default engine://music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
         AudioCookOptions AudioOptions{};
-        AudioOptions.ForceRecook = Parsed.Options.ForceRecook;
-        AudioOptions.LogicalKey = Parsed.Options.LogicalPrefix;
-        const AudioCookSummary Audio =
-            CookAudioFile(PathToUtf8(InPath), Parsed.Options.OutputCookedDirectory, AudioOptions);
-        if (!Audio.Success) {
-            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Audio.ErrorMessage << "\n";
+        AudioOptions.ForceRecook = Options.ForceRecook;
+        AudioOptions.LogicalKey = Options.LogicalPrefix;
+        const core::Result<AudioCookSummary> Cooked =
+            CookAudioFile(PathToUtf8(InPath), Options.OutputCookedDirectory, AudioOptions);
+        if (!Cooked) {
+            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
             return 1;
         }
-        if (Parsed.Options.PrintJson) {
+        const AudioCookSummary& Audio = *Cooked;
+        if (Options.PrintJson) {
             const core::Json Report{
                 {"ok", true},
                 {"audio_key", Audio.LogicalKey},
@@ -215,25 +211,26 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
     // A single image becomes a color texture keyed by --prefix (default engine://textures/<stem>).
     if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
-        return RunImageCook(Parsed.Options, InPath);
+        return RunImageCook(Options, InPath);
     }
     // A .vmd motion is baked onto the converted model given by --model.
     if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
-        if (Parsed.Options.ModelPath.empty()) {
+        if (Options.ModelPath.empty()) {
             std::cerr << "Error: --model <GLTF> is required for .vmd input\n";
             return 1;
         }
         VmdCookOptions VmdOptions{};
-        VmdOptions.ForceRecook = Parsed.Options.ForceRecook;
-        VmdOptions.LogicalKey = Parsed.Options.LogicalPrefix;
-        VmdOptions.ModelPrefix = Parsed.Options.ModelPrefix;
-        const VmdCookSummary Motion =
-            CookVmdFile(PathToUtf8(InPath), Parsed.Options.ModelPath, Parsed.Options.OutputCookedDirectory, VmdOptions);
-        if (!Motion.Success) {
-            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Motion.ErrorMessage << "\n";
+        VmdOptions.ForceRecook = Options.ForceRecook;
+        VmdOptions.LogicalKey = Options.LogicalPrefix;
+        VmdOptions.ModelPrefix = Options.ModelPrefix;
+        const core::Result<VmdCookSummary> Cooked =
+            CookVmdFile(PathToUtf8(InPath), Options.ModelPath, Options.OutputCookedDirectory, VmdOptions);
+        if (!Cooked) {
+            std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
             return 1;
         }
-        if (Parsed.Options.PrintJson) {
+        const VmdCookSummary& Motion = *Cooked;
+        if (Options.PrintJson) {
             const core::Json Report{
                 {"ok", true},
                 {"motion_key", Motion.LogicalKey},
@@ -299,12 +296,12 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     std::string LastManifest;
 
     for (const std::filesystem::path& File : GltfFiles) {
-        GltfCookOptions Options{};
-        Options.GenerateLods = Parsed.Options.GenerateLods;
-        Options.GenerateMipmaps = Parsed.Options.GenerateMipmaps;
-        Options.ForceRecook = Parsed.Options.ForceRecook;
+        GltfCookOptions GltfOptions{};
+        GltfOptions.GenerateLods = Options.GenerateLods;
+        GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
+        GltfOptions.ForceRecook = Options.ForceRecook;
         if (!IsInputDirectory) {
-            Options.LogicalPrefix = Parsed.Options.LogicalPrefix;
+            GltfOptions.LogicalPrefix = Options.LogicalPrefix;
         } else {
             std::filesystem::path RelativePath = std::filesystem::relative(File, InPath, Ec);
             if (Ec || RelativePath.empty()) {
@@ -314,17 +311,19 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
             RelativePath.replace_extension();
             const std::string RelativeNoExtension = PathToUtf8(RelativePath);
             const std::string BasePrefix =
-                Parsed.Options.LogicalPrefix.empty() ? std::string("engine://models") : Parsed.Options.LogicalPrefix;
-            Options.LogicalPrefix = BasePrefix;
-            Options.LogicalPrefix += '/';
-            Options.LogicalPrefix += RelativeNoExtension;
+                Options.LogicalPrefix.empty() ? std::string("engine://models") : Options.LogicalPrefix;
+            GltfOptions.LogicalPrefix = BasePrefix;
+            GltfOptions.LogicalPrefix += '/';
+            GltfOptions.LogicalPrefix += RelativeNoExtension;
         }
 
-        const GltfCookSummary Summary = CookGltfFile(PathToUtf8(File), Parsed.Options.OutputCookedDirectory, Options);
-        if (!Summary.Success) {
-            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Summary.ErrorMessage << "\n";
+        const core::Result<GltfCookSummary> Cooked =
+            CookGltfFile(PathToUtf8(File), Options.OutputCookedDirectory, GltfOptions);
+        if (!Cooked) {
+            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Cooked.error().Message << "\n";
             return 1;
         }
+        const GltfCookSummary& Summary = *Cooked;
 
         TotalMeshes += Summary.MeshesCooked;
         TotalTextures += Summary.TexturesCooked;
@@ -335,7 +334,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         LastManifest = Summary.ManifestPath;
     }
 
-    if (Parsed.Options.PrintJson) {
+    if (Options.PrintJson) {
         const core::Json Report{
             {"ok", true},
             {"files_processed", GltfFiles.size()},

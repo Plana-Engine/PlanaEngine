@@ -31,11 +31,10 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
 
 }  // namespace
 
-bool ParseCookSidecar(std::string_view Text, CookSidecar& Out, std::string& OutError) {
+core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     const std::optional<core::Json> Root = core::Json::Parse(Text);
     if (!Root.has_value()) {
-        OutError = "not valid JSON";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not valid JSON");
     }
     core::JsonObjectReader Reader(*Root, "cook sidecar");
     CookSidecar Parsed;
@@ -49,22 +48,22 @@ bool ParseCookSidecar(std::string_view Text, CookSidecar& Out, std::string& OutE
             ReadCookSidecarRule(RuleReader, Rule);
         }
     );
-    if (!Reader.Finish(OutError)) {
-        return false;
+    std::string Error;
+    if (!Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     asset::MaterialBinaryDescription Scratch{};
     for (usize Index = 0; Index < Parsed.Materials.size(); ++Index) {
         if (!asset::ApplyMaterialRuleFields(
                 Parsed.Materials[Index].LookFields,
                 Scratch,
-                OutError,
+                Error,
                 Reader.ElementPath("materials", Index)
             )) {
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
         }
     }
-    Out = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 }  // namespace plana::cooker

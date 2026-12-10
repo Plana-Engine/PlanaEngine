@@ -306,9 +306,9 @@ TEST_CASE(
             }}
         })");
 
-        cooker::VrmRawSpringBoneData Raw;
-        std::string ExtractError;
-        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
+        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
+        REQUIRE(Extracted);
+        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
         CHECK_FALSE(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 3u);
         REQUIRE(Raw.Springs.size() == 1u);
@@ -443,9 +443,9 @@ TEST_CASE(
             }}}
         })");
 
-        cooker::VrmRawSpringBoneData Raw;
-        std::string ExtractError;
-        REQUIRE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
+        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
+        REQUIRE(Extracted);
+        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
         CHECK(Raw.FromVrm0);
         REQUIRE(Raw.Colliders.size() == 2u);
         // Unity left-handed node-local offset -> glTF right-handed node-local offset (Z flipped).
@@ -491,9 +491,10 @@ TEST_CASE(
     }
 
     SECTION("Non-VRM glTF yields no spring data") {
-        cooker::VrmRawSpringBoneData Raw;
-        std::string ExtractError;
-        REQUIRE(cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(R"({"nodes": []})"), Raw, ExtractError));
+        const core::Result<cooker::VrmRawSpringBoneData> Extracted =
+            cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(R"({"nodes": []})"));
+        REQUIRE(Extracted);
+        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
         CHECK(Raw.IsEmpty());
     }
 
@@ -506,9 +507,9 @@ TEST_CASE(
                 "springs": [{"colliderGroups": [0, 1], "joints": [{"node": 0}, {"node": 1}, {"node": 7}, {"node": -1}]}]
             }}
         })");
-        cooker::VrmRawSpringBoneData Raw;
-        std::string ExtractError;
-        REQUIRE(cooker::ExtractVrmSpringBones(Vrm1, Raw, ExtractError));
+        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Vrm1);
+        REQUIRE(Extracted);
+        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
         // Collider index 1 and group index 1 equal the counts and are dropped.
         CHECK(Raw.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
         REQUIRE(Raw.Springs.size() == 1u);
@@ -527,28 +528,28 @@ TEST_CASE(
             ],
             "boneGroups": [{"comment": "A", "bones": [0, -1]}, {"bones": [1]}]
         }}}})");
-        REQUIRE(cooker::ExtractVrmSpringBones(Vrm0, Raw, ExtractError));
-        REQUIRE(Raw.ColliderGroups.size() == 2u);
-        CHECK(Raw.ColliderGroups[0].Name == "collider_group_0");
-        CHECK(Raw.ColliderGroups[1].Name == "collider_group_1");
-        CHECK(Raw.ColliderGroups[0].ColliderIndices.size() == 1u);
-        CHECK(Raw.ColliderGroups[1].ColliderIndices.empty());
-        REQUIRE(Raw.Springs.size() == 2u);
-        REQUIRE(Raw.Springs[0].Joints.size() == 1u);
-        CHECK(Raw.Springs[0].Joints[0].NodeIndex == 0);
-        CHECK(Raw.Springs[1].Name == "bone_group_1");
+        const core::Result<cooker::VrmRawSpringBoneData> ExtractedVrm0 = cooker::ExtractVrmSpringBones(Vrm0);
+        REQUIRE(ExtractedVrm0);
+        const cooker::VrmRawSpringBoneData& RawVrm0 = *ExtractedVrm0;
+        REQUIRE(RawVrm0.ColliderGroups.size() == 2u);
+        CHECK(RawVrm0.ColliderGroups[0].Name == "collider_group_0");
+        CHECK(RawVrm0.ColliderGroups[1].Name == "collider_group_1");
+        CHECK(RawVrm0.ColliderGroups[0].ColliderIndices.size() == 1u);
+        CHECK(RawVrm0.ColliderGroups[1].ColliderIndices.empty());
+        REQUIRE(RawVrm0.Springs.size() == 2u);
+        REQUIRE(RawVrm0.Springs[0].Joints.size() == 1u);
+        CHECK(RawVrm0.Springs[0].Joints[0].NodeIndex == 0);
+        CHECK(RawVrm0.Springs[1].Name == "bone_group_1");
     }
 
     SECTION("Wrong types in VRM spring bones fail with the JSON path") {
-        cooker::VrmRawSpringBoneData Raw;
-        std::string ExtractError;
         const core::Json Gltf = plana::test::ParseJsonText(R"({
             "extensions": {"VRMC_springBone": {"springs": [{"joints": [{"node": "two"}]}]}}
         })");
-        CHECK_FALSE(cooker::ExtractVrmSpringBones(Gltf, Raw, ExtractError));
-        CHECK(Raw.IsEmpty());
-        CHECK(ExtractError.find("springs[0].joints[0].node") != std::string::npos);
-        CHECK(cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false).IsEmpty());
+        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
+        REQUIRE_FALSE(Extracted);
+        CHECK(Extracted.error().Code == core::ErrorCode::InvalidData);
+        CHECK(Extracted.error().Message.find("springs[0].joints[0].node") != std::string::npos);
     }
 }
 #endif

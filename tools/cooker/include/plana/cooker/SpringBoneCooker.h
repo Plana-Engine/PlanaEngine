@@ -8,6 +8,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::cooker {
@@ -71,12 +72,8 @@ struct VrmRawSpringBoneData {
 // VRM 0.x Unity left-handed values (collider offsets, gravity directions) are converted to glTF
 // right-handed conventions here so both sources share VRM 1.0 semantics afterwards.
 // A glTF without either extension gives empty data. A wrong type in the parts read fails with OutError naming the
-// JSON path; Out is then left empty.
-[[nodiscard]] bool ExtractVrmSpringBones(
-    const core::Json& RawGltfJson,
-    VrmRawSpringBoneData& Out,
-    std::string& OutError
-);
+// JSON path.
+[[nodiscard]] core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGltfJson);
 
 // Resolves raw node indices against the cooked unified skeleton and produces the normalized
 // `.avatar.json` SpringBone description (joints referenced by skeleton joint name). When the cooker turns the model

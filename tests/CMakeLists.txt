@@ -108,6 +108,7 @@ add_library(plana_tests_objects OBJECT
     launch/TestLaunchOptions.cpp
     cooker/TestCookSidecar.cpp
     cooker/TestCooker.cpp
+    cooker/TestCookerErrors.cpp
     cooker/TestHumanoidAndVrmCooker.cpp
     cooker/TestMmdRig.cpp
     cooker/TestSourceConventions.cpp

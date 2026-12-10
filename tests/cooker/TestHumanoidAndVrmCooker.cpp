@@ -597,10 +597,11 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     cooker::GltfCookOptions Options{};
     Options.LogicalPrefix = "engine://models/vrm0_unit";
     Options.ForceRecook = true;
-    const cooker::GltfCookSummary Summary =
+    const core::Result<cooker::GltfCookSummary> Summary =
         cooker::CookGltfFile(Vrm0Path.string(), CookedOutputDirectory.string(), Options);
-    INFO("VRM 0.x cook error (if any): " << Summary.ErrorMessage);
-    REQUIRE(Summary.Success);
+    if (!Summary) {
+        FAIL("VRM 0.x cook error: " << Summary.error().Message);
+    }
 
     platform::VirtualFileSystem TemporaryVfs;
     REQUIRE(TemporaryVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));

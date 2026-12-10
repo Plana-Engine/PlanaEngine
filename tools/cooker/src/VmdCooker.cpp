@@ -147,28 +147,24 @@ private:
 };
 
 // Reads a section count and checks that Count records of RecordBytes fit (a section may be missing at the end).
-[[nodiscard]] bool ReadSectionCount(ByteReader& Reader, usize RecordBytes, u32& OutCount, std::string& OutError) {
-    OutCount = 0;
+[[nodiscard]] core::Result<u32> ReadSectionCount(ByteReader& Reader, usize RecordBytes) {
     if (Reader.AtEnd()) {
-        return true;
+        return 0u;
     }
     if (!Reader.Has(sizeof(u32))) {
-        OutError = "truncated section count";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "truncated section count");
     }
-    OutCount = Reader.Read<u32>();
-    if (static_cast<u64>(OutCount) * RecordBytes > Reader.Remaining()) {
-        OutError = "section is larger than the file";
-        return false;
+    const u32 Count = Reader.Read<u32>();
+    if (static_cast<u64>(Count) * RecordBytes > Reader.Remaining()) {
+        return core::Fail(core::ErrorCode::InvalidData, "section is larger than the file");
     }
-    return true;
+    return Count;
 }
 
-[[nodiscard]] bool ParseVmd(std::span<const u8> Bytes, VmdMotion& Out, std::string& OutError) {
+[[nodiscard]] core::Result<VmdMotion> ParseVmd(std::span<const u8> Bytes) {
     ByteReader Reader(Bytes);
     if (!Reader.Has(30)) {
-        OutError = "not a VMD file (too short)";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not a VMD file (too short)");
     }
     const std::string Signature = Reader.ReadName(30);
     usize ModelNameBytes = 0;
@@ -177,20 +173,19 @@ private:
     } else if (Signature.starts_with("Vocaloid Motion Data file")) {
         ModelNameBytes = 10;
     } else {
-        OutError = "not a VMD file (bad signature)";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not a VMD file (bad signature)");
     }
     if (!Reader.Has(ModelNameBytes)) {
-        OutError = "truncated VMD header";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "truncated VMD header");
     }
     Reader.Skip(ModelNameBytes);
 
-    u32 Count = 0;
-    if (!ReadSectionCount(Reader, 111, Count, OutError)) {
-        return false;
+    VmdMotion Out{};
+    core::Result<u32> Count = ReadSectionCount(Reader, 111);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    Out.Bones.resize(Count);
+    Out.Bones.resize(*Count);
     for (VmdBoneKey& Key : Out.Bones) {
         Key.Name = Reader.ReadName(VmdBoneNameBytes);
         Key.Frame = Reader.Read<u32>();
@@ -198,19 +193,21 @@ private:
         Reader.ReadInto(Key.Rotation);
         Reader.ReadBytes(Key.Interp);
     }
-    if (!ReadSectionCount(Reader, 23, Count, OutError)) {
-        return false;
+    Count = ReadSectionCount(Reader, 23);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    Out.Morphs.resize(Count);
+    Out.Morphs.resize(*Count);
     for (VmdMorphKey& Key : Out.Morphs) {
         Key.Name = Reader.ReadName(VmdBoneNameBytes);
         Key.Frame = Reader.Read<u32>();
         Key.Weight = Reader.Read<f32>();
     }
-    if (!ReadSectionCount(Reader, 61, Count, OutError)) {
-        return false;
+    Count = ReadSectionCount(Reader, 61);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    Out.Cameras.resize(Count);
+    Out.Cameras.resize(*Count);
     for (VmdCameraKey& Key : Out.Cameras) {
         Key.Frame = Reader.Read<u32>();
         Key.Distance = Reader.Read<f32>();
@@ -220,33 +217,34 @@ private:
         Key.FovDegrees = Reader.Read<u32>();
         Reader.Skip(1);  // Perspective flag.
     }
-    if (!ReadSectionCount(Reader, 28, Count, OutError)) {
-        return false;
+    Count = ReadSectionCount(Reader, 28);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    Out.Lights.resize(Count);
+    Out.Lights.resize(*Count);
     for (VmdLightKey& Key : Out.Lights) {
         Key.Frame = Reader.Read<u32>();
         Reader.ReadInto(Key.Color);
         Reader.ReadInto(Key.Direction);
     }
-    if (!ReadSectionCount(Reader, 9, Count, OutError)) {
-        return false;
+    Count = ReadSectionCount(Reader, 9);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    Reader.Skip(static_cast<usize>(Count) * 9u);  // Self shadow keys: not used.
-    if (!ReadSectionCount(Reader, 9, Count, OutError)) {
-        return false;
+    Reader.Skip(static_cast<usize>(*Count) * 9u);  // Self shadow keys: not used.
+    Count = ReadSectionCount(Reader, 9);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
     }
-    for (u32 Index = 0; Index < Count; ++Index) {
+    for (u32 Index = 0; Index < *Count; ++Index) {
         if (!Reader.Has(9)) {
-            OutError = "truncated IK key";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "truncated IK key");
         }
         const u32 Frame = Reader.Read<u32>();
         Reader.Skip(1);  // Model visibility.
         const u32 States = Reader.Read<u32>();
         if (static_cast<u64>(States) * (VmdIkNameBytes + 1u) > Reader.Remaining()) {
-            OutError = "truncated IK states";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "truncated IK states");
         }
         for (u32 State = 0; State < States; ++State) {
             VmdIkKey Key{};
@@ -256,7 +254,7 @@ private:
             Out.Iks.push_back(std::move(Key));
         }
     }
-    return true;
+    return Out;
 }
 
 // ------------------------------------------------------------------------------------------------ curves
@@ -536,7 +534,8 @@ struct BindModelSource {
     std::vector<RigMorph> Morphs;
 };
 
-[[nodiscard]] bool ReadBindModelSource(const core::Json& Gltf, BindModelSource& Out, std::string& OutError) {
+[[nodiscard]] core::Result<BindModelSource> ReadBindModelSource(const core::Json& Gltf) {
+    BindModelSource Out;
     core::JsonObjectReader Root(Gltf, "model", core::JsonObjectReader::UnknownKeys::Allow);
     Root.ReadArray("nodes", Out.Nodes, [](core::JsonObjectReader& Node, GltfNode& Parsed) {
         Node.Read("name", Parsed.Name);
@@ -559,26 +558,29 @@ struct BindModelSource {
             Mmd.ReadArray("morphs", Out.Morphs, ReadRigMorph);
         });
     });
-    if (!Root.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Root.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     if (!Out.HasRig) {
-        OutError = "model has no extras.mmd rig table (convert it with scripts/convert_pmx_to_gltf.py)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "model has no extras.mmd rig table (convert it with scripts/convert_pmx_to_gltf.py)"
+        );
     }
-    return true;
+    return Out;
 }
 
-[[nodiscard]] bool BindModel(std::string_view GltfJson, ModelBinding& Out, std::string& OutError) {
+[[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
     const core::Json Gltf = core::Json::Parse(GltfJson).value_or(core::Json());
     if (!Gltf.IsObject()) {
-        OutError = "model is not valid glTF JSON";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
     }
-    BindModelSource Source;
-    if (!ReadBindModelSource(Gltf, Source, OutError)) {
-        return false;
+    core::Result<BindModelSource> ReadSource = ReadBindModelSource(Gltf);
+    if (!ReadSource) {
+        return core::Fail(std::move(ReadSource).error());
     }
+    BindModelSource& Source = *ReadSource;
+    ModelBinding Out{};
     const usize NodeCount = Source.Nodes.size();
     // Joint indices must match the skeleton the glTF cooker writes for this model, so use its ordering rule.
     std::vector<i32> NodeParents(NodeCount, -1);
@@ -595,17 +597,15 @@ struct BindModelSource {
         // Out-of-range entries keep their slot so skins[0] positions still line up.
         SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
-    VrmExtractedMetadata VrmMeta;
-    if (std::string MetaError; !ExtractVrmAndMorphMetadata(Gltf, VrmMeta, MetaError)) {
-        OutError = "model " + MetaError;
-        return false;
+    const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
+    if (!VrmMeta) {
+        return core::Fail(VrmMeta.error().Code, "model " + VrmMeta.error().Message);
     }
     const SkeletonJointOrder Order = BuildSkeletonJointOrder(
-        {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
+        {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta->ExplicitBoneNodeIndices}
     );
     if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-        OutError = "model " + LimitError;
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "model " + LimitError);
     }
 
     for (const RigBone& Bone : Source.Bones) {
@@ -659,7 +659,7 @@ struct BindModelSource {
             Out.MorphsByName.try_emplace(Name.substr(0, VmdBoneNameBytes), std::move(Bound));
         }
     }
-    return true;
+    return Out;
 }
 
 // ------------------------------------------------------------------------------------------------ clip assembly
@@ -1017,24 +1017,25 @@ void BakeIk(const VmdMotion& Motion, const ModelBinding& Binding, ClipBuilder& B
 
 }  // namespace
 
-VmdBakeResult BakeVmdMotion(
+core::Result<BakedVmdMotion> BakeVmdMotion(
     std::span<const u8> VmdBytes,
     std::string_view ModelGltfJson,
     const VmdCookOptions& Options
 ) {
-    VmdBakeResult Result{};
-    VmdMotion Motion{};
-    if (!ParseVmd(VmdBytes, Motion, Result.ErrorMessage)) {
-        return Result;
+    core::Result<VmdMotion> Parsed = ParseVmd(VmdBytes);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error());
     }
-    ModelBinding Binding{};
-    if (!BindModel(ModelGltfJson, Binding, Result.ErrorMessage)) {
-        return Result;
+    const VmdMotion& Motion = *Parsed;
+    core::Result<ModelBinding> Bound = BindModel(ModelGltfJson);
+    if (!Bound) {
+        return core::Fail(std::move(Bound).error());
     }
+    const ModelBinding& Binding = *Bound;
     if (!(Options.SampleRateHz >= 1.0f && Options.SampleRateHz <= 1000.0f)) {
-        Result.ErrorMessage = "sample rate must be 1..1000 Hz";
-        return Result;
+        return core::Fail(core::ErrorCode::InvalidData, "sample rate must be 1..1000 Hz");
     }
+    BakedVmdMotion Result{};
 
     u32 LastFrame = 0;
     for (const VmdBoneKey& Key : Motion.Bones) {
@@ -1066,10 +1067,8 @@ VmdBakeResult BakeVmdMotion(
     BakeLights(Motion, Builder, Result.Stats);
     BakeIk(Motion, Binding, Builder, Result.Stats);
     if (Clip.ChannelTargetNames.size() >= 0xFFFFu) {
-        Result.ErrorMessage = "too many channel targets";
-        return Result;
+        return core::Fail(core::ErrorCode::Unsupported, "too many channel targets");
     }
-    Result.Success = true;
     return Result;
 }
 
@@ -1077,7 +1076,7 @@ bool IsVmdExtension(std::string_view Extension) {
     return ToLowerAscii(Extension) == ".vmd";
 }
 
-VmdCookSummary CookVmdFile(
+core::Result<VmdCookSummary> CookVmdFile(
     std::string_view VmdPhysicalPath,
     std::string_view ModelGltfPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
@@ -1086,8 +1085,7 @@ VmdCookSummary CookVmdFile(
     VmdCookSummary Summary{};
     for (const std::string& Key : {Options.LogicalKey, Options.ModelPrefix}) {
         if (!Key.empty() && !HasContentRoot(Key)) {
-            Summary.ErrorMessage = MissingContentRootError(Key);
-            return Summary;
+            return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Key));
         }
     }
     const std::filesystem::path VmdPath = Utf8ToPath(VmdPhysicalPath);
@@ -1103,22 +1101,19 @@ VmdCookSummary CookVmdFile(
     std::string VmdText;
     std::string ModelText;
     if (!ReadAll(VmdPath, VmdText)) {
-        Summary.ErrorMessage = "cannot open motion: " + PathToUtf8(VmdPath);
-        return Summary;
+        return core::Fail(core::ErrorCode::IoFailed, "cannot open motion: " + PathToUtf8(VmdPath));
     }
     if (!ReadAll(ModelPath, ModelText)) {
-        Summary.ErrorMessage = "cannot open model: " + PathToUtf8(ModelPath);
-        return Summary;
+        return core::Fail(core::ErrorCode::IoFailed, "cannot open model: " + PathToUtf8(ModelPath));
     }
     VmdCookOptions Resolved = Options;
     Resolved.ModelPrefix = ResolveModelPrefix(Options.ModelPrefix, ModelPath);
     const std::span<const u8> VmdBytes(reinterpret_cast<const u8*>(VmdText.data()), VmdText.size());
-    VmdBakeResult Baked = BakeVmdMotion(VmdBytes, ModelText, Resolved);
-    if (!Baked.Success) {
-        Summary.ErrorMessage = PathToUtf8(VmdPath) + ": " + Baked.ErrorMessage;
-        return Summary;
+    core::Result<BakedVmdMotion> Baked = BakeVmdMotion(VmdBytes, ModelText, Resolved);
+    if (!Baked) {
+        return core::Fail(std::move(Baked).error().WithContext(PathToUtf8(VmdPath)));
     }
-    Baked.Clip.ClipName = PathToUtf8(VmdPath.stem());
+    Baked->Clip.ClipName = PathToUtf8(VmdPath.stem());
 
     // The clip depends on the motion, the model binding, and the bake settings.
     std::string HashInput = VmdText;
@@ -1127,34 +1122,31 @@ VmdCookSummary CookVmdFile(
     HashInput += std::to_string(Resolved.SampleRateHz);
     const core::Uuid SourceHash =
         asset::ComputeContentHash128(std::span(reinterpret_cast<const u8*>(HashInput.data()), HashInput.size()));
-    const AnimationCookResult Cooked = CookAnimationData(Baked.Clip, SourceHash);
-    if (!Cooked.Success) {
-        Summary.ErrorMessage = Cooked.ErrorMessage;
-        return Summary;
+    const core::Result<CookedAnimation> Cooked = CookAnimationData(Baked->Clip, SourceHash);
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
     }
 
     Summary.LogicalKey =
         Options.LogicalKey.empty() ? ("engine://motions/" + PathToUtf8(VmdPath.stem())) : Options.LogicalKey;
-    Summary.ContentHash = Cooked.ContentHash;
-    Summary.DurationSec = Baked.Clip.DurationSec;
-    Summary.CutTimes = Baked.Clip.CutTimes;
-    Summary.Stats = std::move(Baked.Stats);
-    const CookedFileResult Written = WriteCookedAsset(
+    Summary.ContentHash = Cooked->ContentHash;
+    Summary.DurationSec = Baked->Clip.DurationSec;
+    Summary.CutTimes = Baked->Clip.CutTimes;
+    Summary.Stats = std::move(Baked->Stats);
+    const core::Result<CookedFile> Written = WriteCookedAsset(
         Utf8ToPath(OutputCookedPhysicalDirectory),
         Summary.LogicalKey,
         asset::AssetKind::Animation,
-        Cooked.ContentHash,
-        Cooked.ContainerBytes,
+        Cooked->ContentHash,
+        Cooked->ContainerBytes,
         Options.ForceRecook
     );
-    Summary.SkippedUpToDate = Written.SkippedUpToDate;
-    Summary.CookedRelativePath = Written.CookedRelativePath;
-    Summary.ManifestPath = Written.ManifestPath;
-    if (!Written.Success) {
-        Summary.ErrorMessage = Written.ErrorMessage;
-        return Summary;
+    if (!Written) {
+        return core::Fail(Written.error());
     }
-    Summary.Success = true;
+    Summary.SkippedUpToDate = Written->SkippedUpToDate;
+    Summary.CookedRelativePath = Written->CookedRelativePath;
+    Summary.ManifestPath = Written->ManifestPath;
     return Summary;
 }
 

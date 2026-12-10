@@ -8,6 +8,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -33,34 +34,26 @@ struct RawMeshCookInput {
     std::vector<std::string> MaterialSlotPaths;
 };
 
-struct MeshCookResult {
-    bool Success = false;
+struct CookedMesh {
     core::Uuid ContentHash{};
     asset::MeshHeaderBinaryDescription Header{};
     std::vector<asset::SubmeshBinaryDescription> Submeshes;
     std::vector<u8> ContainerBytes;
-    std::string ErrorMessage;
 };
 
-struct MaterialCookResult {
-    bool Success = false;
+struct CookedMaterial {
     core::Uuid ContentHash{};
     std::vector<u8> ContainerBytes;
-    std::string ErrorMessage;
 };
 
-struct SkeletonCookResult {
-    bool Success = false;
+struct CookedSkeleton {
     core::Uuid ContentHash{};
     std::vector<u8> ContainerBytes;
-    std::string ErrorMessage;
 };
 
-struct AnimationCookResult {
-    bool Success = false;
+struct CookedAnimation {
     core::Uuid ContentHash{};
     std::vector<u8> ContainerBytes;
-    std::string ErrorMessage;
 };
 
 struct GltfCookOptions {
@@ -80,7 +73,6 @@ struct CookedArtifactRecord {
 };
 
 struct GltfCookSummary {
-    bool Success = false;
     u32 MeshesCooked = 0;
     u32 TexturesCooked = 0;
     u32 MaterialsCooked = 0;
@@ -90,28 +82,27 @@ struct GltfCookSummary {
     std::vector<CookedArtifactRecord> Artifacts;
     asset::CookedModelEntry ModelPrefab{};
     std::string ManifestPath;
-    std::string ErrorMessage;
 };
 
 // Runs meshoptimizer vertex deduplication, cache/overdraw/fetch optimization, optional LOD1..LOD3
 // simplification, bounding sphere/AABB calculation, and serializes a Mesh .passet container.
-[[nodiscard]] MeshCookResult CookMeshData(
+[[nodiscard]] core::Result<CookedMesh> CookMeshData(
     const RawMeshCookInput& Input,
     const core::Uuid& SourceHash,
     bool GenerateLods = true
 );
 
-[[nodiscard]] MaterialCookResult CookMaterialData(
+[[nodiscard]] core::Result<CookedMaterial> CookMaterialData(
     const asset::MaterialAssetData& Material,
     const core::Uuid& SourceHash
 );
 
-[[nodiscard]] SkeletonCookResult CookSkeletonData(
+[[nodiscard]] core::Result<CookedSkeleton> CookSkeletonData(
     const asset::SkeletonAssetData& Skeleton,
     const core::Uuid& SourceHash
 );
 
-[[nodiscard]] AnimationCookResult CookAnimationData(
+[[nodiscard]] core::Result<CookedAnimation> CookAnimationData(
     const asset::AnimationAssetData& Animation,
     const core::Uuid& SourceHash
 );
@@ -129,7 +120,7 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn);
 
 // Cooks a glTF 2.0 (.gltf or .glb) file into Content-Addressed .passet containers inside
 // OutputCookedDirectory and merges/writes deterministic asset_manifest.json.
-[[nodiscard]] GltfCookSummary CookGltfFile(
+[[nodiscard]] core::Result<GltfCookSummary> CookGltfFile(
     std::string_view InputGltfPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
     const GltfCookOptions& Options = {}

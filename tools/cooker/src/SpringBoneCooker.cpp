@@ -256,9 +256,7 @@ asset::SpringBoneJointDescription MakeJointDescription(
 
 }  // namespace
 
-bool ExtractVrmSpringBones(const core::Json& RawGltfJson, VrmRawSpringBoneData& Out, std::string& OutError) {
-    Out = VrmRawSpringBoneData{};
-    OutError.clear();
+core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGltfJson) {
     // glTF and its VRM extensions carry many keys the cooker does not use.
     core::JsonObjectReader Gltf(RawGltfJson, "", core::JsonObjectReader::UnknownKeys::Allow);
     std::vector<GltfNodeTransform> Nodes;
@@ -277,11 +275,10 @@ bool ExtractVrmSpringBones(const core::Json& RawGltfJson, VrmRawSpringBoneData& 
             });
         });
     });
-    if (!Gltf.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Gltf.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
-    Out = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 asset::SpringBoneSetDescription BuildCookedSpringBones(

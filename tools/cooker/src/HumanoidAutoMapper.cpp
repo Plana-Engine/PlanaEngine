@@ -369,9 +369,7 @@ void ReadVrm0(core::JsonObjectReader& Reader, VrmExtractedMetadata& Meta) {
 
 }  // namespace
 
-bool ExtractVrmAndMorphMetadata(const core::Json& RawGltfJson, VrmExtractedMetadata& Out, std::string& OutError) {
-    Out = VrmExtractedMetadata{};
-    OutError.clear();
+core::Result<VrmExtractedMetadata> ExtractVrmAndMorphMetadata(const core::Json& RawGltfJson) {
     // glTF and its VRM extensions carry many keys the cooker does not use.
     core::JsonObjectReader Gltf(RawGltfJson, "", core::JsonObjectReader::UnknownKeys::Allow);
     VrmExtractedMetadata Meta;
@@ -390,11 +388,10 @@ bool ExtractVrmAndMorphMetadata(const core::Json& RawGltfJson, VrmExtractedMetad
             ReadVrm0(Vrm, Meta);
         });
     });
-    if (!Gltf.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Gltf.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
-    Out = std::move(Meta);
-    return true;
+    return Meta;
 }
 
 bool HumanoidFacesNegativeZ(
