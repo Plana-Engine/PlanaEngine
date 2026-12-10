@@ -361,7 +361,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         REQUIRE(Engine.Initialize(Config));
         const Stage S = BuildStage(Engine);
-        GetTimeline(Engine, S).AudioPath = Cooked.LogicalKey;
+        GetTimeline(Engine, S).AudioPath = Cooked->LogicalKey;
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         CHECK(GetTimelineRun(Engine, S).AudioReady);

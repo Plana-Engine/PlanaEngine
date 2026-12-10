@@ -493,7 +493,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     // One name per asset: the content hash, a bare key and a backslash spelling load nothing.
     plana::asset::TextureLease H1 = Assets.LoadTextureAsync("engine://textures/odd");
     REQUIRE(H1.IsValid());
-    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd.ContentHash.ToString()).IsValid());
+    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
     REQUIRE(Assets.GetTextureRefCount(H1) == 1u);
