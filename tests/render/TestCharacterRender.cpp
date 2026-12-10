@@ -151,19 +151,17 @@ TEST_CASE(
             std::vector<std::string> HairPaths;
             for (i32 Slot = 0; Slot < 64; ++Slot) {
                 const std::string Path = "engine://models/vroid_sample_a/mat_" + std::to_string(Slot);
-                core::Json Inspected;
-                std::string InspectError;
-                if (!agent::InspectMaterials(Engine, Path, Inspected, InspectError)) {
+                const core::Result<core::Json> Inspected = agent::InspectMaterials(Engine, Path);
+                if (!Inspected) {
                     break;
                 }
-                if (Inspected["materials"][0]["values"]["role"] == "Hair") {
+                if ((*Inspected)["materials"][0]["values"]["role"] == "Hair") {
                     HairPaths.push_back(Path);
                 }
             }
             REQUIRE_FALSE(HairPaths.empty());
-            core::Json PatchResult;
             for (const std::string& Path : HairPaths) {
-                REQUIRE(agent::PatchMaterial(Engine, Path, {{"role", "Cloth"}}, PatchResult, PatchError));
+                REQUIRE(agent::PatchMaterial(Engine, Path, {{"role", "Cloth"}}).has_value());
             }
             REQUIRE(Engine.StepFrames(3) == 3ULL);
             REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));

@@ -75,15 +75,12 @@ namespace {
 
 }  // namespace
 
-bool InspectMaterials(
-    runtime::Runtime& TargetRuntime,
-    std::string_view Target,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+core::Result<core::Json> InspectMaterials(runtime::Runtime& TargetRuntime, std::string_view Target) {
     if (Target.empty()) {
-        OutError = "material target must be a material path (<model>/mat_<n>) or a cooked model name";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "material target must be a material path (<model>/mat_<n>) or a cooked model name"
+        );
     }
     asset::AssetManager& Assets = TargetRuntime.GetAssetManager();
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
@@ -92,8 +89,10 @@ bool InspectMaterials(
         asset::MaterialBinaryDescription Cooked{};
         std::string SourceName;
         if (!LoadCookedMaterial(Assets, Path, Cooked, SourceName)) {
-            OutError = "material '" + Path + "' not found (expected <model>/mat_<n> or a cooked model name)";
-            return false;
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                "material '" + Path + "' not found (expected <model>/mat_<n> or a cooked model name)"
+            );
         }
         const asset::MaterialBinaryDescription* Override = nullptr;
         if (Current) {
@@ -113,38 +112,36 @@ bool InspectMaterials(
         }
         Materials.PushBack(std::move(Entry));
     }
-    OutResult = core::Json{{"materials", std::move(Materials)}};
-    return true;
+    return core::Json{{"materials", std::move(Materials)}};
 }
 
-bool PatchMaterial(
+core::Result<core::Json> PatchMaterial(
     runtime::Runtime& TargetRuntime,
     std::string_view MaterialPath,
-    const core::Json& Fields,
-    core::Json& OutResult,
-    std::string& OutError
+    const core::Json& Fields
 ) {
     if (!Fields.IsObject() || Fields.IsEmpty()) {
-        OutError = "material_patch fields must be a non-empty JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "material_patch fields must be a non-empty JSON object");
     }
     for (const auto& [Key, Value] : Fields.Members()) {
         if (!asset::IsMaterialRuleField(Key)) {
-            OutError = "unknown material field '" + Key + "' (fields:";
+            std::string Message = "unknown material field '" + Key + "' (fields:";
             for (const std::string_view Field : asset::MaterialRuleFieldKeys()) {
-                OutError += ' ';
-                OutError += Field;
+                Message += ' ';
+                Message += Field;
             }
-            OutError += "; textures need a recook)";
-            return false;
+            Message += "; textures need a recook)";
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
         }
     }
 
     asset::MaterialBinaryDescription Cooked{};
     std::string SourceName;
     if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
-        OutError = "material '" + std::string(MaterialPath) + "' not found (expected <model>/mat_<n>)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            "material '" + std::string(MaterialPath) + "' not found (expected <model>/mat_<n>)"
+        );
     }
 
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
@@ -154,8 +151,7 @@ bool PatchMaterial(
     core::Result<asset::MaterialBinaryDescription> PatchedResult =
         asset::ApplyMaterialRuleFields(Fields, (Existing != Next->end()) ? Existing->second : Cooked);
     if (!PatchedResult) {
-        OutError = std::move(PatchedResult).error().Message;
-        return false;
+        return core::Fail(std::move(PatchedResult).error());
     }
     const asset::MaterialBinaryDescription& Patched = *PatchedResult;
     (*Next)[std::string(MaterialPath)] = Patched;
@@ -163,13 +159,12 @@ bool PatchMaterial(
 
     const core::Json CookedFields = asset::DescribeMaterialRuleFields(Cooked);
     const core::Json Values = asset::DescribeMaterialRuleFields(Patched);
-    OutResult = core::Json{
+    return core::Json{
         {"path", std::string(MaterialPath)},
         {"source_name", SourceName},
         {"values", Values},
         {"cook_json_rule", MakeCookJsonRule(SourceName, CookedFields, Values)},
     };
-    return true;
 }
 
 u32 ResetMaterialOverrides(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
@@ -202,22 +197,26 @@ core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
     return Overrides;
 }
 
-bool RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides, std::string& OutError) {
+core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides) {
     (void)ResetMaterialOverrides(TargetRuntime, {});
     if (!Overrides.IsObject()) {
-        OutError = "material overrides must be a JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "material overrides must be a JSON object");
     }
-    bool AllRestored = true;
+    // Restores every material it can and reports all that failed.
+    std::string Failures;
+    core::ErrorCode FirstCode = core::ErrorCode::Internal;
     for (const auto& [Path, Values] : Overrides.Members()) {
-        core::Json Ignored;
-        std::string Error;
-        if (!PatchMaterial(TargetRuntime, Path, Values, Ignored, Error)) {
-            OutError += (OutError.empty() ? "" : "; ") + Error;
-            AllRestored = false;
+        if (const core::Result<core::Json> Patched = PatchMaterial(TargetRuntime, Path, Values); !Patched) {
+            if (Failures.empty()) {
+                FirstCode = Patched.error().Code;
+            }
+            Failures += (Failures.empty() ? "" : "; ") + Patched.error().Message;
         }
     }
-    return AllRestored;
+    if (!Failures.empty()) {
+        return core::Fail(FirstCode, std::move(Failures));
+    }
+    return {};
 }
 
 }  // namespace plana::agent

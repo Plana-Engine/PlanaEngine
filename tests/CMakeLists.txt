@@ -101,7 +101,9 @@ add_library(plana_tests_objects OBJECT
     runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
     agent/TestAgentPrefab.cpp
+    agent/TestAgentToolErrors.cpp
     agent/TestAgentIpcAndMcp.cpp
+    agent/TestAgentParams.cpp
     agent/TestAiChat.cpp
     agent/TestMaterialOverrides.cpp
     cli/TestMovieWriter.cpp
@@ -137,12 +139,14 @@ target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
 
 # Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
-# render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h).
+# render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h), and
+# agent/TestAgentParams.cpp the agent tools' param reader (AgentToolParams.h).
 # engine/<module>/src for anim, physics, gameplay and runtime: their <Module>WriteKey.h, so tests can set engine runtime
 # state directly (AGENTS.md rule `write-owner`).
 target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"
     "${CMAKE_SOURCE_DIR}/engine/render/src"
+    "${CMAKE_SOURCE_DIR}/engine/agent/src"
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
     "${CMAKE_SOURCE_DIR}/engine/physics/src"
     "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
