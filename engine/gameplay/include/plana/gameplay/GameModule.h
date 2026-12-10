@@ -365,7 +365,7 @@ private:
 
 // Engine systems game systems order against (After/Before), per stage, in their default order:
 //   Input:         audio.update -> runtime.timeline
-//   PrePhysics:    runtime.root_motion_handoff -> runtime.ragdoll_activation -> world.kinematic_motion
+//   PrePhysics:    runtime.root_motion_handoff -> runtime.ragdoll_activation -> world.apply_commands
 //                  -> physics.sync_from_world
 //   Physics:       physics.step
 //   TransformSync: physics.sync_to_world -> world.sync_transforms
@@ -410,7 +410,7 @@ public:
     }
 
     // Game-rule state for agents and tests (subsystem_inspect "game", sim_step observe): what the module
-    // knows that components alone do not say, e.g. "player is driving", score, mission step. Called only
+    // knows that components alone do not say, e.g. "player is sitting", score, mission step. Called only
     // on request, never per frame; the World is read-only. Default: an empty object.
     [[nodiscard]] virtual core::Json Inspect(const world::World& SourceWorld) const;
 

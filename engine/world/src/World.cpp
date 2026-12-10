@@ -23,14 +23,12 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<RenderInterpolationComponent>();
-    RegisterComponent<RenderInterpolationRuntimeComponent>();
+    RegisterComponent<GlobalTransformRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
     RegisterComponent<MeshComponent>();
     RegisterComponent<MaterialOverrideComponent>();
-    RegisterComponent<DebugWireBoxComponent>();
     RegisterComponent<VisibilityComponent>();
     RegisterComponent<GlobalVisibilityComponent>();
     RegisterComponent<EnvironmentComponent>();
@@ -41,7 +39,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DepthOfFieldRuntimeComponent>();
     RegisterComponent<FreeFlyCameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
-    RegisterComponent<KinematicMotionComponent>();
+    RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();
@@ -630,39 +628,6 @@ void World::MatchGlobalTransform(EntityId Entity) {
     }
 }
 
-void World::StepKinematicMotion(f64 DeltaSec) {
-    const f64 EffectiveDeltaSec = DeltaSec;
-    if (EffectiveDeltaSec == 0.0) {
-        return;
-    }
-
-    Each<TransformComponent, KinematicMotionComponent>([EffectiveDeltaSec](
-                                                           EntityId /*Entity*/,
-                                                           TransformComponent& Transform,
-                                                           const KinematicMotionComponent& Motion
-                                                       ) {
-        if (!Motion.Enabled) {
-            return;
-        }
-
-        const core::DVec3 WorldDelta{
-            static_cast<f64>(Motion.LinearVelocity.x) * EffectiveDeltaSec,
-            static_cast<f64>(Motion.LinearVelocity.y) * EffectiveDeltaSec,
-            static_cast<f64>(Motion.LinearVelocity.z) * EffectiveDeltaSec,
-        };
-        // Velocities are in the space Transform lives in: the parent's for a child, the world's for a root.
-        Transform.Position = Transform.Position.Translated(WorldDelta);
-
-        const f32 AngularSpeed = glm::length(Motion.AngularVelocityRadPerSec);
-        if (AngularSpeed > 1e-7f) {
-            const core::Vec3 Axis = Motion.AngularVelocityRadPerSec / AngularSpeed;
-            const f32 Angle = AngularSpeed * static_cast<f32>(EffectiveDeltaSec);
-            const core::Quat DeltaRotation = glm::angleAxis(Angle, Axis);
-            Transform.Rotation = glm::normalize(DeltaRotation * Transform.Rotation);
-        }
-    });
-}
-
 void World::SyncTransforms() {
     PLANA_PROFILE_SCOPE("World::SyncTransforms");
     auto* TransformPool = FindPool<TransformComponent>();
@@ -758,13 +723,13 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
         return true;
     }
     const core::Uuid SelfId = GetUuid(Entity);
-    core::Uuid Walk = ParentUuid;
-    for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
+    u32 Ancestors = 0;
+    for (core::Uuid Walk = ParentUuid; Walk.IsValid();) {
         if (SelfId.IsValid() && Walk == SelfId) {
             OutError = "ChildOf.parent would make the entity its own ancestor (cycle)";
             return false;
         }
-        if (Depth > MaxTransformParentDepth) {
+        if (++Ancestors > MaxTransformParentDepth) {
             OutError = std::format(
                 "ChildOf chain is deeper than {} levels (World::SyncTransforms stops there)",
                 MaxTransformParentDepth
@@ -778,6 +743,36 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
         }
         const auto* WalkChildOf = TryGet<ChildOfComponent>(WalkEntity);
         Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
+    }
+
+    // The entity's descendants move under the new parent with it, so its deepest one must stay within the limit too.
+    // One scan of the ChildOf pool per level below the entity, stopping once past the limit.
+    u32 SubtreeHeight = 0;
+    if (const auto* ChildOfPool = FindPool<ChildOfComponent>(); ChildOfPool != nullptr && SelfId.IsValid()) {
+        const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
+        const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
+        std::unordered_set<core::Uuid, core::UuidHasher> Level{SelfId};
+        while (Ancestors + SubtreeHeight <= MaxTransformParentDepth) {
+            std::unordered_set<core::Uuid, core::UuidHasher> Next;
+            for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
+                if (Level.contains(DenseParents[Index].Parent.Id)) {
+                    Next.insert(GetUuid(DenseEntities[Index]));
+                }
+            }
+            if (Next.empty()) {
+                break;
+            }
+            ++SubtreeHeight;
+            Level = std::move(Next);
+        }
+    }
+    if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
+        OutError = std::format(
+            "ChildOf.parent puts the entity's deepest descendant more than {} levels deep (World::SyncTransforms stops "
+            "there)",
+            MaxTransformParentDepth
+        );
+        return false;
     }
     return true;
 }

@@ -138,6 +138,8 @@ TEST_CASE(
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
 
         plana::render::RenderObject Object{};
+        Object.MeshKind = plana::render::RenderMeshKind::Box;
+        Object.Scale = plana::core::Vec3{1.6f, 1.6f, 1.6f};
         Object.WorldPosition = plana::core::WorldPosition64{WorldShift.x, WorldShift.y, WorldShift.z};
         Object.Rotation = glm::angleAxis(0.75f, plana::core::Vec3{0.0f, 1.0f, 0.0f});
         Scene.Objects.push_back(Object);

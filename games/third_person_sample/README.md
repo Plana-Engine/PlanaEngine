@@ -37,5 +37,6 @@
 - 게임 모듈(`ThirdPersonSampleModule`)은 목표 판정과 에이전트용 상태(`subsystem_inspect game`)만 담당합니다.
   목표는 트리거 콜라이더에 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다.
   판정은 물리 단계가 보고한 트리거 진입 이벤트만 읽습니다.
-- 씬은 `scripts/generate_third_person_sample_scene.py`로 다시 만듭니다.
-  씬 파일을 직접 고치지 말고 스크립트를 고친 뒤 실행하세요.
+- 플레이어 마네킹은 프리팹 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`입니다(이동·애니메이션·발 IK 컴포넌트 값이 모두 여기에 있음).
+  씬에는 프리팹 경로와 놓인 위치만 적혀 있으므로, 캐릭터 설정을 바꿀 때는 프리팹 파일을 고칩니다.
+- 씬은 `games/third_person_sample/content/scenes/third_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.

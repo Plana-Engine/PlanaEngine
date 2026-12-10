@@ -129,7 +129,7 @@ struct TransformComponent {
 
     // Bumped by MarkTeleported() when the entity jumps instead of moving (respawn, teleport; physics TeleportRequest
     // bumps it). A frame drawn between fixed ticks then shows the new place at once instead of sliding there (render
-    // interpolation, RenderInterpolationRuntimeComponent). Never saved.
+    // interpolation, GlobalTransformRuntimeComponent). Never saved.
     u32 TeleportSerial = 0;
 
     void MarkTeleported() noexcept {
@@ -170,22 +170,12 @@ struct GlobalTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Render interpolation of an entity (Godot physics_interpolation_mode, Bevy TransformInterpolation): frames rendered
-// between fixed ticks (a 120/144 Hz screen over 60 Hz ticks) draw its place and skeleton pose blended between the
-// previous and the latest tick. Optional: an entity without it is interpolated. Turn it off for something moved every
-// rendered frame instead of in ticks, which must be drawn where it is.
-struct RenderInterpolationComponent {
-    bool Enabled = true;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 // How an entity was drawn when the latest fixed tick started: its GlobalTransform and, for a SkinnedMesh that owns
 // its pose, its skinning palette. A frame rendered between ticks blends them with the current ones by
 // FrameTime::InterpolationAlpha. Runtime only, never saved; engine/runtime records it on every entity with a
 // GlobalTransform right before each tick's systems run (AGENTS.md rule `write-owner`). Simulation, physics, picking
 // and raycasts use the tick state (GlobalTransform, SkinnedMeshRuntime), never the blended one.
-struct RenderInterpolationRuntimeComponent {
+struct GlobalTransformRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
 
@@ -232,11 +222,6 @@ struct MaterialOverrideComponent {
     core::Vec2 UvScale{1.0f, 1.0f};
     ShadingModelOverride ShadingModel = ShadingModelOverride::FromMaterial;
 
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Marks a Mesh drawn with a debug wire box of the unit cube scaled by its transform. It has no fields.
-struct DebugWireBoxComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -380,6 +365,22 @@ struct DirectionalLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// What a DirectionalLight shines this tick when a timeline keys it (runtime.timeline, the Timeline's Light): the keyed
+// color and rotation replace the component's Color and its entity's rotation for the renderer; the entity's
+// Transform and the component keep their authored values. Runtime only, never saved; engine/runtime adds it and is
+// its only writer (AGENTS.md rule `write-owner`).
+struct DirectionalLightRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = DirectionalLightComponent;
+
+    bool ColorKeyed = false;
+    core::Vec3 Color{0.0f, 0.0f, 0.0f};
+    bool RotationKeyed = false;
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
 // local forward (core::Axis::Forward, AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens
 // (ARCHITECTURE 3.3): the luminous intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square
@@ -429,14 +430,6 @@ struct ReflectionProbeComponent {
     void MarkRecapture() noexcept {
         ++RecaptureSerial;
     }
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct KinematicMotionComponent {
-    core::Vec3 LinearVelocity{0.0f, 0.0f, 0.0f};
-    core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
-    bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

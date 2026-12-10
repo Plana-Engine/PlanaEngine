@@ -23,7 +23,6 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 
 namespace {
 
@@ -96,14 +95,13 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE(Engine.GetRenderer()->GetViewportBindlessTextureIndex() == InitialViewBindless);
 
-    // Pausing simulation via Runtime must not overwrite EngineTuningStore SimulationSpeedScale
-    Engine.GetEngineTuning().EditParams([](plana::world::EngineTuningParams& Params) {
-        Params.SimulationSpeedScale = 1.25;
-    });
+    // Pausing simulation via Runtime must not overwrite the play speed
+    Engine.SetPlaySpeed(1.25);
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(1) == 1);
-    REQUIRE(Engine.GetEngineTuning().GetParams().SimulationSpeedScale == 1.25);
+    REQUIRE(Engine.GetPlaySpeed() == 1.25);
     Engine.SetSimulationPaused(false);
+    Engine.SetPlaySpeed(1.0);
 
     // Verify >65,535 overlay vertices & negative scissor offsets render cleanly without wraparound
     // or Vulkan Validation errors

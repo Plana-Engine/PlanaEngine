@@ -115,9 +115,10 @@ bool Runtime::RegisterEngineSystems() {
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
         .After = {"audio.update"},
-        .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
+        .Reads = world::Access<world::AudioClock, world::TimelineComponent, world::DirectionalLightComponent>(),
         .Writes = world::Access<
             world::TimelineRuntimeComponent,
+            world::DirectionalLightRuntimeComponent,
             world::TransformComponent,
             world::CameraComponent,
             world::ProjectionComponent>(),
@@ -155,24 +156,12 @@ bool Runtime::RegisterEngineSystems() {
             ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics);
         },
     });
-    // KinematicMotion moves transforms before physics reads them, so a Kinematic RigidBody it drives reaches Jolt
-    // (MoveKinematic) in the same tick instead of being snapped back by physics.sync_to_world.
-    Add(world::SystemDescription{
-        .Name = "world.kinematic_motion",
-        .Stage = world::SystemStage::PrePhysics,
-        .After = {"runtime.ragdoll_activation"},
-        .Reads = world::Access<world::KinematicMotionComponent, world::FixedTime>(),
-        .Writes = world::Access<world::TransformComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.StepKinematicMotion(TickTime(Self->ActiveWorld).DeltaSec);
-        },
-    });
     // Sync point between the game's PrePhysics systems (GameSystemRegistrar runs them before it) and physics: prefabs a
     // game spawned this tick are in before physics.sync_from_world makes their bodies, so they move this tick.
     Add(world::SystemDescription{
         .Name = "world.apply_commands",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"world.kinematic_motion"},
+        .After = {"runtime.ragdoll_activation"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.ApplyCommands();
         },
@@ -508,8 +497,7 @@ bool Runtime::RegisterEngineSystems() {
             world::ChildOfComponent,
             world::BoneSocketRuntimeComponent,
             world::GlobalTransformComponent,
-            world::RenderInterpolationComponent,
-            world::RenderInterpolationRuntimeComponent,
+            world::GlobalTransformRuntimeComponent,
             world::CameraComponent,
             world::FreeFlyCameraComponent,
             gameplay::ThirdPersonCameraComponent,
@@ -522,13 +510,11 @@ bool Runtime::RegisterEngineSystems() {
             world::DepthOfFieldRuntimeComponent,
             world::MeshComponent,
             world::MaterialOverrideComponent,
-            world::DebugWireBoxComponent,
             world::VisibilityComponent,
             anim::SkinnedMeshComponent,
             anim::LeaderPoseComponent,
             world::DirectionalLightComponent,
-            world::TimelineComponent,
-            world::TimelineRuntimeComponent,
+            world::DirectionalLightRuntimeComponent,
             world::EnvironmentComponent,
             world::PointLightComponent,
             world::SpotLightComponent,

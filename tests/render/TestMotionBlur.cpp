@@ -28,11 +28,14 @@ namespace {
     Scene.PostProcess.MotionBlur.Enabled = MotionBlur;
 
     render::RenderObject Cube{};
+    Cube.MeshKind = render::RenderMeshKind::Box;
+    Cube.Scale = core::Vec3{1.6f, 1.6f, 1.6f};
     Cube.WorldPosition = core::WorldPosition64{0.0, 0.0, -3.0};
     Cube.Rotation = glm::angleAxis(0.6f, core::Vec3{0.0f, 1.0f, 0.0f});
     Cube.HasPreviousTransform = true;
     Cube.PreviousWorldPosition = core::WorldPosition64{PreviousOffsetX, 0.0, -3.0};
     Cube.PreviousRotation = Cube.Rotation;
+    Cube.PreviousScale = Cube.Scale;
     Scene.Objects.push_back(Cube);
     return Scene;
 }

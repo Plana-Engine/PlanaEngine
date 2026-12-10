@@ -8,15 +8,9 @@ const core::TypeDescriptor& EngineTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
         core::TypeBuilder<EngineTuningParams> Builder(
             "EngineTuning",
-            "Live-tunable simulation speed, free-fly camera and animation LOD parameters"
+            "Live-tunable free-fly camera and animation LOD parameters"
         );
         Builder
-            .Field(
-                "SimulationSpeedScale",
-                &EngineTuningParams::SimulationSpeedScale,
-                core::FieldFlags::Default,
-                "Multiplier applied to fixed-timestep kinematic/simulation delta"
-            )
             .Field(
                 "CameraMoveSpeed",
                 &EngineTuningParams::CameraMoveSpeed,

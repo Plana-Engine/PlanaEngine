@@ -144,24 +144,24 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
 
     SECTION("engine tuning") {
         plana::world::EngineTuningStore Store;
-        REQUIRE(Store.FromJson(Json{{"schema_version", 1}, {"engine", {{"simulation_speed_scale", 0.5}}}}, Error));
-        CHECK(Store.GetParams().SimulationSpeedScale == Approx(0.5f));
+        REQUIRE(Store.FromJson(Json{{"schema_version", 1}, {"engine", {{"camera_move_speed", 0.5}}}}, Error));
+        CHECK(Store.GetParams().CameraMoveSpeed == Approx(0.5f));
         CHECK_FALSE(Store.FromJson(Json::MakeArray(), Error));
         CHECK_FALSE(Store.FromJson(Json{{"schema_version", 2}}, Error));
         CHECK_FALSE(Store.FromJson(Json{{"custom", Json::MakeObject()}}, Error));
         CHECK(Error.find("custom") != std::string::npos);
         CHECK_FALSE(Store.PatchFromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Store.PatchFromJson(Json{{"engine", {{"simulation_speed_scale", 1.0}}}}, Error));
-        REQUIRE(Store.PatchFromJson(Json{{"simulation_speed_scale", 2.0}}, Error));
-        CHECK(Store.GetParams().SimulationSpeedScale == Approx(2.0f));
+        CHECK_FALSE(Store.PatchFromJson(Json{{"engine", {{"camera_move_speed", 1.0}}}}, Error));
+        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 2.0}}, Error));
+        CHECK(Store.GetParams().CameraMoveSpeed == Approx(2.0f));
 
         // Every change moves the revision forward, so readers caching on it see the change.
         plana::u64 Revision = Store.GetRevision();
-        REQUIRE(Store.PatchFromJson(Json{{"simulation_speed_scale", 3.0}}, Error));
+        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 3.0}}, Error));
         CHECK(Store.GetRevision() > Revision);
         Revision = Store.GetRevision();
         Store.EditParams([](plana::world::EngineTuningParams& Params) {
-            Params.SimulationSpeedScale = 4.0;
+            Params.CameraMoveSpeed = 4.0f;
         });
         CHECK(Store.GetRevision() > Revision);
         Revision = Store.GetRevision();
@@ -170,7 +170,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         Revision = Store.GetRevision();
         Store.ResetDefaults();
         CHECK(Store.GetRevision() > Revision);
-        CHECK(Store.GetParams().SimulationSpeedScale == Approx(1.0f));
+        CHECK(Store.GetParams().CameraMoveSpeed == Approx(8.0f));
     }
 
     SECTION("physics surfaces") {

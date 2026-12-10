@@ -71,11 +71,6 @@
       "name": "CenterBox",
       "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
       "components": {
-        "KinematicMotion": {
-          "angular_velocity_rad_per_sec": [0.0, 0.9, 0.0],
-          "enabled": true,
-          "linear_velocity": [0.0, 0.0, 0.0]
-        },
         "MaterialOverride": {
           "material_asset_path": "engine://materials/checker",
           "shading_model": "FromMaterial",

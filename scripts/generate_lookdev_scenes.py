@@ -6,8 +6,14 @@ Every shader / lighting / post-process change is compared before and after in th
   lookdev_night   street lamp (toon key spot) + cool moon fill + dark sky, EV100 5.5
   lookdev_indoor  ceiling track spot (toon key) + warm table lamp + dim bounce "sky", walls, EV100 7.0
 
-Each scene holds the same four shot cameras (Shot_Full, Shot_Face, Shot_Feet, Shot_Kit; Shot_Full is primary).
+Each scene holds the same five shot cameras (Shot_Medium, Shot_Full, Shot_Face, Shot_Feet, Shot_Kit; Shot_Medium is
+primary: character from the knees up beside the kit, the framing of the day goldens).
 scripts/lookdev_capture.py switches between them and captures every preset x shot in one headless run.
+
+  lookdev_materials  background Lit PBR without a character: the PBR material kit (scripts/generate_pbr_material_kit.py:
+                     rough metals, clear coat, glass, IOR, wet floor with a detail normal) in a walled courtyard under
+                     the day sun, with a box reflection probe. Its own shots: Shot_Wide (primary), Shot_Floor (grazing
+                     view of the wet floor, where screen-space reflections show), Shot_Metals, Shot_Specials.
 
 Light values are physical (ARCHITECTURE 3.3). Each preset's EV100 was set by eye on the first captures (the toon
 character lit by the key spot read about one stop hotter than the physical 18%-gray estimate), so the three presets
@@ -31,8 +37,9 @@ from sample_scene_parts import mesh, normalize, stable_uuid, sun_transform, writ
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = ("day", "night", "indoor")
-SHOTS = ("Full", "Face", "Feet", "Kit")
-KIT_POSITION = (-0.75, 0.0, 0.0)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
+SHOTS = ("Full", "Face", "Feet", "Kit", "Medium")  # index = camera uuid slot, so new shots go last
+PRIMARY_SHOT = "Medium"
+KIT_POSITION = (-0.62, 0.0, -0.1)  # lookdev_kit pedestal base, beside the character's left hand (screen right)
 SUN_DIRECTION = [
     -0.5503027497914861,
     0.600330272499803,
@@ -51,12 +58,15 @@ def spot_lumens_from_fixture(fixture_lm, outer_deg):
 
 def shot_cameras(preset_index, eye_height, exposure_ev100):
     """(name, eye, target, fov) per shot; the character stands at the origin facing -Z."""
-    kx = KIT_POSITION[0]
+    kx, _, kz = KIT_POSITION
     shots = {
         "Full": ([-0.95, 1.05, -3.7], [-0.32, 0.82, 0.0], 30.0),
         "Face": ([-0.24, eye_height + 0.01, -0.72], [0.0, eye_height - 0.04, 0.0], 30.0),
         "Feet": ([-0.75, 0.42, -1.55], [-0.3, 0.14, 0.0], 36.0),
-        "Kit": ([kx - 0.12, 1.0, -1.25], [kx, 0.82, 0.0], 30.0),
+        "Kit": ([kx - 0.12, 1.05, kz - 1.3], [kx, 0.88, kz], 30.0),
+        # Knees up, slightly from above: face, chart and balls read at 320 x 240, the pedestal top shows the balls'
+        # contact shadows and the floor on the left the character's sun (CSM) shadow.
+        "Medium": ([-0.75, 1.4, -2.6], [-0.33, 1.0, 0.0], 30.0),
     }
     entities = []
     for index, name in enumerate(SHOTS):
@@ -66,12 +76,12 @@ def shot_cameras(preset_index, eye_height, exposure_ev100):
                 "name": f"Shot_{name}",
                 "uuid": uuid(preset_index, index),
                 "components": {
-                    "Camera": {"is_active": name == "Full"},
+                    "Camera": {"is_active": name == PRIMARY_SHOT},
                     "Exposure": {"ev100": exposure_ev100},
                     "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
                     "Transform": transform(eye, look_at_quat(eye, target)),
                 }
-                | ({"FreeFlyCamera": {}} if name == "Full" else {}),
+                | ({"FreeFlyCamera": {}} if name == PRIMARY_SHOT else {}),
             }
         )
     return entities
@@ -290,6 +300,83 @@ def build_scene(preset, output_directory, model_key, idle_clip, eye_height):
     print(f"[generate_lookdev_scenes] wrote {path}")
 
 
+MATERIALS_SCENE_INDEX = len(PRESETS)
+
+
+def build_materials_scene(output_directory):
+    index = MATERIALS_SCENE_INDEX
+    exposure = 14.0
+    shots = (
+        ("Wide", [0.0, 1.6, -3.6], [0.0, 0.35, 0.4], 40.0),
+        ("Floor", [1.7, 0.3, -1.7], [-0.4, 0.15, 0.9], 50.0),
+        ("Metals", [0.0, 0.8, -0.55], [0.0, 0.34, 0.55], 45.0),
+        ("Specials", [0.0, 0.62, -1.5], [0.0, 0.34, -0.25], 40.0),
+    )
+    entities = []
+    for shot_index, (name, eye, target, fov) in enumerate(shots):
+        entities.append(
+            {
+                "name": f"Shot_{name}",
+                "uuid": uuid(index, shot_index),
+                "components": {
+                    "Camera": {"is_active": name == "Wide"},
+                    "Exposure": {"ev100": exposure},
+                    "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov, "near_plane_m": 0.05},
+                    "Transform": transform(eye, look_at_quat(eye, target)),
+                }
+                | ({"FreeFlyCamera": {}} if name == "Wide" else {}),
+            }
+        )
+    # The sun comes over the open (camera) side so the walls do not shade the kit; the wet floor then mirrors the
+    # lit spheres and walls rather than the sun itself.
+    entities.append(
+        environment(
+            index,
+            60000.0,
+            [1.0, 0.93, 0.82],
+            [-0.35, 0.62, -0.7],
+            20000.0,
+            [0.12, 0.3, 0.7],
+            [0.62, 0.76, 0.94],
+            [0.2, 0.18, 0.17],
+        )
+    )
+    entities += [
+        box(index, 9, "SideWallLeft", [-2.05, 1.2, 0.0], [0.1, 2.4, 3.0], [0.55, 0.5, 0.45]),
+        box(index, 10, "SideWallRight", [2.05, 1.2, 0.0], [0.1, 2.4, 3.0], [0.25, 0.3, 0.38]),
+        {
+            "name": "Ground",
+            "uuid": uuid(index, 11),
+            "components": {
+                **mesh("engine://primitives/plane", tint=(0.18, 0.18, 0.18, 1.0)),
+                "Transform": transform([0.0, -0.052, 0.0], scale=(24.0, 1.0, 24.0)),
+            },
+        },
+        {
+            "name": "MaterialKit",
+            "uuid": uuid(index, 12),
+            "components": {**mesh("engine://models/pbr_material_kit"), "Transform": transform([0.0, 0.0, 0.0])},
+        },
+        {
+            "name": "CourtyardProbe",
+            "uuid": uuid(index, 13),
+            "components": {
+                "ReflectionProbe": {
+                    "blend_distance_m": 0.5,
+                    "enabled": True,
+                    "half_extents_m": [2.0, 1.3, 1.6],
+                    "intensity_scale": 1.0,
+                    "recapture_serial": 0,
+                },
+                "Transform": transform([0.0, 1.2, 0.0]),
+            },
+        },
+    ]
+    path = os.path.join(output_directory, "lookdev_materials.scene.json")
+    write_scene(path, {"schema_version": 5, "scene_name": "lookdev_materials", "entities": entities})
+    print(f"[generate_lookdev_scenes] wrote {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -313,6 +400,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     for preset in PRESETS:
         build_scene(preset, args.out_dir, args.character, args.idle_clip, args.eye_height)
+    build_materials_scene(args.out_dir)
 
 
 if __name__ == "__main__":

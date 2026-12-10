@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -480,6 +481,7 @@ bool ParseMaterialContainerFromVfs(
     OutMaterial.RampTexturePath = HashToStringIfValid(OutMaterial.Description.RampTextureHash);
     OutMaterial.FaceSdfTexturePath = HashToStringIfValid(OutMaterial.Description.FaceSdfTextureHash);
     OutMaterial.MatCapTexturePath = HashToStringIfValid(OutMaterial.Description.MatCapTextureHash);
+    OutMaterial.DetailNormalTexturePath = HashToStringIfValid(OutMaterial.Description.DetailNormalTextureHash);
 
     if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
         MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
@@ -495,6 +497,7 @@ bool ParseMaterialContainerFromVfs(
                 Meta.Read("ramp_path", OutMaterial.RampTexturePath);
                 Meta.Read("face_sdf_path", OutMaterial.FaceSdfTexturePath);
                 Meta.Read("matcap_path", OutMaterial.MatCapTexturePath);
+                Meta.Read("detail_normal_path", OutMaterial.DetailNormalTexturePath);
             };
             if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
                 PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Error);
@@ -884,7 +887,10 @@ struct AssetManager::ImplState {
     mutable std::mutex TableMutex;
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
-    std::unordered_map<std::string, CookedModelEntry> ModelPrefabs;
+    // FindModelPrefab hands out plain pointers, so an entry never changes: a reloaded manifest puts a new entry in and
+    // keeps the old one in RetiredModelPrefabs until Shutdown.
+    std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> ModelPrefabs;
+    std::vector<std::unique_ptr<const CookedModelEntry>> RetiredModelPrefabs;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
     std::unordered_map<std::string, HumanoidAvatarPtr> UnresolvedAvatarsByKey;
     std::unordered_map<std::string, HumanoidAvatarPtr> MemoryAvatars;
@@ -1126,6 +1132,7 @@ void AssetManager::Shutdown() {
         std::scoped_lock Lock(Impl->TableMutex);
         Impl->LogicalToCookedPath.clear();
         Impl->ModelPrefabs.clear();
+        Impl->RetiredModelPrefabs.clear();
         Impl->AvatarsByKey.clear();
         Impl->UnresolvedAvatarsByKey.clear();
         Impl->MemoryAvatars.clear();
@@ -1193,7 +1200,11 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
             Impl->LogicalToCookedPath[Key] = std::move(Cooked);
         }
         for (auto& [Key, Model] : NewModels) {
-            Impl->ModelPrefabs[Key] = std::move(Model);
+            std::unique_ptr<const CookedModelEntry>& Slot = Impl->ModelPrefabs[Key];
+            if (Slot != nullptr) {
+                Impl->RetiredModelPrefabs.push_back(std::move(Slot));
+            }
+            Slot = std::make_unique<const CookedModelEntry>(std::move(Model));
         }
         Impl->AvatarsByKey.clear();
 
@@ -1279,7 +1290,7 @@ const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLog
     std::scoped_lock Lock(Impl->TableMutex);
     const std::string Clean = CheckAssetKey(SourceLogicalPath);
     const auto Found = Impl->ModelPrefabs.find(Clean);
-    return Found != Impl->ModelPrefabs.end() ? &Found->second : nullptr;
+    return Found != Impl->ModelPrefabs.end() ? Found->second.get() : nullptr;
 }
 
 HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey) {
@@ -1324,12 +1335,12 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         PushUniqueCandidate(Impl->ResolveCookedUnlocked(Clean));
         if (!Prefix.empty()) {
             if (const auto ModelIt = Impl->ModelPrefabs.find(Prefix); ModelIt != Impl->ModelPrefabs.end()) {
-                if (!ModelIt->second.AvatarLogicalPath.empty()) {
-                    PushUniqueCandidate(Impl->ResolveCookedUnlocked(ModelIt->second.AvatarLogicalPath));
-                    PushUniqueCandidate(ModelIt->second.AvatarLogicalPath);
+                if (!ModelIt->second->AvatarLogicalPath.empty()) {
+                    PushUniqueCandidate(Impl->ResolveCookedUnlocked(ModelIt->second->AvatarLogicalPath));
+                    PushUniqueCandidate(ModelIt->second->AvatarLogicalPath);
                 }
-                if (!ModelIt->second.SkeletonLogicalPath.empty()) {
-                    SkeletonKeyGuess = ModelIt->second.SkeletonLogicalPath;
+                if (!ModelIt->second->SkeletonLogicalPath.empty()) {
+                    SkeletonKeyGuess = ModelIt->second->SkeletonLogicalPath;
                 }
             }
             PushUniqueCandidate(Impl->ResolveCookedUnlocked(Prefix + "/avatar"));

@@ -701,7 +701,7 @@ struct DevToolsSession::ImplState {
 
     // Records the reflected fields the user just changed, with their values right now, in the same change set the
     // agent's edits go to (Runtime::GetSceneEdits), so Save writes only authored values, never values the simulation
-    // moves later (AGENTS.md rule `shared-edit-commands`).
+    // moves later (AGENTS.md rule `shared-editor-commands`).
     void RecordInspectorEdit(
         world::EntityId Entity,
         const std::string& ComponentName,

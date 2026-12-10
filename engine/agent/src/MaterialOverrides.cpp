@@ -130,9 +130,12 @@ bool PatchMaterial(
     }
     for (const auto& [Key, Value] : Fields.Members()) {
         if (!asset::IsMaterialRuleField(Key)) {
-            OutError = "unknown material field '" + Key +
-                "' (fields: shading_model, role, outline, see_through, eye_parallax, custom_params, toon_params, "
-                "shade_color, outline_color; textures need a recook)";
+            OutError = "unknown material field '" + Key + "' (fields:";
+            for (const std::string_view Field : asset::MaterialRuleFieldKeys()) {
+                OutError += ' ';
+                OutError += Field;
+            }
+            OutError += "; textures need a recook)";
             return false;
         }
     }

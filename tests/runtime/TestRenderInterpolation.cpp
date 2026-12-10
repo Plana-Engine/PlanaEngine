@@ -20,7 +20,7 @@
 #include "plana/world/World.h"
 
 // Render interpolation: a 144 Hz screen over 60 Hz fixed ticks draws transforms and the camera blended between the
-// previous and the latest tick (FrameTime::InterpolationAlpha, RenderInterpolationRuntimeComponent), so motion
+// previous and the latest tick (FrameTime::InterpolationAlpha, GlobalTransformRuntimeComponent), so motion
 // advances the same distance every rendered frame instead of standing still on frames without a tick. Checked without
 // a monitor on the deterministic clock with a virtual 144 Hz frame step (RuntimeConfig::DeterministicFrameDeltaSec).
 
@@ -164,15 +164,6 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
     }
 
-    SECTION("RenderInterpolation off draws the entity where the latest tick put it") {
-        Engine.GetWorld().AddOrReplace<world::RenderInterpolationComponent>(Moving.Box).Enabled = false;
-        REQUIRE(Engine.StepFrames(3) == 3);
-        const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
-        const render::RenderObject* Box = FindObject(Drawn, Moving.Box);
-        REQUIRE(Box != nullptr);
-        CHECK(Box->WorldPosition.X == TickX(Engine, Moving.Box));
-    }
-
     SECTION("Paused frames show the latest tick as is") {
         Engine.SetSimulationPaused(true);
         REQUIRE(Engine.StepFrames(3) == 3);
@@ -225,7 +216,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     REQUIRE(Engine.StepFrames(4) == 4);
 
     const f32 Sensitivity =
-        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
+        Engine.GetCameraRigEngine().GetFirstPersonCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
     const auto TickLook = [&]() {
         const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
         REQUIRE(Look != nullptr);
@@ -389,7 +380,7 @@ TEST_CASE(
     usize MovedJoints = 0;
     World.Each<anim::SkinnedMeshRuntimeComponent>([&](world::EntityId Entity,
                                                       const anim::SkinnedMeshRuntimeComponent& Pose) {
-        const auto* Previous = World.TryGet<world::RenderInterpolationRuntimeComponent>(Entity);
+        const auto* Previous = World.TryGet<world::GlobalTransformRuntimeComponent>(Entity);
         const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
         const render::RenderObject* LatestObject = FindObject(Latest, Entity);
         if (Pose.ShowsLeaderPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||

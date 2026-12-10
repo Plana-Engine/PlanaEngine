@@ -1,6 +1,6 @@
 # Query-based clang-tidy custom checks (clang-tidy >= 21, `--experimental-custom-checks`).
-# CMakeLists.txt appends this file to .clang-tidy at configure time and enables `custom-*` only when the found
-# clang-tidy supports it, so older clang-tidy versions never see the CustomChecks key.
+# CMakeLists.txt appends this file to a build-local copy of .clang-tidy at configure time and enables `custom-*`;
+# configure fails when the found clang-tidy lacks the option, so no build skips these checks silently.
 #
 # custom-explicit-numeric-type (AGENTS.md rule `auto-when-obvious`): use `auto` only when the right-hand side spells
 # the type, and for iterators, lambdas and structured bindings. Checked here: `auto` must not hide a built-in
@@ -25,9 +25,9 @@ CustomChecks:
       - BindName: Var
         Message: "'auto' hides a numeric/glm type; spell the type or use an explicit cast/constructor (AGENTS.md rule `auto-when-obvious`)"
         Level: Warning
-  # custom-game-nondeterministic-call (ARCHITECTURE.md 3.5): game code (games/<name>/src and include, not the tests of a
+  # custom-game-nondeterministic-call (AGENTS.md rule `multiplayer-ready`): game code (games/<name>/src and include, not the tests of a
   # game) gets no clock, threads, files, processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
-  # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameWorld::Time() for time and
+  # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameWorld::GetFixedTime() for time and
   # GameWorld::MakeTickRandom for random numbers.
   - Name: game-nondeterministic-call
     Query: |
@@ -50,9 +50,9 @@ CustomChecks:
       )
     Diagnostic:
       - BindName: Bad
-        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameWorld::Time() and GameWorld::MakeTickRandom (ARCHITECTURE.md 3.5)"
+        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameWorld::GetFixedTime() and GameWorld::MakeTickRandom (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
-  # custom-game-global-state (ARCHITECTURE.md 3.5): game state lives in components and Tuning, never in a mutable
+  # custom-game-global-state (AGENTS.md rule `multiplayer-ready`): game state lives in components and Tuning, never in a mutable
   # global, namespace-scope, static member or function-local static variable, which save, rewind and network sync
   # cannot see. Constants (const/constexpr) are fine.
   - Name: game-global-state
@@ -66,7 +66,7 @@ CustomChecks:
       ).bind("Var")
     Diagnostic:
       - BindName: Var
-        Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (ARCHITECTURE.md 3.5)"
+        Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
   # custom-enum-switch-default: a switch over an engine enum lists every enumerator and has no `default:`, so adding
   # an enumerator makes the compiler (-Wswitch, MSVC C4062) point at every switch that must handle it. A value that

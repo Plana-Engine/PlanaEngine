@@ -504,10 +504,6 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
         return false;
     }
     const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
-    if (ParentUuid.IsValid() && !Target.ValidateParent(EntityId{}, ParentUuid, OutError)) {
-        OutError = std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), OutError);
-        return false;
-    }
     const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
     std::vector<EntityId> Created;
     Created.reserve(Template->Entities.size());
@@ -545,6 +541,13 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
                 Template->Path.GetPath(),
                 RootOnly
             );
+            RollBack();
+            return false;
+        }
+        // Checked once the instance exists, so the prefab's own depth below its root counts against the limit too.
+        if (!Target.ValidateParent(Root, ParentUuid, OutError)) {
+            OutError =
+                std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), OutError);
             RollBack();
             return false;
         }

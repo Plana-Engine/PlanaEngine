@@ -1108,6 +1108,7 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
         {"ramp_path", Material.RampTexturePath},
         {"face_sdf_path", Material.FaceSdfTexturePath},
         {"matcap_path", Material.MatCapTexturePath},
+        {"detail_normal_path", Material.DetailNormalTexturePath},
     };
     const std::string MetaText = core::ToCompactJsonText(MetaJson);
 
@@ -1864,9 +1865,11 @@ bool GltfCookJob::CookSidecarTexture(
         }
     }
     const std::string LogicalTexture = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
-    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only.
+    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; a detail normal map tiles
+    // over the surface and needs mips like any material texture.
+    const bool GenerateMips = Options.GenerateMipmaps && Semantic == TextureSemantic::NormalMapLinear;
     const TextureCookResult TextureResult =
-        CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTexture), false);
+        CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTexture), GenerateMips);
     if (!TextureResult.Success ||
         !SaveCookedContainer(
             LogicalTexture,
@@ -1925,6 +1928,14 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
                 MaterialData.Description.MatCapTextureHash
             );
         }
+        if (!Rule.DetailNormal.empty()) {
+            (void)CookSidecarTexture(
+                Rule.DetailNormal,
+                TextureSemantic::NormalMapLinear,
+                MaterialData.DetailNormalTexturePath,
+                MaterialData.Description.DetailNormalTextureHash
+            );
+        }
     }
 }
 
@@ -1967,6 +1978,19 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
     MaterialData.Description.DoubleSided = SourceMaterial.doubleSided ? 1u : 0u;
     MaterialData.Description.ShadingModel =
         SourceMaterial.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
+    MaterialData.Description.Ior = SourceMaterial.ior;
+    if (SourceMaterial.specular.has_value()) {
+        MaterialData.Description.SpecularFactor = SourceMaterial.specular->specularFactor;
+        MaterialData.Description.SpecularColorFactor = {
+            SourceMaterial.specular->specularColorFactor[0],
+            SourceMaterial.specular->specularColorFactor[1],
+            SourceMaterial.specular->specularColorFactor[2],
+        };
+    }
+    if (SourceMaterial.clearcoat.has_value()) {
+        MaterialData.Description.ClearcoatFactor = SourceMaterial.clearcoat->clearcoatFactor;
+        MaterialData.Description.ClearcoatRoughnessFactor = SourceMaterial.clearcoat->clearcoatRoughnessFactor;
+    }
 
     switch (SourceMaterial.alphaMode) {
         case fastgltf::AlphaMode::Mask:
@@ -3170,7 +3194,8 @@ GltfCookSummary CookGltfFile(
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
         fastgltf::Extensions::KHR_mesh_quantization | fastgltf::Extensions::KHR_materials_emissive_strength |
-        fastgltf::Extensions::KHR_texture_transform;
+        fastgltf::Extensions::KHR_texture_transform | fastgltf::Extensions::KHR_materials_ior |
+        fastgltf::Extensions::KHR_materials_specular | fastgltf::Extensions::KHR_materials_clearcoat;
 
     constexpr auto LoadOptions = fastgltf::Options::LoadExternalBuffers | fastgltf::Options::LoadExternalImages |
         fastgltf::Options::GenerateMeshIndices | fastgltf::Options::DecomposeNodeMatrices;

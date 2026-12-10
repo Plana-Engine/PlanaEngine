@@ -469,11 +469,23 @@ SurfaceFrame ComputeSurfaceFrame(PbrVertexOutput Input, GpuMaterialData Material
     return Frame;
 }
 
-// Shading normal: the material's normal map in the surface frame.
+// Shading normal: the material's normal map in the surface frame, with the tiling detail normal map (Lit PBR
+// backgrounds) reoriented onto it (Barre-Brisebois & Hill 2012, "Blending in Detail").
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
     float3 NormalMapSample =
         BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv).xyz * 2.0 - 1.0;
     NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
+    if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
+        float3 Detail = BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
+                            .Sample(Uv * Material.DetailUvScale)
+                            .xyz *
+                            2.0 -
+                        1.0;
+        Detail.xy *= Material.DetailNormalScale;
+        float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
+        float3 Reoriented = normalize(Detail) * float3(-1.0, -1.0, 1.0);
+        NormalMapSample = Base * dot(Base, Reoriented) / Base.z - Reoriented;
+    }
     return normalize(Frame.T * NormalMapSample.x + Frame.B * NormalMapSample.y + Frame.GeomN * NormalMapSample.z);
 }
 
@@ -613,32 +625,42 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
                                                 BaseColor.rgb, KeyLightIndex);
         }
     } else {
-        // Standard Metallic-Roughness LitPBR (Cook-Torrance GGX + Split-Sum IBL + 4-Cascade CSM)
+        // Standard Metallic-Roughness LitPBR (Cook-Torrance GGX with multiple-scattering energy compensation +
+        // Split-Sum IBL + 4-Cascade CSM)
         float NdotV = max(dot(N, V), 1e-4);
-        float NdotL = max(dot(N, L), 0.0);
-        float3 H = normalize(V + L);
-        float NdotH = max(dot(N, H), 0.0);
-        float VdotH = max(dot(V, H), 0.0);
+        // Dielectric F0 / F90 come from the material's IOR and specular (KHR_materials_ior / _specular).
+        float3 F0 = lerp(Material.DielectricSpecular.rgb, BaseColor.rgb, Metallic);
+        float F90 = lerp(Material.DielectricSpecular.a, 1.0, Metallic);
 
-        float3 F0 = lerp(float3(0.04, 0.04, 0.04), BaseColor.rgb, Metallic);
-        float3 DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
+        float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
+        if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
+            EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
+                          .SampleLevel(float2(NdotV, Roughness), 0.0)
+                          .rg;
+        }
+
+        PbrSurface Surface;
+        Surface.N = N;
+        Surface.V = V;
+        Surface.NdotV = NdotV;
+        Surface.DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
+        Surface.F0 = F0;
+        Surface.F90 = F90;
+        Surface.Roughness = Roughness;
+        Surface.EnergyCompensation = ComputeEnergyCompensation(F0, EnvironmentBrdf);
+        Surface.ClearcoatFactor = Material.ClearcoatParams.x;
+        Surface.ClearcoatRoughness = Material.ClearcoatParams.y;
+        Surface.ClearcoatN = GeomN;
+        Surface.ClearcoatNdotV = max(dot(GeomN, V), 1e-4);
 
         float Shadow =
-            (NdotL > 0.0)
+            (dot(N, L) > 0.0)
                 ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition, GeomN, L) * ScreenOcclusion.y
                 : 0.0;
-
-        float D = DistributionGgx(NdotH, Roughness);
-        float Visibility = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
-        float3 F = FresnelSchlick(VdotH, F0);
-
-        float3 Kd = 1.0 - F;
-        float3 DirectLighting =
-            (Kd * (DiffuseAlbedo / Pi) + D * Visibility * F) * SunRadiance * NdotL * Shadow;
+        float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
 
         // Split-Sum IBL Ambient
         float3 FAmbient = FresnelSchlickRoughness(NdotV, F0, Roughness);
-        float3 KdAmbient = 1.0 - FAmbient;
 
         ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
         float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
@@ -649,34 +671,50 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
             SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * MaxReflectionLod,
                                   Irradiance);
 
-        float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
-        if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
-            EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
-                          .SampleLevel(float2(NdotV, Roughness), 0.0)
-                          .rg;
-        }
-
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
         HorizonOcclusion *= HorizonOcclusion;
 
-        float3 SpecularWeight = FAmbient * EnvironmentBrdf.x + EnvironmentBrdf.y;
-        float3 AmbientDiffuse = KdAmbient * DiffuseAlbedo * Irradiance;
+        // Single-scattered specular (FssEss) plus the multiple-scattered share (Fms * Ems), which is spread almost
+        // evenly over the hemisphere and so lit by the irradiance; the diffuse lobe gets what both leave
+        // (Fdez-Aguera 2019).
+        float3 SpecularWeight = FAmbient * EnvironmentBrdf.x + F90 * EnvironmentBrdf.y;
+        float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
+        float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
+        float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
+        float3 AmbientDiffuse =
+            (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) * Irradiance;
         float3 AmbientSpecular = PrefilteredSpecular * SpecularWeight * HorizonOcclusion;
         float ScreenAo = ScreenOcclusion.x;
         // Where a screen-space reflection hit, it replaces the probe / IBL reflection. It is scene radiance already
         // (last frame's lit image), so the IBL intensity and the screen AO, which the ray itself accounts for, do
-        // not scale it; the material's own AO still does.
+        // not scale it; the material's own AO still does. On a clear-coated surface the ray was traced for the
+        // coat (FragmentMainNormalRoughness), so it replaces the coat's reflection and the base keeps the probes.
         ScreenReflection = SampleScreenReflection(Globals, Input.Position.xy);
+        const bool HasClearcoat = Surface.ClearcoatFactor > 0.0;
+        float BaseScreenReflection = HasClearcoat ? 0.0 : ScreenReflection.a;
         float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
                                                           ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) *
-                                                          (1.0 - ScreenReflection.a)) *
+                                                          (1.0 - BaseScreenReflection)) *
                              (Ao * IblIntensity) +
-                         ScreenReflection.rgb * SpecularWeight * (ScreenReflection.a * Ao);
+                         ScreenReflection.rgb * SpecularWeight * (BaseScreenReflection * Ao);
+        if (HasClearcoat) {
+            // The coat reflects Fc of the environment and passes the rest to the base layer (Filament).
+            float CoatFresnel = ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor);
+            float3 CoatR = reflect(-V, Surface.ClearcoatN);
+            float3 CoatProbe =
+                SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
+                                      Surface.ClearcoatRoughness * MaxReflectionLod, Irradiance) *
+                ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
+            float3 Coat = (CoatProbe * ((1.0 - ScreenReflection.a) * IblIntensity) +
+                           ScreenReflection.rgb * ScreenReflection.a) *
+                          (CoatFresnel * Ao);
+            Ambient = Ambient * (1.0 - CoatFresnel) + Coat;
+        }
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            FinalHdr += EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
-                                               DiffuseAlbedo, F0, Roughness);
+            FinalHdr +=
+                EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface);
         }
     }
 
@@ -833,10 +871,15 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
     SurfaceFrame Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
     float3 N = SampleShadingNormal(Material, Frame, Input.Uv0);
     uint ShadingModel = ResolveShadingModel(Instance, Material);
-    float Roughness = (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit)
-                          ? 1.0
-                          : SampleRoughness(Material, Input.Uv0);
-    return float4(N, Roughness);
+    if (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit) {
+        return float4(N, 1.0);
+    }
+    // A clear coat is the sharpest reflection the surface has, so the ray is traced for the coat (geometric
+    // normal, coat roughness); the Lit pass puts it on the coat lobe.
+    if (Material.ClearcoatParams.x > 0.0) {
+        return float4(Frame.GeomN, Material.ClearcoatParams.y);
+    }
+    return float4(N, SampleRoughness(Material, Input.Uv0));
 }
 
 // CharacterOutlinePass (inverted hull): albedo darkened by the outline tint, lit by the same

@@ -25,7 +25,7 @@ flowchart TB
     end
     subgraph Tools["편집 도구"]
         direction LR
-        M21["M21<br/>Edit Commands & Fast Restart"] --> M22["M22<br/>Editor"]
+        M21["M21<br/>Editor Commands, Undo & Fast Restart"] --> M22["M22<br/>Editor"]
     end
     subgraph Stage4["멀티플레이·전투"]
         direction LR
@@ -39,8 +39,8 @@ flowchart TB
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
-    class M0,M11,S1 done
-    class S2,S3,S4,S5 stage
+    class M0,M11,M12,S1,S2 done
+    class S3,S4,S5 stage
 ```
 
 - **마일스톤은 엔진 기능 하나 (확정)**: 마일스톤 하나는 엔진 기능 하나이고, 그 기능의 범위·완료 조건·후보를 모두 그 마일스톤 절에만 적습니다.
@@ -54,7 +54,7 @@ flowchart TB
   이 방식을 M9에서 먼저 만들었고, 편집·재시작 기능(M21 Fast Restart, M22 통일 편집 모델)은 이 대화 흐름에 붙는 것을 기준으로 설계합니다.
 - **AI가 할 수 있는 것은 사람도 할 수 있음 (확정)**: 모든 엔진 명령(월드 편집, 데이터 파일 값, 실행 제어, 확인 도구)은 등록된 명령 하나이고 DevTools UI와 AI(MCP)는 그 명령을 부르는 두 입구입니다.
   C++·새 시스템 작성은 AI 몫입니다.
-  편집 명령 층(M21)과 기본 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 샘플 레벨은 씬 생성 스크립트와 AI 채팅으로 배치합니다.
+  에디터 명령 층(M21)과 기본 사람 편집 UI(M22)는 Stage 3 뒤에 넣고, Stage 3 샘플 레벨은 씬 생성 스크립트와 AI 채팅으로 배치합니다.
   설계는 ARCHITECTURE 3.6 "DevTools 통합 경계 & Scope Cap".
 - **Stage 종료 시 재계획**: 각 Stage가 끝나면 그 결과(엔진 결함·누락 목록, 제작 속도, 성능 실측)로 다음 묶음 마일스톤의 범위와 순서를 다시 계획합니다.
   데디케이티드 서버는 마일스톤 밖 후보로 둡니다.
@@ -140,6 +140,7 @@ flowchart TB
     Fast Restart(M21) 전까지 씬은 파일 상태로 다시 시작합니다.
 - **진행**: AI 채팅의 채팅·승인·재빌드 후 재시작을 만들었고 가짜 ACP 에이전트로 CI에서 검증합니다.
   사용자 PC에서 실행기로 연 DevTools의 AI 채팅이 Claude Code와 연결되어 답하는 것을 확인했고, 승인 버튼과 실제 재빌드 후 재시작은 Stage 2 샘플 작업에 쓰며 다듬습니다.
+  완료 조건 중 "둘 이상의 에이전트 비교"는 아직 하지 않았습니다(2026-12-10 기준 연결을 확인한 것은 Claude Code뿐이고, Codex·Gemini CLI로 같은 작업을 해 본 기록이 없음).
   설계는 ARCHITECTURE 3.6 "DevTools AI 채팅".
 - **플레이 중 고치기 도구 (완료)**: 플레이 중 고치기를 돕는 장치는 이 마일스톤에 넣습니다.
   - **엔진 로그 읽기**: AI가 `log_read`로 최근 경고·오류를 읽고, 채팅은 메시지마다 새 오류·경고 수를 알려 줍니다.
@@ -209,7 +210,7 @@ flowchart TB
 
 ---
 
-## M12: Prefabs (`plana::world`, `plana::runtime`, `plana::agent`)
+## M12: Prefabs (`plana::world`, `plana::runtime`, `plana::agent`) (완료)
 **목표**: 게임이 실행 중에 만드는 물체(총알·캐릭터·총기)를 C++ 코드에 값을 적어 만들지 않고, **`.prefab.json` 프리팹을 `Commands.SpawnPrefab` 하나로 띄우는 방식**으로 만듭니다.
 씬 로드·게임 스폰·에이전트 스폰(이후 M26 셀 스트리밍)이 같은 스폰 경로를 쓰고, Stage 2 샘플의 총알·캐릭터·총기를 프리팹으로 바꿔 검증합니다.
 개발은 플레이하며 하므로(M9), 프리팹 만들기·고치기도 게임을 멈추지 않고 합니다.
@@ -244,7 +245,7 @@ flowchart TB
   - **전부 아니면 전무**: 스폰은 파일 읽기와 검사(위 형식, 컴포넌트 이름·필드, 루트 하나, 부모와 엔티티 링크가 프리팹 안, 루트 전용 컴포넌트는 루트에만)를 먼저 끝내고, 하나라도 틀리면 엔티티를 하나도 만들지 않습니다.
 - **프리팹은 복사 템플릿 (확정)**: 스폰된 엔티티는 일반 엔티티이고, 실행 중에는 템플릿을 참조하지 않습니다.
   인스턴스 루트에만 프리팹 경로 표시가 붙으며 저장과 핫리로드에만 씁니다(ECS 아키타입이나 상속이 아님).
-- **스폰은 명령 버퍼 (확정)**: 게임·에이전트는 `Commands.SpawnPrefab`을 넣고, 게임 시스템 뒤·물리 앞의 동기화 지점(`World::ApplyCommands`)이 반영합니다(ARCHITECTURE 3.3 "엔티티 생명주기").
+- **스폰은 `Commands` 버퍼 (확정)**: 게임·에이전트는 `Commands.SpawnPrefab`을 넣고, 게임 시스템 뒤·물리 앞의 동기화 지점(`World::ApplyCommands`)이 반영합니다(ARCHITECTURE 3.3 "엔티티 생명주기").
   프리팹 하나는 한 틱에 통째로 월드에 들어갑니다.
 - **스폰 경로는 하나 (확정)**: 씬 로드, 게임 스폰, 에이전트 `prefab_spawn`, M26 셀 스트리밍이 같은 스폰 경로를 씁니다.
 - **(확정) 인스턴스 오버라이드 없이 시작합니다**(근거는 [PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)): 씬의 인스턴스는 프리팹 경로와 루트 `Transform`(위치·회전·스케일)과 `ChildOf`(부모, 있으면)만 인스턴스 자체 데이터로 가지며, 다르게 만들려면 프리팹을 하나 더 만듭니다.
@@ -256,14 +257,14 @@ flowchart TB
   - **프리팹으로 저장**: 실행 중인 엔티티(하위 트리 포함)를 골라 `.prefab.json`으로 저장하고, 그 자리의 엔티티는 새 프리팹의 인스턴스가 됩니다.
   - **인스턴스 안 수정은 원본에 저장**: 인스턴스 안 엔티티를 고치면 실행 중에는 그 인스턴스에만 즉시 적용되고(변경 세트에 쌓임), 저장하면 프리팹 원본에 Patch-Back되어 같은 프리팹의 모든 인스턴스에 반영됩니다.
     저장 전에 영향받는 인스턴스 개수를 보여 줍니다.
-  - **썸네일 브라우저**: DevTools에서 프리팹 목록을 썸네일로 보고 골라 에이전트 `prefab_spawn`으로 띄웁니다(사람과 AI가 같은 편집 명령을 씀, AGENTS.md 규칙 `shared-edit-commands`).
+  - **썸네일 브라우저**: DevTools에서 프리팹 목록을 썸네일로 보고 골라 에이전트 `prefab_spawn`으로 띄웁니다(사람과 AI가 같은 에디터 명령을 씀, AGENTS.md 규칙 `shared-editor-commands`).
   - **원본이 바뀌면 실행 중 인스턴스에 반영**: 프리팹 파일이 바뀌면(저장·외부 편집) 위 핫리로드 규칙으로 살아 있는 인스턴스에 반영합니다.
   - **에이전트 명령**: `prefab_create`(엔티티 → 프리팹), `prefab_spawn`, 프리팹 원본 수정 명령을 MCP 도구로 1:1 노출하고, 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     AI 답변 하나 되돌리기(`AgentUndoJournal`)가 프리팹 생성·수정·스폰도 되돌립니다.
-- **Stage 2 샘플 전환**: First Person Sample 총알을 먼저 바꿔 런타임 스폰의 본보기로 삼습니다(지금 `SpawnBall`이 메시·색·콜라이더·감쇠·CCD를 C++에 적어 만들고, 발사기는 `projectile_prefab` 경로를 받게 됨).
-  이어서 Third Person Sample 캐릭터와 First Person Sample 총기를 프리팹으로 바꿉니다.
-- **ECS 규모 회귀 벤치마크 (프리팹 착수 전 선행, `plana::world`)**: 1천·1만·10만 엔티티(25% 계층) 기준 `Each`·`SyncTransforms`·대량 스폰 시간을 측정하는 Catch2 벤치마크를 추가해 기준선을 확보하고, 프리팹 도입으로 생기는 성능 회귀를 감지합니다.
-  Release 실측 기준선(10만 엔티티): `Each<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
+- **Stage 2 샘플 전환 (완료)**: First Person Sample 총알(`projectile_ball`)은 게임이 `Commands.SpawnPrefab`으로 띄우고, 총(`first_person_gun`: 부품·총구 화염·발사기)과 Third Person Sample 마네킹(`player_mannequin`)은 씬에 놓인 프리팹 인스턴스입니다.
+  총의 발사기가 총구 화염을 가리키므로 발사기도 총 프리팹 루트로 옮겼고, 발사기는 부모 카메라의 시선으로 쏩니다(씬의 다른 엔티티는 인스턴스 안을 가리키지 않는 규칙).
+- **ECS 규모 회귀 벤치마크는 M15로 옮김**: 프리팹이 한 번에 띄우는 엔티티가 수십 개라 M12에서는 규모 문제가 드러나지 않았습니다.
+  엔티티 수가 처음 늘어나는 M15 NPC와 함께 변경 감지를 다룰 때 측정합니다(M15 "ECS 규모 벤치마크와 변경 감지").
 - **완료 조건 밖 후보** (근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.8·4): Bevy 비교에서 나온 구현안입니다.
   프리팹 구현 때 실제 필요(대량 스폰 시간, 게임 모듈이 인스턴스 완성 시점을 기다려야 하는지)를 확인하고 정합니다.
   씬·프리팹 파일 형식은 바꾸지 않습니다.
@@ -277,11 +278,10 @@ flowchart TB
   - `PLANA_HEADLESS_ONLY=ON` 프리팹 스폰 검증 통과: 재로드 후 인스턴스 안 UUID 동일, 프리팹 하나가 한 틱에 통째로 들어옴, `Commands.SpawnPrefab`이 돌려준 `EntityRef`가 같은 틱 물리 전에 살아 있음, 씬 로드·게임 스폰·에이전트 `prefab_spawn`이 같은 경로를 탐
   - First Person Sample 총알·총기와 Third Person Sample 캐릭터가 프리팹에서 스폰되고, 샘플 C++ 코드에 이 물체들의 컴포넌트 값이 남지 않음
   - 플레이 중 에이전트 명령만으로 엔티티를 프리팹으로 저장 → 스폰 → 원본 수정 → 살아 있는 인스턴스 반영 → 되돌리기까지 하는 MCP E2E 시나리오 통과, 인스턴스 안 수정이 저장 시 프리팹 원본에 필드 단위로만 반영됨
-  - ECS 규모 벤치마크가 위 기준선 대비 회귀 없음
 
 ---
 
-## Stage 2: 샘플 게임 2종 (First Person Sample · Third Person Sample)
+## Stage 2: 샘플 게임 2종 (First Person Sample · Third Person Sample) (완료)
 **목표**: 입력·캐릭터 이동·카메라·물리·레이캐스트 같은 기본 게임플레이 기능을 **장르 표준 샘플 게임 두 개**로 실전 검증하고, 새 게임을 시작할 때 복사해 쓰는 출발점으로 삼습니다.
 
 - **성격: 장르 표준 샘플 (저장소에 커밋)**
@@ -293,10 +293,9 @@ flowchart TB
 - **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`.
   폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다.
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다.
-  총은 카메라를 따라가는 내장 도형 메시입니다.
+  총은 카메라의 자식으로 놓인 프리팹(내장 도형 메시)이고, 공도 프리팹으로 띄웁니다.
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱.
-  씬은 `scripts/generate_first_person_sample_scene.py`·`scripts/generate_third_person_sample_scene.py`(공통 부분 `scripts/sample_scene_parts.py`)로 만듭니다.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임.
   블럭 더미 크기는 이 값으로 정합니다.
 - **미룬 것 (확정)**: 조준점은 UI라서 M16 Runtime UI 위에서 넣습니다(임시 2D 오버레이는 만들지 않음).
@@ -306,8 +305,10 @@ flowchart TB
   - AI 직접 플레이: 에이전트가 MCP `sim_step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
   - 샘플마다 고정 시점 골든 이미지 1장 이상
 - **산출물**: 샘플 게임 프로젝트 2개, 추가한 장르 중립 엔진 기능, 샘플을 만들며 드러난 편집·제작 불편 목록(M22 범위 재계획에 사용)
-- **진행**: 두 샘플 첫 버전과 AI 직접 플레이 테스트가 들어갔고, 기준 PC Debug 빌드에서 실행기로 두 샘플을 열어 약 60 FPS를 확인했습니다.
-  골든 이미지, Release 성능 게이트 측정, 편집·제작 불편 목록 정리, 총알·캐릭터·총기의 M12 프리팹 전환이 남았습니다.
+- **결과**: 두 샘플과 AI 직접 플레이 테스트, 샘플마다 골든 이미지 1장(CI)이 들어갔고, 총알·총·캐릭터는 M12 프리팹입니다.
+  기준 PC Debug 빌드에서 실행기로 두 샘플을 열어 약 60 FPS를 확인했습니다.
+  Release Headless 1080p 측정(2026-12-08, 1,200프레임): GPU 0.25~0.29ms, 프레임 벽시계 0.30~0.39ms, VRAM 최대 378MB로 성능 게이트(GPU 6.0ms, 60 FPS)와 8GB 예산 안입니다(씬이 작아 그리는 물체 38~75개).
+  편집·제작 불편 목록은 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)이고, M21·M22 범위를 다시 정할 때 씁니다.
 - **완료 기준**: 두 샘플을 실행기에서 처음부터 플레이할 수 있고, 총알·캐릭터·총기가 M12 프리팹으로 스폰되며(1인칭: 이동·조준·발사로 블럭 더미를 무너뜨림, 3인칭: 코스를 걷고 뛰고 점프해 끝까지 도달), 위 자동 테스트와 골든이 CI에서 통과
 
 ---
@@ -364,6 +365,9 @@ flowchart TB
 - **조종 관계 통일**: 추적자가 `CharacterControllerComponent`를 함께 쓰기 전에 판단합니다.
   지금 "누가 무엇을 조종하는가"는 `gameplay::PlayerCharacterControlComponent`(붙은 캐릭터를 로컬 플레이어가 조종), 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`)에 흩어져 있습니다.
   컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안이고, 기존 씬은 마이그레이션 스크립트로 변환합니다.
+- **ECS 규모 벤치마크와 변경 감지 (`plana::world`)**: NPC가 늘어 엔티티 수가 처음 커지는 이 마일스톤에서 함께 다룹니다.
+  1천·1만·10만 엔티티(25% 계층) 기준 `Each`·`SyncTransforms`·대량 스폰 시간을 재는 Catch2 벤치마크로 기준선을 잡고, 바뀐 컴포넌트만 처리하는 변경 감지(근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4)가 필요한지 이 수치로 정합니다.
+  M12 착수 전 Release 실측(10만 엔티티, 벤치마크 코드는 커밋하지 않음): `Each<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플에서 추적자가 순찰 → 소리·시야로 플레이어 감지 → 문을 지나 추적 → 숨은 플레이어를 놓침 → 수색 후 복귀를 거치는 Headless 시나리오 통과
   - 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함)
@@ -380,19 +384,54 @@ flowchart TB
   화면은 씬과 같은 JSON 형식의 `.ui.json` 파일로 저장해 에이전트가 씬과 같은 조회·패치·캡처 도구로 다룹니다.
   외부 UI 라이브러리(`RmlUi`, Noesis, HTML 엔진)는 쓰지 않습니다.
 - **편집기와 같은 UI (확정)**: 텍스트 입력(한글 IME 조합 포함)·긴 스크롤 목록·도킹 패널을 나중에 받을 수 있는 구조로 짜고, 그 위젯과 DevTools 이전은 M22에서 합니다.
+- **UI 월드와 UI 시계 (확정)**: UI 월드는 게임 월드와 다른 타입 `ui::UiWorld`(내부는 `world::World`와 같은 ECS)로 두어 섞어 쓰면 컴파일 오류입니다.
+  UI 시스템은 고정 틱이 아니라 매 프레임 실시간 UI 시계로 돌고, 게임이 일시정지되거나 되감겨도 계속 돕니다.
+  UI 시스템도 엔진·게임 시스템과 같은 방식으로 이름을 붙여 스케줄러에 올리고 읽고 쓰는 컴포넌트를 선언합니다.
+- **UI 전용 틀은 없음 (확정)**: `UiWorld`는 `world::World`, `SystemScheduler`, 씬 불러오기 코드를 그대로 쓰고, 게임 월드와 다른 것은 시계(매 프레임 실시간)와 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)뿐입니다.
+  UI용 스케줄러를 따로 두지 않고, 엔진 시스템 통일에서 단계 목록과 시계를 받도록 일반화한 `SystemScheduler`를 씁니다.
+- **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
+  게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
+  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Value` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
+  길이가 바뀌는 목록은 `UiList`(`from`, 항목마다 찍어 내는 템플릿 `.ui.json`인 `template`)로 그립니다.
+  UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
+  없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
+  `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
+- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`/`ComputedNode`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
+  시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
+  Bevy와 다른 점은 별도 UI 월드, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
+  - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
+    이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
+    게임은 `gameplay`만 링크하므로 게임이 쓰는 UI 타입(`UiActionRequest`, `OpenScreen`/`CloseScreen`, `RegisterUiAction`)은 `plana::ui`가 아니라 게임 월드 쪽(`gameplay`/`world`)에 둠.
+    DLL 플러그인은 쓰지 않음
   - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외)
-  - UI 월드는 게임 월드와 다른 타입(예: `ui::UiWorld`, 내부는 `world::World`와 같은 ECS)으로 두어 섞어 쓰면 컴파일 오류
+  - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
   - 2D 그리기 목록은 DevTools와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김.
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
-  - 화면 스택과 입력 라우팅(화면별 입력 모드·초기 포커스·포커스 복원), `InputFrame` 기반 키보드·마우스·게임패드 포커스 이동
+  - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
+  - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고, `UiTransition`이 움직임
+  - 글자 단계는 글리프별 배치 결과(위치)를 컴포넌트 데이터로 내놓아 글자별 색·흔들림·타자기 효과를 붙일 수 있게 함
+  - 화면 스택: 메모·인벤토리·메뉴 같은 화면 전체는 게임의 `OpenScreen`/`CloseScreen` 요청으로 열고 닫고, 상호작용 안내·조준점 같은 작은 HUD 조각은 바인딩된 `Visibility`로 보이고 숨김.
+    화면마다 `input_mode`(`menu`는 게임 입력을 막고 `game`은 표시만)와 초기 포커스를 두고, 화면을 닫으면 포커스를 복원함.
+    UI가 `InputFrame`을 먼저 보고 남은 입력만 게임에 가며, UI 이동은 `ui_*` 액션(기존 `ui_confirm`/`ui_cancel`과 방향)만 씀
+  - `UiTransition`: 호버·누름 상태 변화와 화면 열기·닫기 페이드·슬라이드를 UI 시계로 진행.
+    Headless 테스트는 UI 시계를 직접 정해 애니메이션 중간 프레임 Golden도 결정적으로 비교
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
+- **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
+  `OverlayDrawList` 아래로 옮기기 -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.
 - **완료 조건 밖 후보**
   - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기
   - 게임패드 마무리: 마지막으로 쓴 입력 장치에 맞춘 버튼 안내 아이콘 바꾸기와 진동(럼블).
     게임패드 버튼·스틱·데드존 입력과 연결·해제는 이미 있습니다(`content/config/input_actions.json`).
+  - 디자이너가 만드는 키프레임 UI 클립(`UiAnimation`)
+  - 게임 엔티티 `Uuid`를 따라가는 월드 고정 UI(이름표 등)
+  - UI 머티리얼·셰이더 슬롯 효과: 디졸브, 글로우, 왜곡, 색수차
+  - UI 파티클
+  - `ImageNode`에 오프스크린 RenderTarget을 붙여 UI 안에 3D 캐릭터·미니맵 보이기
+  - 타임라인·컷신이 움직이는 UI(자막, 레터박스)
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플의 상호작용 안내·메모·인벤토리·메뉴와 First Person Sample 조준점이 `plana::ui`로 동작
   - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 `.ui.json` UI Golden Diff·포커스 이동 자동 테스트 통과
@@ -494,17 +533,22 @@ flowchart TB
 
 ---
 
-## M21: Edit Commands & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
+## M21: Editor Commands, Undo & Fast Restart (`plana::runtime`, `plana::agent`, `plana::devtools`, `plana::gameplay`)
 **목표**: 사람과 AI의 모든 월드 편집을 등록된 명령 하나로 모으고, C++ 재빌드 뒤에도 멈춘 자리에서 이어 플레이하며, 시뮬레이션을 과거 틱으로 되감습니다.
 
-- **편집 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M22에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
-  - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 편집 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다.
+- **에디터 명령 층 (확정, `plana::runtime`, `plana::agent`, `plana::devtools`)**: M22에서 DevTools 패널을 새 UI로 옮기기 전에, 패널이 처음부터 이 위에서 짜이도록 만듭니다.
+  - 모든 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치)을 등록된 에디터 명령 하나로 만들고, MCP 도구와 DevTools(Inspector·Content Browser)가 같은 명령을 부릅니다.
     Inspector의 직접 필드 쓰기도 명령으로 옮깁니다.
-  - 되돌리기 기록 하나: 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침).
-    변경마다 출처(사람/AI)를 남깁니다.
+  - 되돌리기 기록 하나(`UndoStack`): 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸(`UndoStep`)입니다(지금 AI 답변 되돌리기의 월드 편집 부분을 여기로 합침).
+    `EditorCommand` 호출과 `UndoStep`마다 출처 `EditSource`(Human, Agent(어느 에이전트·AI 채팅 세션))가 붙습니다.
+    `scripts/`의 Python 도구는 JSON 파일을 직접 쓰고 에디터 명령·되돌리기 기록을 거치지 않으므로 값이 없고, 세 번째 값은 `EditorCommand`를 거치는 자동화가 실제로 생길 때 더합니다.
+    에디터 명령 층을 부르는 테스트는 흉내 내는 경로의 값(Agent, UI 경로 테스트는 Human)을 씁니다.
+    AI가 넘기는 인자가 아니라 명령이 들어오는 입구가 자동으로 채웁니다: 에이전트 IPC 서버·MCP 브리지는 Agent와 이미 아는 세션 ID, DevTools·에디터 UI는 Human입니다.
+    그래서 MCP 도구 인자 목록에는 나오지 않고, 호출을 만드는 C++ 입구 코드에는 기본값이 없어 빠뜨리면 컴파일 오류입니다.
+    출처는 되돌리기 목록, 편집마다 남는 로그 줄, 나중의 에디터 기록 패널에 보입니다.
   - 같은 엔티티를 사람이 잡고 있으면 AI 명령은 실패로 돌아갑니다.
     사람이 고른 엔티티를 에이전트가 읽는 조회를 둡니다.
-  - 명령 등록부에서 MCP 도구 목록과 DevTools 명령 검색창 항목이 함께 나옵니다.
+  - 명령 등록부(`EditorCommandRegistry`)에서 MCP 도구 목록과 DevTools 명령 검색창(Command Palette) 항목이 함께 나옵니다.
     월드 편집 다음으로 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터)·실행 제어·확인 도구도 같은 등록부로 옮깁니다.
 - **Fast Restart: C++ 재빌드 후 이어 플레이**: AI 에이전트가 C++로 기능을 구현하고 재빌드가 끝나면 **멈춘 그 자리에서 이어 플레이**합니다.
   엔진은 정적 링크이고 DLL 핫리로드를 하지 않으므로 실행 중 월드를 파일로 저장하고 프로세스를 다시 띄워 복원하며, 게임 모듈 상태는 M17 `SaveState()`/`LoadState()` 훅으로 담습니다.
@@ -553,11 +597,11 @@ flowchart TB
 
 ## M22: Editor (`plana::ui`, `plana::devtools`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
 **목표**: **사람(DevTools)과 AI(MCP 에이전트)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로**를 완성하고, DevTools를 M16 `plana::ui`로 옮겨 Editor로 바꿉니다.
-범위는 Stage 2·3 샘플을 만들며 겪은 편집 불편 목록으로 Stage 3 종료 재계획 때 확정합니다.
+범위는 Stage 2·3 샘플을 만들며 겪은 편집 불편 목록(Stage 2: [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md))으로 Stage 3 종료 재계획 때 확정합니다.
 
 - **핵심 산출물**
   - **DevTools를 `plana::ui`로 (확정)**: DevTools의 모든 패널을 M16 `plana::ui`로 옮기고 Dear ImGui를 엔진에서 뺍니다.
-    이에 필요한 텍스트 입력(한글 IME 조합)·긴 스크롤 목록·도킹 패널 위젯을 `plana::ui`에 더하고, 옮기는 패널은 M21 편집 명령 위에서 짭니다.
+    이에 필요한 텍스트 입력(한글 IME 조합)·긴 스크롤 목록·도킹 패널 위젯을 `plana::ui`에 더하고, 옮기는 패널은 M21 에디터 명령 위에서 짭니다.
   - **통일 편집 모델: 저장 안 된 변경 목록 + 필드 단위 저장 (`plana::runtime`, `plana::devtools`, `plana::agent`)**: 사람(Inspector·`Tuning`·기즈모)이 바꾸든 에이전트(`entity_*`·`component.*`·`prefab_*`)가 바꾸든 모든 변경은 실행 중인 월드에 즉시 적용되고, 엔티티 UUID + 필드 경로 단위의 **변경 세트(Pending Changes)**에 출처(사람/에이전트)와 함께 쌓입니다.
     저장(DevTools `Ctrl+S`, 에이전트 `scene_save`)은 변경 세트에 있는 필드만 디스크 파일에 Patch-Back하므로 시뮬레이션이 움직인 값은 저장되지 않고 다른 사람의 변경도 보존됩니다(에이전트 `scene_save`와 DevTools Inspector 변경은 이미 이 방식).
     - **저장 의도는 추측하지 않음**: 에이전트는 "차 10대 띄워봐"(테스트)와 "가로등 2m 옮겨"(영구 변경)를 구분하려 하지 않습니다.
@@ -566,7 +610,7 @@ flowchart TB
       씬 전환·종료 시 미저장 변경 개수를 경고합니다.
     - 엔진이 직접 쓴 파일 변경은 파일 감시가 전체 씬 `Hot Reload`로 처리하지 않습니다(자기 쓰기 무시 또는 바뀐 필드만 적용).
       플레이가 끊기지 않아야 합니다.
-  - **에이전트 월드 편집 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: 사람 UI와 에이전트가 같은 편집 명령을 쓰므로(ROADMAP 앞부분 원칙), 현재 `entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`이 있는 명령 세트에 `component_add`·`component_remove`를 더해 MCP 도구로 1:1 노출합니다.
+  - **에이전트 월드 에디터 명령 완비 (`plana::agent`, 기즈모보다 먼저)**: 사람 UI와 에이전트가 같은 에디터 명령을 쓰므로(ROADMAP 앞부분 원칙), 현재 `entity_spawn`·`entity_patch`·`entity_despawn`·`prefab_spawn`이 있는 명령 세트에 `component_add`·`component_remove`를 더해 MCP 도구로 1:1 노출합니다.
     또한 `render_capture`에 카메라 위치·방향(또는 카메라 엔티티 UUID) 지정을 추가해, 에이전트가 배치 → 지정 시점 캡처로 결과 확인 → 수정 루프를 스스로 닫을 수 있게 합니다.
     모든 명령은 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
   - **DevTools 플레이 / 편집 두 모드 (`plana::devtools`)**: 레이아웃·카메라·시뮬레이션 상태를 두 모드로 묶습니다.
@@ -579,7 +623,7 @@ flowchart TB
       어느 모드든 위 통일 편집 모델을 따릅니다.
   - **기본 사람 편집 UI (확정, `plana::devtools`)**: 아티스트·레벨 디자이너가 말 대신 손으로 배치합니다.
     뷰포트 다중 선택, 복제·삭제, Inspector 컴포넌트 추가·제거, 프리팹 만들기, 되돌리기·다시 하기(`Ctrl+Z`·`Ctrl+Y`), 명령 검색창.
-    모두 M21 편집 명령을 부르는 입구이고 같은 기능의 MCP 도구가 있습니다.
+    모두 M21 에디터 명령을 부르는 입구이고 같은 기능의 MCP 도구가 있습니다.
   - **이름을 Editor로 (확정)**: 기즈모·뷰포트 선택·프리팹 끌어다 놓기로 사람이 씬을 직접 편집할 수 있게 되면 PR 하나로 DevTools를 Editor로 바꿉니다(`plana::devtools` → `plana::editor`, 빌드 대상·메뉴·문서).
     플레이/편집 두 모드와 Debug 메뉴는 그대로 에디터 안에 있고 배포 빌드에서 빠지는 것도 같습니다.
   - **변경 표시 (`plana::devtools`)**: Inspector에서 변경 세트에 든 필드를 색으로 강조, 상단에 미저장 변경 개수 배지, 변경 목록에 출처(사람/에이전트) 표시.
@@ -695,7 +739,7 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 **목표**: Stage 1~2에서 다듬은 캐릭터·프리팹 자산을 수 km² 규모의 심리스(Seamless) 오픈월드로 확장
 
 - **핵심 산출물**
-  - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M12 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지).
+  - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M15 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지).
     계층 표현은 `ChildOf` 컴포넌트이며 씬·프리팹 형식은 바뀌지 않습니다(확정).
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M12 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
@@ -737,7 +781,7 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
   - 스트리밍 셀 로드/언로드, `BC1`~`BC7` 텍스처 스트리밍 및 대규모 프리팹 스폰 Headless 자동 스트레스 테스트 통과
-  - ECS 규모 벤치마크(10만 엔티티, 25% 계층)가 M12 기준선 대비 개선되고, 프리팹 대량 스폰(2만 엔티티)이 단일 프레임 히치 없이 완료
+  - ECS 규모 벤치마크(10만 엔티티, 25% 계층)가 M15 기준선 대비 개선되고, 프리팹 대량 스폰(2만 엔티티)이 단일 프레임 히치 없이 완료
 
 ---
 
@@ -750,15 +794,14 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
   - **TOD 연동 캐릭터 라이팅**: 시간대·광원 환경에 따른 Toon 캐릭터 밝기·Ramp 자동 커브(`"toon"` `Tuning` 프로필 연동)
   - **반사·라이트 프로브 시간대 연동**: 박스 반사·라이트 프로브(`ReflectionProbeComponent`)는 먼저 구현되어 있습니다(`ReflectionProbeComponent`).
     M27에서는 시간대가 흐르는 동안 프로브를 나눠 다시 굽는 예산과, 하루 시간대별로 미리 구운 프로브를 섞는 방식을 정합니다.
-- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산, Thin Normal/Roughness 프리패스와 화면 공간 반사(SSR)는 이미 있습니다(ARCHITECTURE 3.2).
+- **먼저 들어간 렌더 기능**: 점광원 그림자(로컬 광원 그림자 아틀라스), 반사·라이트 프로브, Hi-Z 오클루전 컬링, 모션 블러, 블룸 확산, Thin Normal/Roughness 프리패스와 화면 공간 반사(SSR), PBR 다중 산란 에너지 보정, glTF `clearcoat`·`specular`·`ior` 재질 확장, 디테일 노멀 맵, 배경 PBR 룩뎁 씬(`lookdev_materials`)은 이미 있습니다(ARCHITECTURE 3.2).
   M27은 이것들을 시간대·도시 규모에 맞춥니다.
 - **완료 조건 밖 후보: 배경·소품 PBR 품질**: 캐릭터는 Toon 셰이더를 그대로 두고, 건물·바닥·금속 같은 배경과 소품만 PBR 품질을 올립니다(원신·명조식 NPR 캐릭터 + PBR 배경 조합).
   기본 PBR(Metallic-Roughness, Cook-Torrance GGX, Split-Sum IBL, AO 기반 스페큘러 차폐)은 M3에 이미 있지만, 주변 반사가 씬 전체에 하나뿐인 하늘 큐브맵이라 실내·골목에서는 금속과 매끈한 바닥이 제 질감을 내지 못합니다.
   그래서 반사·라이트 프로브가 들어간 뒤에 착수하며, 후보는 다음과 같습니다.
-  - 다중 산란 에너지 보정(거친 금속이 어두워지는 문제)
-  - glTF 재질 확장 읽기(`KHR_materials_clearcoat`·`sheen`·`anisotropy`·`specular`·`ior`, 지금 쿠커는 `unlit`·`emissive_strength`만 읽음)
-  - 큰 배경 면의 반복을 줄이는 디테일 노멀·버텍스 컬러 재질 블렌드
-  - 배경 PBR 골든 씬(금속·유리·젖은 바닥·천)으로 프로브 반사와 함께 검증
+  - glTF 재질 확장 `KHR_materials_sheen`(천)·`anisotropy`(브러시드 금속 결) 읽기
+  - 큰 배경 면의 반복을 줄이는 버텍스 컬러 재질 블렌드(두 재질 층을 버텍스 색으로 섞음)
+  - 배경 PBR 씬(`lookdev_materials`) 골든 이미지
 - **완료 조건 밖 후보: 업스케일링**: RTX 4060급 실기기 측정에서 1080p 60 FPS가 빠듯하면, 낮은 내부 해상도로 그린 뒤 TAA 기록을 써서 올리는 시간적 업스케일러(FSR 계열 등)를 넣습니다.
   라이선스와 Toon 외곽선·얼굴 SDF 그림자의 깨짐을 함께 확인합니다.
 - **완료 조건 밖 후보: 라이트 프로브 볼륨 (`plana::render`, `tools/cooker`)**: 공간에 일정 간격으로 깐 조도 프로브(SH) 격자를 굽고, 캐릭터·물체가 자기 위치의 간접광을 받게 합니다.
@@ -806,6 +849,8 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
   - 심리스 도시 탐험(보행·차량)에서 스트리밍 히치 없이 60 FPS, 장시간 플레이 Soak Test
   - 여러 플레이어가 서로 떨어진 셀에서 돌아다닐 때 관심 영역 복제로 대역폭이 예산 안에 머묾
   - 대화·컷신(Stage 1 타임라인 재사용)·세이브/로드를 타이틀 계층만으로 구현할 수 있는지
+    컷신에 들어가기 전에 짧은 설계 검토를 거쳐, 지금 엔티티 하나(`TimelineComponent`)에 묶인 타임라인을 시퀀스 에셋 + 재생기 + 모듈별 트랙(퍼포머 포즈, 카메라, 조명, 오디오도 트랙 하나)으로 나눕니다.
+    시계는 음악이 있으면 오디오 시계, 없으면 틱 시간으로 고릅니다.
   - 오픈월드 규모 배포 패키지의 실기기(RTX 4060급) 성능 재확인
 - **산출물**: 오픈월드 게임 프로젝트와 배포 패키지, 만들며 드러난 엔진 결함·제작 불편 목록(이후 재계획에 사용)
 - **완료 기준**: 배포 패키지로 도시 전역을 보행·차량으로 자유롭게 돌아다니고, 실기기에서 60 FPS와 장시간 플레이 안정성 확인
@@ -827,7 +872,6 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **Stage 2 마무리**: 두 샘플의 골든 이미지와 Release 성능 게이트를 채우고, 총알·캐릭터·총기를 M12 프리팹으로 바꾸며, 샘플을 만들며 겪은 편집·제작 불편 목록을 정리합니다(M22 범위 재계획에 사용).
 - **기반 마무리**: 진행 중인 리플렉션 목록, 컴포넌트 재구성, 남은 모듈의 `core::Json`으로 JSON 읽기 경로 통일을 마칩니다.
 - **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나누고(`AgentDispatcher.cpp`·`DevToolsApp.cpp`), 파티클 방출 계산(`ParticleSimulation`)과 이펙트 파서를 `plana::runtime`으로 옮겨 `plana::world`에는 데이터만 남기며, 서비스 안에 숨은 엔티티별 상태를 컴포넌트로 옮깁니다.
 - 이어서 Stage 3 공포 샘플의 뼈대를 만들고 M13으로 넘어갑니다.

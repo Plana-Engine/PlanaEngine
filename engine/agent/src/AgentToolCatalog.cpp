@@ -240,7 +240,7 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
                 "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
                 "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
-                "input action names (actions: [\"jump\"], axes: {\"throttle\": 1.0}), resolved against the "
+                "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities, subsystems, "
                 "game, input, capture}. While the simulation is paused (DevTools), each frame advances one tick "
                 "and the simulation stays paused.",
@@ -578,41 +578,11 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
     };
     Tools.push_back(
         AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_play",
-            .Description = "Play a Timeline (default: the first one) from its current time on the audio clock",
-            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
-        }
-    );
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_pause",
-            .Description = "Pause a Timeline: time and music hold while the simulation keeps running",
-            .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
-        }
-    );
-    core::Json SeekProperties = TimelineTarget;
-    SeekProperties["time_sec"] = {{"type", "number"}, {"minimum", 0}};
-    SeekProperties["play"] = {{"type", "boolean"}};
-    Tools.push_back(
-        AgentToolSpecification{
-            .Kind = AgentToolKind::Control,
-            .Name = "timeline_seek",
-            .Description = "Seek a Timeline on the next tick (camera cut, SpringBone reset, music moved); "
-                           "the same time gives the same state wherever playback was",
-            .InputSchema = {
-                {"type", "object"},
-                {"properties", SeekProperties},
-                {"required", {"time_sec"}},
-            },
-        }
-    );
-    Tools.push_back(
-        AgentToolSpecification{
             .Kind = AgentToolKind::Query,
             .Name = "timeline_inspect",
-            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings",
+            .Description = "Timeline state: time, duration, audio clock, cut / seek counts, resolved bindings. "
+                           "Play or pause with entity_patch {Timeline: {playing}}; seek with world_send_request "
+                           "TimelineSeekRequest {target: <uuid>, time_sec}",
             .InputSchema = {{"type", "object"}, {"properties", TimelineTarget}},
         }
     );
@@ -668,7 +638,9 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                            "shading_model (LitPbr/Unlit/Toon), role (None/Face/Skin/Hair/Eye/Brow/Cloth/Metal), "
                            "outline, see_through, eye_parallax (bool), custom_params [ShadingShift, ShadingToony, "
                            "ShadeLuminance], toon_params [OutlineWidthScale, RimScale, SpecularScale, ShadowScale], "
-                           "shade_color [r,g,b], outline_color [r,g,b,blend]; shorter arrays keep the rest. Live "
+                           "shade_color [r,g,b], outline_color [r,g,b,blend]; Lit PBR: ior (0 or >= 1), "
+                           "specular_factor, specular_color [r,g,b], clearcoat [factor, roughness], "
+                           "detail_uv_scale, detail_normal_scale; shorter arrays keep the rest. Live "
                            "only: lasts until material_reset or quit. To keep it, add the returned cook_json_rule "
                            "to the materials list of the model's .cook.json (after rules it must win over) and "
                            "recook",
@@ -693,6 +665,12 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
                                {"toon_params", NumberArray},
                                {"shade_color", NumberArray},
                                {"outline_color", NumberArray},
+                               {"ior", {{"type", "number"}}},
+                               {"specular_factor", {{"type", "number"}}},
+                               {"specular_color", NumberArray},
+                               {"clearcoat", NumberArray},
+                               {"detail_uv_scale", {{"type", "number"}}},
+                               {"detail_normal_scale", {{"type", "number"}}},
                            }},
                           {"additionalProperties", false},
                       }},

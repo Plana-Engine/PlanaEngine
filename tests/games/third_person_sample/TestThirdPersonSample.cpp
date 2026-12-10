@@ -14,6 +14,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -84,6 +85,13 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     CHECK(StartState["runners"][0]["finished_sim_tick"].IsNull());
     REQUIRE(StartState["goals"].Size() == 1u);
     CHECK(StartState["goals"][0] == "CourseGoal");
+
+    // The player is the mannequin prefab: the scene names only its path and placement.
+    const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
+    const auto* PlayerPrefab = Engine.GetWorld().TryGet<world::PrefabComponent>(Player);
+    REQUIRE(PlayerPrefab != nullptr);
+    CHECK(PlayerPrefab->Path == games::third_person_sample::prefabs::PlayerMannequin());
+    CHECK(Engine.GetWorld().TryGet<physics::CharacterControllerComponent>(Player) != nullptr);
 
     // Settle on the ground, then walk forward (-Z) while jumping up four 0.6 m risers.
     const plana::core::Json Settle = Call("sim_step", {{"frames", 30}});

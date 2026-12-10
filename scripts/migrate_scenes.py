@@ -84,6 +84,9 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
 # Component -> {current field key: {old value: new value}}.
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
     "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
+    # The first-person camera has its own tuning domain (first_person_camera), whose default profile is the old
+    # camera "first_person" profile.
+    "FirstPersonCamera": {"tuning_profile": {"first_person": "default"}},
 }
 
 
@@ -546,8 +549,8 @@ MATERIAL_OVERRIDE_DEFAULTS = {
 def mesh_components(scene: dict) -> None:
     """StaticMesh and SkeletalMesh left: every drawn mesh is a Mesh (mesh_asset_path, cast_shadows), and a skinned one
     also a SkinnedMesh (skeleton_asset_path, avatar_asset_path). Material fields that differ from the defaults go to a
-    MaterialOverride, a set master_pose to a LeaderPose (leader), wireframe_debug true to a DebugWireBox and visible
-    false to a Visibility of Hidden; the rest go."""
+    MaterialOverride, a set master_pose to a LeaderPose (leader) and visible false to a Visibility of
+    Hidden; the rest go."""
     for entity in scene.get("entities", []):
         components = entity.get("components", {})
         changed = False
@@ -569,8 +572,6 @@ def mesh_components(scene: dict) -> None:
             }
             if material != MATERIAL_OVERRIDE_DEFAULTS:
                 components.setdefault("MaterialOverride", material)
-            if fields.get("wireframe_debug") is True:
-                components.setdefault("DebugWireBox", {})
             if fields.get("visible") is False:
                 components.setdefault("Visibility", {"value": "Hidden"})
         if changed:
@@ -658,6 +659,20 @@ def tag_component(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+# Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
+DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion", "RenderInterpolation")
+
+
+def drop_removed_components(scene: dict) -> None:
+    """Components the engine no longer has are dropped: DebugWireBox (unused debug marker), KinematicMotion (constant
+    velocity; a game system moves a kinematic body by its Transform), RenderInterpolation (every entity is drawn
+    blended between ticks)."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        for name in DROPPED_COMPONENTS:
+            components.pop(name, None)
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -684,6 +699,7 @@ STEPS = [
     bone_socket_children,
     directional_light_rotation,
     tag_component,
+    drop_removed_components,
 ]
 
 

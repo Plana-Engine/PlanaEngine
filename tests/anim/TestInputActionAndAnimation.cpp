@@ -137,8 +137,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(CustomResolved.IsActionDown("boost"));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
 
-    // 4. The UI overlay switches evaluation to "Ui": gameplay axes and the camera stop, ui_confirm routes.
-    ActionMap.SetUiOverlayActive(true);
+    // 4. The "Ui" context: gameplay axes and the camera stop, ui_confirm routes.
+    ActionMap.SetActiveContext("Ui");
     platform::InputFrame Frame3 = Frame2;
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
@@ -150,7 +150,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK_FALSE(UiBlocked.IsActionDown("boost"));
     CHECK(UiBlocked.WasActionPressed("ui_confirm"));
     CHECK(UiBlocked.LookDelta.x == 0.0f);
-    ActionMap.SetUiOverlayActive(false);
+    ActionMap.SetActiveContext("CustomMount");
 
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PreviousRevision = ActionMap.GetRevision();
@@ -278,7 +278,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const asset::AnimationLease IdleH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_Idle");
     const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
     const asset::AnimationLease RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
-    const asset::AnimationLease DriveH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_SitDriving");
 
     REQUIRE(MeshH.IsValid());
     REQUIRE(MeshSkeletonH.IsValid());
@@ -286,7 +285,6 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(IdleH.IsValid());
     REQUIRE(WalkH.IsValid());
     REQUIRE(RunH.IsValid());
-    REQUIRE(DriveH.IsValid());
 
     const auto MeshData = Assets.GetMesh(MeshH);
     const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH);
@@ -314,7 +312,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(CalfIndex >= 0);
     REQUIRE(FootIndex >= 0);
 
-    // Verify the AnimationEngine blend space (idle -> run) & SitDriving state transition.
+    // Verify the AnimationEngine blend space (idle -> run) & custom state transition.
     world::World World;
     anim::AnimationEngine AnimationEngine;
     std::string GraphError;
@@ -353,13 +351,13 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 
     // Transition into a custom state the graph does not have (OverrideClipPath plays) and step until the transition
     // has faded.
-    GraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    GraphPlayer.CustomStateName = "SitOverride";
+    GraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_RunFwd";
+    GraphPlayer.CustomStateName = "RunOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     }
-    const auto DrivePalette = plana::anim::FindSkinningPalette(World, Player);
-    REQUIRE(DrivePalette.size() == JointCount);
+    const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
+    REQUIRE(OverridePalette.size() == JointCount);
 
     // Verify analytic 2-Bone IK converges the left foot (thigh -> calf -> foot) onto target.
     const auto IdleClip = Assets.GetAnimationEngine(IdleH);
@@ -497,10 +495,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
-    NpcGraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_SitDriving";
-    NpcGraphPlayer.CustomStateName = "SitOverride";
+    NpcGraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_RunFwd";
+    NpcGraphPlayer.CustomStateName = "RunOverride";
 
-    // Step 0 should start directly in SitDriving (no transition from Grounded) and
+    // Step 0 should start directly in RunOverride (no transition from Grounded) and
     // retain asset handles inside AnimationEngine.
     AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
     CHECK(Assets.CollectUnreferenced() == 0u);

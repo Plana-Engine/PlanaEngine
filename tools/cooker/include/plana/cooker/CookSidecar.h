@@ -14,15 +14,17 @@ namespace plana::cooker {
 struct CookSidecarMaterialRule {
     std::optional<std::string> Name;
     std::string Match = "*";
-    // Texture files next to the model (empty = none), cooked as the FaceSdf / Ramp / MatCap textures.
+    // Texture files next to the model (empty = none), cooked as the FaceSdf / Ramp / MatCap / detail normal textures.
     std::string FaceSdf;
     std::string Ramp;
     std::string MatCap;
+    std::string DetailNormal;
     // The rule's look fields in the asset::ApplyMaterialRuleFields vocabulary.
     core::Json LookFields = core::Json::MakeObject();
 };
 
-// `<model>.cook.json`: per-material Toon role / texture overrides and outline options that glTF / VRM cannot express.
+// `<model>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals and outline options that
+// glTF / VRM cannot express.
 struct CookSidecar {
     bool OutlineNormals = false;
     std::vector<CookSidecarMaterialRule> Materials;

@@ -300,6 +300,126 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     Jobs.Shutdown();
 }
 
+TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleton", "[anim][retarget]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    const auto MakeHipsSkeleton = [](u64 Hash) {
+        asset::SkeletonAssetData Skeleton{};
+        Skeleton.ContentHash = core::Uuid{Hash, Hash};
+        Skeleton.Joints.push_back(
+            asset::SkeletonJointDescription{
+                .Name = "Hips",
+                .ParentIndex = -1,
+                .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
+            }
+        );
+        return Skeleton;
+    };
+    const auto MakeHipsAvatar = [](const char* SkeletonPath, const core::Quat& TPose) {
+        asset::HumanoidAvatarData Avatar{};
+        Avatar.SkeletonLogicalPath = SkeletonPath;
+        Avatar.ReferenceHipsHeightM = 0.94f;
+        asset::HumanoidBoneMapping& Hips = Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)];
+        Hips.JointName = "Hips";
+        Hips.JointIndex = 0;
+        Hips.BindModelRotation = TPose;
+        Hips.TPoseModelRotation = TPose;
+        return Avatar;
+    };
+    const char* SourceSkeletonPath = "engine://test_retarget_pair/source_skeleton";
+    const char* TargetSkeletonPath = "engine://test_retarget_pair/target_skeleton";
+    const char* ClipPath = "engine://test_retarget_pair/anim_Lean";
+    const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
+    (void)Assets.RegisterMemorySkeleton(SourceSkeletonPath, MakeHipsSkeleton(1u));
+    (void)Assets.RegisterMemorySkeleton(TargetSkeletonPath, MakeHipsSkeleton(2u));
+    Assets.RegisterMemoryAvatar(
+        "engine://test_retarget_pair/source_avatar",
+        MakeHipsAvatar(SourceSkeletonPath, Identity)
+    );
+    // Two avatars of the one target skeleton that map its hips differently.
+    Assets.RegisterMemoryAvatar(
+        "engine://test_retarget_pair/plain_avatar",
+        MakeHipsAvatar(TargetSkeletonPath, Identity)
+    );
+    Assets.RegisterMemoryAvatar(
+        "engine://test_retarget_pair/turned_avatar",
+        MakeHipsAvatar(TargetSkeletonPath, glm::angleAxis(glm::half_pi<f32>(), core::Vec3{0.0f, 1.0f, 0.0f}))
+    );
+
+    const core::Quat Lean = glm::angleAxis(0.6f, core::Vec3{1.0f, 0.0f, 0.0f});
+    asset::AnimationAssetData LeanClip{};
+    LeanClip.ClipName = "Lean";
+    LeanClip.SourceAvatarPath = "engine://test_retarget_pair/source_avatar";
+    LeanClip.DurationSec = 1.0f;
+    LeanClip.KeyframeTimes = {0.0f, 1.0f};
+    LeanClip.KeyframeValues = {Lean.x, Lean.y, Lean.z, Lean.w, Lean.x, Lean.y, Lean.z, Lean.w};
+    LeanClip.Channels.push_back(
+        asset::AnimationChannelBinaryDescription{
+            .TargetJointIndex = 0u,
+            .TargetProperty = asset::AnimationTargetProperty::Rotation,
+            .Interpolation = asset::AnimationInterpolation::Linear,
+            .SampleCount = 2u,
+            .FirstTimeIndex = 0u,
+            .FirstValueIndex = 0u,
+        }
+    );
+    (void)Assets.RegisterMemoryAnimation(ClipPath, LeanClip);
+
+    const auto SpawnRetargeted = [&](world::World& World, const char* AvatarPath) {
+        const world::EntityId Entity = World.Spawn(AvatarPath);
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+        Mesh.SkeletonAssetPath = TargetSkeletonPath;
+        Mesh.AvatarAssetPath = AvatarPath;
+        World.AddOrReplace<anim::AnimatorComponent>(Entity);
+        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = ClipPath;
+        return Entity;
+    };
+    const auto HipsRotation = [](const world::World& World, world::EntityId Entity) {
+        const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
+        REQUIRE(Matrices.size() == 1u);
+        return glm::quat_cast(Matrices[0]);
+    };
+    const auto SameRotation = [](const core::Quat& A, const core::Quat& B) {
+        return std::abs(glm::dot(A, B)) > 0.99999f;
+    };
+    // Each avatar alone in its own engine: the reference pose.
+    const auto PoseAlone = [&](const char* AvatarPath) {
+        anim::AnimationEngine Engine;
+        world::World World;
+        anim::AnimationEngine::RegisterComponents(World);
+        const world::EntityId Entity = SpawnRetargeted(World, AvatarPath);
+        Engine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        return HipsRotation(World, Entity);
+    };
+    const core::Quat PlainAlone = PoseAlone("engine://test_retarget_pair/plain_avatar");
+    const core::Quat TurnedAlone = PoseAlone("engine://test_retarget_pair/turned_avatar");
+    REQUIRE_FALSE(SameRotation(PlainAlone, TurnedAlone));
+
+    // Both avatars in one engine: each keeps its own rig pair instead of sharing the first one built.
+    anim::AnimationEngine Shared;
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Plain = SpawnRetargeted(World, "engine://test_retarget_pair/plain_avatar");
+    const world::EntityId Turned = SpawnRetargeted(World, "engine://test_retarget_pair/turned_avatar");
+    Shared.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    CHECK(SameRotation(HipsRotation(World, Plain), PlainAlone));
+    CHECK(SameRotation(HipsRotation(World, Turned), TurnedAlone));
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE(
     "Root Motion extraction handoff & AgentDispatcher animation_graph/ragdoll live tuning",
     "[anim][agent][tuning]"

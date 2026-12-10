@@ -2,9 +2,9 @@
 
 셰이더, 조명, 노출, 톤매퍼, 후처리를 바꿀 때는 이 씬에서 바꾸기 전과 후를 같은 조건으로 찍어 비교합니다.
 
-일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_full_320x240.png`(낮 전신: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`.
+일반 조명·셰이딩의 CI 골든도 이 씬에서 찍습니다: `tests/golden/`의 `lookdev_day_medium_320x240.png`(낮 무릎 위 샷: PBR 키트, 툰, CSM)와 `lookdev_night_face_320x240.png`(밤 얼굴: 그림자 있는 키 스포트 아래 툰 얼굴), 테스트 `TestLookDevScenes.cpp` `[golden]`.
 특정 기능을 지키는 골든(볼류메트릭 빔, M8 컷 전환, 에이전트 캡처, RHI 삼각형·큐브)만 자기 씬에 따로 둡니다.
-같은 낮 전신 샷에 FXAA·TAA를 켠 안티에일리어싱 전용 골든 두 장(`lookdev_day_full_fxaa_320x240.png`, `lookdev_day_full_taa_320x240.png`)도 있습니다.
+같은 낮 무릎 위 샷에 FXAA·TAA를 켠 안티에일리어싱 전용 골든 두 장(`lookdev_day_medium_fxaa_320x240.png`, `lookdev_day_medium_taa_320x240.png`)도 있습니다.
 의도한 룩 변경이면 골든을 지우고 CI 로그의 `GOLDEN64` 줄(Lavapipe 프레임)을 새 골든으로 커밋하고, 커밋에 이유를 적습니다.
 
 ## 구성
@@ -16,12 +16,15 @@
   - 각 프리셋의 EV100은 첫 촬영을 보고 캐릭터가 낮과 비슷한 밝기로 읽히도록 맞췄습니다(광원 값은 실제 장비 기준 그대로).
 - **키트** `content/models/lookdev_kit/` (생성기 `scripts/generate_lookdev_kit.py`, CC0): 받침대 위 18% 회색 구(비금속, 거칠기 0.6)와 크롬 구(금속, 거칠기 0.05), 앞면에 24색 컬러 차트(sRGB 표준값을 선형 알베도로 변환).
 - **캐릭터** 공개 테스트 캐릭터 `vroid_sample_a`가 mpfb2 Idle 클립으로 제자리에 서 있습니다(바람 0, 자동 깜빡임 꺼짐).
-- **구도** 모든 씬에 같은 카메라 4개: `Shot_Full`(전신+키트, 기본 카메라), `Shot_Face`(얼굴), `Shot_Feet`(발·바닥 접지 그림자, AO), `Shot_Kit`(구와 차트).
+- **구도** 세 프리셋 씬에 같은 카메라 5개: `Shot_Medium`(무릎 위+키트, 기본 카메라, 골든 구도), `Shot_Full`(전신+키트), `Shot_Face`(얼굴), `Shot_Feet`(발·바닥 접지 그림자, AO), `Shot_Kit`(구와 차트).
+- **배경 PBR 씬** `content/scenes/lookdev_materials.scene.json` (같은 생성기): 캐릭터 없이 벽으로 둘러싼 마당에 PBR 재질 키트와 상자 반사 프로브를 두고 낮 태양으로 비춥니다.
+  카메라는 `Shot_Wide`(기본), `Shot_Floor`(젖은 바닥을 낮게 본 샷, SSR 확인), `Shot_Metals`, `Shot_Specials`입니다.
+- **PBR 재질 키트** `content/models/pbr_material_kit/` (생성기 `scripts/generate_pbr_material_kit.py`, CC0): 거칠기 0.1~0.9 철 구 5개(다중 산란 보정), 클리어코트 자동차 도장, 알파 블렌드 유리(IOR 1.5), 천(specular 0.3), 보석(IOR 2.4), 클리어코트와 타일 디테일 노멀(`cook.json`)을 얹은 젖은 바닥, 뒷벽.
 
 ## 찍기와 비교
 
 ```powershell
-# 1. 바꾸기 전 빌드로 찍기 (scratch/lookdev/before/, 12장, Debug 빌드로도 동작)
+# 1. 바꾸기 전 빌드로 찍기 (scratch/lookdev/before/, 16장, Debug 빌드로도 동작)
 python scripts/lookdev_capture.py --label before
 # 2. 코드를 바꾸고 다시 빌드한 뒤 찍기
 python scripts/lookdev_capture.py --label after
@@ -32,7 +35,7 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 - 비교 페이지는 슬라이더, 나란히, 차이(×1~×32 증폭), 전만/후만 보기를 지원하고, 이미지마다 바뀐 픽셀 비율을 표시합니다.
   브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.
 - Visualization mode도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
-- 일부만: `--presets night --shots face,feet`
+- 일부만: `--presets night --shots face,feet` (`--shots`를 빼면 씬에 있는 `Shot_*` 카메라를 모두 찍습니다)
 - 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"ramp_skin_shadow_threshold":0.4}'`, 필드만 적으면 기본 프로필에 들어갑니다).
   적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
 - 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다.

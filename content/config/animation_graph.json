@@ -111,11 +111,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "turn_around": {
@@ -322,10 +317,7 @@
           "extract_root_motion": false,
           "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": [
-            "engine://models/mpfb2_human/anim_JumpRun",
-            "engine://models/mpfb2_human/anim_JumpRunMirror"
-          ],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {
@@ -333,11 +325,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {
@@ -504,10 +491,7 @@
           "extract_root_motion": false,
           "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": [
-            "engine://models/mpfb2_human/anim_JumpRun",
-            "engine://models/mpfb2_human/anim_JumpRunMirror"
-          ],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {
@@ -515,11 +499,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {
@@ -766,10 +745,7 @@
           "extract_root_motion": false,
           "fall_start_sec": 0.63,
           "looping": false,
-          "moving_clips": [
-            "engine://models/mpfb2_human/anim_JumpRun",
-            "engine://models/mpfb2_human/anim_JumpRunMirror"
-          ],
+          "moving_clips": ["engine://models/mpfb2_human/anim_JumpRun", "engine://models/mpfb2_human/anim_JumpRunMirror"],
           "moving_speed_mps": 1.0
         },
         "Rolling": {
@@ -777,11 +753,6 @@
           "extract_root_motion": true,
           "looping": false,
           "on_finish": "Grounded"
-        },
-        "SitDriving": {
-          "clip": "engine://models/mpfb2_human/anim_SitDriving",
-          "extract_root_motion": false,
-          "looping": true
         }
       },
       "upper_body_layers": {

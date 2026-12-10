@@ -253,6 +253,7 @@ struct CachedGpuMaterial {
     std::string RampPath;
     std::string FaceSdfPath;
     std::string MatCapPath;
+    std::string DetailNormalPath;
     bool FullyResolved = false;
 };
 
@@ -290,6 +291,27 @@ struct CachedGpuMesh {
 };
 
 }  // namespace
+
+core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept {
+    // KHR_materials_ior: IOR 0 means infinite (F0 = 1, the specular-glossiness compatibility mode); other values
+    // below 1 are invalid and clamp to 1.
+    f32 F0FromIor = 1.0f;
+    if (Description.Ior != 0.0f) {
+        const f32 Ior = std::max(Description.Ior, 1.0f);
+        const f32 Ratio = (Ior - 1.0f) / (Ior + 1.0f);
+        F0FromIor = Ratio * Ratio;
+    }
+    const f32 SpecularFactor = std::clamp(Description.SpecularFactor, 0.0f, 1.0f);
+    const auto Channel = [&](f32 Color) {
+        return std::min(F0FromIor * std::max(Color, 0.0f), 1.0f) * SpecularFactor;
+    };
+    return core::Vec4{
+        Channel(Description.SpecularColorFactor[0]),
+        Channel(Description.SpecularColorFactor[1]),
+        Channel(Description.SpecularColorFactor[2]),
+        SpecularFactor,
+    };
+}
 
 struct GpuAssetCache::ImplState {
     static constexpr u32 InitialMaxVertices = 262144;
@@ -615,6 +637,7 @@ struct GpuAssetCache::ImplState {
         Entry.RampPath = CpuMaterial->RampTexturePath;
         Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
         Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
+        Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
 
         const u32 AlbedoIndex = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
         const u32 NormalIndex =
@@ -632,6 +655,7 @@ struct GpuAssetCache::ImplState {
         const u32 RampIndex = ResolveOptional(Entry.RampPath);
         const u32 FaceSdfIndex = ResolveOptional(Entry.FaceSdfPath);
         const u32 MatCapIndex = ResolveOptional(Entry.MatCapPath);
+        const u32 DetailNormalIndex = ResolveOptional(Entry.DetailNormalPath);
 
         const asset::MaterialBinaryDescription* Override = nullptr;
         if (MaterialOverrides) {
@@ -682,6 +706,16 @@ struct GpuAssetCache::ImplState {
         Updated.FaceSdfBindlessIndex = FaceSdfIndex;
         Updated.MatCapBindlessIndex = MatCapIndex;
         Updated.ToonFlags = Description.ToonFlags;
+        Updated.DielectricSpecular = ComputeDielectricSpecular(Description);
+        Updated.ClearcoatParams = core::Vec4{
+            std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
+            std::clamp(Description.ClearcoatRoughnessFactor, 0.045f, 1.0f),
+            0.0f,
+            0.0f,
+        };
+        Updated.DetailNormalBindlessIndex = DetailNormalIndex;
+        Updated.DetailUvScale = Description.DetailUvScale;
+        Updated.DetailNormalScale = Description.DetailNormalScale;
 
         GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
         if (Destination != Updated) {
@@ -874,7 +908,7 @@ bool GpuAssetCache::Initialize(
     Impl->MaterialCpuTable.push_back(CheckerMaterial);
     Impl->MaterialsDirty = true;
 
-    // Upload procedural primitives (DemoCube and the built-in primitives) into the unified arena.
+    // Upload the built-in primitives into the unified arena.
     const ProceduralGeometryAtlas Atlas = BuildProceduralGeometryAtlas();
     std::vector<asset::PbrStaticVertex> ProceduralVertices(Atlas.Vertices.size());
     for (usize Index = 0; Index < Atlas.Vertices.size(); ++Index) {
@@ -912,9 +946,8 @@ bool GpuAssetCache::Initialize(
     }
 
     // Bounding sphere radius per RenderMeshKind, with a little slack:
-    // DemoCube, Box, Sphere, Plane, Capsule, Cylinder, Cone, Ramp.
-    constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii =
-        {1.45f, 0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
+    // Box, Sphere, Plane, Capsule, Cylinder, Cone, Ramp.
+    constexpr std::array<f32, RenderMeshKindCount> ProceduralRadii = {0.9f, 0.6f, 0.75f, 1.05f, 0.75f, 0.75f, 0.9f};
     for (usize KindIndex = 0; KindIndex < RenderMeshKindCount; ++KindIndex) {
         const MeshSlice& Slice = Atlas.Slices[KindIndex];
         GpuSubmeshDrawSlice ProceduralSlice{

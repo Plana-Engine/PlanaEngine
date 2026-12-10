@@ -1,5 +1,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -105,8 +106,111 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
     }
 }
 
+// Writes Directory/coat.gltf: one triangle per material. Material 0 uses KHR_materials_ior, _specular and
+// _clearcoat; material 1 uses none of them.
+void WriteMaterialExtensionsGltf(const std::filesystem::path& Directory) {
+    std::vector<plana::u8> Bin;
+    const std::array<float, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const std::array<plana::u16, 4> Indices{0u, 1u, 2u, 0u};
+    Bin.resize(sizeof(Positions) + sizeof(Indices));
+    std::memcpy(Bin.data(), Positions.data(), sizeof(Positions));
+    std::memcpy(Bin.data() + sizeof(Positions), Indices.data(), sizeof(Indices));
+    {
+        std::ofstream Out(Directory / "coat.bin", std::ios::binary);
+        Out.write(reinterpret_cast<const char*>(Bin.data()), static_cast<std::streamsize>(Bin.size()));
+    }
+    const auto Primitive = [](plana::u32 Material) {
+        return plana::core::Json{{"attributes", {{"POSITION", 0}}}, {"indices", 1}, {"material", Material}};
+    };
+    const plana::core::Json Gltf{
+        {"asset", {{"version", "2.0"}}},
+        {"extensionsUsed", {"KHR_materials_ior", "KHR_materials_specular", "KHR_materials_clearcoat"}},
+        {"scene", 0},
+        {"scenes", plana::core::Json::MakeArray({plana::core::Json{{"nodes", plana::core::Json::MakeArray({0})}}})},
+        {"nodes", plana::core::Json::MakeArray({plana::core::Json{{"name", "Floor"}, {"mesh", 0}}})},
+        {"materials",
+         plana::core::Json::MakeArray(
+             {plana::core::Json{
+                  {"name", "WetTile"},
+                  {"extensions",
+                   {{"KHR_materials_ior", {{"ior", 1.33}}},
+                    {"KHR_materials_specular", {{"specularFactor", 0.5}, {"specularColorFactor", {1.0, 0.5, 0.25}}}},
+                    {"KHR_materials_clearcoat", {{"clearcoatFactor", 0.8}, {"clearcoatRoughnessFactor", 0.1}}}}},
+              },
+              plana::core::Json{{"name", "Plain"}}}
+         )},
+        {"meshes",
+         plana::core::Json::MakeArray({plana::core::Json{
+             {"primitives", plana::core::Json::MakeArray({Primitive(0u), Primitive(1u)})},
+         }})},
+        {"buffers", plana::core::Json::MakeArray({plana::core::Json{{"uri", "coat.bin"}, {"byteLength", Bin.size()}}})},
+        {"bufferViews",
+         {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", 36}},
+          {{"buffer", 0}, {"byteOffset", 36}, {"byteLength", 6}}}},
+        {"accessors",
+         {{{"bufferView", 0},
+           {"componentType", 5126},
+           {"count", 3},
+           {"type", "VEC3"},
+           {"min", {0.0, 0.0, 0.0}},
+           {"max", {1.0, 1.0, 0.0}}},
+          {{"bufferView", 1}, {"componentType", 5123}, {"count", 3}, {"type", "SCALAR"}}}},
+    };
+    std::ofstream Out(Directory / "coat.gltf");
+    Out << plana::core::ToCompactJsonText(Gltf);
+}
+
 }  // namespace
 #endif
+
+TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_material_extensions_test");
+    WriteMaterialExtensionsGltf(Temporary.Path);
+
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = false;
+    Options.GenerateMipmaps = false;
+    Options.LogicalPrefix = "engine://models/coat";
+    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+        (Temporary.Path / "coat.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        Options
+    );
+    INFO("Cook error: " << Cook.ErrorMessage);
+    REQUIRE(Cook.Success);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+
+    const plana::asset::MaterialLease CoatedHandle = Assets.LoadMaterialSync("engine://models/coat/mat_0");
+    const auto Coated = Assets.GetMaterial(CoatedHandle);
+    REQUIRE(Coated != nullptr);
+    CHECK(Coated->Description.Ior == 1.33f);
+    CHECK(Coated->Description.SpecularFactor == 0.5f);
+    CHECK(Coated->Description.SpecularColorFactor == std::array<float, 3>{1.0f, 0.5f, 0.25f});
+    CHECK(Coated->Description.ClearcoatFactor == 0.8f);
+    CHECK(Coated->Description.ClearcoatRoughnessFactor == 0.1f);
+
+    const plana::asset::MaterialLease PlainHandle = Assets.LoadMaterialSync("engine://models/coat/mat_1");
+    const auto Plain = Assets.GetMaterial(PlainHandle);
+    REQUIRE(Plain != nullptr);
+    const plana::asset::MaterialBinaryDescription Defaults{};
+    CHECK(Plain->Description.Ior == Defaults.Ior);
+    CHECK(Plain->Description.SpecularFactor == Defaults.SpecularFactor);
+    CHECK(Plain->Description.ClearcoatFactor == Defaults.ClearcoatFactor);
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#endif
+}
 
 TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooker][asset][particles]") {
 #if defined(PLANA_HAS_COOKER)

@@ -61,13 +61,16 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
+    world/TestTransformHierarchy.cpp
     world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterMoveInput.cpp
     physics/TestCharacterPhysics.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
+    physics/TestKinematicBody.cpp
     physics/TestRagdoll.cpp
+    gameplay/TestCameraRig.cpp
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
     anim/TestAnimationPlayers.cpp

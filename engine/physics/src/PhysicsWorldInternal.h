@@ -251,6 +251,8 @@ struct TrackedBodyRecord {
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
     core::Vec3 LastLinearVelocity{0.0f, 0.0f, 0.0f};
     core::Vec3 LastAngularVelocity{0.0f, 0.0f, 0.0f};
+    // A kinematic body was moved toward a new Transform last tick and still has the velocity that got it there.
+    bool KinematicMoving = false;
 };
 
 class WorldContactListener final : public JPH::ContactListener {

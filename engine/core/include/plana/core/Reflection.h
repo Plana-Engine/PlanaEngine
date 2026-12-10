@@ -520,11 +520,7 @@ struct FieldDescriptor {
         return Minimum.has_value() || Maximum.has_value();
     }
     [[nodiscard]] bool SupportsRange() const noexcept;
-    // Checks a number, or every number of an array, against Minimum/Maximum; false with a message naming the
-    // allowed range otherwise.
-    [[nodiscard]] bool CheckRange(const Json& Value, std::string& OutError) const {
-        return CheckLimits(Minimum, Maximum, Value, OutError);
-    }
+    // Checks a number, or every number of an array, against Min/Max; false with a message naming the allowed range.
     [[nodiscard]] static bool CheckLimits(
         std::optional<f64> Min,
         std::optional<f64> Max,

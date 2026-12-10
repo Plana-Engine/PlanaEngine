@@ -1,0 +1,62 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "TestConsoleSilence.h"
+#include "plana/core/JobSystem.h"
+#include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsWorld.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinematic]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f, 0.0f, 0.0f}}));
+
+    const world::EntityId Platform = SimWorld.Spawn("Platform");
+    SimWorld.AddOrReplace<world::TransformComponent>(Platform).Position = core::WorldPosition64{0.0, 5.0, 0.0};
+    SimWorld.AddOrReplace<physics::RigidBodyComponent>(Platform).MotionKind = physics::BodyMotionKind::Kinematic;
+    auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Platform);
+    Collider.Shape = physics::ColliderShapeKind::Sphere;
+    Collider.Radius = 0.25f;
+
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTick = [&]() {
+        Physics.SyncFromWorld(SimWorld, DeltaSec);
+        Physics.Step(SimWorld, DeltaSec);
+        Physics.SyncToWorld(SimWorld);
+    };
+    StepTick();
+
+    // Its owner moves the Transform 0.1 m per tick for ten ticks, then leaves it.
+    for (i32 Tick = 1; Tick <= 10; ++Tick) {
+        SimWorld.TryGet<world::TransformComponent>(Platform)->Position =
+            core::WorldPosition64{0.1 * static_cast<f64>(Tick), 5.0, 0.0};
+        StepTick();
+    }
+    for (i32 Tick = 0; Tick < 30; ++Tick) {
+        StepTick();
+    }
+
+    CHECK(glm::length(Physics.GetLinearVelocity(Platform)) == Catch::Approx(0.0f).margin(1e-4f));
+    // The Jolt body is still at the Transform: a ray straight down through it hits its top.
+    const physics::RaycastHit Hit = Physics.RaycastClosest(
+        physics::RaycastQuery{.Origin = core::WorldPosition64{1.0, 10.0, 0.0}, .MaxDistance = 20.0}
+    );
+    REQUIRE(Hit.Hit);
+    CHECK(Hit.Entity == Platform);
+    CHECK(Hit.Position.Y == Catch::Approx(5.25).margin(1e-3));
+    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.X == Catch::Approx(1.0).margin(1e-6));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}

@@ -40,6 +40,11 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
 
+    def test_first_person_cameras_use_their_own_default_profile(self):
+        scene = {"entities": [{"components": {"FirstPersonCamera": {"tuning_profile": "first_person"}}}]}
+        migrate_scenes.rename_values(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {"tuning_profile": "default"}})
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):
@@ -112,6 +117,23 @@ class MigrateScenesTest(unittest.TestCase):
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"RigidBody": {"layer": "DynamicProp", "mass_kg": 1420.0}})
+
+    def test_drops_the_removed_engine_components(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "DebugWireBox": {},
+                        "KinematicMotion": {},
+                        "TransformInterpolation": {"enabled": False},
+                        "Mesh": {"mesh_asset_path": "engine://models/m"},
+                    }
+                }
+            ]
+        }
+        for step in migrate_scenes.STEPS:
+            step(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"Mesh": {"mesh_asset_path": "engine://models/m"}})
 
     def test_renames_renamed_engine_assets(self):
         timeline = {"clip_path": "engine://motions/m8_stage_camera", "audio_path": "engine://audio/m8_stage_tone.wav"}
@@ -399,7 +421,6 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(
             components[1],
             {
-                "DebugWireBox": {},
                 "MaterialOverride": {
                     "material_asset_path": "",
                     "shading_model": "FromMaterial",

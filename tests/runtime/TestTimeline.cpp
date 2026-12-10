@@ -138,6 +138,13 @@ struct Stage {
     return *TimelineRun;
 }
 
+// What the timeline keyed on its light this tick.
+[[nodiscard]] const world::DirectionalLightRuntimeComponent& GetKeyedSun(runtime::Runtime& Engine, const Stage& S) {
+    const auto* Light = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun);
+    REQUIRE(Light != nullptr);
+    return *Light;
+}
+
 void SeekTimeline(runtime::Runtime& Engine, const Stage& S, f32 TimeSec) {
     world::World& World = Engine.GetWorld();
     World.SendRequest(world::TimelineSeekRequest{.Target = World.MakeRef(S.Timeline), .TimeSec = TimeSec});
@@ -208,13 +215,17 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(S.Camera);
     CHECK(Projection->FovYDeg.Value == Catch::Approx(35.0f));
-    // The sun's color keys are the timeline's output; the DirectionalLight itself keeps its authored values.
-    CHECK(GetTimelineRun(Engine, S).SunColorKeyed);
-    CHECK(GetTimelineRun(Engine, S).SunColor.x == Catch::Approx(0.75f));
-    CHECK(GetTimelineRun(Engine, S).SunColor.z == Catch::Approx(0.25f));
+    // The sun's color keys go to the light's DirectionalLightRuntime; the DirectionalLight keeps its authored values.
+    CHECK(GetKeyedSun(Engine, S).ColorKeyed);
+    CHECK(GetKeyedSun(Engine, S).Color.x == Catch::Approx(0.75f));
+    CHECK(GetKeyedSun(Engine, S).Color.z == Catch::Approx(0.25f));
+    CHECK(
+        Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color ==
+        world::DirectionalLightComponent{}.Color
+    );
     // The rotation keys turn the light, not its entity: its Transform keeps the authored rotation.
-    REQUIRE(GetTimelineRun(Engine, S).SunRotationKeyed);
-    CHECK((GetTimelineRun(Engine, S).SunRotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
+    REQUIRE(GetKeyedSun(Engine, S).RotationKeyed);
+    CHECK((GetKeyedSun(Engine, S).Rotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
     CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(S.Sun)->Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
@@ -271,7 +282,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
         Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
-        Out.SunColor = GetTimelineRun(Engine, S).SunColor;
+        Out.SunColor = GetKeyedSun(Engine, S).Color;
         Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
         Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
         Engine.Shutdown();
@@ -307,7 +318,8 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     };
     CHECK(MusicState()["playing"] == true);
 
-    // A seek with play=false (agent timeline_seek {"play": false}) must silence the music, not only hold the time.
+    // A seek while paused (TimelineSeekRequest with Timeline playing off) must silence the music, not only hold the
+    // time.
     SeekTimeline(Engine, S, 0.0f);
     GetTimeline(Engine, S).Playing = false;
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -539,7 +551,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     Engine.Shutdown();
 }
 
-TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent][timeline]") {
+TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "[runtime][agent][timeline]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
@@ -554,44 +566,48 @@ TEST_CASE("Timeline agent RPCs play, pause, seek and inspect", "[runtime][agent]
             {"params", Params},
         });
     };
+    const auto SetPlaying = [&Call](bool Playing) {
+        return Call("entity_patch", {{"name", "Timeline"}, {"components", {{"Timeline", {{"playing", Playing}}}}}});
+    };
 
-    const core::Json Play = Call("timeline_play", core::Json::MakeObject());
-    REQUIRE(Play.Contains("result"));
-    CHECK(Play["result"]["playing"].AsBool().value_or(false));
-    CHECK(Play["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
-    CHECK(Play["result"]["bindings"]["light"]["resolved"].AsBool().value_or(false));
-    CHECK_FALSE(Play["result"]["bindings"]["performer"]["resolved"].AsBool().value_or(false));
+    // timeline_inspect without a target reports the first timeline, before its first tick too.
+    const core::Json First = Call("timeline_inspect", core::Json::MakeObject());
+    REQUIRE(First.Contains("result"));
+    REQUIRE(First["result"]["uuid"].AsString() != nullptr);
+    const std::string TimelineUuid = *First["result"]["uuid"].AsString();
+    CHECK(First["result"]["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
+    CHECK(First["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
+    CHECK(First["result"]["bindings"]["light"]["resolved"].AsBool().value_or(false));
+    CHECK_FALSE(First["result"]["bindings"]["performer"]["resolved"].AsBool().value_or(false));
 
+    REQUIRE(SetPlaying(true).Contains("result"));
     REQUIRE(Engine.StepFrames(61) == 61ULL);
     const core::Json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
     REQUIRE(Inspect.Contains("result"));
+    CHECK(Inspect["result"]["playing"].AsBool().value_or(false));
     CHECK(Inspect["result"]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
     CHECK(Inspect["result"]["clip_ready"].AsBool().value_or(false));
     CHECK(Inspect["result"]["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
     CHECK(Inspect["result"]["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
 
-    // Seek and pause in one call; the seek lands on the next tick and the time then holds.
-    const core::Json Seek = Call("timeline_seek", {{"time_sec", 3.0}, {"play", false}});
+    // Seek and pause; the seek lands on the next tick and the time then holds.
+    const core::Json Seek = Call(
+        "world_send_request",
+        {{"type", "TimelineSeekRequest"}, {"fields", {{"target", TimelineUuid}, {"time_sec", 3.0}}}}
+    );
     REQUIRE(Seek.Contains("result"));
-    CHECK_FALSE(Seek["result"]["playing"].AsBool().value_or(false));
+    REQUIRE(SetPlaying(false).Contains("result"));
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 3.0f);
     CHECK(GetTimelineRun(Engine, S).SeekCount == 1u);
+    CHECK_FALSE(Call("timeline_inspect", core::Json::MakeObject())["result"]["playing"].AsBool().value_or(true));
 
-    const core::Json Resume = Call("timeline_play", core::Json::MakeObject());
-    REQUIRE(Resume.Contains("result"));
+    REQUIRE(SetPlaying(true).Contains("result"));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
-    const core::Json Pause = Call("timeline_pause", core::Json::MakeObject());
-    REQUIRE(Pause.Contains("result"));
-    CHECK_FALSE(GetTimeline(Engine, S).Playing);
 
-    // Invalid seeks are rejected without touching the component.
-    CHECK(Call("timeline_seek", core::Json::MakeObject()).Contains("error"));
-    CHECK(Call("timeline_seek", {{"time_sec", -1.0}}).Contains("error"));
-    CHECK(Call("timeline_seek", {{"time_sec", 1.0}, {"play", "yes"}}).Contains("error"));
+    // A target without a Timeline is refused.
     CHECK(Call("timeline_inspect", {{"name", "TimelineCamera"}}).Contains("error"));
-    CHECK(Engine.GetWorld().TakeRequests<world::TimelineSeekRequest>().empty());
 
     Engine.Shutdown();
 }

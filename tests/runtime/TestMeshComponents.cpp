@@ -12,7 +12,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-// What render extraction makes of Mesh, MaterialOverride, DebugWireBox and Visibility, and of a skinned model drawn
+// What render extraction makes of Mesh, MaterialOverride and Visibility, and of a skinned model drawn
 // by a Mesh without a SkinnedMesh.
 
 namespace {
@@ -44,7 +44,7 @@ using namespace plana;
 
 }  // namespace
 
-TEST_CASE("Mesh draws with its MaterialOverride and DebugWireBox; Hidden parents hide it", "[runtime][mesh]") {
+TEST_CASE("Mesh draws with its MaterialOverride; Hidden parents hide it", "[runtime][mesh]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-mesh-components")));
     world::World& World = Engine.GetWorld();
@@ -59,8 +59,6 @@ TEST_CASE("Mesh draws with its MaterialOverride and DebugWireBox; Hidden parents
     Material.TintColor = core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
     Material.UvScale = core::Vec2{4.0f, 2.0f};
     Material.ShadingModel = world::ShadingModelOverride::Unlit;
-    const world::EntityId Wired = SpawnBox(World, "Wired");
-    World.AddOrReplace<world::DebugWireBoxComponent>(Wired);
     const world::EntityId Parent = SpawnBox(World, "HiddenParent");
     World.AddOrReplace<world::VisibilityComponent>(Parent).Value = world::Visibility::Hidden;
     const world::EntityId Child = SpawnBox(World, "InheritingChild", Parent);
@@ -79,8 +77,6 @@ TEST_CASE("Mesh draws with its MaterialOverride and DebugWireBox; Hidden parents
     CHECK(TintedObject->TintColor == core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
     CHECK(TintedObject->UvScale == core::Vec2{4.0f, 2.0f});
     CHECK(TintedObject->ShadingOverride == render::RenderShadingModelOverride::Unlit);
-    CHECK(CountObjects(Scene, Wired) == 1u);
-    CHECK(Scene.DebugLines.size() >= 12u);  // the edges of the wire box
     CHECK(CountObjects(Scene, Parent) == 0u);
     CHECK(CountObjects(Scene, Child) == 0u);
     CHECK(CountObjects(Scene, Shown) == 1u);

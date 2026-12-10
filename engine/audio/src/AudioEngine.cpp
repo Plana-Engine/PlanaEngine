@@ -501,6 +501,7 @@ bool AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& Ou
     ma_result Result = ma_device_init(nullptr, &DeviceConfig, Self->Device.get());
     if (Result != MA_SUCCESS) {
         Self->Device.reset();
+        DisableOutputRing();
         OutError = std::format("ma_device_init failed: {}", ResultText(Result));
         return false;
     }
@@ -508,6 +509,7 @@ bool AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& Ou
     if (Result != MA_SUCCESS) {
         ma_device_uninit(Self->Device.get());
         Self->Device.reset();
+        DisableOutputRing();
         OutError = std::format("ma_device_start failed: {}", ResultText(Result));
         return false;
     }
