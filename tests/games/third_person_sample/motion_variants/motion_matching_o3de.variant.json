@@ -6,7 +6,25 @@
     },
     "CharacterController": {
       "tuning_profile": "motion_matching_o3de"
+    },
+    "Animator": {
+      "transition_half_life_sec": 0.1
+    },
+    "FootLock": {
+      "enabled": false
+    },
+    "FootPlacement": {
+      "enabled": false
+    },
+    "LandingAbsorption": {
+      "enabled": false
+    },
+    "LocomotionLean": {
+      "enabled": false
+    },
+    "StrideWarping": {
+      "enabled": false
     }
   },
-  "title": "O3DE motion matching, capsule turns itself"
+  "title": "O3DE + CMU running motion matching alone (no procedural corrections), capsule turns itself"
 }

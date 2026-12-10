@@ -1,4 +1,4 @@
-// Camera focus pulls (DepthOfField.FocusTarget) and the free fly camera.
+// The active camera and the free fly camera.
 
 #include <algorithm>
 #include <chrono>
@@ -23,101 +23,8 @@
 
 namespace plana::runtime {
 
-bool Runtime::ComputeCameraFocusTargetDistance(
-    const world::GlobalTransformComponent& CameraTransform,
-    const world::DepthOfFieldComponent& Lens,
-    f32& OutDistanceM
-) const {
-    const world::EntityId Target = Self->ActiveWorld.Resolve(Lens.FocusTarget);
-    if (!Target.IsValid()) {
-        return false;
-    }
-    const auto* TargetTransform = Self->ActiveWorld.TryGet<world::GlobalTransformComponent>(Target);
-    if (TargetTransform == nullptr) {
-        return false;
-    }
-
-    core::WorldPosition64 FocusPoint = TargetTransform->Position;
-    // Humanoids focus on the face center (head joint lifted by the Toon face-center height).
-    if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(Self->ActiveWorld, Target);
-        Avatar != nullptr) {
-        const auto ModelMatrices = anim::FindModelSpaceMatrices(Self->ActiveWorld, Target);
-        const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
-        if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMatrices.size())) {
-            const core::Mat4 EntityMatrix =
-                glm::mat4_cast(TargetTransform->Rotation) * glm::scale(core::Mat4{1.0f}, TargetTransform->Scale);
-            const core::Vec3 HeadOffset = core::Vec3{EntityMatrix * ModelMatrices[static_cast<usize>(HeadJoint)][3]};
-            const core::Vec3 Up = glm::mat3_cast(TargetTransform->Rotation) * core::Vec3{0.0f, 1.0f, 0.0f};
-            const f32 FaceLift =
-                Self->ToonTuning.GetProfile({}).Shading.FaceCenterHeightM * std::abs(TargetTransform->Scale.y);
-            const core::Vec3 Offset = HeadOffset + Up * FaceLift;
-            FocusPoint.X += static_cast<f64>(Offset.x);
-            FocusPoint.Y += static_cast<f64>(Offset.y);
-            FocusPoint.Z += static_cast<f64>(Offset.z);
-        }
-    }
-
-    const core::Vec3 ToTarget = FocusPoint.ToCameraRelative(CameraTransform.Position);
-    const f32 Distance = glm::dot(ToTarget, glm::normalize(CameraTransform.GetForward()));
-    if (!std::isfinite(Distance)) {
-        return false;
-    }
-    // Targets beside or behind the camera clamp to the closest focusable distance.
-    OutDistanceM = std::max(0.05f, Distance);
-    return true;
-}
-
 world::EntityId Runtime::UpdateActiveCamera() {
-    world::World& World = Self->ActiveWorld;
-    const world::ActiveCameraChoice Choice = world::SelectActiveCamera(World);
-    const world::EntityId Previous = world::ActiveCameraOf(World);
-    if (Choice.Ambiguous && Choice.Entity != Previous) {
-        const auto* Name = World.TryGet<world::NameComponent>(Choice.Entity);
-        PLANA_LOG_WARN(
-            Runtime,
-            "Several active cameras share the highest Order; using '{}' (the lowest entity id). Give the others "
-            "IsActive false or a lower Order",
-            Name != nullptr ? Name->Name : std::string("<unnamed>")
-        );
-    }
-    World.SetResource(world::ActiveCamera{.Entity = Choice.Entity});
-    return Choice.Entity;
-}
-
-void Runtime::UpdateCameraFocus(f32 DeltaSec) {
-    // runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame stage
-    // may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
-    world::World& World = Self->ActiveWorld;
-    const world::World& ReadWorld = World;
-    std::vector<world::EntityId> Lenses;
-    ReadWorld.Each<world::DepthOfFieldComponent>([&](world::EntityId Entity,
-                                                     const world::DepthOfFieldComponent& /*Lens*/) {
-        Lenses.push_back(Entity);
-    });
-    for (const world::EntityId Entity : Lenses) {
-        const auto* Lens = ReadWorld.TryGet<world::DepthOfFieldComponent>(Entity);
-        const auto* Transform = ReadWorld.TryGet<world::GlobalTransformComponent>(Entity);
-        auto* Focus = World.TryGet<world::DepthOfFieldRuntimeComponent>(RuntimeWrite, Entity);
-        if (Lens == nullptr || Transform == nullptr || Focus == nullptr) {
-            continue;
-        }
-        const auto* Camera = ReadWorld.TryGet<world::CameraComponent>(Entity);
-        const u32 CutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
-        f32 Desired = Lens->FocusDistanceM;
-        const bool TracksTarget = Lens->FocusTarget.IsSet();
-        if (TracksTarget) {
-            (void)ComputeCameraFocusTargetDistance(*Transform, *Lens, Desired);
-        }
-        const bool Snap = !TracksTarget || Focus->FocusDistanceM <= 0.0f || Lens->FocusSmoothingPerSec <= 0.0f ||
-            !std::isfinite(Focus->FocusDistanceM) || Focus->CutSerial != CutSerial;
-        if (Snap) {
-            Focus->FocusDistanceM = Desired;
-        } else {
-            const f32 Blend = 1.0f - std::exp(-Lens->FocusSmoothingPerSec * std::clamp(DeltaSec, 0.0f, 0.25f));
-            Focus->FocusDistanceM += (Desired - Focus->FocusDistanceM) * Blend;
-        }
-        Focus->CutSerial = CutSerial;
-    }
+    return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {

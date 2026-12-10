@@ -1,7 +1,9 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
+#include "plana/anim/AnimationTypes.h"
 #include "plana/core/Angle.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
@@ -154,6 +156,16 @@ struct AnimationMovementRequest {
     core::GroundMoveLimits LocalMoveLimits{};
     // Its mover crouches (CrouchPoseComponent poses it).
     bool Crouching = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Where Target's active ragdoll put its limbs after this tick's physics step, sent by runtime.humanoid_post_physics:
+// the skeleton takes these world poses instead of an animated pose. Taken by anim.ragdoll_pose right after.
+struct AnimationRagdollPoseRequest {
+    world::EntityRef Target{};
+    // Limb world poses with the skeleton joint each one drives (C++ only; not reflected).
+    std::vector<RagdollLimbWorldPose> Limbs;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

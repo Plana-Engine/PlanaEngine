@@ -110,7 +110,7 @@ void EvaluateAnimatedPose(
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    AnimatorComponent& Animation = *Item.Animator;
+    const AnimatorComponent& Animation = *Item.Animator;
     // The sources below fill in what they know about their clips' steps.
     Run.PoseOutput.ClipSpeedMps = 0.0f;
     Run.PoseOutput.ClipDirection = core::Vec2{0.0f, 0.0f};
@@ -246,7 +246,7 @@ void EvaluateAnimatedPose(
 void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    AnimatorComponent& Animation = *Item.Animator;
+    const AnimatorComponent& Animation = *Item.Animator;
     const f32 DeltaSec = Item.EffectiveDeltaSec;
 
     if (!std::isfinite(Run.CurrentTimeSec)) {

@@ -27,4 +27,11 @@ struct EngineTuningParams {
 
 using EngineTuningStore = TuningStore<EngineTuningParams>;
 
+// The engine tuning store as an engine service (plana/world/EngineService.h): a system declares it in its view to read
+// the engine profile (anim.prepare's LOD distances).
+struct EngineTuningService {
+    static constexpr std::string_view ServiceName = "EngineTuning";
+    const EngineTuningStore* Store = nullptr;
+};
+
 }  // namespace plana::world

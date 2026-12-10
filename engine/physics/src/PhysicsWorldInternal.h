@@ -340,6 +340,9 @@ struct JoltSimulationState {
     // Collider mesh paths whose fallback (box, hull, skipped triangles) was already logged; a collider whose
     // mesh failed is rebuilt every tick, so its warning is logged once.
     std::set<std::string, std::less<>> WarnedColliderMeshes;
+    // Ragdolls ActivateRagdoll started since the last physics.sync_from_world, with the velocity the character had:
+    // that sync marks their RagdollRuntime active and puts their CharacterControllerRuntime into the Ragdoll state.
+    std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
     JPH::RefConst<JPH::Shape> EmptyCharacterShape;

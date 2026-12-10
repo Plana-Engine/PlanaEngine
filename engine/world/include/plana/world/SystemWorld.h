@@ -167,13 +167,25 @@ public:
     }
 
     // --- Resources and engine services ---
-    // A World resource (FixedTime, a game resource) or engine service (PhysicsWorld) the view declares.
+    // A World resource (FixedTime, a game resource) or engine service (PhysicsWorld, the World's DebugDrawBuffer) the
+    // view declares.
     template <typename ResourceType>
         requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
-        auto* const Found = Target->template TryGetResource<ResourceType>();
-        PLANA_VERIFY(Found != nullptr, "resource '{}' is not in this World", NameOf<ResourceType>());
-        return *Found;
+        if constexpr (std::is_same_v<ResourceType, DebugDrawBuffer>) {
+            return Target->GetDebugDraw();
+        } else {
+            auto* const Found = Target->template TryGetResource<ResourceType>();
+            PLANA_VERIFY(Found != nullptr, "resource '{}' is not in this World", NameOf<ResourceType>());
+            return *Found;
+        }
+    }
+    // The same, or nullptr while the World has none (a resource set only sometimes, like ActiveCamera).
+    template <typename ResourceType>
+        requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
+    [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
+    TryGetResource() const noexcept {
+        return Target->template TryGetResource<ResourceType>();
     }
 
     // Deterministic random numbers with no carried state, so replays, rewinds and every network peer draw the same

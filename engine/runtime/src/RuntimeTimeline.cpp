@@ -1,4 +1,4 @@
-// Timeline playback (`runtime.timeline`, registered in RuntimeSystems.cpp before anim.prepare).
+// Timeline playback (`runtime.timeline`, AddTimelineSystems; the stage table runs it before anim.prepare).
 //
 // Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
 // where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
@@ -16,19 +16,37 @@
 #include <utility>
 #include <vector>
 
-#include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "TimelineSystems.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::runtime {
 
 namespace {
+
+using TimelineWorld = world::SystemWorld<
+    world::Reads<world::AudioClock, world::TimelineComponent, world::DirectionalLightComponent>,
+    world::Writes<
+        world::TimelineRuntimeComponent,
+        world::DirectionalLightRuntimeComponent,
+        world::TransformComponent,
+        world::CameraComponent,
+        world::ProjectionComponent,
+        TimelinePlayer,
+        audio::AudioEngine,
+        asset::AssetManager>,
+    world::Sends<anim::AnimationExternalDriveRequest>,
+    world::Takes<world::TimelineSeekRequest>>;
 
 // Engine-frame camera Euler angles (the cooker converts VMD view angles to these) as a rotation: R = Ry * Rx * Rz.
 [[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
@@ -227,7 +245,7 @@ void SyncTimelineMusic(
 // Performer: the clip at the timeline time (clock-driven, so the animator does not advance it). Drives this tick's pose
 // without touching the authored Animator / Expression settings: anim.prepare takes the drive (and pauses auto blink);
 // a removed timeline hands the performer back next tick.
-void DriveTimelinePerformer(world::World& World, const world::TimelineComponent& Timeline, const TimelineTick& Tick) {
+void DriveTimelinePerformer(TimelineWorld& World, const world::TimelineComponent& Timeline, const TimelineTick& Tick) {
     if (!World.Resolve(Timeline.Performer).IsValid()) {
         return;
     }
@@ -244,7 +262,7 @@ void DriveTimelinePerformer(world::World& World, const world::TimelineComponent&
 // Camera: the CameraOrbit channel places the bound camera, sets its field of view and marks a cut at a seek or when
 // playback crosses a cut key.
 void DriveTimelineCamera(
-    world::World& World,
+    TimelineWorld& World,
     const world::TimelineComponent& Timeline,
     world::TimelineRuntimeComponent& TimelineRun,
     const asset::AnimationAssetData& CameraClip,
@@ -286,13 +304,12 @@ void DriveTimelineCamera(
 // the renderer shines instead of the light's own color and rotation. Several timelines on one light: the last in entity
 // order wins.
 void DriveTimelineLight(
-    world::World& World,
+    TimelineWorld& World,
     const world::TimelineComponent& Timeline,
     const asset::AnimationAssetData& LightClip,
     const TimelineTick& Tick
 ) {
-    auto* const Light =
-        World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, World.Resolve(Timeline.Light));
+    auto* const Light = World.TryGet<world::DirectionalLightRuntimeComponent>(World.Resolve(Timeline.Light));
     if (Light == nullptr) {
         return;
     }
@@ -317,37 +334,23 @@ void DriveTimelineLight(
 }
 
 // Every directional light shines its own color and rotation unless a timeline keys it again this tick.
-void ClearTimelineLightKeys(world::World& World) {
-    World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent>(RuntimeWrite);
-    std::vector<world::EntityId> Lights;
-    std::as_const(World).Each<world::DirectionalLightRuntimeComponent>(
-        [&Lights](world::EntityId Entity, const world::DirectionalLightRuntimeComponent& /*Light*/) {
-            Lights.push_back(Entity);
-        }
-    );
-    for (const world::EntityId Entity : Lights) {
-        auto* const Light = World.TryGet<world::DirectionalLightRuntimeComponent>(RuntimeWrite, Entity);
-        Light->ColorKeyed = false;
-        Light->RotationKeyed = false;
-    }
+void ClearTimelineLightKeys(TimelineWorld& World) {
+    World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent>();
+    World.Each<world::DirectionalLightRuntimeComponent>([](world::EntityId /*Entity*/,
+                                                           world::DirectionalLightRuntimeComponent& Light) {
+        Light.ColorKeyed = false;
+        Light.RotationKeyed = false;
+    });
 }
 
-}  // namespace
-
-void Runtime::ReleaseTimelines() {
-    for (auto& [Key, Entry] : Self->Timelines) {
-        if (Entry.Stream.IsValid() && Self->Audio.IsInitialized()) {
-            Self->Audio.CloseStream(Entry.Stream);
-        }
-    }
-    Self->Timelines.clear();
-}
-
-void Runtime::StepTimelines() {
-    world::World& World = Self->ActiveWorld;
+// runtime.timeline: every timeline's clock, music, performer, camera and light this tick.
+void StepTimelines(TimelineWorld& World) {
+    TimelinePlayer& Timelines = World.GetResource<TimelinePlayer>();
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
     const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
     const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
-    const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
+    const bool SyncAssets = Timelines.LoadsAssetsSync();
     std::set<world::EntityId> Alive;
 
     std::map<world::EntityId, f32> Seeks;
@@ -358,23 +361,27 @@ void Runtime::StepTimelines() {
     }
 
     ClearTimelineLightKeys(World);
-    World.MatchRuntimeComponents<world::TimelineRuntimeComponent>(RuntimeWrite);
-    std::as_const(World).Each<world::TimelineComponent>([&](world::EntityId Entity,
-                                                            const world::TimelineComponent& Timeline) {
-        auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(RuntimeWrite, Entity);
+    World.MatchRuntimeComponents<world::TimelineRuntimeComponent>();
+    std::vector<world::EntityId> TimelineEntities;
+    World.Each<world::TimelineComponent>([&](world::EntityId Entity, const world::TimelineComponent& /*Timeline*/) {
+        TimelineEntities.push_back(Entity);
+    });
+    for (const world::EntityId Entity : TimelineEntities) {
+        const world::TimelineComponent& Timeline = *World.TryGet<world::TimelineComponent>(Entity);
+        auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(Entity);
         if (TimelineRunPtr == nullptr) {
-            return;
+            continue;
         }
         world::TimelineRuntimeComponent& TimelineRun = *TimelineRunPtr;
         Alive.insert(Entity);
-        TimelineCacheEntry& Cache = Self->Timelines[Entity];
-        ForgetChangedTimelinePaths(Timeline, Cache, Self->Audio);
-        const asset::AnimationAssetPtr Clip = LoadTimelineClip(Self->Assets, SyncAssets, Timeline.ClipPath, Cache.Clip);
+        TimelineCacheEntry& Cache = Timelines.GetEntries()[Entity];
+        ForgetChangedTimelinePaths(Timeline, Cache, Audio);
+        const asset::AnimationAssetPtr Clip = LoadTimelineClip(Assets, SyncAssets, Timeline.ClipPath, Cache.Clip);
         const asset::AnimationAssetPtr CameraClip = Timeline.CameraClipPath.empty()
             ? Clip
-            : LoadTimelineClip(Self->Assets, SyncAssets, Timeline.CameraClipPath, Cache.CameraClip);
+            : LoadTimelineClip(Assets, SyncAssets, Timeline.CameraClipPath, Cache.CameraClip);
         TimelineRun.ClipReady = Clip != nullptr;
-        OpenTimelineMusic(Timeline, TimelineRun, Cache, Self->Audio, Self->Assets, Self->Vfs);
+        OpenTimelineMusic(Timeline, TimelineRun, Cache, Audio, Assets, Timelines.GetVfs());
         TimelineRun.AudioReady = Cache.Stream.IsValid();
 
         const auto Seek = Seeks.find(Entity);
@@ -382,13 +389,13 @@ void Runtime::StepTimelines() {
             Timeline,
             TimelineRun,
             Cache,
-            Self->Audio,
+            Audio,
             Clock,
             Clip,
             CameraClip,
             Seek != Seeks.end() ? std::optional<f32>{Seek->second} : std::nullopt
         );
-        SyncTimelineMusic(Timeline, Tick, Cache, Self->Audio, SampleRate);
+        SyncTimelineMusic(Timeline, Tick, Cache, Audio, SampleRate);
         DriveTimelinePerformer(World, Timeline, Tick);
         if (CameraClip) {
             DriveTimelineCamera(World, Timeline, TimelineRun, *CameraClip, Tick);
@@ -396,19 +403,52 @@ void Runtime::StepTimelines() {
         if (const asset::AnimationAssetPtr LightClip = CameraClip ? CameraClip : Clip) {
             DriveTimelineLight(World, Timeline, *LightClip, Tick);
         }
-    });
+    }
 
     // Timelines removed from the world (or a cleared scene) release their clips and streams.
-    for (auto It = Self->Timelines.begin(); It != Self->Timelines.end();) {
+    auto& Entries = Timelines.GetEntries();
+    for (auto It = Entries.begin(); It != Entries.end();) {
         if (Alive.contains(It->first)) {
             ++It;
             continue;
         }
-        if (It->second.Stream.IsValid() && Self->Audio.IsInitialized()) {
-            Self->Audio.CloseStream(It->second.Stream);
+        if (It->second.Stream.IsValid() && Audio.IsInitialized()) {
+            Audio.CloseStream(It->second.Stream);
         }
-        It = Self->Timelines.erase(It);
+        It = Entries.erase(It);
     }
+}
+
+}  // namespace
+
+void TimelinePlayer::Release(audio::AudioEngine& Audio) {
+    for (auto& [Key, Entry] : Entries) {
+        if (Entry.Stream.IsValid() && Audio.IsInitialized()) {
+            Audio.CloseStream(Entry.Stream);
+        }
+    }
+    Entries.clear();
+}
+
+bool TimelinePlayer::LoadsAssetsSync() const noexcept {
+    return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
+}
+
+bool AddTimelineSystems(
+    world::SystemScheduler& Systems,
+    world::World& TargetWorld,
+    TimelinePlayer& Timelines,
+    std::string& OutError
+) {
+    TargetWorld.SetService(Timelines);
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "runtime.timeline", .Stage = world::SystemStage::Input},
+            &StepTimelines,
+            RuntimeWrite
+        ),
+        OutError
+    );
 }
 
 }  // namespace plana::runtime

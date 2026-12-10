@@ -49,13 +49,14 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
 }
 
 // The entity a spring arm orbits: ThirdPersonCamera.PivotOverride when set (and placed), else the target.
+template <typename SourceType>
 [[nodiscard]] world::EntityId ResolveOrbitPivot(
-    const world::World& SourceWorld,
+    const SourceType& SourceWorld,
     const ThirdPersonCameraComponent& Rig,
     world::EntityId TargetEntity
 ) {
     const world::EntityId PivotEntity = SourceWorld.Resolve(Rig.PivotOverride);
-    return PivotEntity.IsValid() && SourceWorld.TryGet<world::TransformComponent>(PivotEntity) != nullptr
+    return PivotEntity.IsValid() && SourceWorld.template TryGet<world::TransformComponent>(PivotEntity) != nullptr
         ? PivotEntity
         : TargetEntity;
 }
@@ -93,20 +94,22 @@ using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
 
 // This tick's look input of the player who steers Target (PlayerComponent.Controlled); zero when no player does, so a
 // rig follows only its own player's mouse or stick.
+template <typename SourceType>
 [[nodiscard]] core::Vec2 PlayerLookDelta(
-    const world::World& SourceWorld,
+    const SourceType& SourceWorld,
     const PlayerInputs& Inputs,
     world::EntityId Target
 ) {
     const world::EntityId PlayerEntity = FindControllingPlayer(SourceWorld, Target);
-    const auto* const Player = SourceWorld.TryGet<PlayerComponent>(PlayerEntity);
+    const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(PlayerEntity);
     return Player != nullptr && Player->Slot < MaxPlayerSlots ? Inputs.Slots[Player->Slot].LookDelta
                                                               : core::Vec2{0.0f, 0.0f};
 }
 
 // True when this machine's player (slot 0, whose look the frame has not handed to a tick yet) steers Target.
-[[nodiscard]] bool IsLocalPlayerTarget(const world::World& SourceWorld, world::EntityId Target) {
-    const auto* const Player = SourceWorld.TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
+template <typename SourceType>
+[[nodiscard]] bool IsLocalPlayerTarget(const SourceType& SourceWorld, world::EntityId Target) {
+    const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
     return Player != nullptr && Player->Slot == 0u;
 }
 
@@ -141,21 +144,21 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
 // Places every enabled first-person camera at its target's eyes and turns it by the look input. Returns how many
 // cameras were updated; OutMouseLockCount counts those with LockMouse.
 [[nodiscard]] u32 StepFirstPersonCameras(
-    world::World& TargetWorld,
+    CameraRigStepWorld& TargetWorld,
     const FirstPersonCameraTuningStore& Tuning,
     const PlayerInputs& Inputs,
     const ResolvedAims& Aims,
     u32& OutMouseLockCount
 ) {
     u32 ActiveCount = 0;
-    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent>(GameplayWrite);
-    const world::World& ReadWorld = TargetWorld;
+    TargetWorld.MatchRuntimeComponents<FirstPersonCameraRuntimeComponent>();
+    const CameraRigStepWorld& ReadWorld = TargetWorld;
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
             const FirstPersonCameraComponent& Rig) {
-            auto* const Look = TargetWorld.TryGet<FirstPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
+            auto* const Look = TargetWorld.TryGet<FirstPersonCameraRuntimeComponent>(CameraEntity);
             if (!Rig.Enabled || Look == nullptr) {
                 return;
             }
@@ -356,14 +359,11 @@ void CameraRigEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<CameraAimRequest>();
 }
 
-bool CameraRigEngine::Step(
-    world::World& TargetWorld,
-    const physics::PhysicsWorld& Physics,
-    const PlayerInputs& Inputs,
-    f32 DeltaSec
-) {
+bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
-    const f32 SafeDeltaSec = std::max(0.0f, DeltaSec);
+    const physics::PhysicsWorld& Physics = TargetWorld.GetResource<physics::PhysicsWorld>();
+    const PlayerInputs& Inputs = TargetWorld.GetResource<PlayerInputs>();
+    const f32 SafeDeltaSec = std::max(0.0f, static_cast<f32>(TargetWorld.GetResource<world::FixedTime>().DeltaSec));
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
 
@@ -371,13 +371,13 @@ bool CameraRigEngine::Step(
     for (const CameraAimRequest& Aim : TargetWorld.TakeRequests<CameraAimRequest>()) {
         Aims.emplace_back(TargetWorld.Resolve(Aim.Camera), Aim);
     }
-    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent>(GameplayWrite);
+    TargetWorld.MatchRuntimeComponents<ThirdPersonCameraRuntimeComponent>();
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent& CameraTransform,
             const world::CameraComponent& /*Camera*/,
             const ThirdPersonCameraComponent& Rig) {
-            auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(GameplayWrite, CameraEntity);
+            auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
             if (!Rig.Enabled || RigRunPtr == nullptr) {
                 return;
             }

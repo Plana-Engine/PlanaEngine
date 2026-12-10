@@ -32,17 +32,4 @@ void RegisterPlayerComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PlayerComponent>();
 }
 
-world::EntityId FindControllingPlayer(const world::World& SourceWorld, world::EntityId Entity) {
-    world::EntityId Found{};
-    if (!Entity.IsValid()) {
-        return Found;
-    }
-    SourceWorld.Each<PlayerComponent>([&](world::EntityId PlayerEntity, const PlayerComponent& Player) {
-        if (!Found.IsValid() && SourceWorld.Resolve(Player.Controlled) == Entity) {
-            Found = PlayerEntity;
-        }
-    });
-    return Found;
-}
-
 }  // namespace plana::gameplay

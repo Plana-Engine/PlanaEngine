@@ -312,7 +312,9 @@ public:
     // Returns 1 when a reload was applied.
     u32 PollShaderHotReload();
 
-    // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPosition64 -> Camera-Relative).
+    // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPosition64 -> Camera-Relative), for tools and
+    // tests outside the frame: first what RenderSync's world.sync_frame_transforms and world.select_active_camera do,
+    // then runtime.render_extract's extraction.
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const RenderExtractOptions& Options = {});
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
@@ -475,9 +477,11 @@ private:
     // Counts time the fixed stepper dropped (more ticks owed than RuntimeConfig::MaxTicksPerFrame); warns once.
     void RecordDroppedSimTime(f64 DroppedSec);
     // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
-    // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene, so every
-    // reader of the resource sees the camera as it is now.
+    // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene
+    // (world.select_active_camera in RenderSync), so every reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
+    // runtime.render_extract's body: the RenderScene of the world poses and active camera as they are (read only).
+    [[nodiscard]] render::RenderScene ExtractWorldRenderScene(const RenderExtractOptions& Options);
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
     // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.
     void RecordRenderInterpolation();
@@ -489,19 +493,6 @@ private:
     // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
     // Input so it does not also act.
     void UpdateMouseLock(platform::InputFrame& Input);
-    // Resolves the view-axis distance to a camera's DepthOfField.FocusTarget entity (humanoids: face center).
-    [[nodiscard]] bool ComputeCameraFocusTargetDistance(
-        const world::GlobalTransformComponent& CameraTransform,
-        const world::DepthOfFieldComponent& Lens,
-        f32& OutDistanceM
-    ) const;
-    // `runtime.camera_focus`: advances every DepthOfFieldRuntimeComponent's smoothed focus distance once per frame
-    // before RenderSync (a camera cut snaps it).
-    void UpdateCameraFocus(f32 DeltaSec);
-    // `runtime.timeline`: drives every TimelineComponent's bound entities from the audio clock
-    // (RuntimeTimeline.cpp). ReleaseTimelines drops the cached clips and music streams.
-    void StepTimelines();
-    void ReleaseTimelines();
 
     // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
     [[nodiscard]] bool LoadSceneJson(
