@@ -459,6 +459,31 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         CHECK_THAT(Error, ContainsSubstring("RigidBody"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
+    SECTION("a parent so deep that the prefab's own levels pass the limit") {
+        // The gun's sight sits two levels below its root. Chain[Index] has Index ancestors.
+        constexpr plana::u32 MaxDepth = plana::world::World::MaxTransformParentDepth;
+        std::vector<plana::world::EntityId> Chain;
+        for (plana::u32 Index = 0; Index + 1u < MaxDepth; ++Index) {
+            const plana::world::EntityId Link = World.Spawn("Link" + std::to_string(Index));
+            (void)World.GetOrAdd<plana::world::TransformComponent>(Link);
+            if (!Chain.empty()) {
+                World.AddOrReplace<plana::world::ChildOfComponent>(Link).Parent = World.MakeRef(Chain.back());
+            }
+            Chain.push_back(Link);
+        }
+        const plana::usize AliveBefore = World.GetAliveEntityCount();
+        // Under Chain[MaxDepth - 2] the root alone would fit, but the sight would be one level too deep.
+        plana::world::PendingPrefabSpawn TooDeep{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
+        TooDeep.Options.Parent = World.MakeRef(Chain[MaxDepth - 2u]);
+        CHECK_FALSE(plana::world::SpawnPrefabNow(World, TooDeep, Error));
+        CHECK_THAT(Error, ContainsSubstring("deepest descendant"));
+        CHECK(World.GetAliveEntityCount() == AliveBefore);
+        // One level up the sight ends exactly at the limit.
+        plana::world::PendingPrefabSpawn Fits{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
+        Fits.Options.Parent = World.MakeRef(Chain[MaxDepth - 3u]);
+        CHECK(plana::world::SpawnPrefabNow(World, Fits, Error));
+        CHECK(World.GetAliveEntityCount() == AliveBefore + 3u);
+    }
 }
 
 TEST_CASE("Prefab: each entity in a list of links follows its instance and must be in the prefab", "[world][prefab]") {
