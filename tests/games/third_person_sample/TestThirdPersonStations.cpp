@@ -1,5 +1,5 @@
-// Third Person Sample movement test stations (scripts/generate_third_person_sample_scene.py): ledges around the step-up
-// height, drop platforms and a slope steeper than the walkable limit.
+// Third Person Sample movement test stations (game://scenes/third_person_sample.scene.json): ledges around
+// the step-up height, drop platforms and a slope steeper than the walkable limit.
 
 #include <algorithm>
 #include <array>
@@ -22,7 +22,7 @@ namespace {
 using namespace plana;
 using test::ThirdPersonSampleSession;
 
-// Must match the station constants in scripts/generate_third_person_sample_scene.py.
+// Must match the stations in game://scenes/third_person_sample.scene.json.
 constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.45, 0.6};
 constexpr f64 LedgeFirstXM = -23.0;
 constexpr f64 LedgeSpacingM = 2.0;
