@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "AgentToolParams.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -20,27 +21,24 @@ namespace plana::agent {
 
 namespace {
 
-// Reads the optional "category" parameter: a LogCategory name such as "Physics". OutCategory stays empty when the
-// parameter is missing.
-bool ReadOptionalLogCategory(
-    const core::Json& Params,
-    std::optional<core::LogCategory>& OutCategory,
-    std::string& OutError
-) {
-    std::string Name;
-    if (!ReadOptionalString(Params, "category", {}, Name, OutError)) {
-        return false;
-    }
-    OutCategory.reset();
+// Reads the optional "category" parameter: a LogCategory name such as "Physics"; empty when the parameter is missing.
+std::optional<core::LogCategory> ReadOptionalLogCategory(AgentParamsReader& Reader) {
+    const std::string Name = Reader.ReadString("category");
     if (Name.empty()) {
-        return true;
+        return std::nullopt;
     }
-    OutCategory = core::EnumFromName<core::LogCategory>(Name);
-    if (!OutCategory.has_value()) {
-        OutError = std::format("unknown category '{}'", Name);
-        return false;
+    // The tool schema holds category to the LogCategory names.
+    return core::EnumFromName<core::LogCategory>(Name);
+}
+
+// Params[Key] as a position, origin when missing; the tool schema already checked its shape.
+core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::string_view Key) {
+    core::WorldPosition64 Position{};
+    if (Params.Contains(Key)) {
+        std::string Unused;
+        (void)core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key], Position, Unused);
     }
-    return true;
+    return Position;
 }
 
 // {"Core": "info", ...}: each category's current minimum level.
@@ -55,28 +53,19 @@ core::Json LogMinLevelsJson() {
 
 }  // namespace
 
-bool AgentDispatcher::HandleLogRead(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    u64 AfterSequence = 0;
-    u32 Limit = 50;
-    std::string LevelName;
-    std::string Contains;
-    std::optional<core::LogCategory> OnlyCategory;
-    if (!ReadOptionalU64(Params, "after_sequence", 0u, AfterSequence, OutError) ||
-        !ReadOptionalU32(Params, "limit", 50u, Limit, OutError) ||
-        !ReadOptionalString(Params, "min_level", "warn", LevelName, OutError) ||
-        !ReadOptionalString(Params, "contains", {}, Contains, OutError) ||
-        !ReadOptionalLogCategory(Params, OnlyCategory, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleLogRead(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const u64 AfterSequence = Reader.ReadU64("after_sequence", 0u);
+    const u32 Limit = Reader.ReadU32("limit", 50u);
+    const std::string LevelName = Reader.ReadString("min_level", "warn");
+    const std::string Contains = Reader.ReadString("contains");
+    const std::optional<core::LogCategory> OnlyCategory = ReadOptionalLogCategory(Reader);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
+    // The tool schema holds min_level to the level names and limit to 1..500.
     core::LogLevel MinLevel = core::LogLevel::Warn;
-    if (!core::TryParseLogLevel(LevelName, MinLevel)) {
-        OutError = std::format("unknown min_level '{}' (debug, info, warn, error, fatal)", LevelName);
-        return false;
-    }
-    if (Limit < 1u || Limit > 500u) {
-        OutError = std::format("'limit' must be 1-500, got {}", Limit);
-        return false;
-    }
+    (void)core::TryParseLogLevel(LevelName, MinLevel);
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.
@@ -116,7 +105,7 @@ bool AgentDispatcher::HandleLogRead(const core::Json& Params, core::Json& OutRes
         }
         Lines.PushBack(std::move(Line));
     }
-    OutResult = core::Json{
+    return core::Json{
         {"lines", std::move(Lines)},
         {"last_sequence", Read.LastSequence},
         {"omitted", Read.OmittedCount},
@@ -127,46 +116,40 @@ bool AgentDispatcher::HandleLogRead(const core::Json& Params, core::Json& OutRes
              History.CountAfter(AfterSequence, core::LogLevel::Fatal)},
         {"min_levels", LogMinLevelsJson()},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandleLogSetLevel(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    std::string LevelName;
-    std::optional<core::LogCategory> OnlyCategory;
-    if (!ReadOptionalString(Params, "level", {}, LevelName, OutError) ||
-        !ReadOptionalLogCategory(Params, OnlyCategory, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const std::string LevelName = Reader.ReadString("level");
+    const std::optional<core::LogCategory> OnlyCategory = ReadOptionalLogCategory(Reader);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
+    // The tool schema requires level and holds it to the level names.
     core::LogLevel Level = core::LogLevel::Info;
-    if (!core::TryParseLogLevel(LevelName, Level)) {
-        OutError = std::format("log_set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName);
-        return false;
-    }
+    (void)core::TryParseLogLevel(LevelName, Level);
     if (OnlyCategory.has_value()) {
         core::Logger::SetMinLevel(*OnlyCategory, Level);
     } else {
         core::Logger::SetMinLevel(Level);
     }
-    OutResult = core::Json{{"min_levels", LogMinLevelsJson()}};
-    return true;
+    return core::Json{{"min_levels", LogMinLevelsJson()}};
 }
 
-bool AgentDispatcher::HandleDebugDraw(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    std::string Kind;
-    u32 Duration = 1u;
-    bool DepthTest = true;
-    if (!ReadOptionalString(Params, "kind", "line", Kind, OutError) ||
-        !ReadOptionalU32(Params, "duration_frames", 1u, Duration, OutError) ||
-        !ReadOptionalBool(Params, "depth_test", true, DepthTest, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const std::string Kind = Reader.ReadString("kind", "line");
+    const u32 Duration = Reader.ReadU32("duration_frames", 1u);
+    const bool DepthTest = Reader.ReadBool("depth_test", true);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
 
     core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
     if (Params.Contains("color")) {
         std::string Error;
         if (!core::FieldCodec<core::Vec4>::FromJson(Params["color"], Color, Error)) {
-            OutError = std::format("color: {}", Error);
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("color: {}", Error));
         }
     }
 
@@ -180,58 +163,37 @@ bool AgentDispatcher::HandleDebugDraw(const core::Json& Params, core::Json& OutR
         if (!Params.Contains("start") || !Params.Contains("end") ||
             !core::FieldCodec<core::WorldPosition64>::FromJson(Params["start"], Start, Error) ||
             !core::FieldCodec<core::WorldPosition64>::FromJson(Params["end"], End, Error)) {
-            OutError = "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays";
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
+            );
         }
         Debug.AddLine(Start, End, Color, DepthTest, Duration);
     } else if (Kind == "box") {
-        core::WorldPosition64 Center{};
+        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
         core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
-        std::string Error;
-        if (Params.Contains("center") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
-            OutError = std::format("center: {}", Error);
-            return false;
-        }
-        if (Params.Contains("half_extents") &&
-            !core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Error)) {
-            OutError = std::format("half_extents: {}", Error);
-            return false;
+        if (Params.Contains("half_extents")) {
+            std::string Unused;
+            (void)core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Unused);
         }
         Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
-        core::WorldPosition64 Center{};
-        std::string Error;
-        if (Params.Contains("center") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
-            OutError = std::format("center: {}", Error);
-            return false;
-        }
-        f32 Radius = 0.5f;
-        if (!ReadOptionalF32(Params, "radius", 0.5f, Radius, OutError)) {
-            return false;
+        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
+        const f32 Radius = Reader.ReadF32("radius", 0.5f);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Debug.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
-    } else if (Kind == "axes") {
-        core::WorldPosition64 Origin{};
-        std::string Error;
-        if (Params.Contains("origin") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["origin"], Origin, Error)) {
-            OutError = std::format("origin: {}", Error);
-            return false;
-        }
-        f32 Length = 1.5f;
-        if (!ReadOptionalF32(Params, "length", 1.5f, Length, OutError)) {
-            return false;
+    } else {  // "axes": the tool schema holds kind to the five names.
+        const core::WorldPosition64 Origin = ReadSchemaCheckedPosition(Params, "origin");
+        const f32 Length = Reader.ReadF32("length", 1.5f);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Debug.AddWorldAxes(Origin, Length, DepthTest, Duration);
-    } else {
-        OutError = std::format("unknown debug_draw kind '{}'", Kind);
-        return false;
     }
 
-    OutResult = Debug.Inspect();
-    return true;
+    return Debug.Inspect();
 }
 
 }  // namespace plana::agent
