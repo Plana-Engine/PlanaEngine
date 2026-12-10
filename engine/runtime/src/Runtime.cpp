@@ -801,7 +801,7 @@ bool Runtime::StepFrame() {
     }
 
     const u64 CurrentFrame = Self->Stats.FramesExecuted;
-    std::array<f64, static_cast<usize>(world::SystemStage::Count)> CurrentStageMs{};
+    std::array<f64, world::StageCount<world::SystemStage>> CurrentStageMs{};
 
     // 1. Input & Live Hot-Reload stage (default: poll every frame in Headless, every 100ms in Window)
     core::Timer StageTimer;

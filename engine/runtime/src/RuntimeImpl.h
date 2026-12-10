@@ -154,7 +154,7 @@ struct Runtime::Impl {
         .FreeCameraEnabled = FreeCameraEnabled,
         .PendingRigLook = PendingRigLook,
     }};
-    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(world::SystemStage::Count)> StageCallbacks{};
+    std::array<std::vector<StageCallbackEntry>, world::StageCount<world::SystemStage>> StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;

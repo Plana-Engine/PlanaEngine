@@ -28,12 +28,9 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
-
-namespace plana::world {
-class SystemScheduler;
-}  // namespace plana::world
 
 namespace plana::runtime {
 

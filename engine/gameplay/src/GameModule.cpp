@@ -3,6 +3,7 @@
 #include <format>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/world/World.h"
 
@@ -48,7 +49,7 @@ bool GameSystemRegistrar::AddErased(
         OutError = std::format(
             "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages Input..Animation",
             Placement.Name,
-            world::SystemStageToString(Placement.Stage)
+            core::EnumName(Placement.Stage)
         );
         return false;
     }

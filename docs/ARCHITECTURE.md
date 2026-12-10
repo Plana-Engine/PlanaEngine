@@ -243,6 +243,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   뷰는 선언한 컴포넌트·리소스·엔진 서비스·요청만 내주고, 스케줄러의 접근 목록도 그 선언에서 나옵니다.
   엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정하고 `Inspect`의 `systems.engine_order`에 그대로 보이며, 게임 시스템은 `After`/`Before`로 그 사이에 끼웁니다.
   게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
+  스케줄러는 월드 종류마다 단계 enum 하나를 받는 `world::BasicSystemScheduler<StageType>`이고(게임 월드는 `SystemScheduler` = `BasicSystemScheduler<SystemStage>`), 단계마다 시계(고정 틱·프레임)와 구조 변경(엔티티 생성·삭제, 컴포넌트 추가·제거와 단계 끝 동기화 지점) 허용 여부를 `DescribeStage`가 정합니다.
+  다른 월드의 단계 enum을 쓰는 시스템을 게임 스케줄러에 올리면 컴파일 오류입니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(엔진이 계산한 값은 주인 모듈의 `*RuntimeComponent`, 게임 값은 게임 컴포넌트 필드, 큰 상태는 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
   엔진 서비스(`world::EngineService`: `PhysicsWorld`, `AudioEngine`, `ParticleSimulation`)는 `World::SetService`로 월드에 걸리지만 반사·저장·지문·`Inspect`·되감기에 들어가지 않으므로, 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
   시스템은 서비스를 뷰에 선언해야만 받습니다.

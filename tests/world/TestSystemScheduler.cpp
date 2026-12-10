@@ -12,6 +12,8 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemSchedulerImpl.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
@@ -29,6 +31,32 @@ struct StepClock {
     plana::u64 Ticks = 0;
     plana::f64 ElapsedSec = 0.0;
 };
+
+// The stages of another kind of World (the UI world's shape): every stage runs per frame and may change structure.
+enum class PanelStage : plana::u8 {
+    Layout = 0,
+    Draw = 1,
+};
+
+[[nodiscard]] constexpr plana::world::StageRules DescribeStage(PanelStage Stage) noexcept {
+    switch (Stage) {
+        case PanelStage::Layout:
+        case PanelStage::Draw:
+            return plana::world::StageRules{.Clock = plana::world::StageClock::Frame, .ChangesStructure = true};
+    }
+    return plana::world::StageRules{};
+}
+
+using PanelWorld =
+    plana::world::SystemWorld<plana::world::Reads<plana::world::TransformComponent>, plana::world::Writes<>>;
+
+plana::i32 PanelRuns = 0;
+
+void CountPanels(PanelWorld& World) {
+    World.Each<plana::world::TransformComponent>([](plana::world::EntityId, const plana::world::TransformComponent&) {
+        ++PanelRuns;
+    });
+}
 
 using plana::world::SystemContext;
 using plana::world::SystemDescription;
@@ -109,8 +137,6 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         SystemDescription NoRun{};
         NoRun.Name = "a.no_run";
         CHECK_FALSE(Scheduler.AddSystem(NoRun, Error));
-        SystemDescription BadStage = MakeLoggingSystem("a.bad_stage", SystemStage::Count, Log);
-        CHECK_FALSE(Scheduler.AddSystem(BadStage, Error));
         CHECK(Scheduler.GetSystemCount() == 1);
     }
 
@@ -599,7 +625,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
     const plana::world::EntityId Framed = World.Spawn("Framed");
 
     REQUIRE_FALSE(Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::RenderSync, Error));
-    CHECK(Error.find("per-frame stage") != std::string::npos);
+    CHECK(Error.find("does not change structure") != std::string::npos);
     REQUIRE(Scheduler.AddSyncPoint("test.flush", plana::world::SystemStage::PrePhysics, Error));
 
     bool EarlyGoneBeforeReader = false;
@@ -657,4 +683,56 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
         }
     );
     CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"].AsBool().value_or(false));
+}
+
+// A second World kind's scheduler is the same class over its own stage enum (plana::ui does this for its stages).
+template class plana::world::BasicSystemScheduler<PanelStage>;
+
+TEST_CASE("SystemScheduler runs another World kind's stages by their own rules", "[world][ecs][scheduler]") {
+    using PanelScheduler = plana::world::BasicSystemScheduler<PanelStage>;
+    STATIC_REQUIRE(plana::world::StageCount<PanelStage> == 2);
+    STATIC_REQUIRE(plana::world::IsFixedTickStage(SystemStage::Animation));
+    STATIC_REQUIRE_FALSE(plana::world::IsFixedTickStage(SystemStage::RenderSync));
+    STATIC_REQUIRE_FALSE(plana::world::IsFixedTickStage(PanelStage::Layout));
+
+    plana::world::World Panels;
+    const plana::world::EntityId Panel = Panels.Spawn("Panel");
+    Panels.AddOrReplace<plana::world::TransformComponent>(Panel);
+
+    PanelScheduler Scheduler;
+    Scheduler.SetAccessCheckEnabled(true);
+    std::string Error;
+    REQUIRE(Scheduler.AddSystem(
+        plana::world::MakeSystem<PanelStage>({.Name = "panel.count", .Stage = PanelStage::Layout}, &CountPanels),
+        Error
+    ));
+    // A per-frame stage of this World changes structure: it may spawn, and its end applies queued commands.
+    REQUIRE(Scheduler.AddSyncPoint("panel.flush", PanelStage::Draw, Error));
+    PanelScheduler::DescriptionType Spawner{
+        .Name = "panel.spawn",
+        .Stage = PanelStage::Draw,
+        .Before = {"panel.flush"},
+        .Run = [Panel](PanelScheduler::ContextType& Context) {
+            Context.TargetWorld->GetCommands().Despawn(Panel);
+            (void)Context.TargetWorld->Spawn("Popup");
+        },
+    };
+    REQUIRE(Scheduler.AddSystem(std::move(Spawner), Error));
+
+    PanelRuns = 0;
+    PanelScheduler::ContextType Context{.TargetWorld = &Panels};
+    REQUIRE(Scheduler.RunStage(PanelStage::Layout, Context));
+    REQUIRE(Scheduler.RunStage(PanelStage::Draw, Context));
+    CHECK(PanelRuns == 1);
+    CHECK_FALSE(Panels.IsAlive(Panel));
+    CHECK(Scheduler.GetStageOrder(PanelStage::Draw) == std::vector<std::string>{"panel.spawn", "panel.flush"});
+
+    // Spawn adds a Name component, which panel.spawn did not declare; nothing is reported for the structure change.
+    const auto Violations = Scheduler.GetAccessViolations();
+    REQUIRE(Violations.size() == 1);
+    CHECK(Violations[0].Components == std::vector<std::string>{"Name", "Name (write)"});
+
+    const plana::core::Json Inspected = Scheduler.Inspect();
+    CHECK(Inspected["stages"].Contains("Layout"));
+    CHECK(Inspected["stages"]["Draw"].Size() == 2);
 }

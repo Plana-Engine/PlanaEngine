@@ -253,32 +253,35 @@ private:
 
 // Name, stage and order of a system (engine: MakeSystem; game: gameplay::GameSystemRegistrar::Add). What it reads and
 // writes comes from its view.
-struct SystemPlacement {
+template <SchedulerStage StageType>
+struct BasicSystemPlacement {
     // Unique "<module>.<system>" name, e.g. "physics.sync_to_world" or "first_person_sample.fire_projectiles".
     std::string Name{};
-    SystemStage Stage = SystemStage::PrePhysics;
+    StageType Stage = StagesOf<StageType>.front();
     // Same meaning as SystemDescription::After / Before.
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
 };
+using SystemPlacement = BasicSystemPlacement<SystemStage>;
 
 // The SystemDescription of a free function taking its view: Reads/Writes come from ViewType, and the view is made
 // with Keys (its module's WriteKey when it writes engine state the module owns). Called from the owner module's src/,
-// the only place its WriteKey exists.
-template <typename ViewType, typename... KeyTypes>
-[[nodiscard]] SystemDescription MakeSystem(
-    const SystemPlacement& Placement,
+// the only place its WriteKey exists. A braced placement is the game World's (SystemStage); another World's scheduler
+// names its stage type (MakeSystem<UiStage>(...)).
+template <SchedulerStage StageType = SystemStage, typename ViewType, typename... KeyTypes>
+[[nodiscard]] BasicSystemDescription<StageType> MakeSystem(
+    const BasicSystemPlacement<StageType>& Placement,
     void (*Run)(ViewType&),
     const KeyTypes&... Keys
 ) {
-    return SystemDescription{
+    return BasicSystemDescription<StageType>{
         .Name = Placement.Name,
         .Stage = Placement.Stage,
         .After = Placement.After,
         .Before = Placement.Before,
         .Reads = ViewType::ReadAccess(),
         .Writes = ViewType::WriteAccess(),
-        .Run = [Run, Keys...](SystemContext& Context) {
+        .Run = [Run, Keys...](BasicSystemContext<StageType>& Context) {
             ViewType View(*Context.TargetWorld, Keys...);
             Run(View);
         },

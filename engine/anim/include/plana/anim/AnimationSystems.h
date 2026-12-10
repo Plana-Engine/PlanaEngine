@@ -2,8 +2,9 @@
 
 #include <string>
 
+#include "plana/world/SystemSchedulerFwd.h"
+
 namespace plana::world {
-class SystemScheduler;
 class World;
 }  // namespace plana::world
 

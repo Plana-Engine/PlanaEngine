@@ -15,10 +15,10 @@
 #include "plana/particles/ParticleEffect.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
 
 namespace plana::world {
-class SystemScheduler;
 class World;
 }  // namespace plana::world
 

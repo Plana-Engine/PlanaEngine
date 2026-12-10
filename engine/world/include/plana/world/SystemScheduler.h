@@ -1,24 +1,28 @@
 #pragma once
 
+#include <concepts>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
+#include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
 
 class World;
 class WorldAccessRecorder;
 
-// Fixed frame pipeline stages shared by engine subsystems and game modules (ARCHITECTURE.md §3.3).
+// The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
 // Input..Animation run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
 enum class SystemStage : u8 {
     Input = 0,
@@ -29,24 +33,66 @@ enum class SystemStage : u8 {
     Animation = 5,
     RenderSync = 6,
     Render = 7,
-    Count = 8,
 };
 
-[[nodiscard]] const char* SystemStageToString(SystemStage Stage) noexcept;
+// What drives a stage: the fixed simulation tick or the rendered frame (the caller of RunStage keeps to it).
+enum class StageClock : u8 {
+    FixedTick,
+    Frame,
+};
 
-// Input..Animation: run once per fixed simulation tick (the only stages that may change simulation state).
-[[nodiscard]] constexpr bool IsFixedTickStage(SystemStage Stage) noexcept {
-    return Stage < SystemStage::RenderSync;
+// How one stage runs. A stage enum (one per kind of World: SystemStage here, the UI world's own in plana::ui) lists its
+// stages in run order, numbered from 0, and describes each with a DescribeStage overload next to it.
+struct StageRules {
+    StageClock Clock = StageClock::FixedTick;
+    // Systems may create and destroy entities and add and remove components (queued through World::GetCommands); the
+    // stage ends with a sync point that applies them. Otherwise the access check reports any such change.
+    bool ChangesStructure = true;
+};
+
+[[nodiscard]] constexpr StageRules DescribeStage(SystemStage Stage) noexcept {
+    switch (Stage) {
+        case SystemStage::Input:
+        case SystemStage::PrePhysics:
+        case SystemStage::Physics:
+        case SystemStage::TransformSync:
+        case SystemStage::PostPhysics:
+        case SystemStage::Animation:
+            return StageRules{.Clock = StageClock::FixedTick, .ChangesStructure = true};
+        case SystemStage::RenderSync:
+        case SystemStage::Render:
+            return StageRules{.Clock = StageClock::Frame, .ChangesStructure = false};
+    }
+    return StageRules{};
 }
 
-// Per-invocation view handed to every system: the World and the stage. Time comes only from the FixedTime and
-// FrameTime World resources (plana/world/Time.h); other per-tick data (input, tuning) are World resources too.
-struct SystemContext {
-    World* TargetWorld = nullptr;
-    SystemStage Stage = SystemStage::Input;
+// A stage enum a scheduler can run: numbered 0..N-1 in run order, each described by DescribeStage.
+template <typename StageType>
+concept SchedulerStage = std::is_enum_v<StageType> && requires(StageType Stage) {
+    { DescribeStage(Stage) } -> std::same_as<StageRules>;
 };
 
-using SystemFunction = std::function<void(SystemContext&)>;
+// The stages of StageType in run order.
+template <SchedulerStage StageType>
+inline constexpr auto StagesOf = core::EnumValues<StageType>;
+
+template <SchedulerStage StageType>
+inline constexpr usize StageCount = StagesOf<StageType>.size();
+
+// Only the stages of the simulation tick may change simulation state.
+template <SchedulerStage StageType>
+[[nodiscard]] constexpr bool IsFixedTickStage(StageType Stage) noexcept {
+    return DescribeStage(Stage).Clock == StageClock::FixedTick;
+}
+
+// Per-invocation view handed to every system: the World and the stage. Time comes only from the World's resources
+// (the game World: FixedTime and FrameTime, plana/world/Time.h); other per-tick data (input, tuning) are resources too.
+template <SchedulerStage StageType>
+struct BasicSystemContext {
+    World* TargetWorld = nullptr;
+    StageType Stage = StagesOf<StageType>.front();
+};
+using SystemContext = BasicSystemContext<SystemStage>;
 
 // A World resource a system can declare in its Reads/Writes: the type names itself.
 //   struct AudioClock { static constexpr std::string_view ResourceName = "AudioClock"; ... };
@@ -127,10 +173,11 @@ template <DeclarableAccess... AccessTypes>
 
 // Declarative system registration. Order inside a stage comes only from After/Before (names of
 // other systems); ties keep registration order, so the schedule is deterministic.
-struct SystemDescription {
+template <SchedulerStage StageType>
+struct BasicSystemDescription {
     // Unique "<module>.<system>" name, e.g. "physics.step" or "first_person_sample.fire_projectiles".
     std::string Name{};
-    SystemStage Stage = SystemStage::PrePhysics;
+    StageType Stage = StagesOf<StageType>.front();
     // Systems that must run earlier. A name in an earlier stage is already satisfied; a later stage is an error.
     std::vector<std::string> After{};
     // Systems that must run later. A name in a later stage is already satisfied; an earlier stage is an error.
@@ -139,21 +186,33 @@ struct SystemDescription {
     // the access check (SetAccessCheckEnabled), reserved for parallel execution.
     SystemAccess Reads{};
     SystemAccess Writes{};
-    SystemFunction Run{};
+    std::function<void(BasicSystemContext<StageType>&)> Run{};
 };
+using SystemDescription = BasicSystemDescription<SystemStage>;
 
-// Ordered registry of engine and game systems. Instance-owned (one per Runtime), independent of any
-// particular World so systems survive scene reloads. Structural edits are rejected while a stage runs.
-class SystemScheduler {
+// Ordered registry of the systems of one kind of World, whose stages StageType lists (SystemScheduler: the game World's
+// engine and game systems). Instance-owned (one per Runtime), independent of any particular World so systems survive
+// scene reloads. Structural edits are rejected while a stage runs. The member definitions are in
+// plana/world/SystemSchedulerImpl.h, instantiated once per stage enum (SystemScheduler.cpp for SystemStage).
+template <typename StageType>
+class BasicSystemScheduler {
+    static_assert(
+        SchedulerStage<StageType>,
+        "the stage type needs a DescribeStage overload (plana/world/SystemScheduler.h)"
+    );
+
 public:
-    SystemScheduler() = default;
-    ~SystemScheduler() = default;
+    using DescriptionType = BasicSystemDescription<StageType>;
+    using ContextType = BasicSystemContext<StageType>;
 
-    SystemScheduler(const SystemScheduler&) = delete;
-    SystemScheduler& operator=(const SystemScheduler&) = delete;
+    BasicSystemScheduler() = default;
+    ~BasicSystemScheduler() = default;
+
+    BasicSystemScheduler(const BasicSystemScheduler&) = delete;
+    BasicSystemScheduler& operator=(const BasicSystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    [[nodiscard]] bool AddSystem(SystemDescription Description, std::string& OutError);
+    [[nodiscard]] bool AddSystem(DescriptionType Description, std::string& OutError);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "first_person_sample."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
@@ -165,17 +224,17 @@ public:
         return Systems.size();
     }
 
-    // The engine's stage table: engine system names in run order, stages in SystemStage order. Each name runs after the
+    // The engine's stage table: engine system names in run order, stages in StageType order. Each name runs after the
     // one before it in the same stage, on top of every system's own After/Before; Build fails on an unknown name or a
     // stage out of order. Modules register their systems with a stage only, and the runtime keeps their order here.
     void SetEngineOrder(std::vector<std::string> Order);
 
     // Sync points: where the structural changes systems queue (World::GetCommands) take effect (World::ApplyCommands).
-    // The scheduler owns all of them: the end of every fixed-tick stage (RunStage, after the stage's systems), the
-    // frame start (RunFrameStartSyncPoint) and each one added here, which sits in a fixed-tick stage and is ordered
-    // like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's PrePhysics systems
-    // and physics.sync_from_world. Inspect lists every sync point under "sync_points".
-    [[nodiscard]] bool AddSyncPoint(std::string Name, SystemStage Stage, std::string& OutError);
+    // The scheduler owns all of them: the end of every stage that changes structure (StageRules, RunStage after the
+    // stage's systems), the frame start (RunFrameStartSyncPoint) and each one added here, which sits in such a stage
+    // and is ordered like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's
+    // PrePhysics systems and physics.sync_from_world. Inspect lists every sync point under "sync_points".
+    [[nodiscard]] bool AddSyncPoint(std::string Name, StageType Stage, std::string& OutError);
     void RunFrameStartSyncPoint(World& TargetWorld);
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
@@ -185,9 +244,9 @@ public:
         return !Dirty;
     }
 
-    // Builds if needed, then runs the stage's enabled systems in order, then (in a fixed-tick stage) its end sync
-    // point. Returns false (and runs nothing) when the schedule cannot be built or the stage is invalid.
-    [[nodiscard]] bool RunStage(SystemStage Stage, SystemContext& Context);
+    // Builds if needed, then runs the stage's enabled systems in order, then (in a stage that changes structure) its
+    // end sync point. Returns false (and runs nothing) when the schedule cannot be built or the stage is invalid.
+    [[nodiscard]] bool RunStage(StageType Stage, ContextType& Context);
     [[nodiscard]] bool IsRunning() const noexcept {
         return Running;
     }
@@ -202,9 +261,9 @@ public:
     }
 
     // Resolved order of a stage (empty until Build() succeeds).
-    [[nodiscard]] std::vector<std::string> GetStageOrder(SystemStage Stage) const;
+    [[nodiscard]] std::vector<std::string> GetStageOrder(StageType Stage) const;
     // Sorted, unique Writes of every registered system of a stage, enabled or not (works before Build()).
-    [[nodiscard]] std::vector<std::string> GetStageWrites(SystemStage Stage) const;
+    [[nodiscard]] std::vector<std::string> GetStageWrites(StageType Stage) const;
 
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] core::Json Inspect() const;
@@ -212,12 +271,12 @@ public:
     // Access check: while on, RunStage records every component a system touches through its World
     // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes, components
     // added or removed without being in Writes ("Name (write)"), and any component added or removed or
-    // entity created or destroyed in a per-frame stage. Off by default; Runtime turns it on in builds
-    // with asserts. Violations accumulate until cleared.
+    // entity created or destroyed in a stage that does not change structure (StageRules). Off by default; Runtime turns
+    // it on in builds with asserts. Violations accumulate until cleared.
     struct AccessViolation {
         std::string System;
         // Sorted entries: undeclared component names, "Name (write)" for a component added or removed
-        // without being in Writes (or in a per-frame stage), "entities (create/destroy)" in a per-frame stage.
+        // without being in Writes (or in a stage that does not change structure), "entities (create/destroy)" there.
         std::vector<std::string> Components;
     };
     void SetAccessCheckEnabled(bool Enabled) noexcept {
@@ -231,14 +290,14 @@ public:
 
     // Called right before (Finished false) and after (Finished true) every system run, so a test can see what each
     // system changes (the write-owner audit). Empty = none.
-    using RunObserver = std::function<void(const SystemDescription& System, bool Finished)>;
+    using RunObserver = std::function<void(const DescriptionType& System, bool Finished)>;
     void SetRunObserver(RunObserver InObserver) {
         Observer = std::move(InObserver);
     }
 
 private:
     struct SystemEntry {
-        SystemDescription Description;
+        DescriptionType Description;
         // A sync point (AddSyncPoint): applies queued commands, touches whatever they touch, so the access check skips
         // it.
         bool IsSyncPoint = false;
@@ -267,5 +326,8 @@ private:
     std::string LastBuildError;
     RunObserver Observer;
 };
+
+// SystemScheduler (the game World's) is declared in plana/world/SystemSchedulerFwd.h.
+extern template class BasicSystemScheduler<SystemStage>;
 
 }  // namespace plana::world

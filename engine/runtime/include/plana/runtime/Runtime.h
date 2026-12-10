@@ -216,7 +216,7 @@ struct RuntimeStats {
     u64 FramesWithDroppedSimTime = 0;
     u64 HotReloadEventsApplied = 0;
     u64 ShaderHotReloadsApplied = 0;
-    std::array<StageTimingStats, static_cast<usize>(world::SystemStage::Count)> StageTimings{};
+    std::array<StageTimingStats, world::StageCount<world::SystemStage>> StageTimings{};
 };
 
 using StageCallback = std::function<void(const FrameContext&, core::JobSystem&)>;
