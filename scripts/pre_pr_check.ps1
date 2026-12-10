@@ -127,6 +127,8 @@ try {
         $Mutation = Start-Process wsl.exe -NoNewWindow -PassThru -RedirectStandardOutput $MutationLog `
             -RedirectStandardError "$MutationLog.err" -ArgumentList @("-d", $PlanaWslDistros.mutation.Name, "-u", "root",
             "--", "bash", $WslScript, "mutation", $GitDirectory, $Head, $Base)
+        # Windows PowerShell reports no ExitCode for a Start-Process process whose handle was never read.
+        $null = $Mutation.Handle
 
         Write-Host "pre_pr_check: --- linux, coverage ---"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
