@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -19,6 +18,7 @@
 
 #include "AssetTable.h"
 #include "plana/asset/MmdRig.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
@@ -64,8 +64,7 @@ std::string CheckAssetKey(std::string_view Key) {
     std::string& OutError
 ) {
     core::Json Root = core::Json::MakeObject();
-    Root[What] = core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()))
-                     .value_or(core::Json());
+    Root[What] = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "");
     Reader.Read(What, Out);
     return Reader.Finish(OutError);
@@ -74,9 +73,7 @@ std::string CheckAssetKey(std::string_view Key) {
 // Cooked JSON metadata chunks are one object the cooker writes; ReadFields reads every key it holds.
 template <typename ReadFunction>
 [[nodiscard]] bool ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields, std::string& OutError) {
-    const core::Json Root =
-        core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes.data()), Bytes.size()))
-            .value_or(core::Json());
+    const core::Json Root = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "metadata");
     std::forward<ReadFunction>(ReadFields)(Reader);
     return Reader.Finish(OutError);
@@ -89,7 +86,7 @@ bool ReadContainerHeaderAndDirectory(
     std::vector<AssetChunkEntry>& OutChunks
 ) {
     u64 ActualFileBytes = 0;
-    if (!Vfs.GetFileSize(CookedPath, ActualFileBytes) || ActualFileBytes < sizeof(AssetContainerHeader)) {
+    if (!Vfs.GetFileSize(CookedPath, ActualFileBytes)) {
         return false;
     }
 
@@ -101,8 +98,8 @@ bool ReadContainerHeaderAndDirectory(
         return false;
     }
 
-    AssetContainerHeader Probe{};
-    std::memcpy(&Probe, HeaderBuffer.data(), sizeof(AssetContainerHeader));
+    const AssetContainerHeader Probe =
+        core::ReadPod<AssetContainerHeader>(HeaderBuffer).value_or(AssetContainerHeader{});
     if (Probe.Magic != AssetContainerMagic || Probe.SchemaVersion != AssetSchemaVersion || Probe.ChunkCount > 4096u ||
         Probe.TotalFileBytes > ActualFileBytes) {
         return false;
@@ -161,13 +158,14 @@ bool ParseMeshContainerFromVfs(
     }
 
     std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *MeshHdrChunk, HdrBytes) ||
-        HdrBytes.size() != sizeof(MeshHeaderBinaryDescription)) {
+    if (!ReadSingleChunkRange(Vfs, CookedPath, *MeshHdrChunk, HdrBytes)) {
         return false;
     }
-
-    MeshHeaderBinaryDescription MeshHdr{};
-    std::memcpy(&MeshHdr, HdrBytes.data(), sizeof(MeshHeaderBinaryDescription));
+    const std::optional<MeshHeaderBinaryDescription> ReadMeshHdr = core::ReadPod<MeshHeaderBinaryDescription>(HdrBytes);
+    if (!ReadMeshHdr) {
+        return false;
+    }
+    const MeshHeaderBinaryDescription& MeshHdr = *ReadMeshHdr;
 
     if (SubmeshChunk->SizeBytes != static_cast<u64>(MeshHdr.SubmeshCount) * sizeof(SubmeshBinaryDescription) ||
         VertexBaseChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(PbrStaticVertex) ||
@@ -189,19 +187,9 @@ bool ParseMeshContainerFromVfs(
     OutMesh.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
     OutMesh.Header = MeshHdr;
 
-    OutMesh.Submeshes.resize(MeshHdr.SubmeshCount);
-    if (MeshHdr.SubmeshCount > 0) {
-        std::memcpy(OutMesh.Submeshes.data(), SubmeshBytes.data(), SubmeshBytes.size());
-    }
-
-    OutMesh.Vertices.resize(MeshHdr.TotalVertexCount);
-    if (MeshHdr.TotalVertexCount > 0) {
-        std::memcpy(OutMesh.Vertices.data(), VertexBytes.data(), VertexBytes.size());
-    }
-
-    OutMesh.Indices.resize(MeshHdr.TotalIndexCount);
-    if (MeshHdr.TotalIndexCount > 0) {
-        std::memcpy(OutMesh.Indices.data(), IndexBytes.data(), IndexBytes.size());
+    if (!core::ReadPodArray(SubmeshBytes, OutMesh.Submeshes) || !core::ReadPodArray(VertexBytes, OutMesh.Vertices) ||
+        !core::ReadPodArray(IndexBytes, OutMesh.Indices)) {
+        return false;
     }
 
     for (f32 Component : MeshHdr.BoundingSphere) {
@@ -243,12 +231,9 @@ bool ParseMeshContainerFromVfs(
             return false;
         }
         std::vector<u8> ExtraBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *ExtraChunk, ExtraBytes)) {
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *ExtraChunk, ExtraBytes) ||
+            !core::ReadPodArray(ExtraBytes, OutMesh.ExtraVertices)) {
             return false;
-        }
-        OutMesh.ExtraVertices.resize(MeshHdr.TotalVertexCount);
-        if (MeshHdr.TotalVertexCount > 0) {
-            std::memcpy(OutMesh.ExtraVertices.data(), ExtraBytes.data(), ExtraBytes.size());
         }
     }
 
@@ -259,19 +244,16 @@ bool ParseMeshContainerFromVfs(
             return false;
         }
         std::vector<u8> SkinBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *SkinChunk, SkinBytes)) {
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *SkinChunk, SkinBytes) ||
+            !core::ReadPodArray(SkinBytes, OutMesh.SkinVertices)) {
             return false;
         }
-        OutMesh.SkinVertices.resize(MeshHdr.TotalVertexCount);
-        if (MeshHdr.TotalVertexCount > 0) {
-            std::memcpy(OutMesh.SkinVertices.data(), SkinBytes.data(), SkinBytes.size());
-            for (SkinnedVertexBinary& Sv : OutMesh.SkinVertices) {
-                const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
-                    static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
-                if (WeightSum == 0u) {
-                    Sv.JointIndices = {0u, 0u, 0u, 0u};
-                    Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
-                }
+        for (SkinnedVertexBinary& Sv : OutMesh.SkinVertices) {
+            const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
+                static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
+            if (WeightSum == 0u) {
+                Sv.JointIndices = {0u, 0u, 0u, 0u};
+                Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
             }
         }
     }
@@ -306,8 +288,10 @@ bool ParseMeshContainerFromVfs(
             }
         }
 
-        std::vector<MorphTargetBinaryDescription> RawTargets(MeshHdr.MorphTargetCount);
-        std::memcpy(RawTargets.data(), TableBytes.data(), TableBytes.size());
+        std::vector<MorphTargetBinaryDescription> RawTargets;
+        if (!core::ReadPodArray(TableBytes, RawTargets)) {
+            return false;
+        }
 
         OutMesh.MorphTargetNames.resize(MeshHdr.MorphTargetCount);
         OutMesh.DefaultMorphWeights.resize(MeshHdr.MorphTargetCount, 0.0f);
@@ -319,26 +303,24 @@ bool ParseMeshContainerFromVfs(
             OutMesh.DefaultMorphWeights[TIndex] = Description.DefaultWeight;
             if (Description.NameLength > 0 &&
                 static_cast<u64>(Description.NameOffset) + Description.NameLength <= NameBytes.size()) {
-                OutMesh.MorphTargetNames[TIndex].assign(
-                    reinterpret_cast<const char*>(NameBytes.data() + Description.NameOffset),
-                    Description.NameLength
+                OutMesh.MorphTargetNames[TIndex] = core::AsText(
+                    std::span<const u8>(NameBytes).subspan(Description.NameOffset, Description.NameLength)
                 );
             }
         }
 
-        OutMesh.MorphDeltas.resize(static_cast<usize>(ExpectedDeltaCount));
-        if (ExpectedDeltaCount > 0) {
-            std::memcpy(OutMesh.MorphDeltas.data(), DeltaBytes.data(), DeltaBytes.size());
-            for (const MorphDeltaVertexBinary& Delta : OutMesh.MorphDeltas) {
-                for (const f32 Component : Delta.DeltaPosition) {
-                    if (!std::isfinite(Component)) {
-                        return false;
-                    }
+        if (!core::ReadPodArray(DeltaBytes, OutMesh.MorphDeltas)) {
+            return false;
+        }
+        for (const MorphDeltaVertexBinary& Delta : OutMesh.MorphDeltas) {
+            for (const f32 Component : Delta.DeltaPosition) {
+                if (!std::isfinite(Component)) {
+                    return false;
                 }
-                for (const f32 Component : Delta.DeltaNormal) {
-                    if (!std::isfinite(Component)) {
-                        return false;
-                    }
+            }
+            for (const f32 Component : Delta.DeltaNormal) {
+                if (!std::isfinite(Component)) {
+                    return false;
                 }
             }
         }
@@ -374,7 +356,7 @@ bool ParseTextureContainerFromVfs(
     }
 
     const AssetChunkEntry* TextureHdrChunk = FindChunkEntry(Chunks, ChunkTextureHeader);
-    if (TextureHdrChunk == nullptr || TextureHdrChunk->SizeBytes != sizeof(TextureHeaderBinaryDescription)) {
+    if (TextureHdrChunk == nullptr) {
         return false;
     }
 
@@ -382,9 +364,12 @@ bool ParseTextureContainerFromVfs(
     if (!ReadSingleChunkRange(Vfs, CookedPath, *TextureHdrChunk, HdrBytes)) {
         return false;
     }
-
-    TextureHeaderBinaryDescription TextureHdr{};
-    std::memcpy(&TextureHdr, HdrBytes.data(), sizeof(TextureHeaderBinaryDescription));
+    const std::optional<TextureHeaderBinaryDescription> ReadTextureHdr =
+        core::ReadPod<TextureHeaderBinaryDescription>(HdrBytes);
+    if (!ReadTextureHdr) {
+        return false;
+    }
+    const TextureHeaderBinaryDescription& TextureHdr = *ReadTextureHdr;
     const u32 BytesPerPixel = GetCookedBytesPerPixel(TextureHdr.PixelFormat);
     if (TextureHdr.Width == 0 || TextureHdr.Width > 65535u || TextureHdr.Height == 0 || TextureHdr.Height > 65535u ||
         TextureHdr.MipLevels == 0 || TextureHdr.MipLevels > 32u || TextureHdr.ArrayLayers == 0 ||
@@ -524,8 +509,7 @@ bool ParseSkeletonContainerFromVfs(
 
     const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkSkeletonHeader);
     const AssetChunkEntry* JointsChunk = FindChunkEntry(Chunks, ChunkSkeletonJoints);
-    if (HdrChunk == nullptr || JointsChunk == nullptr ||
-        HdrChunk->SizeBytes != sizeof(SkeletonHeaderBinaryDescription)) {
+    if (HdrChunk == nullptr || JointsChunk == nullptr) {
         return false;
     }
 
@@ -533,8 +517,12 @@ bool ParseSkeletonContainerFromVfs(
     if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
         return false;
     }
-    SkeletonHeaderBinaryDescription SkeletonHdr{};
-    std::memcpy(&SkeletonHdr, HdrBytes.data(), sizeof(SkeletonHeaderBinaryDescription));
+    const std::optional<SkeletonHeaderBinaryDescription> ReadSkeletonHdr =
+        core::ReadPod<SkeletonHeaderBinaryDescription>(HdrBytes);
+    if (!ReadSkeletonHdr) {
+        return false;
+    }
+    const SkeletonHeaderBinaryDescription& SkeletonHdr = *ReadSkeletonHdr;
     if (SkeletonHdr.JointCount == 0 || SkeletonHdr.JointCount > MaxSkeletonJoints ||
         JointsChunk->SizeBytes != static_cast<u64>(SkeletonHdr.JointCount) * sizeof(SkeletonJointBinaryDescription)) {
         return false;
@@ -553,8 +541,10 @@ bool ParseSkeletonContainerFromVfs(
         }
     }
 
-    std::vector<SkeletonJointBinaryDescription> RawJoints(SkeletonHdr.JointCount);
-    std::memcpy(RawJoints.data(), JointBytes.data(), JointBytes.size());
+    std::vector<SkeletonJointBinaryDescription> RawJoints;
+    if (!core::ReadPodArray(JointBytes, RawJoints)) {
+        return false;
+    }
 
     OutSkeleton = SkeletonAssetData{};
     OutSkeleton.LogicalPath = std::string(LogicalKey);
@@ -591,10 +581,8 @@ bool ParseSkeletonContainerFromVfs(
         SkeletonJointDescription Destination{};
         Destination.ParentIndex = Source.ParentIndex;
         if (Source.NameLength > 0 && static_cast<u64>(Source.NameOffset) + Source.NameLength <= NameBytes.size()) {
-            Destination.Name.assign(
-                reinterpret_cast<const char*>(NameBytes.data() + Source.NameOffset),
-                Source.NameLength
-            );
+            Destination.Name =
+                core::AsText(std::span<const u8>(NameBytes).subspan(Source.NameOffset, Source.NameLength));
         }
         Destination.BindTranslation =
             core::Vec3{Source.BindTranslation[0], Source.BindTranslation[1], Source.BindTranslation[2]};
@@ -622,10 +610,7 @@ bool ParseSkeletonContainerFromVfs(
         if (!ReadSingleChunkRange(Vfs, CookedPath, *RigChunk, RigBytes)) {
             return false;
         }
-        core::Result<MmdRigData> Rig = MmdRigFromJsonText(
-            std::string_view(reinterpret_cast<const char*>(RigBytes.data()), RigBytes.size()),
-            SkeletonHdr.JointCount
-        );
+        core::Result<MmdRigData> Rig = MmdRigFromJsonText(core::AsText(RigBytes), SkeletonHdr.JointCount);
         if (!Rig) {
             PLANA_LOG_ERROR(Asset, "Skeleton '{}': {}", LogicalKey, Rig.error().Message);
             return false;
@@ -652,8 +637,7 @@ bool ParseAnimationContainerFromVfs(
     const AssetChunkEntry* ChannelChunk = FindChunkEntry(Chunks, ChunkAnimationChannels);
     const AssetChunkEntry* TimeChunk = FindChunkEntry(Chunks, ChunkAnimationTimes);
     const AssetChunkEntry* ValueChunk = FindChunkEntry(Chunks, ChunkAnimationValues);
-    if (HdrChunk == nullptr || ChannelChunk == nullptr || TimeChunk == nullptr || ValueChunk == nullptr ||
-        HdrChunk->SizeBytes != sizeof(AnimationHeaderBinaryDescription)) {
+    if (HdrChunk == nullptr || ChannelChunk == nullptr || TimeChunk == nullptr || ValueChunk == nullptr) {
         return false;
     }
 
@@ -661,8 +645,12 @@ bool ParseAnimationContainerFromVfs(
     if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
         return false;
     }
-    AnimationHeaderBinaryDescription AnimationHdr{};
-    std::memcpy(&AnimationHdr, HdrBytes.data(), sizeof(AnimationHeaderBinaryDescription));
+    const std::optional<AnimationHeaderBinaryDescription> ReadAnimationHdr =
+        core::ReadPod<AnimationHeaderBinaryDescription>(HdrBytes);
+    if (!ReadAnimationHdr) {
+        return false;
+    }
+    const AnimationHeaderBinaryDescription& AnimationHdr = *ReadAnimationHdr;
     if (!std::isfinite(AnimationHdr.DurationSec) || AnimationHdr.DurationSec < 0.0f ||
         ChannelChunk->SizeBytes !=
             static_cast<u64>(AnimationHdr.ChannelCount) * sizeof(AnimationChannelBinaryDescription) ||
@@ -684,17 +672,10 @@ bool ParseAnimationContainerFromVfs(
     OutAnimation.LogicalPath = std::string(LogicalKey);
     OutAnimation.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
     OutAnimation.DurationSec = AnimationHdr.DurationSec;
-    OutAnimation.Channels.resize(AnimationHdr.ChannelCount);
-    if (AnimationHdr.ChannelCount > 0) {
-        std::memcpy(OutAnimation.Channels.data(), ChannelBytes.data(), ChannelBytes.size());
-    }
-    OutAnimation.KeyframeTimes.resize(AnimationHdr.TotalTimeFloatCount);
-    if (AnimationHdr.TotalTimeFloatCount > 0) {
-        std::memcpy(OutAnimation.KeyframeTimes.data(), TimeBytes.data(), TimeBytes.size());
-    }
-    OutAnimation.KeyframeValues.resize(AnimationHdr.TotalValueFloatCount);
-    if (AnimationHdr.TotalValueFloatCount > 0) {
-        std::memcpy(OutAnimation.KeyframeValues.data(), ValueBytes.data(), ValueBytes.size());
+    if (!core::ReadPodArray(ChannelBytes, OutAnimation.Channels) ||
+        !core::ReadPodArray(TimeBytes, OutAnimation.KeyframeTimes) ||
+        !core::ReadPodArray(ValueBytes, OutAnimation.KeyframeValues)) {
+        return false;
     }
 
     for (const f32 TimeValue : OutAnimation.KeyframeTimes) {
@@ -756,11 +737,10 @@ bool ParseAnimationContainerFromVfs(
     if (const AssetChunkEntry* CutsChunk = FindChunkEntry(Chunks, ChunkAnimationCuts);
         CutsChunk != nullptr && CutsChunk->SizeBytes > 0) {
         std::vector<u8> CutBytes;
-        if (CutsChunk->SizeBytes % sizeof(f32) != 0u || !ReadSingleChunkRange(Vfs, CookedPath, *CutsChunk, CutBytes)) {
+        if (!ReadSingleChunkRange(Vfs, CookedPath, *CutsChunk, CutBytes) ||
+            !core::ReadPodArray(CutBytes, OutAnimation.CutTimes)) {
             return false;
         }
-        OutAnimation.CutTimes.resize(CutBytes.size() / sizeof(f32));
-        std::memcpy(OutAnimation.CutTimes.data(), CutBytes.data(), CutBytes.size());
         for (usize Index = 0; Index < OutAnimation.CutTimes.size(); ++Index) {
             if (!std::isfinite(OutAnimation.CutTimes[Index]) ||
                 (Index > 0u && OutAnimation.CutTimes[Index] < OutAnimation.CutTimes[Index - 1u])) {

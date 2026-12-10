@@ -123,8 +123,6 @@ TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from t
 }
 
 TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {
-    std::string Error;
-
     SECTION("profile stores") {
         plana::physics::CharacterTuningStore Store;
         const plana::u64 Revision = Store.GetRevision();
@@ -170,24 +168,27 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
 
     SECTION("physics surfaces") {
         plana::physics::SurfaceMaterialTable Table;
-        REQUIRE(Table.FromJson(Json{{"schema_version", 1}, {"surfaces", {{"Ice", {{"friction", 0.05}}}}}}, Error));
+        REQUIRE(Table.FromJson(Json{{"schema_version", 1}, {"surfaces", {{"Ice", {{"friction", 0.05}}}}}}));
         CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.05f));
-        CHECK_FALSE(Table.FromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Table.FromJson(Json{{"schema_version", 2}}, Error));
-        CHECK_FALSE(Table.FromJson(Json{{"Ice", {{"friction", 0.1}}}}, Error));
-        CHECK_FALSE(Table.PatchFromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Table.PatchFromJson(Json{{"surfaces", {{"Ice", {{"friction", 0.1}}}}}}, Error));
-        REQUIRE(Table.PatchFromJson(Json{{"Ice", {{"friction", 0.1}}}}, Error));
+        CHECK_FALSE(Table.FromJson(Json::MakeArray()));
+        CHECK_FALSE(Table.FromJson(Json{{"schema_version", 2}}));
+        CHECK_FALSE(Table.FromJson(Json{{"Ice", {{"friction", 0.1}}}}));
+        CHECK_FALSE(Table.PatchFromJson(Json::MakeArray()));
+        CHECK_FALSE(Table.PatchFromJson(Json{{"surfaces", {{"Ice", {{"friction", 0.1}}}}}}));
+        REQUIRE(Table.PatchFromJson(Json{{"Ice", {{"friction", 0.1}}}}));
         CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.1f));
     }
 
     SECTION("animation graph") {
         plana::anim::AnimationGraphStore Store;
-        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Store.PatchFromJson(Json{{"blend_weight_half_life_sec", 0.1}}, Error, "no_such_profile"));
-        CHECK(Error.find("no_such_profile") != std::string::npos);
-        CHECK_FALSE(Store.PatchFromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}, Error));
-        REQUIRE(Store.PatchFromJson(Json{{"blend_weight_half_life_sec", 0.1}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray()));
+        const plana::core::Result<void> Missing =
+            Store.PatchFromJson(Json{{"blend_weight_half_life_sec", 0.1}}, "no_such_profile");
+        REQUIRE_FALSE(Missing);
+        CHECK(Missing.error().Code == plana::core::ErrorCode::NotFound);
+        CHECK(Missing.error().Message.find("no_such_profile") != std::string::npos);
+        CHECK_FALSE(Store.PatchFromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}));
+        REQUIRE(Store.PatchFromJson(Json{{"blend_weight_half_life_sec", 0.1}}));
         CHECK(Store.FindProfile("")->BlendWeightHalfLifeSec == Approx(0.1f));
     }
 }
