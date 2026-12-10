@@ -52,16 +52,9 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     if (UndoJournal != nullptr) {
         // Prefab files the save will write (edits inside instances) can be put back by undo; the scene file cannot.
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
-        std::vector<world::PrefabPatchBack> Planned;
-        std::string PreviewError;
-        if (world::TakePrefabPatchBacks(
-                TargetRuntime.GetWorld(),
-                TargetRuntime.GetVfs(),
-                Preview,
-                Planned,
-                PreviewError
-            )) {
-            for (const world::PrefabPatchBack& Patch : Planned) {
+        if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
+                world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
+            for (const world::PrefabPatchBack& Patch : *Planned) {
                 UndoJournal->BeforePrefabFileWrite(
                     TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath())
                 );

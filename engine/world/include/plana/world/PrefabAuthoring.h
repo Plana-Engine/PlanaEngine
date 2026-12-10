@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
@@ -19,15 +20,10 @@ class World;
 
 // "Save as prefab": the `.prefab.json` content for Root and its descendants as they are now (scene fields only, like a
 // scene save). Each entity gets a new prefab-local uuid and the links between them (ChildOf, entity references)
-// follow; the root drops its ChildOf and its placement (an instance takes its own). Refused, with OutError, when an
-// entity there is a prefab instance root or part of an instance (no nested prefabs yet) or refers to an entity outside
-// the selection.
-[[nodiscard]] bool BuildPrefabFromEntities(
-    const World& Source,
-    EntityId Root,
-    core::Json& OutPrefab,
-    std::string& OutError
-);
+// follow; the root drops its ChildOf and its placement (an instance takes its own). Refused when an entity there
+// is a prefab instance root or part of an instance (no nested prefabs yet) or refers to an entity outside the
+// selection.
+[[nodiscard]] core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root);
 
 // The prefab instance an entity belongs to.
 struct PrefabInstanceInfo {
@@ -56,14 +52,12 @@ struct PrefabPatchBack {
 // deleted entity (with its children); on an instance root only what the instance itself owns stays in Edits (its
 // placement, ChildOf, Prefab, name and tag). Links to entities of the same instance become prefab-local uuids. The
 // files are read through Vfs as they are on disk. All or nothing: when any changed file would fail the prefab checks
-// (a link out of the instance, an entity the file no longer has), Edits is left unchanged and OutError says why.
+// (a link out of the instance, an entity the file no longer has), Edits is left unchanged and the error says why.
 // Nothing is written: the caller writes NewFile and reloads the prefab (PrefabLibrary::Reload).
-[[nodiscard]] bool TakePrefabPatchBacks(
+[[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
-    SceneEditSet& Edits,
-    std::vector<PrefabPatchBack>& OutPatches,
-    std::string& OutError
+    SceneEditSet& Edits
 );
 
 }  // namespace plana::world

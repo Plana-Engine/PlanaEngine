@@ -507,8 +507,7 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
             world::PendingPrefabSpawn{
                 .Prefab = world::PrefabPath("game://prefabs/post.prefab.json"),
                 .RootUuid = core::Uuid::NewRandom()
-            },
-            Error
+            }
         )
     );
     REQUIRE(Engine.StepFrames(3) == 3);

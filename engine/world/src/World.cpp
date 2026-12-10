@@ -364,9 +364,8 @@ void World::ApplyCommands() {
         std::vector<PendingPrefabSpawn> Spawns;
         Spawns.swap(PendingCommands.PendingPrefabSpawns);
         for (const PendingPrefabSpawn& Spawn : Spawns) {
-            std::string Error;
-            if (!SpawnPrefabNow(*this, Spawn, Error)) {
-                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Error);
+            if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
+                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
             }
         }
     }
