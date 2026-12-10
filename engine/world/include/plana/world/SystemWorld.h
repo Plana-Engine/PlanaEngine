@@ -98,7 +98,7 @@ public:
             (SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>::template CanSend<SendTypes> && ...) &&
             (SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>::template CanTake<TakeTypes> && ...)
         )
-    // NOLINTNEXTLINE(google-explicit-constructor): narrowing a view to a helper's declaration is meant to be implicit.
+    // Implicit: narrowing a view to a helper's declaration is meant to happen at the call.
     SystemWorld(const SystemWorld<WiderReads, WiderWrites, WiderSends, WiderTakes>& Wider) noexcept
         : Target(Wider.Target) {}
 
