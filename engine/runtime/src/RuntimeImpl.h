@@ -96,9 +96,10 @@ struct Runtime::Impl {
     core::Timer WallTimer;
     core::Timer FrameTimer;
     core::Timer HotReloadPollTimer;
-    struct StageCallbackEntry {
+    struct FrameHookEntry {
         u64 Id = 0;
-        StageCallback Callback;
+        FrameHookPoint Point = FrameHookPoint::BeforeTicks;
+        FrameHook Hook;
     };
 
     struct BoundaryHookEntry {
@@ -154,7 +155,7 @@ struct Runtime::Impl {
         .FreeCameraEnabled = FreeCameraEnabled,
         .PendingRigLook = PendingRigLook,
     }};
-    std::array<std::vector<StageCallbackEntry>, world::StageCount<world::SystemStage>> StageCallbacks{};
+    std::vector<FrameHookEntry> FrameHooks;
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;

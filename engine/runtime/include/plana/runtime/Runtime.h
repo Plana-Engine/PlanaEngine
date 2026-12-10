@@ -219,7 +219,15 @@ struct RuntimeStats {
     std::array<StageTimingStats, world::StageCount<world::SystemStage>> StageTimings{};
 };
 
-using StageCallback = std::function<void(const FrameContext&, core::JobSystem&)>;
+// Where a frame hook runs in Runtime::StepFrame (tools and tests that observe frames; per-tick logic is a scheduled
+// system, AGENTS.md rule `scheduled-systems`). BeforeTicks: after the frame's input is polled, before its fixed ticks;
+// what it queues is applied at the frame-start sync point. BeforeRender: after the RenderSync systems, before the frame
+// is drawn (also before an offscreen capture).
+enum class FrameHookPoint : u8 {
+    BeforeTicks,
+    BeforeRender,
+};
+using FrameHook = std::function<void(const FrameContext&)>;
 using FrameBoundaryHook = std::function<void()>;
 
 class Runtime {
@@ -240,8 +248,8 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
     [[nodiscard]] bool IsGraphicsActive() const noexcept;
 
-    u64 RegisterStageCallback(world::SystemStage Stage, StageCallback Callback);
-    void UnregisterStageCallback(world::SystemStage Stage, u64 CallbackId);
+    u64 RegisterFrameHook(FrameHookPoint Point, FrameHook Hook);
+    void UnregisterFrameHook(u64 HookId);
     u64 RegisterFrameBoundaryHook(FrameBoundaryHook Hook);
     void UnregisterFrameBoundaryHook(u64 HookId);
 
@@ -468,7 +476,7 @@ private:
     // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.
     void WatchShaderSources();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
-    void InvokeStage(world::SystemStage Stage, const FrameContext& Context);
+    void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     // Inspect "ticks": ticks per frame, tick CPU time against its budget, dropped simulation time (RuntimeStats).

@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
@@ -726,29 +727,35 @@ TEST_CASE(
         std::string LoadError;
         REQUIRE_FALSE(plana::world::SceneSerializer::FromJson(Engine.GetWorld(), TamperedScene, LoadError));
 
-        // 3. Commands.Despawn inside a PrePhysics stage callback must auto-flush before Physics!
-        const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInStageCallback");
+        // 3. Commands.Despawn inside a PrePhysics system must auto-flush before Physics!
+        const auto EphemeralEntity = Engine.GetWorld().Spawn("QueuedInTestSystem");
         REQUIRE(Engine.GetWorld().IsAlive(EphemeralEntity));
         bool WasFlushedByPhysicsStage = false;
-        const plana::u64 PrePhysicsHook = Engine.RegisterStageCallback(
-            plana::world::SystemStage::PrePhysics,
-            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
-                if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
-                    Engine.GetWorld().GetCommands().Despawn(EphemeralEntity);
-                }
+        const plana::test::ScopedTestSystem PrePhysicsHook(
+            Engine,
+            {
+                .Name = "test.queue_despawn",
+                .Stage = plana::world::SystemStage::PrePhysics,
+                .Run = [&](plana::world::SystemContext&) {
+                    if (Engine.GetWorld().IsAlive(EphemeralEntity)) {
+                        Engine.GetWorld().GetCommands().Despawn(EphemeralEntity);
+                    }
+                },
             }
         );
-        const plana::u64 PhysicsHook = Engine.RegisterStageCallback(
-            plana::world::SystemStage::Physics,
-            [&](const plana::runtime::FrameContext&, plana::core::JobSystem&) {
-                WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEntity);
+        const plana::test::ScopedTestSystem PhysicsHook(
+            Engine,
+            {
+                .Name = "test.check_flushed",
+                .Stage = plana::world::SystemStage::Physics,
+                .Run = [&](plana::world::SystemContext&) {
+                    WasFlushedByPhysicsStage = !Engine.GetWorld().IsAlive(EphemeralEntity);
+                },
             }
         );
         REQUIRE(Engine.StepFrame());
         CHECK(WasFlushedByPhysicsStage);
         CHECK_FALSE(Engine.GetWorld().IsAlive(EphemeralEntity));
-        Engine.UnregisterStageCallback(plana::world::SystemStage::PrePhysics, PrePhysicsHook);
-        Engine.UnregisterStageCallback(plana::world::SystemStage::Physics, PhysicsHook);
 
         // 4. ThirdPersonCamera follows its EntityRef target even when another entity has the same name.
         const auto TargetA = Engine.GetWorld().Spawn("TwinTarget");

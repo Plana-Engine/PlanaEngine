@@ -5,6 +5,8 @@
 #include <chrono>
 #include <concepts>
 #include <filesystem>
+#include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,6 +18,7 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -157,7 +160,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    std::vector<SystemStage> RecordedStages;
+    std::vector<std::string> Recorded;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
     const std::array<SystemStage, 8> AllStages = {
@@ -171,36 +174,68 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         SystemStage::Render,
     };
 
-    for (SystemStage Stage : AllStages) {
-        EngineRuntime.RegisterStageCallback(
-            Stage,
-            [Stage,
-             &RecordedStages,
-             &ParallelPhysicsWork](const plana::runtime::FrameContext& Context, plana::core::JobSystem& Jobs) {
-                (void)Context;
-                RecordedStages.push_back(Stage);
-
-                if (Stage == SystemStage::Physics) {
-                    auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
-                        ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
-                    });
-                    Jobs.Wait(Handle);
+    // A frame: the before-ticks hook, one test system per fixed-tick stage (one tick per frame here), the
+    // before-render hook.
+    const plana::u64 BeforeTicks = EngineRuntime.RegisterFrameHook(
+        plana::runtime::FrameHookPoint::BeforeTicks,
+        [&Recorded](const plana::runtime::FrameContext&) {
+            Recorded.emplace_back("BeforeTicks");
+        }
+    );
+    std::vector<std::unique_ptr<plana::test::ScopedTestSystem>> StageSystems;
+    for (const SystemStage Stage : plana::world::StagesOf<SystemStage>) {
+        if (!plana::world::IsFixedTickStage(Stage)) {
+            continue;
+        }
+        StageSystems.push_back(
+            std::make_unique<plana::test::ScopedTestSystem>(
+                EngineRuntime,
+                plana::world::SystemDescription{
+                    .Name = std::format("test.record_{}", plana::core::EnumName(Stage)),
+                    .Stage = Stage,
+                    .Run = [Stage, &Recorded, &ParallelPhysicsWork, &EngineRuntime](plana::world::SystemContext&) {
+                        Recorded.emplace_back(plana::core::EnumName(Stage));
+                        if (Stage == SystemStage::Physics) {
+                            plana::core::JobSystem& Jobs = EngineRuntime.GetJobSystem();
+                            auto Handle = Jobs.ParallelFor(64, 16, [&](plana::u32) {
+                                ParallelPhysicsWork.fetch_add(1, std::memory_order_relaxed);
+                            });
+                            Jobs.Wait(Handle);
+                        }
+                    },
                 }
-            }
+            )
         );
     }
+    const plana::u64 BeforeRender = EngineRuntime.RegisterFrameHook(
+        plana::runtime::FrameHookPoint::BeforeRender,
+        [&Recorded](const plana::runtime::FrameContext&) {
+            Recorded.emplace_back("BeforeRender");
+        }
+    );
 
     const auto Stats = EngineRuntime.Run();
     REQUIRE(Stats.FramesExecuted == 10);
     REQUIRE(Stats.SimTicksExecuted == 10);
     REQUIRE(ParallelPhysicsWork.load() == 640);
-    REQUIRE(RecordedStages.size() == 80);
-
+    const std::vector<std::string> FrameOrder = {
+        "BeforeTicks",
+        "Input",
+        "PrePhysics",
+        "Physics",
+        "TransformSync",
+        "PostPhysics",
+        "Animation",
+        "BeforeRender",
+    };
+    REQUIRE(Recorded.size() == 10 * FrameOrder.size());
     for (plana::usize FrameIndex = 0; FrameIndex < 10; ++FrameIndex) {
-        for (plana::usize StageIndex = 0; StageIndex < AllStages.size(); ++StageIndex) {
-            REQUIRE(RecordedStages[FrameIndex * 8 + StageIndex] == AllStages[StageIndex]);
+        for (plana::usize Index = 0; Index < FrameOrder.size(); ++Index) {
+            REQUIRE(Recorded[FrameIndex * FrameOrder.size() + Index] == FrameOrder[Index]);
         }
     }
+    EngineRuntime.UnregisterFrameHook(BeforeTicks);
+    EngineRuntime.UnregisterFrameHook(BeforeRender);
 
     const plana::core::Json Snapshot = EngineRuntime.Inspect();
     REQUIRE(Snapshot["mode"] == "Headless");
@@ -632,7 +667,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     REQUIRE(EngineRuntime.Initialize(Config));
 
     // Whoever moves a kinematic body writes its Transform before physics.sync_from_world (a game's PrePhysics system;
-    // here an Input stage callback), and physics moves the Jolt body there instead of snapping the Transform back.
+    // here a before-ticks frame hook), and physics moves the Jolt body there instead of snapping the Transform back.
     plana::world::World& WorldRef = EngineRuntime.GetWorld();
     const plana::world::EntityId Platform = WorldRef.Spawn("MovingPlatform");
     WorldRef.AddOrReplace<plana::world::TransformComponent>(Platform).Position =
@@ -641,9 +676,9 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
         plana::physics::BodyMotionKind::Kinematic;
     WorldRef.AddOrReplace<plana::physics::ColliderComponent>(Platform);
     constexpr plana::f64 SpeedMps = 2.0;
-    const plana::u64 MoveHook = EngineRuntime.RegisterStageCallback(
-        plana::world::SystemStage::Input,
-        [&](const plana::runtime::FrameContext& Context, plana::core::JobSystem& /*Jobs*/) {
+    const plana::u64 MoveHook = EngineRuntime.RegisterFrameHook(
+        plana::runtime::FrameHookPoint::BeforeTicks,
+        [&](const plana::runtime::FrameContext& Context) {
             WorldRef.TryGet<plana::world::TransformComponent>(Platform)->Position.X += SpeedMps * Context.FixedDeltaSec;
         }
     );
@@ -666,7 +701,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
         Catch::Approx(2.0f).epsilon(0.02)
     );
 
-    EngineRuntime.UnregisterStageCallback(plana::world::SystemStage::Input, MoveHook);
+    EngineRuntime.UnregisterFrameHook(MoveHook);
     EngineRuntime.Shutdown();
 }
 
@@ -758,12 +793,18 @@ plana::runtime::RuntimeStats RunWithStalledFirstFrame(plana::u64 WarmupFrames, p
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
 
-    EngineRuntime.RegisterStageCallback(
-        SystemStage::PrePhysics,
-        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
-            if (Context.FrameIndex == 0) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(40));
-            }
+    // One tick per frame: the first run is the first frame.
+    plana::u64 Runs = 0;
+    const plana::test::ScopedTestSystem Stall(
+        EngineRuntime,
+        {
+            .Name = "test.stall",
+            .Stage = SystemStage::PrePhysics,
+            .Run = [&Runs](plana::world::SystemContext&) {
+                if (Runs++ == 0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+                }
+            },
         }
     );
 
@@ -838,9 +879,9 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     REQUIRE(EngineRuntime.GetLongFrameThresholdMs() == Catch::Approx(25.0));
 
     // Frames 1 and 3 stall past the threshold; the others run in well under a millisecond headless.
-    EngineRuntime.RegisterStageCallback(
-        plana::world::SystemStage::PrePhysics,
-        [](const plana::runtime::FrameContext& Context, plana::core::JobSystem&) {
+    (void)EngineRuntime.RegisterFrameHook(
+        plana::runtime::FrameHookPoint::BeforeTicks,
+        [](const plana::runtime::FrameContext& Context) {
             if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }

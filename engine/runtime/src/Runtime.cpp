@@ -336,9 +336,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Config = InConfig;
     Self->Stats = RuntimeStats{};
-    for (auto& CallbackList : Self->StageCallbacks) {
-        CallbackList.clear();
-    }
+    Self->FrameHooks.clear();
     Self->BoundaryHooks.clear();
     Self->InBoundaryHook = false;
     Self->FreeCameraEnabled = true;
@@ -654,9 +652,7 @@ void Runtime::Shutdown() {
     Self->ShaderWatcher.Clear();
     Self->Vfs.Shutdown();
     Self->PlatformLayer.Shutdown();
-    for (auto& CallbackList : Self->StageCallbacks) {
-        CallbackList.clear();
-    }
+    Self->FrameHooks.clear();
     Self->BoundaryHooks.clear();
     Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
@@ -679,29 +675,27 @@ bool Runtime::IsGraphicsActive() const noexcept {
     return Self->RendererLayer != nullptr && Self->RendererLayer->IsInitialized();
 }
 
-u64 Runtime::RegisterStageCallback(world::SystemStage Stage, StageCallback Callback) {
-    const auto StageIndex = static_cast<usize>(Stage);
-    PLANA_ASSERT(StageIndex < Self->StageCallbacks.size(), "Invalid world::SystemStage index");
-    if (StageIndex >= Self->StageCallbacks.size() || !Callback) {
+u64 Runtime::RegisterFrameHook(FrameHookPoint Point, FrameHook Hook) {
+    if (!Hook) {
         return 0ULL;
     }
     const u64 Id = Self->NextCallbackId++;
-    Self->StageCallbacks[StageIndex].push_back(
-        Impl::StageCallbackEntry{
+    Self->FrameHooks.push_back(
+        Impl::FrameHookEntry{
             .Id = Id,
-            .Callback = std::move(Callback),
+            .Point = Point,
+            .Hook = std::move(Hook),
         }
     );
     return Id;
 }
 
-void Runtime::UnregisterStageCallback(world::SystemStage Stage, u64 CallbackId) {
-    const auto StageIndex = static_cast<usize>(Stage);
-    if (CallbackId == 0ULL || StageIndex >= Self->StageCallbacks.size()) {
+void Runtime::UnregisterFrameHook(u64 HookId) {
+    if (HookId == 0ULL) {
         return;
     }
-    std::erase_if(Self->StageCallbacks[StageIndex], [CallbackId](const Impl::StageCallbackEntry& Item) {
-        return Item.Id == CallbackId;
+    std::erase_if(Self->FrameHooks, [HookId](const Impl::FrameHookEntry& Item) {
+        return Item.Id == HookId;
     });
 }
 
@@ -748,7 +742,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
             .InterpolationAlpha = 1.0,
             .RandomSeed = Self->Config.RandomSeed,
         };
-        InvokeStage(world::SystemStage::RenderSync, CaptureContext);
+        RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
     }
     if (!Self->RendererLayer->RenderFrame(true)) {
         return false;
@@ -848,8 +842,8 @@ bool Runtime::StepFrame() {
         .Input = Input,
     };
 
-    InvokeStage(world::SystemStage::Input, Context);
-    // What the frame's input callbacks (tools, tests) queued is in before the ticks.
+    RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
+    // What the frame's hooks (tools, tests) queued is in before the ticks.
     Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
     // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
     // from reaching the game while DevTools has the input.
@@ -985,27 +979,21 @@ bool Runtime::StepFrame() {
             }
         );
 
-        // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
-        // callbacks run after each stage's systems and its end sync point; what they queue waits for the next one.
+        // Engine and game systems run from the SystemScheduler (RegisterEngineSystems).
         world::SystemContext SystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::Input,
         };
         (void)Self->Systems.RunStage(world::SystemStage::Input, SystemContext);
         (void)Self->Systems.RunStage(world::SystemStage::PrePhysics, SystemContext);
-        InvokeStage(world::SystemStage::PrePhysics, Context);
         CurrentStageMs[static_cast<usize>(world::SystemStage::PrePhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Physics, SystemContext);
-        InvokeStage(world::SystemStage::Physics, Context);
         CurrentStageMs[static_cast<usize>(world::SystemStage::Physics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::TransformSync, SystemContext);
-        InvokeStage(world::SystemStage::TransformSync, Context);
         CurrentStageMs[static_cast<usize>(world::SystemStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemContext);
-        InvokeStage(world::SystemStage::PostPhysics, Context);
         CurrentStageMs[static_cast<usize>(world::SystemStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
-        InvokeStage(world::SystemStage::Animation, Context);
         CurrentStageMs[static_cast<usize>(world::SystemStage::Animation)] += StageTimer.LapSec() * 1000.0;
         // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick).
         for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
@@ -1070,13 +1058,12 @@ bool Runtime::StepFrame() {
             .Stage = world::SystemStage::RenderSync,
         };
         (void)Self->Systems.RunStage(world::SystemStage::RenderSync, FrameSystemContext);
-        InvokeStage(world::SystemStage::RenderSync, Context);
+        RunFrameHooks(FrameHookPoint::BeforeRender, Context);
     }
     CurrentStageMs[static_cast<usize>(world::SystemStage::RenderSync)] += StageTimer.LapSec() * 1000.0;
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
-        InvokeStage(world::SystemStage::Render, Context);
         if (IsGraphicsActive()) {
             if (!Self->RendererLayer->RenderFrame(false)) {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", CurrentFrame);
@@ -1431,16 +1418,15 @@ core::Json Runtime::Inspect() const {
     return Json;
 }
 
-void Runtime::InvokeStage(world::SystemStage Stage, const FrameContext& Context) {
-    const auto StageIndex = static_cast<usize>(Stage);
+void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
     const bool WasInRenderSync = Self->InRenderSync;
-    if (Stage == world::SystemStage::RenderSync) {
+    if (Point == FrameHookPoint::BeforeRender) {
         Self->InRenderSync = true;
     }
-    const std::vector<Impl::StageCallbackEntry> Copy = Self->StageCallbacks[StageIndex];
-    for (const Impl::StageCallbackEntry& Entry : Copy) {
-        if (Entry.Callback) {
-            Entry.Callback(Context, Self->Jobs);
+    const std::vector<Impl::FrameHookEntry> Copy = Self->FrameHooks;
+    for (const Impl::FrameHookEntry& Entry : Copy) {
+        if (Entry.Point == Point && Entry.Hook) {
+            Entry.Hook(Context);
         }
     }
     Self->InRenderSync = WasInRenderSync;

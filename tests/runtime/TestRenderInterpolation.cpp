@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestRuntimeConfig.h"
+#include "TestSystem.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Angle.h"
@@ -73,19 +74,23 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
     const MovingScene Moving = SpawnMovingScene(Engine);
 
     bool TeleportNextTick = false;
-    const u64 MoveHook = Engine.RegisterStageCallback(
-        world::SystemStage::PrePhysics,
-        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
-            for (const world::EntityId Entity : {Moving.Camera, Moving.Box}) {
-                Engine.GetWorld().TryGet<world::TransformComponent>(Entity)->Position.X +=
-                    SpeedMps * Context.FixedDeltaSec;
-            }
-            if (TeleportNextTick) {
-                auto* BoxTransform = Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Box);
-                BoxTransform->Position.X += 100.0;
-                BoxTransform->MarkTeleported();
-                TeleportNextTick = false;
-            }
+    const test::ScopedTestSystem MoveHook(
+        Engine,
+        {
+            .Name = "test.move",
+            .Stage = world::SystemStage::PrePhysics,
+            .Writes = world::Access<world::TransformComponent>(),
+            .Run = [&](world::SystemContext&) {
+                for (const world::EntityId Entity : {Moving.Camera, Moving.Box}) {
+                    Engine.GetWorld().TryGet<world::TransformComponent>(Entity)->Position.X += SpeedMps * TickSec;
+                }
+                if (TeleportNextTick) {
+                    auto* BoxTransform = Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Box);
+                    BoxTransform->Position.X += 100.0;
+                    BoxTransform->MarkTeleported();
+                    TeleportNextTick = false;
+                }
+            },
         }
     );
 
@@ -146,19 +151,23 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
 
     SECTION("A camera cut snaps the view to the latest tick") {
         bool CutNextTick = true;
-        const u64 CutHook = Engine.RegisterStageCallback(
-            world::SystemStage::PostPhysics,
-            [&](const runtime::FrameContext& /*Context*/, core::JobSystem& /*Jobs*/) {
-                if (CutNextTick) {
-                    Engine.GetWorld().TryGet<world::CameraComponent>(Moving.Camera)->MarkCut();
-                    CutNextTick = false;
-                }
+        const test::ScopedTestSystem CutHook(
+            Engine,
+            {
+                .Name = "test.cut",
+                .Stage = world::SystemStage::PostPhysics,
+                .Writes = world::Access<world::CameraComponent>(),
+                .Run = [&](world::SystemContext&) {
+                    if (CutNextTick) {
+                        Engine.GetWorld().TryGet<world::CameraComponent>(Moving.Camera)->MarkCut();
+                        CutNextTick = false;
+                    }
+                },
             }
         );
         for (u64 Guard = 0; CutNextTick && Guard < 8u; ++Guard) {
             REQUIRE(Engine.StepFrame());
         }
-        Engine.UnregisterStageCallback(world::SystemStage::PostPhysics, CutHook);
         REQUIRE_FALSE(CutNextTick);
         const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
         CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
@@ -174,7 +183,6 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
     }
 
-    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
     Engine.Shutdown();
 }
 
@@ -182,11 +190,15 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-render-interpolation-off")));
     const MovingScene Moving = SpawnMovingScene(Engine);
-    const u64 MoveHook = Engine.RegisterStageCallback(
-        world::SystemStage::PrePhysics,
-        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
-            Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X +=
-                SpeedMps * Context.FixedDeltaSec;
+    const test::ScopedTestSystem MoveHook(
+        Engine,
+        {
+            .Name = "test.move",
+            .Stage = world::SystemStage::PrePhysics,
+            .Writes = world::Access<world::TransformComponent>(),
+            .Run = [&](world::SystemContext&) {
+                Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X += SpeedMps * TickSec;
+            },
         }
     );
     REQUIRE(Engine.StepFrames(5) == 5);
@@ -195,7 +207,6 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
     CHECK(Time->InterpolationAlpha == 1.0);
     const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
     CHECK(Drawn.Camera.WorldOrigin.X == TickX(Engine, Moving.Camera));
-    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
     Engine.Shutdown();
 }
 
@@ -290,13 +301,17 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     bool Moving = true;
-    const u64 MoveHook = Engine.RegisterStageCallback(
-        world::SystemStage::PrePhysics,
-        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
-            if (Moving) {
-                Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.X +=
-                    SpeedMps * Context.FixedDeltaSec;
-            }
+    const test::ScopedTestSystem MoveHook(
+        Engine,
+        {
+            .Name = "test.move",
+            .Stage = world::SystemStage::PrePhysics,
+            .Writes = world::Access<world::TransformComponent>(),
+            .Run = [&](world::SystemContext&) {
+                if (Moving) {
+                    Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.X += SpeedMps * TickSec;
+                }
+            },
         }
     );
     REQUIRE(Engine.StepFrames(4) == 4);
@@ -342,7 +357,6 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
         CHECK(Drawn.Camera.Forward.z == Catch::Approx(Expected.z).margin(1.0e-4));
     }
     CHECK(FramesWithoutTick > 8u);
-    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
     Engine.Shutdown();
 }
 
