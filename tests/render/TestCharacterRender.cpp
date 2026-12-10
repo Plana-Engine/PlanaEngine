@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -16,6 +17,8 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/render/RenderSettings.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/RhiTypes.h"
@@ -610,6 +613,40 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     const std::string FlatDomain = "LUT_3D_SIZE 2\nDOMAIN_MAX 0 0 0\n" + std::string("0 0 0\n") +
         "0 0 0\n0 0 0\n0 0 0\n" + "0 0 0\n0 0 0\n0 0 0\n0 0 0\n";
     CHECK(RefusalFor(FlatDomain).find("greater than DOMAIN_MIN") != std::string::npos);
+}
+
+TEST_CASE(
+    "The LUT cache loads a .cube file and drops the strip when the file is missing or broken",
+    "[render][runtime]"
+) {
+    const test::ScopedTemporaryDirectory Folder("lut_cache");
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    REQUIRE(Vfs.WriteTextAtomic(
+        "engine://looks/identity.cube",
+        "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+    ));
+    REQUIRE(Vfs.WriteTextAtomic("engine://looks/broken.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
+
+    runtime::PostProcessTuningParams Params;
+    Params.ColorGradingEnabled = true;
+    Params.LutPath = "engine://looks/identity.cube";
+    runtime::RenderLookLutCache Cache;
+    render::RenderColorGradingSettings Grading;
+    Cache.Resolve(Vfs, Params, 1, Grading);
+    CHECK(Grading.LutSize == 2u);
+    REQUIRE(Grading.LutStripRgba8 != nullptr);
+
+    Params.LutPath = "engine://looks/broken.cube";
+    Cache.Resolve(Vfs, Params, 2, Grading);
+    CHECK(Grading.LutSize == 0u);
+    CHECK(Grading.LutStripRgba8 == nullptr);
+    CHECK(Cache.Inspect()["last_error"].AsString()->find("rows, expected 8") != std::string::npos);
+
+    Params.LutPath = "engine://looks/missing.cube";
+    Cache.Resolve(Vfs, Params, 3, Grading);
+    CHECK(Grading.LutStripRgba8 == nullptr);
+    CHECK(*Cache.Inspect()["last_error"].AsString() == "failed reading LUT 'engine://looks/missing.cube'");
 }
 
 TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[render][rhi][stencil]") {

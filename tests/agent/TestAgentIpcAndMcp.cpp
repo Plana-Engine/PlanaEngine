@@ -1911,4 +1911,14 @@ TEST_CASE("AgentIpcClient refuses requests before it is connected", "[agent][ipc
     const plana::core::Result<plana::core::Json> Called = Client.Call("world_query", plana::core::Json::MakeObject());
     REQUIRE_FALSE(Called);
     CHECK(Called.error().Message == "AgentIpcClient is not connected");
+
+    // The MCP bridge over that client answers a tool call with the client's refusal.
+    plana::agent::McpServerBridge Bridge(Client);
+    std::istringstream Input(
+        R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"world_query","arguments":{}}})"
+        "\n"
+    );
+    std::ostringstream Output;
+    (void)Bridge.RunStreamLoop(Input, Output);
+    CHECK(Output.str().find("AgentIpcClient is not connected") != std::string::npos);
 }
