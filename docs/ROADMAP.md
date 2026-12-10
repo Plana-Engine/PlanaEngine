@@ -382,6 +382,8 @@ flowchart TB
 - **UI 월드와 UI 시계 (확정)**: UI 월드는 게임 월드와 다른 타입 `ui::UiWorld`(내부는 `world::World`와 같은 ECS)로 두어 섞어 쓰면 컴파일 오류입니다.
   UI 시스템은 고정 틱이 아니라 매 프레임 실시간 UI 시계로 돌고, 게임이 일시정지되거나 되감겨도 계속 돕니다.
   UI 시스템도 엔진·게임 시스템과 같은 방식으로 이름을 붙여 스케줄러에 올리고 읽고 쓰는 컴포넌트를 선언합니다.
+- **UI 전용 틀은 없음 (확정)**: `UiWorld`는 `world::World`, `SystemScheduler`, 씬 불러오기 코드를 그대로 쓰고, 게임 월드와 다른 것은 시계(매 프레임 실시간)와 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)뿐입니다.
+  UI용 스케줄러를 따로 두지 않고, 엔진 시스템 통일에서 단계 목록과 시계를 받도록 일반화한 `SystemScheduler`를 씁니다.
 - **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
   게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
   `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Value` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
