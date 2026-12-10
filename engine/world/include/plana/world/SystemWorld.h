@@ -19,27 +19,27 @@
 
 namespace plana::world {
 
-// What an owned Writes<> type needs its view to be made with (OwnedComponent: its module's WriteKey); NoWriteKey for
+// What an owned Writes<> type needs its view to be made with (OwnedComponent: its module's WriteKey); NoOwnerKey for
 // every other type.
-struct NoWriteKey {};
+struct NoOwnerKey {};
 template <typename AccessType>
 struct WriteKeyOf {
-    using Type = NoWriteKey;
+    using Type = NoOwnerKey;
 };
 template <OwnedComponent AccessType>
 struct WriteKeyOf<AccessType> {
     using Type = typename AccessType::WriteKey;
 };
 
-// The key of the first owned type among AccessTypes, or NoWriteKey.
+// The key of the first owned type among AccessTypes, or NoOwnerKey.
 template <typename... AccessTypes>
 struct FirstWriteKeyOf {
-    using Type = NoWriteKey;
+    using Type = NoOwnerKey;
 };
 template <typename FirstType, typename... RestTypes>
 struct FirstWriteKeyOf<FirstType, RestTypes...> {
     using Type = std::conditional_t<
-        std::same_as<typename WriteKeyOf<FirstType>::Type, NoWriteKey>,
+        std::same_as<typename WriteKeyOf<FirstType>::Type, NoOwnerKey>,
         typename FirstWriteKeyOf<RestTypes...>::Type,
         typename WriteKeyOf<FirstType>::Type>;
 };
@@ -63,7 +63,7 @@ public:
 
 private:
     static_assert(
-        ((std::same_as<typename WriteKeyOf<WriteTypes>::Type, NoWriteKey> ||
+        ((std::same_as<typename WriteKeyOf<WriteTypes>::Type, NoOwnerKey> ||
           std::same_as<typename WriteKeyOf<WriteTypes>::Type, WriteKey>) &&
          ...),
         "Writes<> lists engine state of two modules; a system writes the owned components of one module only "
@@ -84,10 +84,10 @@ public:
     using Access = std::conditional_t<CanWrite<AccessType>, AccessType&, const AccessType&>;
 
     explicit SystemWorld(World& InTarget) noexcept
-        requires std::same_as<WriteKey, NoWriteKey>
+        requires std::same_as<WriteKey, NoOwnerKey>
         : Target(&InTarget) {}
     SystemWorld(World& InTarget, const WriteKey& /*Key*/) noexcept
-        requires(!std::same_as<WriteKey, NoWriteKey>)
+        requires(!std::same_as<WriteKey, NoOwnerKey>)
         : Target(&InTarget) {}
 
     // A view of a subset of Wider's access (helpers that touch less than the system).
