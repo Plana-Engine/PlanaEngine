@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::render {
@@ -18,8 +19,8 @@ struct DecodedLut3D {
 };
 
 // Decodes an uncompressed DX10 DDS volume texture in R9G9B9E5_SHAREDEXP with equal width, height and depth
-// (the format Tony McMapface ships in). Returns false with OutError on any other layout.
-[[nodiscard]] bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::string& OutError);
+// (the format Tony McMapface ships in). Any other layout is an InvalidData error.
+[[nodiscard]] core::Result<DecodedLut3D> DecodeRgb9e5DdsLut(std::span<const u8> Bytes);
 
 // Lays a decoded LUT out as the unwrapped strip ToneMap.slang samples (Size slices of Size x Size along +X:
 // X = B * Size + R, Y = G) in RGBA16F half floats.

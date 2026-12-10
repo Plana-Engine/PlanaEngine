@@ -458,65 +458,71 @@ struct DevToolsSession::ImplState {
                                      : std::filesystem::path("projects.json");
     }
 
-    // Parsed project registry; std::nullopt (with OutError) when it cannot be read or is not JSON.
-    [[nodiscard]] std::optional<core::Json> ReadProjectRegistry(std::string& OutError) const {
+    // Parsed project registry; NotFound when it cannot be read, InvalidData when it is not JSON.
+    [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
         std::ifstream Stream(RegistryPath, std::ios::binary);
         if (!Stream.is_open()) {
-            OutError = std::format("project registry '{}' not found", RegistryPath.string());
-            return std::nullopt;
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("project registry '{}' not found", RegistryPath.string())
+            );
         }
         const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-        return core::Json::Parse(Text, &OutError);
+        std::string ParseError;
+        std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+        if (!Parsed.has_value()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(ParseError));
+        }
+        return *std::move(Parsed);
     }
 
     // Scenes in other registered game projects' own content roots (this executable's project excluded).
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
-        std::string Ignored;
-        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored).value_or(core::Json()), GetActiveGameName());
+        return ListRegisteredGameScenes(ReadProjectRegistry().value_or(core::Json()), GetActiveGameName());
     }
 
-    // Executable path of the registered project providing GameModule; empty (with OutError) when none.
-    [[nodiscard]] std::filesystem::path FindHandoffExecutable(
-        std::string_view GameModule,
-        std::string& OutError
-    ) const {
+    // Executable path of the registered project providing GameModule.
+    [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-        const std::optional<core::Json> Registry = ReadProjectRegistry(OutError);
-        if (!Registry.has_value()) {
-            return {};
+        core::Result<core::Json> Registry = ReadProjectRegistry();
+        if (!Registry) {
+            return core::Fail(std::move(Registry).error());
         }
         const std::string Executable = FindProjectExecutable(*Registry, GameModule);
         if (Executable.empty()) {
-            OutError = std::format("no registered game project provides game module '{}'", GameModule);
-            return {};
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("no registered game project provides game module '{}'", GameModule)
+            );
         }
         std::filesystem::path ExePath = RegistryPath.parent_path() / Executable;
         if (!std::filesystem::exists(ExePath)) {
-            OutError = std::format("'{}' is not built yet", ExePath.string());
-            return {};
+            return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not built yet", ExePath.string()));
         }
         return ExePath;
     }
 
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
-        return RequestSceneHandoff(ScenePath, ReadSceneRequiredModule(ScenePath), OutError);
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath) {
+        return RequestSceneHandoff(ScenePath, ReadSceneRequiredModule(ScenePath));
     }
 
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string_view Module, std::string& OutError) {
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module) {
         if (RuntimePtr == nullptr) {
-            OutError = "DevTools session is not attached to a Runtime";
-            return false;
+            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
         }
         if (Module.empty() || Module == GetActiveGameName()) {
-            OutError = std::format("'{}' runs in this executable; no handoff needed", ScenePath);
-            return false;
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("'{}' runs in this executable; no handoff needed", ScenePath)
+            );
         }
-        const std::filesystem::path ExePath = FindHandoffExecutable(Module, OutError);
-        if (ExePath.empty()) {
-            StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, OutError);
-            return false;
+        core::Result<std::filesystem::path> Found = FindHandoffExecutable(Module);
+        if (!Found) {
+            StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, Found.error().Message);
+            return core::Fail(std::move(Found).error());
         }
+        const std::filesystem::path& ExePath = *Found;
         PendingHandoff = platform::ProcessLaunchRequest{
             .ExecutablePath = ExePath.string(),
             .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
@@ -530,7 +536,7 @@ struct DevToolsSession::ImplState {
         );
         StatusBanner = std::format("Reopening in {}...", ExePath.filename().string());
         RuntimePtr->GetPlatform().RequestQuit();
-        return true;
+        return {};
     }
 
     // Picking a scene: same-project scenes load in place; scenes needing another game module ask first.
@@ -542,8 +548,7 @@ struct DevToolsSession::ImplState {
             OpenHandoffPopup = true;
             return;
         }
-        std::string Error;
-        (void)LoadSceneAndResetSelection(ScenePath, Error);
+        (void)LoadSceneAndResetSelection(ScenePath);
     }
 
     // Shift+F5 / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
@@ -563,8 +568,7 @@ struct DevToolsSession::ImplState {
     void ReopenSceneStopped() {
         const std::string Path = RuntimePtr->GetLoadedScenePath();
         if (!Path.empty()) {
-            std::string Error;
-            (void)LoadSceneAndResetSelection(Path, Error);
+            (void)LoadSceneAndResetSelection(Path);
         }
         RuntimePtr->SetSimulationPaused(true);
         PlayedSinceOpen = false;
@@ -613,13 +617,12 @@ struct DevToolsSession::ImplState {
         }
         ImGui::Text("'%s'", HandoffCandidateScene.c_str());
         ImGui::Text("needs game module '%s', which this executable does not provide.", HandoffCandidateModule.c_str());
-        std::string LookupError;
-        const std::filesystem::path ExePath = FindHandoffExecutable(HandoffCandidateModule, LookupError);
+        const core::Result<std::filesystem::path> ExePath = FindHandoffExecutable(HandoffCandidateModule);
         ImGui::Spacing();
-        if (ExePath.empty()) {
-            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", LookupError.c_str());
+        if (!ExePath) {
+            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", ExePath.error().Message.c_str());
         } else {
-            const std::string ExeName = ExePath.filename().string();
+            const std::string ExeName = ExePath->filename().string();
             ImGui::Text("DevTools will close and reopen in %s on this scene.", ExeName.c_str());
             if (!DirtyTuningDomains.empty()) {
                 ImGui::TextColored(
@@ -631,8 +634,7 @@ struct DevToolsSession::ImplState {
             ImGui::TextDisabled("Unsaved scene edits are not carried over.");
             ImGui::Spacing();
             if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
-                std::string Error;
-                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule, Error);
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -669,20 +671,18 @@ struct DevToolsSession::ImplState {
         return Scenes;
     }
 
-    bool LoadSceneAndResetSelection(std::string_view Path, std::string& OutError) {
+    core::Result<void> LoadSceneAndResetSelection(std::string_view Path) {
         if (RuntimePtr == nullptr) {
-            OutError = "DevTools session is not attached to a Runtime";
-            return false;
+            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
         }
         const std::string PathCopy(Path);
         if (PathCopy.empty()) {
-            OutError = "Scene path is empty";
-            StatusBanner = std::format("Load failed: {}", OutError);
-            return false;
+            StatusBanner = "Load failed: Scene path is empty";
+            return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
         }
-        if (!RuntimePtr->LoadScene(PathCopy, OutError)) {
-            StatusBanner = std::format("Load failed: {}", OutError);
-            return false;
+        if (std::string Error; !RuntimePtr->LoadScene(PathCopy, Error)) {
+            StatusBanner = std::format("Load failed: {}", Error);
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
         }
         PauseIfEditorStart();
         SetScenePathText(PathCopy);
@@ -696,7 +696,7 @@ struct DevToolsSession::ImplState {
                 RuntimePtr->GetWorld().GetRequiredGameModule()
             );
         }
-        return true;
+        return {};
     }
 
     // Records the reflected fields the user just changed, with their values right now, in the same change set the
@@ -2151,28 +2151,22 @@ std::vector<std::string> DevToolsSession::ListLoadableScenes() const {
     return Impl ? Impl->ListLoadableScenes() : std::vector<std::string>{};
 }
 
-bool DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
+core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath) {
     if (!Impl) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath, OutError);
+    return Impl->RequestSceneHandoff(ScenePath);
 }
 
 std::vector<GameProjectScene> DevToolsSession::ListOtherProjectScenes() const {
     return Impl ? Impl->ListOtherProjectScenes() : std::vector<GameProjectScene>{};
 }
 
-bool DevToolsSession::RequestSceneHandoff(
-    std::string_view ScenePath,
-    std::string_view GameModule,
-    std::string& OutError
-) {
+core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule) {
     if (!Impl) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath, GameModule, OutError);
+    return Impl->RequestSceneHandoff(ScenePath, GameModule);
 }
 
 std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandoff() {
@@ -2182,12 +2176,11 @@ std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandof
     return std::exchange(Impl->PendingHandoff, std::nullopt);
 }
 
-bool DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+core::Result<void> DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath) {
     if (!Impl || !Impl->Initialized) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath, OutError);
+    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
 }
 
 void DevToolsSession::InjectSaveShortcutInput() noexcept {

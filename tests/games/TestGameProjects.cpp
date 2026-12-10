@@ -377,9 +377,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        std::string Error;
         // Engine-only scenes run here: no handoff.
-        CHECK_FALSE(Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json", Error));
+        const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
+        REQUIRE_FALSE(SameProcess);
+        CHECK(SameProcess.error().Code == core::ErrorCode::Refused);
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
         // The third person sample's own scenes are listed for handoff; this engine-only process cannot read them.
@@ -390,7 +391,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         REQUIRE(GameScene != Others.end());
         CHECK(GameScene->Project == "third_person_sample");
 
-        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project, Error));
+        CHECK(
+            Session.RequestSceneHandoff(GameScene->ScenePath, "no_such_game").error().Code == core::ErrorCode::NotFound
+        );
+        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project));
         const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
         REQUIRE(Handoff.has_value());
         const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
