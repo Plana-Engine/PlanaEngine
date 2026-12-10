@@ -1,8 +1,8 @@
 // Agent scene tools: scene_load/save/reload/clear, tuning_inspect/patch and material_inspect/patch/reset.
 
 #include <string>
-#include <utility>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
@@ -173,7 +173,10 @@ core::Result<core::Json> AgentDispatcher::HandleMaterial(std::string_view Action
         return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
     }
     if (Path.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "material_patch needs path (<model>/mat_<n>, from material_inspect)");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "material_patch needs path (<model>/mat_<n>, from material_inspect)"
+        );
     }
     if (!Params.Contains("fields")) {
         return core::Fail(

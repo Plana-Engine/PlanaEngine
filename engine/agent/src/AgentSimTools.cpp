@@ -114,7 +114,10 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             }
             if (InObject.Contains("actions") && !InObject["actions"].IsNull()) {
                 if (!InObject["actions"].IsArray()) {
-                    return core::Fail(core::ErrorCode::InvalidData, "'inputs.actions' must be an array of input action names");
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        "'inputs.actions' must be an array of input action names"
+                    );
                 }
                 for (const auto& ActionName : InObject["actions"].Elements()) {
                     if (!ActionName.IsString()) {
@@ -130,13 +133,19 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             }
             if (InObject.Contains("axes") && !InObject["axes"].IsNull()) {
                 if (!InObject["axes"].IsObject()) {
-                    return core::Fail(core::ErrorCode::InvalidData, "'inputs.axes' must be an object of axis name -> number");
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        "'inputs.axes' must be an object of axis name -> number"
+                    );
                 }
                 for (const auto& AxisItem : InObject["axes"].Members()) {
                     const std::string& AxisName = AxisItem.first;
                     const core::Json& AxisValue = AxisItem.second;
                     if (!AxisValue.IsNumber()) {
-                        return core::Fail(core::ErrorCode::InvalidData, std::format("inputs.axes.{} must be a number", AxisName));
+                        return core::Fail(
+                            core::ErrorCode::InvalidData,
+                            std::format("inputs.axes.{} must be a number", AxisName)
+                        );
                     }
                     std::string Context;
                     if (std::string Error;
@@ -154,7 +163,10 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
                 return core::Fail(core::ErrorCode::InvalidData, "'inputs.repeat' must be in 1..10000");
             }
             if (StagedInputs.size() + RepeatCount > 100000u) {
-                return core::Fail(core::ErrorCode::InvalidData, "total expanded 'inputs' count exceeds safety cap (100000)");
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "total expanded 'inputs' count exceeds safety cap (100000)"
+                );
             }
             for (u32 Rep = 0; Rep < RepeatCount; ++Rep) {
                 StagedInputs.push_back(Frame);
@@ -214,18 +226,27 @@ core::Result<void> AgentDispatcher::ValidateObserveSpecification(const core::Jso
         const core::Json& Value = Item.second;
         if (Key == "entities") {
             if (!Value.IsArray()) {
-                return core::Fail(core::ErrorCode::InvalidData, "'observe.entities' must be an array of names or {name|uuid} objects");
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "'observe.entities' must be an array of names or {name|uuid} objects"
+                );
             }
             for (const core::Json& Entry : Value.Elements()) {
                 if (!Entry.IsString() && !Entry.IsObject()) {
-                    return core::Fail(core::ErrorCode::InvalidData, "'observe.entities' entries must be a name string or an object");
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        "'observe.entities' entries must be a name string or an object"
+                    );
                 }
             }
         } else if (Key == "subsystems") {
             if (!Value.IsArray() || !std::ranges::all_of(Value.Elements(), [](const core::Json& V) {
                     return V.IsString();
                 })) {
-                return core::Fail(core::ErrorCode::InvalidData, "'observe.subsystems' must be an array of subsystem names");
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "'observe.subsystems' must be an array of subsystem names"
+                );
             }
         } else if (Key == "game" || Key == "input") {
             if (!Value.IsBool()) {
@@ -233,10 +254,16 @@ core::Result<void> AgentDispatcher::ValidateObserveSpecification(const core::Jso
             }
         } else if (Key == "capture") {
             if (!Value.IsObject() && !Value.IsBool()) {
-                return core::Fail(core::ErrorCode::InvalidData, "'observe.capture' must be a boolean or a render_capture params object");
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    "'observe.capture' must be a boolean or a render_capture params object"
+                );
             }
         } else {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("unknown 'observe.{}' (expected entities, subsystems, game, input, capture)", Key));
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("unknown 'observe.{}' (expected entities, subsystems, game, input, capture)", Key)
+            );
         }
     }
     return {};
@@ -307,11 +334,14 @@ core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const core::Json& Pa
         return core::Fail(std::move(Read).error());
     }
     if (Speed < runtime::Runtime::MinPlaySpeed || Speed > runtime::Runtime::MaxPlaySpeed) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format(
-            "speed must be between {} and {}",
-            runtime::Runtime::MinPlaySpeed,
-            runtime::Runtime::MaxPlaySpeed
-        ));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "speed must be between {} and {}",
+                runtime::Runtime::MinPlaySpeed,
+                runtime::Runtime::MaxPlaySpeed
+            )
+        );
     }
     const f64 Previous = TargetRuntime.GetPlaySpeed();
     TargetRuntime.SetPlaySpeed(Speed);

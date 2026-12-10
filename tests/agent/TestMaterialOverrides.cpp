@@ -101,9 +101,7 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     );
     REQUIRE_FALSE(UnknownField.has_value());
     CHECK(UnknownField.error().Code == core::ErrorCode::InvalidData);
-    CHECK_FALSE(
-        agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"role", "Tail"}}).has_value()
-    );
+    CHECK_FALSE(agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"role", "Tail"}}).has_value());
     CHECK_FALSE(
         agent::PatchMaterial(Engine, "engine://models/toon_test_kit/mat_5", {{"toon_params", {1, 2, 3, 4, 5}}})
             .has_value()

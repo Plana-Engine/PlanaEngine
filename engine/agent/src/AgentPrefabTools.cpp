@@ -38,7 +38,10 @@ namespace plana::agent {
 namespace {
 
 // Reads an optional WorldPosition64 param: empty when it is absent, InvalidData when it is malformed.
-core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(const core::Json& Params, std::string_view Key) {
+core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
+    const core::Json& Params,
+    std::string_view Key
+) {
     const core::Json* const Value = Params.Find(Key);
     if (Value == nullptr || Value->IsNull()) {
         return std::optional<core::WorldPosition64>{};
@@ -138,7 +141,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     const core::Json* const PrefabParam = Params.Find("prefab");
     const std::string* const PrefabText = (PrefabParam != nullptr) ? PrefabParam->AsString() : nullptr;
     if (PrefabText == nullptr) {
-        return core::Fail(core::ErrorCode::InvalidData, "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json"
+        );
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(*PrefabText)};
@@ -156,7 +162,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     const std::string ParentText = Params.StringOr("parent", "");
     if (!ParentText.empty() &&
         (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
-        return core::Fail(core::ErrorCode::InvalidData, "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)"
+        );
     }
 
     const core::Result<std::optional<core::WorldPosition64>> Position = ReadOptionalPosition(Params, "position");
@@ -172,7 +181,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
     }
     const bool HasLookAt = LookAt->has_value();
     if (HasLookAt && Spawn.Options.Parent.IsSet()) {
-        return core::Fail(core::ErrorCode::InvalidData, "look_at cannot be combined with parent: the root's rotation is relative to its parent");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "look_at cannot be combined with parent: the root's rotation is relative to its parent"
+        );
     }
 
     // Reads and checks the whole prefab and every instance Uuid before anything is created; a refusal leaves the world
@@ -215,10 +227,16 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     const std::string PrefabText = Params.StringOr("prefab", "");
     const std::string OutputPath = Params.StringOr("output_path", "");
     if (PrefabText.empty() || OutputPath.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required"
+        );
     }
     if (!TargetRuntime.IsGraphicsActive()) {
-        return core::Fail(core::ErrorCode::Unsupported, "prefab_thumbnail needs rendering; start the engine with --render");
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "prefab_thumbnail needs rendering; start the engine with --render"
+        );
     }
     const world::EntityId Camera = world::SelectActiveCamera(WorldRef).Entity;
     if (!Camera.IsValid()) {
@@ -289,7 +307,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     const std::string PathText = Params.StringOr("path", "");
     core::Uuid RootUuid{};
     if (!core::Uuid::TryParse(Params.StringOr("uuid", ""), RootUuid) || !RootUuid.IsValid()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'uuid' must be the uuid of the entity to save as a prefab (with its children)");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'uuid' must be the uuid of the entity to save as a prefab (with its children)"
+        );
     }
     if (const std::string Problem = world::CheckPrefabPathForm(PathText); !Problem.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, Problem);
@@ -341,7 +362,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     std::string ReadError;
     if (WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, ReadError) == nullptr) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        return core::Fail(core::ErrorCode::InvalidData, std::format("the new prefab does not read back, so nothing changed: {}", ReadError));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("the new prefab does not read back, so nothing changed: {}", ReadError)
+        );
     }
 
     const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);

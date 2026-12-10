@@ -147,8 +147,8 @@ bool AgentDispatcher::InvokeMethod(
     if (!Result) {
         // render_capture and engine_rebuild_restart fail while running, the other tools on what their params ask.
         OutErrorCode = (Method == "render_capture" || Method == "engine_rebuild_restart") ? RpcExecutionError
-            : (Result.error().Code == core::ErrorCode::Internal)                           ? RpcMethodNotFound
-                                                                                           : RpcInvalidParams;
+            : (Result.error().Code == core::ErrorCode::Internal)                          ? RpcMethodNotFound
+                                                                                          : RpcInvalidParams;
         OutErrorMessage = std::move(Result).error().Message;
         return false;
     }
@@ -217,8 +217,8 @@ core::Result<core::Json> AgentDispatcher::RunTool(std::string_view Method, const
     }
     if (Method == "scene_load" || Method == "scene_reload" || Method == "scene_clear") {
         core::Result<core::Json> Replaced = (Method == "scene_load") ? HandleSceneLoad(Params)
-            : (Method == "scene_reload")                               ? HandleSceneReload(Params)
-                                                                       : HandleSceneClear(Params);
+            : (Method == "scene_reload")                             ? HandleSceneReload(Params)
+                                                                     : HandleSceneClear(Params);
         if (Replaced && UndoJournal != nullptr) {
             UndoJournal->NoteSceneReplaced();
         }

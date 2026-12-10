@@ -102,10 +102,13 @@ core::Result<void> ValidateTransformParenting(
         }
     }
     if (!RootOnly.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format(
-            "ChildOf is not allowed with the {} component: it only works on an entity without a parent",
-            RootOnly
-        ));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "ChildOf is not allowed with the {} component: it only works on an entity without a parent",
+                RootOnly
+            )
+        );
     }
     if (std::string Error; !TargetWorld.ValidateParent(Entity, ParentId, Error)) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
@@ -332,7 +335,8 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
 
     const core::Json* SpawnComponents =
         (Params.Contains("components") && !Params["components"].IsNull()) ? &Params["components"] : nullptr;
-    if (core::Result<void> Parenting = ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt);
+    if (core::Result<void> Parenting =
+            ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt);
         !Parenting) {
         return core::Fail(std::move(Parenting).error());
     }

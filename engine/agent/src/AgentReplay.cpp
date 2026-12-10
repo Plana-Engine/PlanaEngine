@@ -77,7 +77,10 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
             ? *Params["path"].AsString()
             : MakeDefaultReplayPath(TargetRuntime);
         if (!EndsWith(Path, ReplayFileSuffix)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path));
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path)
+            );
         }
         if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
             return core::Fail(
@@ -115,7 +118,10 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
     const auto& Path = *Params["path"].AsString();
     const bool RunToEnd = Params["run_to_end"].AsBool().value_or(false);
     if (RunToEnd && Params.Contains("watch_last_sec")) {
-        return core::Fail(core::ErrorCode::InvalidData, "use either run_to_end (no watching) or watch_last_sec, not both");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "use either run_to_end (no watching) or watch_last_sec, not both"
+        );
     }
     std::string Text;
     if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty() || !TargetRuntime.GetVfs().ReadText(Path, Text)) {

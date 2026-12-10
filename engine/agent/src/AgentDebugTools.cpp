@@ -167,7 +167,10 @@ core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const core::Json& Para
         if (!Params.Contains("start") || !Params.Contains("end") ||
             !core::FieldCodec<core::WorldPosition64>::FromJson(Params["start"], Start, Error) ||
             !core::FieldCodec<core::WorldPosition64>::FromJson(Params["end"], End, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays");
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
+            );
         }
         Debug.AddLine(Start, End, Color, DepthTest, Duration);
     } else if (Kind == "box") {

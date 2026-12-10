@@ -4,8 +4,8 @@
 #include <cmath>
 #include <format>
 #include <string>
-#include <utility>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
@@ -85,7 +85,10 @@ public:
         const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
         std::string PatchError;
         if (!Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames()));
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames())
+            );
         }
         Previous = Before;
         Active = true;
@@ -120,11 +123,14 @@ constexpr u32 MaxClipWaitFrames = 120;
         return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'version'");
     }
     if (Metadata["version"].AsI64().value_or(0) != runtime::CaptureMetadataVersion) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format(
-            "capture metadata version {} is not supported (this build reads {})",
-            Metadata["version"].AsI64().value_or(0),
-            runtime::CaptureMetadataVersion
-        ));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "capture metadata version {} is not supported (this build reads {})",
+                Metadata["version"].AsI64().value_or(0),
+                runtime::CaptureMetadataVersion
+            )
+        );
     }
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
@@ -213,8 +219,7 @@ constexpr u32 MaxClipWaitFrames = 120;
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
             // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
-            if (std::string Error;
-                !WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], Error) ||
+            if (std::string Error; !WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], Error) ||
                 !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], Error)) {
                 return core::Fail(core::ErrorCode::InvalidData, "camera: " + Error);
             }
@@ -301,7 +306,10 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         }
         ResolvedOutputPath = std::move(OutputPath).value();
         if (!render::SavePng(ResolvedOutputPath, Captured, CaptureMetadataText)) {
-            return core::Fail(core::ErrorCode::IoFailed, std::format("Failed to save PNG to '{}'", *Params["output_path"].AsString()));
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("Failed to save PNG to '{}'", *Params["output_path"].AsString())
+            );
         }
     }
 
@@ -325,7 +333,10 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
 
         render::ImageRgba8 GoldenImage{};
         if (!render::LoadPng(*GoldenToLoad, GoldenImage)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("Failed to load golden reference PNG '{}'", RawGolden));
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("Failed to load golden reference PNG '{}'", RawGolden)
+            );
         }
 
         render::GoldenDiffThresholds Thresholds{};
@@ -450,7 +461,10 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
 
 core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::Json& Params) {
     if (!Params.Contains("path") || !Params["path"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')"
+        );
     }
     const auto& Path = *Params["path"].AsString();
     const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
@@ -459,15 +473,21 @@ core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::J
     }
     std::string Text;
     if (!render::ReadPngCaptureMetadata(*Physical, Text)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format(
-            "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
-            Path,
-            render::CaptureMetadataPngKey
-        ));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
+                Path,
+                render::CaptureMetadataPngKey
+            )
+        );
     }
     core::Json Metadata = core::Json::Parse(Text).value_or(core::Json());
     if (!Metadata.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' capture metadata is not a JSON object", Path));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' capture metadata is not a JSON object", Path)
+        );
     }
     return Metadata;
 }
