@@ -207,14 +207,20 @@ jobs:
         if: env.RUN_BUILD == 'true'
         uses: actions/checkout@v7
 
-      # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
-      # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
-      # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
       - name: Read runner image version
         id: runner-image
         if: env.RUN_BUILD == 'true'
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
+      # vcpkg rebuilds ports when the tools in their ABI hashes change, but an exact cache-key hit is never saved
+      # again, so the key names those tools (scripts/ci/vcpkg_toolchain_id.sh): a changed tool re-saves once, while a
+      # runner image update that keeps them shares the old entry instead of saving a duplicate ~1 GB copy.
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
 
       # PRs and dispatched runs only restore; main pushes save (below), so PR branches never evict each
       # other's entries from the shared 10 GB cache and every PR reuses main's archives.
@@ -227,10 +233,16 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
           restore-keys: |
-            vcpkg-win-${{ steps.runner-image.outputs.version }}-
+            vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-
             vcpkg-win-
+
+      - name: Count restored vcpkg archives
+        id: vcpkg-archives
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: bash scripts/ci/check_vcpkg_cache_key.sh count "$LOCALAPPDATA/vcpkg/archives" >> "$GITHUB_OUTPUT"
 
       - name: Setup MSVC Developer Command Prompt
         if: env.RUN_BUILD == 'true'
@@ -330,6 +342,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
+
+      - name: Check the vcpkg cache key
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
+        shell: bash
+        run: bash scripts/ci/check_vcpkg_cache_key.sh check "$LOCALAPPDATA/vcpkg/archives" "${{ steps.vcpkg-archives.outputs.count }}"
 
       # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
       # windows-debug and windows-release produce identical archives; the first to finish saves the shared entry.
@@ -610,20 +627,30 @@ jobs:
         if: env.RUN_BUILD == 'true'
         run: python3 -m pip install clang-tidy==22.1.8
 
-      # vcpkg rebuilds ports when the runner image's compiler changes, but an exact cache-key hit is never saved
-      # again, so a key without the image version would keep every later run rebuilding them. Keying on the image
-      # version re-saves once per image update; restore-keys still reuse the archives of unchanged ports.
+      # Keyed on the tools in vcpkg's ABI hashes, not the runner image (see the Windows job).
       # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
+      - name: Read vcpkg toolchain
+        id: vcpkg-toolchain
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: bash scripts/ci/vcpkg_toolchain_id.sh "${CXX:-c++}" --version >> "$GITHUB_OUTPUT"
+
       - name: Restore vcpkg binary archives
         id: vcpkg-cache
         if: env.RUN_BUILD == 'true'
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-linux-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
           restore-keys: |
-            vcpkg-linux-${{ steps.runner-image.outputs.version }}-
+            vcpkg-linux-${{ steps.vcpkg-toolchain.outputs.id }}-
             vcpkg-linux-
+
+      - name: Count restored vcpkg archives
+        id: vcpkg-archives
+        if: env.RUN_BUILD == 'true'
+        shell: bash
+        run: bash scripts/ci/check_vcpkg_cache_key.sh count ~/.cache/vcpkg/archives >> "$GITHUB_OUTPUT"
 
       - name: Locate vcpkg
         if: env.RUN_BUILD == 'true'
@@ -806,6 +833,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash scripts/ci/delete_old_build_caches.sh "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-" "${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}"
+
+      - name: Check the vcpkg cache key
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && steps.vcpkg-cache.outputs.cache-hit == 'true' }}
+        shell: bash
+        run: bash scripts/ci/check_vcpkg_cache_key.sh check ~/.cache/vcpkg/archives "${{ steps.vcpkg-archives.outputs.count }}"
 
       # All presets build the same ports; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
