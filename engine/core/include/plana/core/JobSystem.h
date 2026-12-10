@@ -44,6 +44,9 @@ private:
 // Supports nested Dispatch/ParallelFor and help-while-waiting without deadlocks.
 class JobSystem {
 public:
+    // An engine service (plana/world/EngineService.h): systems declare it in their view to use it.
+    static constexpr std::string_view ServiceName = "JobSystem";
+
     JobSystem() = default;
     ~JobSystem();
 

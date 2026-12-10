@@ -171,8 +171,8 @@ struct EvaluateSampleInput {
 struct EvaluationWorkItem {
     world::EntityId Entity{};
     f32 EffectiveDeltaSec = 0.0f;
-    SkinnedMeshComponent* SkeletonMesh = nullptr;
-    AnimatorComponent* Animator = nullptr;
+    const SkinnedMeshComponent* SkeletonMesh = nullptr;
+    const AnimatorComponent* Animator = nullptr;
     // What the Animator plays: at most one of the two (neither = the bind pose).
     const AnimationClipPlayerComponent* ClipPlayer = nullptr;
     const AnimationGraphPlayerComponent* GraphPlayer = nullptr;
@@ -188,8 +188,8 @@ struct EvaluationWorkItem {
     bool HasRootOffset = false;
     core::Vec3 RootOffsetModelM{0.0f, 0.0f, 0.0f};
     f32 RootYawOffsetRad = 0.0f;
-    LookAtIkComponent* LookAtComponent = nullptr;
-    HandIkComponent* HandComponent = nullptr;
+    const LookAtIkComponent* LookAtComponent = nullptr;
+    const HandIkComponent* HandComponent = nullptr;
     const ExpressionComponent* Expression = nullptr;
     // An external clock drives the clip this tick: auto blink pauses (the clip's morph keys own the face).
     bool ExternalDrive = false;

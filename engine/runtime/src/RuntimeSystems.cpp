@@ -13,12 +13,15 @@
 #include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "TimelineSystems.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/physics/CharacterComponents.h"
@@ -40,20 +43,8 @@ namespace plana::runtime {
 
 namespace {
 
-// The tick's time and input and the frame's time: World resources the runtime sets from initialization on and
-// replaces before every tick and frame (plana/world/Time.h).
-const world::FixedTime& TickTime(const world::World& ActiveWorld) {
-    const auto* const Time = ActiveWorld.TryGetResource<world::FixedTime>();
-    PLANA_ASSERT(Time != nullptr, "FixedTime is set at runtime initialization");
-    return *Time;
-}
-
-const gameplay::PlayerInputs& TickInput(const world::World& ActiveWorld) {
-    const auto* const Input = ActiveWorld.TryGetResource<gameplay::PlayerInputs>();
-    PLANA_ASSERT(Input != nullptr, "PlayerInputs is set at runtime initialization");
-    return *Input;
-}
-
+// The frame's time: a World resource the runtime sets from initialization on and replaces before every frame
+// (plana/world/Time.h).
 const world::FrameTime& RenderedFrameTime(const world::World& ActiveWorld) {
     const auto* const Time = ActiveWorld.TryGetResource<world::FrameTime>();
     PLANA_ASSERT(Time != nullptr, "FrameTime is set at runtime initialization");
@@ -89,261 +80,28 @@ bool Runtime::RegisterEngineSystems() {
             AllAdded = false;
         }
     };
+    // Services several modules' systems use.
+    Self->ActiveWorld.SetService(Self->Assets);
+    Self->ActiveWorld.SetService(Self->Jobs);
+    Self->ActiveWorld.SetService(Self->EngineTuningService);
+    Self->ActiveWorld.SetService(Self->RenderTuningService);
+    Self->ActiveWorld.SetService(Self->ToonTuningService);
     {
         std::string Error;
         AddModule(world::AddWorldSystems(Self->Systems, Error), Error);
         AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Error), Error);
         AddModule(AddCameraLensSystems(Self->Systems, Error), Error);
+        AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines, Error), Error);
         AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics, Error), Error);
+        AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig, Error), Error);
+        AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation, Error), Error);
+        AddModule(AddHumanoidSystems(Self->Systems, Error), Error);
         AddModule(world::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
-    }
-
-    // --- Input (per fixed tick) ---
-    // Timeline right after the clock: performer clip time, camera and sun for this tick, ahead of every anim.* and
-    // camera system that reads them.
-    Add(world::SystemDescription{
-        .Name = "runtime.timeline",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<world::AudioClock, world::TimelineComponent, world::DirectionalLightComponent>(),
-        .Writes = world::Access<
-            world::TimelineRuntimeComponent,
-            world::DirectionalLightRuntimeComponent,
-            world::TransformComponent,
-            world::CameraComponent,
-            world::ProjectionComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            StepTimelines();
-        },
-    });
-
-    // --- PrePhysics ---
-    Add(world::SystemDescription{
-        .Name = "runtime.root_motion_handoff",
-        .Stage = world::SystemStage::PrePhysics,
-        .Reads = world::Access<anim::AnimatorComponent, physics::CharacterControllerComponent>(),
-        .Writes = world::Access<world::TransformComponent, anim::AnimatorRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            HandOffRootMotionToPhysics(Self->ActiveWorld);
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "runtime.ragdoll_activation",
-        .Stage = world::SystemStage::PrePhysics,
-        .Reads = world::Access<
-            world::TransformComponent,
-            physics::CharacterControllerComponent,
-            anim::SkinnedMeshComponent,
-            anim::SkinnedMeshRuntimeComponent,
-            anim::LeaderPoseComponent,
-            anim::AnimatorRuntimeComponent>(),
-        .Writes = world::Access<
-            physics::RagdollComponent,
-            physics::RagdollRuntimeComponent,
-            physics::CharacterControllerRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics);
-        },
-    });
-
-    // --- PostPhysics ---
-    Add(world::SystemDescription{
-        .Name = "runtime.humanoid_post_physics",
-        .Stage = world::SystemStage::PostPhysics,
-        .Reads = world::Access<
-            physics::CharacterControllerComponent,
-            physics::CharacterMoveInputComponent,
-            physics::CharacterExternalControlComponent,
-            physics::CharacterControllerRuntimeComponent,
-            physics::RagdollComponent,
-            physics::RagdollRuntimeComponent,
-            anim::SkinnedMeshComponent,
-            anim::SkinnedMeshRuntimeComponent,
-            anim::LeaderPoseComponent,
-            world::GlobalTransformComponent,
-            world::GlobalVisibilityComponent,
-            anim::AnimatorComponent,
-            anim::FootPlacementComponent,
-            world::FixedTime>(),
-        .Writes = world::Access<
-            world::TransformComponent,
-            anim::AnimatorRuntimeComponent,
-            anim::FootPlacementRuntimeComponent,
-            anim::CrouchPoseComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            SyncPostPhysicsHumanoidState(
-                Self->ActiveWorld,
-                Self->Physics,
-                Self->Animation,
-                Self->Assets,
-                static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec),
-                TickTime(Self->ActiveWorld).Deterministic,
-                Self->RenderTuning.GetParams().DrawHumanoidSkeleton
-            );
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "runtime.camera_rig",
-        .Stage = world::SystemStage::PostPhysics,
-        .Reads = world::Access<
-            world::ChildOfComponent,
-            world::BoneSocketRuntimeComponent,
-            world::VisibilityComponent,
-            gameplay::ThirdPersonCameraComponent,
-            gameplay::FirstPersonCameraComponent,
-            world::NameComponent,
-            physics::CharacterControllerRuntimeComponent,
-            physics::RigidBodyRuntimeComponent,
-            gameplay::PlayerComponent,
-            world::FixedTime,
-            gameplay::PlayerInputs>(),
-        .Writes = world::Access<
-            world::TransformComponent,
-            world::CameraComponent,
-            world::ProjectionComponent,
-            world::GlobalTransformComponent,
-            world::GlobalVisibilityComponent,
-            gameplay::ThirdPersonCameraRuntimeComponent,
-            gameplay::FirstPersonCameraRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            (void)Self->CameraRig.Step(
-                Self->ActiveWorld,
-                Self->Physics,
-                TickInput(Self->ActiveWorld),
-                static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec)
-            );
-            Self->ActiveWorld.SyncTransforms();
-        },
-    });
-
-    // --- Animation ---
-    // One system per AnimationStage, in AnimationStageOrder (AnimationEngine.h). Every stage after prepare reads the
-    // components of the entities prepare picked.
-    const world::SystemAccess AnimationItemReads = world::Access<
-        anim::SkinnedMeshComponent,
-        anim::LeaderPoseComponent,
-        world::GlobalVisibilityComponent,
-        anim::AnimatorComponent,
-        anim::AnimationClipPlayerComponent,
-        anim::AnimationGraphPlayerComponent,
-        anim::FootPlacementComponent,
-        anim::FootPlacementRuntimeComponent,
-        anim::FootLockComponent,
-        anim::LocomotionLeanComponent,
-        anim::StrideWarpingComponent,
-        anim::LandingAbsorptionComponent,
-        anim::CrouchPoseComponent,
-        anim::LookAtIkComponent,
-        anim::HandIkComponent,
-        anim::ExpressionComponent,
-        anim::SpringBoneComponent,
-        world::FixedTime>();
-    const auto RunAnimationStage = [this](anim::AnimationStage Stage) {
-        Self->Animation.RunStage(
-            Stage,
-            Self->ActiveWorld,
-            Self->Assets,
-            Self->Jobs,
-            static_cast<f32>(TickTime(Self->ActiveWorld).DeltaSec),
-            TickTime(Self->ActiveWorld).Deterministic
-        );
-    };
-    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
-        world::SystemDescription Description{
-            .Name = std::string(Stage.SystemName),
-            .Stage = world::SystemStage::Animation,
-            .Reads = AnimationItemReads,
-            .Writes = world::Access<
-                anim::AnimatorRuntimeComponent,
-                anim::SkinnedMeshRuntimeComponent,
-                anim::SpringBoneRuntimeComponent,
-                world::BoneSocketRuntimeComponent>(),
-        };
-        switch (Stage.Stage) {
-            case anim::AnimationStage::Prepare:
-                Description.Reads = Description.Reads.With(
-                    world::Access<
-                        world::TransformComponent,
-                        world::GlobalTransformComponent,
-                        world::ActiveCamera,
-                        world::BoneSocketComponent,
-                        world::ChildOfComponent>()
-                );
-                Description.Run = [this, RunAnimationStage](world::SystemContext& /*Context*/) {
-                    core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
-                    const world::World& ReadWorld = Self->ActiveWorld;
-                    const auto* CameraTransform =
-                        ReadWorld.TryGet<world::GlobalTransformComponent>(world::ActiveCameraOf(ReadWorld));
-                    if (CameraTransform != nullptr) {
-                        ViewerPosition = CameraTransform->Position;
-                    }
-                    Self->Animation.SetViewerWorldPosition(ViewerPosition);
-                    const world::EngineTuningParams& EngParams = Self->EngineTuning.GetParams();
-                    Self->Animation.SetLodThrottleConfig(
-                        anim::AnimationLodThrottleConfig{
-                            .Enabled = EngParams.EnableAnimationLodThrottling,
-                            .HalfRateDistanceM = EngParams.AnimationLodHalfRateDistanceM,
-                            .QuarterRateDistanceM = std::max(
-                                EngParams.AnimationLodHalfRateDistanceM + 1.0f,
-                                EngParams.AnimationLodQuarterRateDistanceM
-                            ),
-                        }
-                    );
-                    RunAnimationStage(anim::AnimationStage::Prepare);
-                };
-                break;
-            case anim::AnimationStage::Finish:
-                // Morphs, the tick's notifies, then where each bone socket's bone is (and the world poses again).
-                Description.Reads = Description.Reads.With(
-                    world::Access<
-                        world::TransformComponent,
-                        world::BoneSocketComponent,
-                        world::ChildOfComponent,
-                        world::VisibilityComponent>()
-                );
-                Description.Writes = Description.Writes.With(
-                    world::Access<
-                        world::GlobalTransformComponent,
-                        world::GlobalVisibilityComponent,
-                        anim::AnimationNotifyMessage>()
-                );
-                Description.Run = [RunAnimationStage](world::SystemContext& /*Context*/) {
-                    RunAnimationStage(anim::AnimationStage::Finish);
-                };
-                break;
-            case anim::AnimationStage::State:
-            case anim::AnimationStage::Trajectory:
-            case anim::AnimationStage::MotionMatching:
-            case anim::AnimationStage::Pose:
-            case anim::AnimationStage::Adjust:
-            case anim::AnimationStage::SpringBone:
-                Description.Run = [RunAnimationStage, Which = Stage.Stage](world::SystemContext& /*Context*/) {
-                    RunAnimationStage(Which);
-                };
-                break;
-        }
-        Add(std::move(Description));
     }
 
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.
-    Add(world::SystemDescription{
-        .Name = "runtime.camera_focus",
-        .Stage = world::SystemStage::RenderSync,
-        .Reads = world::Access<
-            world::GlobalTransformComponent,
-            world::CameraComponent,
-            world::DepthOfFieldComponent,
-            anim::SkinnedMeshComponent,
-            anim::SkinnedMeshRuntimeComponent,
-            anim::LeaderPoseComponent,
-            anim::AnimatorRuntimeComponent,
-            world::FrameTime>(),
-        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            UpdateCameraFocus(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec));
-        },
-    });
     Add(world::SystemDescription{
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
@@ -352,6 +110,7 @@ bool Runtime::RegisterEngineSystems() {
             world::ChildOfComponent,
             world::BoneSocketRuntimeComponent,
             world::GlobalTransformComponent,
+            world::GlobalVisibilityComponent,
             world::GlobalTransformRuntimeComponent,
             world::CameraComponent,
             world::FreeFlyCameraComponent,
@@ -378,13 +137,12 @@ bool Runtime::RegisterEngineSystems() {
             anim::SkinnedMeshRuntimeComponent,
             anim::AnimatorRuntimeComponent,
             anim::FootPlacementRuntimeComponent,
-            world::FrameTime>(),
-        .Writes =
-            world::Access<world::GlobalTransformComponent, world::GlobalVisibilityComponent, world::ActiveCamera>(),
+            world::FrameTime,
+            world::ActiveCamera>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             if (IsGraphicsActive()) {
                 const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-                render::RenderScene Built = BuildWorldRenderScene({
+                render::RenderScene Built = ExtractWorldRenderScene({
                     .CommitMotionHistory = true,
                     .AgeDebugPrimitives = true,
                     .WaitForAssets = SyncAssets,
@@ -393,7 +151,6 @@ bool Runtime::RegisterEngineSystems() {
                 Built.DeltaSec = static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec);
                 Self->RendererLayer->SetRenderScene(std::move(Built));
             } else {
-                Self->ActiveWorld.SyncTransforms();
                 Self->ActiveWorld.GetDebugDraw().EndFrame();
             }
         },
@@ -417,16 +174,24 @@ bool Runtime::RegisterEngineSystems() {
         "physics.sync_to_world",
         "world.sync_transforms",
         "runtime.humanoid_post_physics",
-        "runtime.camera_rig",
+        "anim.ragdoll_pose",
+        "gameplay.camera_rig",
+        "world.sync_camera_transforms",
     };
-    // Animation: one system per AnimationStage, then particles, once game systems have sent their play and burst
-    // requests and every emitter transform is final.
+    // Animation: one system per AnimationStage, the world poses of bone socket children, then particles, once game
+    // systems have sent their play and burst requests and every emitter transform is final.
     for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
         EngineOrder.emplace_back(Stage.SystemName);
     }
+    EngineOrder.emplace_back("world.sync_animated_transforms");
     EngineOrder.insert(
         EngineOrder.end(),
-        {"world.particles", "runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
+        {"world.particles",
+         "world.sync_frame_transforms",
+         "world.select_active_camera",
+         "runtime.camera_focus",
+         "world.particle_frame",
+         "runtime.render_extract"}
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));
 

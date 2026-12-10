@@ -9,6 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "LookTuningServices.h"
+#include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
@@ -39,19 +41,6 @@
 
 namespace plana::runtime {
 
-// A timeline entity's loaded clips and open music stream. A cache: dropping it only reloads the assets and reopens the
-// stream at the timeline's current time.
-struct TimelineCacheEntry {
-    std::string ClipPath;
-    std::string CameraClipPath;
-    std::string AudioPath;
-    asset::AnimationLease Clip;
-    asset::AnimationLease CameraClip;
-    audio::AudioStreamHandle Stream{};
-    bool AudioFailed = false;
-    bool StreamPlaying = false;
-};
-
 struct Runtime::Impl {
     // First, so it records the log lines of every other member's construction and teardown.
     core::LogHistory Logs;
@@ -67,6 +56,7 @@ struct Runtime::Impl {
     asset::AssetManager Assets;
     world::World ActiveWorld;
     world::EngineTuningStore EngineTuning;
+    world::EngineTuningService EngineTuningService{.Store = &EngineTuning};
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
@@ -83,7 +73,9 @@ struct Runtime::Impl {
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     RenderTuningStore RenderTuning;
+    runtime::RenderTuningService RenderTuningService{.Store = &RenderTuning};
     ToonTuningStore ToonTuning;
+    runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
     EnvironmentTuningStore EnvironmentTuning;
     RenderLookLutCache LookLutCache;
@@ -157,8 +149,8 @@ struct Runtime::Impl {
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
 
-    // Per timeline entity (RuntimeTimeline.cpp).
-    std::map<world::EntityId, TimelineCacheEntry> Timelines;
+    // runtime.timeline's clips and music streams (TimelineSystems.h).
+    TimelinePlayer Timelines{Vfs, Config};
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.

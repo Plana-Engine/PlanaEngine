@@ -548,60 +548,6 @@ const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
     return Description;
 }
 
-world::EntityId FindPoseOwner(const world::World& World, world::EntityId Entity) noexcept {
-    const auto* Shown = World.TryGet<SkinnedMeshRuntimeComponent>(Entity);
-    const auto* Follower = World.TryGet<LeaderPoseComponent>(Entity);
-    if (Shown == nullptr || Follower == nullptr || !Shown->ShowsLeaderPose) {
-        return Entity;
-    }
-    const world::EntityId Leader = World.Resolve(Follower->Leader);
-    return Leader.IsValid() ? Leader : Entity;
-}
-
-namespace {
-
-[[nodiscard]] const SkinnedMeshRuntimeComponent* FindShownPose(
-    const world::World& World,
-    world::EntityId Entity
-) noexcept {
-    return World.TryGet<SkinnedMeshRuntimeComponent>(FindPoseOwner(World, Entity));
-}
-
-}  // namespace
-
-std::span<const core::Mat4> FindSkinningPalette(const world::World& World, world::EntityId Entity) noexcept {
-    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
-    return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
-}
-
-std::span<const core::Mat4> FindModelSpaceMatrices(const world::World& World, world::EntityId Entity) noexcept {
-    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
-    return Shown != nullptr ? std::span<const core::Mat4>(Shown->ModelSpaceMatrices) : std::span<const core::Mat4>{};
-}
-
-const asset::HumanoidAvatarData* FindEntityAvatar(const world::World& World, world::EntityId Entity) noexcept {
-    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
-    return Shown != nullptr ? Shown->Avatar.get() : nullptr;
-}
-
-std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(
-    const world::World& World,
-    world::EntityId Entity
-) noexcept {
-    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
-    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->MorphWeights)
-                            : std::span<const ActiveMorphWeightEntry>{};
-}
-
-std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
-    const world::World& World,
-    world::EntityId Entity
-) noexcept {
-    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(World, Entity);
-    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->PreviousMorphWeights)
-                            : std::span<const ActiveMorphWeightEntry>{};
-}
-
 void ResolveTargetState(
     const AnimatorComponent& Animator,
     const AnimationGraphPlayerComponent* GraphPlayer,
@@ -690,6 +636,17 @@ const core::TypeDescriptor& AnimationPostureRequest::DescribeType() {
         )
             .Field("Target", &AnimationPostureRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
             .EnumField("Posture", &AnimationPostureRequest::Posture, core::FieldFlags::Default, "Posture")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& AnimationRagdollPoseRequest::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationRagdollPoseRequest>(
+            "AnimationRagdollPoseRequest",
+            "Limb world poses of an active ragdoll after this tick's physics step"
+        )
+            .Field("Target", &AnimationRagdollPoseRequest::Target, core::FieldFlags::Default, "Entity with a Ragdoll")
             .Build();
     return Description;
 }

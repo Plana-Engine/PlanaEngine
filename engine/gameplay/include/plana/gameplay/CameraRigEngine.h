@@ -12,9 +12,12 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
+#include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/ProfileTuningStore.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -177,7 +180,7 @@ struct FirstPersonCameraRuntimeComponent {
 };
 
 // Turns a ThirdPersonCamera or FirstPersonCamera rig to look along YawDeg / PitchDeg (positive pitch looks down; the
-// pitch is kept inside the rig's tuning limits). Taken by runtime.camera_rig.
+// pitch is kept inside the rig's tuning limits). Taken by gameplay.camera_rig.
 struct CameraAimRequest {
     world::EntityRef Camera{};
     core::Degrees YawDeg{0.0f};
@@ -192,10 +195,31 @@ struct CameraRigView {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// What a camera rig step reads and writes: the rigs, the cameras they move and the players whose look turns them.
+using CameraRigStepWorld = world::SystemWorld<
+    world::Reads<
+        world::CameraComponent,
+        ThirdPersonCameraComponent,
+        FirstPersonCameraComponent,
+        PlayerComponent,
+        PlayerInputs,
+        world::FixedTime,
+        physics::PhysicsWorld>,
+    world::Writes<
+        world::TransformComponent,
+        world::ProjectionComponent,
+        ThirdPersonCameraRuntimeComponent,
+        FirstPersonCameraRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<CameraAimRequest>>;
+
 // Instance-owned camera rigs: the 3rd-person spring arm (Jolt sphere-sweep wall avoidance, smooth named profile
 // transitions, an optional pivot override entity) and the first-person camera.
 class CameraRigEngine {
 public:
+    // An engine service (plana/world/EngineService.h): gameplay.camera_rig reaches it through its view.
+    static constexpr std::string_view ServiceName = "CameraRigEngine";
+
     static void RegisterComponents(world::World& TargetWorld);
 
     [[nodiscard]] CameraTuningStore& GetCameraTuning() noexcept {
@@ -211,15 +235,10 @@ public:
         return FirstPersonTuning;
     }
 
-    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically. A rig
-    // turns by the look input of the player who steers its Target (PlayerComponent.Controlled), none without one.
-    // Returns true if at least one camera rig updated.
-    [[nodiscard]] bool Step(
-        world::World& TargetWorld,
-        const physics::PhysicsWorld& Physics,
-        const PlayerInputs& Inputs,
-        f32 DeltaSec
-    );
+    // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically by the
+    // tick's FixedTime. A rig turns by the look input (PlayerInputs) of the player who steers its Target
+    // (PlayerComponent.Controlled), none without one. Returns true if at least one camera rig updated.
+    [[nodiscard]] bool Step(CameraRigStepWorld TargetWorld);
 
     // The local rotation an enabled first-person rig on CameraEntity would have after its last Step turned it by
     // PendingLookDelta more (this machine's look input no tick has taken yet; only when the slot 0 player steers its

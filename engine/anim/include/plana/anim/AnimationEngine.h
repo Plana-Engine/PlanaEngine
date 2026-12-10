@@ -19,6 +19,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::anim {
@@ -86,10 +87,109 @@ inline constexpr std::array<AnimationStageSystem, 8> AnimationStageOrder{{
     {.Stage = AnimationStage::Finish, .SystemName = "anim.finish"},
 }};
 
+// What every animation stage reads and writes: the animated entities' components and anim's runtime components.
+using AnimationStageWorld = world::SystemWorld<
+    world::Reads<
+        SkinnedMeshComponent,
+        LeaderPoseComponent,
+        world::GlobalVisibilityComponent,
+        AnimatorComponent,
+        AnimationClipPlayerComponent,
+        AnimationGraphPlayerComponent,
+        FootPlacementComponent,
+        FootPlacementRuntimeComponent,
+        FootLockComponent,
+        LocomotionLeanComponent,
+        StrideWarpingComponent,
+        LandingAbsorptionComponent,
+        CrouchPoseComponent,
+        LookAtIkComponent,
+        HandIkComponent,
+        ExpressionComponent,
+        SpringBoneComponent>,
+    world::Writes<
+        AnimatorRuntimeComponent,
+        SkinnedMeshRuntimeComponent,
+        SpringBoneRuntimeComponent,
+        world::BoneSocketRuntimeComponent>>;
+// anim.prepare: also where the entities and the viewer are, the bone sockets whose hosts it must pose, and this tick's
+// animation requests.
+using AnimationPrepareWorld = world::SystemWorld<
+    world::Reads<
+        SkinnedMeshComponent,
+        LeaderPoseComponent,
+        world::GlobalVisibilityComponent,
+        AnimatorComponent,
+        AnimationClipPlayerComponent,
+        AnimationGraphPlayerComponent,
+        FootPlacementComponent,
+        FootPlacementRuntimeComponent,
+        FootLockComponent,
+        LocomotionLeanComponent,
+        StrideWarpingComponent,
+        LandingAbsorptionComponent,
+        CrouchPoseComponent,
+        LookAtIkComponent,
+        HandIkComponent,
+        ExpressionComponent,
+        SpringBoneComponent,
+        world::TransformComponent,
+        world::GlobalTransformComponent,
+        world::BoneSocketComponent,
+        world::ChildOfComponent>,
+    world::Writes<
+        AnimatorRuntimeComponent,
+        SkinnedMeshRuntimeComponent,
+        SpringBoneRuntimeComponent,
+        world::BoneSocketRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<
+        AnimationExternalDriveRequest,
+        AnimationActionRequest,
+        AnimationUpperBodyActionRequest,
+        AnimationPostureRequest,
+        AnimationMovementRequest>>;
+// anim.finish: also the bone sockets it places and the notifies it writes.
+using AnimationFinishWorld = world::SystemWorld<
+    world::Reads<
+        SkinnedMeshComponent,
+        LeaderPoseComponent,
+        world::GlobalVisibilityComponent,
+        AnimatorComponent,
+        AnimationClipPlayerComponent,
+        AnimationGraphPlayerComponent,
+        FootPlacementComponent,
+        FootPlacementRuntimeComponent,
+        FootLockComponent,
+        LocomotionLeanComponent,
+        StrideWarpingComponent,
+        LandingAbsorptionComponent,
+        CrouchPoseComponent,
+        LookAtIkComponent,
+        HandIkComponent,
+        ExpressionComponent,
+        SpringBoneComponent,
+        world::BoneSocketComponent,
+        world::ChildOfComponent>,
+    world::Writes<
+        AnimatorRuntimeComponent,
+        SkinnedMeshRuntimeComponent,
+        SpringBoneRuntimeComponent,
+        world::BoneSocketRuntimeComponent,
+        AnimationNotifyMessage>>;
+
+// anim.ragdoll_pose: the ragdolled entity's skeleton and placement, and the pose it writes.
+using AnimationRagdollPoseWorld = world::SystemWorld<
+    world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
+    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
+
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
 // Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationEngine {
 public:
+    // An engine service (plana/world/EngineService.h): systems declare it in their view to use it.
+    static constexpr std::string_view ServiceName = "AnimationEngine";
+
     AnimationEngine();
     ~AnimationEngine();
 
@@ -114,19 +214,22 @@ public:
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
 
-    // Runs one AnimationStage: evaluates the SkinnedMesh + Animator entities chosen by this tick's prepare stage in
-    // deterministic EntityId order (JobSystem::ParallelFor). A stage whose stage before it has not run since the last
-    // prepare does nothing (the finish stage then only places BoneSocket children).
-    void RunStage(
-        AnimationStage Stage,
-        world::World& TargetWorld,
+    // The animation stages, one scheduler system each (anim.prepare ... anim.finish). Prepare picks the SkinnedMesh +
+    // Animator entities evaluated this tick; RunStage evaluates them for one of the stages between, in deterministic
+    // EntityId order (JobSystem::ParallelFor); Finish ends the tick. A stage whose stage before it has not run since
+    // the last prepare does nothing (finish then only places BoneSocket children). The world poses of bone socket
+    // children follow in world.sync_animated_transforms.
+    void Prepare(
+        AnimationPrepareWorld TargetWorld,
         asset::AssetManager& Assets,
-        core::JobSystem& Jobs,
         f32 DeltaSec,
         bool WaitForAssets = false
     );
+    void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
+    void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
-    // Every AnimationStage in order: a whole tick of animation, for tools and tests without a system scheduler.
+    // Every AnimationStage in order and then the world poses: a whole tick of animation, for tools and tests without a
+    // system scheduler.
     void Step(
         world::World& TargetWorld,
         asset::AssetManager& Assets,
@@ -135,28 +238,22 @@ public:
         bool WaitForAssets = false
     );
 
-    // Transfers physics-driven ragdoll world limb poses onto the entity's evaluated skeleton so
-    // GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
+    // anim.ragdoll_pose: puts physics-driven ragdoll world limb poses (AnimationRagdollPoseRequest) onto the entity's
+    // skeleton so GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
     void ApplyRagdollWorldPoses(
-        world::World& TargetWorld,
+        AnimationRagdollPoseWorld TargetWorld,
         asset::AssetManager& Assets,
         world::EntityId Entity,
         std::span<const RagdollLimbWorldPose> LimbPoses,
         bool WaitForAssets = false
     );
 
-    // Consumes and clears the latest extracted Root Motion delta for an entity (AnimatorRuntimeComponent).
-    [[nodiscard]] static RootMotionDelta ConsumeRootMotionDelta(
-        world::World& TargetWorld,
-        world::EntityId Entity
-    ) noexcept;
-
     [[nodiscard]] core::Json Inspect() const;
     [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
-    void PrepareStage(world::World& TargetWorld, asset::AssetManager& Assets, f32 DeltaSec, bool WaitForAssets);
-    void FinishStage(world::World& TargetWorld, asset::AssetManager& Assets, bool Evaluated);
+    // The per-entity work of State..Finish; returns whether it ran (the stage it continues ran since the last prepare).
+    [[nodiscard]] bool RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

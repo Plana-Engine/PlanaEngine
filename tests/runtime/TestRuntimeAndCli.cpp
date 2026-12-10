@@ -532,7 +532,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "stage_order_probe.post_physics",
             "runtime.humanoid_post_physics",
-            "runtime.camera_rig",
+            "anim.ragdoll_pose",
+            "gameplay.camera_rig",
+            "world.sync_camera_transforms",
         }
     );
     CHECK(
@@ -546,12 +548,19 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.adjust",
             "anim.spring_bone",
             "anim.finish",
+            "world.sync_animated_transforms",
             "world.particles"
         }
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==
-        Names{"runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
+        Names{
+            "world.sync_frame_transforms",
+            "world.select_active_camera",
+            "runtime.camera_focus",
+            "world.particle_frame",
+            "runtime.render_extract",
+        }
     );
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
@@ -600,7 +609,12 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     );
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
-        Names{"runtime.humanoid_post_physics", "runtime.camera_rig"}
+        Names{
+            "runtime.humanoid_post_physics",
+            "anim.ragdoll_pose",
+            "gameplay.camera_rig",
+            "world.sync_camera_transforms"
+        }
     );
     CHECK(EngineRuntime.StepFrame());
     EngineRuntime.Shutdown();

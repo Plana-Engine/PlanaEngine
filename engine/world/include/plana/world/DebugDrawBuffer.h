@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -22,6 +23,10 @@ struct DebugLineCommand {
 // AI, Agent) can emit WorldPosition64 debug geometry without referencing plana::render.
 class DebugDrawBuffer {
 public:
+    // Every World owns one (World::GetDebugDraw); a system reaches it by declaring DebugDrawBuffer in its view's
+    // Writes<> as an engine service (plana/world/EngineService.h).
+    static constexpr std::string_view ServiceName = "DebugDraw";
+
     void AddLine(
         const core::WorldPosition64& Start,
         const core::WorldPosition64& End,

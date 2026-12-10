@@ -86,6 +86,9 @@ using AnimationLease = AssetLease<AnimationAssetHandle>;
 // Dedicated Servers and pure headless builds load collision/mesh/audio metadata identically.
 class AssetManager {
 public:
+    // An engine service (plana/world/EngineService.h): systems declare it in their view to use it.
+    static constexpr std::string_view ServiceName = "AssetManager";
+
     AssetManager();
     ~AssetManager();
 

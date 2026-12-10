@@ -52,7 +52,20 @@ struct PlayerInputs {
 void RegisterPlayerComponents(world::World& TargetWorld);
 
 // The player (PlayerComponent) whose Controlled is Entity; an invalid id when no player steers it. With two players
-// on one entity (a mistake the Inspector shows), the first in entity order.
-[[nodiscard]] world::EntityId FindControllingPlayer(const world::World& SourceWorld, world::EntityId Entity);
+// on one entity (a mistake the Inspector shows), the first in entity order. SourceWorld is a World or a system view
+// that reads PlayerComponent.
+template <typename SourceType>
+[[nodiscard]] world::EntityId FindControllingPlayer(const SourceType& SourceWorld, world::EntityId Entity) {
+    world::EntityId Found{};
+    if (!Entity.IsValid()) {
+        return Found;
+    }
+    SourceWorld.template Each<PlayerComponent>([&](world::EntityId PlayerEntity, const PlayerComponent& Player) {
+        if (!Found.IsValid() && SourceWorld.Resolve(Player.Controlled) == Entity) {
+            Found = PlayerEntity;
+        }
+    });
+    return Found;
+}
 
 }  // namespace plana::gameplay
