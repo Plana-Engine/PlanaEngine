@@ -865,6 +865,70 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     }
 }
 
+TEST_CASE("Each fixed-tick stage's CPU time counts under that stage", "[runtime][perf]") {
+    using plana::world::SystemStage;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    constexpr double StallMs = 20.0;
+    const plana::test::ScopedTestSystem Stall(
+        EngineRuntime,
+        {
+            .Name = "test.input_stall",
+            .Stage = SystemStage::Input,
+            .Run = [](plana::world::SystemContext&) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            },
+        }
+    );
+
+    REQUIRE(EngineRuntime.StepFrame());
+    const auto& Timings = EngineRuntime.GetStats().StageTimings;
+    CHECK(Timings[static_cast<plana::usize>(SystemStage::Input)].LastMs >= StallMs);
+    CHECK(Timings[static_cast<plana::usize>(SystemStage::PrePhysics)].LastMs < StallMs);
+}
+
+TEST_CASE("A frame stops when its system schedule does not build", "[runtime][scheduler]") {
+    using plana::world::SystemStage;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    REQUIRE(EngineRuntime.StepFrame());
+    const plana::u64 TicksBefore = EngineRuntime.GetStats().SimTicksExecuted;
+    {
+        // Each waits for the other: no order exists.
+        const plana::test::ScopedTestSystem First(
+            EngineRuntime,
+            {
+                .Name = "test.cycle_first",
+                .Stage = SystemStage::PrePhysics,
+                .After = {"test.cycle_second"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        const plana::test::ScopedTestSystem Second(
+            EngineRuntime,
+            {
+                .Name = "test.cycle_second",
+                .Stage = SystemStage::PrePhysics,
+                .After = {"test.cycle_first"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        CHECK_FALSE(EngineRuntime.StepFrame());
+        CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore);
+    }
+    // Without the cycle the next frame runs again.
+    CHECK(EngineRuntime.StepFrame());
+    CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore + 1u);
+}
+
 TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "[runtime][perf][agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
