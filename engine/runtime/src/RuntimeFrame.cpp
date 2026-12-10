@@ -185,8 +185,8 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->FullReloadRequested = false;
-    const bool ManifestReloaded = !Self->WatchedManifestLogicalPath.empty() &&
-        Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
+    const bool ManifestReloaded =
+        !Self->WatchedManifestLogicalPath.empty() && Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
     PLANA_LOG_INFO(
         Runtime,
         "Reload all: {} changed file(s) reloaded, asset manifest {}",
@@ -212,8 +212,7 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
         Input,
         !InputSuppressed &&
             (MouseLocked ||
-             (Self->FreeCameraEnabled &&
-              (Self->Config.Mode == RuntimeMode::Headless || FreeCameraLooking)))
+             (Self->FreeCameraEnabled && (Self->Config.Mode == RuntimeMode::Headless || FreeCameraLooking)))
     );
 
     if (FreeCameraLooking) {
@@ -242,7 +241,9 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 ) {
     const bool Replaying = Self->Replay.Active;
     const TickPace Pace{
-        .FastForward = Clock.Deterministic ? 1.0 : Replaying ? Self->PlaySpeed : std::max(1.0, Self->PlaySpeed),
+        .FastForward = Clock.Deterministic ? 1.0
+            : Replaying                    ? Self->PlaySpeed
+                                           : std::max(1.0, Self->PlaySpeed),
         .SlowMotion = std::min(1.0, Self->PlaySpeed),
         .Replaying = Replaying,
     };
@@ -278,10 +279,9 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     // single-stepped ticks move it. Transforms and the camera are drawn between the last two ticks (render
     // interpolation); a replay shows its latest tick.
     return FixedTicksResult{
-        .InterpolationAlpha =
-            Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec = Self->SimulationPaused ? TickGameTimeSec
-                                               : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
+        .GameDeltaSec =
+            Self->SimulationPaused ? TickGameTimeSec : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
 }
 
@@ -608,7 +608,6 @@ f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock
     }
     return std::clamp(StepperAlpha, 0.0, 1.0);
 }
-
 
 void Runtime::RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept {
     const auto Index = static_cast<usize>(Stage);

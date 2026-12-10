@@ -5,6 +5,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
@@ -76,20 +77,22 @@ public:
         }
     }
 
-    // Applies Params["visualization_mode"] when present; false (with OutError naming the modes) for an unknown one.
-    [[nodiscard]] bool Apply(const core::Json& Params, std::string& OutError) {
+    // Applies Params["visualization_mode"] when present; InvalidData naming the modes for an unknown one.
+    [[nodiscard]] core::Result<void> Apply(const core::Json& Params) {
         if (!Params.Contains("visualization_mode")) {
-            return true;
+            return {};
         }
         const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
         std::string PatchError;
         if (!Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
-            OutError = std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames());
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames())
+            );
         }
         Previous = Before;
         Active = true;
-        return true;
+        return {};
     }
 
 private:
@@ -114,24 +117,20 @@ constexpr u32 MaxClipWaitFrames = 120;
 
 // Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
 // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
-// scene_save. OutResult lists what was restored and warnings for what could not be.
-[[nodiscard]] bool ApplyCaptureView(
-    runtime::Runtime& TargetRuntime,
-    const core::Json& Metadata,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+// scene_save. Returns what was restored and warnings for what could not be.
+[[nodiscard]] core::Result<core::Json> ApplyCaptureView(runtime::Runtime& TargetRuntime, const core::Json& Metadata) {
     if (!Metadata.IsObject() || !Metadata.Contains("version") || !Metadata["version"].IsInteger()) {
-        OutError = "capture metadata must be an object with an integer 'version'";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'version'");
     }
     if (Metadata["version"].AsI64().value_or(0) != runtime::CaptureMetadataVersion) {
-        OutError = std::format(
-            "capture metadata version {} is not supported (this build reads {})",
-            Metadata["version"].AsI64().value_or(0),
-            runtime::CaptureMetadataVersion
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "capture metadata version {} is not supported (this build reads {})",
+                Metadata["version"].AsI64().value_or(0),
+                runtime::CaptureMetadataVersion
+            )
         );
-        return false;
     }
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
@@ -220,10 +219,9 @@ constexpr u32 MaxClipWaitFrames = 120;
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
             // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
-            if (!WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], OutError) ||
-                !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], OutError)) {
-                OutError = "camera: " + OutError;
-                return false;
+            if (std::string Error; !WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], Error) ||
+                !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], Error)) {
+                return core::Fail(core::ErrorCode::InvalidData, "camera: " + Error);
             }
             CameraRestored = true;
             CameraUuid = WorldRef.GetUuid(Target).ToString();
@@ -239,33 +237,33 @@ constexpr u32 MaxClipWaitFrames = 120;
         Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
     }
 
-    OutResult = core::Json{
+    return core::Json{
         {"camera_restored", CameraRestored},
         {"camera_uuid", CameraUuid},
         {"timelines_seeked", TimelinesSeeked},
         {"frames_stepped", FramesStepped},
         {"warnings", Warnings},
     };
-    return true;
 }
 
 }  // namespace
 
-bool AgentDispatcher::HandleRenderCapture(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& Params) {
     if (!TargetRuntime.IsGraphicsActive()) {
-        OutError = "GPU rendering is inactive on this Runtime instance (start with --render or --window)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "GPU rendering is inactive on this Runtime instance (start with --render or --window)"
+        );
     }
 
     ScopedVisualizationMode CaptureMode(TargetRuntime.GetRenderTuning());
-    if (!CaptureMode.Apply(Params, OutError)) {
-        return false;
+    if (core::Result<void> Applied = CaptureMode.Apply(Params); !Applied) {
+        return core::Fail(std::move(Applied).error());
     }
 
     render::ImageRgba8 Captured{};
     if (!TargetRuntime.RenderAndCaptureOffscreen(Captured) || !Captured.IsValid()) {
-        OutError = "Failed to render and read back offscreen RGBA8 frame";
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
     }
 
     // Compute quick visual sanity telemetry (non-background pixels & mean luminance).
@@ -302,17 +300,20 @@ bool AgentDispatcher::HandleRenderCapture(const core::Json& Params, core::Json& 
     std::string ResolvedOutputPath;
     if (Params.Contains("output_path") && Params["output_path"].IsString() &&
         !Params["output_path"].AsString()->empty()) {
-        ResolvedOutputPath = ResolveAgentWritePath(TargetRuntime, *Params["output_path"].AsString(), OutError);
-        if (ResolvedOutputPath.empty()) {
-            return false;
+        core::Result<std::string> OutputPath = ResolveAgentWritePath(TargetRuntime, *Params["output_path"].AsString());
+        if (!OutputPath) {
+            return core::Fail(std::move(OutputPath).error());
         }
+        ResolvedOutputPath = std::move(OutputPath).value();
         if (!render::SavePng(ResolvedOutputPath, Captured, CaptureMetadataText)) {
-            OutError = std::format("Failed to save PNG to '{}'", *Params["output_path"].AsString());
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("Failed to save PNG to '{}'", *Params["output_path"].AsString())
+            );
         }
     }
 
-    OutResult = core::Json{
+    core::Json Response{
         {"width", Captured.Width},
         {"height", Captured.Height},
         {"output_path", ResolvedOutputPath},
@@ -325,21 +326,25 @@ bool AgentDispatcher::HandleRenderCapture(const core::Json& Params, core::Json& 
     if (Params.Contains("golden_path") && Params["golden_path"].IsString() &&
         !Params["golden_path"].AsString()->empty()) {
         const std::string RawGolden = *Params["golden_path"].AsString();
-        const std::string GoldenToLoad = ResolveAgentReadPath(TargetRuntime, RawGolden, OutError);
-        if (GoldenToLoad.empty()) {
-            return false;
+        const core::Result<std::string> GoldenToLoad = ResolveAgentReadPath(TargetRuntime, RawGolden);
+        if (!GoldenToLoad) {
+            return core::Fail(GoldenToLoad.error());
         }
 
         render::ImageRgba8 GoldenImage{};
-        if (!render::LoadPng(GoldenToLoad, GoldenImage)) {
-            OutError = std::format("Failed to load golden reference PNG '{}'", RawGolden);
-            return false;
+        if (!render::LoadPng(*GoldenToLoad, GoldenImage)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("Failed to load golden reference PNG '{}'", RawGolden)
+            );
         }
 
         render::GoldenDiffThresholds Thresholds{};
-        if (!ReadOptionalF64(Params, "max_rmse", Thresholds.MaxRmse, Thresholds.MaxRmse, OutError) ||
-            !ReadOptionalF64(Params, "min_ssim", Thresholds.MinSsim, Thresholds.MinSsim, OutError)) {
-            return false;
+        AgentParamsReader ThresholdReader(Params);
+        Thresholds.MaxRmse = ThresholdReader.ReadF64("max_rmse", Thresholds.MaxRmse);
+        Thresholds.MinSsim = ThresholdReader.ReadF64("min_ssim", Thresholds.MinSsim);
+        if (core::Result<void> Read = ThresholdReader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
 
         render::ImageRgba8 Heatmap{};
@@ -347,57 +352,62 @@ bool AgentDispatcher::HandleRenderCapture(const core::Json& Params, core::Json& 
             !Params["diff_output_path"].AsString()->empty();
         std::string DiffPath;
         if (WantDiffImage) {
-            DiffPath = ResolveAgentWritePath(TargetRuntime, *Params["diff_output_path"].AsString(), OutError);
-            if (DiffPath.empty()) {
-                return false;
+            core::Result<std::string> ResolvedDiffPath =
+                ResolveAgentWritePath(TargetRuntime, *Params["diff_output_path"].AsString());
+            if (!ResolvedDiffPath) {
+                return core::Fail(std::move(ResolvedDiffPath).error());
             }
+            DiffPath = std::move(ResolvedDiffPath).value();
         }
         const render::ImageDiffResult Diff =
             render::CompareGoldenImage(Captured, GoldenImage, Thresholds, WantDiffImage ? &Heatmap : nullptr);
 
         if (WantDiffImage && Heatmap.IsValid()) {
             if (!render::SavePng(DiffPath, Heatmap)) {
-                OutError = std::format("Failed to write the golden diff image '{}'", DiffPath);
-                return false;
+                return core::Fail(
+                    core::ErrorCode::IoFailed,
+                    std::format("Failed to write the golden diff image '{}'", DiffPath)
+                );
             }
-            OutResult["diff_output_path"] = DiffPath;
+            Response["diff_output_path"] = DiffPath;
         }
-        OutResult["golden_diff"] = Diff.ToJson();
+        Response["golden_diff"] = Diff.ToJson();
     }
 
-    bool IncludeBase64 = false;
-    if (!ReadOptionalBool(Params, "include_base64", false, IncludeBase64, OutError)) {
-        return false;
+    AgentParamsReader Reader(Params);
+    const bool IncludeBase64 = Reader.ReadBool("include_base64", false);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (IncludeBase64) {
         std::vector<u8> PngBytes;
         if (!render::EncodePng(Captured, CaptureMetadataText, PngBytes)) {
-            OutError = "Failed to encode the capture as PNG for include_base64";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "Failed to encode the capture as PNG for include_base64");
         }
-        OutResult["png_base64"] = EncodeBase64(PngBytes);
+        Response["png_base64"] = EncodeBase64(PngBytes);
     }
 
-    return true;
+    return Response;
 }
 
-bool AgentDispatcher::HandleCaptureRead(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    core::Json Metadata;
-    if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleCaptureRead(const core::Json& Params) {
+    core::Result<core::Json> Metadata = ReadCaptureMetadataParam(Params);
+    if (!Metadata) {
+        return core::Fail(std::move(Metadata).error());
     }
-    OutResult = core::Json{{"metadata", std::move(Metadata)}};
-    return true;
+    return core::Json{{"metadata", std::move(Metadata).value()}};
 }
 
-bool AgentDispatcher::HandleCaptureRestore(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    core::Json Metadata;
-    if (!ReadCaptureMetadataParam(Params, Metadata, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json& Params) {
+    core::Result<core::Json> ReadMetadata = ReadCaptureMetadataParam(Params);
+    if (!ReadMetadata) {
+        return core::Fail(std::move(ReadMetadata).error());
     }
-    bool LoadScene = true;
-    if (!ReadOptionalBool(Params, "load_scene", true, LoadScene, OutError)) {
-        return false;
+    const core::Json Metadata = std::move(ReadMetadata).value();
+    AgentParamsReader Reader(Params);
+    const bool LoadScene = Reader.ReadBool("load_scene", true);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
 
     std::string ScenePath;
@@ -406,19 +416,21 @@ bool AgentDispatcher::HandleCaptureRestore(const core::Json& Params, core::Json&
     }
     bool SceneLoaded = false;
     if (LoadScene && !ScenePath.empty()) {
-        if (ResolveAgentReadPath(TargetRuntime, ScenePath, OutError).empty()) {
-            OutError += "; pass load_scene=false to restore onto the scene that is already loaded";
-            return false;
+        if (const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, ScenePath); !Physical) {
+            return core::Fail(
+                Physical.error().Code,
+                Physical.error().Message + "; pass load_scene=false to restore onto the scene that is already loaded"
+            );
         }
-        if (!TargetRuntime.LoadScene(ScenePath, OutError)) {
-            return false;
+        if (std::string Error; !TargetRuntime.LoadScene(ScenePath, Error)) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
         }
         SceneLoaded = true;
     }
 
-    core::Json Applied;
-    if (!ApplyCaptureView(TargetRuntime, Metadata, Applied, OutError)) {
-        return false;
+    core::Result<core::Json> Applied = ApplyCaptureView(TargetRuntime, Metadata);
+    if (!Applied) {
+        return core::Fail(std::move(Applied).error());
     }
 
     const core::BuildInfo Build = core::GetBuildInfo();
@@ -433,66 +445,61 @@ bool AgentDispatcher::HandleCaptureRestore(const core::Json& Params, core::Json&
             CapturedConfig = *BuildJson["config"].AsString();
         }
     }
-    OutResult = std::move(Applied);
-    OutResult["scene"] = ScenePath;
-    OutResult["scene_loaded"] = SceneLoaded;
-    OutResult["captured_build"] = Metadata.Contains("build") ? Metadata["build"] : core::Json(nullptr);
-    OutResult["current_build"] = {
+    core::Json Response = std::move(Applied).value();
+    Response["scene"] = ScenePath;
+    Response["scene_loaded"] = SceneLoaded;
+    Response["captured_build"] = Metadata.Contains("build") ? Metadata["build"] : core::Json(nullptr);
+    Response["current_build"] = {
         {"commit", Build.Commit},
         {"dirty", Build.Dirty},
         {"config", Build.Config},
     };
-    OutResult["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
-    OutResult["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
-    return true;
+    Response["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
+    Response["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
+    return Response;
 }
 
-bool AgentDispatcher::ReadCaptureMetadataParam(
-    const core::Json& Params,
-    core::Json& OutMetadata,
-    std::string& OutError
-) {
+core::Result<core::Json> AgentDispatcher::ReadCaptureMetadataParam(const core::Json& Params) {
     if (!Params.Contains("path") || !Params["path"].IsString()) {
-        OutError = "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "missing string parameter 'path' (a capture PNG, e.g. 'captures/<name>.png')"
+        );
     }
     const auto& Path = *Params["path"].AsString();
-    const std::string Physical = ResolveAgentReadPath(TargetRuntime, Path, OutError);
-    if (Physical.empty()) {
-        return false;
+    const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
     }
     std::string Text;
-    if (!render::ReadPngCaptureMetadata(Physical, Text)) {
-        OutError = std::format(
-            "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
-            Path,
-            render::CaptureMetadataPngKey
+    if (!render::ReadPngCaptureMetadata(*Physical, Text)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'{}' has no '{}' capture metadata (not a PNG, or saved by something other than the engine)",
+                Path,
+                render::CaptureMetadataPngKey
+            )
         );
-        return false;
     }
-    OutMetadata = core::Json::Parse(Text).value_or(core::Json());
-    if (!OutMetadata.IsObject()) {
-        OutError = std::format("'{}' capture metadata is not a JSON object", Path);
-        return false;
+    core::Json Metadata = core::Json::Parse(Text).value_or(core::Json());
+    if (!Metadata.IsObject()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' capture metadata is not a JSON object", Path)
+        );
     }
-    return true;
+    return Metadata;
 }
 
-bool AgentDispatcher::HandlePerformanceSnapshot(
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
-    bool ResetPeaks = false;
-    if (!ReadOptionalBool(Params, "reset_peaks", false, ResetPeaks, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandlePerformanceSnapshot(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const bool ResetPeaks = Reader.ReadBool("reset_peaks", false);
+    const bool IncludeGpu = Reader.ReadBool("gpu", true);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    bool IncludeGpu = true;
-    if (!ReadOptionalBool(Params, "gpu", true, IncludeGpu, OutError)) {
-        return false;
-    }
-    OutResult = TargetRuntime.CapturePerformanceSnapshot(ResetPeaks, IncludeGpu);
-    return true;
+    return TargetRuntime.CapturePerformanceSnapshot(ResetPeaks, IncludeGpu);
 }
 
 }  // namespace plana::agent
