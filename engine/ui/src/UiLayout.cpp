@@ -79,15 +79,15 @@ using LayoutWorld = world::SystemWorld<
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
 
 template <typename PixelsSetter, typename PercentSetter, typename AutoSetter>
-void SetLength(const Val& Value, f32 Factor, PixelsSetter&& Pixels, PercentSetter&& Percent, AutoSetter&& Auto) {
+void SetLength(const UiLength& Value, f32 Factor, PixelsSetter&& Pixels, PercentSetter&& Percent, AutoSetter&& Auto) {
     switch (Value.Kind) {
-        case Val::Unit::Auto:
+        case UiLength::Unit::Auto:
             Auto();
             return;
-        case Val::Unit::Px:
+        case UiLength::Unit::Px:
             Pixels(Value.Value * Factor);
             return;
-        case Val::Unit::Percent:
+        case UiLength::Unit::Percent:
             Percent(Value.Value);
             return;
     }
@@ -192,14 +192,14 @@ YGWrap ToYoga(UiFlexWrap Value) {
 }
 
 // Edge lengths in Left, Top, Right, Bottom order (Edges).
-std::array<const Val*, 4> EdgeValues(const UiEdges& Value) {
+std::array<const UiLength*, 4> EdgeValues(const UiEdges& Value) {
     return {&Value.Left, &Value.Top, &Value.Right, &Value.Bottom};
 }
 
 void ApplyEdges(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
-    const std::array<const Val*, 4> Positions = {&Style.Left, &Style.Top, &Style.Right, &Style.Bottom};
-    const std::array<const Val*, 4> Margins = EdgeValues(Style.Margin);
-    const std::array<const Val*, 4> Paddings = EdgeValues(Style.Padding);
+    const std::array<const UiLength*, 4> Positions = {&Style.Left, &Style.Top, &Style.Right, &Style.Bottom};
+    const std::array<const UiLength*, 4> Margins = EdgeValues(Style.Margin);
+    const std::array<const UiLength*, 4> Paddings = EdgeValues(Style.Padding);
     const std::array<f32, 4> Borders = {
         Style.Border.LeftPixels,
         Style.Border.TopPixels,

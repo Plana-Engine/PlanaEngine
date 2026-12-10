@@ -17,7 +17,7 @@ struct UiWriteKey;
 
 // A length in a Node style (Bevy `Val`). In files and patches it is a string: "auto", "12px" (reference pixels) or
 // "50%" (of the parent's size along the same axis).
-struct Val {
+struct UiLength {
     enum class Unit : u8 {
         Auto,
         Px,
@@ -27,25 +27,25 @@ struct Val {
     Unit Kind = Unit::Auto;
     f32 Value = 0.0f;
 
-    [[nodiscard]] static constexpr Val Auto() noexcept {
-        return Val{};
+    [[nodiscard]] static constexpr UiLength Auto() noexcept {
+        return UiLength{};
     }
-    [[nodiscard]] static constexpr Val Px(f32 Pixels) noexcept {
-        return Val{.Kind = Unit::Px, .Value = Pixels};
+    [[nodiscard]] static constexpr UiLength Px(f32 Pixels) noexcept {
+        return UiLength{.Kind = Unit::Px, .Value = Pixels};
     }
-    [[nodiscard]] static constexpr Val Percent(f32 Percentage) noexcept {
-        return Val{.Kind = Unit::Percent, .Value = Percentage};
+    [[nodiscard]] static constexpr UiLength Percent(f32 Percentage) noexcept {
+        return UiLength{.Kind = Unit::Percent, .Value = Percentage};
     }
 
-    constexpr bool operator==(const Val&) const noexcept = default;
+    constexpr bool operator==(const UiLength&) const noexcept = default;
 };
 
 // The four sides of a Node's margin or padding.
 struct UiEdges {
-    Val Left = Val::Px(0.0f);
-    Val Right = Val::Px(0.0f);
-    Val Top = Val::Px(0.0f);
-    Val Bottom = Val::Px(0.0f);
+    UiLength Left = UiLength::Px(0.0f);
+    UiLength Right = UiLength::Px(0.0f);
+    UiLength Top = UiLength::Px(0.0f);
+    UiLength Bottom = UiLength::Px(0.0f);
 
     constexpr bool operator==(const UiEdges&) const noexcept = default;
 };
@@ -128,21 +128,21 @@ enum class UiJustifyContent : u8 {
 struct NodeComponent {
     UiDisplay Display = UiDisplay::Flex;
     UiPositionType PositionType = UiPositionType::Relative;
-    Val Left{};
-    Val Right{};
-    Val Top{};
-    Val Bottom{};
-    Val Width{};
-    Val Height{};
-    Val MinWidth{};
-    Val MinHeight{};
-    Val MaxWidth{};
-    Val MaxHeight{};
+    UiLength Left{};
+    UiLength Right{};
+    UiLength Top{};
+    UiLength Bottom{};
+    UiLength Width{};
+    UiLength Height{};
+    UiLength MinWidth{};
+    UiLength MinHeight{};
+    UiLength MaxWidth{};
+    UiLength MaxHeight{};
     UiFlexDirection FlexDirection = UiFlexDirection::Row;
     UiFlexWrap FlexWrap = UiFlexWrap::NoWrap;
     f32 FlexGrowFactor = 0.0f;
     f32 FlexShrinkFactor = 1.0f;
-    Val FlexBasis{};
+    UiLength FlexBasis{};
     UiAlignItems AlignItems = UiAlignItems::Stretch;
     UiAlignSelf AlignSelf = UiAlignSelf::Auto;
     UiAlignContent AlignContent = UiAlignContent::FlexStart;
@@ -150,8 +150,8 @@ struct NodeComponent {
     UiEdges Margin{};
     UiEdges Padding{};
     UiBorder Border{};
-    Val RowGap = Val::Px(0.0f);
-    Val ColumnGap = Val::Px(0.0f);
+    UiLength RowGap = UiLength::Px(0.0f);
+    UiLength ColumnGap = UiLength::Px(0.0f);
     // Corner radii: top-left, top-right, bottom-right, bottom-left.
     core::Vec4 BorderRadiusPixels{0.0f};
 
@@ -207,11 +207,11 @@ struct ZIndexComponent {
 namespace plana::core {
 
 template <>
-struct FieldCodec<ui::Val> {
+struct FieldCodec<ui::UiLength> {
     static constexpr FieldKind Kind = FieldKind::String;
 
-    [[nodiscard]] static Json ToJson(const ui::Val& Value);
-    [[nodiscard]] static bool FromJson(const Json& Value, ui::Val& OutValue, std::string& OutError);
+    [[nodiscard]] static Json ToJson(const ui::UiLength& Value);
+    [[nodiscard]] static bool FromJson(const Json& Value, ui::UiLength& OutValue, std::string& OutError);
 };
 
 }  // namespace plana::core

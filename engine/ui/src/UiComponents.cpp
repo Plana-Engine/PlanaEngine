@@ -7,19 +7,19 @@
 
 namespace plana::core {
 
-Json FieldCodec<ui::Val>::ToJson(const ui::Val& Value) {
+Json FieldCodec<ui::UiLength>::ToJson(const ui::UiLength& Value) {
     switch (Value.Kind) {
-        case ui::Val::Unit::Auto:
+        case ui::UiLength::Unit::Auto:
             return std::string("auto");
-        case ui::Val::Unit::Px:
+        case ui::UiLength::Unit::Px:
             return std::format("{}px", Value.Value);
-        case ui::Val::Unit::Percent:
+        case ui::UiLength::Unit::Percent:
             return std::format("{}%", Value.Value);
     }
     return std::string("auto");
 }
 
-bool FieldCodec<ui::Val>::FromJson(const Json& Value, ui::Val& OutValue, std::string& OutError) {
+bool FieldCodec<ui::UiLength>::FromJson(const Json& Value, ui::UiLength& OutValue, std::string& OutError) {
     constexpr std::string_view Expected = R"(expected "auto", a length in pixels ("12px") or a percentage ("50%"))";
     const std::string* Text = Value.AsString();
     if (Text == nullptr) {
@@ -27,16 +27,16 @@ bool FieldCodec<ui::Val>::FromJson(const Json& Value, ui::Val& OutValue, std::st
         return false;
     }
     if (*Text == "auto") {
-        OutValue = ui::Val::Auto();
+        OutValue = ui::UiLength::Auto();
         return true;
     }
     std::string_view Number = *Text;
-    ui::Val::Unit ParsedUnit = ui::Val::Unit::Auto;
+    ui::UiLength::Unit ParsedUnit = ui::UiLength::Unit::Auto;
     if (Number.ends_with("px")) {
-        ParsedUnit = ui::Val::Unit::Px;
+        ParsedUnit = ui::UiLength::Unit::Px;
         Number.remove_suffix(2);
     } else if (Number.ends_with('%')) {
-        ParsedUnit = ui::Val::Unit::Percent;
+        ParsedUnit = ui::UiLength::Unit::Percent;
         Number.remove_suffix(1);
     } else {
         OutError = std::format("{}, got \"{}\"", Expected, *Text);
@@ -48,7 +48,7 @@ bool FieldCodec<ui::Val>::FromJson(const Json& Value, ui::Val& OutValue, std::st
         OutError = std::format("{}, got \"{}\"", Expected, *Text);
         return false;
     }
-    OutValue = ui::Val{.Kind = ParsedUnit, .Value = Parsed};
+    OutValue = ui::UiLength{.Kind = ParsedUnit, .Value = Parsed};
     return true;
 }
 

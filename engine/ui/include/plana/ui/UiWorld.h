@@ -6,6 +6,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/world/SystemScheduler.h"
@@ -139,7 +140,7 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    friend bool RegisterUi(UiWorld& Ui, std::string& OutError);
+    friend core::Result<void> RegisterUi(UiWorld& Ui);
 
     struct Impl;
     std::unique_ptr<Impl> Self;
@@ -147,6 +148,6 @@ private:
 
 // Adds the UI: components, resources, the layout service and the ui.* systems (Bevy `UiPlugin`). Only plana::runtime
 // calls it; a build or run without UI (headless servers) never does.
-[[nodiscard]] bool RegisterUi(UiWorld& Ui, std::string& OutError);
+core::Result<void> RegisterUi(UiWorld& Ui);
 
 }  // namespace plana::ui

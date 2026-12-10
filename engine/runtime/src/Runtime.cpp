@@ -518,9 +518,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
             auto CandidateUi = std::make_unique<ui::UiWorld>();
-            std::string UiError;
-            if (!ui::RegisterUi(*CandidateUi, UiError)) {
-                PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", UiError);
+            if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
+                PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
                 return AbortInitialize();
             }
             Self->Ui = std::move(CandidateUi);

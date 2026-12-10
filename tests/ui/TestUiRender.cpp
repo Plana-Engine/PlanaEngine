@@ -50,10 +50,10 @@ struct HudBuilder {
 
 ui::UiEdges AllEdges(f32 Pixels) {
     return {
-        .Left = ui::Val::Px(Pixels),
-        .Right = ui::Val::Px(Pixels),
-        .Top = ui::Val::Px(Pixels),
-        .Bottom = ui::Val::Px(Pixels)
+        .Left = ui::UiLength::Px(Pixels),
+        .Right = ui::UiLength::Px(Pixels),
+        .Top = ui::UiLength::Px(Pixels),
+        .Bottom = ui::UiLength::Px(Pixels)
     };
 }
 
@@ -62,25 +62,25 @@ ui::UiEdges AllEdges(f32 Pixels) {
 std::vector<ColoredNode> BuildHud(world::World& Entities) {
     HudBuilder Builder{.Entities = Entities, .Colored = {}};
     ui::NodeComponent Root{};
-    Root.Width = ui::Val::Percent(100.0f);
-    Root.Height = ui::Val::Percent(100.0f);
+    Root.Width = ui::UiLength::Percent(100.0f);
+    Root.Height = ui::UiLength::Percent(100.0f);
     Root.FlexDirection = ui::UiFlexDirection::Column;
     Root.Padding = AllEdges(48.0f);
-    Root.RowGap = ui::Val::Px(48.0f);
+    Root.RowGap = ui::UiLength::Px(48.0f);
     const world::EntityId Screen = Builder.Add(Root, {}, std::nullopt);
 
     ui::NodeComponent Bar{};
-    Bar.Height = ui::Val::Px(160.0f);
+    Bar.Height = ui::UiLength::Px(160.0f);
     Bar.BorderRadiusPixels = core::Vec4{48.0f};
     (void)Builder.Add(Bar, Screen, core::Vec4{0.15f, 0.2f, 0.75f, 1.0f});
 
     ui::NodeComponent Middle{};
     Middle.FlexGrowFactor = 1.0f;
     Middle.FlexDirection = ui::UiFlexDirection::Row;
-    Middle.ColumnGap = ui::Val::Px(48.0f);
+    Middle.ColumnGap = ui::UiLength::Px(48.0f);
     const world::EntityId Body = Builder.Add(Middle, Screen, std::nullopt);
     ui::NodeComponent Side{};
-    Side.Width = ui::Val::Percent(25.0f);
+    Side.Width = ui::UiLength::Percent(25.0f);
     (void)Builder.Add(Side, Body, core::Vec4{0.1f, 0.6f, 0.2f, 1.0f});
     ui::NodeComponent Main{};
     Main.FlexGrowFactor = 1.0f;
@@ -93,23 +93,23 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     );
 
     ui::NodeComponent Buttons{};
-    Buttons.Height = ui::Val::Px(160.0f);
+    Buttons.Height = ui::UiLength::Px(160.0f);
     Buttons.FlexDirection = ui::UiFlexDirection::Row;
     Buttons.JustifyContent = ui::UiJustifyContent::Center;
-    Buttons.ColumnGap = ui::Val::Px(64.0f);
+    Buttons.ColumnGap = ui::UiLength::Px(64.0f);
     const world::EntityId Row = Builder.Add(Buttons, Screen, std::nullopt);
     ui::NodeComponent Button{};
-    Button.Width = ui::Val::Px(320.0f);
+    Button.Width = ui::UiLength::Px(320.0f);
     Button.BorderRadiusPixels = core::Vec4{24.0f};
     (void)Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
     const world::EntityId Center = Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
     (void)Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
     ui::NodeComponent Badge{};
     Badge.PositionType = ui::UiPositionType::Absolute;
-    Badge.Right = ui::Val::Px(-32.0f);
-    Badge.Top = ui::Val::Px(-32.0f);
-    Badge.Width = ui::Val::Px(96.0f);
-    Badge.Height = ui::Val::Px(96.0f);
+    Badge.Right = ui::UiLength::Px(-32.0f);
+    Badge.Top = ui::UiLength::Px(-32.0f);
+    Badge.Width = ui::UiLength::Px(96.0f);
+    Badge.Height = ui::UiLength::Px(96.0f);
     Badge.BorderRadiusPixels = core::Vec4{48.0f};
     (void)Builder.Add(Badge, Center, core::Vec4{0.95f, 0.85f, 0.1f, 1.0f});
     return Builder.Colored;

@@ -89,7 +89,7 @@ core::Json UiWorld::Inspect() const {
     return Result;
 }
 
-bool RegisterUi(UiWorld& Ui, std::string& OutError) {
+core::Result<void> RegisterUi(UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
     (void)Entities.RegisterComponent<NodeComponent>();
     (void)Entities.RegisterComponent<NodeRuntimeComponent>();
@@ -108,7 +108,11 @@ bool RegisterUi(UiWorld& Ui, std::string& OutError) {
     // Builds with asserts check every UI system's declared access, like the game World's (Runtime).
     Systems.SetAccessCheckEnabled(true);
 #endif
-    return AddLayoutSystems(Systems, OutError) && AddStackSystems(Systems, OutError) && Systems.Build(OutError);
+    std::string Error;
+    if (!AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) || !Systems.Build(Error)) {
+        return core::Fail(core::ErrorCode::Internal, std::move(Error));
+    }
+    return {};
 }
 
 }  // namespace plana::ui

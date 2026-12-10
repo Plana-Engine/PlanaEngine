@@ -19,21 +19,21 @@ constexpr u32 RowsPerPanel = 19;
 // 1000 nodes: a root, 50 panels in a wrapping row, 19 colored rows in each (minus one to land on 1000).
 usize BuildThousandNodes(world::World& Entities) {
     ui::NodeComponent RootNode{};
-    RootNode.Width = ui::Val::Percent(100.0f);
-    RootNode.Height = ui::Val::Percent(100.0f);
+    RootNode.Width = ui::UiLength::Percent(100.0f);
+    RootNode.Height = ui::UiLength::Percent(100.0f);
     RootNode.FlexWrap = ui::UiFlexWrap::Wrap;
     const world::EntityId Root = Entities.Spawn();
     Entities.AddOrReplace<ui::NodeComponent>(Root, RootNode);
     usize Count = 1;
     for (u32 Panel = 0; Panel < PanelCount; ++Panel) {
         ui::NodeComponent PanelNode{};
-        PanelNode.Width = ui::Val::Px(180.0f);
+        PanelNode.Width = ui::UiLength::Px(180.0f);
         PanelNode.FlexDirection = ui::UiFlexDirection::Column;
         PanelNode.Padding = {
-            .Left = ui::Val::Px(4.0f),
-            .Right = ui::Val::Px(4.0f),
-            .Top = ui::Val::Px(4.0f),
-            .Bottom = ui::Val::Px(4.0f)
+            .Left = ui::UiLength::Px(4.0f),
+            .Right = ui::UiLength::Px(4.0f),
+            .Top = ui::UiLength::Px(4.0f),
+            .Bottom = ui::UiLength::Px(4.0f)
         };
         const world::EntityId PanelEntity = Entities.Spawn();
         Entities.AddOrReplace<ui::NodeComponent>(PanelEntity, PanelNode);
@@ -45,8 +45,8 @@ usize BuildThousandNodes(world::World& Entities) {
         const u32 Rows = Panel + 1 == PanelCount ? RowsPerPanel - 1 : RowsPerPanel;
         for (u32 Row = 0; Row < Rows; ++Row) {
             ui::NodeComponent RowNode{};
-            RowNode.Height = ui::Val::Px(10.0f);
-            RowNode.Margin.Bottom = ui::Val::Px(2.0f);
+            RowNode.Height = ui::UiLength::Px(10.0f);
+            RowNode.Margin.Bottom = ui::UiLength::Px(2.0f);
             const world::EntityId RowEntity = Entities.Spawn();
             Entities.AddOrReplace<ui::NodeComponent>(RowEntity, RowNode);
             Entities.AddOrReplace<world::ChildOfComponent>(
@@ -85,16 +85,14 @@ TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh;
-        std::string Error;
-        REQUIRE(ui::RegisterUi(Fresh, Error));
+        REQUIRE(ui::RegisterUi(Fresh));
         REQUIRE(BuildThousandNodes(Fresh.GetWorld()) == 1000u);
         FirstMs = std::min(FirstMs, MeasureUpdateMs(Fresh));
         REQUIRE(Fresh.GetDrawList().Commands.size() == 949u);
     }
 
     ui::UiWorld Ui;
-    std::string Error;
-    REQUIRE(ui::RegisterUi(Ui, Error));
+    REQUIRE(ui::RegisterUi(Ui));
     REQUIRE(BuildThousandNodes(Ui.GetWorld()) == 1000u);
     (void)MeasureUpdateMs(Ui);
     f64 UnchangedMs = 1.0e9;
@@ -103,7 +101,7 @@ TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
         UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
         Ui.GetWorld().Each<ui::NodeComponent>([Run](world::EntityId, ui::NodeComponent& Node) {
             if (Node.FlexDirection == ui::UiFlexDirection::Column) {
-                Node.Width = ui::Val::Px(180.0f + static_cast<f32>(Run + 1));
+                Node.Width = ui::UiLength::Px(180.0f + static_cast<f32>(Run + 1));
             }
         });
         ChangedMs = std::min(ChangedMs, MeasureUpdateMs(Ui));
