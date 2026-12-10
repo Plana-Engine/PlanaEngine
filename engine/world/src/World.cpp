@@ -722,13 +722,13 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
         return true;
     }
     const core::Uuid SelfId = GetUuid(Entity);
-    core::Uuid Walk = ParentUuid;
-    for (u32 Depth = 1; Walk.IsValid(); ++Depth) {
+    u32 Ancestors = 0;
+    for (core::Uuid Walk = ParentUuid; Walk.IsValid();) {
         if (SelfId.IsValid() && Walk == SelfId) {
             OutError = "ChildOf.parent would make the entity its own ancestor (cycle)";
             return false;
         }
-        if (Depth > MaxTransformParentDepth) {
+        if (++Ancestors > MaxTransformParentDepth) {
             OutError = std::format(
                 "ChildOf chain is deeper than {} levels (World::SyncTransforms stops there)",
                 MaxTransformParentDepth
@@ -742,6 +742,36 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
         }
         const auto* WalkChildOf = TryGet<ChildOfComponent>(WalkEntity);
         Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
+    }
+
+    // The entity's descendants move under the new parent with it, so its deepest one must stay within the limit too.
+    // One scan of the ChildOf pool per level below the entity, stopping once past the limit.
+    u32 SubtreeHeight = 0;
+    if (const auto* ChildOfPool = FindPool<ChildOfComponent>(); ChildOfPool != nullptr && SelfId.IsValid()) {
+        const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
+        const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
+        std::unordered_set<core::Uuid, core::UuidHasher> Level{SelfId};
+        while (Ancestors + SubtreeHeight <= MaxTransformParentDepth) {
+            std::unordered_set<core::Uuid, core::UuidHasher> Next;
+            for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
+                if (Level.contains(DenseParents[Index].Parent.Id)) {
+                    Next.insert(GetUuid(DenseEntities[Index]));
+                }
+            }
+            if (Next.empty()) {
+                break;
+            }
+            ++SubtreeHeight;
+            Level = std::move(Next);
+        }
+    }
+    if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
+        OutError = std::format(
+            "ChildOf.parent puts the entity's deepest descendant more than {} levels deep (World::SyncTransforms stops "
+            "there)",
+            MaxTransformParentDepth
+        );
+        return false;
     }
     return true;
 }

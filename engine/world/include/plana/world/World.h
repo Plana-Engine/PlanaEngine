@@ -617,7 +617,8 @@ public:
     // Longest parent chain SyncTransforms resolves; a deeper entity is placed as a root, so edits reject such parents.
     static constexpr u32 MaxTransformParentDepth = 8u;
     // True when Entity (invalid = a new entity) may take ParentUuid (a ChildOf parent) as its parent: the parent is
-    // alive, the chain has no cycle and is at most MaxTransformParentDepth long. Otherwise OutError says why.
+    // alive, the chain has no cycle and, with the entity's own descendants below it, is at most MaxTransformParentDepth
+    // long. Otherwise OutError says why.
     [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
     // have a ChildOf parent.
