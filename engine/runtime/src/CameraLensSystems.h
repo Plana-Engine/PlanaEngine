@@ -8,6 +8,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemSchedulerFwd.h"
@@ -19,7 +20,7 @@ namespace plana::runtime {
 //   per-frame stage may not add components (runtime.camera_focus updates it every rendered frame).
 //   runtime.camera_focus (RenderSync): advances every DepthOfFieldRuntimeComponent's smoothed focus distance once per
 //   rendered frame (a camera cut snaps it).
-[[nodiscard]] bool AddCameraLensSystems(world::SystemScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
 // The view-axis distance from the camera to its DepthOfField.FocusTarget entity; a humanoid's focus point is its face
 // center (head joint lifted by FaceCenterHeightM, ToonTuningParams). Source is a World or a system view reading

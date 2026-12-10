@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestResult.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -110,17 +111,16 @@ struct PlayOnce {
 TEST_CASE("SystemScheduler orders systems by After/Before with registration-order ties", "[world][ecs][scheduler]") {
     SystemScheduler Scheduler;
     std::vector<std::string> Log;
-    std::string Error;
 
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.c", SystemStage::PrePhysics, Log, {"game.a"}), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.b", SystemStage::PrePhysics, Log), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.a", SystemStage::PrePhysics, Log), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.d", SystemStage::PrePhysics, Log, {}, {"game.b"}), Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.c", SystemStage::PrePhysics, Log, {"game.a"})));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.b", SystemStage::PrePhysics, Log)));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.a", SystemStage::PrePhysics, Log)));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.d", SystemStage::PrePhysics, Log, {}, {"game.b"})));
     // Cross-stage constraints that agree with the stage order are already satisfied.
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.input", SystemStage::Input, Log, {}, {"game.c"}), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.anim", SystemStage::Animation, Log, {"game.d"}), Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.input", SystemStage::Input, Log, {}, {"game.c"})));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.anim", SystemStage::Animation, Log, {"game.d"})));
 
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.Build());
     CHECK(Scheduler.IsBuilt());
     // Ties go to the earliest registered ready system: a (c waits on a), then c, then d (b waits on d), then b.
     CHECK(
@@ -142,20 +142,21 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
 
     SECTION("duplicate, empty name and missing Run are rejected at AddSystem") {
         SystemScheduler Scheduler;
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log), Error));
-        CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Animation, Log), Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log)));
+        Error =
+            plana::test::FailureMessage(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Animation, Log)));
         CHECK(Error.find("already registered") != std::string::npos);
-        CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("", SystemStage::Input, Log), Error));
+        CHECK_FALSE(Scheduler.AddSystem(MakeLoggingSystem("", SystemStage::Input, Log)));
         SystemDescription NoRun{};
         NoRun.Name = "a.no_run";
-        CHECK_FALSE(Scheduler.AddSystem(NoRun, Error));
+        CHECK_FALSE(Scheduler.AddSystem(NoRun));
         CHECK(Scheduler.GetSystemCount() == 1);
     }
 
     SECTION("unknown references fail the build and RunStage runs nothing") {
         SystemScheduler Scheduler;
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log, {"a.typo"}), Error));
-        CHECK_FALSE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log, {"a.typo"})));
+        Error = plana::test::FailureMessage(Scheduler.Build());
         CHECK(Error.find("a.typo") != std::string::npos);
         SystemContext Context{};
         CHECK_FALSE(Scheduler.RunStage(SystemStage::Input, Context));
@@ -165,18 +166,18 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
 
     SECTION("cross-stage contradictions fail the build") {
         SystemScheduler Scheduler;
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.early", SystemStage::Input, Log, {"a.late"}), Error));
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.late", SystemStage::Animation, Log), Error));
-        CHECK_FALSE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.early", SystemStage::Input, Log, {"a.late"})));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.late", SystemStage::Animation, Log)));
+        Error = plana::test::FailureMessage(Scheduler.Build());
         CHECK(Error.find("later stage") != std::string::npos);
     }
 
     SECTION("cycles fail the build and name the systems involved") {
         SystemScheduler Scheduler;
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.x", SystemStage::Physics, Log, {"a.y"}), Error));
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.y", SystemStage::Physics, Log, {"a.x"}), Error));
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.free", SystemStage::Physics, Log), Error));
-        CHECK_FALSE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.x", SystemStage::Physics, Log, {"a.y"})));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.y", SystemStage::Physics, Log, {"a.x"})));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.free", SystemStage::Physics, Log)));
+        Error = plana::test::FailureMessage(Scheduler.Build());
         CHECK(Error.find("cycle") != std::string::npos);
         CHECK(Error.find("a.x") != std::string::npos);
         CHECK(Error.find("a.y") != std::string::npos);
@@ -185,19 +186,18 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
 
     SECTION("self references fail the build") {
         SystemScheduler Scheduler;
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.self", SystemStage::Input, Log, {}, {"a.self"}), Error));
-        CHECK_FALSE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.self", SystemStage::Input, Log, {}, {"a.self"})));
+        CHECK_FALSE(Scheduler.Build());
     }
 }
 
 TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "[world][ecs][scheduler]") {
     SystemScheduler Scheduler;
     std::vector<std::string> Log;
-    std::string Error;
 
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.one", SystemStage::Input, Log), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.one", SystemStage::Input, Log), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.two", SystemStage::Input, Log), Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("engine.one", SystemStage::Input, Log)));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.one", SystemStage::Input, Log)));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.two", SystemStage::Input, Log)));
 
     bool AddRejected = false;
     bool RemoveRejected = false;
@@ -205,14 +205,13 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     Mutator.Name = "engine.mutator";
     Mutator.Stage = SystemStage::Input;
     Mutator.Run = [&](SystemContext& /*Context*/) {
-        std::string InnerError;
-        AddRejected = !Scheduler.AddSystem(MakeLoggingSystem("late.add", SystemStage::Input, Log), InnerError);
+        AddRejected = !Scheduler.AddSystem(MakeLoggingSystem("late.add", SystemStage::Input, Log));
         RemoveRejected = !Scheduler.RemoveSystem("engine.one");
         CHECK(Scheduler.IsRunning());
         SystemContext Nested{};
         CHECK_FALSE(Scheduler.RunStage(SystemStage::Animation, Nested));
     };
-    const bool MutatorAdded = Scheduler.AddSystem(std::move(Mutator), Error);
+    const bool MutatorAdded = Scheduler.AddSystem(std::move(Mutator)).has_value();
     REQUIRE(MutatorAdded);
 
     REQUIRE(Scheduler.SetSystemEnabled("game.one", false));
@@ -228,7 +227,7 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     CHECK_FALSE(Scheduler.IsBuilt());
     CHECK(Scheduler.RemoveSystem("engine.mutator"));
     CHECK_FALSE(Scheduler.RemoveSystem("engine.mutator"));
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.Build());
     CHECK(Scheduler.GetStageOrder(SystemStage::Input) == std::vector<std::string>{"engine.one"});
 
     const plana::core::Json Json = Scheduler.Inspect();
@@ -247,7 +246,6 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     TargetWorld.SetResource(StepClock{});
 
     SystemScheduler Scheduler;
-    std::string Error;
     SystemDescription Clock{};
     Clock.Name = "engine.clock";
     Clock.Stage = SystemStage::PrePhysics;
@@ -272,8 +270,8 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
         });
     };
     // Registered in reverse dependency order on purpose.
-    const bool MoveAdded = Scheduler.AddSystem(std::move(Move), Error);
-    const bool ClockAdded = Scheduler.AddSystem(std::move(Clock), Error);
+    const bool MoveAdded = Scheduler.AddSystem(std::move(Move)).has_value();
+    const bool ClockAdded = Scheduler.AddSystem(std::move(Clock)).has_value();
     REQUIRE(MoveAdded);
     REQUIRE(ClockAdded);
 
@@ -307,7 +305,6 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
     CHECK(TargetWorld.TakeRequests<PlayOnce>().empty());
 
     SystemScheduler Scheduler;
-    std::string Error;
     SystemDescription Sender{};
     Sender.Name = "game.send";
     Sender.Stage = SystemStage::PrePhysics;
@@ -325,8 +322,8 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
             Taken.push_back(Request.Value);
         }
     };
-    const bool ConsumerAdded = Scheduler.AddSystem(std::move(Consumer), Error);
-    const bool SenderAdded = Scheduler.AddSystem(std::move(Sender), Error);
+    const bool ConsumerAdded = Scheduler.AddSystem(std::move(Consumer)).has_value();
+    const bool SenderAdded = Scheduler.AddSystem(std::move(Sender)).has_value();
     REQUIRE(ConsumerAdded);
     REQUIRE(SenderAdded);
 
@@ -372,15 +369,14 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
 TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
     SystemScheduler Scheduler;
     std::vector<std::string> Log;
-    std::string Error;
     const std::vector<std::string> Free = {"game.a", "game.b", "game.c", "game.d", "game.e", "game.f", "game.g"};
     for (const std::string& Name : Free) {
-        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem(Name, SystemStage::PrePhysics, Log), Error));
+        REQUIRE(Scheduler.AddSystem(MakeLoggingSystem(Name, SystemStage::PrePhysics, Log)));
     }
     // game.last must stay after game.a, game.first before game.g, whatever the seed.
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.last", SystemStage::PrePhysics, Log, {"game.a"}), Error));
-    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"}), Error));
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.last", SystemStage::PrePhysics, Log, {"game.a"})));
+    REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"})));
+    REQUIRE(Scheduler.Build());
     const std::vector<std::string> Registered = Scheduler.GetStageOrder(SystemStage::PrePhysics);
     CHECK_FALSE(Scheduler.GetTieOrderSeed().has_value());
 
@@ -391,7 +387,7 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
     for (plana::u64 Seed = 1; Seed <= 4; ++Seed) {
         Scheduler.SetTieOrderSeed(Seed);
         CHECK_FALSE(Scheduler.IsBuilt());
-        REQUIRE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.Build());
         const std::vector<std::string> Shuffled = Scheduler.GetStageOrder(SystemStage::PrePhysics);
         CHECK(Shuffled.size() == Registered.size());
         CHECK(IndexIn(Shuffled, "game.a") < IndexIn(Shuffled, "game.last"));
@@ -401,13 +397,13 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
         // The same seed always gives the same order.
         Scheduler.SetTieOrderSeed(std::nullopt);
         Scheduler.SetTieOrderSeed(Seed);
-        REQUIRE(Scheduler.Build(Error));
+        REQUIRE(Scheduler.Build());
         CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == Shuffled);
     }
     CHECK(AnyReordered);
 
     Scheduler.SetTieOrderSeed(std::nullopt);
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.Build());
     CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == Registered);
 }
 
@@ -415,7 +411,6 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::core::LogHistory History(16);
     SystemScheduler Scheduler;
-    std::string Error;
     SystemDescription Noisy{};
     Noisy.Name = "game.noisy";
     Noisy.Stage = SystemStage::PrePhysics;
@@ -426,7 +421,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
         );
         PLANA_LOG_WARN(Test, "scheduler log context marker");
     };
-    const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy), Error);
+    const bool NoisyAdded = Scheduler.AddSystem(std::move(Noisy)).has_value();
     REQUIRE(NoisyAdded);
 
     plana::world::World TargetWorld;
@@ -468,11 +463,11 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
         Context.TargetWorld->WriteMessage(BumpMessage{.Strength = 2});
     };
     // The reader is registered first: the message alone puts the writer ahead of it.
-    const bool ReaderAdded = Scheduler.AddSystem(std::move(Reader), Error);
-    const bool WriterAdded = Scheduler.AddSystem(std::move(Writer), Error);
+    const bool ReaderAdded = Scheduler.AddSystem(std::move(Reader)).has_value();
+    const bool WriterAdded = Scheduler.AddSystem(std::move(Writer)).has_value();
     REQUIRE(ReaderAdded);
     REQUIRE(WriterAdded);
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.Build());
     CHECK(
         Scheduler.GetStageOrder(SystemStage::PostPhysics) == std::vector<std::string>{"engine.writer", "game.reader"}
     );
@@ -492,9 +487,9 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     EarlyReader.Stage = SystemStage::PrePhysics;
     EarlyReader.Reads = plana::world::Access<BumpMessage>();
     EarlyReader.Run = [](SystemContext& /*Context*/) {};
-    const bool EarlyReaderAdded = Scheduler.AddSystem(std::move(EarlyReader), Error);
+    const bool EarlyReaderAdded = Scheduler.AddSystem(std::move(EarlyReader)).has_value();
     REQUIRE(EarlyReaderAdded);
-    CHECK_FALSE(Scheduler.Build(Error));
+    Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("game.early_reader") != std::string::npos);
     CHECK(Error.find("BumpMessage") != std::string::npos);
 }
@@ -507,9 +502,10 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
     const plana::world::EntityId Late = World.Spawn("Late");
     const plana::world::EntityId Framed = World.Spawn("Framed");
 
-    REQUIRE_FALSE(Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::RenderSync, Error));
+    Error =
+        plana::test::FailureMessage(Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::RenderSync));
     CHECK(Error.find("does not change structure") != std::string::npos);
-    REQUIRE(Scheduler.AddSyncPoint("test.flush", plana::world::SystemStage::PrePhysics, Error));
+    REQUIRE(Scheduler.AddSyncPoint("test.flush", plana::world::SystemStage::PrePhysics));
 
     bool EarlyGoneBeforeReader = false;
     bool LateAliveInReader = false;
@@ -521,7 +517,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             Context.TargetWorld->GetCommands().Despawn(Early);
         },
     };
-    REQUIRE(Scheduler.AddSystem(Queue, Error));
+    REQUIRE(Scheduler.AddSystem(Queue));
     plana::world::SystemDescription Reader{
         .Name = "test.reader",
         .Stage = plana::world::SystemStage::PrePhysics,
@@ -532,7 +528,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             LateAliveInReader = Context.TargetWorld->IsAlive(Late);
         },
     };
-    REQUIRE(Scheduler.AddSystem(Reader, Error));
+    REQUIRE(Scheduler.AddSystem(Reader));
 
     plana::world::SystemContext Context{.TargetWorld = &World};
     REQUIRE(Scheduler.RunStage(plana::world::SystemStage::PrePhysics, Context));
@@ -598,10 +594,10 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
     LateSender.Run = [&](SystemContext& Context) {
         Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
     };
-    REQUIRE(Scheduler.AddSystem(Taker, Error));
-    REQUIRE(Scheduler.AddSystem(Sender, Error));
-    REQUIRE(Scheduler.AddSystem(LateSender, Error));
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.AddSystem(Taker));
+    REQUIRE(Scheduler.AddSystem(Sender));
+    REQUIRE(Scheduler.AddSystem(LateSender));
+    REQUIRE(Scheduler.Build());
     CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == std::vector<std::string>{"game.send", "engine.take"});
 
     SystemContext Context{.TargetWorld = &World};
@@ -614,8 +610,8 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
 
     SystemDescription SecondTaker = MakeLoggingSystem("engine.take_too", SystemStage::Physics, Log);
     SecondTaker.Takes = plana::world::Access<PlayOnce>();
-    REQUIRE(Scheduler.AddSystem(SecondTaker, Error));
-    CHECK_FALSE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.AddSystem(SecondTaker));
+    Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("taken by both 'engine.take' and 'engine.take_too'") != std::string::npos);
 }
 
@@ -634,13 +630,11 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     Panels.AddOrReplace<plana::world::TransformComponent>(Panel);
 
     PanelScheduler Scheduler;
-    std::string Error;
     REQUIRE(Scheduler.AddSystem(
-        plana::world::MakeSystem<PanelStage>({.Name = "panel.count", .Stage = PanelStage::Layout}, &CountPanels),
-        Error
+        plana::world::MakeSystem<PanelStage>({.Name = "panel.count", .Stage = PanelStage::Layout}, &CountPanels)
     ));
     // A per-frame stage of this World changes structure: it may spawn, and its end applies queued commands.
-    REQUIRE(Scheduler.AddSyncPoint("panel.flush", PanelStage::Draw, Error));
+    REQUIRE(Scheduler.AddSyncPoint("panel.flush", PanelStage::Draw));
     PanelScheduler::DescriptionType Spawner{
         .Name = "panel.spawn",
         .Stage = PanelStage::Draw,
@@ -650,7 +644,7 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
             (void)Context.TargetWorld->Spawn("Popup");
         },
     };
-    const bool AddedSpawner = Scheduler.AddSystem(std::move(Spawner), Error);
+    const bool AddedSpawner = Scheduler.AddSystem(std::move(Spawner)).has_value();
     REQUIRE(AddedSpawner);
 
     PanelRuns = 0;

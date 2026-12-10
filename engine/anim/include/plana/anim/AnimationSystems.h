@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Result.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
@@ -18,11 +19,10 @@ class AnimationEngine;
 // world. sync_animated_transforms after them gives bone socket children their world poses. They also use the
 // AssetManager, JobSystem and EngineTuning services the runtime puts in the World. Puts Animation in TargetWorld as an
 // engine service; Animation must outlive TargetWorld's use of it.
-[[nodiscard]] bool AddAnimationSystems(
+[[nodiscard]] core::Result<void> AddAnimationSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    AnimationEngine& Animation,
-    std::string& OutError
+    AnimationEngine& Animation
 );
 
 }  // namespace plana::anim

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Result.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
@@ -19,6 +20,6 @@ namespace plana::world {
 //   world.select_active_camera (RenderSync): the ActiveCamera resource for the frame (UpdateActiveCamera).
 //   world.sync_animated_transforms (Animation, after anim.finish): the same again once the bone sockets are placed, so
 //   a child on a bone socket follows this tick's pose.
-[[nodiscard]] bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddWorldSystems(SystemScheduler& Systems);
 
 }  // namespace plana::world

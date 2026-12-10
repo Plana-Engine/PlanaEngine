@@ -668,10 +668,9 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.SetService(TuningService);
         World.SetResource(world::FixedTime{.Deterministic = true});
         world::SystemScheduler Systems;
-        std::string Error;
-        REQUIRE(anim::AddAnimationSystems(Systems, World, Animation, Error));
+        REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));
         REQUIRE(Systems.SetSystemEnabled("anim.state", false));
-        REQUIRE(Systems.Build(Error));
+        REQUIRE(Systems.Build());
         world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
         REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
         CHECK(plana::anim::FindModelSpaceMatrices(World, Statue).empty());

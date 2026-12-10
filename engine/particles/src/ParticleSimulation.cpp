@@ -402,24 +402,21 @@ void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
 
 }  // namespace
 
-bool AddParticleSystems(
+core::Result<void> AddParticleSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    ParticleSimulation& Particles,
-    std::string& OutError
+    ParticleSimulation& Particles
 ) {
     TargetWorld.SetService(Particles);
-    return Systems.AddSystem(
-               world::MakeSystem({.Name = "particles.step", .Stage = world::SystemStage::Animation}, &StepParticles),
-               OutError
-           ) &&
-        Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "particles.frame", .Stage = world::SystemStage::RenderSync},
-                &AdvanceParticleFrame
-            ),
-            OutError
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem({.Name = "particles.step", .Stage = world::SystemStage::Animation}, &StepParticles)
         );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem({.Name = "particles.frame", .Stage = world::SystemStage::RenderSync}, &AdvanceParticleFrame)
+    );
 }
 
 }  // namespace plana::particles

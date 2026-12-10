@@ -77,10 +77,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
         }
         Body(*RunContext.TargetWorld);
     };
-    if (std::string Error; !Systems->AddSystem(std::move(EngineDescription), Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
-    }
-    return {};
+    return Systems->AddSystem(std::move(EngineDescription));
 }
 
 core::Json IGameModule::Inspect(const world::World& SourceWorld) const {
