@@ -374,12 +374,17 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
-            if (Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed, Error)) {
+            if (const core::Result<void> Applied = Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Particle effect '{}' reload failed: {}",
+                    Event.LogicalPath,
+                    Applied.error().Message
+                );
             }
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =

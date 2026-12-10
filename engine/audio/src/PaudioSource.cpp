@@ -155,13 +155,12 @@ PaudioSource::~PaudioSource() {
     }
 }
 
-bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource, std::string& OutError) {
+core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource) {
     asset::AssetContainerHeader Header{};
     std::vector<asset::AssetChunkEntry> Chunks;
     if (!asset::ParseAssetContainerDirectory(ContainerBytes, Header, Chunks) ||
         Header.Kind != asset::AssetKind::Audio) {
-        OutError = "not a .paudio container";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not a .paudio container");
     }
     const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
     const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
@@ -170,26 +169,29 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
         !ReadPod(ContainerBytes, HeaderChunk->OffsetBytes, AudioHeader) ||
         PacketChunk->OffsetBytes > ContainerBytes.size() ||
         PacketChunk->SizeBytes > ContainerBytes.size() - PacketChunk->OffsetBytes) {
-        OutError = ".paudio container is missing its header or packets";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, ".paudio container is missing its header or packets");
     }
     if (AudioHeader.EncodingKind != static_cast<u8>(asset::AudioEncodingKind::RawOpus) ||
         AudioHeader.SampleRateHz != asset::PaudioSampleRate ||
         (AudioHeader.ChannelCount != 1u && AudioHeader.ChannelCount != 2u) || PacketChunk->Param0 == 0u ||
         PacketChunk->Param0 > 5760u) {
-        OutError = std::format(
-            "unsupported .paudio stream (encoding {}, {} Hz, {} channels, {} frames per packet)",
-            AudioHeader.EncodingKind,
-            AudioHeader.SampleRateHz,
-            AudioHeader.ChannelCount,
-            PacketChunk->Param0
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "unsupported .paudio stream (encoding {}, {} Hz, {} channels, {} frames per packet)",
+                AudioHeader.EncodingKind,
+                AudioHeader.SampleRateHz,
+                AudioHeader.ChannelCount,
+                PacketChunk->Param0
+            )
         );
-        return false;
     }
     // Every packet takes at least its u16 length: a larger count is a corrupt file, checked before any allocation.
     if (static_cast<u64>(PacketChunk->Param1) * sizeof(u16) > PacketChunk->SizeBytes) {
-        OutError = std::format(".paudio claims {} packets in {} bytes", PacketChunk->Param1, PacketChunk->SizeBytes);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".paudio claims {} packets in {} bytes", PacketChunk->Param1, PacketChunk->SizeBytes)
+        );
     }
 
     OutSource.ContainerBytes = std::move(ContainerBytes);
@@ -203,8 +205,10 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
     for (u32 Packet = 0; Packet < PacketChunk->Param1; ++Packet) {
         u16 Length = 0;
         if (!ReadPod(Bytes, Offset, Length) || Offset + sizeof(u16) + Length > End) {
-            OutError = std::format(".paudio packet {} runs past the packet chunk", Packet);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(".paudio packet {} runs past the packet chunk", Packet)
+            );
         }
         OutSource.PacketOffsets.push_back(Offset + sizeof(u16));
         OutSource.PacketSizes.push_back(Length);
@@ -225,20 +229,21 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
         &OpusError
     );
     if (OutSource.Decoder == nullptr || OpusError != OPUS_OK) {
-        OutError = std::format("opus_decoder_create failed: {}", opus_strerror(OpusError));
         OutSource.Decoder = nullptr;
-        return false;
+        return core::Fail(
+            core::ErrorCode::Internal,
+            std::format("opus_decoder_create failed: {}", opus_strerror(OpusError))
+        );
     }
     ma_data_source_config Config = ma_data_source_config_init();
     Config.vtable = &PaudioVtable;
     if (ma_data_source_init(&Config, &OutSource.Base) != MA_SUCCESS) {
         opus_decoder_destroy(OutSource.Decoder);
         OutSource.Decoder = nullptr;
-        OutError = "ma_data_source_init failed";
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "ma_data_source_init failed");
     }
     SeekSource(OutSource, 0u);
-    return true;
+    return {};
 }
 
 }  // namespace plana::audio

@@ -117,7 +117,7 @@ struct AudioEngine::Impl {
     }
 
     // Attaches an ma_sound to a stream whose data source is ready and registers it.
-    [[nodiscard]] AudioStreamHandle Register(std::unique_ptr<StreamState> NewStream, std::string& OutError) {
+    [[nodiscard]] core::Result<AudioStreamHandle> Register(std::unique_ptr<StreamState> NewStream) {
         // No pitch (every source runs at the engine rate: .paudio only opens on a 48 kHz engine, decoders are
         // created at the engine rate) and no spatialization: a stream plays back sample-exact.
         const ma_result Result = ma_sound_init_from_data_source(
@@ -128,12 +128,14 @@ struct AudioEngine::Impl {
             &NewStream->Sound
         );
         if (Result != MA_SUCCESS) {
-            OutError = std::format(
-                "audio stream '{}': ma_sound_init_from_data_source failed: {}",
-                NewStream->Name,
-                ResultText(Result)
+            return core::Fail(
+                core::ErrorCode::Internal,
+                std::format(
+                    "audio stream '{}': ma_sound_init_from_data_source failed: {}",
+                    NewStream->Name,
+                    ResultText(Result)
+                )
             );
-            return {};
         }
         NewStream->SoundReady = true;
         const AudioStreamHandle Handle{.Value = NextStreamId++};
@@ -149,13 +151,15 @@ AudioEngine::~AudioEngine() {
     Shutdown();
 }
 
-bool AudioEngine::Initialize(const AudioEngineConfig& Config, std::string& OutError) {
+core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
     if (Self->Initialized) {
-        return true;
+        return {};
     }
     if (Config.SampleRate == 0u || Config.Channels == 0u || Config.Channels > MA_MAX_CHANNELS) {
-        OutError = std::format("invalid audio config: {} Hz, {} channels", Config.SampleRate, Config.Channels);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("invalid audio config: {} Hz, {} channels", Config.SampleRate, Config.Channels)
+        );
     }
     ma_engine_config EngineConfig = ma_engine_config_init();
     // Offline: the caller pulls every frame (ReadFrames). No device, no resource manager, no threads.
@@ -165,13 +169,12 @@ bool AudioEngine::Initialize(const AudioEngineConfig& Config, std::string& OutEr
     EngineConfig.sampleRate = Config.SampleRate;
     const ma_result Result = ma_engine_init(&EngineConfig, &Self->Engine);
     if (Result != MA_SUCCESS) {
-        OutError = std::format("ma_engine_init failed: {}", ResultText(Result));
-        return false;
+        return core::Fail(core::ErrorCode::Internal, std::format("ma_engine_init failed: {}", ResultText(Result)));
     }
     Self->Config = Config;
     Self->NextStreamId = 1;
     Self->Initialized = true;
-    return true;
+    return {};
 }
 
 void AudioEngine::Shutdown() {
@@ -194,40 +197,39 @@ u32 AudioEngine::GetSampleRate() const noexcept {
     return Self->Config.SampleRate;
 }
 
-AudioStreamHandle AudioEngine::OpenStreamFromMemory(
+core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
     std::vector<u8> EncodedBytes,
-    std::string_view DebugName,
-    std::string& OutError
+    std::string_view DebugName
 ) {
     if (!Self->Initialized) {
-        OutError = "audio engine is not initialized";
-        return {};
+        return core::Fail(core::ErrorCode::Refused, "audio engine is not initialized");
     }
     if (EncodedBytes.empty()) {
-        OutError = std::format("audio stream '{}': no data", DebugName);
-        return {};
+        return core::Fail(core::ErrorCode::InvalidData, std::format("audio stream '{}': no data", DebugName));
     }
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
     if (IsAssetContainer(EncodedBytes)) {
         // .paudio is always 48 kHz and plays without resampling, so it needs an engine at that rate.
         if (Self->Config.SampleRate != asset::PaudioSampleRate) {
-            OutError = std::format(
-                "audio stream '{}': .paudio is {} Hz but the audio engine runs at {} Hz",
-                DebugName,
-                asset::PaudioSampleRate,
-                Self->Config.SampleRate
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format(
+                    "audio stream '{}': .paudio is {} Hz but the audio engine runs at {} Hz",
+                    DebugName,
+                    asset::PaudioSampleRate,
+                    Self->Config.SampleRate
+                )
             );
-            return {};
         }
         NewStream->Source = StreamSource::Paudio;
         NewStream->Paudio = std::make_unique<PaudioSource>();
-        if (!InitializePaudioSource(std::move(EncodedBytes), *NewStream->Paudio, OutError)) {
-            OutError = std::format("audio stream '{}': {}", DebugName, OutError);
-            return {};
+        if (const core::Result<void> Opened = InitializePaudioSource(std::move(EncodedBytes), *NewStream->Paudio);
+            !Opened) {
+            return core::Fail(Opened.error().WithContext(std::format("audio stream '{}'", DebugName)));
         }
         NewStream->SourceReady = true;
-        return Self->Register(std::move(NewStream), OutError);
+        return Self->Register(std::move(NewStream));
     }
     NewStream->Source = StreamSource::Decoder;
     NewStream->EncodedBytes = std::move(EncodedBytes);
@@ -240,32 +242,34 @@ AudioStreamHandle AudioEngine::OpenStreamFromMemory(
         &NewStream->Decoder
     );
     if (Result != MA_SUCCESS) {
-        OutError = std::format("audio stream '{}': unsupported or corrupt data: {}", DebugName, ResultText(Result));
-        return {};
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("audio stream '{}': unsupported or corrupt data: {}", DebugName, ResultText(Result))
+        );
     }
     NewStream->SourceReady = true;
-    return Self->Register(std::move(NewStream), OutError);
+    return Self->Register(std::move(NewStream));
 }
 
-AudioStreamHandle AudioEngine::OpenStreamFromPcm(
+core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromPcm(
     std::vector<f32> InterleavedSamples,
     u32 Channels,
-    std::string_view DebugName,
-    std::string& OutError
+    std::string_view DebugName
 ) {
     if (!Self->Initialized) {
-        OutError = "audio engine is not initialized";
-        return {};
+        return core::Fail(core::ErrorCode::Refused, "audio engine is not initialized");
     }
     if (Channels == 0u || Channels > MA_MAX_CHANNELS || InterleavedSamples.empty() ||
         (InterleavedSamples.size() % Channels) != 0u) {
-        OutError = std::format(
-            "audio stream '{}': {} samples do not form whole {}-channel frames",
-            DebugName,
-            InterleavedSamples.size(),
-            Channels
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "audio stream '{}': {} samples do not form whole {}-channel frames",
+                DebugName,
+                InterleavedSamples.size(),
+                Channels
+            )
         );
-        return {};
     }
     auto NewStream = std::make_unique<StreamState>();
     NewStream->Name = std::string(DebugName);
@@ -280,11 +284,13 @@ AudioStreamHandle AudioEngine::OpenStreamFromPcm(
     );
     const ma_result Result = ma_audio_buffer_init(&BufferConfig, &NewStream->Buffer);
     if (Result != MA_SUCCESS) {
-        OutError = std::format("audio stream '{}': ma_audio_buffer_init failed: {}", DebugName, ResultText(Result));
-        return {};
+        return core::Fail(
+            core::ErrorCode::Internal,
+            std::format("audio stream '{}': ma_audio_buffer_init failed: {}", DebugName, ResultText(Result))
+        );
     }
     NewStream->SourceReady = true;
-    return Self->Register(std::move(NewStream), OutError);
+    return Self->Register(std::move(NewStream));
 }
 
 void AudioEngine::CloseStream(AudioStreamHandle Stream) {
@@ -471,19 +477,20 @@ void DeviceDataCallback(ma_device* Device, void* Output, const void* /*Input*/, 
 }  // namespace
 #endif
 
-bool AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& OutError) {
+core::Result<void> AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames) {
 #if defined(MA_NO_DEVICE_IO)
     (void)RingFrames;
     (void)PrefillFrames;
-    OutError = "audio device output is not compiled into PLANA_HEADLESS_ONLY builds";
-    return false;
+    return core::Fail(
+        core::ErrorCode::Unsupported,
+        "audio device output is not compiled into PLANA_HEADLESS_ONLY builds"
+    );
 #else
     if (!Self->Initialized) {
-        OutError = "audio engine is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "audio engine is not initialized");
     }
     if (Self->DeviceRunning) {
-        return true;
+        return {};
     }
     EnableOutputRing(RingFrames);
     const std::vector<f32> Silence(
@@ -502,19 +509,17 @@ bool AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& Ou
     if (Result != MA_SUCCESS) {
         Self->Device.reset();
         DisableOutputRing();
-        OutError = std::format("ma_device_init failed: {}", ResultText(Result));
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("ma_device_init failed: {}", ResultText(Result)));
     }
     Result = ma_device_start(Self->Device.get());
     if (Result != MA_SUCCESS) {
         ma_device_uninit(Self->Device.get());
         Self->Device.reset();
         DisableOutputRing();
-        OutError = std::format("ma_device_start failed: {}", ResultText(Result));
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("ma_device_start failed: {}", ResultText(Result)));
     }
     Self->DeviceRunning = true;
-    return true;
+    return {};
 #endif
 }
 

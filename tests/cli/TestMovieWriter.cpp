@@ -140,14 +140,12 @@ TEST_CASE(
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.FixedTimestepSec * SampleRate));
-    std::string StreamError;
-    const audio::AudioStreamHandle Tone = Audio.OpenStreamFromPcm(
-        std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f),
-        2,
-        "movie_test_tone",
-        StreamError
-    );
-    REQUIRE(StreamError.empty());
+    const core::Result<audio::AudioStreamHandle> ToneOpened =
+        Audio.OpenStreamFromPcm(std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f), 2, "movie_test_tone");
+    if (!ToneOpened) {
+        FAIL(ToneOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Tone = *ToneOpened;
     REQUIRE(Audio.Play(Tone, (WarmupFrames + ToneStartFrame) * FrameAudio));
 
     const test::ScopedTemporaryDirectory Parent("plana_movie_test");

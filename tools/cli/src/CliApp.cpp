@@ -121,48 +121,48 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
-    const launch::ParseResult Parsed = launch::ParseArgs(Args, launch::LaunchBuild::Development);
-    if (!Parsed.Ok) {
-        PLANA_LOG_ERROR(Cli, "{}", Parsed.ErrorMessage);
+    const core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Args, launch::LaunchBuild::Development);
+    if (!Parsed) {
+        PLANA_LOG_ERROR(Cli, "{}", Parsed.error().Message);
         std::cerr << launch::GetUsageText(launch::LaunchBuild::Development);
         return 2;
     }
-    if (Parsed.Options.ShowHelp) {
+    if (Parsed->ShowHelp) {
         std::cout << launch::GetUsageText(launch::LaunchBuild::Development);
         return 0;
     }
-    launch::ApplyLogLevels(Parsed.Options);
+    launch::ApplyLogLevels(*Parsed);
 
 #if defined(PLANA_HEADLESS_ONLY)
-    if (Parsed.Options.Mode == runtime::RuntimeMode::Window) {
+    if (Parsed->Mode == runtime::RuntimeMode::Window) {
         PLANA_LOG_ERROR(Cli, "--window and --devtools are unavailable when built with PLANA_HEADLESS_ONLY=ON");
         return 2;
     }
 #endif
 
-    std::vector<std::string> BatchCommands = Parsed.Options.InlineRpcCommands;
-    if (!Parsed.Options.RpcFilePath.empty()) {
-        if (!LoadScriptLines(Parsed.Options.RpcFilePath, BatchCommands)) {
-            std::cerr << "Failed to open --rpc-file: " << Parsed.Options.RpcFilePath << '\n';
+    std::vector<std::string> BatchCommands = Parsed->InlineRpcCommands;
+    if (!Parsed->RpcFilePath.empty()) {
+        if (!LoadScriptLines(Parsed->RpcFilePath, BatchCommands)) {
+            std::cerr << "Failed to open --rpc-file: " << Parsed->RpcFilePath << '\n';
             return 2;
         }
     }
 
     // 1. Remote attach mode (--connect-port <PORT>): bridge MCP or execute RPCs without booting a
     // local Runtime.
-    if (Parsed.Options.ConnectPort != 0) {
+    if (Parsed->ConnectPort != 0) {
         agent::AgentIpcClient Client;
-        Client.SetAuthToken(Parsed.Options.AgentToken);
-        if (!Client.Connect(Parsed.Options.ConnectPort)) {
-            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed.Options.ConnectPort
-                      << ": " << Client.GetLastError() << '\n';
+        Client.SetAuthToken(Parsed->AgentToken);
+        if (!Client.Connect(Parsed->ConnectPort)) {
+            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed->ConnectPort << ": "
+                      << Client.GetLastError() << '\n';
             return 1;
         }
 
         const bool PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
 
-        if (Parsed.Options.RunMcpStdio) {
+        if (Parsed->RunMcpStdio) {
 #if defined(_WIN32)
             (void)_setmode(_fileno(stdin), _O_BINARY);
             (void)_setmode(_fileno(stdout), _O_BINARY);
@@ -194,15 +194,14 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
     // 2. Local Runtime mode: silence stdout logging when structured JSON/MCP owns stdout.
-    const bool StructuredStdout =
-        Parsed.Options.PrintInspectJson || Parsed.Options.RunMcpStdio || !BatchCommands.empty();
+    const bool StructuredStdout = Parsed->PrintInspectJson || Parsed->RunMcpStdio || !BatchCommands.empty();
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     if (StructuredStdout) {
         core::Logger::SetConsoleEnabled(false);
     }
 
     runtime::Runtime EngineRuntime;
-    if (!launch::StartRuntime(EngineRuntime, Parsed.Options, GameModule)) {
+    if (!launch::StartRuntime(EngineRuntime, *Parsed, GameModule)) {
         core::Logger::SetConsoleEnabled(PreviousConsole);
         return 1;
     }
@@ -212,7 +211,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     std::shared_ptr<agent::RebuildRestartSwitch> RebuildRestart;
 #if !defined(PLANA_HEADLESS_ONLY)
     std::unique_ptr<devtools::DevToolsSession> ActiveDevTools;
-    if (Parsed.Options.LaunchDevTools) {
+    if (Parsed->LaunchDevTools) {
         ActiveDevTools = std::make_unique<devtools::DevToolsSession>();
         devtools::DevToolsConfig ToolsConfig{};
         // DevTools always opens a window, so a person is there: the AI chat connects right away.
@@ -230,7 +229,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 
     // PrtScr in a window saves a screenshot with capture metadata and copies it to the clipboard.
     u64 ScreenshotHookId = 0;
-    if (Parsed.Options.Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
+    if (Parsed->Mode == runtime::RuntimeMode::Window && EngineRuntime.IsGraphicsActive()) {
         ScreenshotHookId = EngineRuntime.RegisterFrameBoundaryHook([&EngineRuntime] {
             SaveScreenshotOnKeyPress(EngineRuntime);
         });
@@ -240,9 +239,9 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 
     // Optional local loopback IPC server.
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
-    if (Parsed.Options.AgentPort.has_value()) {
+    if (Parsed->AgentPort.has_value()) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
-        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed.Options.AgentPort})) {
+        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort})) {
 #if !defined(PLANA_HEADLESS_ONLY)
             if (ActiveDevTools != nullptr) {
                 ActiveDevTools->Shutdown();
@@ -273,7 +272,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
     if (ExitCode == 0) {
-        if (Parsed.Options.RunMcpStdio) {
+        if (Parsed->RunMcpStdio) {
 #if defined(_WIN32)
             (void)_setmode(_fileno(stdin), _O_BINARY);
             (void)_setmode(_fileno(stdout), _O_BINARY);
@@ -282,43 +281,40 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
             Dispatcher.SetRebuildRestartSwitch(RebuildRestart);
             agent::McpServerBridge Bridge(Dispatcher);
             ExitCode = Bridge.RunStreamLoop(std::cin, std::cout);
-        } else if (!Parsed.Options.MovieDirectory.empty()) {
-            ExitCode = RunMovieWrite(EngineRuntime, Parsed.Options);
-        } else if (
-            Parsed.Options.GetFrames() > 0 ||
-            (Parsed.Options.Mode == runtime::RuntimeMode::Window && BatchCommands.empty())
-        ) {
+        } else if (!Parsed->MovieDirectory.empty()) {
+            ExitCode = RunMovieWrite(EngineRuntime, *Parsed);
+        } else if (Parsed->GetFrames() > 0 || (Parsed->Mode == runtime::RuntimeMode::Window && BatchCommands.empty())) {
             EngineRuntime.Run();
         }
     }
 
     core::Json InspectJson;
-    if (Parsed.Options.PrintInspectJson) {
+    if (Parsed->PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
         if (IpcServer != nullptr) {
             InspectJson["agent_ipc"] = IpcServer->Inspect();
         }
     }
 
-    const bool NeedCapture = !Parsed.Options.CapturePath.empty() || !Parsed.Options.GoldenPath.empty();
+    const bool NeedCapture = !Parsed->CapturePath.empty() || !Parsed->GoldenPath.empty();
     if (NeedCapture) {
         render::ImageRgba8 Captured{};
         if (!EngineRuntime.RenderAndCaptureOffscreen(Captured)) {
             PLANA_LOG_ERROR(Cli, "Failed to capture offscreen frame");
             ExitCode = 1;
         } else {
-            if (!Parsed.Options.CapturePath.empty() &&
+            if (!Parsed->CapturePath.empty() &&
                 !render::SavePng(
-                    Parsed.Options.CapturePath,
+                    Parsed->CapturePath,
                     Captured,
                     core::ToCanonicalJsonText(EngineRuntime.BuildCaptureMetadata())
                 )) {
                 ExitCode = 1;
             }
 
-            if (!Parsed.Options.GoldenPath.empty()) {
+            if (!Parsed->GoldenPath.empty()) {
                 render::ImageRgba8 Expected{};
-                if (!render::LoadPng(Parsed.Options.GoldenPath, Expected)) {
+                if (!render::LoadPng(Parsed->GoldenPath, Expected)) {
                     ExitCode = 3;
                 } else {
                     render::ImageRgba8 DiffHeatmap{};
@@ -326,12 +322,12 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
                         Captured,
                         Expected,
                         render::GoldenDiffThresholds{},
-                        Parsed.Options.GoldenDiffPath.empty() ? nullptr : &DiffHeatmap
+                        Parsed->GoldenDiffPath.empty() ? nullptr : &DiffHeatmap
                     );
-                    if (!Parsed.Options.GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
-                        (void)render::SavePng(Parsed.Options.GoldenDiffPath, DiffHeatmap);
+                    if (!Parsed->GoldenDiffPath.empty() && DiffHeatmap.IsValid()) {
+                        (void)render::SavePng(Parsed->GoldenDiffPath, DiffHeatmap);
                     }
-                    if (Parsed.Options.PrintInspectJson) {
+                    if (Parsed->PrintInspectJson) {
                         InspectJson["golden_diff"] = Diff.ToJson();
                     }
                     if (!Diff.Passed) {
@@ -348,7 +344,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         }
     }
 
-    if (EngineRuntime.IsGraphicsActive() && Parsed.Options.EnableValidation) {
+    if (EngineRuntime.IsGraphicsActive() && Parsed->EnableValidation) {
         const rhi::ValidationStats Value = EngineRuntime.GetRenderer()->GetDevice().GetValidationStats();
         if (Value.ErrorCount > 0 || Value.WarningCount > 0) {
             PLANA_LOG_ERROR(
@@ -363,7 +359,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
         }
     }
 
-    if (Parsed.Options.PrintInspectJson) {
+    if (Parsed->PrintInspectJson) {
         if (InspectJson.IsEmpty()) {
             InspectJson = EngineRuntime.Inspect();
         }
