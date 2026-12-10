@@ -24,7 +24,7 @@
 
 ## 구성
 
-- 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 프로필 `first_person`), `RigidBody`.
+- 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 프로필은 `content/config/first_person_camera.json`), `RigidBody`.
 - 플레이어는 보이지 않는 캐릭터 캡슐이고, 총 모양은 카메라를 따라가는 엔진 내장 도형(`engine://primitives/box`, `cylinder`)입니다.
   조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체), 에이전트용 상태(`subsystem_inspect game`)만 담당합니다.

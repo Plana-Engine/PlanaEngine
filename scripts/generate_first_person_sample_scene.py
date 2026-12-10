@@ -73,8 +73,8 @@ def build_camera(camera_uuid):
             "Camera": {"is_active": True},
             "Exposure": {"ev100": 14.5},
             "Projection": {"far_plane_m": 600.0, "fov_y_deg": 75.0, "near_plane_m": 0.05},
-            # Yaw 0 looks toward -Z (the block stacks); the "first_person" profile allows looking almost straight
-            # up and down.
+            # Yaw 0 looks toward -Z (the block stacks); the default first_person_camera profile allows looking almost
+            # straight up and down.
             "FirstPersonCamera": {
                 "enabled": True,
                 "eye_offset_m": [0.0, EYE_HEIGHT_M, 0.0],
@@ -82,7 +82,7 @@ def build_camera(camera_uuid):
                 "start_pitch_deg": 0.0,
                 "start_yaw_deg": 0.0,
                 "target": PLAYER_UUID,
-                "tuning_profile": "first_person",
+                "tuning_profile": "default",
             },
             "ProjectileLauncher": {"enabled": True},
             "Transform": transform((0.0, EYE_HEIGHT_M, 0.0)),

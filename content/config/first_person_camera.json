@@ -1,0 +1,12 @@
+{
+  "default_profile": "default",
+  "schema_version": 1,
+  "profiles": {
+    "default": {
+      "fov_deg": 75.0,
+      "look_sensitivity_deg_per_unit": 0.22,
+      "pitch_max_deg": 85.0,
+      "pitch_min_deg": -85.0
+    }
+  }
+}

@@ -216,7 +216,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     REQUIRE(Engine.StepFrames(4) == 4);
 
     const f32 Sensitivity =
-        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
+        Engine.GetCameraRigEngine().GetFirstPersonCameraTuning().GetProfile("default").LookSensitivityDegPerUnit;
     const auto TickLook = [&]() {
         const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
         REQUIRE(Look != nullptr);

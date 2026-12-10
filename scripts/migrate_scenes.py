@@ -84,6 +84,9 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
 # Component -> {current field key: {old value: new value}}.
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
     "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
+    # The first-person camera has its own tuning domain (first_person_camera), whose default profile is the old
+    # camera "first_person" profile.
+    "FirstPersonCamera": {"tuning_profile": {"first_person": "default"}},
 }
 
 
