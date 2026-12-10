@@ -17,6 +17,7 @@ add_library(plana_tests_objects OBJECT
     core/TestAxisConvention.cpp
     core/TestCoreFoundation.cpp
     core/TestCoreReflection.cpp
+    core/TestFieldCodecErrors.cpp
     core/TestFramePacer.cpp
     core/TestGroundMotion.cpp
     core/TestJobSystem.cpp
