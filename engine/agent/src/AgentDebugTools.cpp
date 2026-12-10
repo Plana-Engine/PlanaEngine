@@ -27,11 +27,18 @@ std::optional<core::LogCategory> ReadOptionalLogCategory(AgentParamsReader& Read
     if (Name.empty()) {
         return std::nullopt;
     }
-    const std::optional<core::LogCategory> Category = core::EnumFromName<core::LogCategory>(Name);
-    if (!Category.has_value()) {
-        Reader.Fail(std::format("unknown category '{}'", Name));
+    // The tool schema holds category to the LogCategory names.
+    return core::EnumFromName<core::LogCategory>(Name);
+}
+
+// Params[Key] as a position, origin when missing; the tool schema already checked its shape.
+core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::string_view Key) {
+    core::WorldPosition64 Position{};
+    if (Params.Contains(Key)) {
+        std::string Unused;
+        (void)core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key], Position, Unused);
     }
-    return Category;
+    return Position;
 }
 
 // {"Core": "info", ...}: each category's current minimum level.
@@ -56,16 +63,9 @@ core::Result<core::Json> AgentDispatcher::HandleLogRead(const core::Json& Params
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    // The tool schema holds min_level to the level names and limit to 1..500.
     core::LogLevel MinLevel = core::LogLevel::Warn;
-    if (!core::TryParseLogLevel(LevelName, MinLevel)) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("unknown min_level '{}' (debug, info, warn, error, fatal)", LevelName)
-        );
-    }
-    if (Limit < 1u || Limit > 500u) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'limit' must be 1-500, got {}", Limit));
-    }
+    (void)core::TryParseLogLevel(LevelName, MinLevel);
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     // Read everything after the cursor first, so `contains` filters before the limit keeps the newest matches.
@@ -125,13 +125,9 @@ core::Result<core::Json> AgentDispatcher::HandleLogSetLevel(const core::Json& Pa
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    // The tool schema requires level and holds it to the level names.
     core::LogLevel Level = core::LogLevel::Info;
-    if (!core::TryParseLogLevel(LevelName, Level)) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("log_set_level needs level (debug, info, warn, error, fatal), got '{}'", LevelName)
-        );
-    }
+    (void)core::TryParseLogLevel(LevelName, Level);
     if (OnlyCategory.has_value()) {
         core::Logger::SetMinLevel(*OnlyCategory, Level);
     } else {
@@ -174,44 +170,27 @@ core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const core::Json& Para
         }
         Debug.AddLine(Start, End, Color, DepthTest, Duration);
     } else if (Kind == "box") {
-        core::WorldPosition64 Center{};
+        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
         core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
-        std::string Error;
-        if (Params.Contains("center") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("center: {}", Error));
-        }
-        if (Params.Contains("half_extents") &&
-            !core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("half_extents: {}", Error));
+        if (Params.Contains("half_extents")) {
+            std::string Unused;
+            (void)core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Unused);
         }
         Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
-        core::WorldPosition64 Center{};
-        std::string Error;
-        if (Params.Contains("center") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["center"], Center, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("center: {}", Error));
-        }
+        const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
         const f32 Radius = Reader.ReadF32("radius", 0.5f);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
         Debug.AddWireSphere(Center, Radius, Color, 16, DepthTest, Duration);
-    } else if (Kind == "axes") {
-        core::WorldPosition64 Origin{};
-        std::string Error;
-        if (Params.Contains("origin") &&
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["origin"], Origin, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("origin: {}", Error));
-        }
+    } else {  // "axes": the tool schema holds kind to the five names.
+        const core::WorldPosition64 Origin = ReadSchemaCheckedPosition(Params, "origin");
         const f32 Length = Reader.ReadF32("length", 1.5f);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
         Debug.AddWorldAxes(Origin, Length, DepthTest, Duration);
-    } else {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("unknown debug_draw kind '{}'", Kind));
     }
 
     return Debug.Inspect();

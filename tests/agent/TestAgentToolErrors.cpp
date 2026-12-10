@@ -1,0 +1,128 @@
+#include <catch2/catch_test_macros.hpp>
+#include <string>
+#include <string_view>
+
+#include "TestRuntimeConfig.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
+#include "plana/runtime/Runtime.h"
+
+// Agent tools refuse a request the tool schema lets through, and name why.
+
+namespace {
+
+using namespace plana;
+
+std::string ErrorMessage(const core::Json& Response) {
+    INFO(core::ToCompactJsonText(Response));
+    REQUIRE(Response.Contains("error"));
+    const std::string* Message = Response["error"]["message"].AsString();
+    return Message != nullptr ? *Message : std::string();
+}
+
+std::string ErrorMessageOf(const core::Json& Item) {
+    const std::string* Message = Item["error"].AsString();
+    return Message != nullptr ? *Message : std::string();
+}
+
+bool StartsWith(std::string_view Text, std::string_view Prefix) {
+    return Text.starts_with(Prefix);
+}
+
+}  // namespace
+
+TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[agent][errors]") {
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-agent-tool-errors")));
+    agent::AgentDispatcher Dispatcher(Engine);
+    i32 NextId = 1;
+    const auto Call = [&](std::string_view Method, const core::Json& Params) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", NextId++},
+            {"method", std::string(Method)},
+            {"params", Params},
+        });
+    };
+
+    SECTION("sim_step refuses bad inputs before any frame runs") {
+        const u64 FramesBefore = Engine.GetStats().FramesExecuted;
+        CHECK(
+            ErrorMessage(Call("sim_step", {{"frames", 1}, {"observe", {{"entities", core::Json::MakeArray({5})}}}})) ==
+            "'observe.entities' entries must be a name string or an object"
+        );
+        CHECK(
+            ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"keys", {"NotAKey"}}}})}})) ==
+            "unknown KeyCode name in 'inputs.keys'"
+        );
+        CHECK(StartsWith(
+            ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"axes", {{"no_such_axis", 1.0f}}}}})}})),
+            "inputs.axes: "
+        ));
+        core::Json TooMany = core::Json::MakeArray();
+        for (i32 Entry = 0; Entry < 11; ++Entry) {
+            TooMany.PushBack({{"repeat", 10000}});
+        }
+        CHECK(
+            ErrorMessage(Call("sim_step", {{"inputs", TooMany}})) ==
+            "total expanded 'inputs' count exceeds safety cap (100000)"
+        );
+        CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
+    }
+
+    SECTION("sim_step observation reports each failed item after the frames ran") {
+        const core::Json Response = Call(
+            "sim_step",
+            {{"frames", 1},
+             {"observe",
+              {{"entities", core::Json::MakeArray({"NoSuchEntity"})},
+               {"subsystems", core::Json::MakeArray({"no_such_subsystem"})},
+               {"capture", true}}}}
+        );
+        INFO(core::ToCompactJsonText(Response));
+        REQUIRE(Response.Contains("result"));
+        const core::Json& Observed = Response["result"]["observe"];
+        CHECK(Observed["entities"][0].Contains("error"));
+        CHECK(
+            *Observed["subsystems"]["no_such_subsystem"]["error"].AsString() == "unknown subsystem 'no_such_subsystem'"
+        );
+        CHECK(Observed["capture"]["error"].AsString()->find("GPU rendering is inactive") != std::string::npos);
+    }
+
+    SECTION("Entity tools refuse a bad uuid, a taken uuid and an unknown component") {
+        CHECK(
+            ErrorMessage(Call("entity_spawn", {{"name", "Probe"}, {"uuid", "not-a-uuid"}})) ==
+            "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)"
+        );
+        const std::string Uuid = "0b3e7f1c-2d4a-4c6e-8f10-123456789abc";
+        REQUIRE(Call("entity_spawn", {{"name", "Probe"}, {"uuid", Uuid}}).Contains("result"));
+        CHECK(
+            ErrorMessage(Call("entity_spawn", {{"name", "ProbeAgain"}, {"uuid", Uuid}})) ==
+            "an entity with uuid " + Uuid + " already exists; use entity_patch to change it"
+        );
+        CHECK(
+            ErrorMessage(Call("entity_patch", {{"name", "Probe"}, {"remove_components", {"NoSuchComponent"}}})) ==
+            "unknown component type 'NoSuchComponent'"
+        );
+        CHECK_FALSE(ErrorMessage(Call("timeline_inspect", {{"name", "NoSuchTimeline"}})).empty());
+    }
+
+    SECTION("Debug draw, subsystem inspect and play speed") {
+        CHECK(
+            ErrorMessage(Call("debug_draw", {{"kind", "line"}})) ==
+            "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
+        );
+        CHECK(Call("subsystem_inspect", {{"subsystem", "agent"}}).Contains("result"));
+        const core::Json Speed = Call("sim_set_speed", {{"speed", 2.0}});
+        REQUIRE(Speed.Contains("result"));
+        CHECK(Speed["result"]["previous_speed"].AsF64() == 1.0);
+    }
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
+}

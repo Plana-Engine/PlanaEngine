@@ -101,6 +101,7 @@ add_library(plana_tests_objects OBJECT
     runtime/TestWriteOwnerAudit.cpp
     agent/TestAgentGameplay.cpp
     agent/TestAgentPrefab.cpp
+    agent/TestAgentToolErrors.cpp
     agent/TestAgentIpcAndMcp.cpp
     agent/TestAgentParams.cpp
     agent/TestAiChat.cpp

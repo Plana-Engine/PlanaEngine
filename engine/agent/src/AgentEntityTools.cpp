@@ -121,27 +121,16 @@ core::Result<void> ValidateTransformParenting(
 core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
 
+    // The tool schema checks that the component lists are string arrays.
     std::vector<std::string> WithComponents;
     std::vector<std::string> WithoutComponents;
     if (Params.Contains("with_components")) {
-        if (!Params["with_components"].IsArray()) {
-            return core::Fail(core::ErrorCode::InvalidData, "'with_components' must be an array of component names");
-        }
         for (const auto& Entry : Params["with_components"].Elements()) {
-            if (!Entry.IsString()) {
-                return core::Fail(core::ErrorCode::InvalidData, "'with_components' entries must be strings");
-            }
             WithComponents.push_back(*Entry.AsString());
         }
     }
     if (Params.Contains("without_components")) {
-        if (!Params["without_components"].IsArray()) {
-            return core::Fail(core::ErrorCode::InvalidData, "'without_components' must be an array of component names");
-        }
         for (const auto& Entry : Params["without_components"].Elements()) {
-            if (!Entry.IsString()) {
-                return core::Fail(core::ErrorCode::InvalidData, "'without_components' entries must be strings");
-            }
             WithoutComponents.push_back(*Entry.AsString());
         }
     }
@@ -439,13 +428,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
 
     std::vector<std::string> RemoveNames;
     if (Params.Contains("remove_components") && !Params["remove_components"].IsNull()) {
-        if (!Params["remove_components"].IsArray()) {
-            return core::Fail(core::ErrorCode::InvalidData, "'remove_components' must be a string array");
-        }
-        for (const auto& Item : Params["remove_components"].Elements()) {
-            if (!Item.IsString()) {
-                return core::Fail(core::ErrorCode::InvalidData, "'remove_components' items must be strings");
-            }
+        for (const auto& Item : Params["remove_components"].Elements()) {  // A string array (tool schema).
             const std::string ComponentName = *Item.AsString();
             if (WorldRef.FindPoolByName(ComponentName) == nullptr) {
                 return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
