@@ -397,6 +397,9 @@ flowchart TB
   - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
   - 2D 그리기 목록은 DevTools와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김.
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
+  - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
+  - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고, `UiTransition`이 움직임
+  - 글자 단계는 글리프별 배치 결과(위치)를 컴포넌트 데이터로 내놓아 글자별 색·흔들림·타자기 효과를 붙일 수 있게 함
   - 화면 스택: 메모·인벤토리·메뉴 같은 화면 전체는 게임의 `OpenScreen`/`CloseScreen` 요청으로 열고 닫고, 상호작용 안내·조준점 같은 작은 HUD 조각은 바인딩된 `Visibility`로 보이고 숨김.
     화면마다 `input_mode`(`menu`는 게임 입력을 막고 `game`은 표시만)와 초기 포커스를 두고, 화면을 닫으면 포커스를 복원함.
     UI가 `InputFrame`을 먼저 보고 남은 입력만 게임에 가며, UI 이동은 `ui_*` 액션(기존 `ui_confirm`/`ui_cancel`과 방향)만 씀
@@ -414,6 +417,10 @@ flowchart TB
     게임패드 버튼·스틱·데드존 입력과 연결·해제는 이미 있습니다(`content/config/input_actions.json`).
   - 디자이너가 만드는 키프레임 UI 클립(`UiAnimation`)
   - 게임 엔티티 `Uuid`를 따라가는 월드 고정 UI(이름표 등)
+  - UI 머티리얼·셰이더 슬롯 효과: 디졸브, 글로우, 왜곡, 색수차
+  - UI 파티클
+  - `ImageNode`에 오프스크린 RenderTarget을 붙여 UI 안에 3D 캐릭터·미니맵 보이기
+  - 타임라인·컷신이 움직이는 UI(자막, 레터박스)
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플의 상호작용 안내·메모·인벤토리·메뉴와 First Person Sample 조준점이 `plana::ui`로 동작
   - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 `.ui.json` UI Golden Diff·포커스 이동 자동 테스트 통과
