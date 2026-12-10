@@ -184,7 +184,8 @@ TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs
         Description.Run = [&Log, Name](world::SystemContext& /*Context*/) {
             Log.push_back(Name);
         };
-        REQUIRE(Scheduler.AddSystem(std::move(Description), Error));
+        const bool Added = Scheduler.AddSystem(std::move(Description), Error);
+        REQUIRE(Added);
     };
     Add("engine.c", world::SystemStage::Input);
     Add("engine.a", world::SystemStage::Input);
