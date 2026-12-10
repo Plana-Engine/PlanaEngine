@@ -477,6 +477,60 @@ private:
     void WatchShaderSources();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
+
+    // StepFrame's parts, in the order it runs them (RuntimeFrame.cpp, which defines these types).
+    struct FrameClock;
+    struct StageTimes;
+    struct TickPace;
+    struct TickTime;
+    struct FixedTicksResult;
+    // False when a boundary hook asked to quit.
+    [[nodiscard]] bool RunBoundaryHooks();
+    [[nodiscard]] FrameClock AdvanceFrameClock();
+    // Input stage: Hot Reload, platform events, BeforeTicks hooks, input latch and free camera. Empty on quit.
+    [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
+    void PollHotReloadIfDue();
+    void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
+    // The frame's fixed ticks; empty when a stage failed.
+    [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
+        FrameContext& Context,
+        const FrameClock& Clock,
+        StageTimes& Stages
+    );
+    // One tick; its game time, or empty when a stage failed.
+    [[nodiscard]] std::optional<f64> RunFixedTick(
+        FrameContext& Context,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        u32 TickOffset,
+        StageTimes& Stages
+    );
+    // The tick's actions (from the recording while replaying, which also sets the tick's time), recorded if recording.
+    [[nodiscard]] platform::ResolvedInputActions ResolveTickInput(
+        platform::InputFrame& Input,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        u32 TickOffset,
+        TickTime& InOutTime
+    );
+    void PublishTickResources(
+        u64 Tick,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        const TickTime& Time,
+        platform::ResolvedInputActions&& TickInput
+    );
+    // Every fixed-tick stage of world::SystemStage in order.
+    [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
+    [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
+    void DropUntakenRequests(u64 Tick);
+    // The world::FrameTime resource and the look the first-person camera drawn between ticks turns by.
+    void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
+    void UpdatePendingRigLook(const platform::InputFrame& Input, f64 InterpolationAlpha);
+    // RenderSync stage, BeforeRender hooks, the renderer.
+    [[nodiscard]] bool RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
+
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     // Inspect "ticks": ticks per frame, tick CPU time against its budget, dropped simulation time (RuntimeStats).
