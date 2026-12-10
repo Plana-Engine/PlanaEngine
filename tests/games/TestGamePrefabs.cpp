@@ -49,7 +49,8 @@ std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, 
 
     plana::world::World Components;
     plana::runtime::Runtime::RegisterEngineComponents(Components);
-    Module.OnRegisterComponents(Components);
+    plana::gameplay::GameComponentRegistrar Registrar(Components);
+    Module.OnRegisterComponents(Registrar);
 
     std::vector<std::string> Paths = ListPrefabs(GameContent, "game://");
     const std::vector<std::string> EnginePaths = ListPrefabs(EngineContent, "engine://");

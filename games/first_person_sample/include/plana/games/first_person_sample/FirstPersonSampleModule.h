@@ -63,7 +63,7 @@ public:
         return "first_person_sample";
     }
 
-    void OnRegisterComponents(world::World& TargetWorld) override;
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override;
     [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     // Each launcher (shots fired, live balls) and each live ball (position, first body it hit).
     [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;

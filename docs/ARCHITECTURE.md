@@ -386,7 +386,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`).
   캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
-  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
+  게임 모듈이 `OnRegisterComponents`에서 `gameplay::GameComponentRegistrar::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
   반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
   `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.

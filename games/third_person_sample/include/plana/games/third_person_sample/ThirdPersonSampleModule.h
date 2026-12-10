@@ -41,7 +41,7 @@ public:
         return "third_person_sample";
     }
 
-    void OnRegisterComponents(world::World& TargetWorld) override;
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override;
     [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
     // Each runner: position, movement state and course result (finished, on which tick, at which goal).
     [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;
