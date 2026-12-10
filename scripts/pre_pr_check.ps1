@@ -12,10 +12,17 @@
       4. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included
       5. tests   the full windows-debug CTest suite; skipped tests are listed by name
-      6. coverage  not run here: MSVC builds have no gcov; CI's Linux headless-debug job checks changed lines
-    Steps 2 and 4 are scripts/check_changed_files.py.
-    CI still runs what a PC cannot: Linux GCC, the sanitizers, Release builds, the software-rendered golden images
-    and changed-line coverage.
+      6. linux     in WSL: the Linux headless-debug build (GCC, gcov) and its full CTest suite on Lavapipe, which
+                   renders the golden images CI compares
+      7. coverage  in WSL: the tests run at least 80% of the changed engine/tools/games lines
+                   (scripts/ci/changed_line_coverage.sh, CI's Linux headless-debug build job)
+      8. mutation  in WSL: the tests notice at least 60% of the mutants Mull plants on the changed lines
+                   (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
+    Steps 2 and 4 are scripts/check_changed_files.py; steps 6 to 8 are scripts/wsl_checks.sh, which checks the
+    committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
+    once with scripts/setup_wsl_checks.ps1.
+    CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
+    and the motion quality measurement and review movies of animation changes.
 #>
 param()
 
@@ -105,8 +112,46 @@ try {
         Add-StepResult "tests" "SKIP" ([TimeSpan]::Zero) "build failed"
     }
 
-    # 6. Changed-line coverage needs gcov (GCC); MSVC builds have none.
-    Add-StepResult "coverage" "SKIP" ([TimeSpan]::Zero) "runs in CI only (Linux headless-debug, gcovr)"
+    # 6-8. The Linux-only CI checks in WSL (scripts/wsl_checks.sh), each in the distro of its CI job's Ubuntu release.
+    # The two distros build at the same time: mutation runs in the background, its output shown when it ends.
+    $Missing = @($PlanaWslDistros.Values | Where-Object { -not (Test-WslDistro $_.Name) } | ForEach-Object { $_.Name })
+    if ($Missing.Count -eq 0) {
+        $WslScript = ConvertTo-WslPath (Join-Path $PSScriptRoot "wsl_checks.sh")
+        $GitDirectory = ConvertTo-WslPath (git rev-parse --path-format=absolute --git-common-dir)
+        $Head = git rev-parse HEAD
+        $Base = git rev-parse origin/main
+        $Uncommitted = if (git status --porcelain --untracked-files=no) { "uncommitted changes not checked" } else { "" }
+        New-Item -ItemType Directory -Force $BuildDirectory | Out-Null
+        $MutationLog = Join-Path $BuildDirectory "pre_pr_check_mutation.log"
+        $MutationTimer = [Diagnostics.Stopwatch]::StartNew()
+        $Mutation = Start-Process wsl.exe -NoNewWindow -PassThru -RedirectStandardOutput $MutationLog `
+            -RedirectStandardError "$MutationLog.err" -ArgumentList @("-d", $PlanaWslDistros.mutation.Name, "-u", "root",
+            "--", "bash", $WslScript, "mutation", $GitDirectory, $Head, $Base)
+        # Windows PowerShell reports no ExitCode for a Start-Process process whose handle was never read.
+        $null = $Mutation.Handle
+
+        Write-Host "pre_pr_check: --- linux, coverage ---"
+        $Timer = [Diagnostics.Stopwatch]::StartNew()
+        wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript coverage $GitDirectory $Head $Base | Out-Host
+        $CoverageExit = $LASTEXITCODE
+        # wsl_checks.sh exits 3 when the build or a test fails; coverage is then not measured.
+        if ($CoverageExit -eq 3) {
+            Add-StepResult "linux" "FAIL" $Timer.Elapsed $Uncommitted
+            Add-StepResult "coverage" "SKIP" ([TimeSpan]::Zero) "Linux build or tests failed"
+        } else {
+            Add-StepResult "linux" "PASS" $Timer.Elapsed $Uncommitted
+            Add-StepResult "coverage" $(if ($CoverageExit -eq 0) { "PASS" } else { "FAIL" }) ([TimeSpan]::Zero) $Uncommitted
+        }
+
+        Write-Host "pre_pr_check: --- mutation ---"
+        $Mutation.WaitForExit()
+        Get-Content $MutationLog, "$MutationLog.err" | Out-Host
+        Add-StepResult "mutation" $(if ($Mutation.ExitCode -eq 0) { "PASS" } else { "FAIL" }) $MutationTimer.Elapsed $Uncommitted
+    } else {
+        foreach ($Step in @("linux", "coverage", "mutation")) {
+            Add-StepResult $Step "SKIP" ([TimeSpan]::Zero) "no WSL distro $($Missing -join ', '); run scripts/setup_wsl_checks.ps1 once"
+        }
+    }
 
     exit (Write-Summary)
 } finally {
