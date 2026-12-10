@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
+#include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
@@ -22,7 +24,7 @@ inline constexpr u32 MaxPlayerSlots = 4;
 // character dies, respawns or is swapped, game code points Controlled at the new one, and the player's input, camera
 // and game-wide progress stay with the player. Slot 0 is this machine's keyboard, mouse and pad; the other slots get
 // their input from Runtime::SubmitPlayerInput (another pad, the network, an agent). A game reads a player's input with
-// GameWorld::GetPlayerInput(Player).
+// PlayerInputs::ForPlayer(Player).
 struct PlayerComponent {
     u32 Slot = 0;
     // Unset while the player steers nothing (dead and waiting, in a menu, spectating).
@@ -38,6 +40,13 @@ struct PlayerInputs {
     static constexpr std::string_view ResourceName = "PlayerInputs";
 
     std::array<platform::ResolvedInputActions, MaxPlayerSlots> Slots{};
+
+    // The input of Player's slot this tick. A game system declares PlayerInputs and PlayerComponent in Reads<> to find
+    // the player (the one whose Controlled is the character, or every player).
+    [[nodiscard]] const platform::ResolvedInputActions& ForPlayer(const PlayerComponent& Player) const noexcept {
+        PLANA_VERIFY(Player.Slot < MaxPlayerSlots, "Player.Slot is below MaxPlayerSlots");
+        return Slots[std::min(Player.Slot, MaxPlayerSlots - 1)];
+    }
 };
 
 void RegisterPlayerComponents(world::World& TargetWorld);

@@ -26,7 +26,8 @@ struct PlayerCharacterControlComponent {
 void RegisterPlayerCharacterControlComponents(world::World& TargetWorld);
 
 using PlayerCharacterInputWorld = GameWorld<
-    Reads<
+    world::Reads<
+        PlayerInputs,
         PlayerComponent,
         PlayerCharacterControlComponent,
         physics::CharacterControllerComponent,
@@ -35,7 +36,8 @@ using PlayerCharacterInputWorld = GameWorld<
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
         FirstPersonCameraRuntimeComponent>,
-    Writes<physics::CharacterMoveInputComponent>>;
+    world::Writes<physics::CharacterMoveInputComponent>,
+    world::Sends<physics::CharacterJumpRequest>>;
 
 // The usual on-foot player controls, for a game to register as its own Input-stage system (the engine never writes a
 // character's inputs: AGENTS.md rule `write-owner`). Every enabled CharacterControllerComponent with a
@@ -45,7 +47,7 @@ using PlayerCharacterInputWorld = GameWorld<
 // "jump" press sends a physics::CharacterJumpRequest. ReferenceYawRad takes the look yaw of the enabled camera rig
 // (ThirdPersonCamera or FirstPersonCamera) whose Target is the character, so "forward" is where the camera looks.
 //   Systems.Add<gameplay::PlayerCharacterInputWorld>(
-//       {.Name = "my_game.player_character_input", .Stage = gameplay::GameSystemStage::Input},
+//       {.Name = "my_game.player_character_input", .Stage = world::SystemStage::Input},
 //       gameplay::ApplyPlayerCharacterInput, OutError);
 // A game with other controls (riding, menus, AI) writes the CharacterMoveInputComponent from its own system instead.
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World);

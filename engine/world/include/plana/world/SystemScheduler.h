@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
 
 namespace plana::world {
@@ -55,11 +56,13 @@ concept NamedResource = requires {
 };
 
 // A type a system can declare it reads or writes: a component (named by its reflection, TypeDescriptor::Name, the
-// scene JSON key), a named World resource or a message (plana/world/Message.h).
+// scene JSON key), a named World resource, an engine service (plana/world/EngineService.h) or a message
+// (plana/world/Message.h).
 template <typename AccessType>
-concept DeclarableAccess = NamedResource<AccessType> || NamedMessage<AccessType> || requires {
-    { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
-};
+concept DeclarableAccess =
+    NamedResource<AccessType> || EngineService<AccessType> || NamedMessage<AccessType> || requires {
+        { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+    };
 
 // The components and resources one system reads or writes. Made only from types (world::Access<...>()), so a
 // declaration cannot name something that does not exist or misspell it.
@@ -95,6 +98,8 @@ private:
     [[nodiscard]] static std::string_view NameOf() {
         if constexpr (NamedResource<AccessType>) {
             return AccessType::ResourceName;
+        } else if constexpr (EngineService<AccessType>) {
+            return AccessType::ServiceName;
         } else if constexpr (NamedMessage<AccessType>) {
             return AccessType::MessageName;
         } else {
@@ -159,6 +164,11 @@ public:
     [[nodiscard]] usize GetSystemCount() const noexcept {
         return Systems.size();
     }
+
+    // The engine's stage table: engine system names in run order, stages in SystemStage order. Each name runs after the
+    // one before it in the same stage, on top of every system's own After/Before; Build fails on an unknown name or a
+    // stage out of order. Modules register their systems with a stage only, and the runtime keeps their order here.
+    void SetEngineOrder(std::vector<std::string> Order);
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
@@ -236,6 +246,7 @@ private:
 
     // Registration order; ties in a stage's order fall back to it.
     std::vector<SystemEntry> Systems;
+    std::vector<std::string> EngineOrder;
     // Indices into Systems per stage, valid while !Dirty.
     std::vector<std::vector<usize>> StageOrder;
     bool Dirty = true;

@@ -579,7 +579,10 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     }
     Self->TuningRegistry.Clear();
     (void)Self->Systems.RemoveSystemsWithPrefix("");
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+    (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
+    (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
+    (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
+    (void)Self->ActiveWorld.RemoveResource<world::ParticleSimulation>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
@@ -629,7 +632,10 @@ void Runtime::Shutdown() {
         Self->RendererLayer.reset();
     }
     (void)Self->Systems.RemoveSystemsWithPrefix("");
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+    (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
+    (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
+    (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
+    (void)Self->ActiveWorld.RemoveResource<world::ParticleSimulation>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();

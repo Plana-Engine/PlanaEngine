@@ -345,8 +345,9 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
-using ProbeWorld =
-    plana::gameplay::GameWorld<plana::gameplay::Reads<plana::gameplay::PlayerComponent>, plana::gameplay::Writes<>>;
+using ProbeWorld = plana::gameplay::GameWorld<
+    plana::world::Reads<plana::world::FixedTime, plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
+    plana::world::Writes<>>;
 
 // Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
@@ -359,18 +360,18 @@ public:
         // Names outside the module's own prefix are refused.
         std::string PrefixError;
         RejectedForeignName = !Systems.Add<ProbeWorld>(
-            plana::gameplay::GameSystemDescription{
+            plana::world::SystemPlacement{
                 .Name = "physics.extra",
-                .Stage = plana::gameplay::GameSystemStage::Input,
+                .Stage = plana::world::SystemStage::Input,
             },
             [](ProbeWorld& /*World*/) {},
             PrefixError
         );
         const auto Add = [&](const std::string& Name,
-                             plana::gameplay::GameSystemStage Stage,
+                             plana::world::SystemStage Stage,
                              std::vector<std::string> After,
                              std::vector<std::string> Before) {
-            plana::gameplay::GameSystemDescription Description{};
+            plana::world::SystemPlacement Description{};
             Description.Name = Name;
             Description.Stage = Stage;
             Description.After = std::move(After);
@@ -378,24 +379,26 @@ public:
             return Systems.Add<ProbeWorld>(
                 std::move(Description),
                 [this, Name](ProbeWorld& World) {
-                    const plana::world::FixedTime& Time = World.GetFixedTime();
+                    const plana::world::FixedTime& Time = World.GetResource<plana::world::FixedTime>();
                     Ran.push_back(Name);
                     LastSimTick = Time.Tick;
                     // The scene has no Player entity: a default one reads slot 0, this machine's input.
                     SawResolvedInput = SawResolvedInput ||
-                        !World.GetPlayerInput(plana::gameplay::PlayerComponent{}).ActiveContext.empty();
+                        !World.GetResource<plana::gameplay::PlayerInputs>()
+                             .ForPlayer(plana::gameplay::PlayerComponent{})
+                             .ActiveContext.empty();
                     AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
             );
         };
-        return Add("stage_order_probe.input", plana::gameplay::GameSystemStage::Input, {}, {}) &&
+        return Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}) &&
             Add("stage_order_probe.pre_physics",
-                plana::gameplay::GameSystemStage::PrePhysics,
+                plana::world::SystemStage::PrePhysics,
                 {"runtime.root_motion_handoff"},
                 {"runtime.ragdoll_activation"}) &&
             Add("stage_order_probe.post_physics",
-                plana::gameplay::GameSystemStage::PostPhysics,
+                plana::world::SystemStage::PostPhysics,
                 {},
                 {"runtime.humanoid_post_physics"});
     }
@@ -430,8 +433,8 @@ static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physic
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
 // mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.
 using ReadTransformWorld = plana::gameplay::GameWorld<
-    plana::gameplay::Reads<plana::world::TransformComponent>,
-    plana::gameplay::Writes<plana::world::CameraComponent>>;
+    plana::world::Reads<plana::world::TransformComponent>,
+    plana::world::Writes<plana::world::CameraComponent>>;
 template <typename WorldType, typename ComponentType>
 concept CanTryGet = requires(WorldType& View) { View.template TryGet<ComponentType>(plana::world::EntityId{}); };
 template <typename WorldType, typename ComponentType>
@@ -452,8 +455,7 @@ static_assert(!CanAddComponent<ReadTransformWorld, plana::world::TransformCompon
 // Game code makes entities only as prefabs (Commands::SpawnPrefab), even when it may write Name.
 static_assert(!CanSpawn<ReadTransformWorld>);
 static_assert(
-    !CanSpawn<
-        plana::gameplay::GameWorld<plana::gameplay::Reads<>, plana::gameplay::Writes<plana::world::NameComponent>>>
+    !CanSpawn<plana::gameplay::GameWorld<plana::world::Reads<>, plana::world::Writes<plana::world::NameComponent>>>
 );
 
 // Engine state one module owns (AGENTS.md rule `write-owner`): without its WriteKey World gives only a const
@@ -562,7 +564,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Probe.SawResolvedInput);
     CHECK(Probe.RejectedForeignName);
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
-    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());
 
@@ -587,7 +589,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     EngineRuntime.Shutdown();
     CHECK(EngineRuntime.GetSystemScheduler().GetSystemCount() == 0);
 
-    CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+    CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
 
     // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;

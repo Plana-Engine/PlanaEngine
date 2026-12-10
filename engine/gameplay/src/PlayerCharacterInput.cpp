@@ -58,7 +58,7 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         if (Character == nullptr || MoveIntent == nullptr || Control == nullptr || !Character->Enabled) {
             return;
         }
-        const platform::ResolvedInputActions& Input = World.GetPlayerInput(Player);
+        const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
         for (const auto& [Target, Yaw] : LookYaws) {
             if (Target == Entity) {
                 MoveIntent->ReferenceYawRad = Yaw;

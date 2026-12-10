@@ -231,10 +231,14 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 한 프레임에 `RuntimeConfig::MaxTicksPerFrame`개까지 몰아 돌려 따라잡고, 그보다 많이 밀린 시간은 버려 게임이 실제 시간보다 느려집니다.
   버린 시간, 틱 CPU 시간과 예산, 프레임당 틱 수는 `Inspect`의 `stats.ticks`에 남습니다.
-  엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 순서는 `After`/`Before`로만 정하며 건드리는 컴포넌트를 `Reads`/`Writes`로 선언합니다(AGENTS.md 규칙 `scheduled-systems`).
-  어서트 빌드의 접근 검사가 선언 밖 접근을 보고하고, 게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
-- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(작으면 `Inspectable` 텔레메트리 필드, 크면 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
-  서브시스템 표에는 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
+  엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 시스템은 뷰 하나(`world::SystemWorld<Reads<...>, Writes<...>, Sends<...>, Takes<...>>`, 게임은 같은 뷰에 게임 규칙을 더한 `gameplay::GameWorld`)를 받는 자유 함수입니다(AGENTS.md 규칙 `scheduled-systems`).
+  뷰는 선언한 컴포넌트·리소스·엔진 서비스·요청만 내주고, 스케줄러의 접근 목록도 그 선언에서 나옵니다.
+  엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정하고 `Inspect`의 `systems.engine_order`에 그대로 보이며, 게임 시스템은 `After`/`Before`로 그 사이에 끼웁니다.
+  아직 람다(`SystemDescription`)로 등록하는 엔진 시스템은 `world::Access<...>()`로 선언하고, 어서트 빌드의 접근 검사가 선언 밖 접근을 보고합니다.
+  게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
+- **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(엔진이 계산한 값은 주인 모듈의 `*RuntimeComponent`, 게임 값은 게임 컴포넌트 필드, 큰 상태는 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
+  엔진 서비스(`world::EngineService`: `PhysicsWorld`, `AudioEngine`, `ParticleSimulation`)는 `World::SetService`로 월드에 걸리지만 반사·저장·지문·`Inspect`·되감기에 들어가지 않으므로, 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
+  시스템은 서비스를 뷰에 선언해야만 받습니다.
   다른 모듈이 엔티티별로 읽는 엔진 결과(스키닝 팔레트, 모프 가중치, 아바타)도 서비스 조회 함수가 아니라 `*RuntimeComponent`(`SkinnedMeshRuntime`)에 둡니다.
   엔티티 간 참조는 `world::EntityRef`입니다(AGENTS.md 규칙 `ecs-state-placement`).
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
@@ -272,7 +276,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
 - **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `runtime.camera_rig` 같은 함수)에만 씁니다.
   상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
-  `Runtime`·`GameWorld`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetFixedTime`).
+  `Runtime`·`World`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetResource`).
 - **JSON 동사**: 값(`core::Json`)으로 쓰기는 `ToJson`, 값에서 채우기는 `FromJson`, 일부 키만 바꾸기는 `PatchFromJson`입니다.
   텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`).
   씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
@@ -355,11 +359,11 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
   컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").
-  게임 시스템은 `World` 대신 `GameWorld<Reads<...>, Writes<...>>`를 받습니다.
-  선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 스케줄러의 접근 목록도 이 선언에서 나옵니다.
-  엔진 시스템은 `Reads`/`Writes` 선언과 접근 기록 검사로 같은 규칙을 지킵니다.
+  시스템은 `World` 대신 뷰(`world::SystemWorld`, 게임은 `gameplay::GameWorld<Reads<...>, Writes<...>, Sends<...>>`)를 받습니다.
+  선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 쓰기 열쇠가 있는 컴포넌트를 `Writes`에 적은 뷰는 그 주인 모듈의 열쇠로만 만들어집니다.
+  도우미 함수는 더 좁은 뷰를 받고, 넓은 뷰는 그 뷰로 바뀝니다.
   엔진 시스템이 계산해 쓰는 값은 모두 `<Name>RuntimeComponent`에 둡니다.
-  이름은 짝이 되는 게임 값 컴포넌트 이름 뒤에 `Runtime`을 붙이고(`CharacterController` → `CharacterControllerRuntime`; 월드 기준 결과는 Bevy처럼 `Global` 접두사, `Transform` → `GlobalTransform`), 이 컴포넌트는 게임 값 컴포넌트(`<Name>Component`)가 있는 엔티티에 주인 모듈이 붙이고 떼며(`World::MatchRuntimeComponents`), 저장하지 않습니다.
+  이름은 짝이 되는 게임 값 컴포넌트 이름 뒤에 `Runtime`을 붙이고(`CharacterController` → `CharacterControllerRuntime`; 월드 기준 결과는 Bevy처럼 `Global` 접두사, `Transform` → `GlobalTransform`), 이 컴포넌트는 게임 값 컴포넌트(`<Name>Component`)가 있는 엔티티에 주인 모듈이 붙이고 떼며(뷰의 `MatchRuntimeComponents`), 저장하지 않습니다.
   런타임 컴포넌트는 `using RuntimeOf = <Name>Component;`로 짝이 되는 게임 값 컴포넌트를 밝히므로, 짝은 컴파일할 때 검사됩니다.
   쓰기 열쇠(`<Module>WriteKey`)는 주인 모듈마다 하나이고 그 모듈 `src/`에만 정의되므로, 다른 모듈과 게임이 쓰면 컴파일 에러가 납니다.
   `Transform`은 엔티티마다 주인이 하나입니다.
@@ -371,7 +375,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`).
   캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
-  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 `GameWorld`의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
+  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
   반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
   `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.
@@ -401,6 +405,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
+    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), 파티클(`world::AddParticleSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
     카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
@@ -414,7 +419,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
        엔진·게임 시스템이 읽는 시간은 `FixedTime`(고정 틱)과 `FrameTime`(렌더 프레임) World 리소스뿐입니다(`plana/world/Time.h`, Bevy `Time<Fixed>`·`Time`).
        프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다.
        시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
-       게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `GameWorld::GetFixedTime()`(`FixedTime` 리소스), `GameWorld::MakeTickRandom`, `GamePhysics` 조회를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
+       게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞기 전 자세는 `Runtime`이 각 틱의 시스템이 돌기 직전에 `GlobalTransformRuntimeComponent`에 남기고, 섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹·레이캐스트는 틱 상태(`GlobalTransform`)를 씁니다.
        순간이동(`Transform::MarkTeleported`, `physics::TeleportRequest`)과 카메라 컷(`Camera::CutSerial`)은 그 틱에서 섞지 않습니다.
@@ -423,7 +428,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
        한 `Uuid`는 한 엔티티이고, 만든 곳마다 `Uuid` 규칙이 하나입니다(편집 = OS 난수, 실행 중 생성 = 시드 수열, 씬 생성 스크립트 = 씬·엔티티 이름의 UUID v5, 프리팹 인스턴스 안 = `Hash(인스턴스 루트 Uuid, 프리팹 안 로컬 Uuid)`(M12)).
     3. **플레이어 입력은 명령으로 받습니다**: 게임플레이는 틱마다 고정된 `InputFrame`을 `InputActionMap`으로 푼 이름 있는 액션·축만 읽습니다.
        게임 모듈은 원본 키를 볼 수 없고, 싱글플레이·리플레이·AI 에이전트·네트워크 입력이 같은 경로를 탑니다.
-       플레이하는 사람은 언리얼 PlayerController처럼 `Player` 엔티티(입력 슬롯 + 지금 조종하는 엔티티 `controlled`)이고, 게임은 입력을 플레이어마다 `GameWorld::GetPlayerInput(Player)`로 읽습니다.
+       플레이하는 사람은 언리얼 PlayerController처럼 `Player` 엔티티(입력 슬롯 + 지금 조종하는 엔티티 `controlled`)이고, 게임은 입력을 플레이어마다 `PlayerInputs` 리소스의 `ForPlayer(Player)`로 읽습니다.
        슬롯 0은 이 기기의 입력(리플레이가 기록하는 유일한 슬롯), 나머지 슬롯은 `Runtime::SubmitPlayerInput`으로 받습니다.
 
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)

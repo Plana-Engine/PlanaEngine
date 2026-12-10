@@ -18,6 +18,7 @@
 #include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::physics {
@@ -396,7 +397,11 @@ void StepCharacters(
     world::World& TargetWorld,
     f64 FixedDeltaSec
 );
-void SyncCharactersToWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, world::World& TargetWorld);
+// What SyncCharactersToWorld touches: a character's Transform follows its capsule unless something else drives it.
+using CharacterResultWorld = world::SystemWorld<
+    world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, CharacterControllerRuntimeComponent>,
+    world::Writes<world::TransformComponent>>;
+void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld TargetWorld);
 void EmitCharacterDebugDraw(
     const JoltSimulationState& Sim,
     const world::World& TargetWorld,
@@ -425,9 +430,8 @@ void SyncRagdollsFromWorld(
 );
 void SyncRagdollsToWorld(
     PhysicsWorld& Physics,
-    PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    RagdollRecoveryWorld TargetWorld,
     f64 FixedDeltaSec
 );
 void EmitRagdollDebugDraw(

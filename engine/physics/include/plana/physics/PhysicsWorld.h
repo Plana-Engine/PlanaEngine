@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -12,6 +13,8 @@
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
+#include "plana/world/Components.h"
+#include "plana/world/SystemWorldFwd.h"
 
 namespace plana::asset {
 class AssetManager;
@@ -36,11 +39,28 @@ struct PhysicsDebugDrawSettings {
     f64 MaxDistance = 150.0;
 };
 
+// What PhysicsWorld::SyncToWorld (physics.sync_to_world) reads and writes: where the step left bodies, characters and
+// ragdolls goes back into their Transform and runtime components.
+using PhysicsResultWorld = world::SystemWorld<
+    world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, RagdollComponent>,
+    world::Writes<
+        world::TransformComponent,
+        RigidBodyRuntimeComponent,
+        CharacterControllerRuntimeComponent,
+        RagdollRuntimeComponent>>;
+// What a ragdoll touches while it settles and gets up (PhysicsWorld::DeactivateRagdollToRecovery).
+using RagdollRecoveryWorld = world::SystemWorld<
+    world::Reads<CharacterControllerComponent, RagdollComponent>,
+    world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>>;
+
 // Instance-owned Jolt double-precision (JPH_DOUBLE_PRECISION) simulation world.
 // Zero <Jolt/...> headers are exposed in public headers; multiple PhysicsWorld instances can run
 // concurrently inside a single process for multi-instance netcode and deterministic verification.
 class PhysicsWorld {
 public:
+    // An engine service (plana/world/EngineService.h): systems declare it in their view to call it.
+    static constexpr std::string_view ServiceName = "PhysicsWorld";
+
     PhysicsWorld();
     ~PhysicsWorld();
 
@@ -83,7 +103,7 @@ public:
         const core::Vec3& InheritedVelocity,
         const core::Vec3& InitialImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f}
     );
-    [[nodiscard]] bool DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity);
+    [[nodiscard]] bool DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
     // SystemStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Ragdoll mutations into
@@ -93,8 +113,9 @@ public:
     // SystemStage::Physics: Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
     void Step(world::World& TargetWorld, f64 FixedDeltaSec);
 
-    // SystemStage::TransformSync: Copies 64-bit RVec3/Quat transforms and velocities back to ECS.
-    void SyncToWorld(world::World& TargetWorld);
+    // physics.sync_to_world (SystemStage::TransformSync): Copies 64-bit RVec3/Quat transforms and velocities back to
+    // ECS.
+    void SyncToWorld(PhysicsResultWorld TargetWorld);
 
     // Queries
     [[nodiscard]] RaycastHit RaycastClosest(const RaycastQuery& Query) const;

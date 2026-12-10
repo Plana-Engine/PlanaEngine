@@ -32,6 +32,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/ParticleEffect.h"
 #include "plana/world/ParticleSimulation.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 // Particle effect files (world::ParticleEffectDescription: parsing, parameters, curves), their spawning
@@ -85,7 +86,7 @@ void LoadEffect(world::ParticleSimulation& Simulation, const core::Json& Effect,
 // Count frames, each one fixed tick (Step) and one rendered frame of FrameDeltaSec game time.
 void StepFrames(world::ParticleSimulation& Simulation, world::World& SimWorld, i32 Count, f32 FrameDeltaSec = TickSec) {
     for (i32 Index = 0; Index < Count; ++Index) {
-        Simulation.Step(SimWorld);
+        Simulation.Step(world::ParticleStepWorld(SimWorld));
         Simulation.AdvanceFrame(FrameDeltaSec);
     }
 }
@@ -475,7 +476,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     const u64 Key = Simulation.GetEntityInstances().begin()->second.States[0].RenderKey;
     const std::vector<world::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
     Simulation.SetLiveParticleCounts(Counts);
-    Simulation.Step(SimWorld);
+    Simulation.Step(world::ParticleStepWorld(SimWorld));
     CHECK(SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable) == EntityBefore);
     CHECK(Simulation.GetLiveParticleCount() == 17u);
     CHECK(Simulation.Inspect().Find("instances")->Element(0)->Find("live_particles")->AsU64() == 17u);
