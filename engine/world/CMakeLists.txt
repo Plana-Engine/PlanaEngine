@@ -14,7 +14,9 @@ add_library(plana_world STATIC
     src/SystemScheduler.cpp
     src/TuningDomainRegistry.cpp
     src/EngineTuningStore.cpp
+    src/TransformSync.cpp
     src/World.cpp
+    src/WorldSystems.cpp
 )
 add_library(plana::world ALIAS plana_world)
 plana_optimize_in_debug(plana_world)

@@ -170,6 +170,14 @@ public:
     // stage out of order. Modules register their systems with a stage only, and the runtime keeps their order here.
     void SetEngineOrder(std::vector<std::string> Order);
 
+    // Sync points: where the structural changes systems queue (World::GetCommands) take effect (World::ApplyCommands).
+    // The scheduler owns all of them: the end of every fixed-tick stage (RunStage, after the stage's systems), the
+    // frame start (RunFrameStartSyncPoint) and each one added here, which sits in a fixed-tick stage and is ordered
+    // like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's PrePhysics systems
+    // and physics.sync_from_world. Inspect lists every sync point under "sync_points".
+    [[nodiscard]] bool AddSyncPoint(std::string Name, SystemStage Stage, std::string& OutError);
+    void RunFrameStartSyncPoint(World& TargetWorld);
+
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
     [[nodiscard]] bool Build(std::string& OutError);
@@ -177,8 +185,8 @@ public:
         return !Dirty;
     }
 
-    // Builds if needed, then runs the stage's enabled systems in order. Returns false (and runs
-    // nothing) when the schedule cannot be built or the stage is invalid.
+    // Builds if needed, then runs the stage's enabled systems in order, then (in a fixed-tick stage) its end sync
+    // point. Returns false (and runs nothing) when the schedule cannot be built or the stage is invalid.
     [[nodiscard]] bool RunStage(SystemStage Stage, SystemContext& Context);
     [[nodiscard]] bool IsRunning() const noexcept {
         return Running;
@@ -231,6 +239,9 @@ public:
 private:
     struct SystemEntry {
         SystemDescription Description;
+        // A sync point (AddSyncPoint): applies queued commands, touches whatever they touch, so the access check skips
+        // it.
+        bool IsSyncPoint = false;
         bool Enabled = true;
         u64 RunCount = 0;
         f64 LastMs = 0.0;

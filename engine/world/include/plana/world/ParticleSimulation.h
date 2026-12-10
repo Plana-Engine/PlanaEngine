@@ -179,6 +179,7 @@ private:
 
 // The particle systems and service (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
 //   world.particles (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
+//   world.particle_frame (RenderSync): ParticleSimulation::AdvanceFrame with the rendered frame's game time.
 // Puts Particles in TargetWorld as an engine service; Particles must outlive TargetWorld's use of it.
 [[nodiscard]] bool AddParticleSystems(
     SystemScheduler& Systems,

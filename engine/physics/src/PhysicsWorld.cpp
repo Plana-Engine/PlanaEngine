@@ -719,16 +719,35 @@ const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
 
 namespace {
 
+// TransformMovedByPhysics for a World or a system view that reads the components it checks.
+template <typename SourceType>
+bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
+    if (const auto* Character = TargetWorld.template TryGet<CharacterControllerComponent>(Entity)) {
+        if (Character->Enabled && !TargetWorld.template Has<CharacterExternalControlComponent>(Entity)) {
+            return true;
+        }
+    }
+    if (const auto* RagdollRun = TargetWorld.template TryGet<RagdollRuntimeComponent>(Entity)) {
+        if (RagdollRun->IsPhysicsActive()) {
+            return true;
+        }
+    }
+    const auto* RigidBody = TargetWorld.template TryGet<RigidBodyComponent>(Entity);
+    const auto* Collider = TargetWorld.template TryGet<ColliderComponent>(Entity);
+    return RigidBody != nullptr && RigidBody->Enabled && RigidBody->MotionKind == BodyMotionKind::Dynamic &&
+        Collider != nullptr && Collider->Enabled;
+}
+
 // Every character and ragdoll carries what physics produces for it in a *RuntimeComponent that only physics
 // writes (AGENTS.md rule `write-owner`).
-void MatchRuntimeComponents(world::World& TargetWorld) {
-    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent>(PhysicsWrite);
-    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent>(PhysicsWrite);
-    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent>(PhysicsWrite);
+void MatchRuntimeComponents(PhysicsSourceWorld TargetWorld) {
+    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent>();
+    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent>();
+    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent>();
 }
 
 // TeleportRequest and SetVelocityRequest, last one per entity, in entity order.
-void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& TargetWorld) {
+void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     std::map<world::EntityId, TeleportRequest> Teleports;
     for (TeleportRequest& Request : TargetWorld.TakeRequests<TeleportRequest>()) {
         if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
@@ -744,7 +763,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     for (const auto& [Entity, Request] : Teleports) {
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
-        if (!TransformMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
+        if (!IsMovedByPhysics(TargetWorld, Entity) || (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
             PLANA_LOG_WARN(
                 Physics,
                 "TeleportRequest: entity {} is not a dynamic body or a character physics moves (an active ragdoll "
@@ -766,7 +785,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
             BodyInterface.SetLinearAndAngularVelocity(Body->second.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
             Body->second.LastPosition = Request.Position;
             Body->second.LastRotation = Rotation;
-            if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+            if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
                 *BodyRun = RigidBodyRuntimeComponent{};
             }
         }
@@ -796,7 +815,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
             ToJoltVec3(Request.AngularVelocityRadPerSec)
         );
         BodyInterface.ActivateBody(Body->second.BodyId);
-        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(PhysicsWrite, Entity)) {
+        if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
             BodyRun->LinearVelocityMps = Request.LinearVelocityMps;
             BodyRun->AngularVelocityRadPerSec = Request.AngularVelocityRadPerSec;
         }
@@ -806,20 +825,7 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, world::World& Ta
 }  // namespace
 
 bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity) {
-    if (const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Entity)) {
-        if (Character->Enabled && !TargetWorld.Has<CharacterExternalControlComponent>(Entity)) {
-            return true;
-        }
-    }
-    if (const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity)) {
-        if (RagdollRun->IsPhysicsActive()) {
-            return true;
-        }
-    }
-    const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
-    const auto* Collider = TargetWorld.TryGet<ColliderComponent>(Entity);
-    return RigidBody != nullptr && RigidBody->Enabled && RigidBody->MotionKind == BodyMotionKind::Dynamic &&
-        Collider != nullptr && Collider->Enabled;
+    return IsMovedByPhysics(TargetWorld, Entity);
 }
 
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
@@ -838,7 +844,7 @@ void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
+void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
     MatchRuntimeComponents(TargetWorld);
     if (!IsInitialized()) {
@@ -846,7 +852,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    SyncCharactersFromWorld(*Impl, Sim, TargetWorld, FixedDeltaSec);
+    SyncCharactersFromWorld(*Impl, Sim, TargetWorld);
     SyncRagdollsFromWorld(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
@@ -1137,7 +1143,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
     ApplyTeleportAndVelocityRequests(Sim, TargetWorld);
 }
 
-void PhysicsWorld::Step(world::World& TargetWorld, f64 FixedDeltaSec) {
+void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
     if (!IsInitialized() || FixedDeltaSec <= 0.0) {
         return;

@@ -32,8 +32,8 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTick = [&]() {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     };
     StepTick();

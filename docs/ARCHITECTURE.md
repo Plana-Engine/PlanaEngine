@@ -258,7 +258,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   컴포넌트 값으로 외부 상태(GPU 자원, 리그, 물리 바디)를 만드는 서브시스템은 매 틱 캐시 키와 비교해 다시 만들므로 값 교체를 따로 알리지 않습니다.
   사람과 에이전트가 엔티티를 찾고 묶는 데만 쓰는 `Tag`(`world_query`의 `tag` 거름)는 저작 전용(`world::AuthoringOnlyComponent`)이라 게임 시스템의 `GameWorld`가 컴파일 단계에서 거절하므로, 게임 규칙은 라벨에 기대지 않고 자기 컴포넌트를 씁니다.
 - **엔티티 생명주기 (Bevy 방식)**: 구조와 이름은 Bevy를 따르고, 쓰기 주인(3.5)·결정성·숨은 흐름 금지가 필요한 곳만 더 엄격합니다.
-  - **`Commands` 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 각 고정 틱 단계가 끝날 때 `World::ApplyCommands`(동기화 지점)가 EntityId 순서로 반영합니다.
+  - **`Commands` 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 동기화 지점에서 `World::ApplyCommands`가 EntityId 순서로 반영합니다.
+    동기화 지점은 모두 `SystemScheduler`가 갖습니다: 프레임 시작, 고정 틱 단계마다 그 단계의 시스템이 끝난 뒤, 그리고 시스템처럼 순서를 받는 이름 있는 지점(`SystemScheduler::AddSyncPoint`)이며, `Inspect`의 `systems.sync_points`에 모두 보입니다.
     틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
   - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다.
     엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
@@ -408,7 +409,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
-    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), 파티클(`world::AddParticleSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
+    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
     카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
