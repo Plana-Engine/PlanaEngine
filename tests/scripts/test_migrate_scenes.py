@@ -40,6 +40,11 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
 
+    def test_first_person_cameras_use_their_own_default_profile(self):
+        scene = {"entities": [{"components": {"FirstPersonCamera": {"tuning_profile": "first_person"}}}]}
+        migrate_scenes.rename_values(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {"tuning_profile": "default"}})
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):

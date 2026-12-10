@@ -1065,6 +1065,8 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "camera.json") {
                 CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath, Error);
+            } else if (FileName == "first_person_camera.json") {
+                CheckProfiledTuningFile<plana::gameplay::FirstPersonCameraTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "toon.json") {
                 CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath, Error);
             } else if (FileName == "post_process.json") {

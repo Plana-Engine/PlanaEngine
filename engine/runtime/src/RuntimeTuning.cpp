@@ -31,6 +31,7 @@ void Runtime::RegisterCoreTuningDomains() {
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->CameraRig.GetCameraTuning());
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->CameraRig.GetFirstPersonCameraTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->ToonTuning);
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->PostProcessTuning);
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->EnvironmentTuning);
