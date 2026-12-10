@@ -18,6 +18,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Angle.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -453,12 +454,14 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     REQUIRE(Database.FrameEndSpeedMps.size() == Database.Frames.size());
     REQUIRE(Database.FrameRemainingSec.size() == Database.Frames.size());
 
-    // Each frame's speed at the end of its future path is its clip's speed; the time left counts down to 0 at the
-    // last searchable frame of each clip.
+    // Each frame's speed at the end of its future path is its clip's speed (away from the clip's end, where the
+    // smoothed root path slows); the time left counts down to 0 at the last searchable frame of each clip.
     usize SlowHopRunningFrame = Database.Frames.size();
     for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
         const u32 Clip = Database.Frames[Frame].ClipIndex;
-        CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
+        if (Database.FrameRemainingSec[Frame] > 0.5f) {
+            CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
+        }
         const bool LastOfClip =
             Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
         if (LastOfClip) {
@@ -581,7 +584,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.GaitFromSpeed);
     const core::Json Saved = Store.ToJson();
     anim::AnimationGraphStore Reloaded;
-    REQUIRE(Reloaded.FromJson(Saved, Error));
+    REQUIRE(Reloaded.FromJsonText(core::ToCanonicalJsonText(Saved), Error));
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFromSpeed);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFlightAlsoRuns);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.MinRemainingSec == Approx(0.3f));
