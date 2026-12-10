@@ -17,8 +17,9 @@ namespace plana::games::third_person_sample {
 
 namespace {
 
-using CourseGoalWorld = gameplay::
-    GameWorld<gameplay::Reads<CourseGoalComponent, physics::CollisionMessage>, gameplay::Writes<CourseRunnerComponent>>;
+using CourseGoalWorld = gameplay::GameWorld<
+    world::Reads<world::FixedTime, CourseGoalComponent, physics::CollisionMessage>,
+    world::Writes<CourseRunnerComponent>>;
 
 // Records the first goal each runner enters. Goals are trigger volumes, so the physics step reports an overlap event
 // when a runner's character enters one; no goal geometry is computed here.
@@ -39,7 +40,7 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
                 continue;
             }
             Runner->Finished = true;
-            Runner->FinishedSimTick = WorldRef.GetFixedTime().Tick;
+            Runner->FinishedSimTick = WorldRef.GetResource<world::FixedTime>().Tick;
             Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
         }
     }
@@ -80,9 +81,9 @@ void ThirdPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
 
 bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
     // Input: the player's keyboard and pad drive the player character.
-    gameplay::GameSystemDescription PlayerInput{};
+    world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "third_person_sample.player_character_input";
-    PlayerInput.Stage = gameplay::GameSystemStage::Input;
+    PlayerInput.Stage = world::SystemStage::Input;
     if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
             std::move(PlayerInput),
             gameplay::ApplyPlayerCharacterInput,
@@ -92,9 +93,9 @@ bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     }
 
     // PostPhysics: reads the trigger overlaps of the physics step that just ran.
-    gameplay::GameSystemDescription Description{};
+    world::SystemPlacement Description{};
     Description.Name = "third_person_sample.course_goal";
-    Description.Stage = gameplay::GameSystemStage::PostPhysics;
+    Description.Stage = world::SystemStage::PostPhysics;
     return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners, OutError);
 }
 

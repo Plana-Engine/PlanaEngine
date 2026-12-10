@@ -22,11 +22,13 @@
 #include "plana/world/ComponentPool.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/EngineService.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/SystemWorldFwd.h"
 
 namespace plana::world {
 
@@ -351,38 +353,16 @@ public:
     // removed. The owning module calls it once per tick before its systems write RuntimeType.
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    void MatchRuntimeComponents(const typename RuntimeType::WriteKey& Key) {
-        using InputType = typename RuntimeType::RuntimeOf;
-        const World& ReadWorld = *this;
-        std::vector<EntityId> Missing;
-        ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
-            if (!ReadWorld.Has<RuntimeType>(Entity)) {
-                Missing.push_back(Entity);
-            }
-        });
-        std::vector<EntityId> Stale;
-        ReadWorld.Each<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
-            if (!ReadWorld.Has<InputType>(Entity)) {
-                Stale.push_back(Entity);
-            }
-        });
-        for (const EntityId Entity : Missing) {
-            (void)AddOrReplace<RuntimeType>(Key, Entity);
-        }
-        for (const EntityId Entity : Stale) {
-            (void)Remove<RuntimeType>(Key, Entity);
-        }
+    void MatchRuntimeComponents(const typename RuntimeType::WriteKey& /*Key*/) {
+        MatchRuntimeComponentsOf<RuntimeType>();
     }
 
     // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (added when MatchRuntimeComponents has not
     // run yet), or nullptr without it. The pointer is valid until the next add or remove of a RuntimeType.
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& Key, EntityId Entity) {
-        if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
-            return nullptr;
-        }
-        return &GetOrAdd<RuntimeType>(Key, Entity);
+    [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& /*Key*/, EntityId Entity) {
+        return RuntimeOfMutable<RuntimeType>(Entity);
     }
 
     // --- Resources ---
@@ -390,6 +370,7 @@ public:
     // input snapshot, non-owning service views). Resources survive Clear() and scene loads; setting an
     // existing resource assigns in place so earlier references stay valid.
     template <std::movable ResourceType>
+        requires(!EngineService<ResourceType>)
     ResourceType& SetResource(ResourceType Value) {
         const std::type_index Key(typeid(ResourceType));
         if (const auto Found = Resources.find(Key); Found != Resources.end()) {
@@ -401,6 +382,16 @@ public:
         ResourceType& Stored = *Holder;
         Resources.emplace(Key, std::move(Holder));
         return Stored;
+    }
+
+    // An engine service (plana/world/EngineService.h) the caller owns: the World keeps only its address, so a system
+    // that declares it reaches it through its view (GetResource). The owner removes it (RemoveResource) before it dies.
+    template <EngineService ServiceType>
+    void SetService(ServiceType& Service) {
+        Resources.insert_or_assign(
+            std::type_index(typeid(ServiceType)),
+            std::shared_ptr<void>(std::shared_ptr<void>{}, static_cast<void*>(&Service))
+        );
     }
 
     template <typename ResourceType>
@@ -657,6 +648,44 @@ public:
 
 private:
     friend class Commands;
+    // The view every system gets (plana/world/SystemWorld.h) checks access at compile time and then reaches components
+    // without a WriteKey argument.
+    template <typename, typename, typename, typename>
+    friend class SystemWorld;
+
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
+    void MatchRuntimeComponentsOf() {
+        using InputType = typename RuntimeType::RuntimeOf;
+        const World& ReadWorld = *this;
+        std::vector<EntityId> Missing;
+        ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
+            if (!ReadWorld.Has<RuntimeType>(Entity)) {
+                Missing.push_back(Entity);
+            }
+        });
+        std::vector<EntityId> Stale;
+        ReadWorld.Each<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
+            if (!ReadWorld.Has<InputType>(Entity)) {
+                Stale.push_back(Entity);
+            }
+        });
+        for (const EntityId Entity : Missing) {
+            (void)AddOrReplaceComponent<RuntimeType>(Entity);
+        }
+        for (const EntityId Entity : Stale) {
+            (void)RemoveComponent<RuntimeType>(Entity);
+        }
+    }
+
+    template <ReflectableComponent RuntimeType>
+        requires RuntimeComponent<RuntimeType>
+    [[nodiscard]] RuntimeType* RuntimeOfMutable(EntityId Entity) {
+        if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
+            return nullptr;
+        }
+        return &GetOrAddComponent<RuntimeType>(Entity);
+    }
 
     // Appends to Entities (alive entities, no duplicates) every descendant not already in it, level by level.
     void AppendDescendants(std::vector<EntityId>& Entities) const;

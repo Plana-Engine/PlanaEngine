@@ -866,7 +866,7 @@ void StepCharacters(
     }
 }
 
-void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationState& Sim, world::World& TargetWorld) {
+void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld TargetWorld) {
     if (Sim.CharactersByEntity.empty()) {
         return;
     }
@@ -877,8 +877,7 @@ void SyncCharactersToWorld(PhysicsWorld::ImplState& /*State*/, JoltSimulationSta
             continue;
         }
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        const auto* CharacterRun =
-            std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
+        const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character != nullptr && CharacterRun != nullptr) {
             if (CharacterRun->State == CharacterMovementState::Ragdoll ||
                 CharacterRun->State == CharacterMovementState::ExternalControl ||

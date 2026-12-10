@@ -723,7 +723,7 @@ bool PhysicsWorld::ActivateRagdoll(
     return true;
 }
 
-bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world::EntityId Entity) {
+bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity) {
     if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
         return false;
     }
@@ -780,7 +780,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         Transform->Rotation = UprightRotation;
     }
 
-    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
+    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
         RagdollRun->State = IsProneFaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
         RagdollRun->SettledTimerSec = 0.0f;
         RagdollRun->RecoveryTimerSec = 0.0f;
@@ -788,7 +788,7 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(world::World& TargetWorld, world:
         RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
 
-    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity)) {
+    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->RecoveryDurationSec = GetUpDuration;
@@ -913,7 +913,7 @@ void SyncRagdollsFromWorld(
                     }
                 }
                 if (Recovers.contains(Entity)) {
-                    (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
+                    (void)Physics.DeactivateRagdollToRecovery(RagdollRecoveryWorld(TargetWorld, PhysicsWrite), Entity);
                 }
             } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
                 RagdollRun.ActiveTimerSec = std::max(0.0f, RagdollRun.ActiveTimerSec - DeltaSec);
@@ -937,9 +937,8 @@ void SyncRagdollsFromWorld(
 
 void SyncRagdollsToWorld(
     PhysicsWorld& Physics,
-    PhysicsWorld::ImplState& /*State*/,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    RagdollRecoveryWorld TargetWorld,
     f64 FixedDeltaSec
 ) {
     if (Sim.RagdollsByEntity.empty()) {
@@ -1049,7 +1048,7 @@ void SyncRagdollsToWorld(
         const f32 MaxAngularSpeed = std::sqrt(MaxAngularSpeedSquared);
 
         if (auto* CharacterRun =
-                TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Record.Entity)) {
+                TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity)) {
             const JPH::BodyID PelvisBody = Instance.GetBodyID(0);
             CharacterRun->VelocityMps = PelvisBody.IsInvalid()
                 ? core::Vec3{0.0f, 0.0f, 0.0f}
@@ -1059,7 +1058,7 @@ void SyncRagdollsToWorld(
         }
 
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Record.Entity);
-        auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Record.Entity);
+        auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Record.Entity);
         if (Ragdoll != nullptr && RagdollRun != nullptr) {
             RagdollRun->State = RagdollState::ActivePhysics;
             RagdollRun->ActiveTimerSec += DeltaSec;

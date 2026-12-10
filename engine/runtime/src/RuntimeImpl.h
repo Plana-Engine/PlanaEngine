@@ -18,6 +18,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
@@ -56,6 +57,8 @@ struct Runtime::Impl {
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
+    // The physics queries game systems declare (World service, set when a game module is loaded).
+    gameplay::GamePhysics GamePhysicsService{Physics};
     anim::AnimationEngine Animation;
     audio::AudioEngine Audio;
     gameplay::CameraRigEngine CameraRig;

@@ -9,12 +9,12 @@
 #include <thread>
 #include <vector>
 
+#include "AudioSystems.h"
+#include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
-#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -23,11 +23,13 @@
 #include "plana/gameplay/Player.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/ParticleSimulation.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
@@ -78,43 +80,28 @@ bool Runtime::RegisterEngineSystems() {
     };
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
+    // Module register functions: each adds its systems (with a stage only) and its engine services. The stage table
+    // at the end orders every engine system.
+    const auto AddModule = [&](bool Added, const std::string& Error) {
+        if (!Added) {
+            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Error);
+            AllAdded = false;
+        }
+    };
+    {
+        std::string Error;
+        AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Error), Error);
+        AddModule(AddCameraLensSystems(Self->Systems, Error), Error);
+        AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics, Error), Error);
+        AddModule(world::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
+    }
+
     // --- Input (per fixed tick) ---
-    // Audio first: the tick's frames are mixed and the clock advanced before anything reads the time. A paused
-    // tick (FixedTime::DeltaSec 0) mixes nothing; a single step while paused mixes exactly one tick.
-    Add(world::SystemDescription{
-        .Name = "audio.update",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<world::FixedTime>(),
-        .Writes = world::Access<world::AudioClock>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            auto* const Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>();
-            if (Clock == nullptr || !Self->Audio.IsInitialized()) {
-                return;
-            }
-            // Ticks follow the wall clock, so only a real-time tick mixes audio at the sound card's rate. Any
-            // other speed (paused, slow motion, fast forward) would under- or overfill the output ring: it plays
-            // silence until real time resumes. The clock and timelines advance the same either way.
-            if (Self->Audio.IsDeviceRunning()) {
-                Self->Audio.SetOutputSuspended(
-                    !TickTime(Self->ActiveWorld).RealTime,
-                    audio::AudioPacerConfig{}.TargetBufferedFrames
-                );
-            }
-            u64 Frames = Clock->TakeTickFrames(TickTime(Self->ActiveWorld).DeltaSec);
-            while (Frames > 0u) {
-                const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
-                (void)Self->Audio.ReadFrames(Chunk, {});
-                Clock->Frames += Chunk;
-                Frames -= Chunk;
-            }
-        },
-    });
     // Timeline right after the clock: performer clip time, camera and sun for this tick, ahead of every anim.* and
     // camera system that reads them.
     Add(world::SystemDescription{
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
-        .After = {"audio.update"},
         .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
         .Writes = world::Access<
             world::TimelineRuntimeComponent,
@@ -139,7 +126,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.ragdoll_activation",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"runtime.root_motion_handoff"},
         .Reads = world::Access<
             world::TransformComponent,
             physics::CharacterControllerComponent,
@@ -160,7 +146,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "world.apply_commands",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"runtime.ragdoll_activation"},
         .Run = [this](world::SystemContext& /*Context*/) {
             Self->ActiveWorld.ApplyCommands();
         },
@@ -168,7 +153,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "physics.sync_from_world",
         .Stage = world::SystemStage::PrePhysics,
-        .After = {"world.apply_commands"},
         .Reads = world::Access<
             world::TransformComponent,
             physics::RigidBodyComponent,
@@ -211,25 +195,8 @@ bool Runtime::RegisterEngineSystems() {
 
     // --- TransformSync ---
     Add(world::SystemDescription{
-        .Name = "physics.sync_to_world",
-        .Stage = world::SystemStage::TransformSync,
-        .Reads = world::Access<
-            physics::CharacterControllerComponent,
-            physics::CharacterExternalControlComponent,
-            physics::RagdollComponent>(),
-        .Writes = world::Access<
-            world::TransformComponent,
-            physics::RigidBodyRuntimeComponent,
-            physics::CharacterControllerRuntimeComponent,
-            physics::RagdollRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->Physics.SyncToWorld(Self->ActiveWorld);
-        },
-    });
-    Add(world::SystemDescription{
         .Name = "world.sync_transforms",
         .Stage = world::SystemStage::TransformSync,
-        .After = {"physics.sync_to_world"},
         .Reads = world::Access<
             world::TransformComponent,
             world::ChildOfComponent,
@@ -280,7 +247,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.camera_rig",
         .Stage = world::SystemStage::PostPhysics,
-        .After = {"runtime.humanoid_post_physics"},
         .Reads = world::Access<
             world::ChildOfComponent,
             world::BoneSocketRuntimeComponent,
@@ -355,11 +321,6 @@ bool Runtime::RegisterEngineSystems() {
                 anim::SpringBoneRuntimeComponent,
                 world::BoneSocketRuntimeComponent>(),
         };
-        if (Stage.Stage != anim::AnimationStage::Prepare) {
-            Description.After = {
-                std::string(anim::AnimationStageOrder[static_cast<usize>(Stage.Stage) - 1u].SystemName)
-            };
-        }
         switch (Stage.Stage) {
             case anim::AnimationStage::Prepare:
                 Description.Reads = Description.Reads.With(
@@ -426,30 +387,6 @@ bool Runtime::RegisterEngineSystems() {
         Add(std::move(Description));
     }
 
-    // Particles last: game systems of this tick have sent their play and burst requests and every emitter transform is
-    // final.
-    Add(world::SystemDescription{
-        .Name = "world.particles",
-        .Stage = world::SystemStage::Animation,
-        .After = {"anim.finish"},
-        .Reads = world::Access<world::GlobalTransformComponent, world::ParticleEffectComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->Particles.Step(Self->ActiveWorld);
-        },
-    });
-
-    // The focus pull state of every DepthOfField camera, added in the fixed tick because a per-frame stage may not add
-    // components; runtime.camera_focus updates it every rendered frame.
-    Add(world::SystemDescription{
-        .Name = "runtime.camera_lens",
-        .Stage = world::SystemStage::Input,
-        .Reads = world::Access<world::DepthOfFieldComponent>(),
-        .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>(RuntimeWrite);
-        },
-    });
-
     // --- RenderSync (once per rendered frame) ---
     // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
     // extraction below stays a read-only snapshot of world state.
@@ -490,7 +427,6 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.render_extract",
         .Stage = world::SystemStage::RenderSync,
-        .After = {"runtime.camera_focus", "world.particle_frame"},
         .Reads = world::Access<
             world::TransformComponent,
             world::ChildOfComponent,
@@ -544,12 +480,42 @@ bool Runtime::RegisterEngineSystems() {
         },
     });
 
-    // Game systems receive the service view as a World resource, and the tick's time and input like engine systems
-    // (GameSystemRegistrar).
+    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
+    // included, is subsystem_inspect "systems").
+    std::vector<std::string> EngineOrder = {
+        // Input: the clock first (audio mixed and time advanced before anything reads it), then the timeline (performer
+        // clip time, camera and sun for this tick, ahead of every anim.* and camera system that reads them).
+        "audio.update",
+        "runtime.timeline",
+        "runtime.camera_lens",
+        // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
+        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
+        "runtime.root_motion_handoff",
+        "runtime.ragdoll_activation",
+        "world.apply_commands",
+        "physics.sync_from_world",
+        "physics.step",
+        "physics.sync_to_world",
+        "world.sync_transforms",
+        "runtime.humanoid_post_physics",
+        "runtime.camera_rig",
+    };
+    // Animation: one system per AnimationStage, then particles, once game systems have sent their play and burst
+    // requests and every emitter transform is final.
+    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
+        EngineOrder.emplace_back(Stage.SystemName);
+    }
+    EngineOrder.insert(
+        EngineOrder.end(),
+        {"world.particles", "runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
+    );
+    Self->Systems.SetEngineOrder(std::move(EngineOrder));
+
+    // Game systems reach physics queries through the GamePhysics service (GameSystemRegistrar).
     if (Module != nullptr) {
-        Self->ActiveWorld.SetResource(MakeGameContext());
+        Self->ActiveWorld.SetService(Self->GamePhysicsService);
     } else {
-        (void)Self->ActiveWorld.RemoveResource<gameplay::GameModuleContext>();
+        (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (AllAdded && Module != nullptr) {
         std::string ModuleError;

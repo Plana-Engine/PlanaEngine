@@ -57,19 +57,19 @@ TEST_CASE(
         bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
             // The usual player controls: they must see no move or sprint while "Dialogue" is active.
             if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
-                    gameplay::GameSystemDescription{
+                    world::SystemPlacement{
                         .Name = "custom_input_module.player_character_input",
-                        .Stage = gameplay::GameSystemStage::Input,
+                        .Stage = world::SystemStage::Input,
                     },
                     gameplay::ApplyPlayerCharacterInput,
                     OutError
                 )) {
                 return false;
             }
-            gameplay::GameSystemDescription Description{};
+            world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
-            Description.Stage = gameplay::GameSystemStage::Input;
-            using InputOnlyWorld = gameplay::GameWorld<gameplay::Reads<gameplay::PlayerComponent>, gameplay::Writes<>>;
+            Description.Stage = world::SystemStage::Input;
+            using InputOnlyWorld = gameplay::GameWorld<world::Reads<gameplay::PlayerComponent>, world::Writes<>>;
             return Systems.Add<InputOnlyWorld>(
                 std::move(Description),
                 [this](InputOnlyWorld& World) {

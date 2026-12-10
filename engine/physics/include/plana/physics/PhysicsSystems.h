@@ -1,0 +1,26 @@
+#pragma once
+
+#include <string>
+
+namespace plana::world {
+class SystemScheduler;
+class World;
+}  // namespace plana::world
+
+namespace plana::physics {
+
+class PhysicsWorld;
+
+// The physics module's systems and service (AGENTS.md rule `scheduled-systems`). The runtime calls it once; each
+// system names only its stage, and the runtime's stage table orders it.
+//   physics.sync_to_world (TransformSync): where the step left bodies, characters and ragdolls goes back into their
+//   Transform and runtime components (PhysicsWorld::SyncToWorld).
+// Puts Physics in TargetWorld as an engine service; Physics must outlive TargetWorld's use of it.
+[[nodiscard]] bool AddPhysicsSystems(
+    world::SystemScheduler& Systems,
+    world::World& TargetWorld,
+    PhysicsWorld& Physics,
+    std::string& OutError
+);
+
+}  // namespace plana::physics

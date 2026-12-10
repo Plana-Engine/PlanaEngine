@@ -4,6 +4,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -11,11 +12,14 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/ParticleEffect.h"
+#include "plana/world/SystemWorldFwd.h"
 
 namespace plana::world {
 
+class SystemScheduler;
 class World;
 
 // Spawning of one emitter of one effect instance. The particles themselves live on the GPU (the renderer keeps
@@ -105,8 +109,19 @@ struct ParticleLiveCount {
 // that may change per rendered frame (AGENTS.md rules `ecs-state-placement`, `multiplayer-ready`). Live counts the
 // renderer read back are telemetry for Inspect only. Not deterministic across machines (the GPU and the frame rate
 // decide the particles).
+// What ParticleSimulation::Step reads and takes: the effects on entities (read only) and this tick's play and burst
+// requests.
+using ParticleStepWorld = SystemWorld<
+    Reads<GlobalTransformComponent, ParticleEffectComponent>,
+    Writes<>,
+    Sends<>,
+    Takes<ParticlePlayRequest, ParticleBurstRequest>>;
+
 class ParticleSimulation {
 public:
+    // An engine service (plana/world/EngineService.h): the world.particles system declares it to call Step.
+    static constexpr std::string_view ServiceName = "ParticleSimulation";
+
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
         return Effects;
     }
@@ -116,7 +131,7 @@ public:
 
     // Starts the requested played effects, follows every entity with a ParticleEffect, hands the requested bursts to
     // their instances, picks up reloaded effect files and detaches instances whose entity is gone.
-    void Step(World& TargetWorld);
+    void Step(ParticleStepWorld TargetWorld);
 
     // One rendered frame of FrameDeltaSec game time: counts the particles every emitter starts (continuous emission
     // and pending bursts) and removes instances whose particles have all ended. FrameDeltaSec <= 0 (paused) starts
@@ -161,5 +176,15 @@ private:
 // Seed of the random stream of the particles an emitter starts this frame (the GPU draws particle i of the frame from
 // this seed and i).
 [[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept;
+
+// The particle systems and service (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
+//   world.particles (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
+// Puts Particles in TargetWorld as an engine service; Particles must outlive TargetWorld's use of it.
+[[nodiscard]] bool AddParticleSystems(
+    SystemScheduler& Systems,
+    World& TargetWorld,
+    ParticleSimulation& Particles,
+    std::string& OutError
+);
 
 }  // namespace plana::world

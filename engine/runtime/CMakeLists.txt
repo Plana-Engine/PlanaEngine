@@ -1,4 +1,6 @@
 add_library(plana_runtime STATIC
+    src/AudioSystems.cpp
+    src/CameraLensSystems.cpp
     src/HumanoidRuntimeBridge.cpp
     src/InputTickLog.cpp
     src/RenderLookTuning.cpp
