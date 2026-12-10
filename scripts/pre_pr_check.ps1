@@ -3,7 +3,11 @@
     Check before opening or pushing a pull request on a PC (AGENTS.md rule `workflow`). Run it from the worktree of the
     change:
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation   # step 8 too
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -FullTests   # the whole suite in step 5
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 6 and 7 too
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 8 too
+    By default it checks only what breaks fast on a PC (steps 1 to 5, step 5 on the changed modules); CI runs every
+    step on every pull request, so the switches only bring a CI result forward.
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
@@ -12,10 +16,12 @@
       3. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
       4. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included
-      5. tests   the full windows-debug CTest suite; skipped tests are listed by name
-      6. linux     in WSL: the Linux headless-debug build (GCC, gcov) and its full CTest suite on Lavapipe, which
-                   renders the golden images CI compares
-      7. coverage  in WSL: the tests run at least 80% of the changed engine/tools/games lines
+      5. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
+                 tests/runtime ...; the whole suite when a changed file is outside engine/, tools/ and tests/<module>/
+                 or with -FullTests); skipped tests are listed by name
+      6. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
+                   Lavapipe, which renders the golden images CI compares
+      7. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/changed_line_coverage.sh, CI's Linux headless-debug build job)
       8. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
                    request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
@@ -26,7 +32,7 @@
     CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
     and the motion quality measurement and review movies of animation changes.
 #>
-param([switch]$Mutation)
+param([switch]$FullTests, [switch]$Linux, [switch]$Mutation)
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -54,6 +60,23 @@ function Invoke-Step([string]$Step, [scriptblock]$Body) {
     $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
     Add-StepResult $Step $Status $Timer.Elapsed
     return $Status -eq "PASS"
+}
+
+# The modules the branch changes, which are also Catch2 tags (runtime, world), or none when a changed file belongs to no
+# module (build files, scripts, content, games, docs): then the full suite runs.
+function Get-ChangedModules {
+    $Tags = [System.Collections.Generic.SortedSet[string]]::new()
+    foreach ($Path in @(git diff --name-only origin/main...HEAD)) {
+        if ($Path -notmatch '^(engine|tools|tests)/([a-z_]+)/') {
+            return @()
+        }
+        $Module = $Matches[2]
+        if ($Module -in @("support", "games", "scenes", "golden", "scripts")) {
+            return @()
+        }
+        $null = $Tags.Add($Module)
+    }
+    return @($Tags)
 }
 
 function Write-Summary {
@@ -97,13 +120,21 @@ try {
     # 4. clang-tidy on the changed files with CI's pinned version (headers and files the build did not recompile).
     $null = Invoke-Step "tidy" { python -B scripts/check_changed_files.py --step tidy --build-directory $BuildDirectory }
 
-    # 5. The full test suite, with the CI's parallelism; skipped tests are listed so a skip is never silent.
+    # 5. The changed modules' tests, or the full suite with the CI's parallelism; skipped tests are listed so a skip is
+    # never silent.
+    $Modules = if ($FullTests) { @() } else { @(Get-ChangedModules) }
     if ($Built) {
         $TestLog = Join-Path $BuildDirectory "pre_pr_check_ctest.log"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         Write-Host "pre_pr_check: --- tests ---"
         $Parallel = if ($env:CTEST_PARALLEL_LEVEL) { $env:CTEST_PARALLEL_LEVEL } else { "4" }
-        ctest --preset $Preset --parallel $Parallel | Tee-Object -FilePath $TestLog | Write-Host
+        # CTest labels are the Catch2 tags (catch_discover_tests ADD_TAGS_AS_LABELS).
+        $LabelArguments = @()
+        if ($Modules.Count -gt 0) {
+            Write-Host "pre_pr_check: tests tagged $($Modules -join ', ') (changed modules; -FullTests runs the whole suite)"
+            $LabelArguments = @("--label-regex", "^($($Modules -join '|'))$")
+        }
+        ctest --preset $Preset --parallel $Parallel @LabelArguments | Tee-Object -FilePath $TestLog | Write-Host
         $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
         $Skipped = @(Select-String -Path $TestLog -Pattern '^\s*\d+ - (.+) \(Skipped\)\s*$' |
             ForEach-Object { $_.Matches[0].Groups[1].Value })
@@ -124,6 +155,7 @@ try {
     $Uncommitted = if (git status --porcelain --untracked-files=no) { "uncommitted changes not checked" } else { "" }
     $SetupHint = "run scripts/setup_wsl_checks.ps1 once"
 
+    $LinuxSkip = "CI's Linux build job runs it; -Linux runs it here"
     $MutationProcess = $null
     if (-not $Mutation) {
         $MutationSkip = "CI's Mutation job runs it; -Mutation runs it here"
@@ -140,7 +172,11 @@ try {
         $null = $MutationProcess.Handle
     }
 
-    if (Test-WslDistro $PlanaWslDistros.coverage.Name) {
+    if (-not $Linux) {
+        foreach ($Step in @("linux", "coverage")) {
+            Add-StepResult $Step "SKIP" ([TimeSpan]::Zero) $LinuxSkip
+        }
+    } elseif (Test-WslDistro $PlanaWslDistros.coverage.Name) {
         Write-Host "pre_pr_check: --- linux, coverage ---"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript coverage $GitDirectory $Head $Base | Out-Host

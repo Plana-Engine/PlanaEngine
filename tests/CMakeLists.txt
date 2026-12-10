@@ -64,6 +64,7 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabScene.cpp
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
+    world/TestSceneSerializer.cpp
     world/TestSystemScheduler.cpp
     world/TestSystemWorld.cpp
     world/TestTransformHierarchy.cpp
@@ -75,6 +76,7 @@ add_library(plana_tests_objects OBJECT
     physics/TestHumanoidIk.cpp
     physics/TestKinematicBody.cpp
     physics/TestRagdoll.cpp
+    physics/TestSurfaceMaterialFiles.cpp
     gameplay/TestCameraRig.cpp
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
@@ -86,6 +88,7 @@ add_library(plana_tests_objects OBJECT
     anim/TestSpringBone.cpp
     anim/TestSkinnedMeshRuntime.cpp
     anim/TestTurnAround.cpp
+    anim/TestTuningStoreErrors.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp
     audio/TestPaudio.cpp
@@ -203,8 +206,9 @@ endif()
 
 # CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
 # so other processes cannot stall their measured frames.
-catch_discover_tests(plana_tests TEST_SPEC "~[perf]")
-catch_discover_tests(plana_tests TEST_SPEC "[perf]" PROPERTIES RUN_SERIAL TRUE)
+# Each test's Catch2 tags are its CTest labels (scripts/pre_pr_check.ps1 runs the changed modules' tests by label).
+catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
+catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames

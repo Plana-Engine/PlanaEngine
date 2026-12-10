@@ -31,9 +31,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
 
     platform::InputActionMap ActionMap;
-    std::string Error;
-    REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_actions.json", Error));
-    CHECK(Error.empty());
+    REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_actions.json"));
     CHECK(ActionMap.GetActiveContext() == "Default");
 
     // Shipped FreeCamera context binds Unreal-style viewport fly keys (queried without switching context).
@@ -159,7 +157,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PreviousRevision = ActionMap.GetRevision();
     const plana::core::Json BadPatch = {{"default_context", ""}};
-    CHECK_FALSE(ActionMap.PatchFromJson(BadPatch, Error));
+    CHECK_FALSE(ActionMap.PatchFromJson(BadPatch));
     CHECK(ActionMap.GetRevision() == PreviousRevision);
 
     const plana::core::Json ValidPatch = {
@@ -176,7 +174,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
                 {"min_value", -1.0f},
                 {"max_value", 1.0f}}}}}}}}},
     };
-    REQUIRE(ActionMap.PatchFromJson(ValidPatch, Error));
+    REQUIRE(ActionMap.PatchFromJson(ValidPatch));
     CHECK(ActionMap.GetActiveContext() == "Default");
     CHECK(ActionMap.GetGamepadCurve().RadialDeadzone == Catch::Approx(0.18f));
 
@@ -197,7 +195,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(RpgResolved.GetAxis("zoom") == Catch::Approx(1.0f));
 
     platform::InputActionMap RoundTripMap;
-    REQUIRE(RoundTripMap.FromJson(ActionMap.ToJson(), Error));
+    REQUIRE(RoundTripMap.FromJson(ActionMap.ToJson()));
     RoundTripMap.SetActiveContext("RpgMenu");
     const platform::ResolvedInputActions RoundTripResolved = RoundTripMap.Evaluate(RawKeyFrame);
     CHECK(RoundTripResolved.IsActionDown("inventory"));
@@ -222,30 +220,29 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     VehicleContext.Axes["steer"] = Steer;
     ActionMap.RegisterContext("Vehicle", std::move(VehicleContext));
 
-    std::string Context;
-    std::string Error;
-
     // Active context ("Default") wins; the binding is written into the frame.
     platform::InputFrame Frame{};
-    REQUIRE(ActionMap.ApplyActionToFrame("jump", Frame, Context, Error));
-    CHECK(Context == "Default");
+    const core::Result<std::string> JumpContext = ActionMap.ApplyActionToFrame("jump", Frame);
+    REQUIRE(JumpContext);
+    CHECK(*JumpContext == "Default");
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // A name only another context defines still resolves (staged before a context switch).
-    REQUIRE(ActionMap.ApplyActionToFrame("handbrake", Frame, Context, Error));
-    CHECK(Context == "Vehicle");
+    const core::Result<std::string> HandbrakeContext = ActionMap.ApplyActionToFrame("handbrake", Frame);
+    REQUIRE(HandbrakeContext);
+    CHECK(*HandbrakeContext == "Vehicle");
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // Analog channel keeps fractional values; values are clamped to the axis range.
-    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 0.4f, Frame, Context, Error));
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 0.4f, Frame));
     CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
     platform::InputFrame Clamped{};
-    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 3.0f, Clamped, Context, Error));
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 3.0f, Clamped));
     CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
 
     // Digital-only axis falls back to the first positive / negative key.
     platform::InputFrame SteerFrame{};
-    REQUIRE(ActionMap.ApplyAxisToFrame("steer", -0.7f, SteerFrame, Context, Error));
+    REQUIRE(ActionMap.ApplyAxisToFrame("steer", -0.7f, SteerFrame));
     CHECK(SteerFrame.IsKeyDown(platform::KeyCode::KeyA));
     CHECK_FALSE(SteerFrame.IsKeyDown(platform::KeyCode::KeyD));
 
@@ -259,10 +256,14 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
 
     // Unknown names fail and list what exists.
     platform::InputFrame Untouched{};
-    CHECK_FALSE(ActionMap.ApplyActionToFrame("teleport", Untouched, Context, Error));
-    CHECK(Error.find("Vehicle:handbrake") != std::string::npos);
-    CHECK_FALSE(ActionMap.ApplyAxisToFrame("altitude", 1.0f, Untouched, Context, Error));
-    CHECK(Error.find("Vehicle:throttle") != std::string::npos);
+    const core::Result<std::string> UnknownAction = ActionMap.ApplyActionToFrame("teleport", Untouched);
+    REQUIRE_FALSE(UnknownAction);
+    CHECK(UnknownAction.error().Code == core::ErrorCode::NotFound);
+    CHECK(UnknownAction.error().Message.find("Vehicle:handbrake") != std::string::npos);
+    const core::Result<std::string> UnknownAxis = ActionMap.ApplyAxisToFrame("altitude", 1.0f, Untouched);
+    REQUIRE_FALSE(UnknownAxis);
+    CHECK(UnknownAxis.error().Code == core::ErrorCode::NotFound);
+    CHECK(UnknownAxis.error().Message.find("Vehicle:throttle") != std::string::npos);
 }
 
 TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset]") {
@@ -319,10 +320,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     // Verify the AnimationEngine blend space (idle -> run) & custom state transition.
     world::World World;
     anim::AnimationEngine AnimationEngine;
-    std::string GraphError;
-    REQUIRE(
-        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-    );
+    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Player = World.Spawn("Mannequin");
@@ -487,10 +485,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationEngine AnimationEngine;
-    std::string GraphError;
-    REQUIRE(
-        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-    );
+    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Npc = World.Spawn("RetainedNpc");
@@ -545,8 +540,7 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
     CHECK(Messages[1].find("throtle") != std::string::npos);
 
     // A Hot Reload of the bindings file keeps contexts registered from code (a game's context never vanishes).
-    std::string Error;
-    REQUIRE(ActionMap.FromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}, Error));
+    REQUIRE(ActionMap.FromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}));
     CHECK(ActionMap.HasContext("Mount"));
     CHECK(ActionMap.HasContext("Default"));
 
@@ -618,10 +612,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
     SECTION("distance throttling") {
         world::World World;
         anim::AnimationEngine Animation;
-        std::string GraphError;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
         anim::AnimationEngine::RegisterComponents(World);
         const anim::AnimationLodThrottleConfig Throttle{
             .Enabled = true,

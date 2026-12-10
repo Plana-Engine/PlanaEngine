@@ -40,11 +40,10 @@ TEST_CASE("Light units: EV100 exposure and lumen conversions", "[world][lights]"
 
 TEST_CASE("Light units: the old unitless light fields are gone", "[world][scene][lights]") {
     world::World SceneWorld;
-    std::string Error;
     const core::Json OldField = plana::test::ParseJsonText(R"({"schema_version": 5, "entities": [
         {"uuid": "00000000-0000-4000-8000-00000000d004", "name": "Lamp",
          "components": {"PointLight": {"intensity": 10.0}}}]})");
-    CHECK_FALSE(world::SceneSerializer::FromJson(SceneWorld, OldField, Error));
+    CHECK_FALSE(world::SceneSerializer::FromJson(SceneWorld, OldField));
 }
 
 TEST_CASE("Light units: RenderSync pre-exposes lights with the camera EV100", "[world][runtime][lights]") {
