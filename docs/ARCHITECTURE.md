@@ -291,12 +291,12 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`).
   이미 `-Z`를 보는 VRM 0.x 휴머노이드는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
-  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`).
+  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`; 틱 안에서는 `world.sync_transforms`와 애니메이션 뒤의 `world.sync_animated_transforms` 두 시스템).
   위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
   보이기도 같은 계층을 따릅니다(Bevy `Visibility`·`InheritedVisibility`): 씬·게임은 `Visibility`(`Inherited`·`Visible`·`Hidden`, 없으면 `Inherited`)를 쓰고, 부모의 결과를 적용한 최종값은 같은 순회에서 계산하는 런타임 전용 `GlobalVisibility`에 있으며, 렌더링·애니메이션은 이것만 읽습니다(`World::IsVisible`).
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
   손에 든 무기처럼 부모 휴머노이드의 본을 따라가는 엔티티는 `ChildOf`에 `BoneSocket`(소켓 이름)을 더하고, `Transform`은 그 소켓 기준이 됩니다.
-  애니메이션이 본의 모델 공간 포즈를 그 자식의 `BoneSocketRuntime`에 쓰고 `SyncTransforms`가 부모와 `Transform` 사이에 끼워 합성하므로, 따라가기는 `ChildOf` 하나로 하고 중첩도 됩니다.
+  `anim.finish`가 본의 모델 공간 포즈를 그 자식의 `BoneSocketRuntime`에 쓰고 그 뒤 `world.sync_animated_transforms`가 부모와 `Transform` 사이에 끼워 합성하므로, 따라가기는 `ChildOf` 하나로 하고 중첩도 됩니다.
 - **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다.
   자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다.
   화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`).
@@ -406,7 +406,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
-    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
+    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), `plana::anim`(`AddAnimationSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
     카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:

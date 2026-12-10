@@ -67,6 +67,7 @@ struct Runtime::Impl {
     asset::AssetManager Assets;
     world::World ActiveWorld;
     world::EngineTuningStore EngineTuning;
+    world::EngineTuningService EngineTuningService{.Store = &EngineTuning};
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;

@@ -13,6 +13,18 @@ void SyncTransformsSystem(TransformSyncWorld& World) {
     SyncTransforms(World);
 }
 
+// After the animation stages placed the bone sockets: the world poses again, so a child on a bone socket follows the
+// bone posed this tick. Nothing to do in a world without bone sockets.
+void SyncAnimatedTransformsSystem(TransformSyncWorld& World) {
+    bool AnySocket = false;
+    World.Each<BoneSocketRuntimeComponent>([&](EntityId /*Entity*/, const BoneSocketRuntimeComponent&) {
+        AnySocket = true;
+    });
+    if (AnySocket) {
+        SyncTransforms(World);
+    }
+}
+
 }  // namespace
 
 bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError) {
@@ -21,6 +33,14 @@ bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError) {
             MakeSystem(
                 {.Name = "world.sync_transforms", .Stage = SystemStage::TransformSync},
                 &SyncTransformsSystem,
+                WorldWrite
+            ),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            MakeSystem(
+                {.Name = "world.sync_animated_transforms", .Stage = SystemStage::Animation},
+                &SyncAnimatedTransformsSystem,
                 WorldWrite
             ),
             OutError

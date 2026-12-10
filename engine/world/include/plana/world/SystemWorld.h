@@ -175,6 +175,13 @@ public:
         PLANA_VERIFY(Found != nullptr, "resource '{}' is not in this World", NameOf<ResourceType>());
         return *Found;
     }
+    // The same, or nullptr while the World has none (a resource set only sometimes, like ActiveCamera).
+    template <typename ResourceType>
+        requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
+    [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*> TryGetResource(
+    ) const noexcept {
+        return Target->template TryGetResource<ResourceType>();
+    }
 
     // Deterministic random numbers with no carried state, so replays, rewinds and every network peer draw the same
     // values: the stream depends only on the world seed, the tick, the entity and Salt (pick a different Salt per use,

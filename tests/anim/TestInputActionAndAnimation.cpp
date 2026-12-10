@@ -9,6 +9,7 @@
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
@@ -18,6 +19,9 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/Components.h"
+#include "plana/world/EngineTuningStore.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
@@ -665,10 +669,20 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.AddOrReplace<anim::SkinnedMeshComponent>(Statue).SkeletonAssetPath =
             "engine://models/mpfb2_human/skeleton";
 
-        // anim.state did not run, so anim.pose and anim.finish (which needs the pose) leave the entity unposed.
-        Animation.RunStage(anim::AnimationStage::Prepare, World, Assets, Jobs, 1.0f / 60.0f, true);
-        Animation.RunStage(anim::AnimationStage::Pose, World, Assets, Jobs, 1.0f / 60.0f, true);
-        Animation.RunStage(anim::AnimationStage::Finish, World, Assets, Jobs, 1.0f / 60.0f, true);
+        // With anim.state turned off, anim.pose and anim.finish (which needs the pose) leave the entity unposed.
+        world::EngineTuningStore Tuning;
+        world::EngineTuningService TuningService{.Store = &Tuning};
+        World.SetService(Assets);
+        World.SetService(Jobs);
+        World.SetService(TuningService);
+        World.SetResource(world::FixedTime{.Deterministic = true});
+        world::SystemScheduler Systems;
+        std::string Error;
+        REQUIRE(anim::AddAnimationSystems(Systems, World, Animation, Error));
+        REQUIRE(Systems.SetSystemEnabled("anim.state", false));
+        REQUIRE(Systems.Build(Error));
+        world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
+        REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
         CHECK(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
 
         // Every stage in order poses it (the bind pose: it has no Animator).
