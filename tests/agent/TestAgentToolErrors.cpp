@@ -75,6 +75,14 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
     }
 
+    SECTION("The tool schema names the array item it refuses") {
+        const std::string Message = ErrorMessage(
+            Call("sim_step", {{"inputs", core::Json::MakeArray({core::Json::MakeObject(), {{"no_such_key", 1}}})}})
+        );
+        CHECK(Message.find("params.inputs[1]") != std::string::npos);
+        CHECK(Message.find("params.inputs[0]") == std::string::npos);
+    }
+
     SECTION("sim_step observation reports each failed item after the frames ran") {
         const core::Json Response = Call(
             "sim_step",

@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -57,15 +58,13 @@ struct AiChatCodeUndoResult {
 
 // Records the repository state before a turn: HEAD and a copy of every file `git status` lists. Fails when git or
 // the repository is missing (the chat then cannot undo code changes).
-[[nodiscard]] bool BeginAiChatCodeCheckpoint(
+[[nodiscard]] core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
     std::string_view RepositoryRoot,
-    std::string_view StorageDirectory,
-    AiChatCodeCheckpoint& OutCheckpoint,
-    std::string& OutError
+    std::string_view StorageDirectory
 );
 
 // Finds the files the turn changed (git status again, then content hashes).
-[[nodiscard]] bool FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint, std::string& OutError);
+[[nodiscard]] core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint);
 
 // Puts the changed files back as they were before the turn.
 [[nodiscard]] AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkpoint);
@@ -73,10 +72,9 @@ struct AiChatCodeUndoResult {
 // Checkpoints kept on disk (`<directory>/checkpoints.json`), so an undo still works after the chat's rebuild and
 // restart. Missing or malformed files read as none.
 [[nodiscard]] std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory);
-[[nodiscard]] bool WriteAiChatCodeCheckpoints(
+[[nodiscard]] core::Result<void> WriteAiChatCodeCheckpoints(
     std::string_view Directory,
-    const std::vector<AiChatCodeCheckpoint>& Checkpoints,
-    std::string& OutError
+    const std::vector<AiChatCodeCheckpoint>& Checkpoints
 );
 
 }  // namespace plana::agent
