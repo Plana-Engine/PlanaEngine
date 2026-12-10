@@ -398,6 +398,10 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
   - 모듈 둘 이상을 잇는 엔진 시스템(플레이어 캐릭터 입력, 루트 모션 인계, 휴머노이드 후처리, 래그돌 전환, 카메라 리그·초점, 타임라인, 렌더 추출)은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
+  - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
+    모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
+    `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
+    카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.

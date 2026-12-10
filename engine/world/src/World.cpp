@@ -39,6 +39,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DepthOfFieldRuntimeComponent>();
     RegisterComponent<FreeFlyCameraComponent>();
     RegisterComponent<DirectionalLightComponent>();
+    RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();

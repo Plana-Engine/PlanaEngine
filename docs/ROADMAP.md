@@ -393,6 +393,10 @@ flowchart TB
   시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
   Bevy와 다른 점은 별도 UI 월드, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
+  - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
+    이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
+    게임은 `gameplay`만 링크하므로 게임이 쓰는 UI 타입(`UiActionRequest`, `OpenScreen`/`CloseScreen`, `RegisterUiAction`)은 `plana::ui`가 아니라 게임 월드 쪽(`gameplay`/`world`)에 둠.
+    DLL 플러그인은 쓰지 않음
   - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외)
   - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
   - 2D 그리기 목록은 DevTools와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김.
@@ -838,6 +842,8 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
   - 심리스 도시 탐험(보행·차량)에서 스트리밍 히치 없이 60 FPS, 장시간 플레이 Soak Test
   - 여러 플레이어가 서로 떨어진 셀에서 돌아다닐 때 관심 영역 복제로 대역폭이 예산 안에 머묾
   - 대화·컷신(Stage 1 타임라인 재사용)·세이브/로드를 타이틀 계층만으로 구현할 수 있는지
+    컷신에 들어가기 전에 짧은 설계 검토를 거쳐, 지금 엔티티 하나(`TimelineComponent`)에 묶인 타임라인을 시퀀스 에셋 + 재생기 + 모듈별 트랙(퍼포머 포즈, 카메라, 조명, 오디오도 트랙 하나)으로 나눕니다.
+    시계는 음악이 있으면 오디오 시계, 없으면 틱 시간으로 고릅니다.
   - 오픈월드 규모 배포 패키지의 실기기(RTX 4060급) 성능 재확인
 - **산출물**: 오픈월드 게임 프로젝트와 배포 패키지, 만들며 드러난 엔진 결함·제작 불편 목록(이후 재계획에 사용)
 - **완료 기준**: 배포 패키지로 도시 전역을 보행·차량으로 자유롭게 돌아다니고, 실기기에서 60 FPS와 장시간 플레이 안정성 확인

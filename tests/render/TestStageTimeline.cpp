@@ -166,8 +166,12 @@ TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", 
     REQUIRE(Engine.StepFrames(600) == 600ULL);
     CHECK(GetTimelineRun(Engine).TimeSec == 20.0f);
     CHECK(GetTimelineRun(Engine).CutCount == 2u);
-    REQUIRE(GetTimelineRun(Engine).SunColorKeyed);
-    const core::Vec3 Moon = GetTimelineRun(Engine).SunColor;
+    const auto* KeyedMoon = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(
+        Engine.GetWorld().Resolve(GetTimeline(Engine).Light)
+    );
+    REQUIRE(KeyedMoon != nullptr);
+    REQUIRE(KeyedMoon->ColorKeyed);
+    const core::Vec3 Moon = KeyedMoon->Color;
     CHECK(Moon.x == Catch::Approx(0.85f).margin(1e-3f));
     CHECK(Moon.y == Catch::Approx(0.5f).margin(1e-3f));
     CHECK(Moon.z == Catch::Approx(0.75f).margin(1e-3f));
