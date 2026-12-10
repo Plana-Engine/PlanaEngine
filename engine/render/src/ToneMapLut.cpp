@@ -25,36 +25,37 @@ u32 ReadU32(std::span<const u8> Bytes, usize Offset) {
 
 }  // namespace
 
-bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::string& OutError) {
-    OutLut = {};
+core::Result<DecodedLut3D> DecodeRgb9e5DdsLut(std::span<const u8> Bytes) {
     if (Bytes.size() < DdsHeaderBytes + Dx10HeaderBytes || ReadU32(Bytes, 0) != DdsMagic) {
-        OutError = "not a DDS file";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not a DDS file");
     }
     const u32 Height = ReadU32(Bytes, 12);
     const u32 Width = ReadU32(Bytes, 16);
     const u32 Depth = ReadU32(Bytes, 24);
     const u32 FourCc = ReadU32(Bytes, 84);
     if (FourCc != Dx10FourCc) {
-        OutError = "DDS has no DX10 header";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "DDS has no DX10 header");
     }
     const u32 DxgiFormat = ReadU32(Bytes, DdsHeaderBytes);
     const u32 Dimension = ReadU32(Bytes, DdsHeaderBytes + 4);
     if (DxgiFormat != DxgiRgb9e5 || Dimension != DdsDimensionTexture3D) {
-        OutError = std::format("DDS must be a R9G9B9E5 3D texture (format {}, dimension {})", DxgiFormat, Dimension);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("DDS must be a R9G9B9E5 3D texture (format {}, dimension {})", DxgiFormat, Dimension)
+        );
     }
     if (Width < 2u || Width > 128u || Height != Width || Depth != Width) {
-        OutError = std::format("DDS LUT must be cubic with size 2..128 (got {}x{}x{})", Width, Height, Depth);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("DDS LUT must be cubic with size 2..128 (got {}x{}x{})", Width, Height, Depth)
+        );
     }
     const usize TexelCount = static_cast<usize>(Width) * Width * Width;
     const usize DataOffset = DdsHeaderBytes + Dx10HeaderBytes;
     if (Bytes.size() < DataOffset + TexelCount * 4u) {
-        OutError = "DDS LUT data is truncated";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "DDS LUT data is truncated");
     }
+    DecodedLut3D OutLut;
     OutLut.Size = Width;
     OutLut.Rgb.resize(TexelCount * 3u);
     for (usize Index = 0; Index < TexelCount; ++Index) {
@@ -65,7 +66,7 @@ bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::st
         OutLut.Rgb[Index * 3u + 1u] = static_cast<f32>((Packed >> 9u) & 0x1FFu) * Scale;
         OutLut.Rgb[Index * 3u + 2u] = static_cast<f32>((Packed >> 18u) & 0x1FFu) * Scale;
     }
-    return true;
+    return OutLut;
 }
 
 std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut) {

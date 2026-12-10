@@ -421,13 +421,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         if (!Entry.Enabled) {
             continue;
         }
-        World* const CheckedWorld = (AccessCheckEnabled && !Entry.IsSyncPoint) ? Context.TargetWorld : nullptr;
-        WorldAccessRecorder Recorder;
-        WorldAccessRecorder* PreviousRecorder = nullptr;
-        if (CheckedWorld != nullptr) {
-            PreviousRecorder = CheckedWorld->GetAccessRecorder();
-            CheckedWorld->SetAccessRecorder(&Recorder);
-        }
         SystemTimer.Reset();
         if (Observer) {
             Observer(Entry.Description, false);
@@ -440,10 +433,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
             Observer(Entry.Description, true);
         }
         const f64 ElapsedMs = SystemTimer.ElapsedMs();
-        if (CheckedWorld != nullptr) {
-            CheckedWorld->SetAccessRecorder(PreviousRecorder);
-            RecordUndeclaredAccess(Entry, Recorder);
-        }
         ++Entry.RunCount;
         Entry.LastMs = ElapsedMs;
         Entry.TotalMs += ElapsedMs;
@@ -454,59 +443,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         Context.TargetWorld->ApplyCommands();
     }
     return true;
-}
-
-template <typename StageType>
-void BasicSystemScheduler<StageType>::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder) {
-    const auto IsDeclared = [&Entry](const std::string& Name) {
-        return Entry.Description.Reads.Contains(Name) || Entry.Description.Writes.Contains(Name);
-    };
-    const auto Report = [&Entry](std::string Item, std::string_view Why) {
-        if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
-            return;
-        }
-        PLANA_LOG_WARN(World, "System '{}': {} {}", Entry.Description.Name, Item, Why);
-        Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Item), std::move(Item));
-    };
-    for (std::string& Name : Recorder.GetTouchedNames()) {
-        if (!IsDeclared(Name)) {
-            Report(std::move(Name), "was touched without being declared in Reads/Writes");
-        }
-    }
-    // Adding or removing a component is a write: Reads alone does not cover it.
-    const bool KeepsStructure = !DescribeStage(Entry.Description.Stage).ChangesStructure;
-    for (const std::string& Name : Recorder.GetWrittenNames()) {
-        if (KeepsStructure) {
-            Report(std::format("{} (write)", Name), "was added or removed in a stage that does not change structure");
-        } else if (!Entry.Description.Writes.Contains(Name)) {
-            Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
-        }
-    }
-    // Entities are created or destroyed only in stages that change structure (the game World: its fixed-tick stages).
-    if (KeepsStructure && Recorder.HasStructuralChange()) {
-        Report("entities (create/destroy)", "were created or destroyed in a stage that does not change structure");
-    }
-}
-
-template <typename StageType>
-std::vector<typename BasicSystemScheduler<StageType>::AccessViolation> BasicSystemScheduler<
-    StageType>::GetAccessViolations() const {
-    std::vector<AccessViolation> Violations;
-    for (const SystemEntry& Entry : Systems) {
-        if (!Entry.UndeclaredAccess.empty()) {
-            Violations.push_back(
-                AccessViolation{.System = Entry.Description.Name, .Components = Entry.UndeclaredAccess}
-            );
-        }
-    }
-    return Violations;
-}
-
-template <typename StageType>
-void BasicSystemScheduler<StageType>::ClearAccessViolations() noexcept {
-    for (SystemEntry& Entry : Systems) {
-        Entry.UndeclaredAccess.clear();
-    }
 }
 
 template <typename StageType>
@@ -567,7 +503,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                     {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
                     {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
                     {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                    {"undeclared_access", detail::ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},
                     {"avg_ms", Entry.RunCount > 0 ? Entry.TotalMs / static_cast<f64>(Entry.RunCount) : 0.0},
@@ -602,7 +537,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         {"sync_points", std::move(SyncPoints)},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
-        {"access_check", AccessCheckEnabled},
         {"tie_order_seed", TieOrderSeed.has_value() ? core::Json(*TieOrderSeed) : core::Json(nullptr)},
         {"stages", std::move(Stages)},
     };

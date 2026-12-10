@@ -354,8 +354,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
         REQUIRE(std::ranges::find(Scenes, "engine://local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
     }
 
-    std::string Error;
-    REQUIRE(Session.LoadScene(Chosen, Error));
+    REQUIRE(Session.LoadScene(Chosen));
     REQUIRE(Session.GetScenePath() == Chosen);
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -367,10 +366,14 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(MeshCount > 0u);
 
     // A failed load keeps the current scene and save path
-    REQUIRE(!Session.LoadScene("engine://scenes/does_not_exist.scene.json", Error));
-    REQUIRE(!Error.empty());
+    const plana::core::Result<void> Missing = Session.LoadScene("engine://scenes/does_not_exist.scene.json");
+    REQUIRE_FALSE(Missing);
+    CHECK(Missing.error().Code == plana::core::ErrorCode::InvalidData);
+    REQUIRE_FALSE(Missing.error().Message.empty());
     REQUIRE(Session.GetScenePath() == Chosen);
-    REQUIRE(!Session.LoadScene("", Error));
+    const plana::core::Result<void> Empty = Session.LoadScene("");
+    REQUIRE_FALSE(Empty);
+    CHECK(Empty.error().Message == "Scene path is empty");
 
     Session.Shutdown();
     Engine.Shutdown();
@@ -412,8 +415,7 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     // Play, then load another scene: it opens paused again, not yet played.
     Engine.SetSimulationPaused(false);
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
-    std::string Error;
-    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json", Error));
+    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
