@@ -108,7 +108,7 @@ bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& 
     return WriteFileAtomic(ManifestFile, std::span(reinterpret_cast<const u8*>(Text.data()), Text.size()));
 }
 
-CookedFileResult WriteCookedAsset(
+core::Result<CookedFile> WriteCookedAsset(
     const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,
     asset::AssetKind Kind,
@@ -116,12 +116,13 @@ CookedFileResult WriteCookedAsset(
     std::span<const u8> ContainerBytes,
     bool Force
 ) {
-    CookedFileResult Result{};
+    CookedFile Result{};
     const CookedFileWrite Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Force);
     if (Write == CookedFileWrite::Failed) {
-        Result.ErrorMessage =
-            "failed writing cooked file: " + PathToUtf8(OutputDirectory / CookedFileName(ContentHash));
-        return Result;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            "failed writing cooked file: " + PathToUtf8(OutputDirectory / CookedFileName(ContentHash))
+        );
     }
     Result.SkippedUpToDate = (Write == CookedFileWrite::SkippedUpToDate);
     Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
@@ -131,10 +132,8 @@ CookedFileResult WriteCookedAsset(
     core::Json Manifest = LoadManifest(ManifestFile);
     Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
     if (!WriteManifest(ManifestFile, Manifest)) {
-        Result.ErrorMessage = "failed writing manifest: " + Result.ManifestPath;
-        return Result;
+        return core::Fail(core::ErrorCode::IoFailed, "failed writing manifest: " + Result.ManifestPath);
     }
-    Result.Success = true;
     return Result;
 }
 

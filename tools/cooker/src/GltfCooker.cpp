@@ -546,11 +546,10 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
-    MeshCookResult Result{};
+core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
+    CookedMesh Result{};
     if (Input.Vertices.empty() || Input.Indices.empty()) {
-        Result.ErrorMessage = "Mesh has empty vertices or indices";
-        return Result;
+        return core::Fail(core::ErrorCode::InvalidData, "Mesh has empty vertices or indices");
     }
 
     const bool HasExtra = (Input.VertexFlags & asset::MeshVertexFlags::HasExtraStream) != 0 &&
@@ -628,8 +627,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
         for (u32 Offset = 0; Offset < Sub.IndexCount; ++Offset) {
             const u32 SourceVertexIndex = Input.Indices[Sub.FirstIndex + Offset];
             if (SourceVertexIndex >= Input.Vertices.size()) {
-                Result.ErrorMessage = "Mesh index out of vertex bounds";
-                return Result;
+                return core::Fail(core::ErrorCode::InvalidData, "Mesh index out of vertex bounds");
             }
             SubVertices.push_back(Input.Vertices[SourceVertexIndex]);
             if (HasExtra) {
@@ -889,8 +887,7 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
     }
 
     if (CookedSubmeshes.empty() || MergedVertices.empty() || MergedIndices.empty()) {
-        Result.ErrorMessage = "No valid submeshes produced during cooking";
-        return Result;
+        return core::Fail(core::ErrorCode::InvalidData, "No valid submeshes produced during cooking");
     }
 
     // Gather remapped morph deltas into final target-major MRP0 layout.
@@ -1087,16 +1084,14 @@ MeshCookResult CookMeshData(const RawMeshCookInput& Input, const core::Uuid& Sou
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "SerializeAssetContainer failed for mesh";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for mesh");
     }
 
-    Result.Success = true;
     return Result;
 }
 
-MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, const core::Uuid& SourceHash) {
-    MaterialCookResult Result{};
+core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Material, const core::Uuid& SourceHash) {
+    CookedMaterial Result{};
 
     core::Json MetaJson{
         {"source_name", Material.SourceName},
@@ -1133,19 +1128,19 @@ MaterialCookResult CookMaterialData(const asset::MaterialAssetData& Material, co
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "SerializeAssetContainer failed for material";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for material");
     }
 
-    Result.Success = true;
     return Result;
 }
 
-SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, const core::Uuid& SourceHash) {
-    SkeletonCookResult Result{};
+core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Skeleton, const core::Uuid& SourceHash) {
+    CookedSkeleton Result{};
     if (Skeleton.Joints.empty() || Skeleton.Joints.size() > asset::MaxSkeletonJoints) {
-        Result.ErrorMessage = std::format("Skeleton must have 1..{} joints", asset::MaxSkeletonJoints);
-        return Result;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("Skeleton must have 1..{} joints", asset::MaxSkeletonJoints)
+        );
     }
 
     asset::SkeletonHeaderBinaryDescription Hdr{};
@@ -1216,18 +1211,18 @@ SkeletonCookResult CookSkeletonData(const asset::SkeletonAssetData& Skeleton, co
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "SerializeAssetContainer failed for skeleton";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for skeleton");
     }
-    Result.Success = true;
     return Result;
 }
 
-AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation, const core::Uuid& SourceHash) {
-    AnimationCookResult Result{};
+core::Result<CookedAnimation> CookAnimationData(
+    const asset::AnimationAssetData& Animation,
+    const core::Uuid& SourceHash
+) {
+    CookedAnimation Result{};
     if (Animation.Channels.empty() || Animation.KeyframeTimes.empty() || Animation.KeyframeValues.empty()) {
-        Result.ErrorMessage = "Animation clip has empty channels or keyframes";
-        return Result;
+        return core::Fail(core::ErrorCode::InvalidData, "Animation clip has empty channels or keyframes");
     }
 
     asset::AnimationHeaderBinaryDescription Hdr{};
@@ -1318,10 +1313,8 @@ AnimationCookResult CookAnimationData(const asset::AnimationAssetData& Animation
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "SerializeAssetContainer failed for animation";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for animation");
     }
-    Result.Success = true;
     return Result;
 }
 
@@ -1329,12 +1322,12 @@ namespace {
 
 // A model whose VRM or morph metadata has a wrong type still cooks, without that metadata.
 VrmExtractedMetadata ReadVrmMetadataOrWarn(const core::Json& RawGltfJson) {
-    VrmExtractedMetadata Meta;
-    std::string Error;
-    if (!ExtractVrmAndMorphMetadata(RawGltfJson, Meta, Error)) {
-        PLANA_LOG_WARN(Cooker, "VRM and morph metadata skipped: {}", Error);
+    core::Result<VrmExtractedMetadata> Meta = ExtractVrmAndMorphMetadata(RawGltfJson);
+    if (!Meta) {
+        PLANA_LOG_WARN(Cooker, "VRM and morph metadata skipped: {}", Meta.error().Message);
+        return {};
     }
-    return Meta;
+    return std::move(Meta).value();
 }
 
 // glTF node transform (TRS or matrix) as one local bind matrix.
@@ -1407,7 +1400,7 @@ struct PendingPrimitiveMorph {
 };
 
 // One CookGltfFile call. The stages run in Run() order and share the state below; each returns false to stop
-// the cook (with Summary.ErrorMessage set when the stage reports an error).
+// the cook (with Failure set when the stage reports an error).
 class GltfCookJob {
 public:
     GltfCookJob(
@@ -1421,6 +1414,10 @@ public:
     );
 
     bool Run();
+    // Why Run() returned false.
+    [[nodiscard]] core::Error TakeFailure() {
+        return std::move(Failure);
+    }
 
 private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
@@ -1527,6 +1524,7 @@ private:
     const std::filesystem::path OutputDirectory;
     const GltfCookOptions& Options;
     GltfCookSummary& Summary;
+    core::Error Failure;
     const std::string Stem;
     const std::string Prefix;
 
@@ -1554,8 +1552,8 @@ private:
     std::map<std::pair<std::string, u8>, std::pair<std::string, core::Uuid>> CookedSidecarTextureCache;
 
     // Step 1
-    std::vector<std::string> CookedMaterialPaths;
-    std::vector<bool> CookedMaterialIsToon;
+    std::vector<std::string> MaterialResultPaths;
+    std::vector<bool> MaterialResultIsToon;
     std::string DefaultMaterialPath;
 
     // Step 2
@@ -1600,11 +1598,7 @@ bool GltfCookJob::Run() {
         return false;
     }
     BuildModelPrefab();
-    if (!WriteModelEntryAndManifest()) {
-        return false;
-    }
-    Summary.Success = true;
-    return true;
+    return WriteModelEntryAndManifest();
 }
 
 bool GltfCookJob::AnalyzeNodesAndSkins() {
@@ -1703,7 +1697,8 @@ bool GltfCookJob::AnalyzeNodesAndSkins() {
              .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
         );
         if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-            Summary.ErrorMessage = PathToUtf8(GltfPath) + ": " + LimitError;
+            Failure =
+                core::Error{.Code = core::ErrorCode::Unsupported, .Message = PathToUtf8(GltfPath) + ": " + LimitError};
             return false;
         }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
@@ -1737,8 +1732,10 @@ bool GltfCookJob::SaveCookedContainer(
 ) {
     const CookedFileWrite Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
     if (Write == CookedFileWrite::Failed) {
-        Summary.ErrorMessage =
-            "Failed writing cooked file: " + (OutputDirectory / CookedFileName(ContentHash)).generic_string();
+        Failure = core::Error{
+            .Code = core::ErrorCode::IoFailed,
+            .Message = "Failed writing cooked file: " + (OutputDirectory / CookedFileName(ContentHash)).generic_string()
+        };
         return false;
     }
     const bool Skipped = (Write == CookedFileWrite::SkippedUpToDate);
@@ -1772,12 +1769,11 @@ const DecodedImageRgba* GltfCookJob::GetDecodedGltfTextureImage(usize GltfTextur
     if (!ExtractEncodedImageBytes(Gltf, ImageIndex, BaseDirectory, Encoded)) {
         return nullptr;
     }
-    DecodedImageRgba Decoded{};
-    std::string Error;
-    if (!DecodeImageBytes(Encoded, Decoded, Error)) {
+    core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(Encoded);
+    if (!Decoded) {
         return nullptr;
     }
-    auto [InsertedIt, Inserted] = DecodedImages.emplace(ImageIndex, std::move(Decoded));
+    auto [InsertedIt, Inserted] = DecodedImages.emplace(ImageIndex, std::move(Decoded).value());
     (void)Inserted;
     return &InsertedIt->second;
 }
@@ -1803,22 +1799,23 @@ bool GltfCookJob::CookSingleTextureSlot(
 
     const std::string LogicalTexture = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
     const core::Uuid SourceHash = core::Uuid::FromName(LogicalTexture);
-    const TextureCookResult TextureResult = CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps);
-    if (!TextureResult.Success) {
+    const core::Result<CookedTexture> TextureResult =
+        CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps);
+    if (!TextureResult) {
         return false;
     }
     if (!SaveCookedContainer(
             LogicalTexture,
             asset::AssetKind::Texture,
-            TextureResult.ContentHash,
-            TextureResult.ContainerBytes
+            TextureResult->ContentHash,
+            TextureResult->ContainerBytes
         )) {
         return false;
     }
     ++Summary.TexturesCooked;
-    CookedTextureCache[Key] = {LogicalTexture, TextureResult.ContentHash};
+    CookedTextureCache[Key] = {LogicalTexture, TextureResult->ContentHash};
     OutLogicalPath = LogicalTexture;
-    OutHash = TextureResult.ContentHash;
+    OutHash = TextureResult->ContentHash;
     return true;
 }
 
@@ -1831,11 +1828,14 @@ bool GltfCookJob::LoadCookSidecar() {
     }
     std::ifstream SidecarFile(SidecarPath, std::ios::binary);
     const std::string Text{std::istreambuf_iterator<char>(SidecarFile), std::istreambuf_iterator<char>()};
-    std::string SidecarError;
-    if (!ParseCookSidecar(Text, Sidecar, SidecarError)) {
-        Summary.ErrorMessage = std::format("Invalid cook sidecar '{}': {}", SidecarPath.generic_string(), SidecarError);
+    core::Result<CookSidecar> Parsed = ParseCookSidecar(Text);
+    if (!Parsed) {
+        Failure = std::move(Parsed).error().WithContext(
+            std::format("Invalid cook sidecar '{}'", SidecarPath.generic_string())
+        );
         return false;
     }
+    Sidecar = std::move(Parsed).value();
     return true;
 }
 
@@ -1851,11 +1851,10 @@ bool GltfCookJob::CookSidecarTexture(
         OutHash = {Found->second.second.High, Found->second.second.Low};
         return true;
     }
-    DecodedImageRgba Decoded{};
-    std::string DecodeError;
     const std::filesystem::path PhysicalFile = BaseDirectory / std::filesystem::path(RelativeFile);
-    if (!DecodeImageFile(PhysicalFile.generic_string(), Decoded, DecodeError)) {
-        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' failed to decode: {}", RelativeFile, DecodeError);
+    const core::Result<DecodedImageRgba> Decoded = DecodeImageFile(PhysicalFile.generic_string());
+    if (!Decoded) {
+        PLANA_LOG_WARN(Cooker, "Sidecar texture '{}' failed to decode: {}", RelativeFile, Decoded.error().Message);
         return false;
     }
     std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
@@ -1868,21 +1867,21 @@ bool GltfCookJob::CookSidecarTexture(
     // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; a detail normal map tiles
     // over the surface and needs mips like any material texture.
     const bool GenerateMips = Options.GenerateMipmaps && Semantic == TextureSemantic::NormalMapLinear;
-    const TextureCookResult TextureResult =
-        CookDecodedTexture(Decoded, Semantic, core::Uuid::FromName(LogicalTexture), GenerateMips);
-    if (!TextureResult.Success ||
+    const core::Result<CookedTexture> TextureResult =
+        CookDecodedTexture(*Decoded, Semantic, core::Uuid::FromName(LogicalTexture), GenerateMips);
+    if (!TextureResult ||
         !SaveCookedContainer(
             LogicalTexture,
             asset::AssetKind::Texture,
-            TextureResult.ContentHash,
-            TextureResult.ContainerBytes
+            TextureResult->ContentHash,
+            TextureResult->ContainerBytes
         )) {
         return false;
     }
     ++Summary.TexturesCooked;
-    CookedSidecarTextureCache[Key] = {LogicalTexture, TextureResult.ContentHash};
+    CookedSidecarTextureCache[Key] = {LogicalTexture, TextureResult->ContentHash};
     OutLogicalPath = LogicalTexture;
-    OutHash = {TextureResult.ContentHash.High, TextureResult.ContentHash.Low};
+    OutHash = {TextureResult->ContentHash.High, TextureResult->ContentHash.Low};
     return true;
 }
 
@@ -1940,18 +1939,18 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
 }
 
 bool GltfCookJob::CookMaterials() {
-    CookedMaterialPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
+    MaterialResultPaths.reserve(std::max<usize>(1u, Gltf.materials.size()));
     for (usize MaterialIndex = 0; MaterialIndex < Gltf.materials.size(); ++MaterialIndex) {
         if (!CookMaterial(MaterialIndex)) {
             return false;
         }
     }
-    if (CookedMaterialPaths.empty()) {
+    if (MaterialResultPaths.empty()) {
         const std::string& FallbackMaterial = EnsureDefaultMaterialPath();
         if (FallbackMaterial.empty()) {
             return false;
         }
-        CookedMaterialPaths.push_back(FallbackMaterial);
+        MaterialResultPaths.push_back(FallbackMaterial);
     }
     return true;
 }
@@ -2093,24 +2092,24 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
         if (MrImage != nullptr || OcclusionImage != nullptr) {
             const DecodedImageRgba CombinedOrm = CombineOrmImages(OcclusionImage, MrImage);
             const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
-            const TextureCookResult OrmResult = CookDecodedTexture(
+            const core::Result<CookedTexture> OrmResult = CookDecodedTexture(
                 CombinedOrm,
                 TextureSemantic::LinearData,
                 core::Uuid::FromName(OrmLogical),
                 Options.GenerateMipmaps
             );
-            if (OrmResult.Success) {
+            if (OrmResult) {
                 if (!SaveCookedContainer(
                         OrmLogical,
                         asset::AssetKind::Texture,
-                        OrmResult.ContentHash,
-                        OrmResult.ContainerBytes
+                        OrmResult->ContentHash,
+                        OrmResult->ContainerBytes
                     )) {
                     return false;
                 }
                 ++Summary.TexturesCooked;
                 MaterialData.OrmTexturePath = OrmLogical;
-                MaterialData.Description.OrmTextureHash = {OrmResult.ContentHash.High, OrmResult.ContentHash.Low};
+                MaterialData.Description.OrmTextureHash = {OrmResult->ContentHash.High, OrmResult->ContentHash.Low};
             }
         }
     }
@@ -2129,23 +2128,23 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
     }
     ApplySidecarMaterialOverrides(SourceMaterialName, MaterialData);
 
-    const MaterialCookResult CookedMaterial =
+    const core::Result<CookedMaterial> MaterialResult =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));
-    if (!CookedMaterial.Success) {
-        Summary.ErrorMessage = CookedMaterial.ErrorMessage;
+    if (!MaterialResult) {
+        Failure = MaterialResult.error();
         return false;
     }
     if (!SaveCookedContainer(
             MaterialData.LogicalPath,
             asset::AssetKind::Material,
-            CookedMaterial.ContentHash,
-            CookedMaterial.ContainerBytes
+            MaterialResult->ContentHash,
+            MaterialResult->ContainerBytes
         )) {
         return false;
     }
     ++Summary.MaterialsCooked;
-    CookedMaterialPaths.push_back(MaterialData.LogicalPath);
-    CookedMaterialIsToon.push_back(MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon);
+    MaterialResultPaths.push_back(MaterialData.LogicalPath);
+    MaterialResultIsToon.push_back(MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon);
     return true;
 }
 
@@ -2155,14 +2154,14 @@ const std::string& GltfCookJob::EnsureDefaultMaterialPath() {
     }
     asset::MaterialAssetData DefaultMaterial{};
     DefaultMaterial.LogicalPath = Prefix + "/mat_default";
-    const MaterialCookResult CookedMaterial =
+    const core::Result<CookedMaterial> MaterialResult =
         CookMaterialData(DefaultMaterial, core::Uuid::FromName(DefaultMaterial.LogicalPath));
-    if (CookedMaterial.Success &&
+    if (MaterialResult &&
         SaveCookedContainer(
             DefaultMaterial.LogicalPath,
             asset::AssetKind::Material,
-            CookedMaterial.ContentHash,
-            CookedMaterial.ContainerBytes
+            MaterialResult->ContentHash,
+            MaterialResult->ContainerBytes
         )) {
         ++Summary.MaterialsCooked;
         DefaultMaterialPath = DefaultMaterial.LogicalPath;
@@ -2290,12 +2289,18 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
     }
 
     const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIndex);
-    const MeshCookResult MeshResult = CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
-    if (!MeshResult.Success) {
-        Summary.ErrorMessage = MeshResult.ErrorMessage;
+    const core::Result<CookedMesh> MeshResult =
+        CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+    if (!MeshResult) {
+        Failure = MeshResult.error();
         return false;
     }
-    if (!SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, MeshResult.ContentHash, MeshResult.ContainerBytes)) {
+    if (!SaveCookedContainer(
+            LogicalMesh,
+            asset::AssetKind::Mesh,
+            MeshResult->ContentHash,
+            MeshResult->ContainerBytes
+        )) {
         return false;
     }
     ++Summary.MeshesCooked;
@@ -2389,9 +2394,9 @@ bool GltfCookJob::AppendPrimitive(
     }
 
     std::string MaterialPath;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < CookedMaterialPaths.size()) {
-        MaterialPath = CookedMaterialPaths[*Primitive.materialIndex];
-        if (*Primitive.materialIndex < CookedMaterialIsToon.size() && CookedMaterialIsToon[*Primitive.materialIndex]) {
+    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < MaterialResultPaths.size()) {
+        MaterialPath = MaterialResultPaths[*Primitive.materialIndex];
+        if (*Primitive.materialIndex < MaterialResultIsToon.size() && MaterialResultIsToon[*Primitive.materialIndex]) {
             MeshUsesToonMaterial = true;
         }
     } else {
@@ -2694,22 +2699,23 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
         }
 
         // PMX conversions (scripts/convert_pmx_to_gltf.py) carry the MMD rig in the root extras.mmd.
-        if (std::string RigError;
-            !BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex, SkeletonData.MmdRig, RigError)) {
-            Summary.ErrorMessage = std::format("{}: {}", PathToUtf8(GltfPath), RigError);
+        core::Result<asset::MmdRigData> MmdRig = BuildMmdRigFromGltfExtras(RawGltfJson, UnifiedNodeToJointIndex);
+        if (!MmdRig) {
+            Failure = std::move(MmdRig).error().WithContext(PathToUtf8(GltfPath));
             return false;
         }
-        const SkeletonCookResult SkeletonResult =
+        SkeletonData.MmdRig = std::move(MmdRig).value();
+        const core::Result<CookedSkeleton> SkeletonResult =
             CookSkeletonData(SkeletonData, core::Uuid::FromName(SkeletonData.LogicalPath));
-        if (!SkeletonResult.Success) {
-            Summary.ErrorMessage = SkeletonResult.ErrorMessage;
+        if (!SkeletonResult) {
+            Failure = SkeletonResult.error();
             return false;
         }
         if (!SaveCookedContainer(
                 SkeletonData.LogicalPath,
                 asset::AssetKind::Skeleton,
-                SkeletonResult.ContentHash,
-                SkeletonResult.ContainerBytes
+                SkeletonResult->ContentHash,
+                SkeletonResult->ContainerBytes
             )) {
             return false;
         }
@@ -2741,11 +2747,11 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
         // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics (a sidecar avatar
         // that authors its own "spring_bones" block stays authoritative).
         if (CookedAvatar.SpringBones.IsEmpty()) {
-            VrmRawSpringBoneData RawSpringBones;
-            std::string SpringBoneError;
-            if (!ExtractVrmSpringBones(RawGltfJson, RawSpringBones, SpringBoneError)) {
-                PLANA_LOG_WARN(Cooker, "Spring bones skipped: {}", SpringBoneError);
+            core::Result<VrmRawSpringBoneData> Extracted = ExtractVrmSpringBones(RawGltfJson);
+            if (!Extracted) {
+                PLANA_LOG_WARN(Cooker, "Spring bones skipped: {}", Extracted.error().Message);
             }
+            const VrmRawSpringBoneData RawSpringBones = std::move(Extracted).value_or(VrmRawSpringBoneData{});
             CookedAvatar.SpringBones =
                 BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, TurnedToEngineForward);
         }
@@ -2765,7 +2771,8 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
                 AvatarJsonText.size()
             );
             if (!WriteFileAtomic(AvatarOutPath, AvatarBytes)) {
-                Summary.ErrorMessage = "Failed writing cooked .avatar.json";
+                Failure =
+                    core::Error{.Code = core::ErrorCode::IoFailed, .Message = "Failed writing cooked .avatar.json"};
                 return false;
             }
             const std::string AvatarLogicalKey = Prefix + "/avatar";
@@ -2814,17 +2821,17 @@ bool GltfCookJob::CookAnimation(usize AnimationIndex, std::unordered_map<std::st
         return true;
     }
 
-    const AnimationCookResult AnimationResult =
+    const core::Result<CookedAnimation> AnimationResult =
         CookAnimationData(AnimationData, core::Uuid::FromName(AnimationData.LogicalPath));
-    if (!AnimationResult.Success) {
-        Summary.ErrorMessage = AnimationResult.ErrorMessage;
+    if (!AnimationResult) {
+        Failure = AnimationResult.error();
         return false;
     }
     if (!SaveCookedContainer(
             AnimationData.LogicalPath,
             asset::AssetKind::Animation,
-            AnimationResult.ContentHash,
-            AnimationResult.ContainerBytes
+            AnimationResult->ContentHash,
+            AnimationResult->ContainerBytes
         )) {
         return false;
     }
@@ -3157,7 +3164,7 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
     if (!WriteManifest(ManifestFile, ManifestJson)) {
-        Summary.ErrorMessage = "Failed writing asset_manifest.json";
+        Failure = core::Error{.Code = core::ErrorCode::IoFailed, .Message = "Failed writing asset_manifest.json"};
         return false;
     }
     return true;
@@ -3165,22 +3172,20 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
 
 }  // namespace
 
-GltfCookSummary CookGltfFile(
+core::Result<GltfCookSummary> CookGltfFile(
     std::string_view InputGltfPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
     const GltfCookOptions& Options
 ) {
     GltfCookSummary Summary{};
     if (!Options.LogicalPrefix.empty() && !HasContentRoot(Options.LogicalPrefix)) {
-        Summary.ErrorMessage = MissingContentRootError(Options.LogicalPrefix);
-        return Summary;
+        return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Options.LogicalPrefix));
     }
 
     std::error_code Ec;
     const std::filesystem::path GltfPath = Utf8ToPath(InputGltfPhysicalPath);
     if (!std::filesystem::exists(GltfPath, Ec)) {
-        Summary.ErrorMessage = "Input glTF file does not exist: " + PathToUtf8(GltfPath);
-        return Summary;
+        return core::Fail(core::ErrorCode::NotFound, "Input glTF file does not exist: " + PathToUtf8(GltfPath));
     }
 
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
@@ -3188,8 +3193,7 @@ GltfCookSummary CookGltfFile(
 
     auto DataBuffer = fastgltf::GltfDataBuffer::FromPath(GltfPath);
     if (DataBuffer.error() != fastgltf::Error::None) {
-        Summary.ErrorMessage = "fastgltf GltfDataBuffer::FromPath failed";
-        return Summary;
+        return core::Fail(core::ErrorCode::IoFailed, "fastgltf GltfDataBuffer::FromPath failed");
     }
 
     constexpr auto EnabledExtensions = fastgltf::Extensions::KHR_materials_unlit |
@@ -3207,9 +3211,10 @@ GltfCookSummary CookGltfFile(
     fastgltf::Parser Parser(EnabledExtensions);
     auto AssetExpected = Parser.loadGltf(DataBuffer.get(), BaseDirectory, LoadOptions);
     if (AssetExpected.error() != fastgltf::Error::None) {
-        Summary.ErrorMessage =
-            "fastgltf Parser::loadGltf failed: " + std::string(fastgltf::getErrorMessage(AssetExpected.error()));
-        return Summary;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "fastgltf Parser::loadGltf failed: " + std::string(fastgltf::getErrorMessage(AssetExpected.error()))
+        );
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
@@ -3217,7 +3222,9 @@ GltfCookSummary CookGltfFile(
     (void)ExtractRawGltfJsonFromFile(GltfPath, RawGltfJson);
 
     GltfCookJob Job(Gltf, std::move(RawGltfJson), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
-    (void)Job.Run();
+    if (!Job.Run()) {
+        return core::Fail(Job.TakeFailure());
+    }
     return Summary;
 }
 

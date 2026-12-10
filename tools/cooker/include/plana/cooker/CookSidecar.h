@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 
 namespace plana::cooker {
 
@@ -31,6 +32,6 @@ struct CookSidecar {
 };
 
 // Reads a cook.json text; unknown keys, wrong types and malformed look fields are errors.
-[[nodiscard]] bool ParseCookSidecar(std::string_view Text, CookSidecar& Out, std::string& OutError);
+[[nodiscard]] core::Result<CookSidecar> ParseCookSidecar(std::string_view Text);
 
 }  // namespace plana::cooker

@@ -236,19 +236,20 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     Options.GenerateMipmaps = true;
     Options.LogicalPrefix = "engine://models/test_kit";
 
-    const plana::cooker::GltfCookSummary FirstCook =
+    const plana::core::Result<plana::cooker::GltfCookSummary> FirstCook =
         plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
-    INFO("Cook error: " << FirstCook.ErrorMessage);
-    REQUIRE(FirstCook.Success);
-    REQUIRE(FirstCook.MeshesCooked == 2);
-    REQUIRE(FirstCook.MaterialsCooked == 2);
-    REQUIRE(FirstCook.TexturesCooked >= 3);
+    if (!FirstCook) {
+        FAIL("Cook error: " << FirstCook.error().Message);
+    }
+    REQUIRE(FirstCook->MeshesCooked == 2);
+    REQUIRE(FirstCook->MaterialsCooked == 2);
+    REQUIRE(FirstCook->TexturesCooked >= 3);
 
     // Second incremental cook must skip up-to-date Content-Addressed artifacts!
-    const plana::cooker::GltfCookSummary SecondCook =
+    const plana::core::Result<plana::cooker::GltfCookSummary> SecondCook =
         plana::cooker::CookGltfFile(SourceGltf.string(), CookedDirectory.string(), Options);
-    REQUIRE(SecondCook.Success);
-    REQUIRE(SecondCook.SkippedUpToDateCount >= 5);
+    REQUIRE(SecondCook);
+    REQUIRE(SecondCook->SkippedUpToDateCount >= 5);
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -483,16 +484,16 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         plana::core::Uuid::FromName("odd_npot"),
         true
     );
-    REQUIRE(CookedOdd.Success);
-    const std::string CookedRelative = "cooked/" + CookedOdd.ContentHash.ToString() + ".passet";
-    REQUIRE(Vfs.WriteBytesAtomic(CookedRelative, CookedOdd.ContainerBytes));
+    REQUIRE(CookedOdd);
+    const std::string CookedRelative = "cooked/" + CookedOdd->ContentHash.ToString() + ".passet";
+    REQUIRE(Vfs.WriteBytesAtomic(CookedRelative, CookedOdd->ContainerBytes));
 
     RouteCookedFile("engine://textures/odd", CookedRelative);
 
     // One name per asset: the content hash, a bare key and a backslash spelling load nothing.
     plana::asset::TextureLease H1 = Assets.LoadTextureAsync("engine://textures/odd");
     REQUIRE(H1.IsValid());
-    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd.ContentHash.ToString()).IsValid());
+    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
     REQUIRE(Assets.GetTextureRefCount(H1) == 1u);

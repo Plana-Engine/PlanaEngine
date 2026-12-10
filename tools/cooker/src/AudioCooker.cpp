@@ -26,13 +26,7 @@ namespace {
 }
 
 // Converts interleaved 16-bit PCM at any rate and channel count to 48 kHz float with TargetChannels.
-[[nodiscard]] bool ConvertPcm16(
-    std::span<const i16> Samples,
-    u32 Channels,
-    u32 SampleRate,
-    DecodedAudio& OutAudio,
-    std::string& OutError
-) {
+[[nodiscard]] core::Result<DecodedAudio> ConvertPcm16(std::span<const i16> Samples, u32 Channels, u32 SampleRate) {
     const u32 OutChannels = TargetChannels(Channels);
     const ma_data_converter_config Config = ma_data_converter_config_init(
         ma_format_s16,
@@ -44,12 +38,12 @@ namespace {
     );
     ma_data_converter Converter{};
     if (ma_data_converter_init(&Config, nullptr, &Converter) != MA_SUCCESS) {
-        OutError = "audio sample rate / channel conversion setup failed";
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "audio sample rate / channel conversion setup failed");
     }
     const u64 InFrames = Samples.size() / Channels;
     ma_uint64 OutFrames = 0;
     (void)ma_data_converter_get_expected_output_frame_count(&Converter, InFrames, &OutFrames);
+    DecodedAudio OutAudio{};
     OutAudio.Channels = OutChannels;
     OutAudio.Samples.assign(static_cast<usize>(OutFrames + 64u) * OutChannels, 0.0f);
     ma_uint64 FramesIn = InFrames;
@@ -63,24 +57,21 @@ namespace {
     );
     ma_data_converter_uninit(&Converter, nullptr);
     if (Result != MA_SUCCESS) {
-        OutError = "audio conversion failed";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "audio conversion failed");
     }
     OutAudio.Samples.resize(static_cast<usize>(FramesOut) * OutChannels);
-    return true;
+    return OutAudio;
 }
 
-[[nodiscard]] bool DecodeWithMiniaudio(
-    std::span<const u8> EncodedBytes,
-    DecodedAudio& OutAudio,
-    std::string& OutError
-) {
+[[nodiscard]] core::Result<DecodedAudio> DecodeWithMiniaudio(std::span<const u8> EncodedBytes) {
     // Probe the source channel count first, then decode straight to 48 kHz float with the target channel count.
     ma_decoder Probe{};
     const ma_decoder_config ProbeConfig = ma_decoder_config_init(ma_format_f32, 0, 0);
     if (ma_decoder_init_memory(EncodedBytes.data(), EncodedBytes.size(), &ProbeConfig, &Probe) != MA_SUCCESS) {
-        OutError = "unsupported or corrupt audio file (expected WAV, FLAC, MP3 or OGG)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "unsupported or corrupt audio file (expected WAV, FLAC, MP3 or OGG)"
+        );
     }
     const u32 SourceChannels = Probe.outputChannels;
     (void)ma_decoder_uninit(&Probe);
@@ -89,11 +80,10 @@ namespace {
     const ma_decoder_config Config = ma_decoder_config_init(ma_format_f32, OutChannels, asset::PaudioSampleRate);
     ma_decoder Decoder{};
     if (ma_decoder_init_memory(EncodedBytes.data(), EncodedBytes.size(), &Config, &Decoder) != MA_SUCCESS) {
-        OutError = "audio decoder setup failed";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "audio decoder setup failed");
     }
+    DecodedAudio OutAudio{};
     OutAudio.Channels = OutChannels;
-    OutAudio.Samples.clear();
     std::vector<f32> Block(static_cast<usize>(4096u) * OutChannels);
     while (true) {
         ma_uint64 Read = 0;
@@ -109,10 +99,9 @@ namespace {
     }
     (void)ma_decoder_uninit(&Decoder);
     if (OutAudio.Samples.empty()) {
-        OutError = "audio file decoded to no samples";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "audio file decoded to no samples");
     }
-    return true;
+    return OutAudio;
 }
 
 struct OpusEncoderDeleter {
@@ -133,39 +122,34 @@ bool IsAudioSourceExtension(std::string_view Extension) {
     return Lower == ".wav" || Lower == ".flac" || Lower == ".mp3" || Lower == ".ogg";
 }
 
-bool DecodeAudioSource(
-    std::span<const u8> EncodedBytes,
-    std::string_view Extension,
-    DecodedAudio& OutAudio,
-    std::string& OutError
-) {
+core::Result<DecodedAudio> DecodeAudioSource(std::span<const u8> EncodedBytes, std::string_view Extension) {
     if (EncodedBytes.empty()) {
-        OutError = "audio file is empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "audio file is empty");
     }
     if (ToLowerAscii(Extension) == ".ogg") {
         std::vector<i16> Pcm;
         u32 Channels = 0;
         u32 SampleRate = 0;
         if (!DecodeOggVorbis(EncodedBytes, Pcm, Channels, SampleRate)) {
-            OutError = "corrupt or unsupported OGG Vorbis file";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "corrupt or unsupported OGG Vorbis file");
         }
-        return ConvertPcm16(Pcm, Channels, SampleRate, OutAudio, OutError);
+        return ConvertPcm16(Pcm, Channels, SampleRate);
     }
-    return DecodeWithMiniaudio(EncodedBytes, OutAudio, OutError);
+    return DecodeWithMiniaudio(EncodedBytes);
 }
 
-AudioCookResult CookAudioData(
+core::Result<CookedAudio> CookAudioData(
     const DecodedAudio& Audio,
     const core::Uuid& SourceHash,
     const AudioCookOptions& Options
 ) {
-    AudioCookResult Result{};
+    CookedAudio Result{};
     if ((Audio.Channels != 1u && Audio.Channels != 2u) || Audio.Samples.empty() ||
         (Audio.Samples.size() % Audio.Channels) != 0u) {
-        Result.ErrorMessage = std::format("audio must be 1 or 2 channel PCM (got {} channels)", Audio.Channels);
-        return Result;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("audio must be 1 or 2 channel PCM (got {} channels)", Audio.Channels)
+        );
     }
     const auto Channels = static_cast<i32>(Audio.Channels);
     i32 OpusError = OPUS_OK;
@@ -176,8 +160,10 @@ AudioCookResult CookAudioData(
         &OpusError
     ));
     if (!Encoder || OpusError != OPUS_OK) {
-        Result.ErrorMessage = std::format("opus_encoder_create failed: {}", opus_strerror(OpusError));
-        return Result;
+        return core::Fail(
+            core::ErrorCode::Internal,
+            std::format("opus_encoder_create failed: {}", opus_strerror(OpusError))
+        );
     }
     const auto Bitrate = static_cast<opus_int32>(Options.BitrateKbps * 1000u / (Audio.Channels == 1u ? 2u : 1u));
     (void)opus_encoder_ctl(Encoder.get(), OPUS_SET_BITRATE(Bitrate));
@@ -192,8 +178,7 @@ AudioCookResult CookAudioData(
     // Enough packets that every output frame (encoded frame + PreSkip) is covered.
     const u64 PacketCount64 = (TotalFrames + PreSkip + FramesPerPacket - 1u) / FramesPerPacket;
     if (PacketCount64 > 0xFFFFFFFFu) {
-        Result.ErrorMessage = "audio is too long";
-        return Result;
+        return core::Fail(core::ErrorCode::Unsupported, "audio is too long");
     }
     const auto PacketCount = static_cast<u32>(PacketCount64);
 
@@ -230,15 +215,16 @@ AudioCookResult CookAudioData(
             static_cast<opus_int32>(PacketBuffer.size())
         );
         if (Bytes < 0) {
-            Result.ErrorMessage = std::format("opus_encode_float failed: {}", opus_strerror(Bytes));
-            return Result;
+            return core::Fail(
+                core::ErrorCode::Internal,
+                std::format("opus_encode_float failed: {}", opus_strerror(Bytes))
+            );
         }
         const auto Length = static_cast<u16>(Bytes);
         AppendBytes(Packets, &Length, sizeof(Length));
         AppendBytes(Packets, PacketBuffer.data(), static_cast<usize>(Bytes));
         if (Packets.size() > 0xFFFFFFFFu) {
-            Result.ErrorMessage = "encoded audio is too large";
-            return Result;
+            return core::Fail(core::ErrorCode::Unsupported, "encoded audio is too large");
         }
     }
     if (PreloadHeadBytes == 0u) {
@@ -273,68 +259,60 @@ AudioCookResult CookAudioData(
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "failed to serialize the .paudio container";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "failed to serialize the .paudio container");
     }
     Result.TotalFrames = TotalFrames;
     Result.PacketCount = PacketCount;
     Result.PreSkipSamples = static_cast<u32>(PreSkip);
-    Result.Success = true;
     return Result;
 }
 
-AudioCookSummary CookAudioFile(
+core::Result<AudioCookSummary> CookAudioFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
     const AudioCookOptions& Options
 ) {
     AudioCookSummary Summary{};
     if (!Options.LogicalKey.empty() && !HasContentRoot(Options.LogicalKey)) {
-        Summary.ErrorMessage = MissingContentRootError(Options.LogicalKey);
-        return Summary;
+        return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Options.LogicalKey));
     }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     std::vector<u8> Source;
     {
         std::ifstream In(InPath, std::ios::binary);
         if (!In.is_open()) {
-            Summary.ErrorMessage = "cannot open audio source: " + PathToUtf8(InPath);
-            return Summary;
+            return core::Fail(core::ErrorCode::IoFailed, "cannot open audio source: " + PathToUtf8(InPath));
         }
         Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
     }
-    DecodedAudio Audio{};
-    if (!DecodeAudioSource(Source, PathToUtf8(InPath.extension()), Audio, Summary.ErrorMessage)) {
-        Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Summary.ErrorMessage;
-        return Summary;
+    const core::Result<DecodedAudio> Audio = DecodeAudioSource(Source, PathToUtf8(InPath.extension()));
+    if (!Audio) {
+        return core::Fail(Audio.error().WithContext(PathToUtf8(InPath)));
     }
-    const AudioCookResult Cooked = CookAudioData(Audio, asset::ComputeContentHash128(Source), Options);
-    if (!Cooked.Success) {
-        Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Cooked.ErrorMessage;
-        return Summary;
+    const core::Result<CookedAudio> Cooked = CookAudioData(*Audio, asset::ComputeContentHash128(Source), Options);
+    if (!Cooked) {
+        return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }
 
     Summary.LogicalKey =
         Options.LogicalKey.empty() ? ("engine://music/" + PathToUtf8(InPath.stem())) : Options.LogicalKey;
-    Summary.ContentHash = Cooked.ContentHash;
-    Summary.TotalFrames = Cooked.TotalFrames;
-    Summary.Channels = Audio.Channels;
-    const CookedFileResult Written = WriteCookedAsset(
+    Summary.ContentHash = Cooked->ContentHash;
+    Summary.TotalFrames = Cooked->TotalFrames;
+    Summary.Channels = Audio->Channels;
+    const core::Result<CookedFile> Written = WriteCookedAsset(
         Utf8ToPath(OutputCookedPhysicalDirectory),
         Summary.LogicalKey,
         asset::AssetKind::Audio,
-        Cooked.ContentHash,
-        Cooked.ContainerBytes,
+        Cooked->ContentHash,
+        Cooked->ContainerBytes,
         Options.ForceRecook
     );
-    Summary.SkippedUpToDate = Written.SkippedUpToDate;
-    Summary.CookedRelativePath = Written.CookedRelativePath;
-    Summary.ManifestPath = Written.ManifestPath;
-    if (!Written.Success) {
-        Summary.ErrorMessage = Written.ErrorMessage;
-        return Summary;
+    if (!Written) {
+        return core::Fail(Written.error());
     }
-    Summary.Success = true;
+    Summary.SkippedUpToDate = Written->SkippedUpToDate;
+    Summary.CookedRelativePath = Written->CookedRelativePath;
+    Summary.ManifestPath = Written->ManifestPath;
     return Summary;
 }
 
