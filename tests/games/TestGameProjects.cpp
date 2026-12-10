@@ -101,8 +101,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     CHECK(Saved["required_game_module"] == "third_person_sample");
 
     world::World Loaded;
-    std::string Error;
-    REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved, Error));
+    REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved));
     CHECK(Loaded.GetRequiredGameModule() == "third_person_sample");
 
     // Engine-only scenes keep the header absent so existing scene files do not churn on save.
@@ -113,8 +112,9 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     plana::core::Json Bad = Saved;
     Bad["required_game_module"] = 42;
     world::World Rejected;
-    CHECK_FALSE(world::SceneSerializer::FromJson(Rejected, Bad, Error));
-    CHECK(Error.find("required_game_module") != std::string::npos);
+    const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(Rejected, Bad);
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("required_game_module") != std::string::npos);
 }
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[games][runtime][game_project]") {

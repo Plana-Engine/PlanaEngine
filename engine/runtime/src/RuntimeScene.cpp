@@ -48,7 +48,8 @@ bool Runtime::LoadSceneJson(
     std::string Text,
     std::string& OutError
 ) {
-    if (!world::SceneSerializer::FromJson(Self->ActiveWorld, Root, OutError)) {
+    if (const core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root); !Loaded) {
+        OutError = Loaded.error().Message;
         return false;
     }
 
@@ -343,14 +344,21 @@ u32 Runtime::PollHotReload() {
                 }
             }
 
-            if (world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, Error, PreviousPtr)) {
+            const core::Result<void> Applied =
+                world::SceneSerializer::HotReloadFromJson(Self->ActiveWorld, Parsed, PreviousPtr);
+            if (Applied) {
                 Self->LastLoadedSceneText = Event.Content;
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded scene '{}' (rev={})", Event.LogicalPath, Event.Revision);
                 CheckSceneGameModuleRequirement();
             } else {
-                PLANA_LOG_WARN(Runtime, "Scene reload validation failed for '{}': {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Scene reload validation failed for '{}': {}",
+                    Event.LogicalPath,
+                    Applied.error().Message
+                );
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
             if (Self->EngineTuning.FromJson(Parsed, Error)) {

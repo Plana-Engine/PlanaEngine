@@ -1738,8 +1738,7 @@ TEST_CASE(
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
-    std::string LoadError;
-    REQUIRE(world::SceneSerializer::FromJson(Reloaded, Saved, LoadError));
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded, Saved));
     const world::EntityId ReloadedEntity = Reloaded.FindEntityByName("SpringAuthored");
     REQUIRE(ReloadedEntity.IsValid());
     const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEntity);
