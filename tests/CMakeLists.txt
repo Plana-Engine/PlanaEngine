@@ -128,6 +128,7 @@ add_library(plana_tests_objects OBJECT
     games/third_person_sample/TestThirdPersonStations.cpp
     games/first_person_sample/TestFirstPersonSample.cpp
     platform/TestCrashHandler.cpp
+    platform/TestProcess.cpp
     platform/TestInputBindingsFile.cpp
 )
 

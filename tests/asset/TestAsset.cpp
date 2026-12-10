@@ -463,6 +463,38 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle) == plana::asset::AssetLoadState::Failed);
 
+    // 2c. A skeleton whose MMD rig chunk is not rig JSON fails to load instead of dropping the rig.
+    const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
+    const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
+    const std::string BrokenRigText = "not rig json";
+    const std::array<plana::asset::AssetChunkWriteInput, 3> BrokenRigChunks = {{
+        {.ChunkId = plana::asset::ChunkSkeletonHeader,
+         .Payload =
+             std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&RigSkeletonHdr), sizeof(RigSkeletonHdr))},
+        {.ChunkId = plana::asset::ChunkSkeletonJoints,
+         .Payload =
+             std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&RigRootJoint), sizeof(RigRootJoint))},
+        {.ChunkId = plana::asset::ChunkSkeletonMmdRig,
+         .Payload = std::span<const plana::u8>(
+             reinterpret_cast<const plana::u8*>(BrokenRigText.data()),
+             BrokenRigText.size()
+         )},
+    }};
+    std::vector<plana::u8> BrokenRigBytes;
+    REQUIRE(
+        plana::asset::SerializeAssetContainer(
+            plana::asset::AssetKind::Skeleton,
+            plana::core::Uuid::FromName("broken_rig"),
+            BrokenRigChunks,
+            BrokenRigBytes
+        )
+    );
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/broken_rig.passet", BrokenRigBytes));
+    RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
+    const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");
+    REQUIRE(BrokenRigSkeleton.IsValid());
+    CHECK(Assets.GetSkeletonState(BrokenRigSkeleton) == plana::asset::AssetLoadState::Failed);
+
 #if defined(PLANA_HAS_COOKER)
     // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates
     //    loads only by its engine:// key.
