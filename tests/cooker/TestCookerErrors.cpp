@@ -44,6 +44,36 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     Out << Text;
 }
 
+// A 16-bit mono 48 kHz WAV header with no samples.
+std::vector<u8> SilentWav() {
+    std::vector<u8> Bytes;
+    const auto PutText = [&](std::string_view Text) {
+        Bytes.insert(Bytes.end(), Text.begin(), Text.end());
+    };
+    const auto PutU32 = [&](u32 Value) {
+        for (u32 Shift = 0; Shift < 32u; Shift += 8u) {
+            Bytes.push_back(static_cast<u8>(Value >> Shift));
+        }
+    };
+    const auto PutU16 = [&](u32 Value) {
+        Bytes.push_back(static_cast<u8>(Value));
+        Bytes.push_back(static_cast<u8>(Value >> 8u));
+    };
+    PutText("RIFF");
+    PutU32(36u);
+    PutText("WAVEfmt ");
+    PutU32(16u);
+    PutU16(1u);
+    PutU16(1u);
+    PutU32(48000u);
+    PutU32(96000u);
+    PutU16(2u);
+    PutU16(16u);
+    PutText("data");
+    PutU32(0u);
+    return Bytes;
+}
+
 }  // namespace
 
 TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker][cli]") {
@@ -97,7 +127,10 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
 TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][texture]") {
     CheckFails(cooker::DecodeImageBytes({}), core::ErrorCode::InvalidData, "empty");
     const std::array<u8, 4> Garbage{1u, 2u, 3u, 4u};
-    REQUIRE_FALSE(cooker::DecodeImageBytes(Garbage));
+    const core::Result<cooker::DecodedImageRgba> Undecodable = cooker::DecodeImageBytes(Garbage);
+    REQUIRE_FALSE(Undecodable);
+    // stb_image's own reason, not the fallback text used when it gives none.
+    CHECK(Undecodable.error().Message != "stbi_load_from_memory failed");
 
     test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_image");
     CheckFails(
@@ -149,6 +182,7 @@ TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") 
     const std::array<u8, 8> Garbage{1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
     CheckFails(cooker::DecodeAudioSource(Garbage, ".OGG"), core::ErrorCode::InvalidData, "OGG Vorbis");
     CheckFails(cooker::DecodeAudioSource(Garbage, ".wav"), core::ErrorCode::InvalidData, "unsupported or corrupt");
+    CheckFails(cooker::DecodeAudioSource(SilentWav(), ".wav"), core::ErrorCode::InvalidData, "decoded to no samples");
 
     const cooker::DecodedAudio ThreeChannels{.Channels = 3, .Samples = {0.0f, 0.0f, 0.0f}};
     CheckFails(cooker::CookAudioData(ThreeChannels, core::Uuid{}), core::ErrorCode::InvalidData, "got 3 channels");
