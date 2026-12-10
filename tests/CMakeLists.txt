@@ -61,6 +61,7 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
     world/TestSystemScheduler.cpp
+    world/TestTransformHierarchy.cpp
     world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterMoveInput.cpp
