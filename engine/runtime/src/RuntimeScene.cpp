@@ -335,7 +335,6 @@ u32 Runtime::PollHotReload() {
         }
         const core::Json& Parsed = *ParsedText;
 
-        std::string Error;
         if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
             core::Json PreviousSceneJson;
             const core::Json* PreviousPtr = nullptr;
