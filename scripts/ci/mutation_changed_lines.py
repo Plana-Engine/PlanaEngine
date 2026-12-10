@@ -202,6 +202,7 @@ def run(build_directory: Path, base: str) -> int:
         ],
         check=True,
     )
+    timeout_sec = max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec)
     command = [
         "mull-runner",
         "--coverage-info",
@@ -216,7 +217,7 @@ def run(build_directory: Path, base: str) -> int:
         # Mull's default 3 s per run is shorter than one plain run of the selected tests. A mutant that makes the
         # tests hang still times out, at a few times the plain run.
         "--timeout",
-        str(int(max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec) * 1000)),
+        str(int(timeout_sec * 1000)),
         # Mull reads the mutants from plana_tests and runs the test program with them switched on through the
         # environment, which the per-test-case processes inherit.
         "--test-program",
@@ -227,6 +228,9 @@ def run(build_directory: Path, base: str) -> int:
         # survives still runs them all).
         str(SEPARATE_RUNNER),
         "--stop-at-first-failure",
+        # No test case of a passing run takes longer than all of them did, so a case past that hangs on the mutant.
+        "--case-timeout-sec",
+        str(int(timeout_sec)),
         *test_arguments,
     ]
     print("Mutated files:", *files, sep="\n  ")

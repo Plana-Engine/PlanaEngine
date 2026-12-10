@@ -1,7 +1,7 @@
 """Runs each Catch2 test case of a test program in its own process, as CTest does (catch_discover_tests).
 
-    python3 scripts/ci/run_test_cases_separately.py [--stop-at-first-failure] <test program> <test specification>
-        [<option>...]
+    python3 scripts/ci/run_test_cases_separately.py [--stop-at-first-failure] [--case-timeout-sec <seconds>]
+        <test program> <test specification> [<option>...]
 
 Lists the test cases the specification selects, then runs each one alone with the same options. Prints the output
 of the cases that fail and exits 1 when any fails or the specification selects none. The mutation job runs the tests
@@ -10,6 +10,8 @@ test that leaves global state behind (a logger level, a static cache) cannot mak
 
 --stop-at-first-failure ends the run at the first failing test case. mull-runner runs the tests once per mutant and
 only reads whether they all passed, so the cases after the first failure cannot change its verdict.
+--case-timeout-sec stops a test case that runs longer and counts it as failed: a mutant can make a test wait forever
+(seen: a multithreaded replay at 0% CPU for 20 min), and mull-runner's own timeout did not end that process.
 """
 
 from __future__ import annotations
@@ -46,9 +48,15 @@ def list_test_cases(program: str, specification: str, options: list[str]) -> lis
 
 def main() -> int:
     arguments = sys.argv[1:]
-    stop_at_first_failure = arguments[:1] == ["--stop-at-first-failure"]
-    if stop_at_first_failure:
-        arguments = arguments[1:]
+    stop_at_first_failure = False
+    case_timeout_sec: float | None = None
+    while arguments[:1] in (["--stop-at-first-failure"], ["--case-timeout-sec"]):
+        if arguments[0] == "--stop-at-first-failure":
+            stop_at_first_failure = True
+            arguments = arguments[1:]
+        else:
+            case_timeout_sec = float(arguments[1])
+            arguments = arguments[2:]
     if len(arguments) < 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -67,12 +75,18 @@ def main() -> int:
         run_count += 1
         # --warn UnmatchedTestSpec: a name the escaped specification does not match fails instead of passing with
         # zero test cases.
-        run = subprocess.run(
-            [program, *options, "--warn", "UnmatchedTestSpec", exact_name_specification(name)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            run = subprocess.run(
+                [program, *options, "--warn", "UnmatchedTestSpec", exact_name_specification(name)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=case_timeout_sec,
+            )
+        except subprocess.TimeoutExpired:
+            failed.append(name)
+            print(f"timed out after {case_timeout_sec:.0f} s: {name}")
+            continue
         if run.returncode == ALL_SKIPPED_EXIT_CODE:
             skipped += 1
         elif run.returncode != 0:

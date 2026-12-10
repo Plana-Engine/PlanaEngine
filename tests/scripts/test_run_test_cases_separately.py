@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/ci/run_test_cases_separately.py (CTest `plana_run_test_cases_separately_test`): which test cases
-it runs and what it exits with, with and without --stop-at-first-failure, on a stand-in for the Catch2 program. No
-build needed. Standard library only.
+it runs and what it exits with, with and without --stop-at-first-failure and --case-timeout-sec, on a stand-in for
+the Catch2 program. No build needed. Standard library only.
 """
 
 import contextlib
@@ -19,12 +19,13 @@ import run_test_cases_separately  # noqa: E402
 
 PROGRAM = "plana_tests"
 SPECIFICATION = "[#TestCooker]"
+HANGS = -1
 
 
 class Run(unittest.TestCase):
     def run_cases(self, exit_codes: dict[str, int], *leading: str) -> tuple[int, list[str]]:
-        """Runs the script on test cases named by exit_codes (listed in that order); returns its exit code and the
-        test cases it started."""
+        """Runs the script on test cases named by exit_codes (listed in that order; HANGS: the case outlives its
+        timeout); returns its exit code and the test cases it started."""
         started: list[str] = []
 
         def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess:
@@ -32,6 +33,8 @@ class Run(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout="\n".join(exit_codes) + "\n", stderr="")
             name = command[-1]
             started.append(name)
+            if exit_codes[name] == HANGS:
+                raise subprocess.TimeoutExpired(command, 1.0)
             return subprocess.CompletedProcess(command, exit_codes[name], stdout="", stderr="")
 
         arguments = ["run_test_cases_separately.py", *leading, PROGRAM, SPECIFICATION, "--filenames-as-tags"]
@@ -57,6 +60,17 @@ class Run(unittest.TestCase):
         code, started = self.run_cases({"a": 0, "b": all_skipped, "c": 0}, "--stop-at-first-failure")
         self.assertEqual(code, 0)
         self.assertEqual(started, ["a", "b", "c"])
+
+    def test_a_case_past_its_timeout_fails_the_run(self) -> None:
+        code, started = self.run_cases({"a": 0, "b": HANGS, "c": 0}, "--case-timeout-sec", "1")
+        self.assertEqual(code, 1)
+        self.assertEqual(started, ["a", "b", "c"])
+
+    def test_a_timed_out_case_stops_a_fail_fast_run(self) -> None:
+        options = ("--case-timeout-sec", "1", "--stop-at-first-failure")
+        code, started = self.run_cases({"a": HANGS, "b": 0}, *options)
+        self.assertEqual(code, 1)
+        self.assertEqual(started, ["a"])
 
     def test_options_after_the_specification_reach_the_program(self) -> None:
         commands: list[list[str]] = []
