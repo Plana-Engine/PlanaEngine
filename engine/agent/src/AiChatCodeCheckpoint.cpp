@@ -68,7 +68,8 @@ constexpr std::chrono::seconds GitTimeout{30};
         OutLines.push_back(std::move(Line));
     }
     if (*ExitCode != 0) {
-        std::string Message = std::format("git {} failed", Arguments.size() > 2u ? Arguments[2] : std::string());
+        // Arguments[2] is the git command after the leading "-c core.quotepath=off".
+        std::string Message = std::format("git {} failed", Arguments[2]);
         for (const std::string& Line : Process.TakeErrorLines()) {
             ErrorLines.push_back(Line);
         }
