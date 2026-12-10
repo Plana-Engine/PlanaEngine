@@ -428,6 +428,18 @@ MotionDatabase BuildMotionDatabase(
             const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz);
             for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
                 Database.FrameRunning.push_back(Running[Sample]);
+                {
+                    const usize Before = Sample +
+                        static_cast<usize>(std::lround(
+                            MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2] * Database.SampleRateHz
+                        ));
+                    const core::Vec3 Step =
+                        Track.Roots[Sample + HorizonSamples].PositionM - Track.Roots[Before].PositionM;
+                    const f32 Span = static_cast<f32>(Sample + HorizonSamples - Before) / Database.SampleRateHz;
+                    Database.FrameEndSpeedMps.push_back(
+                        glm::length(core::Vec2{Step.x, Step.z}) * Variant.StrideScale() / std::max(Span, 1e-3f)
+                    );
+                }
                 Database.FramePhases.push_back(Phases[Sample]);
                 Database.Frames.push_back(
                     MotionDatabaseFrame{
@@ -445,6 +457,14 @@ MotionDatabase BuildMotionDatabase(
                 );
             }
         }
+    }
+    Database.FrameRemainingSec.assign(Database.Frames.size(), 0.0f);
+    for (usize Frame = Database.Frames.size(); Frame-- > 0;) {
+        const bool LastOfClip = Frame + 1 == Database.Frames.size() ||
+            Database.Frames[Frame + 1].ClipIndex != Database.Frames[Frame].ClipIndex;
+        Database.FrameRemainingSec[Frame] = LastOfClip ? 0.0f
+                                                       : Database.FrameRemainingSec[Frame + 1] +
+                (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec);
     }
     NormalizeFeatures(Database, Weights);
     return Database;
@@ -708,9 +728,16 @@ namespace {
 
 f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
     f32 Cost = 0.0f;
-    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size() &&
-        !std::cmp_equal(Database.FrameRunning[FrameIndex], Gait.Running)) {
-        Cost += Gait.MismatchCost;
+    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size()) {
+        const i32 FrameRuns = Gait.RunSpeedMps > 0.0f
+            ? ((Database.FrameEndSpeedMps[FrameIndex] > Gait.RunSpeedMps ||
+                (Gait.FlightAlsoRuns && Database.FrameRunning[FrameIndex] != 0))
+                   ? 1
+                   : 0)
+            : static_cast<i32>(Database.FrameRunning[FrameIndex]);
+        if (FrameRuns != Gait.Running) {
+            Cost += Gait.MismatchCost;
+        }
     }
     if (Gait.Phase.has_value() && FrameIndex < Database.FramePhases.size() &&
         Database.FramePhases[FrameIndex] != *Gait.Phase) {
@@ -795,6 +822,9 @@ MotionSearchResult SearchMotionDatabase(
         const MotionDatabaseFrame& Candidate = Database.Frames[Frame];
         if (std::cmp_equal(Candidate.ClipIndex, ExcludeClipIndex) &&
             std::abs(Candidate.TimeSec - ExcludeTimeSec) <= ExcludeWindowSec) {
+            continue;
+        }
+        if (Gait.MinRemainingSec > 0.0f && Database.FrameRemainingSec[Frame] < Gait.MinRemainingSec) {
             continue;
         }
         // Stop summing once this frame cannot win (the result is the same; most frames end early).

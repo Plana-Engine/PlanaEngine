@@ -440,21 +440,25 @@
       ],
       "motion_matching": {
         "acceleration_lookahead_sec": 0.3,
-        "clips": ["engine://models/mpfb2_human/anim_MM_O3DE_Acceleration1", "engine://models/mpfb2_human/anim_MM_O3DE_Acceleration1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Circles1", "engine://models/mpfb2_human/anim_MM_O3DE_Circles1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming1", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming2", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming2Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Jog1", "engine://models/mpfb2_human/anim_MM_O3DE_Jog1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_JogPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_JogPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_MixedLocomotion1", "engine://models/mpfb2_human/anim_MM_O3DE_MixedLocomotion1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Run1", "engine://models/mpfb2_human/anim_MM_O3DE_Run1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_RunPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_RunPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Snake1", "engine://models/mpfb2_human/anim_MM_O3DE_Snake1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_TurnOnSpot1", "engine://models/mpfb2_human/anim_MM_O3DE_TurnOnSpot1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Walk1", "engine://models/mpfb2_human/anim_MM_O3DE_Walk1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Walk2", "engine://models/mpfb2_human/anim_MM_O3DE_Walk2Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurnPivot1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurnPivot1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkTurns1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkTurns1Mirror", "engine://models/mpfb2_human/anim_Idle"],
+        "clips": ["engine://models/mpfb2_human/anim_MM_O3DE_Acceleration1", "engine://models/mpfb2_human/anim_MM_O3DE_Acceleration1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Circles1", "engine://models/mpfb2_human/anim_MM_O3DE_Circles1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming1", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming2", "engine://models/mpfb2_human/anim_MM_O3DE_FreeRoaming2Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Jog1", "engine://models/mpfb2_human/anim_MM_O3DE_Jog1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_JogPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_JogPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_MixedLocomotion1", "engine://models/mpfb2_human/anim_MM_O3DE_MixedLocomotion1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Run1", "engine://models/mpfb2_human/anim_MM_O3DE_Run1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_RunPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_RunPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Snake1", "engine://models/mpfb2_human/anim_MM_O3DE_Snake1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_TurnOnSpot1", "engine://models/mpfb2_human/anim_MM_O3DE_TurnOnSpot1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Walk1", "engine://models/mpfb2_human/anim_MM_O3DE_Walk1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_Walk2", "engine://models/mpfb2_human/anim_MM_O3DE_Walk2Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkPivotTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkPivotTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurn1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurn1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurnPivot1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkStopTurnPivot1Mirror", "engine://models/mpfb2_human/anim_MM_O3DE_WalkTurns1", "engine://models/mpfb2_human/anim_MM_O3DE_WalkTurns1Mirror", "engine://models/mpfb2_human/anim_Idle", "engine://models/mpfb2_human/anim_MM_CMU_Run09_01", "engine://models/mpfb2_human/anim_MM_CMU_Run09_01Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_02", "engine://models/mpfb2_human/anim_MM_CMU_Run09_02Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_03", "engine://models/mpfb2_human/anim_MM_CMU_Run09_03Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_04", "engine://models/mpfb2_human/anim_MM_CMU_Run09_04Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_05", "engine://models/mpfb2_human/anim_MM_CMU_Run09_05Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_06", "engine://models/mpfb2_human/anim_MM_CMU_Run09_06Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_07", "engine://models/mpfb2_human/anim_MM_CMU_Run09_07Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_08", "engine://models/mpfb2_human/anim_MM_CMU_Run09_08Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_09", "engine://models/mpfb2_human/anim_MM_CMU_Run09_09Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_10", "engine://models/mpfb2_human/anim_MM_CMU_Run09_10Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run09_11", "engine://models/mpfb2_human/anim_MM_CMU_Run09_11Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run16_45", "engine://models/mpfb2_human/anim_MM_CMU_Run16_45Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run16_46", "engine://models/mpfb2_human/anim_MM_CMU_Run16_46Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run16_50", "engine://models/mpfb2_human/anim_MM_CMU_Run16_50Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run16_55", "engine://models/mpfb2_human/anim_MM_CMU_Run16_55Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run16_56", "engine://models/mpfb2_human/anim_MM_CMU_Run16_56Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_17", "engine://models/mpfb2_human/anim_MM_CMU_Run35_17Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_18", "engine://models/mpfb2_human/anim_MM_CMU_Run35_18Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_19", "engine://models/mpfb2_human/anim_MM_CMU_Run35_19Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_20", "engine://models/mpfb2_human/anim_MM_CMU_Run35_20Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_21", "engine://models/mpfb2_human/anim_MM_CMU_Run35_21Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_22", "engine://models/mpfb2_human/anim_MM_CMU_Run35_22Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_23", "engine://models/mpfb2_human/anim_MM_CMU_Run35_23Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_24", "engine://models/mpfb2_human/anim_MM_CMU_Run35_24Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_25", "engine://models/mpfb2_human/anim_MM_CMU_Run35_25Mirror", "engine://models/mpfb2_human/anim_MM_CMU_Run35_26", "engine://models/mpfb2_human/anim_MM_CMU_Run35_26Mirror"],
         "foot_position_weight": 0.75,
         "foot_velocity_weight": 1.0,
+        "gait_flight_also_runs": true,
+        "gait_from_speed": true,
         "gait_mismatch_cost": 5.0,
         "hips_velocity_weight": 1.0,
         "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150.0,
         "min_cost_improvement": 4.0,
+        "min_remaining_sec": 0.3,
+        "phase_mismatch_cost": 3.0,
         "predict_from_intent": true,
-        "root_follow_half_life_sec": 0.3,
-        "root_pull_ratio": 0.25,
-        "root_yaw_follow_half_life_sec": 0.3,
+        "root_follow_half_life_sec": 0.0,
+        "root_pull_ratio": 0.0,
+        "root_yaw_follow_half_life_sec": 0.0,
         "run_speed_mps": 2.0,
         "search_interval_sec": 0.2,
-        "torso_lead_ratio": 0.4,
+        "torso_lead_ratio": 0.0,
         "trajectory_direction_weight": 1.5,
         "trajectory_position_weight": 1.0,
         "turn_half_life_sec": 0.3,
@@ -468,6 +472,10 @@
           {
             "speed_scale": 0.87,
             "time_scale": 0.87
+          },
+          {
+            "speed_scale": 1.15,
+            "time_scale": 1.1
           }
         ]
       },

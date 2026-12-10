@@ -1,5 +1,5 @@
 {
-  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database.",
+  "comment": "Sources of the standard mannequin's clips (scripts/retarget_humanoid_clips.py). Files are relative to downloads/ (repository root, gitignored): 100STYLE (CC BY 4.0, https://zenodo.org/records/8127870, extract 100STYLE/Neutral and 100STYLE/Rushed) and Quaternius Universal Animation Library 1 and 2 Standard (CC0, quaternius.itch.io; Unreal-Godot GLB). window_sec of 100STYLE takes follow its Frame_Cuts.csv (Neutral row, 60 fps frames). travel: loop travel direction in the facing frame [x = left, z = forward]. MM_* clips are whole takes (root travel kept) for the motion matching database. O3DE MotionMatching Gem sample animations (Apache-2.0 OR MIT, redistributed under the same choice; both texts are in content/models/mpfb2_human/LICENSE.O3DE-MIT.txt and LICENSE.O3DE-Apache-2.0.txt): download the FBX takes from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations into o3de_mm/ and convert them to o3de_mm/bvh/ with scripts/convert_o3de_fbx_to_bvh.py (Blender). MM_O3DE_* clips are whole takes for the motion matching database. lean_forward_deg [base, per m/s] leans the torso forward with speed (lean_forward). CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, funded by NSF EIA-0196217; free to use, attribution requested): put each subject's ASF skeleton and AMC takes in cmu/<subject>/ (cmu/09/09.asf, cmu/09/09_01.amc). MM_CMU_Run* clips are one running cycle of a take, repeated for repeat_sec as one travelling take.",
   "clips": [
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -11,7 +11,10 @@
       "name": "Idle",
       "relax_stance": true,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
-      "window_sec": [10.917, 25.917]
+      "window_sec": [
+        10.917,
+        25.917
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_BW.bvh",
@@ -19,8 +22,14 @@
       "license": "CC BY 4.0",
       "name": "WalkBack",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
-      "travel": [0.0, -1.0],
-      "window_sec": [6.333, 137.25]
+      "travel": [
+        0.0,
+        -1.0
+      ],
+      "window_sec": [
+        6.333,
+        137.25
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_SW.bvh",
@@ -28,8 +37,14 @@
       "license": "CC BY 4.0",
       "name": "StrafeLeft",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "travel": [1.0, 0.0],
-      "window_sec": [5.9, 95.5]
+      "travel": [
+        1.0,
+        0.0
+      ],
+      "window_sec": [
+        5.9,
+        95.5
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_SW.bvh",
@@ -37,8 +52,14 @@
       "license": "CC BY 4.0",
       "name": "StrafeRight",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "travel": [-1.0, 0.0],
-      "window_sec": [5.9, 95.5]
+      "travel": [
+        -1.0,
+        0.0
+      ],
+      "window_sec": [
+        5.9,
+        95.5
+      ]
     },
     {
       "animation": "Driving_Loop",
@@ -59,7 +80,10 @@
       "mirror": true,
       "name": "MM_BR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BR",
-      "window_sec": [5.633, 35.633]
+      "window_sec": [
+        5.633,
+        35.633
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_BW.bvh",
@@ -71,7 +95,10 @@
       "mirror": true,
       "name": "MM_BW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take BW",
-      "window_sec": [6.333, 36.333]
+      "window_sec": [
+        6.333,
+        36.333
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_FR.bvh",
@@ -83,7 +110,10 @@
       "mirror": true,
       "name": "MM_FR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FR",
-      "window_sec": [5.95, 35.95]
+      "window_sec": [
+        5.95,
+        35.95
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_FW.bvh",
@@ -95,7 +125,10 @@
       "mirror": true,
       "name": "MM_FW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take FW",
-      "window_sec": [5.45, 35.45]
+      "window_sec": [
+        5.45,
+        35.45
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_ID.bvh",
@@ -107,7 +140,10 @@
       "mirror": true,
       "name": "MM_ID",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take ID",
-      "window_sec": [10.917, 25.917]
+      "window_sec": [
+        10.917,
+        25.917
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_SR.bvh",
@@ -119,7 +155,10 @@
       "mirror": true,
       "name": "MM_SR",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SR",
-      "window_sec": [5.667, 35.667]
+      "window_sec": [
+        5.667,
+        35.667
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_SW.bvh",
@@ -131,7 +170,10 @@
       "mirror": true,
       "name": "MM_SW",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take SW",
-      "window_sec": [5.9, 35.9]
+      "window_sec": [
+        5.9,
+        35.9
+      ]
     },
     {
       "file": "100style/Neutral/Neutral_TR1.bvh",
@@ -143,7 +185,10 @@
       "mirror": true,
       "name": "MM_TR1",
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Neutral style, take TR1",
-      "window_sec": [5.067, 65.067]
+      "window_sec": [
+        5.067,
+        65.067
+      ]
     },
     {
       "file": "100style/Rushed/Rushed_FW.bvh",
@@ -156,7 +201,10 @@
       "name": "TurnAroundA",
       "raise_torso_deg": 8.0,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
-      "window_sec": [13.55, 14.85]
+      "window_sec": [
+        13.55,
+        14.85
+      ]
     },
     {
       "file": "100style/Rushed/Rushed_FW.bvh",
@@ -169,7 +217,10 @@
       "name": "TurnAroundB",
       "raise_torso_deg": 8.0,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FW",
-      "window_sec": [34.9, 36.3]
+      "window_sec": [
+        34.9,
+        36.3
+      ]
     },
     {
       "file": "100style/Rushed/Rushed_FR.bvh",
@@ -183,7 +234,10 @@
       "name": "TurnAroundRunA",
       "raise_torso_deg": 22.0,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Rushed style, take FR",
-      "window_sec": [6.65, 7.95]
+      "window_sec": [
+        6.65,
+        7.95
+      ]
     },
     {
       "file": "100style/Angry/Angry_FR.bvh",
@@ -197,7 +251,10 @@
       "name": "TurnAroundRunB",
       "raise_torso_deg": 22.0,
       "source_label": "100STYLE (Ian Mason, Sebastian Starke, Taku Komura), Angry style, take FR",
-      "window_sec": [7.35, 8.6]
+      "window_sec": [
+        7.35,
+        8.6
+      ]
     },
     {
       "file": "o3de_mm/bvh/Acceleration1.bvh",
@@ -211,7 +268,11 @@
       "mirror": true,
       "name": "MM_O3DE_Acceleration1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Acceleration1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Circles1.bvh",
@@ -225,7 +286,11 @@
       "mirror": true,
       "name": "MM_O3DE_Circles1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Circles1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/FreeRoaming1.bvh",
@@ -239,7 +304,11 @@
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/FreeRoaming2.bvh",
@@ -253,7 +322,11 @@
       "mirror": true,
       "name": "MM_O3DE_FreeRoaming2",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Jog1.bvh",
@@ -267,7 +340,11 @@
       "mirror": true,
       "name": "MM_O3DE_Jog1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Jog1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/JogPivotTurn1.bvh",
@@ -281,7 +358,11 @@
       "mirror": true,
       "name": "MM_O3DE_JogPivotTurn1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take JogPivotTurn1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/MixedLocomotion1.bvh",
@@ -295,7 +376,11 @@
       "mirror": true,
       "name": "MM_O3DE_MixedLocomotion1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take MixedLocomotion1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Run1.bvh",
@@ -309,7 +394,11 @@
       "mirror": true,
       "name": "MM_O3DE_Run1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Run1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/RunPivotTurn1.bvh",
@@ -323,7 +412,11 @@
       "mirror": true,
       "name": "MM_O3DE_RunPivotTurn1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take RunPivotTurn1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Snake1.bvh",
@@ -337,7 +430,11 @@
       "mirror": true,
       "name": "MM_O3DE_Snake1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Snake1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/TurnOnSpot1.bvh",
@@ -351,7 +448,11 @@
       "mirror": true,
       "name": "MM_O3DE_TurnOnSpot1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Walk1.bvh",
@@ -365,7 +466,11 @@
       "mirror": true,
       "name": "MM_O3DE_Walk1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/Walk2.bvh",
@@ -379,7 +484,11 @@
       "mirror": true,
       "name": "MM_O3DE_Walk2",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take Walk2",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/WalkPivotTurn1.bvh",
@@ -393,7 +502,11 @@
       "mirror": true,
       "name": "MM_O3DE_WalkPivotTurn1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkPivotTurn1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/WalkStopTurn1.bvh",
@@ -407,7 +520,11 @@
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurn1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurn1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/WalkStopTurnPivot1.bvh",
@@ -421,7 +538,11 @@
       "mirror": true,
       "name": "MM_O3DE_WalkStopTurnPivot1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkStopTurnPivot1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
     },
     {
       "file": "o3de_mm/bvh/WalkTurns1.bvh",
@@ -435,7 +556,557 @@
       "mirror": true,
       "name": "MM_O3DE_WalkTurns1",
       "smooth_arms_hz": 2.0,
-      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1"
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take WalkTurns1",
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ]
+    },
+    {
+      "file": "cmu/09/09_01.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_01",
+      "name": "MM_CMU_Run09_01",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_02.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_02",
+      "name": "MM_CMU_Run09_02",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_03.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_03",
+      "name": "MM_CMU_Run09_03",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_04.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_04",
+      "name": "MM_CMU_Run09_04",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_05.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_05",
+      "name": "MM_CMU_Run09_05",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_06.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_06",
+      "name": "MM_CMU_Run09_06",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_07.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_07",
+      "name": "MM_CMU_Run09_07",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_08.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_08",
+      "name": "MM_CMU_Run09_08",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_09.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_09",
+      "name": "MM_CMU_Run09_09",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_10.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_10",
+      "name": "MM_CMU_Run09_10",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/09/09_11.amc",
+      "skeleton": "cmu/09/09.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 09, take 09_11",
+      "name": "MM_CMU_Run09_11",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/16/16_45.amc",
+      "skeleton": "cmu/16/16.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_45",
+      "name": "MM_CMU_Run16_45",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/16/16_46.amc",
+      "skeleton": "cmu/16/16.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_46",
+      "name": "MM_CMU_Run16_46",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/16/16_50.amc",
+      "skeleton": "cmu/16/16.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_50",
+      "name": "MM_CMU_Run16_50",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/16/16_55.amc",
+      "skeleton": "cmu/16/16.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_55",
+      "name": "MM_CMU_Run16_55",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/16/16_56.amc",
+      "skeleton": "cmu/16/16.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_56",
+      "name": "MM_CMU_Run16_56",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_17.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_17",
+      "name": "MM_CMU_Run35_17",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_18.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_18",
+      "name": "MM_CMU_Run35_18",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_19.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_19",
+      "name": "MM_CMU_Run35_19",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_20.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_20",
+      "name": "MM_CMU_Run35_20",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_21.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_21",
+      "name": "MM_CMU_Run35_21",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_22.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_22",
+      "name": "MM_CMU_Run35_22",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_23.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_23",
+      "name": "MM_CMU_Run35_23",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_24.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_24",
+      "name": "MM_CMU_Run35_24",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_25.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_25",
+      "name": "MM_CMU_Run35_25",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
+    },
+    {
+      "file": "cmu/35/35_26.amc",
+      "skeleton": "cmu/35/35.asf",
+      "source_fps": 120,
+      "fps": 30,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 35, take 35_26",
+      "name": "MM_CMU_Run35_26",
+      "loop": true,
+      "min_loop_sec": 0.5,
+      "max_loop_sec": 1.0,
+      "max_turn_deg": 15.0,
+      "match_torso_lean": true,
+      "smooth_arms_hz": 2.0,
+      "lean_forward_deg": [
+        2.0,
+        2.0
+      ],
+      "repeat_sec": 5.0,
+      "mirror": true
     }
   ]
 }
