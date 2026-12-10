@@ -34,65 +34,6 @@ namespace plana::world {
 
 class World;
 
-// Collects the component types touched through World while it is attached (World::SetAccessRecorder).
-// SystemScheduler attaches one around each system when its access check is on, then compares the
-// result with the system's declared Reads/Writes. Typed and by-name pool lookups are recorded as touched;
-// adding or removing a component is also recorded as a write, and creating or destroying an entity as a
-// structural change. A field changed through a pointer from TryGet is only "touched": the lookup cannot
-// tell a read from a write.
-class WorldAccessRecorder {
-public:
-    void RecordType(const core::TypeDescriptor* Descriptor) {
-        for (const core::TypeDescriptor* Existing : Typed) {
-            if (Existing == Descriptor) {
-                return;
-            }
-        }
-        Typed.push_back(Descriptor);
-    }
-    void RecordName(std::string_view ComponentName) {
-        for (const std::string& Existing : Named) {
-            if (Existing == ComponentName) {
-                return;
-            }
-        }
-        Named.emplace_back(ComponentName);
-    }
-    void RecordWrite(const core::TypeDescriptor* Descriptor) {
-        RecordType(Descriptor);
-        for (const core::TypeDescriptor* Existing : Written) {
-            if (Existing == Descriptor) {
-                return;
-            }
-        }
-        Written.push_back(Descriptor);
-    }
-    void RecordStructuralChange() noexcept {
-        StructuralChange = true;
-    }
-    void Reset() noexcept {
-        Typed.clear();
-        Named.clear();
-        Written.clear();
-        StructuralChange = false;
-    }
-    // Sorted, de-duplicated component descriptor names (e.g. "Transform", "RigidBody").
-    [[nodiscard]] std::vector<std::string> GetTouchedNames() const;
-    // Sorted names of components added or removed (AddOrReplace / Remove).
-    [[nodiscard]] std::vector<std::string> GetWrittenNames() const;
-    // An entity was created or destroyed.
-    [[nodiscard]] bool HasStructuralChange() const noexcept {
-        return StructuralChange;
-    }
-
-private:
-    // Typed lookups point at the static ComponentType::DescribeType() descriptor, which outlives any World.
-    std::vector<const core::TypeDescriptor*> Typed;
-    std::vector<std::string> Named;
-    std::vector<const core::TypeDescriptor*> Written;
-    bool StructuralChange = false;
-};
-
 // Structural changes a system asks for while the world may be iterating (Bevy `Commands`, Unity
 // `EntityCommandBuffer`). They wait here until the next sync point, World::ApplyCommands, which applies them in
 // ascending EntityId order.
@@ -262,21 +203,11 @@ public:
         return Prefabs;
     }
 
-    // --- Access Recording (SystemScheduler access check) ---
-    // Non-owning; nullptr (default) turns recording off. The recorder must outlive the attachment.
-    void SetAccessRecorder(WorldAccessRecorder* Recorder) noexcept {
-        AccessRecorder = Recorder;
-    }
-    [[nodiscard]] WorldAccessRecorder* GetAccessRecorder() const noexcept {
-        return AccessRecorder;
-    }
-
     // --- Typed Component Access ---
     template <ReflectableComponent ComponentType>
     ComponentPool<ComponentType>& RegisterComponent(
         const core::TypeDescriptor& Descriptor = ComponentType::DescribeType()
     ) {
-        RecordTypedAccess<ComponentType>();
         const std::type_index Key(typeid(ComponentType));
         if (const auto Found = PoolsByType.find(Key); Found != PoolsByType.end()) {
             return *static_cast<ComponentPool<ComponentType>*>(Pools[Found->second].get());
@@ -320,7 +251,6 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] ComponentPool<ComponentType>* FindPool() noexcept {
-        RecordTypedAccess<ComponentType>();
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
             return nullptr;
@@ -330,7 +260,6 @@ public:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentPool<ComponentType>* FindPool() const noexcept {
-        RecordTypedAccess<ComponentType>();
         const auto Found = PoolsByType.find(std::type_index(typeid(ComponentType)));
         if (Found == PoolsByType.end()) {
             return nullptr;
@@ -586,14 +515,12 @@ public:
     // system declares the type in Writes, readers in Reads; the scheduler runs readers after writers.
     template <NamedMessage MessageType>
     void WriteMessage(MessageType Message) {
-        RecordNamedAccess(MessageType::MessageName);
         GetEventQueue<MessageType>().Entries.push_back(std::move(Message));
     }
 
     // Messages of this type written so far this tick, in the order written.
     template <NamedMessage MessageType>
     [[nodiscard]] std::span<const MessageType> ReadMessages() const {
-        RecordNamedAccess(MessageType::MessageName);
         const auto Found = EventQueues.find(std::type_index(typeid(MessageType)));
         if (Found == EventQueues.end()) {
             return {};
@@ -821,7 +748,6 @@ private:
     ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
-        RecordTypedWrite<ComponentType>();
         ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
@@ -832,7 +758,6 @@ private:
     template <ReflectableComponent ComponentType>
     ComponentType& GetOrAddComponent(EntityId Entity) {
         if (auto* Existing = TryGetMutable<ComponentType>(Entity)) {
-            RecordTypedWrite<ComponentType>();
             return *Existing;
         }
         return AddOrReplaceComponent<ComponentType>(Entity);
@@ -846,31 +771,12 @@ private:
 
     template <ReflectableComponent ComponentType>
     [[nodiscard]] bool RemoveComponent(EntityId Entity) {
-        RecordTypedWrite<ComponentType>();
         auto* Pool = FindPool<ComponentType>();
         const bool Removed = Pool != nullptr && Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
         return Removed;
-    }
-
-    template <ReflectableComponent ComponentType>
-    void RecordTypedAccess() const {
-        if (AccessRecorder != nullptr) {
-            AccessRecorder->RecordType(&ComponentType::DescribeType());
-        }
-    }
-    void RecordNamedAccess(std::string_view Name) const {
-        if (AccessRecorder != nullptr) {
-            AccessRecorder->RecordName(Name);
-        }
-    }
-    template <ReflectableComponent ComponentType>
-    void RecordTypedWrite() const {
-        if (AccessRecorder != nullptr) {
-            AccessRecorder->RecordWrite(&ComponentType::DescribeType());
-        }
     }
 
     struct EntitySlot {
@@ -995,7 +901,6 @@ private:
     PrefabLibrary Prefabs;
     // Mutable so a const World can still guard its pools against structural changes while iterating them.
     mutable u32 IterationLockDepth = 0;
-    WorldAccessRecorder* AccessRecorder = nullptr;
 
     DebugDrawBuffer DebugDraws;
 };

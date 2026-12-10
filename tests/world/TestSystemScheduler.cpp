@@ -369,135 +369,6 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(TargetWorld.EndRequestTick().empty());
 }
 
-TEST_CASE(
-    "SystemScheduler access check reports components touched without a Reads/Writes entry",
-    "[world][ecs][scheduler]"
-) {
-    using plana::world::CameraComponent;
-    using plana::world::PointLightComponent;
-    using plana::world::TransformComponent;
-
-    plana::world::World TargetWorld;
-    const plana::world::EntityId Lamp = TargetWorld.Spawn("Lamp");
-    TargetWorld.AddOrReplace<TransformComponent>(Lamp);
-    TargetWorld.AddOrReplace<PointLightComponent>(Lamp);
-
-    SystemScheduler Scheduler;
-    std::string Error;
-
-    // Declares only Transform, but also reads PointLight through a query and Camera by name.
-    SystemDescription Sloppy{};
-    Sloppy.Name = "game.sloppy";
-    Sloppy.Stage = SystemStage::PrePhysics;
-    Sloppy.Writes = plana::world::Access<plana::world::TransformComponent>();
-    Sloppy.Run = [](SystemContext& Context) {
-        Context.TargetWorld->Each<TransformComponent, PointLightComponent>(
-            [](plana::world::EntityId, TransformComponent& Transform, PointLightComponent&) {
-                Transform.Position.X += 1.0;
-            }
-        );
-        (void)Context.TargetWorld->FindPoolByName("Camera");
-    };
-    // Declares everything it touches, including a component whose pool does not exist yet.
-    SystemDescription Tidy{};
-    Tidy.Name = "game.tidy";
-    Tidy.Stage = SystemStage::PrePhysics;
-    Tidy.Reads = plana::world::Access<plana::world::PointLightComponent, plana::world::CameraComponent>();
-    Tidy.Run = [](SystemContext& Context) {
-        const plana::world::World& ReadOnly = *Context.TargetWorld;
-        (void)ReadOnly.TryGet<PointLightComponent>(plana::world::EntityId{});
-        (void)ReadOnly.TryGet<CameraComponent>(plana::world::EntityId{});
-    };
-    const bool SloppyAdded = Scheduler.AddSystem(std::move(Sloppy), Error);
-    const bool TidyAdded = Scheduler.AddSystem(std::move(Tidy), Error);
-    REQUIRE(SloppyAdded);
-    REQUIRE(TidyAdded);
-
-    SystemContext Context{};
-    Context.TargetWorld = &TargetWorld;
-
-    // Off by default: nothing is recorded.
-    CHECK_FALSE(Scheduler.IsAccessCheckEnabled());
-    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
-    CHECK(Scheduler.GetAccessViolations().empty());
-
-    Scheduler.SetAccessCheckEnabled(true);
-    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
-    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
-    const auto Violations = Scheduler.GetAccessViolations();
-    REQUIRE(Violations.size() == 1);
-    CHECK(Violations[0].System == "game.sloppy");
-    CHECK(Violations[0].Components == std::vector<std::string>{"Camera", "PointLight"});
-    // The recorder is detached after each system, so access outside systems is never recorded.
-    CHECK(TargetWorld.GetAccessRecorder() == nullptr);
-
-    const plana::core::Json Inspect = Scheduler.Inspect();
-    CHECK(Inspect["access_check"] == true);
-    CHECK(
-        Inspect["stages"]["PrePhysics"][0]["undeclared_access"] ==
-        plana::core::Json::MakeArray({"Camera", "PointLight"})
-    );
-    CHECK(Inspect["stages"]["PrePhysics"][1]["undeclared_access"].IsEmpty());
-
-    Scheduler.ClearAccessViolations();
-    CHECK(Scheduler.GetAccessViolations().empty());
-}
-
-TEST_CASE(
-    "SystemScheduler keeps per-frame stages from changing simulation state",
-    "[world][ecs][scheduler][guardrails]"
-) {
-    using plana::world::CameraComponent;
-    using plana::world::PointLightComponent;
-    using plana::world::TransformComponent;
-
-    plana::world::World TargetWorld;
-    const plana::world::EntityId Lamp = TargetWorld.Spawn("Lamp");
-    TargetWorld.AddOrReplace<TransformComponent>(Lamp);
-
-    std::string Error;
-    SystemScheduler Scheduler;
-    // Reads PointLight but adds it: adding a component is a write.
-    SystemDescription ReadOnly{};
-    ReadOnly.Name = "game.read_only";
-    ReadOnly.Stage = SystemStage::PrePhysics;
-    ReadOnly.Reads = plana::world::Access<plana::world::PointLightComponent>();
-    ReadOnly.Run = [Lamp](SystemContext& Context) {
-        Context.TargetWorld->AddOrReplace<PointLightComponent>(Lamp);
-    };
-    // Per-frame: declares Camera, yet adds one and spawns an entity.
-    SystemDescription FrameSpawner{};
-    FrameSpawner.Name = "game.frame_spawner";
-    FrameSpawner.Stage = SystemStage::RenderSync;
-    FrameSpawner.Writes = plana::world::Access<plana::world::CameraComponent>();
-    FrameSpawner.Run = [](SystemContext& Context) {
-        const plana::world::EntityId Spawned = Context.TargetWorld->Spawn("Spawned");
-        Context.TargetWorld->AddOrReplace<CameraComponent>(Spawned);
-    };
-    const bool ReadOnlyAdded = Scheduler.AddSystem(std::move(ReadOnly), Error);
-    const bool SpawnerAdded = Scheduler.AddSystem(std::move(FrameSpawner), Error);
-    REQUIRE(ReadOnlyAdded);
-    REQUIRE(SpawnerAdded);
-    REQUIRE(Scheduler.Build(Error));
-    Scheduler.SetAccessCheckEnabled(true);
-
-    SystemContext Context{};
-    Context.TargetWorld = &TargetWorld;
-    REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
-    REQUIRE(Scheduler.RunStage(SystemStage::RenderSync, Context));
-
-    const auto Violations = Scheduler.GetAccessViolations();
-    REQUIRE(Violations.size() == 2);
-    CHECK(Violations[0].System == "game.read_only");
-    CHECK(Violations[0].Components == std::vector<std::string>{"PointLight (write)"});
-    CHECK(Violations[1].System == "game.frame_spawner");
-    // Spawn also adds a Name component.
-    CHECK(
-        Violations[1].Components ==
-        std::vector<std::string>{"Camera (write)", "Name", "Name (write)", "entities (create/destroy)"}
-    );
-}
-
 TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
     SystemScheduler Scheduler;
     std::vector<std::string> Log;
@@ -763,7 +634,6 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     Panels.AddOrReplace<plana::world::TransformComponent>(Panel);
 
     PanelScheduler Scheduler;
-    Scheduler.SetAccessCheckEnabled(true);
     std::string Error;
     REQUIRE(Scheduler.AddSystem(
         plana::world::MakeSystem<PanelStage>({.Name = "panel.count", .Stage = PanelStage::Layout}, &CountPanels),
@@ -790,11 +660,6 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     CHECK(PanelRuns == 1);
     CHECK_FALSE(Panels.IsAlive(Panel));
     CHECK(Scheduler.GetStageOrder(PanelStage::Draw) == std::vector<std::string>{"panel.spawn", "panel.flush"});
-
-    // Spawn adds a Name component, which panel.spawn did not declare; nothing is reported for the structure change.
-    const auto Violations = Scheduler.GetAccessViolations();
-    REQUIRE(Violations.size() == 1);
-    CHECK(Violations[0].Components == std::vector<std::string>{"Name", "Name (write)"});
 
     const plana::core::Json Inspected = Scheduler.Inspect();
     CHECK(Inspected["stages"].Contains("Layout"));

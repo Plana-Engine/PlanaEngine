@@ -79,10 +79,6 @@ EntityId World::SpawnWithUuid(std::string_view Name, core::Uuid Id) {
 }
 
 EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
-    if (AccessRecorder != nullptr) {
-        AccessRecorder->RecordStructuralChange();
-    }
-
     u32 SlotIndex = 0;
     if (!FreeIndices.empty()) {
         // Pop smallest recycled index so entity allocation remains deterministic.
@@ -179,10 +175,6 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
 }
 
 void World::DespawnSingle(EntityId Entity) {
-    if (AccessRecorder != nullptr) {
-        AccessRecorder->RecordStructuralChange();
-    }
-
     EntitySlot& Slot = Slots[Entity.Index];
     const core::Uuid OldUuid = Slot.Id;
 
@@ -368,8 +360,6 @@ void World::ApplyCommands() {
         return;
     }
     PLANA_PROFILE_SCOPE("World::ApplyCommands");
-    WorldAccessRecorder* const CallerRecorder = AccessRecorder;
-    AccessRecorder = nullptr;
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
         std::vector<PendingPrefabSpawn> Spawns;
         Spawns.swap(PendingCommands.PendingPrefabSpawns);
@@ -399,7 +389,6 @@ void World::ApplyCommands() {
             }
         }
     }
-    AccessRecorder = CallerRecorder;
 }
 
 void World::ApplyComponentEdits() {
@@ -467,32 +456,7 @@ void World::ApplyComponentEdits() {
     }
 }
 
-std::vector<std::string> WorldAccessRecorder::GetTouchedNames() const {
-    std::vector<std::string> Names = Named;
-    Names.reserve(Named.size() + Typed.size());
-    for (const core::TypeDescriptor* Descriptor : Typed) {
-        Names.push_back(Descriptor->Name);
-    }
-    std::ranges::sort(Names);
-    const auto Duplicates = std::ranges::unique(Names);
-    Names.erase(Duplicates.begin(), Duplicates.end());
-    return Names;
-}
-
-std::vector<std::string> WorldAccessRecorder::GetWrittenNames() const {
-    std::vector<std::string> Names;
-    Names.reserve(Written.size());
-    for (const core::TypeDescriptor* Descriptor : Written) {
-        Names.push_back(Descriptor->Name);
-    }
-    std::ranges::sort(Names);
-    return Names;
-}
-
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
-    if (AccessRecorder != nullptr) {
-        AccessRecorder->RecordName(ComponentName);
-    }
     for (auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().Name == ComponentName) {
             return Pool.get();
@@ -502,9 +466,6 @@ IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
 }
 
 const IComponentPool* World::FindPoolByName(std::string_view ComponentName) const noexcept {
-    if (AccessRecorder != nullptr) {
-        AccessRecorder->RecordName(ComponentName);
-    }
     for (const auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().Name == ComponentName) {
             return Pool.get();
