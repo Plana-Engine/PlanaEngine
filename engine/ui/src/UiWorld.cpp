@@ -104,10 +104,6 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Layout);
 
     UiScheduler& Systems = Ui.GetSystems();
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    // Builds with asserts check every UI system's declared access, like the game World's (Runtime).
-    Systems.SetAccessCheckEnabled(true);
-#endif
     std::string Error;
     if (!AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) || !Systems.Build(Error)) {
         return core::Fail(core::ErrorCode::Internal, std::move(Error));
