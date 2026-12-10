@@ -260,9 +260,10 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
         const EntityId Created =
             Entry.Id.IsValid() ? Staging.SpawnWithUuid(Entry.Name, Entry.Id) : Staging.Spawn(Entry.Name);
-        if (std::string Error;
-            !Staging.ApplyEntityComponentsJson(Created, *Entry.Components, Error, core::FieldFlags::Serializable)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Applied =
+                Staging.ApplyEntityComponentsJson(Created, *Entry.Components, core::FieldFlags::Serializable);
+            !Applied) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
     }
     if (core::Result<void> Expanded = ExpandPrefabInstances(Staging); !Expanded) {
@@ -284,10 +285,11 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             );
             return;
         }
-        std::string ParentError;
-        if (Staging.FindEntityByUuid(ChildOf.Parent.Id).IsValid() &&
-            !Staging.ValidateParent(Entity, ChildOf.Parent.Id, ParentError)) {
-            HierarchyError = std::format("entity {}: {}", Staging.GetUuid(Entity).ToString(), ParentError);
+        if (!Staging.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
+            return;
+        }
+        if (const core::Result<void> Valid = Staging.ValidateParent(Entity, ChildOf.Parent.Id); !Valid) {
+            HierarchyError = std::format("entity {}: {}", Staging.GetUuid(Entity).ToString(), Valid.error().Message);
         }
     });
     if (!HierarchyError.empty()) {
@@ -316,8 +318,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         const SceneEntry& Entry = *Parsed;
         const EntityId Created =
             Entry.Id.IsValid() ? TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id) : TargetWorld.Spawn(Entry.Name);
-        std::string Unused;
-        (void)TargetWorld.ApplyEntityComponentsJson(Created, *Entry.Components, Unused, core::FieldFlags::Serializable);
+        (void)TargetWorld.ApplyEntityComponentsJson(Created, *Entry.Components, core::FieldFlags::Serializable);
     }
     // The staging world expanded the same instances, so this cannot fail.
     (void)ExpandPrefabInstances(TargetWorld);
@@ -419,9 +420,10 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
         if (NewlySpawned || PreviousEntry == nullptr || !PreviousEntry->Contains("components") ||
             !(*PreviousEntry)["components"].IsObject()) {
-            if (std::string Error;
-                !TargetWorld.ApplyEntityComponentsJson(Entity, *Components, Error, core::FieldFlags::Serializable)) {
-                return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+            if (core::Result<void> Applied =
+                    TargetWorld.ApplyEntityComponentsJson(Entity, *Components, core::FieldFlags::Serializable);
+                !Applied) {
+                return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
             }
         } else {
             // Delta-only patch: overwrite component fields that changed on disk AND revert fields
@@ -460,10 +462,12 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
                     DeltaComponents[ComponentName] = std::move(ChangedFields);
                 }
             }
-            if (std::string Error; !DeltaComponents.IsEmpty() &&
-                !TargetWorld
-                     .ApplyEntityComponentsJson(Entity, DeltaComponents, Error, core::FieldFlags::Serializable)) {
-                return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+            if (!DeltaComponents.IsEmpty()) {
+                if (core::Result<void> Applied =
+                        TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComponents, core::FieldFlags::Serializable);
+                    !Applied) {
+                    return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+                }
             }
         }
 
@@ -474,8 +478,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
                 continue;
             }
             if (!Components->Contains(Description->Name)) {
-                std::string RemoveError;
-                (void)TargetWorld.RemoveEntityComponentsByName(Entity, {Description->Name}, RemoveError);
+                (void)TargetWorld.RemoveEntityComponentsByName(Entity, {Description->Name});
             }
         }
     }

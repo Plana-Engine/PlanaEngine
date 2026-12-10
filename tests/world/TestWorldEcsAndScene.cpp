@@ -159,7 +159,6 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     // Save -> Load -> Save produces byte-identical diff-friendly JSON.
     const plana::core::Json FirstSave = plana::world::SceneSerializer::ToJson(SourceWorld);
     plana::world::World ReloadedWorld(0xBEEFULL);
-    std::string Error;
     REQUIRE(plana::world::SceneSerializer::FromJson(ReloadedWorld, FirstSave));
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
@@ -177,10 +176,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         "engine://scenes/live.scene.json",
         plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(SourceWorld))
     ));
-    REQUIRE(EngineRuntime.SaveTuning("engine://config/live_tuning.json", Error));
+    REQUIRE(EngineRuntime.SaveTuning("engine://config/live_tuning.json"));
 
-    REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json", Error));
-    REQUIRE(EngineRuntime.LoadTuning("engine://config/live_tuning.json", Error));
+    REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json"));
+    REQUIRE(EngineRuntime.LoadTuning("engine://config/live_tuning.json"));
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 2);
 
     // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
@@ -526,15 +525,19 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     Marker.QuestStage = 3;
     Marker.TriggerRadius = 12.5f;
 
-    std::string Error;
     const plana::core::Json InvalidMultiComponentPatch = {
         {"QuestMarker", {{"quest_stage", 99}}},
         {"NonExistentComponent", {{"foo", 1}}},
     };
-    REQUIRE_FALSE(WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch, Error));
+    const plana::core::Result<void> Patched = WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch);
+    REQUIRE_FALSE(Patched);
+    CHECK(Patched.error().Code == plana::core::ErrorCode::NotFound);
     REQUIRE(WorldA.TryGet<CustomQuestMarkerComponent>(Reallocated)->QuestStage == 3);
 
-    REQUIRE_FALSE(WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComponent"}, Error));
+    const plana::core::Result<void> Removed =
+        WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComponent"});
+    REQUIRE_FALSE(Removed);
+    CHECK(Removed.error().Code == plana::core::ErrorCode::NotFound);
     REQUIRE(WorldA.Has<CustomQuestMarkerComponent>(Reallocated));
 
     // 4. SceneSerializer supports custom registered components, rejects duplicate UUIDs, and
@@ -606,11 +609,9 @@ TEST_CASE(
         SourceWorld.CloneRegisteredComponentsTo(ClonedWorld);
 
         const auto Entity = ClonedWorld.Spawn("ClonedQuestEntity");
-        std::string Error;
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
             Entity,
-            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
-            Error
+            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}}
         ));
 
         const auto* TypedPtr = ClonedWorld.TryGet<CustomQuestMarkerComponent>(Entity);
@@ -868,17 +869,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 
         plana::core::Json DefaultSerialized;
         REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
-        std::string ValidateError;
-        CHECK(ClonedPool->ValidatePatchJson(
-            ProbeEntity,
-            DefaultSerialized,
-            ValidateError,
-            plana::core::FieldFlags::Serializable
-        ));
-        CHECK(
-            ClonedPool
-                ->ValidatePatchJson(ProbeEntity, DefaultSerialized, ValidateError, plana::core::FieldFlags::LiveTunable)
-        );
+        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
+        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::LiveTunable));
     }
 
     // Full-world ToJson -> FromJson round-trip with every registered component attached. A prefab
@@ -1210,12 +1202,10 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     const plana::core::Json Saved = TestWorld.SerializeEntity(Camera);
     REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
 
-    std::string Error;
     const plana::core::Uuid OtherId = plana::core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
-        Error
+        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}}
     ));
     const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
     REQUIRE(Patched != nullptr);
@@ -1225,8 +1215,7 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     // The old name / uuid keys are gone.
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
-        Error
+        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}}
     ));
 }
 

@@ -340,16 +340,19 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
 
 TEST_CASE("World requests are sent by type name and dropped when no system took them for a tick", "[world][ecs]") {
     plana::world::World TargetWorld;
-    std::string Error;
-    CHECK_FALSE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 1}}, Error));
+    const plana::core::Result<void> Unknown = TargetWorld.SendRequestJson("PlayOnce", {{"value", 1}});
+    REQUIRE_FALSE(Unknown);
+    CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
 
     TargetWorld.RegisterRequest<PlayOnce>();
     const auto Types = TargetWorld.GetRequestTypes();
     CHECK(std::ranges::any_of(Types, [](const plana::core::TypeDescriptor* Type) {
         return Type->Name == "PlayOnce";
     }));
-    REQUIRE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 4}}, Error));
-    CHECK_FALSE(TargetWorld.SendRequestJson("PlayOnce", {{"count", 4}}, Error));
+    REQUIRE(TargetWorld.SendRequestJson("PlayOnce", {{"value", 4}}));
+    const plana::core::Result<void> BadField = TargetWorld.SendRequestJson("PlayOnce", {{"count", 4}});
+    REQUIRE_FALSE(BadField);
+    CHECK(BadField.error().Code == plana::core::ErrorCode::InvalidData);
     TargetWorld.SendRequest(PlayOnce{.Value = 5});
 
     // Sent this tick: kept for a consumer that runs before the sender, i.e. on the next tick.

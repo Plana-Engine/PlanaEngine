@@ -12,6 +12,7 @@
 
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/world/Entity.h"
 
 namespace plana::world {
@@ -76,16 +77,14 @@ public:
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
 
     virtual void* EmplaceDefault(EntityId Entity) = 0;
-    [[nodiscard]] virtual bool ValidatePatchJson(
+    [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const = 0;
-    [[nodiscard]] virtual bool PatchOrEmplaceJson(
+    [[nodiscard]] virtual core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) = 0;
     [[nodiscard]] virtual bool SerializeEntityJson(
@@ -209,37 +208,34 @@ public:
         return &EmplaceOrReplace(Entity);
     }
 
-    [[nodiscard]] bool ValidatePatchJson(
+    [[nodiscard]] core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const override {
         ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
-        return Descriptor.PatchFromJson(&Staged, Json, OutError, RequiredFlag);
+        if (std::string Error; !Descriptor.PatchFromJson(&Staged, Json, Error, RequiredFlag)) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        }
+        return {};
     }
 
-    [[nodiscard]] bool PatchOrEmplaceJson(
+    [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) override {
-        if (ComponentType* Existing = TryGet(Entity)) {
-            ComponentType Copy = *Existing;
-            if (!Descriptor.PatchFromJson(&Copy, Json, OutError, RequiredFlag)) {
-                return false;
-            }
-            *Existing = std::move(Copy);
-            return true;
+        ComponentType* Existing = TryGet(Entity);
+        ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
+        if (std::string Error; !Descriptor.PatchFromJson(&Patched, Json, Error, RequiredFlag)) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
         }
-
-        ComponentType Candidate{};
-        if (!Descriptor.PatchFromJson(&Candidate, Json, OutError, RequiredFlag)) {
-            return false;
+        if (Existing != nullptr) {
+            *Existing = std::move(Patched);
+        } else {
+            EmplaceOrReplace(Entity, std::move(Patched));
         }
-        EmplaceOrReplace(Entity, std::move(Candidate));
-        return true;
+        return {};
     }
 
     [[nodiscard]] bool SerializeEntityJson(

@@ -133,14 +133,13 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             )
         );
     }
-    std::string ComponentError;
-    if (!ComponentSource.ValidateEntityComponentsJson(
-            EntityId{},
-            Entity.Components,
-            ComponentError,
-            core::FieldFlags::Serializable
-        )) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", DescribeEntity(Entity), ComponentError));
+    if (const core::Result<void> Valid =
+            ComponentSource.ValidateEntityComponentsJson(EntityId{}, Entity.Components, core::FieldFlags::Serializable);
+        !Valid) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{}: {}", DescribeEntity(Entity), Valid.error().Message)
+        );
     }
     return {};
 }
@@ -489,12 +488,13 @@ namespace {
     }
     Created.push_back(Spawned);
     const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
-    std::string ComponentError;
-    if (Components == nullptr ||
-        !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
+    const core::Result<void> Applied = Components != nullptr
+        ? Target.ApplyEntityComponentsJson(Spawned, *Components, core::FieldFlags::Serializable)
+        : core::Result<void>(core::Fail(core::ErrorCode::InvalidData, ""));
+    if (!Applied) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), ComponentError)
+            std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), Applied.error().Message)
         );
     }
     return {};
@@ -566,11 +566,16 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
             );
         }
         // Checked once the instance exists, so the prefab's own depth below its root counts against the limit too.
-        if (std::string ParentError; !Target.ValidateParent(Root, ParentUuid, ParentError)) {
+        if (const core::Result<void> Valid = Target.ValidateParent(Root, ParentUuid); !Valid) {
             RollBack();
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), ParentError)
+                std::format(
+                    "prefab '{}': parent {}: {}",
+                    Template->Path.GetPath(),
+                    ParentUuid.ToString(),
+                    Valid.error().Message
+                )
             );
         }
         Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
@@ -604,11 +609,12 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root) {
             (void)Transform->Erase(Key);
         }
     }
-    std::string ComponentError;
-    if (!Target.ApplyEntityComponentsJson(Root, RootComponents, ComponentError, core::FieldFlags::Serializable)) {
+    if (const core::Result<void> Applied =
+            Target.ApplyEntityComponentsJson(Root, RootComponents, core::FieldFlags::Serializable);
+        !Applied) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("prefab '{}': root: {}", Template->Path.GetPath(), ComponentError)
+            std::format("prefab '{}': root: {}", Template->Path.GetPath(), Applied.error().Message)
         );
     }
     std::vector<EntityId> Created;

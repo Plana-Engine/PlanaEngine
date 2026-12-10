@@ -89,12 +89,17 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             Removed.push_back(ComponentName);
         }
     }
-    if (std::string Error;
-        !Patch.IsEmpty() && !Target.ApplyEntityComponentsJson(Entity, Patch, Error, core::FieldFlags::Serializable)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (!Patch.IsEmpty()) {
+        if (core::Result<void> Applied =
+                Target.ApplyEntityComponentsJson(Entity, Patch, core::FieldFlags::Serializable);
+            !Applied) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+        }
     }
-    if (std::string Error; !Removed.empty() && !Target.RemoveEntityComponentsByName(Entity, Removed, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (!Removed.empty()) {
+        if (core::Result<void> Dropped = Target.RemoveEntityComponentsByName(Entity, Removed); !Dropped) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Dropped).error().Message);
+        }
     }
     // The root keeps the name its spawn gave it; other entities follow the file.
     const std::string NewName = NewEntry.StringOr("name", "");
@@ -124,9 +129,10 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             std::format("uuid {} for new entity '{}' is already used", UuidText, Name)
         );
     }
-    if (std::string Error;
-        !Target.ApplyEntityComponentsJson(Spawned, Components, Error, core::FieldFlags::Serializable)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Applied =
+            Target.ApplyEntityComponentsJson(Spawned, Components, core::FieldFlags::Serializable);
+        !Applied) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
     }
     return {};
 }

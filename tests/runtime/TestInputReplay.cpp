@@ -12,6 +12,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "ThirdPersonSampleSession.h"
@@ -179,8 +180,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     // Through the file's text form, as replay_save writes and replay_play reads it.
     const core::Json Reread = plana::test::ParseJsonText(core::ToCanonicalJsonText(Json));
     runtime::InputTickLog Loaded;
-    std::string Error;
-    REQUIRE(Loaded.FromJson(Reread, TickSec, Error));
+    REQUIRE(Loaded.FromJson(Reread, TickSec));
     REQUIRE(Loaded.GetTickCount() == Ticks.size());
     for (usize Index = 0; Index < Ticks.size(); ++Index) {
         INFO("tick " << Index);
@@ -208,9 +208,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     SECTION("hand-written ticks are checked") {
         const auto ErrorFor = [&](const core::Json& TicksJson) {
             runtime::InputTickLog Rejected;
-            std::string Message;
-            CHECK_FALSE(Rejected.FromJson(TicksJson, TickSec, Message));
-            return Message;
+            return plana::test::FailureMessage(Rejected.FromJson(TicksJson, TickSec));
         };
         const auto ErrorForText = [&](std::string_view Text) {
             return ErrorFor(plana::test::ParseJsonText(Text));
@@ -230,11 +228,9 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
 
         // A hand-written input script: two seconds forward, then a jump.
         runtime::InputTickLog Script;
-        std::string Message;
         REQUIRE(Script.FromJson(
             plana::test::ParseJsonText(R"([{"count": 120, "move": [0.0, 1.0]}, {"count": 1, "pressed": ["jump"]}])"),
-            TickSec,
-            Message
+            TickSec
         ));
         CHECK(Script.GetTickCount() == 121u);
         platform::ResolvedInputActions Read{};
@@ -419,26 +415,24 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
     PlayScript(Engine, 10);
 
-    core::Json Recording;
-    std::string Error;
-    REQUIRE(Engine.BuildInputRecording(Recording, Error));
+    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    REQUIRE(Built);
+    const core::Json Recording = *std::move(Built);
     const core::Json& Changes = Recording["unrepeated_changes"];
     REQUIRE(Changes.Size() == 2u);
     CHECK(Changes[0]["change"] == "scene_edit");
     CHECK(Changes[1]["change"] == "tuning:engine");
     CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
 
-    core::Json Result;
-    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
+    core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
+    REQUIRE(Started);
+    core::Json Result = *std::move(Started);
     CHECK_FALSE(Result["warnings"].IsEmpty());
     CHECK(Result["watch_from_tick"] == Result["start_tick"]);
     Engine.StopReplay();
 
     const auto RefusalFor = [&](const core::Json& File) {
-        core::Json Ignored;
-        std::string Message;
-        CHECK_FALSE(Engine.StartReplay(File, -1.0, Ignored, Message));
-        return Message;
+        return plana::test::FailureMessage(Engine.StartReplay(File, -1.0));
     };
     CHECK(RefusalFor(core::Json::MakeArray()).find("JSON object") != std::string::npos);
     core::Json Broken = Recording;
@@ -465,7 +459,9 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Foreign["tuning"]["no_such_domain"] = core::Json::MakeObject();
     Foreign["game_module"] = "other_game";
     Foreign["prefabs"] = {{"game://prefabs/no_such.prefab.json", "0000000000000000"}};
-    REQUIRE(Engine.StartReplay(Foreign, 0.0, Result, Error));
+    Started = Engine.StartReplay(Foreign, 0.0);
+    REQUIRE(Started);
+    Result = *std::move(Started);
     const std::string Warnings = core::ToCompactJsonText(Result["warnings"]);
     CHECK(Warnings.find("no_such_domain") != std::string::npos);
     CHECK(Warnings.find("other_game") != std::string::npos);
@@ -496,7 +492,6 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("replay_prefab");
     world::World& WorldRef = Engine.GetWorld();
-    std::string Error;
     REQUIRE(
         world::SpawnPrefabNow(
             WorldRef,
@@ -508,20 +503,22 @@ TEST_CASE("Replay records the prefabs it used and warns when one changed since",
     );
     REQUIRE(Engine.StepFrames(3) == 3);
 
-    core::Json Recording;
-    REQUIRE(Engine.BuildInputRecording(Recording, Error));
+    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    REQUIRE(Built);
+    const core::Json Recording = *std::move(Built);
     REQUIRE(Recording["prefabs"].Contains("game://prefabs/post.prefab.json"));
 
-    core::Json Result;
-    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
-    CHECK(core::ToCompactJsonText(Result["warnings"]).find("post.prefab.json") == std::string::npos);
+    core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
+    REQUIRE(Started);
+    CHECK(core::ToCompactJsonText((*Started)["warnings"]).find("post.prefab.json") == std::string::npos);
     Engine.StopReplay();
 
     // The file changes (and its cached copy goes, as hot reload would): the replay still plays, with a warning.
     WritePrefab(2.0);
     WorldRef.GetPrefabs().Clear();
-    REQUIRE(Engine.StartReplay(Recording, -1.0, Result, Error));
-    const std::string Warnings = core::ToCompactJsonText(Result["warnings"]);
+    Started = Engine.StartReplay(Recording, -1.0);
+    REQUIRE(Started);
+    const std::string Warnings = core::ToCompactJsonText((*Started)["warnings"]);
     CHECK(Warnings.find("post.prefab.json") != std::string::npos);
     CHECK(Warnings.find("changed") != std::string::npos);
     Engine.StopReplay();
