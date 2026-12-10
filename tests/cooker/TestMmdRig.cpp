@@ -204,7 +204,8 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
 TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     const std::string Text = asset::MmdRigToJsonText(Skeleton.MmdRig);
-    core::Result<asset::MmdRigData> ParsedRig = asset::MmdRigFromJsonText(Text, static_cast<u32>(Skeleton.Joints.size()));
+    core::Result<asset::MmdRigData> ParsedRig =
+        asset::MmdRigFromJsonText(Text, static_cast<u32>(Skeleton.Joints.size()));
     if (!ParsedRig) {
         FAIL(ParsedRig.error().Message);
     }

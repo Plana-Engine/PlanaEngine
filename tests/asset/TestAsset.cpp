@@ -53,24 +53,23 @@ TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[as
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material_patch", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
-    plana::core::Result<MaterialBinaryDescription> Applied =
-        plana::asset::ApplyMaterialRuleFields(
-            plana::core::Json{
-                {"match", "ignored by the rule fields"},
-                {"shading_model", "toon"},
-                {"role", "hair"},
-                {"outline", false},
-                {"eye_parallax", true},
-                {"custom_params", {0.1, 0.9}},
-                {"toon_params", {0.5}},
-                {"shade_color", {0.2, 0.3, 0.4}},
-                {"ior", 1.33},
-                {"specular_color", {1.0, 0.5}},
-                {"clearcoat", {0.8, 0.1}},
-                {"detail_uv_scale", 16.0},
-            },
-            MaterialBinaryDescription{}
-        );
+    plana::core::Result<MaterialBinaryDescription> Applied = plana::asset::ApplyMaterialRuleFields(
+        plana::core::Json{
+            {"match", "ignored by the rule fields"},
+            {"shading_model", "toon"},
+            {"role", "hair"},
+            {"outline", false},
+            {"eye_parallax", true},
+            {"custom_params", {0.1, 0.9}},
+            {"toon_params", {0.5}},
+            {"shade_color", {0.2, 0.3, 0.4}},
+            {"ior", 1.33},
+            {"specular_color", {1.0, 0.5}},
+            {"clearcoat", {0.8, 0.1}},
+            {"detail_uv_scale", 16.0},
+        },
+        MaterialBinaryDescription{}
+    );
     if (!Applied) {
         FAIL(Applied.error().Message);
     }
