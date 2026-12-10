@@ -379,19 +379,48 @@ flowchart TB
   화면은 씬과 같은 JSON 형식의 `.ui.json` 파일로 저장해 에이전트가 씬과 같은 조회·패치·캡처 도구로 다룹니다.
   외부 UI 라이브러리(`RmlUi`, Noesis, HTML 엔진)는 쓰지 않습니다.
 - **편집기와 같은 UI (확정)**: 텍스트 입력(한글 IME 조합 포함)·긴 스크롤 목록·도킹 패널을 나중에 받을 수 있는 구조로 짜고, 그 위젯과 DevTools 이전은 M22에서 합니다.
+- **UI 월드와 UI 시계 (확정)**: UI 월드는 게임 월드와 다른 타입 `ui::UiWorld`(내부는 `world::World`와 같은 ECS)로 두어 섞어 쓰면 컴파일 오류입니다.
+  UI 시스템은 고정 틱이 아니라 매 프레임 실시간 UI 시계로 돌고, 게임이 일시정지되거나 되감겨도 계속 돕니다.
+  UI 시스템도 엔진·게임 시스템과 같은 방식으로 이름을 붙여 스케줄러에 올리고 읽고 쓰는 컴포넌트를 선언합니다.
+- **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
+  게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
+  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Value` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
+  길이가 바뀌는 목록은 `UiList`(`from`, 항목마다 찍어 내는 템플릿 `.ui.json`인 `template`)로 그립니다.
+  UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
+  없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
+  `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
+- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`/`ComputedNode`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
+  시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
+  Bevy와 다른 점은 별도 UI 월드, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
   - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외)
-  - UI 월드는 게임 월드와 다른 타입(예: `ui::UiWorld`, 내부는 `world::World`와 같은 ECS)으로 두어 섞어 쓰면 컴파일 오류
+  - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
   - 2D 그리기 목록은 DevTools와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김.
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
-  - 화면 스택과 입력 라우팅(화면별 입력 모드·초기 포커스·포커스 복원), `InputFrame` 기반 키보드·마우스·게임패드 포커스 이동
+  - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
+  - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고, `UiTransition`이 움직임
+  - 글자 단계는 글리프별 배치 결과(위치)를 컴포넌트 데이터로 내놓아 글자별 색·흔들림·타자기 효과를 붙일 수 있게 함
+  - 화면 스택: 메모·인벤토리·메뉴 같은 화면 전체는 게임의 `OpenScreen`/`CloseScreen` 요청으로 열고 닫고, 상호작용 안내·조준점 같은 작은 HUD 조각은 바인딩된 `Visibility`로 보이고 숨김.
+    화면마다 `input_mode`(`menu`는 게임 입력을 막고 `game`은 표시만)와 초기 포커스를 두고, 화면을 닫으면 포커스를 복원함.
+    UI가 `InputFrame`을 먼저 보고 남은 입력만 게임에 가며, UI 이동은 `ui_*` 액션(기존 `ui_confirm`/`ui_cancel`과 방향)만 씀
+  - `UiTransition`: 호버·누름 상태 변화와 화면 열기·닫기 페이드·슬라이드를 UI 시계로 진행.
+    Headless 테스트는 UI 시계를 직접 정해 애니메이션 중간 프레임 Golden도 결정적으로 비교
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
+- **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
+  `OverlayDrawList` 아래로 옮기기 -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.
 - **완료 조건 밖 후보**
   - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기
   - 게임패드 마무리: 마지막으로 쓴 입력 장치에 맞춘 버튼 안내 아이콘 바꾸기와 진동(럼블).
     게임패드 버튼·스틱·데드존 입력과 연결·해제는 이미 있습니다(`content/config/input_actions.json`).
+  - 디자이너가 만드는 키프레임 UI 클립(`UiAnimation`)
+  - 게임 엔티티 `Uuid`를 따라가는 월드 고정 UI(이름표 등)
+  - UI 머티리얼·셰이더 슬롯 효과: 디졸브, 글로우, 왜곡, 색수차
+  - UI 파티클
+  - `ImageNode`에 오프스크린 RenderTarget을 붙여 UI 안에 3D 캐릭터·미니맵 보이기
+  - 타임라인·컷신이 움직이는 UI(자막, 레터박스)
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플의 상호작용 안내·메모·인벤토리·메뉴와 First Person Sample 조준점이 `plana::ui`로 동작
   - 윈도우 없는 `PLANA_HEADLESS_ONLY` / CI 환경에서 `.ui.json` UI Golden Diff·포커스 이동 자동 테스트 통과
