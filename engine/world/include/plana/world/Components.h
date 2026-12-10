@@ -251,6 +251,14 @@ struct GlobalVisibilityComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Whether Entity is drawn (World::IsVisible) in a World or a system view that reads GlobalVisibility: visible until
+// world.sync_transforms first reaches it.
+template <typename SourceType>
+[[nodiscard]] bool IsShown(const SourceType& Source, EntityId Entity) {
+    const auto* Global = Source.template TryGet<GlobalVisibilityComponent>(Entity);
+    return Global == nullptr || Global->Visible;
+}
+
 // Split-Sum IBL sky environment and look profiles (sun shadow settings live on DirectionalLightComponent).
 struct EnvironmentComponent {
     core::Vec3 SkyZenithColor{0.10f, 0.27f, 0.68f};

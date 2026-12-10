@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "LookTuningServices.h"
+#include "RenderExtract.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -78,14 +79,10 @@ struct Runtime::Impl {
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
     EnvironmentTuningStore EnvironmentTuning;
-    RenderLookLutCache LookLutCache;
     // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
     // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
     // snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
-    // Skinned models already reported as drawn by a Mesh without a SkinnedMesh (RenderSync.cpp), so the error is
-    // logged once per model, not every frame.
-    std::unordered_set<std::string> ReportedUnskinnedModels;
     std::string WatchedSceneLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
@@ -142,8 +139,21 @@ struct Runtime::Impl {
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
 
-    // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
-    render::MotionHistoryCache MotionHistory;
+    // runtime.render_extract's service: the look stores and config it reads, and its caches between frames.
+    RenderExtractor Extractor{RenderExtractor::Sources{
+        .Config = Config,
+        .Vfs = Vfs,
+        .Stats = Stats,
+        .PlatformLayer = PlatformLayer,
+        .RendererLayer = RendererLayer,
+        .RenderTuning = RenderTuning,
+        .ToonTuning = ToonTuning,
+        .PostProcessTuning = PostProcessTuning,
+        .EnvironmentTuning = EnvironmentTuning,
+        .MaterialOverrides = MaterialOverrides,
+        .FreeCameraEnabled = FreeCameraEnabled,
+        .PendingRigLook = PendingRigLook,
+    }};
     std::array<std::vector<StageCallbackEntry>, static_cast<usize>(world::SystemStage::Count)> StageCallbacks{};
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;

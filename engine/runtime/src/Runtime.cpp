@@ -657,7 +657,7 @@ void Runtime::Shutdown() {
         CallbackList.clear();
     }
     Self->BoundaryHooks.clear();
-    Self->MotionHistory.Clear();
+    Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
     Self->SimulationPaused = false;
     Self->FullReloadRequested = false;
@@ -1417,7 +1417,7 @@ core::Json Runtime::Inspect() const {
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},
-        {"color_lut", Self->LookLutCache.Inspect()},
+        {"color_lut", Self->Extractor.LookLutCache.Inspect()},
         {"engine_tuning", Self->EngineTuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},

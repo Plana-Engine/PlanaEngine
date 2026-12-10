@@ -480,8 +480,6 @@ private:
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene
     // (world.select_active_camera in RenderSync), so every reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
-    // runtime.render_extract's body: the RenderScene of the world poses and active camera as they are (read only).
-    [[nodiscard]] render::RenderScene ExtractWorldRenderScene(const RenderExtractOptions& Options);
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
     // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.
     void RecordRenderInterpolation();

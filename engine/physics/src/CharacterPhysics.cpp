@@ -896,7 +896,7 @@ void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld Target
 
 void EmitCharacterDebugDraw(
     const JoltSimulationState& Sim,
-    const world::World& TargetWorld,
+    PhysicsDebugDrawWorld TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
@@ -912,8 +912,7 @@ void EmitCharacterDebugDraw(
             continue;
         }
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        const auto* CharacterRun =
-            std::as_const(TargetWorld).TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
+        const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr ||
             TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity) ||
             CharacterRun->State == CharacterMovementState::ExternalControl ||
