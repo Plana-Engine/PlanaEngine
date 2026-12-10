@@ -263,74 +263,61 @@ TEST_CASE("Cooker builds the MMD rig from the PMX converter's extras", "[cooker]
             ]
         }}
     })");
-    asset::MmdRigData Rig{};
-    std::string Error;
-    REQUIRE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
+    core::Result<asset::MmdRigData> Rig = cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint);
+    REQUIRE(Rig);
     // Layer 0 before layer 1, after-physics last; node 20 left out.
-    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u, 3u, 1u, 2u});
-    REQUIRE(Rig.IkChains.size() == 1u);
-    CHECK(Rig.IkChains[0].IkJoint == 3u);
-    CHECK(Rig.IkChains[0].EffectorJoint == 2u);
-    CHECK(Rig.IkChains[0].LoopCount == 30u);
-    REQUIRE(Rig.IkChains[0].Links.size() == 1u);
-    CHECK(Rig.IkChains[0].Links[0].HasLimit);
-    REQUIRE(Rig.Appends.size() == 1u);
-    CHECK(Rig.Appends[0].Ratio == -0.5f);
+    CHECK(Rig->EvaluationOrder == std::vector<u32>{0u, 3u, 1u, 2u});
+    REQUIRE(Rig->IkChains.size() == 1u);
+    CHECK(Rig->IkChains[0].IkJoint == 3u);
+    CHECK(Rig->IkChains[0].EffectorJoint == 2u);
+    CHECK(Rig->IkChains[0].LoopCount == 30u);
+    REQUIRE(Rig->IkChains[0].Links.size() == 1u);
+    CHECK(Rig->IkChains[0].Links[0].HasLimit);
+    REQUIRE(Rig->Appends.size() == 1u);
+    CHECK(Rig->Appends[0].Ratio == -0.5f);
 
     // No extras.mmd: no rig, no error.
-    REQUIRE(cooker::BuildMmdRigFromGltfExtras(plana::test::ParseJsonText(R"({"asset":{}})"), NodeToJoint, Rig, Error));
-    CHECK(Rig.IsEmpty());
+    Rig = cooker::BuildMmdRigFromGltfExtras(plana::test::ParseJsonText(R"({"asset":{}})"), NodeToJoint);
+    REQUIRE(Rig);
+    CHECK(Rig->IsEmpty());
 
     // extras.mmd is read strictly: a wrong type or an unknown key fails with its JSON path.
-    CHECK_FALSE(
-        cooker::BuildMmdRigFromGltfExtras(
-            plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
-            NodeToJoint,
-            Rig,
-            Error
-        )
+    Rig = cooker::BuildMmdRigFromGltfExtras(
+        plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [{"node": 13, "loop_count": "many"}]}}})"),
+        NodeToJoint
     );
-    CHECK(Error.find("extras.mmd.ik[0].loop_count") != std::string::npos);
-    CHECK(Rig.IsEmpty());
-    CHECK_FALSE(
-        cooker::BuildMmdRigFromGltfExtras(
-            plana::test::ParseJsonText(R"({"extras": {"mmd": {"append": [{"node": 11, "ratoi": 0.5}]}}})"),
-            NodeToJoint,
-            Rig,
-            Error
-        )
+    REQUIRE_FALSE(Rig);
+    CHECK(Rig.error().Message.find("extras.mmd.ik[0].loop_count") != std::string::npos);
+    Rig = cooker::BuildMmdRigFromGltfExtras(
+        plana::test::ParseJsonText(R"({"extras": {"mmd": {"append": [{"node": 11, "ratoi": 0.5}]}}})"),
+        NodeToJoint
     );
-    CHECK(Error.find("ratoi") != std::string::npos);
+    REQUIRE_FALSE(Rig);
+    CHECK(Rig.error().Message.find("ratoi") != std::string::npos);
     // A limit angle of zero or below falls back to the PMX default of 2 radians; loop counts clamp to 1..1024.
-    REQUIRE(
-        cooker::BuildMmdRigFromGltfExtras(
-            plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [
+    Rig = cooker::BuildMmdRigFromGltfExtras(
+        plana::test::ParseJsonText(R"({"extras": {"mmd": {"ik": [
             {"node": 13, "target": 12, "limit_angle": 0.0, "loop_count": 0, "links": [{"node": 11}]},
             {"node": 13, "target": 12, "limit_angle": -1.0, "loop_count": 5000, "links": [{"node": 11}]},
             {"node": 13, "target": 12, "limit_angle": 0.25, "links": [{"node": 11}]}
         ]}}})"),
-            NodeToJoint,
-            Rig,
-            Error
-        )
+        NodeToJoint
     );
-    REQUIRE(Rig.IkChains.size() == 3u);
-    CHECK(Rig.IkChains[0].LimitAngle == 2.0f);
-    CHECK(Rig.IkChains[0].LoopCount == 1u);
-    CHECK(Rig.IkChains[1].LimitAngle == 2.0f);
-    CHECK(Rig.IkChains[1].LoopCount == 1024u);
-    CHECK(Rig.IkChains[2].LimitAngle == 0.25f);
-    CHECK(Rig.IkChains[2].LoopCount == 40u);
+    REQUIRE(Rig);
+    REQUIRE(Rig->IkChains.size() == 3u);
+    CHECK(Rig->IkChains[0].LimitAngle == 2.0f);
+    CHECK(Rig->IkChains[0].LoopCount == 1u);
+    CHECK(Rig->IkChains[1].LimitAngle == 2.0f);
+    CHECK(Rig->IkChains[1].LoopCount == 1024u);
+    CHECK(Rig->IkChains[2].LimitAngle == 0.25f);
+    CHECK(Rig->IkChains[2].LoopCount == 40u);
     // Other tools' extras are left alone.
-    REQUIRE(
-        cooker::BuildMmdRigFromGltfExtras(
-            plana::test::ParseJsonText(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
-            NodeToJoint,
-            Rig,
-            Error
-        )
+    Rig = cooker::BuildMmdRigFromGltfExtras(
+        plana::test::ParseJsonText(R"({"extras": {"author": "someone", "mmd": {"bones": [{"node": 10}]}}})"),
+        NodeToJoint
     );
-    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u});
+    REQUIRE(Rig);
+    CHECK(Rig->EvaluationOrder == std::vector<u32>{0u});
 }
 
 TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[cooker]") {
@@ -371,21 +358,21 @@ TEST_CASE("Cooker reads every key the PMX converter writes into extras.mmd", "[c
             ]
         }}
     })");
-    asset::MmdRigData Rig{};
-    std::string Error;
-    REQUIRE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
-    CHECK(Error.empty());
-    CHECK(Rig.EvaluationOrder == std::vector<u32>{0u, 1u, 2u, 3u});
-    REQUIRE(Rig.IkChains.size() == 1u);
-    CHECK(Rig.IkChains[0].Links.size() == 2u);
-    REQUIRE(Rig.Appends.size() == 1u);
-    CHECK(Rig.Appends[0].Ratio == 0.5f);
+    core::Result<asset::MmdRigData> Rig = cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint);
+    REQUIRE(Rig);
+    CHECK(Rig->EvaluationOrder == std::vector<u32>{0u, 1u, 2u, 3u});
+    REQUIRE(Rig->IkChains.size() == 1u);
+    CHECK(Rig->IkChains[0].Links.size() == 2u);
+    REQUIRE(Rig->Appends.size() == 1u);
+    CHECK(Rig->Appends[0].Ratio == 0.5f);
 
     // The keys the rig skips are named one by one: a misspelled one still fails with its path.
     Gltf["extras"]["mmd"]["bones"][0]["nmae"] = "typo";
-    CHECK_FALSE(cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint, Rig, Error));
-    CHECK(Error.find("extras.mmd.bones[0]") != std::string::npos);
-    CHECK(Error.find("'nmae'") != std::string::npos);
+    Rig = cooker::BuildMmdRigFromGltfExtras(Gltf, NodeToJoint);
+    REQUIRE_FALSE(Rig);
+    CHECK(Rig.error().Code == core::ErrorCode::InvalidData);
+    CHECK(Rig.error().Message.find("extras.mmd.bones[0]") != std::string::npos);
+    CHECK(Rig.error().Message.find("'nmae'") != std::string::npos);
 }
 
 #endif

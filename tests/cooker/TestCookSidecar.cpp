@@ -17,9 +17,12 @@
 namespace {
 
 [[nodiscard]] std::string SidecarError(std::string_view Text) {
-    plana::cooker::CookSidecar Sidecar;
-    std::string Error;
-    return plana::cooker::ParseCookSidecar(Text, Sidecar, Error) ? std::string{"<accepted>"} : Error;
+    const plana::core::Result<plana::cooker::CookSidecar> Parsed = plana::cooker::ParseCookSidecar(Text);
+    if (Parsed) {
+        return "<accepted>";
+    }
+    CHECK(Parsed.error().Code == plana::core::ErrorCode::InvalidData);
+    return Parsed.error().Message;
 }
 
 }  // namespace
@@ -30,9 +33,9 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     std::ifstream File(std::string(PLANA_TEST_CONTENT_DIR) + "/models/toon_test_kit/toon_test_kit.cook.json");
     REQUIRE(File.is_open());
     const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    cooker::CookSidecar Sidecar;
-    std::string Error;
-    REQUIRE(cooker::ParseCookSidecar(Text, Sidecar, Error));
+    const core::Result<cooker::CookSidecar> Parsed = cooker::ParseCookSidecar(Text);
+    REQUIRE(Parsed);
+    const cooker::CookSidecar& Sidecar = *Parsed;
     CHECK(Sidecar.OutlineNormals);
     REQUIRE(Sidecar.Materials.size() >= 3u);
     CHECK(Sidecar.Materials[0].Match == "*");
@@ -44,15 +47,12 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
     CHECK(Sidecar.Materials[1].LookFields == core::Json{{"role", "Face"}});
 
     SECTION("name rules, PMX summaries and absent keys") {
-        cooker::CookSidecar Pmx;
-        REQUIRE(
-            cooker::ParseCookSidecar(
-                R"({"materials": [{"name": "Body", "ramp": "r.png", "matcap": "m.png", "outline": false}],
-                "mmd": {"bones": 3}})",
-                Pmx,
-                Error
-            )
+        const core::Result<cooker::CookSidecar> ParsedPmx = cooker::ParseCookSidecar(
+            R"({"materials": [{"name": "Body", "ramp": "r.png", "matcap": "m.png", "outline": false}],
+                "mmd": {"bones": 3}})"
         );
+        REQUIRE(ParsedPmx);
+        const cooker::CookSidecar& Pmx = *ParsedPmx;
         CHECK_FALSE(Pmx.OutlineNormals);
         REQUIRE(Pmx.Materials.size() == 1u);
         CHECK(Pmx.Materials[0].Name.value_or("") == "Body");
@@ -61,21 +61,18 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Pmx.Materials[0].MatCap == "m.png");
         CHECK(Pmx.Materials[0].LookFields == core::Json{{"outline", false}});
 
-        cooker::CookSidecar Detail;
-        REQUIRE(
-            cooker::ParseCookSidecar(
-                R"({"materials": [{"match": "Tile", "detail_normal": "tile_detail.png", "detail_uv_scale": 4}]})",
-                Detail,
-                Error
-            )
+        const core::Result<cooker::CookSidecar> ParsedDetail = cooker::ParseCookSidecar(
+            R"({"materials": [{"match": "Tile", "detail_normal": "tile_detail.png", "detail_uv_scale": 4}]})"
         );
+        REQUIRE(ParsedDetail);
+        const cooker::CookSidecar& Detail = *ParsedDetail;
         REQUIRE(Detail.Materials.size() == 1u);
         CHECK(Detail.Materials[0].DetailNormal == "tile_detail.png");
         CHECK(Detail.Materials[0].LookFields == core::Json{{"detail_uv_scale", 4}});
 
-        cooker::CookSidecar Empty;
-        REQUIRE(cooker::ParseCookSidecar("{}", Empty, Error));
-        CHECK(Empty.Materials.empty());
+        const core::Result<cooker::CookSidecar> Empty = cooker::ParseCookSidecar("{}");
+        REQUIRE(Empty);
+        CHECK(Empty->Materials.empty());
     }
 
     SECTION("malformed sidecars name the bad key") {

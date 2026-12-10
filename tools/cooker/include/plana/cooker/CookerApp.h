@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::cooker {
@@ -22,13 +23,8 @@ struct CookerCliOptions {
     bool ShowHelp = false;
 };
 
-struct CookerParseResult {
-    bool Ok = true;
-    CookerCliOptions Options{};
-    std::string ErrorMessage;
-};
-
-[[nodiscard]] CookerParseResult ParseCookerArgs(std::span<const std::string_view> Args);
+// --help gives options with ShowHelp set and stops reading; otherwise --input is required.
+[[nodiscard]] core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view> Args);
 [[nodiscard]] std::string GetCookerUsageText();
 [[nodiscard]] i32 RunCookerCli(std::span<const std::string_view> Args);
 

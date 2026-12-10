@@ -7,6 +7,7 @@
 #include <numbers>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestTemporaryPath.h"
@@ -86,14 +87,14 @@ constexpr u32 FirstClick = 1000u;
 
 struct CookedTrack {
     cooker::DecodedAudio Source;
-    cooker::AudioCookResult Cooked;
+    core::Result<cooker::CookedAudio> Cooked;
 };
 
 [[nodiscard]] const CookedTrack& GetTrack() {
     static const CookedTrack Track = [] {
-        CookedTrack Result{.Source = MakeClickTrack(12u), .Cooked = {}};
-        Result.Cooked = cooker::CookAudioData(Result.Source, core::Uuid{});
-        return Result;
+        cooker::DecodedAudio Source = MakeClickTrack(12u);
+        core::Result<cooker::CookedAudio> Cooked = cooker::CookAudioData(Source, core::Uuid{});
+        return CookedTrack{.Source = std::move(Source), .Cooked = std::move(Cooked)};
     }();
     return Track;
 }
@@ -102,7 +103,7 @@ struct CookedTrack {
     std::string Error;
     REQUIRE(Engine.Initialize({}, Error));
     const audio::AudioStreamHandle Music =
-        Engine.OpenStreamFromMemory(GetTrack().Cooked.ContainerBytes, "clicks", Error);
+        Engine.OpenStreamFromMemory(GetTrack().Cooked->ContainerBytes, "clicks", Error);
     INFO(Error);
     REQUIRE(Music.IsValid());
     return Music;
@@ -112,21 +113,22 @@ struct CookedTrack {
 
 TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][cooker]") {
     const CookedTrack& Track = GetTrack();
-    INFO(Track.Cooked.ErrorMessage);
-    REQUIRE(Track.Cooked.Success);
-    CHECK(Track.Cooked.TotalFrames == TwelveSec);
-    CHECK(Track.Cooked.PreSkipSamples > 0u);
-    CHECK(static_cast<u64>(Track.Cooked.PacketCount) * asset::PaudioOpusFramesPerPacket >= Track.Cooked.TotalFrames);
+    if (!Track.Cooked) {
+        FAIL(Track.Cooked.error().Message);
+    }
+    CHECK(Track.Cooked->TotalFrames == TwelveSec);
+    CHECK(Track.Cooked->PreSkipSamples > 0u);
+    CHECK(static_cast<u64>(Track.Cooked->PacketCount) * asset::PaudioOpusFramesPerPacket >= Track.Cooked->TotalFrames);
     // 160 kbps stereo: about 20 KB per second.
-    CHECK(Track.Cooked.ContainerBytes.size() < 12ULL * 25000ULL);
+    CHECK(Track.Cooked->ContainerBytes.size() < 12ULL * 25000ULL);
 
     audio::AudioEngine Engine;
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
-    CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked.TotalFrames);
+    CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked->TotalFrames);
     CHECK(Engine.Inspect()["streams"].Elements()[0]["source"] == "paudio");
     REQUIRE(Engine.Play(Music));
     const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
-    CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked.TotalFrames);
+    CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked->TotalFrames);
 
     // Click onsets survive the Opus round trip on the exact frame.
     const u64 Clicks = (TwelveSec - FirstClick) / ClickSpacing;
@@ -159,7 +161,7 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
 }
 
 TEST_CASE("A .paudio seek gives the same samples whatever the previous position", "[audio][cooker]") {
-    REQUIRE(GetTrack().Cooked.Success);
+    REQUIRE(GetTrack().Cooked);
     constexpr u64 Target = (5u * SampleRate64) + 777u;
 
     const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayTicks) {
@@ -241,30 +243,32 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     }
 
     const std::filesystem::path Cooked = Directory / "cooked";
-    const cooker::AudioCookSummary Summary = cooker::CookAudioFile(Wav.string(), Cooked.string());
-    INFO(Summary.ErrorMessage);
-    REQUIRE(Summary.Success);
-    CHECK(Summary.LogicalKey == "engine://music/tone");
-    CHECK(Summary.Channels == 1u);
-    CHECK(Summary.TotalFrames >= 47990u);
-    CHECK(Summary.TotalFrames <= 48010u);
-    CHECK(std::filesystem::exists(Cooked / (Summary.ContentHash.ToString() + ".passet")));
+    const core::Result<cooker::AudioCookSummary> Summary = cooker::CookAudioFile(Wav.string(), Cooked.string());
+    if (!Summary) {
+        FAIL(Summary.error().Message);
+    }
+    CHECK(Summary->LogicalKey == "engine://music/tone");
+    CHECK(Summary->Channels == 1u);
+    CHECK(Summary->TotalFrames >= 47990u);
+    CHECK(Summary->TotalFrames <= 48010u);
+    CHECK(std::filesystem::exists(Cooked / (Summary->ContentHash.ToString() + ".passet")));
 
     // Closed before cooking again: Windows cannot replace a file that is still open.
     const core::Json Manifest = plana::test::ReadJsonFile(Cooked / "asset_manifest.json");
     REQUIRE(Manifest["assets"].Contains("engine://music/tone"));
     CHECK(Manifest["assets"]["engine://music/tone"]["kind"] == "Audio");
-    CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary.CookedRelativePath);
+    CHECK(Manifest["assets"]["engine://music/tone"]["cooked_path"] == Summary->CookedRelativePath);
 
     // Cooking again is a no-op.
-    const cooker::AudioCookSummary Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
-    INFO(Again.ErrorMessage);
-    REQUIRE(Again.Success);
-    CHECK(Again.SkippedUpToDate);
-    CHECK(Again.ContentHash == Summary.ContentHash);
+    const core::Result<cooker::AudioCookSummary> Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
+    if (!Again) {
+        FAIL(Again.error().Message);
+    }
+    CHECK(Again->SkippedUpToDate);
+    CHECK(Again->ContentHash == Summary->ContentHash);
 
     // The mono stream plays in the stereo engine.
-    std::ifstream PassetIn(Cooked / (Summary.ContentHash.ToString() + ".passet"), std::ios::binary);
+    std::ifstream PassetIn(Cooked / (Summary->ContentHash.ToString() + ".passet"), std::ios::binary);
     std::vector<u8> Passet((std::istreambuf_iterator<char>(PassetIn)), std::istreambuf_iterator<char>());
     audio::AudioEngine Engine;
     std::string Error;
@@ -282,13 +286,13 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     CHECK(Peak > 0.4f);
 
     // A truncated container is rejected.
-    std::vector<u8> Broken = GetTrack().Cooked.ContainerBytes;
+    std::vector<u8> Broken = GetTrack().Cooked->ContainerBytes;
     Broken.resize(Broken.size() / 2u);
     const audio::AudioStreamHandle BrokenStream = Engine.OpenStreamFromMemory(std::move(Broken), "broken", Error);
     CHECK_FALSE(BrokenStream.IsValid());
 
     // A packet count larger than the packet chunk can hold is rejected before anything is allocated for it.
-    std::vector<u8> Inflated = GetTrack().Cooked.ContainerBytes;
+    std::vector<u8> Inflated = GetTrack().Cooked->ContainerBytes;
     asset::AssetContainerHeader Header{};
     std::memcpy(&Header, Inflated.data(), sizeof(Header));
     bool Patched = false;

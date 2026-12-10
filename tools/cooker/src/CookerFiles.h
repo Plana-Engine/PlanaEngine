@@ -11,6 +11,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
@@ -67,16 +68,14 @@ enum class CookedFileWrite : u8 {
 // Writes the manifest as canonical JSON (atomic).
 [[nodiscard]] bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
 
-struct CookedFileResult {
-    bool Success = false;
+struct CookedFile {
     bool SkippedUpToDate = false;
     std::string CookedRelativePath;
     std::string ManifestPath;
-    std::string ErrorMessage;
 };
 
 // Single-file cookers (audio, VMD): writes the .passet and merges its entry under LogicalKey into the manifest.
-[[nodiscard]] CookedFileResult WriteCookedAsset(
+[[nodiscard]] core::Result<CookedFile> WriteCookedAsset(
     const std::filesystem::path& OutputDirectory,
     std::string_view LogicalKey,
     asset::AssetKind Kind,

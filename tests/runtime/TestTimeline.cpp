@@ -345,13 +345,14 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "cooked");
-    const cooker::AudioCookSummary Cooked = cooker::CookAudioFile(
+    const core::Result<cooker::AudioCookSummary> Cooked = cooker::CookAudioFile(
         (test::GetContentDirectory() / "audio" / "stage_timeline_tone.wav").string(),
         (TemporaryContent / "cooked").string()
     );
-    INFO(Cooked.ErrorMessage);
-    REQUIRE(Cooked.Success);
-    REQUIRE(Cooked.LogicalKey == "engine://music/stage_timeline_tone");
+    if (!Cooked) {
+        FAIL(Cooked.error().Message);
+    }
+    REQUIRE(Cooked->LogicalKey == "engine://music/stage_timeline_tone");
 
     {
         const test::ScopedConsoleSilence Quiet;

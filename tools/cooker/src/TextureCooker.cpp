@@ -294,11 +294,12 @@ struct StbiImageFree {
 
 }  // namespace
 
-bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutImage, std::string& OutError) {
-    OutImage = DecodedImageRgba{};
+core::Result<DecodedImageRgba> DecodeImageBytes(std::span<const u8> EncodedBytes) {
     if (EncodedBytes.empty() || EncodedBytes.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
-        OutError = "Encoded image byte buffer is empty or exceeds maximum supported size";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "Encoded image byte buffer is empty or exceeds maximum supported size"
+        );
     }
 
     const auto* RawPtr = EncodedBytes.data();
@@ -307,29 +308,34 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
     i32 Width = 0;
     i32 Height = 0;
     i32 Channels = 0;
+    DecodedImageRgba OutImage{};
 
     if (stbi_is_hdr_from_memory(RawPtr, RawLength) != 0) {
         const std::unique_ptr<f32, StbiImageFree> Pixels{
             stbi_loadf_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4)
         };
         if (Pixels == nullptr || Width <= 0 || Height <= 0) {
-            OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_loadf_from_memory failed";
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_loadf_from_memory failed"
+            );
         }
         OutImage.Width = static_cast<u32>(Width);
         OutImage.Height = static_cast<u32>(Height);
         OutImage.IsHdrFloat = true;
         const usize FloatCount = static_cast<usize>(Width) * static_cast<usize>(Height) * 4u;
         OutImage.PixelsRgba32F.assign(Pixels.get(), Pixels.get() + FloatCount);
-        return true;
+        return OutImage;
     }
 
     const std::unique_ptr<stbi_uc, StbiImageFree> Pixels{
         stbi_load_from_memory(RawPtr, RawLength, &Width, &Height, &Channels, 4)
     };
     if (Pixels == nullptr || Width <= 0 || Height <= 0) {
-        OutError = stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_load_from_memory failed";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            stbi_failure_reason() != nullptr ? stbi_failure_reason() : "stbi_load_from_memory failed"
+        );
     }
 
     OutImage.Width = static_cast<u32>(Width);
@@ -337,27 +343,24 @@ bool DecodeImageBytes(std::span<const u8> EncodedBytes, DecodedImageRgba& OutIma
     OutImage.IsHdrFloat = false;
     const usize ByteCount = static_cast<usize>(Width) * static_cast<usize>(Height) * 4u;
     OutImage.PixelsRgba8.assign(Pixels.get(), Pixels.get() + ByteCount);
-    return true;
+    return OutImage;
 }
 
-bool DecodeImageFile(std::string_view PhysicalFilePath, DecodedImageRgba& OutImage, std::string& OutError) {
+core::Result<DecodedImageRgba> DecodeImageFile(std::string_view PhysicalFilePath) {
     std::ifstream Input(std::string(PhysicalFilePath), std::ios::binary | std::ios::ate);
     if (!Input.is_open()) {
-        OutError = "Could not open image file: " + std::string(PhysicalFilePath);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, "Could not open image file: " + std::string(PhysicalFilePath));
     }
     const std::streamsize Size = Input.tellg();
     if (Size <= 0) {
-        OutError = "Image file is empty: " + std::string(PhysicalFilePath);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "Image file is empty: " + std::string(PhysicalFilePath));
     }
     std::vector<u8> Bytes(static_cast<usize>(Size));
     Input.seekg(0, std::ios::beg);
     if (!Input.read(reinterpret_cast<char*>(Bytes.data()), Size)) {
-        OutError = "Failed reading image file: " + std::string(PhysicalFilePath);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, "Failed reading image file: " + std::string(PhysicalFilePath));
     }
-    return DecodeImageBytes(Bytes, OutImage, OutError);
+    return DecodeImageBytes(Bytes);
 }
 
 DecodedImageRgba CombineOrmImages(
@@ -402,16 +405,15 @@ DecodedImageRgba CombineOrmImages(
     return Out;
 }
 
-TextureCookResult CookDecodedTexture(
+core::Result<CookedTexture> CookDecodedTexture(
     const DecodedImageRgba& SourceImage,
     TextureSemantic Semantic,
     const core::Uuid& SourceHash,
     bool GenerateMipmaps
 ) {
-    TextureCookResult Result{};
+    CookedTexture Result{};
     if (SourceImage.Width == 0 || SourceImage.Height == 0) {
-        Result.ErrorMessage = "Invalid zero-sized source image";
-        return Result;
+        return core::Fail(core::ErrorCode::InvalidData, "Invalid zero-sized source image");
     }
 
     const bool CookHdr = SourceImage.IsHdrFloat || Semantic == TextureSemantic::HdrEnvironment;
@@ -461,8 +463,7 @@ TextureCookResult CookDecodedTexture(
     } else {
         if (SourceImage.PixelsRgba8.size() !=
             static_cast<usize>(SourceImage.Width) * static_cast<usize>(SourceImage.Height) * 4u) {
-            Result.ErrorMessage = "RGBA8 buffer size mismatch";
-            return Result;
+            return core::Fail(core::ErrorCode::InvalidData, "RGBA8 buffer size mismatch");
         }
 
         std::vector<u8> CurrentRgba = SourceImage.PixelsRgba8;
@@ -515,28 +516,22 @@ TextureCookResult CookDecodedTexture(
             Result.ContainerBytes,
             &Result.ContentHash
         )) {
-        Result.ErrorMessage = "SerializeAssetContainer failed for texture";
-        return Result;
+        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for texture");
     }
-
-    Result.Success = true;
     return Result;
 }
 
-TextureCookResult CookTextureFromBytes(
+core::Result<CookedTexture> CookTextureFromBytes(
     std::span<const u8> EncodedBytes,
     TextureSemantic Semantic,
     const core::Uuid& SourceHash,
     bool GenerateMipmaps
 ) {
-    DecodedImageRgba Decoded{};
-    std::string Error;
-    if (!DecodeImageBytes(EncodedBytes, Decoded, Error)) {
-        TextureCookResult Failed{};
-        Failed.ErrorMessage = std::move(Error);
-        return Failed;
+    const core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(EncodedBytes);
+    if (!Decoded) {
+        return core::Fail(Decoded.error());
     }
-    return CookDecodedTexture(Decoded, Semantic, SourceHash, GenerateMipmaps);
+    return CookDecodedTexture(*Decoded, Semantic, SourceHash, GenerateMipmaps);
 }
 
 bool IsImageSourceExtension(std::string_view Extension) {
@@ -544,7 +539,7 @@ bool IsImageSourceExtension(std::string_view Extension) {
     return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga";
 }
 
-ImageCookSummary CookImageFile(
+core::Result<ImageCookSummary> CookImageFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedDirectory,
     std::string_view LogicalKey,
@@ -553,49 +548,44 @@ ImageCookSummary CookImageFile(
 ) {
     ImageCookSummary Summary{};
     if (!LogicalKey.empty() && !HasContentRoot(LogicalKey)) {
-        Summary.ErrorMessage = MissingContentRootError(LogicalKey);
-        return Summary;
+        return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(LogicalKey));
     }
     const std::filesystem::path InPath = Utf8ToPath(InputPhysicalPath);
     std::vector<u8> Source;
     {
         std::ifstream In(InPath, std::ios::binary);
         if (!In.is_open()) {
-            Summary.ErrorMessage = "cannot open image: " + PathToUtf8(InPath);
-            return Summary;
+            return core::Fail(core::ErrorCode::IoFailed, "cannot open image: " + PathToUtf8(InPath));
         }
         Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
     }
-    const TextureCookResult Cooked = CookTextureFromBytes(
+    const core::Result<CookedTexture> Cooked = CookTextureFromBytes(
         Source,
         TextureSemantic::BaseColorSrgb,
         asset::ComputeContentHash128(Source),
         GenerateMipmaps
     );
-    if (!Cooked.Success) {
-        Summary.ErrorMessage = PathToUtf8(InPath) + ": " + Cooked.ErrorMessage;
-        return Summary;
+    if (!Cooked) {
+        return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }
     Summary.LogicalKey =
         LogicalKey.empty() ? ("engine://textures/" + PathToUtf8(InPath.stem())) : std::string(LogicalKey);
-    Summary.Width = Cooked.Header.Width;
-    Summary.Height = Cooked.Header.Height;
-    const CookedFileResult Written = WriteCookedAsset(
+    Summary.Width = Cooked->Header.Width;
+    Summary.Height = Cooked->Header.Height;
+    const core::Result<CookedFile> Written = WriteCookedAsset(
         Utf8ToPath(OutputCookedDirectory),
         Summary.LogicalKey,
         asset::AssetKind::Texture,
-        Cooked.ContentHash,
-        Cooked.ContainerBytes,
+        Cooked->ContentHash,
+        Cooked->ContainerBytes,
         ForceRecook
     );
-    Summary.SkippedUpToDate = Written.SkippedUpToDate;
-    Summary.CookedRelativePath = Written.CookedRelativePath;
-    Summary.ManifestPath = Written.ManifestPath;
-    if (!Written.Success) {
-        Summary.ErrorMessage = Written.ErrorMessage;
-        return Summary;
+    if (!Written) {
+        return core::Fail(Written.error());
     }
-    Summary.Success = true;
+    Summary.SkippedUpToDate = Written->SkippedUpToDate;
+    Summary.CookedRelativePath = Written->CookedRelativePath;
+    Summary.ManifestPath = Written->ManifestPath;
     return Summary;
 }
 

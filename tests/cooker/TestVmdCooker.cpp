@@ -265,15 +265,16 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
     const std::vector<u8> Vmd = MakeVmd();
     cooker::VmdCookOptions Options{};
     Options.ModelPrefix = "engine://models/test";
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(Vmd, MakeModelGltf(), Options);
-    INFO(Baked.ErrorMessage);
-    REQUIRE(Baked.Success);
-    const asset::AnimationAssetData& Clip = Baked.Clip;
+    const core::Result<cooker::BakedVmdMotion> Baked = cooker::BakeVmdMotion(Vmd, MakeModelGltf(), Options);
+    if (!Baked) {
+        FAIL(Baked.error().Message);
+    }
+    const asset::AnimationAssetData& Clip = Baked->Clip;
     CHECK(Clip.DurationSec == 2.0f);
-    CHECK(Baked.Stats.BoneChannels == 2u);
-    REQUIRE(Baked.Stats.UnmatchedBones.size() == 1u);
-    CHECK(Baked.Stats.UnmatchedBones[0] == ToHex("NoSuchBone"));
-    CHECK(Baked.Stats.KeptSamples < Baked.Stats.BakedSamples);
+    CHECK(Baked->Stats.BoneChannels == 2u);
+    REQUIRE(Baked->Stats.UnmatchedBones.size() == 1u);
+    CHECK(Baked->Stats.UnmatchedBones[0] == ToHex("NoSuchBone"));
+    CHECK(Baked->Stats.KeptSamples < Baked->Stats.BakedSamples);
 
     SECTION("bone curves are exact at every tick, in the engine frame") {
         const asset::AnimationChannelBinaryDescription* const Move =
@@ -383,11 +384,13 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
         std::ofstream(ModelPath) << MakeModelGltf();
     }
     const std::filesystem::path Cooked = Directory / "cooked";
-    const cooker::VmdCookSummary Summary = cooker::CookVmdFile(VmdPath.string(), ModelPath.string(), Cooked.string());
-    INFO(Summary.ErrorMessage);
-    REQUIRE(Summary.Success);
-    CHECK(Summary.LogicalKey == "engine://motions/dance");
-    CHECK(Summary.CutTimes.size() == 1u);
+    const core::Result<cooker::VmdCookSummary> Summary =
+        cooker::CookVmdFile(VmdPath.string(), ModelPath.string(), Cooked.string());
+    if (!Summary) {
+        FAIL(Summary.error().Message);
+    }
+    CHECK(Summary->LogicalKey == "engine://motions/dance");
+    CHECK(Summary->CutTimes.size() == 1u);
 
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsConfig{};
@@ -403,7 +406,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
         REQUIRE(Clip != nullptr);
         CHECK(Clip->ClipName == "dance");
         CHECK(Clip->DurationSec == 2.0f);
-        CHECK(Clip->CutTimes == Summary.CutTimes);
+        CHECK(Clip->CutTimes == Summary->CutTimes);
         CHECK(std::ranges::any_of(Clip->Channels, [](const asset::AnimationChannelBinaryDescription& Channel) {
             return Channel.TargetProperty == asset::AnimationTargetProperty::CameraOrbit;
         }));
@@ -446,12 +449,15 @@ TEST_CASE("Cooker CLI cooks a VMD whose path has Japanese characters", "[cooker]
 }
 
 TEST_CASE("VMD cooker rejects a model without the converter's rig table", "[cooker][anim]") {
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), R"({"asset":{"version":"2.0"}})");
-    CHECK_FALSE(Baked.Success);
-    CHECK(Baked.ErrorMessage.find("extras.mmd") != std::string::npos);
+    const core::Result<cooker::BakedVmdMotion> Baked =
+        cooker::BakeVmdMotion(MakeVmd(), R"({"asset":{"version":"2.0"}})");
+    REQUIRE_FALSE(Baked);
+    CHECK(Baked.error().Message.find("extras.mmd") != std::string::npos);
     const std::vector<u8> Full = MakeVmd();
     const std::vector<u8> Truncated(Full.begin(), Full.begin() + 40);
-    CHECK_FALSE(cooker::BakeVmdMotion(Truncated, MakeModelGltf()).Success);
+    const core::Result<cooker::BakedVmdMotion> TruncatedBake = cooker::BakeVmdMotion(Truncated, MakeModelGltf());
+    REQUIRE_FALSE(TruncatedBake);
+    CHECK(TruncatedBake.error().Code == core::ErrorCode::InvalidData);
 }
 
 TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", "[cooker][anim]") {
@@ -460,13 +466,14 @@ TEST_CASE("VMD joint indices follow the skeleton order the glTF cooker writes", 
     core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
     Gltf["nodes"][0]["children"] = {4, 3};
     Gltf["nodes"].PushBack({{"name", "Gap"}, {"children", {1}}});
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
-    INFO(Baked.ErrorMessage);
-    REQUIRE(Baked.Success);
+    const core::Result<cooker::BakedVmdMotion> Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
+    if (!Baked) {
+        FAIL(Baked.error().Message);
+    }
     const asset::AnimationChannelBinaryDescription* const Move =
-        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center");
+        FindChannel(Baked->Clip, asset::AnimationTargetProperty::Translation, "Center");
     const asset::AnimationChannelBinaryDescription* const Long =
-        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
+        FindChannel(Baked->Clip, asset::AnimationTargetProperty::Rotation, "mmd_3");
     REQUIRE(Move != nullptr);
     REQUIRE(Long != nullptr);
     CHECK(Move->TargetJointIndex == 2u);
@@ -478,22 +485,23 @@ TEST_CASE("VMD motion of a root joint takes the glTF cooker's turn to the engine
     // about +Y (glTF +Z front to engine -Z front), so its baked motion is turned the same way.
     core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
     Gltf["skins"][0]["joints"] = {1, 2, 3};
-    const cooker::VmdBakeResult Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
-    INFO(Baked.ErrorMessage);
-    REQUIRE(Baked.Success);
+    const core::Result<cooker::BakedVmdMotion> Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
+    if (!Baked) {
+        FAIL(Baked.error().Message);
+    }
     const asset::AnimationChannelBinaryDescription* const Move =
-        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Translation, "Center");
+        FindChannel(Baked->Clip, asset::AnimationTargetProperty::Translation, "Center");
     const asset::AnimationChannelBinaryDescription* const Turn =
-        FindChannel(Baked.Clip, asset::AnimationTargetProperty::Rotation, "Center");
+        FindChannel(Baked->Clip, asset::AnimationTargetProperty::Rotation, "Center");
     REQUIRE(Move != nullptr);
     REQUIRE(Turn != nullptr);
     // Midpoint: glTF (0.4, 0.64, -0.2) turned to (-0.4, 0.64, 0.2).
-    const std::vector<f32> Mid = Sample(Baked.Clip, *Move, 0.5f);
+    const std::vector<f32> Mid = Sample(Baked->Clip, *Move, 0.5f);
     CHECK(Near(Mid[0], -0.4f));
     CHECK(Near(Mid[1], 0.64f));
     CHECK(Near(Mid[2], 0.2f));
     // 45 degrees about glTF -Y after the half turn about +Y: 135 degrees about +Y.
-    const std::vector<f32> Q = Sample(Baked.Clip, *Turn, 0.5f);
+    const std::vector<f32> Q = Sample(Baked->Clip, *Turn, 0.5f);
     CHECK(Near(std::abs(Q[1]), std::sin(Pi * 3.0f / 8.0f), 1e-3f));
     CHECK(Near(std::abs(Q[3]), std::cos(Pi * 3.0f / 8.0f), 1e-3f));
     CHECK(Q[1] * Q[3] > 0.0f);
@@ -547,11 +555,10 @@ TEST_CASE("VMD cooker refuses malformed rig entries with an error naming the ent
     for (const BrokenCase& Case : Cases) {
         core::Json Gltf = plana::test::ParseJsonText(MakeModelGltf());
         Case.Break(Gltf);
-        cooker::VmdBakeResult Baked;
-        REQUIRE_NOTHROW(Baked = cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf)));
-        INFO(Baked.ErrorMessage);
-        CHECK_FALSE(Baked.Success);
-        CHECK(Baked.ErrorMessage.find(Case.Expected) != std::string::npos);
+        const core::Result<cooker::BakedVmdMotion> Baked =
+            cooker::BakeVmdMotion(MakeVmd(), core::ToCompactJsonText(Gltf));
+        REQUIRE_FALSE(Baked);
+        CHECK(Baked.error().Message.find(Case.Expected) != std::string::npos);
     }
 }
 
