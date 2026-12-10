@@ -50,6 +50,7 @@
 #include "plana/cooker/SourceConventions.h"
 #include "plana/cooker/SpringBoneCooker.h"
 #include "plana/cooker/TextureCooker.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -572,10 +573,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
             for (u32 TIndex = 0; TIndex < MorphTargetCount; ++TIndex) {
                 GatherSlice[TIndex] = Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + VIndex];
             }
-            const std::span<const u8> RawBytes(
-                reinterpret_cast<const u8*>(GatherSlice.data()),
-                GatherSlice.size() * sizeof(asset::MorphDeltaVertexBinary)
-            );
+            const std::span<const u8> RawBytes = core::BytesOfArray(GatherSlice);
             SourceVertexMorphHashes[VIndex] = asset::ComputeContentHash128(RawBytes);
         }
     }
@@ -981,38 +979,26 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkMeshHeader,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(&Result.Header),
-                sizeof(asset::MeshHeaderBinaryDescription)
-            ),
+            .Payload = core::BytesOf(Result.Header),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkSubmeshTable,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(CookedSubmeshes.data()),
-                CookedSubmeshes.size() * sizeof(asset::SubmeshBinaryDescription)
-            ),
+            .Payload = core::BytesOfArray(CookedSubmeshes),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkVertexBase,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(MergedVertices.data()),
-                MergedVertices.size() * sizeof(asset::PbrStaticVertex)
-            ),
+            .Payload = core::BytesOfArray(MergedVertices),
         }
     );
     if (HasExtra) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkVertexExtra,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(MergedExtra.data()),
-                    MergedExtra.size() * sizeof(asset::ExtraMeshVertex)
-                ),
+                .Payload = core::BytesOfArray(MergedExtra),
             }
         );
     }
@@ -1020,10 +1006,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkVertexSkin,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(MergedSkin.data()),
-                    MergedSkin.size() * sizeof(asset::SkinnedVertexBinary)
-                ),
+                .Payload = core::BytesOfArray(MergedSkin),
             }
         );
     }
@@ -1031,48 +1014,35 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkMorphTargetTable,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(MorphTargetTable.data()),
-                    MorphTargetTable.size() * sizeof(asset::MorphTargetBinaryDescription)
-                ),
+                .Payload = core::BytesOfArray(MorphTargetTable),
             }
         );
         if (!MorphNameBlob.empty()) {
             Chunks.push_back(
                 asset::AssetChunkWriteInput{
                     .ChunkId = asset::ChunkMorphTargetNames,
-                    .Payload =
-                        std::span<const u8>(reinterpret_cast<const u8*>(MorphNameBlob.data()), MorphNameBlob.size()),
+                    .Payload = core::TextBytes(MorphNameBlob),
                 }
             );
         }
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkVertexMorph,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(MergedMorphDeltas.data()),
-                    MergedMorphDeltas.size() * sizeof(asset::MorphDeltaVertexBinary)
-                ),
+                .Payload = core::BytesOfArray(MergedMorphDeltas),
             }
         );
     }
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkIndexU32,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(MergedIndices.data()),
-                MergedIndices.size() * sizeof(u32)
-            ),
+            .Payload = core::BytesOfArray(MergedIndices),
         }
     );
     if (!MaterialJsonString.empty()) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkMaterialRefTable,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(MaterialJsonString.data()),
-                    MaterialJsonString.size()
-                ),
+                .Payload = core::TextBytes(MaterialJsonString),
             }
         );
     }
@@ -1110,14 +1080,11 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
     const std::array<asset::AssetChunkWriteInput, 2> Chunks = {{
         {
             .ChunkId = asset::ChunkMaterialHeader,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(&Material.Description),
-                sizeof(asset::MaterialBinaryDescription)
-            ),
+            .Payload = core::BytesOf(Material.Description),
         },
         {
             .ChunkId = asset::ChunkJsonMetadata,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
+            .Payload = core::TextBytes(MetaText),
         },
     }};
 
@@ -1174,23 +1141,20 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkSkeletonHeader,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Hdr), sizeof(Hdr)),
+            .Payload = core::BytesOf(Hdr),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkSkeletonJoints,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(JointBins.data()),
-                JointBins.size() * sizeof(asset::SkeletonJointBinaryDescription)
-            ),
+            .Payload = core::BytesOfArray(JointBins),
         }
     );
     if (!NameBlob.empty()) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkSkeletonNames,
-                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(NameBlob.data()), NameBlob.size()),
+                .Payload = core::TextBytes(NameBlob),
             }
         );
     }
@@ -1199,7 +1163,7 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkSkeletonMmdRig,
-                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(RigText.data()), RigText.size()),
+                .Payload = core::TextBytes(RigText),
             }
         );
     }
@@ -1250,44 +1214,32 @@ core::Result<CookedAnimation> CookAnimationData(
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkAnimationHeader,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(&Hdr), sizeof(Hdr)),
+            .Payload = core::BytesOf(Hdr),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkAnimationChannels,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(Animation.Channels.data()),
-                Animation.Channels.size() * sizeof(asset::AnimationChannelBinaryDescription)
-            ),
+            .Payload = core::BytesOfArray(Animation.Channels),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkAnimationTimes,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(Animation.KeyframeTimes.data()),
-                Animation.KeyframeTimes.size() * sizeof(f32)
-            ),
+            .Payload = core::BytesOfArray(Animation.KeyframeTimes),
         }
     );
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkAnimationValues,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(Animation.KeyframeValues.data()),
-                Animation.KeyframeValues.size() * sizeof(f32)
-            ),
+            .Payload = core::BytesOfArray(Animation.KeyframeValues),
         }
     );
     if (!Animation.CutTimes.empty()) {
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkAnimationCuts,
-                .Payload = std::span<const u8>(
-                    reinterpret_cast<const u8*>(Animation.CutTimes.data()),
-                    Animation.CutTimes.size() * sizeof(f32)
-                ),
+                .Payload = core::BytesOfArray(Animation.CutTimes),
             }
         );
     }
@@ -1295,14 +1247,14 @@ core::Result<CookedAnimation> CookAnimationData(
         Chunks.push_back(
             asset::AssetChunkWriteInput{
                 .ChunkId = asset::ChunkAnimationJointNames,
-                .Payload = std::span<const u8>(reinterpret_cast<const u8*>(NamesText.data()), NamesText.size()),
+                .Payload = core::TextBytes(NamesText),
             }
         );
     }
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkJsonMetadata,
-            .Payload = std::span<const u8>(reinterpret_cast<const u8*>(MetaText.data()), MetaText.size()),
+            .Payload = core::TextBytes(MetaText),
         }
     );
 
@@ -2280,10 +2232,11 @@ bool GltfCookJob::CookMesh(usize MeshIndex) {
         usize RunningVertexBase = 0;
         for (const PendingPrimitiveMorph& PMorph : PrimitiveMorphChunks) {
             for (usize TIndex = 0; TIndex < MaxMorphTargets; ++TIndex) {
-                std::memcpy(
-                    MeshIn.MorphDeltas.data() + TIndex * MeshIn.Vertices.size() + RunningVertexBase,
-                    PMorph.TargetMajorDeltas.data() + TIndex * PMorph.VertexCount,
-                    PMorph.VertexCount * sizeof(asset::MorphDeltaVertexBinary)
+                std::copy_n(
+                    PMorph.TargetMajorDeltas.begin() + static_cast<std::ptrdiff_t>(TIndex * PMorph.VertexCount),
+                    PMorph.VertexCount,
+                    MeshIn.MorphDeltas.begin() +
+                        static_cast<std::ptrdiff_t>(TIndex * MeshIn.Vertices.size() + RunningVertexBase)
                 );
             }
             RunningVertexBase += PMorph.VertexCount;
@@ -2768,11 +2721,7 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             const std::string AvatarFileName = FlatPrefix + ".avatar.json";
             const std::filesystem::path AvatarOutPath = OutputDirectory / AvatarFileName;
             const std::string AvatarJsonText = asset::HumanoidAvatarToJsonText(CookedAvatar);
-            const std::span<const u8> AvatarBytes(
-                reinterpret_cast<const u8*>(AvatarJsonText.data()),
-                AvatarJsonText.size()
-            );
-            if (!WriteFileAtomic(AvatarOutPath, AvatarBytes)) {
+            if (!WriteFileAtomic(AvatarOutPath, core::TextBytes(AvatarJsonText))) {
                 Failure =
                     core::Error{.Code = core::ErrorCode::IoFailed, .Message = "Failed writing cooked .avatar.json"};
                 return false;
