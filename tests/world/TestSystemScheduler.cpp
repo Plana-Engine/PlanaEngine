@@ -32,6 +32,12 @@ struct StepClock {
     plana::f64 ElapsedSec = 0.0;
 };
 
+}  // namespace
+
+// In a named namespace: explicitly instantiating the scheduler over a stage enum with internal linkage leaves its
+// unused members as unused internal functions (GCC -Wunused-function).
+namespace scheduler_test {
+
 // The stages of another kind of World (the UI world's shape): every stage runs per frame and may change structure.
 enum class PanelStage : plana::u8 {
     Layout = 0,
@@ -46,6 +52,12 @@ enum class PanelStage : plana::u8 {
     }
     return plana::world::StageRules{};
 }
+
+}  // namespace scheduler_test
+
+namespace {
+
+using scheduler_test::PanelStage;
 
 using PanelWorld =
     plana::world::SystemWorld<plana::world::Reads<plana::world::TransformComponent>, plana::world::Writes<>>;
@@ -737,7 +749,7 @@ TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][
 }
 
 // A second World kind's scheduler is the same class over its own stage enum (plana::ui does this for its stages).
-template class plana::world::BasicSystemScheduler<PanelStage>;
+template class plana::world::BasicSystemScheduler<scheduler_test::PanelStage>;
 
 TEST_CASE("SystemScheduler runs another World kind's stages by their own rules", "[world][ecs][scheduler]") {
     using PanelScheduler = plana::world::BasicSystemScheduler<PanelStage>;
