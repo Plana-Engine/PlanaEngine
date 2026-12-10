@@ -244,11 +244,13 @@ std::vector<DWORD64> CaptureFrames(std::uint32_t SkipFrames) {
     return Frames;
 }
 
-bool WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTION_POINTERS* Exception, std::string& OutError) {
+core::Result<void> WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTION_POINTERS* Exception) {
     HANDLE File = CreateFileW(Path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (File == INVALID_HANDLE_VALUE) {
-        OutError = std::format("cannot create '{}' (error {})", PathToUtf8(Path), GetLastError());
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot create '{}' (error {})", PathToUtf8(Path), GetLastError())
+        );
     }
     MINIDUMP_EXCEPTION_INFORMATION ExceptionInformation{};
     ExceptionInformation.ThreadId = GetCurrentThreadId();
@@ -273,10 +275,12 @@ bool WriteMinidumpFile(const std::filesystem::path& Path, EXCEPTION_POINTERS* Ex
     const DWORD WriteError = GetLastError();
     CloseHandle(File);
     if (Written == FALSE) {
-        OutError = std::format("MiniDumpWriteDump failed (error 0x{:x})", WriteError);
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("MiniDumpWriteDump failed (error 0x{:x})", WriteError)
+        );
     }
-    return true;
+    return {};
 }
 
 // SEH code of every `throw` in MSVC-built code ("msc" in ASCII); one nobody catches reaches OnUnhandledException.
@@ -325,14 +329,13 @@ void ReportCrash(const std::string& Reason, const std::vector<DWORD64>& Frames, 
     const std::filesystem::path BasePath = MakeReportBasePath();
     std::filesystem::path DumpPath = BasePath;
     DumpPath += ".dmp";
-    std::string DumpError;
-    const bool DumpWritten = WriteMinidumpFile(DumpPath, Exception, DumpError);
+    const core::Result<void> DumpWritten = WriteMinidumpFile(DumpPath, Exception);
 
     std::string Report = std::format("[FATAL][Crash] {}\n[FATAL][Crash] callstack:\n{}", Reason, FormatFrames(Frames));
     if (DumpWritten) {
         Report += std::format("[FATAL][Crash] minidump: {}\n", PathToUtf8(DumpPath));
     } else {
-        Report += std::format("[FATAL][Crash] minidump not written: {}\n", DumpError);
+        Report += std::format("[FATAL][Crash] minidump not written: {}\n", DumpWritten.error().Message);
     }
     std::filesystem::path TextPath = BasePath;
     TextPath += ".txt";
@@ -548,11 +551,7 @@ std::string CaptureCallstack(std::uint32_t SkipFrames) {
 
 core::Result<void> WriteMinidump(std::string_view Path) {
 #if defined(_WIN32)
-    std::string Error;
-    if (!WriteMinidumpFile(Utf8ToPath(Path), nullptr, Error)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::move(Error));
-    }
-    return {};
+    return WriteMinidumpFile(Utf8ToPath(Path), nullptr);
 #else
     (void)Path;
     return core::Fail(

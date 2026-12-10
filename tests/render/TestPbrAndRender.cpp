@@ -169,9 +169,11 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     const plana::u32 Packed = 256u | (128u << 9u) | (64u << 18u) | (16u << 27u);
     Put(148 + TexelRgb9e5 * 4, Packed);
 
-    plana::render::DecodedLut3D Lut;
-    std::string Error;
-    REQUIRE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
+    plana::core::Result<plana::render::DecodedLut3D> Decoded = plana::render::DecodeRgb9e5DdsLut(Dds);
+    if (!Decoded) {
+        FAIL(Decoded.error().Message);
+    }
+    const plana::render::DecodedLut3D Lut = *std::move(Decoded);
     REQUIRE(Lut.Size == Size);
     const std::size_t Source = TexelRgb9e5 * 3;
     REQUIRE(Lut.Rgb[Source + 0] == Catch::Approx(1.0f));
@@ -186,8 +188,22 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     REQUIRE(Strip[3 * 4 + 2] == 0x3400u);
     REQUIRE(Strip[3 * 4 + 3] == 0x3C00u);
 
+    const auto ExpectError = [](const std::vector<plana::u8>& Bytes, std::string_view Message) {
+        const plana::core::Result<plana::render::DecodedLut3D> Failed = plana::render::DecodeRgb9e5DdsLut(Bytes);
+        REQUIRE_FALSE(Failed);
+        CHECK(Failed.error().Code == plana::core::ErrorCode::InvalidData);
+        CHECK(Failed.error().Message == Message);
+    };
+    ExpectError(std::vector<plana::u8>(Dds.begin(), Dds.end() - 1), "DDS LUT data is truncated");
+    std::vector<plana::u8> Flat = Dds;
+    Flat[24] = 1;  // depth 1
+    ExpectError(Flat, "DDS LUT must be cubic with size 2..128 (got 2x2x1)");
+    std::vector<plana::u8> Texture2D = Dds;
+    Texture2D[132] = 3;
+    ExpectError(Texture2D, "DDS must be a R9G9B9E5 3D texture (format 67, dimension 3)");
     Dds[84] = 0;  // no DX10 header
-    REQUIRE_FALSE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
+    ExpectError(Dds, "DDS has no DX10 header");
+    ExpectError({}, "not a DDS file");
 }
 
 TEST_CASE("Dielectric specular follows the glTF IOR and specular extensions", "[render][pbr]") {

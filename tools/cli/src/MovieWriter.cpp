@@ -12,6 +12,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -30,27 +31,33 @@ void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
     }
 }
 
-bool PrepareDirectory(const std::filesystem::path& Directory, std::string& OutError) {
+core::Result<void> PrepareDirectory(const std::filesystem::path& Directory) {
     std::error_code Error;
     if (std::filesystem::exists(Directory, Error)) {
         if (!std::filesystem::is_directory(Directory, Error)) {
-            OutError = std::format("--write-movie path '{}' is a file, not a folder", Directory.string());
-            return false;
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("--write-movie path '{}' is a file, not a folder", Directory.string())
+            );
         }
         if (!std::filesystem::is_empty(Directory, Error)) {
-            OutError = std::format(
-                "--write-movie folder '{}' already holds files; pick a new folder so two runs never mix",
-                Directory.string()
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "--write-movie folder '{}' already holds files; pick a new folder so two runs never mix",
+                    Directory.string()
+                )
             );
-            return false;
         }
-        return true;
+        return {};
     }
     if (!std::filesystem::create_directories(Directory, Error)) {
-        OutError = std::format("Cannot create --write-movie folder '{}': {}", Directory.string(), Error.message());
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("Cannot create --write-movie folder '{}': {}", Directory.string(), Error.message())
+        );
     }
-    return true;
+    return {};
 }
 
 // Engine audio frames that belong to video frames [0, FrameNumber): rounded so any tick length stays in sync.
@@ -130,9 +137,8 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
         return Fail("--write-movie needs the Headless mode, the deterministic clock and frame readback");
     }
-    std::string DirectoryError;
-    if (!PrepareDirectory(TargetDirectory, DirectoryError)) {
-        return Fail(DirectoryError);
+    if (const core::Result<void> Prepared = PrepareDirectory(TargetDirectory); !Prepared) {
+        return Fail(Prepared.error().Message);
     }
     Engine = &EngineRuntime;
     Directory = TargetDirectory;
