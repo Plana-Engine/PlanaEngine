@@ -31,7 +31,9 @@ void WriteLittleEndian(std::ofstream& Stream, u32 Value, u32 ByteCount) {
     }
 }
 
-core::Result<void> PrepareDirectory(const std::filesystem::path& Directory) {
+}  // namespace
+
+core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory) {
     std::error_code Error;
     if (std::filesystem::exists(Directory, Error)) {
         if (!std::filesystem::is_directory(Directory, Error)) {
@@ -59,6 +61,8 @@ core::Result<void> PrepareDirectory(const std::filesystem::path& Directory) {
     }
     return {};
 }
+
+namespace {
 
 // Engine audio frames that belong to video frames [0, FrameNumber): rounded so any tick length stays in sync.
 // The PNG capture metadata text as JSON (an empty object when there is none or it does not parse).
@@ -137,7 +141,7 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
         return Fail("--write-movie needs the Headless mode, the deterministic clock and frame readback");
     }
-    if (const core::Result<void> Prepared = PrepareDirectory(TargetDirectory); !Prepared) {
+    if (const core::Result<void> Prepared = PrepareMovieDirectory(TargetDirectory); !Prepared) {
         return Fail(Prepared.error().Message);
     }
     Engine = &EngineRuntime;
