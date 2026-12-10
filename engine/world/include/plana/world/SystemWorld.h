@@ -44,6 +44,34 @@ struct FirstWriteKeyOf<FirstType, RestTypes...> {
         typename WriteKeyOf<FirstType>::Type>;
 };
 
+// world::Commands as a system view hands it out: component inserts and removals only for the types its Writes<> lists.
+template <typename... WriteTypes>
+class DeclaredCommands {
+public:
+    explicit DeclaredCommands(Commands& InTarget) noexcept
+        : Target(&InTarget) {}
+
+    EntityRef SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
+        return Target->SpawnPrefab(Prefab, std::move(Options));
+    }
+    void Despawn(EntityId Entity) {
+        Target->Despawn(Entity);
+    }
+    template <ReflectableComponent ComponentType>
+        requires(std::is_same_v<ComponentType, WriteTypes> || ...)
+    void Insert(EntityId Entity, ComponentType Value) {
+        Target->Insert(Entity, std::move(Value));
+    }
+    template <ReflectableComponent ComponentType>
+        requires(std::is_same_v<ComponentType, WriteTypes> || ...)
+    void Remove(EntityId Entity) {
+        Target->template Remove<ComponentType>(Entity);
+    }
+
+private:
+    Commands* Target = nullptr;
+};
+
 // The one view every system body gets instead of the World (AGENTS.md rule `scheduled-systems`): the components,
 // resources, engine services (plana/world/EngineService.h) and messages its Reads<>/Writes<> declare, the requests its
 // Sends<>/Takes<> declare, and entity lookups. A Reads type arrives const, so writing it does not compile; an
@@ -117,9 +145,10 @@ public:
     }
     // Deferred structural changes (world::Commands), applied at the next sync point (World::ApplyCommands). Game code
     // makes entities only as prefabs: GetCommands().SpawnPrefab(prefabs::Name(), Options);
-    // GetCommands().Despawn(Entity) despawns Entity with its children.
-    [[nodiscard]] Commands& GetCommands() const noexcept {
-        return Target->GetCommands();
+    // GetCommands().Despawn(Entity) despawns Entity with its children; GetCommands().Insert(Entity, Value) and
+    // Remove<ComponentType>(Entity) change the components of a type in Writes<>.
+    [[nodiscard]] DeclaredCommands<WriteTypes...> GetCommands() const noexcept {
+        return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }
 
     // --- Components ---

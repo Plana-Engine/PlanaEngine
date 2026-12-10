@@ -111,11 +111,60 @@ public:
             PendingDespawns.push_back(Entity);
         }
     }
+    // Puts Value on Entity (replacing the one it holds) or takes ComponentType off it at the next sync point, after the
+    // queued prefab spawns and before the despawns. All of an entity's queued edits apply together and must keep the
+    // component rules (World::FindComponentRuleErrors: Requires, ConflictsWith); otherwise none applies, which is
+    // logged and fails an assert in builds with asserts. A game component with engine state (a `<Name>Runtime` whose
+    // RuntimeOf names it) gets that state added or removed with it. An entity gone by then is skipped.
+    // Engine state (an OwnedComponent) and authoring-only components cannot be queued.
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
+    void Insert(EntityId Entity, ComponentType Value) {
+        if (Entity.IsValid()) {
+            PendingComponentEdits.push_back(
+                PendingComponentEdit{
+                    .Entity = Entity,
+                    .Type = &ComponentType::DescribeType(),
+                    .Adds = true,
+                    .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
+                        (void)Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                    },
+                }
+            );
+        }
+    }
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
+    void Remove(EntityId Entity) {
+        if (Entity.IsValid()) {
+            PendingComponentEdits.push_back(
+                PendingComponentEdit{
+                    .Entity = Entity,
+                    .Type = &ComponentType::DescribeType(),
+                    .Adds = false,
+                    .Apply = [Entity](auto& Target) {
+                        (void)Target.template RemoveComponent<ComponentType>(Entity);
+                    },
+                }
+            );
+        }
+    }
 
 private:
     friend class World;
+
+    // One queued Insert or Remove.
+    struct PendingComponentEdit {
+        EntityId Entity{};
+        const core::TypeDescriptor* Type = nullptr;
+        // Insert (true) or Remove (false).
+        bool Adds = true;
+        std::function<void(World&)> Apply;
+    };
+
     World* Owner = nullptr;
     std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
+    std::vector<PendingComponentEdit> PendingComponentEdits;
     std::vector<EntityId> PendingDespawns;
 };
 
@@ -202,8 +251,8 @@ public:
     [[nodiscard]] Commands& GetCommands() noexcept {
         return PendingCommands;
     }
-    // Applies queued prefab spawns (in queue order), then despawns. Its component writes belong to the sync point, not
-    // to the system that calls it, so the access recorder does not see them.
+    // Applies queued prefab spawns (in queue order), then component inserts and removals, then despawns. Its component
+    // writes belong to the sync point, not to the system that calls it, so the access recorder does not see them.
     void ApplyCommands();
     // Prefab files this world spawns from (Commands::SpawnPrefab).
     [[nodiscard]] PrefabLibrary& GetPrefabs() noexcept {
@@ -251,12 +300,21 @@ public:
             Descriptor.Name
         );
 
+        usize InputPool = 0;
+        if constexpr (RuntimeComponent<ComponentType>) {
+            using InputType = typename ComponentType::RuntimeOf;
+            (void)RegisterComponent<InputType>();
+            InputPool = PoolsByType.at(std::type_index(typeid(InputType)));
+        }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
         const usize PoolIndex = Pools.size();
         Pools.push_back(std::move(PoolPtr));
         PoolsByType.emplace(Key, PoolIndex);
         PoolsByName.emplace(Descriptor.Name, PoolIndex);
+        if constexpr (RuntimeComponent<ComponentType>) {
+            RuntimePairs.push_back(RuntimePair{.InputPool = InputPool, .RuntimePool = PoolIndex});
+        }
         return *RawPtr;
     }
 
@@ -697,6 +755,8 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     // Destroys one alive entity only (hooks, components, slot); Despawn and ApplyCommands add the descendants.
     void DespawnSingle(EntityId Entity);
+    // The queued Commands::Insert and Remove, entity by entity (ApplyCommands).
+    void ApplyComponentEdits();
 
     // Shared body of both Each forms; WorldType is World or const World. Only the typed lookups and the
     // callback are templates; collecting and locking live in World.cpp.
@@ -838,6 +898,13 @@ private:
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, usize> PoolsByType;
     std::unordered_map<std::string, usize> PoolsByName;
+    // Pool indices of each game component and the engine state that follows it (a RuntimeComponent's RuntimeOf), so
+    // Commands::Insert and Remove add and remove that state with the component.
+    struct RuntimePair {
+        usize InputPool = 0;
+        usize RuntimePool = 0;
+    };
+    std::vector<RuntimePair> RuntimePairs;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     std::vector<GameResourceSlot> GameResources;

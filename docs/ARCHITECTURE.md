@@ -267,6 +267,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **`Commands` 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 동기화 지점에서 `World::ApplyCommands`가 EntityId 순서로 반영합니다.
     동기화 지점은 모두 `SystemScheduler`가 갖습니다: 프레임 시작, 고정 틱 단계마다 그 단계의 시스템이 끝난 뒤, 그리고 시스템처럼 순서를 받는 이름 있는 지점(`SystemScheduler::AddSyncPoint`)이며, `Inspect`의 `systems.sync_points`에 모두 보입니다.
     틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
+    컴포넌트를 붙이고 떼는 것도 `Commands.Insert`/`Remove`로 쌓고(뷰는 `Writes<...>`에 선언한 타입만 받고, 엔진 상태(`*Runtime`)와 저작 전용 컴포넌트는 받지 않음), 동기화 지점은 엔티티마다 쌓인 변경을 한꺼번에 컴포넌트 규칙(`Requires`·`ConflictsWith`)으로 검사해 통과할 때만 반영하며, 그 컴포넌트를 따르는 엔진 상태(`RuntimeOf`)도 함께 붙이고 뗍니다.
   - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다.
     엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
     파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다.
