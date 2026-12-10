@@ -275,8 +275,8 @@ core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGl
             });
         });
     });
-    if (std::string Error; !Gltf.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Gltf.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return Parsed;
 }

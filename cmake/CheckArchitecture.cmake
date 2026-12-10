@@ -425,7 +425,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     endif()
     string(REGEX REPLACE "//[^\n]*" "" CODE_TEXT "${CODE_TEXT}")
     if(CODE_TEXT MATCHES "(^|[^A-Za-z0-9_])throw([^A-Za-z0-9_]|$)")
-        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: `throw` (return bool + OutError, nullptr or std::optional)")
+        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: `throw` (return core::Result, nullptr or std::optional)")
     endif()
     string(REGEX MATCHALL "(^|[^A-Za-z0-9_])try[ \t\n]*\{" TRY_MATCHES "${CODE_TEXT}")
     list(LENGTH TRY_MATCHES TRY_COUNT)
@@ -449,6 +449,28 @@ if(EXCEPTION_ERRORS)
         "as return values; wrap a throwing third-party or standard call in `try` only if it cannot be avoided, and then "
         "add the file to "
         "EXCEPTION_TRY_ALLOWLIST in cmake/CheckArchitecture.cmake with the reason:\n${EXCEPTION_TEXT}")
+endif()
+
+# AGENTS.md rule `exception-boundary`: a call that can fail for more than one reason returns core::Result<T>
+# (plana/core/Result.h), never bool with a `std::string& OutError` out-parameter. Tests are not checked.
+set(OUT_ERROR_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(REL_PATH MATCHES "^tests/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" OUT_ERROR_LINES REGEX "std::string&[ \t]*OutError([^A-Za-z0-9_]|$)")
+    foreach(BAD_LINE IN LISTS OUT_ERROR_LINES)
+        string(STRIP "${BAD_LINE}" BAD_LINE)
+        list(APPEND OUT_ERROR_ERRORS "  - ${REL_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(OUT_ERROR_ERRORS)
+    string(JOIN "\n" OUT_ERROR_TEXT ${OUT_ERROR_ERRORS})
+    message(FATAL_ERROR
+        "A failing call returns core::Result<T> (plana/core/Result.h): return core::Fail(core::ErrorCode::..., Message) "
+        "instead of bool with a `std::string& OutError` out-parameter (AGENTS.md rule `exception-boundary`):\n"
+        "${OUT_ERROR_TEXT}")
 endif()
 
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a

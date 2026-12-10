@@ -173,8 +173,7 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     PlanReader.Read("result_path", ResultPathText);
     PlanReader.Read("scene_path", ScenePath);
     PlanReader.Read("log_path", LogPath);
-    std::string PlanError;
-    if (!PlanReader.Finish(PlanError) || ResultPathText.empty()) {
+    if (!PlanReader.Finish() || ResultPathText.empty()) {
         return std::nullopt;
     }
     const std::filesystem::path ResultPath(ResultPathText);
@@ -186,8 +185,7 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     Info.BuildExitCode = -1;
     core::JsonObjectReader ResultReader(*Result, "restart result");
     ResultReader.Read("build_exit_code", Info.BuildExitCode);
-    std::string ResultError;
-    if (!ResultReader.Finish(ResultError)) {
+    if (!ResultReader.Finish()) {
         Info.BuildExitCode = -1;
     }
     Info.ScenePath = std::move(ScenePath);

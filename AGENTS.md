@@ -159,11 +159,11 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Headless Builds** (`headless-builds`): Every subsystem compiles and passes tests with both `PLANA_HEADLESS_ONLY=ON` and `OFF`.
   **Checked:** CI builds and tests `headless-*` and `windows-*` presets.
-- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values: `core::Result<T>` (`core/Result.h`) when a call can fail for more than one reason, `bool`, `std::optional` or `nullptr` for a lookup with one way to fail (`TryGet`, `Find*`), and older `bool` + `OutError` functions move to `core::Result` module by module.
+- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values: `core::Result<T>` (`core/Result.h`) when a call can fail for more than one reason, `bool`, `std::optional` or `nullptr` for a lookup with one way to fail (`TryGet`, `Find*`), never `bool` with a `std::string& OutError` out-parameter.
   `try`/`catch` only wraps a call that throws by design (the standard library, an external SDK, a destructor's `Shutdown()`, a process entry point) to turn it into that return value or a log line.
   JSON is `core::Json` (`core/Json.h`): readers check the type and never throw; the engine's own formats are read with `core::JsonObjectReader`.
   Details: ARCHITECTURE 3.1.
-  **Checked:** `throw` and `try` outside the per-file allowlist, and nlohmann/json outside `engine/core/src`, in `cmake/CheckArchitecture.cmake`.
+  **Checked:** `throw` and `try` outside the per-file allowlist, `std::string& OutError` parameters, and nlohmann/json outside `engine/core/src`, in `cmake/CheckArchitecture.cmake`.
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; named profiles live only in its JSON under `content/config/`, whose default profile equals the struct defaults (change both in one commit; a new config file joins the audit).

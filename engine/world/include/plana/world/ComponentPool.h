@@ -214,10 +214,7 @@ public:
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const override {
         ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
-        if (std::string Error; !Descriptor.PatchFromJson(&Staged, Json, Error, RequiredFlag)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
-        }
-        return {};
+        return Descriptor.PatchFromJson(&Staged, Json, RequiredFlag);
     }
 
     [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
@@ -227,8 +224,8 @@ public:
     ) override {
         ComponentType* Existing = TryGet(Entity);
         ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
-        if (std::string Error; !Descriptor.PatchFromJson(&Patched, Json, Error, RequiredFlag)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, RequiredFlag); !Written) {
+            return Written;
         }
         if (Existing != nullptr) {
             *Existing = std::move(Patched);

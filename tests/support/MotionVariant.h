@@ -82,7 +82,8 @@ struct MotionVariant {
         Item.Read("profile", Out.Profile);
         Item.ReadRaw("fields", Out.Fields);
     });
-    if (!Reader.Finish(OutError)) {
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        OutError = std::move(Read).error().Message;
         return false;
     }
     if (!Parsed.PlayerComponents.IsObject()) {

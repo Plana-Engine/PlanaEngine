@@ -67,8 +67,8 @@ std::string CheckAssetKey(std::string_view Key) {
     Root[What] = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "");
     Reader.Read(What, Out);
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return {};
 }
@@ -79,8 +79,8 @@ template <typename ReadFunction>
     const core::Json Root = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "metadata");
     std::forward<ReadFunction>(ReadFields)(Reader);
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return {};
 }
@@ -1176,8 +1176,8 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
     Reader.ReadObject("models", [&NewModels](core::JsonObjectReader& Models) {
         ReadManifestModels(Models, NewModels);
     });
-    if (std::string Error; !Reader.Finish(Error)) {
-        PLANA_LOG_ERROR(Asset, "Malformed asset manifest '{}': {}", ManifestLogicalPath, Error);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        PLANA_LOG_ERROR(Asset, "Malformed asset manifest '{}': {}", ManifestLogicalPath, Read.error().Message);
         return false;
     }
 

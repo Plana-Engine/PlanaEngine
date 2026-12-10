@@ -553,8 +553,8 @@ struct BindModelSource {
             Mmd.ReadArray("morphs", Out.Morphs, ReadRigMorph);
         });
     });
-    if (std::string Error; !Root.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Root.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (!Out.HasRig) {
         return core::Fail(

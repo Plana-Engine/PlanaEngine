@@ -27,8 +27,8 @@ template <typename Traits>
 template <typename Traits>
 [[nodiscard]] core::Result<void> PatchProfile(typename Traits::Params& InOutProfile, const core::Json& Patch) {
     typename Traits::Params Staged = InOutProfile;
-    if (std::string Error; !Traits::Params::DescribeType().PatchFromJson(&Staged, Patch, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Written = Traits::Params::DescribeType().PatchFromJson(&Staged, Patch); !Written) {
+        return Written;
     }
     if (core::Result<void> Valid = Traits::Validate(Staged); !Valid) {
         return Valid;

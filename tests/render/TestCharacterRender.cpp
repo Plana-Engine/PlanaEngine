@@ -635,6 +635,7 @@ TEST_CASE(
     render::RenderColorGradingSettings Grading;
     Cache.Resolve(Vfs, Params, 1, Grading);
     CHECK(Grading.LutSize == 2u);
+    CHECK(Grading.LutRevision == 1u);
     REQUIRE(Grading.LutStripRgba8 != nullptr);
 
     Params.LutPath = "engine://looks/broken.cube";

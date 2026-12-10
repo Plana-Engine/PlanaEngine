@@ -72,10 +72,11 @@ core::Result<void> ValidateTransformParenting(
     }
     core::Uuid ParentId{};
     if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
-        std::string ParseError;
-        if (!core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"], ParentId, ParseError)) {
+        const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
+        if (!Parsed) {
             return {};  // The component validation reports the malformed value.
         }
+        ParentId = *Parsed;
     } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
         ParentId = Current->Parent.Id;
     }
@@ -315,10 +316,12 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
     bool HasLookAt = false;
     core::WorldPosition64 TargetPosition{};
     if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("look_at: {}", CoordinateError));
+        core::Result<core::WorldPosition64> Parsed =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
         }
+        TargetPosition = *Parsed;
         HasLookAt = true;
     }
 
@@ -444,10 +447,12 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     bool HasLookAt = false;
     core::WorldPosition64 TargetPosition{};
     if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("look_at: {}", CoordinateError));
+        core::Result<core::WorldPosition64> Parsed =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
         }
+        TargetPosition = *Parsed;
         HasLookAt = true;
     }
 

@@ -156,8 +156,8 @@ core::Result<void> SurfaceMaterialTable::FromJson(const core::Json& RootJson) {
             Reader.Fail("surfaces", Patched.error().Message);
         }
     }
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     Entries = Staged.Entries;
     ++Revision;
@@ -182,9 +182,9 @@ core::Result<void> SurfaceMaterialTable::PatchFromJson(const core::Json& Surface
             return core::Fail(core::ErrorCode::InvalidData, std::format("surface '{}' must be an object", Key));
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(*Type)];
-        std::string FieldError;
-        if (!Descriptor.PatchFromJson(&Candidate, Value, FieldError, core::FieldFlags::LiveTunable)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("surface '{}': {}", Key, FieldError));
+        if (core::Result<void> Written = Descriptor.PatchFromJson(&Candidate, Value, core::FieldFlags::LiveTunable);
+            !Written) {
+            return core::Fail(std::move(Written).error().WithContext(std::format("surface '{}'", Key)));
         }
         Staged[static_cast<usize>(*Type)] = Candidate;
     }

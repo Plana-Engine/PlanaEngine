@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -214,18 +215,18 @@ TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other stri
     CHECK_FALSE(plana::world::CheckPrefabPathForm("game://prefabs/.prefab.json").empty());
 
     using Codec = plana::core::FieldCodec<PrefabPath>;
-    PrefabPath Path;
-    std::string Error;
-    REQUIRE(Codec::FromJson("game://prefabs/ball.prefab.json", Path, Error));
-    CHECK(Path.IsSet());
-    CHECK(Codec::ToJson(Path) == "game://prefabs/ball.prefab.json");
-    REQUIRE(Codec::FromJson("", Path, Error));
-    CHECK_FALSE(Path.IsSet());
-    CHECK_FALSE(Codec::FromJson(3, Path, Error));
-    CHECK_THAT(Error, ContainsSubstring("prefab path"));
-    CHECK_FALSE(Codec::FromJson("game://prefabs/ball.json", Path, Error));
-    CHECK_THAT(Error, ContainsSubstring("is not a prefab path"));
-    CHECK_FALSE(Path.IsSet());
+    const plana::core::Result<PrefabPath> Path = Codec::FromJson("game://prefabs/ball.prefab.json");
+    REQUIRE(Path.has_value());
+    CHECK(Path->IsSet());
+    CHECK(Codec::ToJson(*Path) == "game://prefabs/ball.prefab.json");
+    const plana::core::Result<PrefabPath> Empty = Codec::FromJson("");
+    REQUIRE(Empty.has_value());
+    CHECK_FALSE(Empty->IsSet());
+    CHECK_THAT(plana::test::FailureMessage(Codec::FromJson(3)), ContainsSubstring("prefab path"));
+    CHECK_THAT(
+        plana::test::FailureMessage(Codec::FromJson("game://prefabs/ball.json")),
+        ContainsSubstring("is not a prefab path")
+    );
 }
 
 TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefab]") {

@@ -93,8 +93,7 @@ struct DragLimits {
 [[nodiscard]] bool DrawListFieldAsJsonText(
     const core::FieldDescriptor& Field,
     void* RawInstance,
-    const core::Json& CurrentValue,
-    std::string& OutWriteError
+    const core::Json& CurrentValue
 ) {
     const std::string Text = core::ToCompactJsonText(CurrentValue);
     std::array<char, 1024> Buffer{};
@@ -104,15 +103,14 @@ struct DragLimits {
         return false;
     }
     const std::optional<core::Json> Parsed = core::Json::Parse(Buffer.data());
-    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed, OutWriteError);
+    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed).has_value();
 }
 
 // An enum field as a combo of its enumerator names. True when it changed.
 [[nodiscard]] bool DrawEnumFieldCombo(
     const core::FieldDescriptor& Field,
     void* RawInstance,
-    const core::Json& CurrentValue,
-    std::string& OutWriteError
+    const core::Json& CurrentValue
 ) {
     const std::string* const NamePtr = CurrentValue.AsString();
     const std::string CurrentName = NamePtr != nullptr ? *NamePtr : "";
@@ -121,7 +119,7 @@ struct DragLimits {
         for (const core::EnumEntry& Option : Field.EnumOptions) {
             const bool Selected = (Option.Name == CurrentName);
             if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
-                Edited |= Field.WriteJson(RawInstance, Option.Name, OutWriteError);
+                Edited |= Field.WriteJson(RawInstance, Option.Name).has_value();
             }
             if (Selected) {
                 ImGui::SetItemDefaultFocus();
@@ -144,13 +142,12 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
         const core::Json CurrentValue = Field.ReadJson(RawInstance);
-        std::string WriteError;
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
                 bool Value = CurrentValue.IsBool() ? CurrentValue.AsBool().value_or(false) : false;
                 if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -166,7 +163,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         static_cast<i32>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
                         static_cast<i32>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue), WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue)).has_value();
                 }
                 break;
             }
@@ -174,7 +171,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             case core::FieldKind::UInt64: {
                 u64 Value = CurrentValue.IsInteger() ? CurrentValue.AsU64().value_or(0) : 0ULL;
                 if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -182,14 +179,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 f32 Value = CurrentValue.IsNumber() ? CurrentValue.AsF32().value_or(0.0f) : 0.0f;
                 const DragLimits Limits = GetDragLimits(Field, 0.02f);
                 if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
             case core::FieldKind::Float64: {
                 f64 Value = CurrentValue.IsNumber() ? CurrentValue.AsF64().value_or(0.0) : 0.0;
                 if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -205,7 +202,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         Buffer.size(),
                         ImGuiInputTextFlags_EnterReturnsTrue
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data()), WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data())).has_value();
                 }
                 break;
             }
@@ -217,7 +214,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
                 if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}).has_value();
                 }
                 break;
             }
@@ -235,7 +232,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}).has_value();
                 }
                 break;
             }
@@ -253,11 +250,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(
-                        RawInstance,
-                        core::Json{Vector[0], Vector[1], Vector[2], Vector[3]},
-                        WriteError
-                    );
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2], Vector[3]})
+                                     .has_value();
                 }
                 break;
             }
@@ -275,11 +269,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 if (ImGui::DragFloat3(Label.c_str(), RawEuler.data(), 0.5f)) {
                     const core::Quat Updated =
                         glm::quat(glm::radians(core::Vec3{RawEuler[0], RawEuler[1], RawEuler[2]}));
-                    AnyEdited |= Field.WriteJson(
-                        RawInstance,
-                        core::Json{Updated.w, Updated.x, Updated.y, Updated.z},
-                        WriteError
-                    );
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Updated.w, Updated.x, Updated.y, Updated.z})
+                                     .has_value();
                 }
                 break;
             }
@@ -299,15 +290,15 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         nullptr,
                         "%.3f"
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}).has_value();
                 }
                 break;
             }
             case core::FieldKind::Array:
-                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue, WriteError);
+                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue);
                 break;
             case core::FieldKind::Enum:
-                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue, WriteError);
+                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue);
                 break;
         }
 
@@ -730,18 +721,17 @@ struct DevToolsSession::ImplState {
 
     // Writes the loaded scene file with the recorded changes (a copy of it for Save As to another path). Nothing is
     // written when the loaded file has no changes.
-    bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText, std::string& OutError) {
+    [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
         const bool SameFile =
             !Path.empty() && Path == RuntimePtr->GetLoadedScenePath() && RuntimePtr->GetVfs().Exists(Path);
         if (SameFile && RuntimePtr->GetSceneEdits().IsEmpty()) {
-            return true;
+            return {};
         }
         std::vector<world::PrefabPatchBack> Prefabs;
         if (core::Result<void> Saved = RuntimePtr->SaveScene(Path, nullptr, &Prefabs); !Saved) {
-            OutError = std::move(Saved).error().Message;
-            return false;
+            return Saved;
         }
         for (const world::PrefabPatchBack& Patch : Prefabs) {
             OutPrefabText += std::format(
@@ -752,7 +742,7 @@ struct DevToolsSession::ImplState {
             );
         }
         OutSceneWritten = true;
-        return true;
+        return {};
     }
 
     // Ctrl+- / Ctrl+= (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
@@ -805,14 +795,14 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return false;
         }
-        std::string Error;
         bool SceneWritten = false;
         std::string PrefabText;
-        if (!SaveSceneOrEdits(SceneWritten, PrefabText, Error)) {
-            StatusBanner = std::format("Save failed: {}", Error);
+        if (const core::Result<void> Saved = SaveSceneOrEdits(SceneWritten, PrefabText); !Saved) {
+            StatusBanner = std::format("Save failed: {}", Saved.error().Message);
             return false;
         }
 
+        std::string TuningWarning;
         u32 SavedTuningCount = 0;
         for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
             if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
@@ -832,16 +822,16 @@ struct DevToolsSession::ImplState {
             if (SavedOk) {
                 DirtyTuningDomains.erase(Entry.Name);
                 ++SavedTuningCount;
-            } else if (Error.empty()) {
-                Error = std::format("{} ({})", Entry.Name, TuningError);
+            } else if (TuningWarning.empty()) {
+                TuningWarning = std::format("{} ({})", Entry.Name, TuningError);
             }
         }
 
         ++SavedOperationsCount;
         const std::string SceneText = SceneWritten ? std::format("Saved '{}'{}", ScenePathBuffer.data(), PrefabText)
                                                    : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
-        if (!Error.empty()) {
-            StatusBanner = std::format("{} (tuning warning: {})", SceneText, Error);
+        if (!TuningWarning.empty()) {
+            StatusBanner = std::format("{} (tuning warning: {})", SceneText, TuningWarning);
         } else if (SavedTuningCount > 0) {
             StatusBanner = std::format("{} + {} tuning file(s)", SceneText, SavedTuningCount);
         } else {
