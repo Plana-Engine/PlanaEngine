@@ -409,8 +409,9 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
     } const Scope(Running);
 
     // Log lines of the systems carry the simulated tick (the last fixed tick during RenderSync).
-    const auto* const Time =
-        (Context.TargetWorld != nullptr) ? std::as_const(*Context.TargetWorld).TryGetResource<FixedTime>() : nullptr;
+    const auto* const Time = (Context.TargetWorld != nullptr)
+        ? std::as_const(*Context.TargetWorld).template TryGetResource<FixedTime>()
+        : nullptr;
     const u64 LogTick = (Time != nullptr) ? Time->Tick : 0;
 
     Context.Stage = Stage;
