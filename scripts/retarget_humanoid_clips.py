@@ -298,7 +298,18 @@ def read_bvh(path: pathlib.Path, target_fps: float) -> Take:
 ASF_LENGTH_UNIT_M = 0.0254 / 0.45
 # CMU bone names start with l or r for the side: lfemur, rhumerus.
 ASF_SIDED_PARTS = (
-    "hipjoint", "femur", "tibia", "foot", "toes", "clavicle", "humerus", "radius", "wrist", "hand", "fingers", "thumb",
+    "hipjoint",
+    "femur",
+    "tibia",
+    "foot",
+    "toes",
+    "clavicle",
+    "humerus",
+    "radius",
+    "wrist",
+    "hand",
+    "fingers",
+    "thumb",
 )
 
 
@@ -983,7 +994,6 @@ def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
                 deltas[bone] = q_normalize(q_multiply(lean_back, delta))
 
 
-
 def lean_forward(motion: HumanoidMotion, base_deg: float, per_mps_deg: float) -> None:
     """Leans the torso forward by base_deg plus per_mps_deg per m/s of the hips' planar speed (counted up to 5 m/s),
     about the axis across the hips' facing, spread over the spine like raise_torso; arms follow, legs stay."""
@@ -1004,6 +1014,7 @@ def lean_forward(motion: HumanoidMotion, base_deg: float, per_mps_deg: float) ->
                 motion.deltas[frame][bone] = q_normalize(
                     q_multiply(q_axis_angle(axis, angle_rad * share.get(bone, 1.0)), delta)
                 )
+
 
 Leg = tuple[Vector, Vector, Vector, Vector, list[Quat]]
 
@@ -1350,15 +1361,14 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
     }
 
 
-
-def repeat_loop(clip: dict, seconds: float, mannequin: Mannequin) -> dict:
-    """A looping in-place clip played over and over for about seconds (at least twice) as one take that travels at
+def repeat_loop(clip: dict, duration_sec: float, mannequin: Mannequin) -> dict:
+    """A looping in-place clip played over and over for about duration_sec (at least twice) as one take that travels at
     the clip's velocity: a motion matching database searches takes, and a short loop alone has too few frames."""
     # Clip hips are in units of the standing hips height (build_clip), the velocity in meters.
     to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
     cycle = clip["frames"]
     cycle_frames = len(cycle) - 1
-    repeats = max(2, round(seconds * clip["fps"] / cycle_frames))
+    repeats = max(2, round(duration_sec * clip["fps"] / cycle_frames))
     frames = []
     for repeat in range(repeats):
         for frame in cycle[:-1] if repeat < repeats - 1 else cycle:
@@ -1368,6 +1378,7 @@ def repeat_loop(clip: dict, seconds: float, mannequin: Mannequin) -> dict:
             hips[2] = round(hips[2] + clip["velocity_mps"][1] * travel, 5)
             frames.append({**frame, "hips": hips})
     return {**clip, "loop": False, "frames": frames}
+
 
 def mirror_clip(clip: dict) -> dict:
     """Left-right mirror (across the character's X axis) of a built clip, named <name>Mirror.

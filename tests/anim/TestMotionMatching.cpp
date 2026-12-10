@@ -462,8 +462,7 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
         if (Database.FrameRemainingSec[Frame] > 0.5f) {
             CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
         }
-        const bool LastOfClip =
-            Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
+        const bool LastOfClip = Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
         if (LastOfClip) {
             CHECK(Database.FrameRemainingSec[Frame] == 0.0f);
         } else {

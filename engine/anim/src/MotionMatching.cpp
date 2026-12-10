@@ -462,9 +462,9 @@ MotionDatabase BuildMotionDatabase(
     for (usize Frame = Database.Frames.size(); Frame-- > 0;) {
         const bool LastOfClip = Frame + 1 == Database.Frames.size() ||
             Database.Frames[Frame + 1].ClipIndex != Database.Frames[Frame].ClipIndex;
-        Database.FrameRemainingSec[Frame] = LastOfClip
-            ? 0.0f
-            : Database.FrameRemainingSec[Frame + 1] + (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec);
+        Database.FrameRemainingSec[Frame] = LastOfClip ? 0.0f
+                                                       : Database.FrameRemainingSec[Frame + 1] +
+                (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec);
     }
     NormalizeFeatures(Database, Weights);
     return Database;
