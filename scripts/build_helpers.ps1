@@ -52,9 +52,12 @@ function Test-ExeStale {
     return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
 }
 
-# WSL distro of the Linux-only CI checks (scripts/wsl_checks.sh): made by scripts/setup_wsl_checks.ps1, used by
-# scripts/pre_pr_check.ps1.
-$PlanaWslDistro = "plana-checks"
+# WSL distros of the Linux-only CI checks (scripts/wsl_checks.sh), by step, each on its CI job's Ubuntu release:
+# made by scripts/setup_wsl_checks.ps1, used by scripts/pre_pr_check.ps1.
+$PlanaWslDistros = [ordered]@{
+    coverage = @{ Name = "plana-linux"; Release = "Ubuntu-26.04" }    # Linux build jobs: ubuntu-latest
+    mutation = @{ Name = "plana-mutation"; Release = "Ubuntu-24.04" } # Mutation job: ubuntu-24.04
+}
 
 # "C:\a\b" -> "/mnt/c/a/b", the path WSL sees a Windows file at.
 function ConvertTo-WslPath {
@@ -63,9 +66,10 @@ function ConvertTo-WslPath {
     return "/mnt/" + $Full.Substring(0, 1).ToLowerInvariant() + $Full.Substring(2)
 }
 
-# True when the WSL distro of the Linux checks exists and starts.
-function Test-PlanaWslDistro {
+# True when the WSL distro $Name exists and starts.
+function Test-WslDistro {
+    param([Parameter(Mandatory = $true)][string]$Name)
     # wsl.exe prints its own errors as UTF-16 on stdout; only the exit code matters here.
-    $null = wsl.exe -d $PlanaWslDistro -u root -- true
+    $null = wsl.exe -d $Name -u root -- true
     return $LASTEXITCODE -eq 0
 }
