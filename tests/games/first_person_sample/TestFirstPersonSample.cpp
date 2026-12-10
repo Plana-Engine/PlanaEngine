@@ -121,7 +121,7 @@ TEST_CASE(
     CHECK(Start["result"]["active"] == "first_person_sample");
     const core::Json& StartState = Start["result"]["state"];
     REQUIRE(StartState["launchers"].Size() == 1u);
-    CHECK(StartState["launchers"][0]["name"] == "PlayerCamera");
+    CHECK(StartState["launchers"][0]["name"] == "Gun");
     CHECK(StartState["launchers"][0]["shots_fired"] == 0);
     CHECK(StartState["projectiles"].IsEmpty());
 
@@ -138,7 +138,7 @@ TEST_CASE(
     INFO("game state after the shot: " << core::ToCompactJsonText(ShotState));
     CHECK(ShotState["launchers"][0]["shots_fired"] == 1);
     REQUIRE(ShotState["projectiles"].Size() == 1u);
-    CHECK(ShotState["projectiles"][0]["launcher"] == "PlayerCamera");
+    CHECK(ShotState["projectiles"][0]["launcher"] == "Gun");
     // The ball is the projectile prefab, spawned with this shot's values and already flying.
     const world::EntityId Ball = World.FindEntityByName("Projectile1");
     REQUIRE(Ball.IsValid());
@@ -166,15 +166,70 @@ TEST_CASE(
     CHECK(LargestMoveM > 0.1);
 }
 
-TEST_CASE("First Person Sample: balls expire and the live count stays capped", "[first_person_sample][game_project]") {
+TEST_CASE(
+    "First Person Sample: the gun is a prefab under the camera that holds its parts, muzzle flash and launcher",
+    "[first_person_sample][game_project]"
+) {
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
     const world::EntityId Camera = World.FindEntityByName("PlayerCamera");
+    const world::EntityId Gun = World.FindEntityByName("Gun");
     REQUIRE(Camera.IsValid());
-    auto* Launcher = World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Camera);
+    REQUIRE(Gun.IsValid());
+    CHECK(World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Camera) == nullptr);
+    const auto* GunPrefab = World.TryGet<world::PrefabComponent>(Gun);
+    REQUIRE(GunPrefab != nullptr);
+    CHECK(GunPrefab->Path == games::first_person_sample::prefabs::FirstPersonGun());
+    const auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
+    REQUIRE(GunParent != nullptr);
+    CHECK(World.Resolve(GunParent->Parent) == Camera);
+
+    // Every part, the muzzle flash included, hangs under the gun, and the launcher bursts that muzzle flash.
+    for (const char* Part : {"GunSlide", "GunFrame", "GunGrip", "GunSight", "GunBarrel", "MuzzleFlash"}) {
+        INFO("part " << Part);
+        const world::EntityId PartEntity = World.FindEntityByName(Part);
+        REQUIRE(PartEntity.IsValid());
+        const auto* PartParent = World.TryGet<world::ChildOfComponent>(PartEntity);
+        REQUIRE(PartParent != nullptr);
+        CHECK(World.Resolve(PartParent->Parent) == Gun);
+    }
+    const auto* Launcher = World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Gun);
+    REQUIRE(Launcher != nullptr);
+    CHECK(World.Resolve(Launcher->MuzzleFlash) == World.FindEntityByName("MuzzleFlash"));
+}
+
+TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_person_sample][game_project]") {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+
+    const world::EntityId Gun = World.FindEntityByName("Gun");
+    REQUIRE(Gun.IsValid());
+    auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
+    REQUIRE(GunParent != nullptr);
+    GunParent->Parent = World.MakeRef(World.FindEntityByName("Player"));
+
+    const core::Json Shot =
+        Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}, {"observe", {{"game", true}}}});
+    REQUIRE(Shot.Contains("result"));
+    const core::Json& ShotState = Shot["result"]["observe"]["game"]["state"];
+    CHECK(ShotState["launchers"][0]["shots_fired"] == 0);
+    CHECK(ShotState["projectiles"].IsEmpty());
+}
+
+TEST_CASE("First Person Sample: balls expire and the live count stays capped", "[first_person_sample][game_project]") {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+
+    const world::EntityId Gun = World.FindEntityByName("Gun");
+    REQUIRE(Gun.IsValid());
+    auto* Launcher = World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Gun);
     REQUIRE(Launcher != nullptr);
     Launcher->FireIntervalSec = 0.0f;
     Launcher->MaxLiveProjectiles = 2;

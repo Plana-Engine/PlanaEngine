@@ -1,0 +1,182 @@
+{
+  "required_game_module": "first_person_sample",
+  "scene_name": "first_person_gun",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Gun",
+      "uuid": "676d2108-aa5b-4378-b15a-0f9a4938c5e7",
+      "components": {
+        "ProjectileLauncher": {
+          "enabled": true,
+          "impact_effect_path": "game://particles/impact_debris.particle.json",
+          "muzzle_flash": "c7baa90d-3810-40ef-b3aa-a6b889f8b921"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "GunSlide",
+      "uuid": "9c4e2383-36b0-44d2-9d46-13c99537f6d0",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.31, 0.33, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.028, 0.03, 0.19]
+        }
+      }
+    },
+    {
+      "name": "GunFrame",
+      "uuid": "13dff2a2-d378-4388-a3cb-a56b7a8d9a5b",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.195, -0.435],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.024, 0.022, 0.15]
+        }
+      }
+    },
+    {
+      "name": "GunGrip",
+      "uuid": "15e59bb5-7a4d-4330-b5b3-3b5b3468cd95",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.235, -0.375],
+          "rotation": [0.9925462, -0.1218693, 0.0, 0.0],
+          "scale": [0.026, 0.09, 0.04]
+        }
+      }
+    },
+    {
+      "name": "GunSight",
+      "uuid": "ad06734a-778c-4092-84ef-53d034cbf533",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.1, 0.1, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.151, -0.535],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.005, 0.009, 0.008]
+        }
+      }
+    },
+    {
+      "name": "GunBarrel",
+      "uuid": "13891aa2-9882-4815-aac1-4701284309bc",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.55, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "ViewModel"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.555],
+          "rotation": [0.7071068, -0.7071068, 0.0, 0.0],
+          "scale": [0.018, 0.025, 0.018]
+        }
+      }
+    },
+    {
+      "name": "MuzzleFlash",
+      "uuid": "c7baa90d-3810-40ef-b3aa-a6b889f8b921",
+      "components": {
+        "ChildOf": {
+          "parent": "676d2108-aa5b-4378-b15a-0f9a4938c5e7"
+        },
+        "ParticleEffect": {
+          "effect_path": "game://particles/muzzle_flash.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.19, -0.17, -0.59],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

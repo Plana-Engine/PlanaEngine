@@ -302,13 +302,14 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
             InvokeError(Dispatcher, "replay_save", {{"path", File.Logical}}).find("nothing recorded") !=
             std::string::npos
         );
-        // An edit before the first tick belongs to the start state; the replay starts from it.
-        const world::EntityId Player = Session.Engine.GetWorld().FindEntityByName("PlayerMannequin");
-        REQUIRE(Player.IsValid());
+        // An edit before the first tick belongs to the start state; the replay starts from it. (The player is a
+        // prefab instance root, which takes no component edits, so the edit goes to a crate the scene holds itself.)
+        const world::EntityId Crate = Session.Engine.GetWorld().FindEntityByName("Crate1");
+        REQUIRE(Crate.IsValid());
         (void)Invoke(
             Dispatcher,
             "entity_patch",
-            {{"name", "PlayerMannequin"}, {"components", {{"CharacterController", {{"enabled", true}}}}}}
+            {{"name", "Crate1"}, {"components", {{"MaterialOverride", {{"tint_color", {0.8f, 0.4f, 0.2f, 1.0f}}}}}}}
         );
 
         PlayScript(Session.Engine, Frames);
