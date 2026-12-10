@@ -133,16 +133,22 @@ bool Runtime::SaveScene(
 
     // Edits made inside prefab instances go to their prefab files (and from there to every live instance) first.
     world::SceneEditSet SceneOnlyEdits = Self->SceneEdits;
-    std::vector<world::PrefabPatchBack> Prefabs;
-    if (!world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits, Prefabs, OutError)) {
+    core::Result<std::vector<world::PrefabPatchBack>> Taken =
+        world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits);
+    if (!Taken) {
+        OutError = std::move(Taken).error().Message;
         return false;
     }
+    std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (const world::PrefabPatchBack& Patch : Prefabs) {
         if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
             OutError = std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath());
             return false;
         }
-        if (!Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile, OutError)) {
+        if (core::Result<void> Reloaded =
+                Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
+            !Reloaded) {
+            OutError = std::move(Reloaded).error().Message;
             return false;
         }
     }
@@ -215,7 +221,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (core::Result<void> Loaded = Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath); !Loaded) {
+        OutError = std::move(Loaded).error().Message;
         return false;
     }
 
@@ -233,7 +240,8 @@ bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
 }
 
 bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (core::Result<void> Saved = Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath); !Saved) {
+        OutError = std::move(Saved).error().Message;
         return false;
     }
     const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
@@ -386,12 +394,17 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (Self->EngineTuning.FromJson(Parsed, Error)) {
+            if (const core::Result<void> Applied = Self->EngineTuning.FromJson(Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
-                PLANA_LOG_WARN(Runtime, "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Tuning reload validation failed for '{}': {}",
+                    Event.LogicalPath,
+                    Applied.error().Message
+                );
             }
         } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
             if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
@@ -408,24 +421,25 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
             }
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
-            if (Self->ActiveWorld.GetPrefabs()
-                    .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed, Error)) {
+            if (const core::Result<void> Applied =
+                    Self->ActiveWorld.GetPrefabs()
+                        .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded prefab '{}' into its instances", Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
             Domain != nullptr && Domain->FromJsonFunction
         ) {
-            if (Domain->FromJsonFunction(Parsed, Error)) {
+            if (const core::Result<void> Applied = Domain->FromJsonFunction(Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Error);
+                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Applied.error().Message);
             }
         }
     }

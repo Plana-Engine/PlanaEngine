@@ -20,10 +20,9 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     plana::physics::CharacterTuningStore Store;
     const plana::u64 InitialRevision = Store.GetRevision();
     const float DefaultRadius = Store.GetProfile("").CapsuleRadiusM;
-    std::string Error;
 
     SECTION("a field patch edits the default profile") {
-        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.5}}, Error));
+        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.5}}));
         CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(0.5f));
         CHECK(Store.GetProfile("no_such_profile").CapsuleRadiusM == Approx(0.5f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
@@ -34,24 +33,26 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
             {"schema_version", 1},
             {"profiles", {{"default", Json::MakeObject()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
         };
-        REQUIRE(Store.FromJson(Root, Error));
-        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, Error, "heavy"));
+        REQUIRE(Store.FromJson(Root));
+        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "heavy"));
         CHECK(Store.GetProfile("heavy").CapsuleRadiusM == Approx(0.4f));
         CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(DefaultRadius));
-        CHECK_FALSE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, Error, "light"));
-        CHECK(Error.find("no profile 'light'") != std::string::npos);
+        const plana::core::Result<void> Light = Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "light");
+        REQUIRE_FALSE(Light);
+        CHECK(Light.error().Code == plana::core::ErrorCode::NotFound);
+        CHECK(Light.error().Message.find("no profile 'light'") != std::string::npos);
     }
 
     SECTION("a constraint violation leaves the store untouched") {
         const plana::u64 Revision = Store.GetRevision();
-        REQUIRE_FALSE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.0}}, Error));
+        REQUIRE_FALSE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.0}}));
         CHECK(Store.GetProfile("").CapsuleRadiusM == Approx(DefaultRadius));
         CHECK(Store.GetRevision() == Revision);
     }
 
     SECTION("a patch takes fields only, never the file format") {
-        CHECK_FALSE(Store.PatchFromJson(Json{{"profiles", {{"default", {{"capsule_radius_m", 0.5}}}}}}, Error));
-        CHECK_FALSE(Store.PatchFromJson(Json{{"schema_version", 1}}, Error));
+        CHECK_FALSE(Store.PatchFromJson(Json{{"profiles", {{"default", {{"capsule_radius_m", 0.5}}}}}}));
+        CHECK_FALSE(Store.PatchFromJson(Json{{"schema_version", 1}}));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
@@ -59,14 +60,13 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         const Json Broken = {
             {"profiles", {{"heavy", {{"character_mass_kg", 120.0}}}, {"broken", {{"capsule_radius_m", 0.0}}}}},
         };
-        REQUIRE_FALSE(Store.FromJson(Broken, Error));
-        CHECK(Error.find("profile 'broken'") != std::string::npos);
+        const plana::core::Result<void> Refused = Store.FromJson(Broken);
+        REQUIRE_FALSE(Refused);
+        CHECK(Refused.error().Message.find("profile 'broken'") != std::string::npos);
         CHECK_FALSE(Store.HasProfile("heavy"));
-        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}, {"profilez", Json::MakeObject()}}, Error));
-        CHECK_FALSE(
-            Store.FromJson(Json{{"schema_version", 2}, {"profiles", {{"default", Json::MakeObject()}}}}, Error)
-        );
-        CHECK_FALSE(Store.FromJson(Json{{"capsule_radius_m", 0.5}}, Error));
+        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}, {"profilez", Json::MakeObject()}}));
+        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 2}, {"profiles", {{"default", Json::MakeObject()}}}}));
+        CHECK_FALSE(Store.FromJson(Json{{"capsule_radius_m", 0.5}}));
         CHECK(Store.GetRevision() == InitialRevision);
     }
 
@@ -76,14 +76,14 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
             {"default_profile", "runner"},
             {"profiles", {{"runner", {{"capsule_radius_m", 0.4}, {"jump_velocity_mps", 9.0}}}}},
         };
-        REQUIRE(Store.FromJson(Root, Error));
+        REQUIRE(Store.FromJson(Root));
         CHECK(Store.GetDefaultProfileName() == "runner");
         CHECK_FALSE(Store.HasProfile("default"));
         CHECK(Store.GetProfile("").JumpVelocityMps == Approx(9.0f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
 
         const plana::u64 LoadedRevision = Store.GetRevision();
-        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}}, Error));
+        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}}));
         CHECK(Store.HasProfile("runner"));
         CHECK(Store.GetRevision() == LoadedRevision);
     }
@@ -92,10 +92,10 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         const Json Root = {
             {"profiles", {{"default", Json::MakeObject()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
         };
-        REQUIRE(Store.FromJson(Root, Error));
+        REQUIRE(Store.FromJson(Root));
         const Json Saved = Store.ToJson();
         plana::physics::CharacterTuningStore Reloaded;
-        REQUIRE(Reloaded.FromJson(Saved, Error));
+        REQUIRE(Reloaded.FromJson(Saved));
         CHECK(Reloaded.ToJson() == Saved);
         CHECK(Reloaded.Inspect().Find("profile_count")->AsI32() == 2);
     }
@@ -103,24 +103,22 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
 
 TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
     plana::gameplay::CameraTuningStore Store;
-    std::string Error;
 
     CHECK(Store.ToJson().Find("schema_version")->AsI32() == 2);
-    REQUIRE(Store.FromJson(Json{{"schema_version", 7}}, Error));
+    REQUIRE(Store.FromJson(Json{{"schema_version", 7}}));
     CHECK(Store.HasProfile("default"));
-    CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(Json{{"arm_length_m", 0.0}}, Error));
+    CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}));
+    CHECK_FALSE(Store.PatchFromJson(Json{{"arm_length_m", 0.0}}));
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
     plana::runtime::ToonTuningStore Store;
     const float DefaultThreshold = Store.GetProfile("").RampDefault.ShadowThreshold;
-    std::string Error;
 
-    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", {{"ramp_default_shadow_threshold", 0.25}}}}}}, Error));
+    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", {{"ramp_default_shadow_threshold", 0.25}}}}}}));
     CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(0.25f));
 
-    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}, Error));
+    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}));
     CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(DefaultThreshold));
 }
 
@@ -130,34 +128,31 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
     SECTION("profile stores") {
         plana::physics::CharacterTuningStore Store;
         const plana::u64 Revision = Store.GetRevision();
-        CHECK_FALSE(Store.FromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(
-            Store.FromJson(Json{{"schema_version", "1"}, {"profiles", {{"default", Json::MakeObject()}}}}, Error)
-        );
-        CHECK_FALSE(
-            Store.FromJson(Json{{"default_profile", ""}, {"profiles", {{"default", Json::MakeObject()}}}}, Error)
-        );
-        CHECK_FALSE(Store.FromJson(Json{{"profiles", Json::MakeArray()}}, Error));
-        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray(), Error));
+        CHECK_FALSE(Store.FromJson(Json::MakeArray()));
+        CHECK_FALSE(Store.FromJson(Json{{"schema_version", "1"}, {"profiles", {{"default", Json::MakeObject()}}}}));
+        CHECK_FALSE(Store.FromJson(Json{{"default_profile", ""}, {"profiles", {{"default", Json::MakeObject()}}}}));
+        CHECK_FALSE(Store.FromJson(Json{{"profiles", Json::MakeArray()}}));
+        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray()));
         CHECK(Store.GetRevision() == Revision);
     }
 
     SECTION("engine tuning") {
         plana::world::EngineTuningStore Store;
-        REQUIRE(Store.FromJson(Json{{"schema_version", 1}, {"engine", {{"camera_move_speed", 0.5}}}}, Error));
+        REQUIRE(Store.FromJson(Json{{"schema_version", 1}, {"engine", {{"camera_move_speed", 0.5}}}}));
         CHECK(Store.GetParams().CameraMoveSpeed == Approx(0.5f));
-        CHECK_FALSE(Store.FromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 2}}, Error));
-        CHECK_FALSE(Store.FromJson(Json{{"custom", Json::MakeObject()}}, Error));
-        CHECK(Error.find("custom") != std::string::npos);
-        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray(), Error));
-        CHECK_FALSE(Store.PatchFromJson(Json{{"engine", {{"camera_move_speed", 1.0}}}}, Error));
-        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 2.0}}, Error));
+        CHECK_FALSE(Store.FromJson(Json::MakeArray()));
+        CHECK_FALSE(Store.FromJson(Json{{"schema_version", 2}}));
+        const plana::core::Result<void> Custom = Store.FromJson(Json{{"custom", Json::MakeObject()}});
+        REQUIRE_FALSE(Custom);
+        CHECK(Custom.error().Message.find("custom") != std::string::npos);
+        CHECK_FALSE(Store.PatchFromJson(Json::MakeArray()));
+        CHECK_FALSE(Store.PatchFromJson(Json{{"engine", {{"camera_move_speed", 1.0}}}}));
+        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 2.0}}));
         CHECK(Store.GetParams().CameraMoveSpeed == Approx(2.0f));
 
         // Every change moves the revision forward, so readers caching on it see the change.
         plana::u64 Revision = Store.GetRevision();
-        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 3.0}}, Error));
+        REQUIRE(Store.PatchFromJson(Json{{"camera_move_speed", 3.0}}));
         CHECK(Store.GetRevision() > Revision);
         Revision = Store.GetRevision();
         Store.EditParams([](plana::world::EngineTuningParams& Params) {
@@ -165,7 +160,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         });
         CHECK(Store.GetRevision() > Revision);
         Revision = Store.GetRevision();
-        REQUIRE(Store.FromJson(Json{{"schema_version", 1}}, Error));
+        REQUIRE(Store.FromJson(Json{{"schema_version", 1}}));
         CHECK(Store.GetRevision() > Revision);
         Revision = Store.GetRevision();
         Store.ResetDefaults();

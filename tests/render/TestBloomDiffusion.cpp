@@ -149,7 +149,6 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
 
 TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[render][runtime][bloom]") {
     runtime::PostProcessTuningStore Post;
-    std::string Error;
     REQUIRE(Post.FromJson(
         core::Json{
             {"profiles",
@@ -158,8 +157,7 @@ TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "
                {{"bloom_enabled", true},
                 {"bloom_diffusion_strength", 0.4},
                 {"bloom_diffusion_scatter_fraction", 0.6}}}}}
-        },
-        Error
+        }
     ));
     CHECK(Post.GetProfile("default").BloomDiffusionStrength == 0.0f);
 
@@ -169,6 +167,6 @@ TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "
     CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
     CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);
 
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_strength", 1.5}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_strength", 1.5}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}));
 }

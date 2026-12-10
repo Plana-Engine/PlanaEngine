@@ -68,11 +68,10 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
     }
 
     runtime::RenderTuningStore Tuning;
-    std::string Error;
-    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}, Error));
+    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}));
     CHECK(Tuning.GetParams().VisualizationMode == render::VisualizationMode::Wireframe);
     CHECK(Tuning.ToJson()["render"]["visualization_mode"] == "Wireframe");
-    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}, Error));
+    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}));
 }
 
 TEST_CASE(
@@ -105,13 +104,12 @@ TEST_CASE(
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));
     REQUIRE(Lit.IsValid());
 
-    std::string PatchError;
     for (const core::EnumEntry& Option : VisualizationField().EnumOptions) {
         if (Option.Name == "Lit") {
             continue;
         }
         INFO("visualization_mode " << Option.Name);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}));
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -147,7 +145,7 @@ TEST_CASE(
     }
 
     // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
     agent::AgentDispatcher Dispatcher(Engine);
     core::Json Result;
     i32 ErrorCode = 0;

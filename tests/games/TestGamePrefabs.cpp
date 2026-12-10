@@ -57,10 +57,11 @@ std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, 
     All.insert(All.end(), EnginePaths.begin(), EnginePaths.end());
     for (const std::string& Path : All) {
         CAPTURE(Path);
-        plana::world::PrefabTemplate Template;
-        std::string Error;
-        CHECK(plana::world::ReadPrefabFile(Components, Vfs, plana::world::PrefabPath(Path), Template, Error));
-        CHECK(Error.empty());
+        const auto Read = plana::world::ReadPrefabFile(Components, Vfs, plana::world::PrefabPath(Path));
+        CHECK(Read);
+        if (!Read) {
+            CAPTURE(Read.error().Message);
+        }
     }
     return Paths;
 }

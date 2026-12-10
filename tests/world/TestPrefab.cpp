@@ -77,19 +77,19 @@ struct WatchListComponent {
 
 [[nodiscard]] std::string ReadError(const plana::core::Json& Prefab) {
     const ComponentWorld Components;
-    PrefabTemplate Template;
-    std::string Error;
-    CHECK_FALSE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            Prefab,
-            Template,
-            Error
-        )
-    );
-    CHECK(Template.Entities.empty());
-    return Error;
+    const plana::core::Result<PrefabTemplate> Read =
+        plana::world::ReadPrefabJson(Components.World, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
+    REQUIRE_FALSE(Read);
+    CHECK(Read.error().Code == plana::core::ErrorCode::InvalidData);
+    return Read.error().Message;
+}
+
+// The checked gun prefab (or another document at its path); fails the test when it does not read.
+[[nodiscard]] PrefabTemplate ReadGun(const plana::world::World& Components, const plana::core::Json& Prefab) {
+    plana::core::Result<PrefabTemplate> Read =
+        plana::world::ReadPrefabJson(Components, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
+    REQUIRE(Read);
+    return *std::move(Read);
 }
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
@@ -102,18 +102,7 @@ struct WatchListComponent {
 
 TEST_CASE("Prefab: a checked prefab lists the root first and every parent before its children", "[world][prefab]") {
     const ComponentWorld Components;
-    PrefabTemplate Template;
-    std::string Error;
-    REQUIRE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            MakeGunPrefab(),
-            Template,
-            Error
-        )
-    );
-    CHECK(Error.empty());
+    const PrefabTemplate Template = ReadGun(Components.World, MakeGunPrefab());
     REQUIRE(Template.Entities.size() == 3u);
     CHECK(Template.Entities[0].Name == "Gun");
     CHECK_FALSE(Template.Entities[0].LocalParentUuid.IsValid());
@@ -125,32 +114,13 @@ TEST_CASE("Prefab: a checked prefab lists the root first and every parent before
 
     plana::core::Json Changed = MakeGunPrefab();
     Changed["entities"][1]["name"] = "LongBarrel";
-    PrefabTemplate ChangedTemplate;
-    REQUIRE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            Changed,
-            ChangedTemplate,
-            Error
-        )
-    );
+    const PrefabTemplate ChangedTemplate = ReadGun(Components.World, Changed);
     CHECK(ChangedTemplate.ContentHash != Template.ContentHash);
 }
 
 TEST_CASE("Prefab: instance Uuids come from the instance root and links follow them", "[world][prefab]") {
     const ComponentWorld Components;
-    PrefabTemplate Template;
-    std::string Error;
-    REQUIRE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            MakeGunPrefab(),
-            Template,
-            Error
-        )
-    );
+    const PrefabTemplate Template = ReadGun(Components.World, MakeGunPrefab());
 
     const plana::core::Uuid FirstRoot = plana::core::Uuid::FromName("first instance");
     const plana::core::Uuid SecondRoot = plana::core::Uuid::FromName("second instance");
@@ -274,27 +244,20 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
     REQUIRE(Vfs.Initialize(Config));
     const ComponentWorld Components;
 
-    PrefabTemplate Template;
-    std::string Error;
-    REQUIRE(
-        plana::world::ReadPrefabFile(
-            Components.World,
-            Vfs,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            Template,
-            Error
-        )
-    );
-    CHECK(Template.Entities.size() == 3u);
+    const plana::core::Result<PrefabTemplate> Template =
+        plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath("game://prefabs/gun.prefab.json"));
+    REQUIRE(Template);
+    CHECK(Template->Entities.size() == 3u);
 
-    const auto ReadFails = [&](const char* Path) {
-        PrefabTemplate Unused;
-        std::string FileError;
-        CHECK_FALSE(plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath(Path), Unused, FileError));
-        return FileError;
+    const auto ReadFails = [&](const char* Path, plana::core::ErrorCode Code = plana::core::ErrorCode::InvalidData) {
+        const plana::core::Result<PrefabTemplate> Read =
+            plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath(Path));
+        REQUIRE_FALSE(Read);
+        CHECK(Read.error().Code == Code);
+        return Read.error().Message;
     };
     CHECK_THAT(
-        ReadFails("game://prefabs/missing.prefab.json"),
+        ReadFails("game://prefabs/missing.prefab.json", plana::core::ErrorCode::NotFound),
         ContainsSubstring("'game://prefabs/missing.prefab.json' not found")
     );
     CHECK_THAT(ReadFails("game://prefabs/broken.prefab.json"), ContainsSubstring("is not valid JSON"));
@@ -384,12 +347,13 @@ TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefa
     const PrefabContent Content;
     ComponentWorld Components;
     plana::world::World& World = Components.World;
-    std::string Error;
 
     SECTION("no file system") {
         const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
-        CHECK_THAT(Error, ContainsSubstring("no file system"));
+        const plana::core::Result<void> Spawned = plana::world::SpawnPrefabNow(World, Spawn);
+        REQUIRE_FALSE(Spawned);
+        CHECK(Spawned.error().Code == plana::core::ErrorCode::Unsupported);
+        CHECK_THAT(Spawned.error().Message, ContainsSubstring("no file system"));
     }
     World.GetPrefabs().SetFileSystem(&Content.Vfs);
     SECTION("missing file") {
@@ -401,20 +365,25 @@ TEST_CASE("Prefab: a spawn that cannot complete creates nothing", "[world][prefa
     }
     SECTION("the same root twice") {
         const plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(OutsideUuid)};
-        REQUIRE(plana::world::SpawnPrefabNow(World, Spawn, Error));
+        REQUIRE(plana::world::SpawnPrefabNow(World, Spawn));
         CHECK(World.GetAliveEntityCount() == 3u);
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
-        CHECK_THAT(Error, ContainsSubstring("already used by entity 'Gun'"));
+        const plana::core::Result<void> Again = plana::world::SpawnPrefabNow(World, Spawn);
+        REQUIRE_FALSE(Again);
+        CHECK(Again.error().Code == plana::core::ErrorCode::Refused);
+        CHECK_THAT(Again.error().Message, ContainsSubstring("already used by entity 'Gun'"));
         CHECK(World.GetAliveEntityCount() == 3u);
     }
     SECTION("a child Uuid already taken") {
-        PrefabTemplate Template;
-        REQUIRE(plana::world::ReadPrefabFile(World, Content.Vfs, GunPrefab(), Template, Error));
+        const plana::core::Result<PrefabTemplate> Template =
+            plana::world::ReadPrefabFile(World, Content.Vfs, GunPrefab());
+        REQUIRE(Template);
         const plana::core::Uuid Root = ParseUuid(OutsideUuid);
-        const plana::core::Uuid Sight = plana::world::MakePrefabInstanceUuid(Root, Template, ParseUuid(SightUuid));
+        const plana::core::Uuid Sight = plana::world::MakePrefabInstanceUuid(Root, *Template, ParseUuid(SightUuid));
         REQUIRE(World.SpawnWithUuid("Squatter", Sight).IsValid());
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, {.Prefab = GunPrefab(), .RootUuid = Root}, Error));
-        CHECK_THAT(Error, ContainsSubstring("Squatter"));
+        const plana::core::Result<void> Spawned =
+            plana::world::SpawnPrefabNow(World, {.Prefab = GunPrefab(), .RootUuid = Root});
+        REQUIRE_FALSE(Spawned);
+        CHECK_THAT(Spawned.error().Message, ContainsSubstring("Squatter"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
 }
@@ -424,7 +393,12 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
     ComponentWorld Components;
     plana::world::World& World = Components.World;
     World.GetPrefabs().SetFileSystem(&Content.Vfs);
-    std::string Error;
+    const auto SpawnError = [&World](const plana::world::PendingPrefabSpawn& Spawn) {
+        const plana::core::Result<void> Spawned = plana::world::SpawnPrefabNow(World, Spawn);
+        REQUIRE_FALSE(Spawned);
+        CHECK(Spawned.error().Code == plana::core::ErrorCode::InvalidData);
+        return Spawned.error().Message;
+    };
     const plana::core::Uuid HolsterUuid = ParseUuid(OutsideUuid);
     REQUIRE(World.SpawnWithUuid("Holster", HolsterUuid).IsValid());
     (void)World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
@@ -447,16 +421,14 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
     SECTION("a parent that is not alive") {
         plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         Spawn.Options.Parent = plana::world::EntityRef{.Id = ParseUuid(SightUuid)};
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
-        CHECK_THAT(Error, ContainsSubstring("parent"));
+        CHECK_THAT(SpawnError(Spawn), ContainsSubstring("parent"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
     SECTION("a root with a root-only component") {
         plana::world::PendingPrefabSpawn Spawn{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         Spawn.Options.Parent = plana::world::EntityRef{.Id = HolsterUuid};
         Spawn.Options.SetRootComponent(plana::physics::RigidBodyComponent{});
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, Spawn, Error));
-        CHECK_THAT(Error, ContainsSubstring("RigidBody"));
+        CHECK_THAT(SpawnError(Spawn), ContainsSubstring("RigidBody"));
         CHECK(World.GetAliveEntityCount() == 1u);
     }
     SECTION("a parent so deep that the prefab's own levels pass the limit") {
@@ -475,13 +447,12 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         // Under Chain[MaxDepth - 2] the root alone would fit, but the sight would be one level too deep.
         plana::world::PendingPrefabSpawn TooDeep{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         TooDeep.Options.Parent = World.MakeRef(Chain[MaxDepth - 2u]);
-        CHECK_FALSE(plana::world::SpawnPrefabNow(World, TooDeep, Error));
-        CHECK_THAT(Error, ContainsSubstring("deepest descendant"));
+        CHECK_THAT(SpawnError(TooDeep), ContainsSubstring("deepest descendant"));
         CHECK(World.GetAliveEntityCount() == AliveBefore);
         // One level up the sight ends exactly at the limit.
         plana::world::PendingPrefabSpawn Fits{.Prefab = GunPrefab(), .RootUuid = ParseUuid(RootUuid)};
         Fits.Options.Parent = World.MakeRef(Chain[MaxDepth - 3u]);
-        CHECK(plana::world::SpawnPrefabNow(World, Fits, Error));
+        CHECK(plana::world::SpawnPrefabNow(World, Fits));
         CHECK(World.GetAliveEntityCount() == AliveBefore + 3u);
     }
 }
@@ -489,17 +460,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
 TEST_CASE("Prefab: each entity in a list of links follows its instance and must be in the prefab", "[world][prefab]") {
     ComponentWorld Components;
     Components.World.RegisterComponent<WatchListComponent>();
-    PrefabTemplate Template;
-    std::string Error;
-    REQUIRE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            MakeWatchingGunPrefab(),
-            Template,
-            Error
-        )
-    );
+    const PrefabTemplate Template = ReadGun(Components.World, MakeWatchingGunPrefab());
 
     const plana::core::Uuid InstanceRoot = plana::core::Uuid::FromName("watching instance");
     const plana::core::Json Instance =
@@ -510,16 +471,9 @@ TEST_CASE("Prefab: each entity in a list of links follows its instance and must 
 
     plana::core::Json Outside = MakeWatchingGunPrefab();
     Outside["entities"][2]["components"]["WatchList"]["watched"][1] = OutsideUuid;
-    PrefabTemplate Refused;
-    CHECK_FALSE(
-        plana::world::ReadPrefabJson(
-            Components.World,
-            PrefabPath("game://prefabs/gun.prefab.json"),
-            Outside,
-            Refused,
-            Error
-        )
-    );
-    CHECK_THAT(Error, ContainsSubstring("WatchList.watched[1]"));
-    CHECK_THAT(Error, ContainsSubstring("not an entity of this prefab"));
+    const plana::core::Result<PrefabTemplate> Refused =
+        plana::world::ReadPrefabJson(Components.World, PrefabPath("game://prefabs/gun.prefab.json"), Outside);
+    REQUIRE_FALSE(Refused);
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("WatchList.watched[1]"));
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("not an entity of this prefab"));
 }

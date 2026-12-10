@@ -822,7 +822,11 @@ struct DevToolsSession::ImplState {
             if (Entry.Name == "engine") {
                 SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningError);
             } else if (Entry.SaveToFileFunction) {
-                SavedOk = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningError);
+                core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+                SavedOk = Saved.has_value();
+                if (!Saved) {
+                    TuningError = std::move(Saved).error().Message;
+                }
             }
             if (SavedOk) {
                 DirtyTuningDomains.erase(Entry.Name);
@@ -1673,9 +1677,16 @@ struct DevToolsSession::ImplState {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
                         std::string Error;
-                        const bool SavedOk = (Entry.Name == "engine")
-                            ? RuntimePtr->SaveTuning(Entry.ConfigPath, Error)
-                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, Error);
+                        bool SavedOk = false;
+                        if (Entry.Name == "engine") {
+                            SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, Error);
+                        } else if (
+                            core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath)
+                        ) {
+                            SavedOk = true;
+                        } else {
+                            Error = std::move(Saved).error().Message;
+                        }
                         if (SavedOk) {
                             DirtyTuningDomains.erase(Entry.Name);
                             StatusBanner = std::format("Saved {}", Entry.ConfigPath);

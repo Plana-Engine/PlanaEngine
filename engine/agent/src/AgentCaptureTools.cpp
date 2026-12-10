@@ -83,11 +83,12 @@ public:
             return {};
         }
         const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
-        std::string PatchError;
-        if (!Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
+        if (const core::Result<void> Patched =
+                Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}});
+            !Patched) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames())
+                std::format("visualization_mode: {} (modes: {})", Patched.error().Message, ListModeNames())
             );
         }
         Previous = Before;
@@ -143,9 +144,8 @@ constexpr u32 MaxClipWaitFrames = 120;
                 return;
             }
             // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
-            std::string TuningError;
-            if (!Store.PatchFromJson(Metadata["tuning"][Domain], TuningError)) {
-                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, TuningError));
+            if (const core::Result<void> Patched = Store.PatchFromJson(Metadata["tuning"][Domain]); !Patched) {
+                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
             }
         };
         RestoreDomain(std::string{world::EngineTuningParams::DomainKey()}, TargetRuntime.GetEngineTuning());

@@ -189,17 +189,18 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
     return Descriptor;
 }
 
-bool CharacterTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+core::Result<void> CharacterTuningTraits::Validate(const Params& Candidate) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are checked here.
     if (Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM) {
-        OutError = "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m"
+        );
     }
     if (Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
-        OutError = "perch_radius_m must not exceed capsule_radius_m";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "perch_radius_m must not exceed capsule_radius_m");
     }
-    return true;
+    return {};
 }
 
 namespace {

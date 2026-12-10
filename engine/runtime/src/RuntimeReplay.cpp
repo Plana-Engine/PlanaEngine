@@ -56,13 +56,12 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
     for (const auto& [Path, RecordedHash] : Prefabs->Members()) {
         const std::string* const Recorded = RecordedHash.AsString();
-        std::string Error;
-        const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path), Error);
-        if (Template == nullptr) {
-            OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Error));
+        const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path));
+        if (!Template) {
+            OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Template.error().Message));
             continue;
         }
-        const std::string Current = std::format("{:016x}", Template->ContentHash);
+        const std::string Current = std::format("{:016x}", (*Template)->ContentHash);
         if (Recorded == nullptr || *Recorded != Current) {
             OutWarnings.PushBack(
                 std::format(
@@ -296,11 +295,10 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
     }
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         const world::TuningDomainEntry* Entry = Self->TuningRegistry.Find(Domain);
-        std::string Error;
         if (Entry == nullptr || !Entry->FromJsonFunction) {
             Warnings.PushBack(std::format("tuning '{}' does not exist here and was not restored", Domain));
-        } else if (!Entry->FromJsonFunction(Snapshot, Error)) {
-            Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Error));
+        } else if (const core::Result<void> Restored = Entry->FromJsonFunction(Snapshot); !Restored) {
+            Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
