@@ -111,11 +111,60 @@ public:
             PendingDespawns.push_back(Entity);
         }
     }
+    // Puts Value on Entity (replacing the one it holds) or takes ComponentType off it at the next sync point, after the
+    // queued prefab spawns and before the despawns. All of an entity's queued edits apply together and must keep the
+    // component rules (World::FindComponentRuleErrors: Requires, ConflictsWith); otherwise none applies, which is
+    // logged and fails an assert in builds with asserts. A game component with engine state (a `<Name>Runtime` whose
+    // RuntimeOf names it) gets that state added or removed with it. An entity gone by then is skipped.
+    // Engine state (an OwnedComponent) and authoring-only components cannot be queued.
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
+    void Insert(EntityId Entity, ComponentType Value) {
+        if (Entity.IsValid()) {
+            PendingComponentEdits.push_back(
+                PendingComponentEdit{
+                    .Entity = Entity,
+                    .Type = &ComponentType::DescribeType(),
+                    .Adds = true,
+                    .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
+                        (void)Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                    },
+                }
+            );
+        }
+    }
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType> && !AuthoringOnlyComponent<ComponentType>)
+    void Remove(EntityId Entity) {
+        if (Entity.IsValid()) {
+            PendingComponentEdits.push_back(
+                PendingComponentEdit{
+                    .Entity = Entity,
+                    .Type = &ComponentType::DescribeType(),
+                    .Adds = false,
+                    .Apply = [Entity](auto& Target) {
+                        (void)Target.template RemoveComponent<ComponentType>(Entity);
+                    },
+                }
+            );
+        }
+    }
 
 private:
     friend class World;
+
+    // One queued Insert or Remove.
+    struct PendingComponentEdit {
+        EntityId Entity{};
+        const core::TypeDescriptor* Type = nullptr;
+        // Insert (true) or Remove (false).
+        bool Adds = true;
+        std::function<void(World&)> Apply;
+    };
+
     World* Owner = nullptr;
     std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
+    std::vector<PendingComponentEdit> PendingComponentEdits;
     std::vector<EntityId> PendingDespawns;
 };
 
@@ -202,8 +251,8 @@ public:
     [[nodiscard]] Commands& GetCommands() noexcept {
         return PendingCommands;
     }
-    // Applies queued prefab spawns (in queue order), then despawns. Its component writes belong to the sync point, not
-    // to the system that calls it, so the access recorder does not see them.
+    // Applies queued prefab spawns (in queue order), then component inserts and removals, then despawns. Its component
+    // writes belong to the sync point, not to the system that calls it, so the access recorder does not see them.
     void ApplyCommands();
     // Prefab files this world spawns from (Commands::SpawnPrefab).
     [[nodiscard]] PrefabLibrary& GetPrefabs() noexcept {
@@ -251,12 +300,21 @@ public:
             Descriptor.Name
         );
 
+        usize InputPool = 0;
+        if constexpr (RuntimeComponent<ComponentType>) {
+            using InputType = typename ComponentType::RuntimeOf;
+            (void)RegisterComponent<InputType>();
+            InputPool = PoolsByType.at(std::type_index(typeid(InputType)));
+        }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();
         const usize PoolIndex = Pools.size();
         Pools.push_back(std::move(PoolPtr));
         PoolsByType.emplace(Key, PoolIndex);
         PoolsByName.emplace(Descriptor.Name, PoolIndex);
+        if constexpr (RuntimeComponent<ComponentType>) {
+            RuntimePairs.push_back(RuntimePair{.InputPool = InputPool, .RuntimePool = PoolIndex});
+        }
         return *RawPtr;
     }
 
@@ -481,8 +539,10 @@ public:
     // --- Requests ---
     // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect
     // once, burst an emitter, start a roll. Every request type is reflected (static DescribeType, entity targets as
-    // EntityRef) so agents and DevTools send the same requests by name (SendRequestJson). The consuming system takes
-    // a request in the tick it was sent when it runs after the sender, otherwise on the next tick; one still untaken
+    // EntityRef) so agents and DevTools send the same requests by name (SendRequestJson). Requests and messages share
+    // one queue type (EventQueue). One system takes each request type (its view's Takes<>; SystemScheduler::Build
+    // refuses a second), and the scheduler runs that stage's senders (Sends<>) before it, so it takes a request in the
+    // tick it was sent; one sent later (a later stage, outside the tick) waits for the next tick, and one still untaken
     // after that is dropped and logged when the fixed tick ends (EndRequestTick), so no request goes stale. Lasting
     // state (an emitter that keeps emitting) is a component field instead. Clear() drops pending requests.
 
@@ -490,20 +550,20 @@ public:
     // registers its components.
     template <ReflectableRequest RequestType>
     void RegisterRequest() {
-        (void)GetRequestQueue<RequestType>();
+        (void)GetEventQueue<RequestType>();
     }
 
     template <ReflectableRequest RequestType>
     void SendRequest(RequestType Request) {
-        GetRequestQueue<RequestType>().Pending.push_back(std::move(Request));
+        GetEventQueue<RequestType>().Entries.push_back(std::move(Request));
     }
 
     // Every pending request of this type in the order sent; the queue is empty afterwards.
     template <ReflectableRequest RequestType>
     [[nodiscard]] std::vector<RequestType> TakeRequests() {
-        RequestQueue<RequestType>& Queue = GetRequestQueue<RequestType>();
+        EventQueue<RequestType>& Queue = GetEventQueue<RequestType>();
         Queue.CarriedCount = 0;
-        return std::exchange(Queue.Pending, {});
+        return std::exchange(Queue.Entries, {});
     }
 
     // Sends a registered request type from its reflected JSON fields (agents, DevTools); false with OutError for an
@@ -527,18 +587,18 @@ public:
     template <NamedMessage MessageType>
     void WriteMessage(MessageType Message) {
         RecordNamedAccess(MessageType::MessageName);
-        GetMessageQueue<MessageType>().Messages.push_back(std::move(Message));
+        GetEventQueue<MessageType>().Entries.push_back(std::move(Message));
     }
 
     // Messages of this type written so far this tick, in the order written.
     template <NamedMessage MessageType>
     [[nodiscard]] std::span<const MessageType> ReadMessages() const {
         RecordNamedAccess(MessageType::MessageName);
-        const auto Found = MessageQueues.find(std::type_index(typeid(MessageType)));
-        if (Found == MessageQueues.end()) {
+        const auto Found = EventQueues.find(std::type_index(typeid(MessageType)));
+        if (Found == EventQueues.end()) {
             return {};
         }
-        return static_cast<const MessageQueue<MessageType>&>(*Found->second).Messages;
+        return static_cast<const EventQueue<MessageType>&>(*Found->second).Entries;
     }
 
     // Starts a fixed tick: drops every message of the previous tick.
@@ -697,6 +757,8 @@ private:
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     // Destroys one alive entity only (hooks, components, slot); Despawn and ApplyCommands add the descendants.
     void DespawnSingle(EntityId Entity);
+    // The queued Commands::Insert and Remove, entity by entity (ApplyCommands).
+    void ApplyComponentEdits();
 
     // Shared body of both Each forms; WorldType is World or const World. Only the typed lookups and the
     // callback are templates; collecting and locking live in World.cpp.
@@ -838,88 +900,96 @@ private:
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, usize> PoolsByType;
     std::unordered_map<std::string, usize> PoolsByName;
+    // Pool indices of each game component and the engine state that follows it (a RuntimeComponent's RuntimeOf), so
+    // Commands::Insert and Remove add and remove that state with the component.
+    struct RuntimePair {
+        usize InputPool = 0;
+        usize RuntimePool = 0;
+    };
+    std::vector<RuntimePair> RuntimePairs;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     std::vector<GameResourceSlot> GameResources;
 
-    struct IRequestQueue {
-        explicit IRequestQueue(const core::TypeDescriptor& InDescriptor) noexcept
-            : Descriptor(&InDescriptor) {}
-        virtual ~IRequestQueue() = default;
+    // One queue per request or message type: what systems send and take (requests) or write and read (messages).
+    // A request queue also has the type's descriptor, so agents send it by name, and counts what waited a whole tick.
+    struct IEventQueue {
+        explicit IEventQueue(const core::TypeDescriptor* InDescriptor) noexcept
+            : Descriptor(InDescriptor) {}
+        virtual ~IEventQueue() = default;
         [[nodiscard]] virtual usize Size() const noexcept = 0;
         virtual void Clear() noexcept = 0;
-        // Removes the oldest Count requests.
+        // Removes the oldest Count entries.
         virtual void DropOldest(usize Count) noexcept = 0;
         [[nodiscard]] virtual bool PushJson(const core::Json& Fields, std::string& OutError) = 0;
+        [[nodiscard]] bool IsRequestQueue() const noexcept {
+            return Descriptor != nullptr;
+        }
+        // The request type's descriptor; nullptr for a message type.
         const core::TypeDescriptor* Descriptor = nullptr;
         // Requests (at the front) that were already pending at the last tick end.
         usize CarriedCount = 0;
     };
-    template <typename RequestType>
-    struct RequestQueue final : IRequestQueue {
-        RequestQueue()
-            : IRequestQueue(RequestType::DescribeType()) {}
-        std::vector<RequestType> Pending;
+    template <typename EventType>
+    struct EventQueue final : IEventQueue {
+        EventQueue()
+            : IEventQueue(DescriptorOf()) {}
+        std::vector<EventType> Entries;
         [[nodiscard]] usize Size() const noexcept override {
-            return Pending.size();
+            return Entries.size();
         }
         void Clear() noexcept override {
-            Pending.clear();
+            Entries.clear();
             CarriedCount = 0;
         }
         void DropOldest(usize Count) noexcept override {
-            Pending.erase(
-                Pending.begin(),
-                Pending.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Pending.size()))
+            Entries.erase(
+                Entries.begin(),
+                Entries.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Entries.size()))
             );
         }
         [[nodiscard]] bool PushJson(const core::Json& Fields, std::string& OutError) override {
-            RequestType Request{};
-            if (!Descriptor->PatchFromJson(&Request, Fields, OutError)) {
+            if constexpr (ReflectableRequest<EventType>) {
+                EventType Request{};
+                if (!Descriptor->PatchFromJson(&Request, Fields, OutError)) {
+                    return false;
+                }
+                Entries.push_back(std::move(Request));
+                return true;
+            } else {
+                (void)Fields;
+                OutError = "messages are not sent by name";
                 return false;
             }
-            Pending.push_back(std::move(Request));
-            return true;
         }
-    };
-    template <typename RequestType>
-    RequestQueue<RequestType>& GetRequestQueue() {
-        std::unique_ptr<IRequestQueue>& Queue = RequestQueues[std::type_index(typeid(RequestType))];
-        if (Queue == nullptr) {
-            Queue = std::make_unique<RequestQueue<RequestType>>();
-            PLANA_ASSERT(
-                !RequestQueuesByName.contains(Queue->Descriptor->Name),
-                "Duplicate request descriptor name registered under a different C++ type"
-            );
-            RequestQueuesByName.emplace(Queue->Descriptor->Name, Queue.get());
-        }
-        return static_cast<RequestQueue<RequestType>&>(*Queue);
-    }
-    // See SendRequest.
-    std::unordered_map<std::type_index, std::unique_ptr<IRequestQueue>> RequestQueues;
-    std::unordered_map<std::string, IRequestQueue*> RequestQueuesByName;
 
-    struct IMessageQueue {
-        virtual ~IMessageQueue() = default;
-        virtual void Clear() noexcept = 0;
-    };
-    template <typename MessageType>
-    struct MessageQueue final : IMessageQueue {
-        std::vector<MessageType> Messages;
-        void Clear() noexcept override {
-            Messages.clear();
+    private:
+        [[nodiscard]] static const core::TypeDescriptor* DescriptorOf() noexcept {
+            if constexpr (ReflectableRequest<EventType>) {
+                return &EventType::DescribeType();
+            } else {
+                return nullptr;
+            }
         }
     };
-    template <typename MessageType>
-    MessageQueue<MessageType>& GetMessageQueue() {
-        std::unique_ptr<IMessageQueue>& Queue = MessageQueues[std::type_index(typeid(MessageType))];
+    template <typename EventType>
+    EventQueue<EventType>& GetEventQueue() {
+        std::unique_ptr<IEventQueue>& Queue = EventQueues[std::type_index(typeid(EventType))];
         if (Queue == nullptr) {
-            Queue = std::make_unique<MessageQueue<MessageType>>();
+            Queue = std::make_unique<EventQueue<EventType>>();
+            if (Queue->IsRequestQueue()) {
+                PLANA_ASSERT(
+                    !RequestQueuesByName.contains(Queue->Descriptor->Name),
+                    "Duplicate request descriptor name registered under a different C++ type"
+                );
+                RequestQueuesByName.emplace(Queue->Descriptor->Name, Queue.get());
+            }
         }
-        return static_cast<MessageQueue<MessageType>&>(*Queue);
+        return static_cast<EventQueue<EventType>&>(*Queue);
     }
-    // See WriteMessage.
-    std::unordered_map<std::type_index, std::unique_ptr<IMessageQueue>> MessageQueues;
+    // See SendRequest and WriteMessage.
+    std::unordered_map<std::type_index, std::unique_ptr<IEventQueue>> EventQueues;
+    std::unordered_map<std::string, IEventQueue*> RequestQueuesByName;
 
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;

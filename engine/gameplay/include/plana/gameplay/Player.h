@@ -41,8 +41,8 @@ struct PlayerInputs {
 
     std::array<platform::ResolvedInputActions, MaxPlayerSlots> Slots{};
 
-    // The input of Player's slot this tick. A game system declares PlayerInputs and PlayerComponent in Reads<> to find
-    // the player (the one whose Controlled is the character, or every player).
+    // The input of Player's slot this tick. A game system declares PlayerInputs and PlayerComponent in Reads<> and gets
+    // the player steering a character with FindControllingPlayer (below), or goes over every player.
     [[nodiscard]] const platform::ResolvedInputActions& ForPlayer(const PlayerComponent& Player) const noexcept {
         PLANA_VERIFY(Player.Slot < MaxPlayerSlots, "Player.Slot is below MaxPlayerSlots");
         return Slots[std::min(Player.Slot, MaxPlayerSlots - 1)];

@@ -2,12 +2,13 @@
 
 #include <string>
 
+#include "plana/world/SystemSchedulerFwd.h"
+
 namespace plana::audio {
 class AudioEngine;
 }  // namespace plana::audio
 
 namespace plana::world {
-class SystemScheduler;
 class World;
 }  // namespace plana::world
 

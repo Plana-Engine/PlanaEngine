@@ -130,9 +130,9 @@ TEST_CASE(
     std::string Error;
     REQUIRE(Systems.Build(Error));
     std::vector<std::vector<std::string>> Registered;
-    Registered.reserve(static_cast<usize>(world::SystemStage::Count));
-    for (usize Stage = 0; Stage < static_cast<usize>(world::SystemStage::Count); ++Stage) {
-        Registered.push_back(Systems.GetStageOrder(static_cast<world::SystemStage>(Stage)));
+    Registered.reserve(world::StageCount<world::SystemStage>);
+    for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
+        Registered.push_back(Systems.GetStageOrder(Stage));
     }
 
     // With this many systems at least one stage must come out in another order, or the shuffle checks nothing.

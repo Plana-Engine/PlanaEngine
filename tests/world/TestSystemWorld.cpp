@@ -10,6 +10,7 @@
 
 #include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
+#include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
@@ -207,4 +208,84 @@ TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs
     Scheduler.SetEngineOrder({"engine.late", "engine.a"});
     CHECK_FALSE(Scheduler.Build(Error));
     CHECK(Error.find("later stage") != std::string::npos);
+}
+
+namespace {
+
+using LensEditWorld = world::SystemWorld<world::Reads<>, world::Writes<world::DepthOfFieldComponent>>;
+template <typename ViewType, typename ComponentType>
+concept CanQueueInsert =
+    requires(const ViewType& View) { View.GetCommands().Insert(world::EntityId{}, ComponentType{}); };
+template <typename ComponentType>
+concept CanQueueOnCommands = requires(world::Commands& Queue) { Queue.Insert(world::EntityId{}, ComponentType{}); };
+
+// A view queues inserts only for its Writes<>; engine state and authoring-only components cannot be queued at all.
+static_assert(CanQueueInsert<LensEditWorld, world::DepthOfFieldComponent>);
+static_assert(!CanQueueInsert<LensEditWorld, world::CameraComponent>);
+static_assert(!CanQueueOnCommands<world::DepthOfFieldRuntimeComponent>);
+static_assert(!CanQueueOnCommands<world::TagComponent>);
+
+}  // namespace
+
+TEST_CASE("Commands insert and remove components at the sync point with their engine state", "[world][ecs][commands]") {
+    world::World Target;
+    Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
+    const world::EntityId Camera = Target.Spawn("camera");
+    (void)Target.AddOrReplace<world::TransformComponent>(Camera);
+    (void)Target.AddOrReplace<world::CameraComponent>(Camera);
+
+    const LensEditWorld View(Target);
+    world::DepthOfFieldComponent Lens{};
+    Lens.FocusDistanceM = 5.0f;
+    View.GetCommands().Insert(Camera, Lens);
+    CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Camera));
+
+    Target.ApplyCommands();
+    REQUIRE(Target.Has<world::DepthOfFieldComponent>(Camera));
+    CHECK(Target.TryGet<world::DepthOfFieldComponent>(Camera)->FocusDistanceM == 5.0f);
+    // The engine state that follows the lens came with it.
+    CHECK(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
+
+    View.GetCommands().Remove<world::DepthOfFieldComponent>(Camera);
+    Target.ApplyCommands();
+    CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Camera));
+    CHECK_FALSE(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
+
+    // An entity's edits apply together: removing the camera the lens needs is refused only when the lens stays.
+    Target.GetCommands().Insert(Camera, world::DepthOfFieldComponent{});
+    Target.GetCommands().Remove<world::DepthOfFieldComponent>(Camera);
+    Target.GetCommands().Remove<world::CameraComponent>(Camera);
+    Target.ApplyCommands();
+    CHECK_FALSE(Target.Has<world::CameraComponent>(Camera));
+
+    // An entity despawned before the sync point is skipped.
+    const world::EntityId Gone = Target.Spawn("gone");
+    Target.GetCommands().Insert(Gone, world::TransformComponent{});
+    REQUIRE(Target.Despawn(Gone));
+    Target.ApplyCommands();
+    CHECK_FALSE(Target.IsAlive(Gone));
+}
+
+TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
+#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+    std::vector<std::string> Messages;
+    core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        return core::AssertionAction::Ignore;
+    });
+#endif
+    const test::ScopedConsoleSilence Silence;
+    world::World Target;
+    const world::EntityId Lonely = Target.Spawn("lonely");
+    // DepthOfField needs a Camera; the Transform queued with it is refused too.
+    Target.GetCommands().Insert(Lonely, world::TransformComponent{});
+    Target.GetCommands().Insert(Lonely, world::DepthOfFieldComponent{});
+    Target.ApplyCommands();
+    CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Lonely));
+    CHECK_FALSE(Target.Has<world::TransformComponent>(Lonely));
+#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+    core::ResetAssertionHandler();
+    REQUIRE(Messages.size() == 1);
+    CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
+#endif
 }

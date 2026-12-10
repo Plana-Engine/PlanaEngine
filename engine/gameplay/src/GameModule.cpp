@@ -3,6 +3,7 @@
 #include <format>
 #include <utility>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/world/World.h"
 
@@ -36,6 +37,7 @@ bool GameSystemRegistrar::AddErased(
     world::SystemPlacement Placement,
     const world::SystemAccess& ReadNames,
     world::SystemAccess WriteNames,
+    world::SystemAccess SendNames,
     ErasedRun Run,
     std::string& OutError
 ) {
@@ -48,7 +50,7 @@ bool GameSystemRegistrar::AddErased(
         OutError = std::format(
             "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages Input..Animation",
             Placement.Name,
-            world::SystemStageToString(Placement.Stage)
+            core::EnumName(Placement.Stage)
         );
         return false;
     }
@@ -63,6 +65,7 @@ bool GameSystemRegistrar::AddErased(
     }
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
+    EngineDescription.Sends = std::move(SendNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
         const auto* const Time = std::as_const(*RunContext.TargetWorld).TryGetResource<world::FixedTime>();
         if (Time == nullptr || Time->IsPaused()) {

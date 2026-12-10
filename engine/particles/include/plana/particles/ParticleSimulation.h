@@ -12,15 +12,30 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/particles/ParticleEffect.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
-#include "plana/world/ParticleEffect.h"
+#include "plana/world/SystemSchedulerFwd.h"
 #include "plana/world/SystemWorldFwd.h"
 
 namespace plana::world {
-
-class SystemScheduler;
 class World;
+}  // namespace plana::world
+
+namespace plana::particles {
+
+// A particle effect file (`.particle.json`, ParticleEffectDescription) played on the entity: it emits along the
+// entity's forward (core::Axis::Forward), continuously while enabled and in bursts that game code requests
+// (ParticleBurstRequest). Particles are not entities: the GPU simulates them (ParticleSimulation only decides when they
+// start), they are visual only (never read by gameplay, physics or the network) and keep flying in world space after
+// they leave the entity, also when it is destroyed.
+struct ParticleEffectComponent {
+    bool Enabled = true;
+    // Content path of the effect file (`game://particles/muzzle_flash.particle.json`).
+    std::string EffectPath;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 // Spawning of one emitter of one effect instance. The particles themselves live on the GPU (the renderer keeps
 // MaxParticles slots per RenderKey); this side only decides how many start each render frame.
@@ -86,7 +101,7 @@ struct ParticlePlayRequest {
 // Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
 // forward (a muzzle flash on the gun). Dropped when the entity is gone or its effect is disabled.
 struct ParticleBurstRequest {
-    EntityRef Effect{};
+    world::EntityRef Effect{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -101,7 +116,7 @@ struct ParticleLiveCount {
 // game code plays at a place. The particles themselves are simulated, sorted and drawn on the GPU in game time; this
 // class only keeps the instances and decides when and where particles start.
 //
-// Two steps: Step, in the "world.particles" fixed-tick system, takes the World's ParticlePlayRequest and
+// Two steps: Step, in the "particles.step" fixed-tick system, takes the World's ParticlePlayRequest and
 // ParticleBurstRequest requests and follows the entities (it only reads their components). AdvanceFrame, once per
 // rendered frame with that frame's game time (0 while paused), ages the instances, counts the particles each emitter
 // starts this frame and drops finished instances. Particles are visual only: nothing in gameplay, physics or the
@@ -111,16 +126,19 @@ struct ParticleLiveCount {
 // decide the particles).
 // What ParticleSimulation::Step reads and takes: the effects on entities (read only) and this tick's play and burst
 // requests.
-using ParticleStepWorld = SystemWorld<
-    Reads<GlobalTransformComponent, ParticleEffectComponent>,
-    Writes<>,
-    Sends<>,
-    Takes<ParticlePlayRequest, ParticleBurstRequest>>;
+using ParticleStepWorld = world::SystemWorld<
+    world::Reads<world::GlobalTransformComponent, ParticleEffectComponent>,
+    world::Writes<>,
+    world::Sends<>,
+    world::Takes<ParticlePlayRequest, ParticleBurstRequest>>;
 
 class ParticleSimulation {
 public:
-    // An engine service (plana/world/EngineService.h): the world.particles system declares it to call Step.
+    // An engine service (plana/world/EngineService.h): the particles.step system declares it to call Step.
     static constexpr std::string_view ServiceName = "ParticleSimulation";
+
+    // ParticleEffectComponent and the play and burst requests, for scenes and game code (Runtime registers them).
+    static void RegisterComponents(world::World& TargetWorld);
 
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
         return Effects;
@@ -178,14 +196,14 @@ private:
 [[nodiscard]] u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept;
 
 // The particle systems and service (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
-//   world.particles (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
-//   world.particle_frame (RenderSync): ParticleSimulation::AdvanceFrame with the rendered frame's game time.
+//   particles.step (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
+//   particles.frame (RenderSync): ParticleSimulation::AdvanceFrame with the rendered frame's game time.
 // Puts Particles in TargetWorld as an engine service; Particles must outlive TargetWorld's use of it.
 [[nodiscard]] bool AddParticleSystems(
-    SystemScheduler& Systems,
-    World& TargetWorld,
+    world::SystemScheduler& Systems,
+    world::World& TargetWorld,
     ParticleSimulation& Particles,
     std::string& OutError
 );
 
-}  // namespace plana::world
+}  // namespace plana::particles

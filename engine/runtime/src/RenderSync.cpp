@@ -20,13 +20,13 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/LightUnits.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 
@@ -306,15 +306,19 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
 
 // Every emitter of an effect instance (detached ones too, so their particles finish), with the particles it starts
 // this frame. Emitted light is pre-exposed like the lights.
-void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleEffectInstance& Instance, f32 Exposure) {
+void ExtractInstanceParticles(
+    render::RenderScene& Scene,
+    const particles::ParticleEffectInstance& Instance,
+    f32 Exposure
+) {
     for (usize Index = 0; Index < Instance.States.size(); ++Index) {
-        const world::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
-        const world::ParticleEmitterState& State = Instance.States[Index];
+        const particles::ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
+        const particles::ParticleEmitterState& State = Instance.States[Index];
         render::RenderParticleEmitter Out{
             .Key = State.RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .SpawnCount = State.FrameSpawnCount,
-            .SpawnSeed = world::MakeParticleSpawnSeed(State),
+            .SpawnSeed = particles::MakeParticleSpawnSeed(State),
             .Origin = Instance.Origin,
             .Axis = Instance.Axis,
             .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeAngleDeg).Value,
@@ -342,22 +346,22 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
                     core::ToRadians(core::Degrees{Emitter.RotationSpeedDegPerSec.Max}).Value,
                 },
             .EmissiveScale = std::max(Emitter.EmissiveNits, 0.0f) * Exposure,
-            .Lit = Emitter.Lighting == world::ParticleLighting::Lit,
-            .Additive = Emitter.BlendMode == world::ParticleBlendMode::Additive,
+            .Lit = Emitter.Lighting == particles::ParticleLighting::Lit,
+            .Additive = Emitter.BlendMode == particles::ParticleBlendMode::Additive,
             .TexturePath = Emitter.TexturePath,
             .FlipbookColumns = Emitter.FlipbookColumns,
             .FlipbookRows = Emitter.FlipbookRows,
             .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
             .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
             .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
-            .Ribbon = Emitter.Renderer == world::ParticleRendererType::Ribbon,
+            .Ribbon = Emitter.Renderer == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.SortPriority,
-            .MeshPath = Emitter.Renderer == world::ParticleRendererType::Mesh ? Emitter.MeshPath : std::string{},
+            .MeshPath = Emitter.Renderer == particles::ParticleRendererType::Mesh ? Emitter.MeshPath : std::string{},
             .MaterialPath = Emitter.MaterialPath,
         };
         const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {
-            const world::ParticleCurveKey& Value = Emitter.SizeOverLife.Keys[Key];
+            const particles::ParticleCurveKey& Value = Emitter.SizeOverLife.Keys[Key];
             Out.SizeKeys[Key] = core::Vec2{Value.LifeFraction, Value.Value};
         }
         Out.SizeKeyCount = static_cast<u32>(SizeKeys);
@@ -371,13 +375,13 @@ void ExtractInstanceParticles(render::RenderScene& Scene, const world::ParticleE
     }
 }
 
-void ExtractParticles(render::RenderScene& Scene, const world::ParticleSimulation& Particles, f32 Exposure) {
+void ExtractParticles(render::RenderScene& Scene, const particles::ParticleSimulation& Particles, f32 Exposure) {
     Scene.ParticleDeltaSec = Particles.GetFrameDeltaSec();
     Scene.ParticleFrameSerial = Particles.GetFrameSerial();
     for (const auto& [Id, Instance] : Particles.GetEntityInstances()) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
-    for (const world::ParticleEffectInstance& Instance : Particles.GetPlayedInstances()) {
+    for (const particles::ParticleEffectInstance& Instance : Particles.GetPlayedInstances()) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
 }
@@ -1114,7 +1118,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     ExtractLights(Context, Exposure);
-    ExtractParticles(Scene, World.GetResource<world::ParticleSimulation>(), Exposure);
+    ExtractParticles(Scene, World.GetResource<particles::ParticleSimulation>(), Exposure);
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;

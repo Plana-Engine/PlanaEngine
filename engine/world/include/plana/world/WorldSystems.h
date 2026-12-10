@@ -2,9 +2,9 @@
 
 #include <string>
 
-namespace plana::world {
+#include "plana/world/SystemSchedulerFwd.h"
 
-class SystemScheduler;
+namespace plana::world {
 
 // The world module's systems (AGENTS.md rule `scheduled-systems`). The runtime calls it once; each system names only
 // its stage, and the runtime's stage table orders it.

@@ -2050,15 +2050,15 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     }
 
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
-    Impl->InputCallbackId = TargetRuntime.RegisterStageCallback(
-        world::SystemStage::Input,
-        [this](const runtime::FrameContext& Frame, core::JobSystem&) {
+    Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(
+        runtime::FrameHookPoint::BeforeTicks,
+        [this](const runtime::FrameContext& Frame) {
             Impl->OnInputStage(Frame);
         }
     );
-    Impl->RenderSyncCallbackId = TargetRuntime.RegisterStageCallback(
-        world::SystemStage::RenderSync,
-        [this](const runtime::FrameContext& Context, core::JobSystem&) {
+    Impl->RenderSyncCallbackId = TargetRuntime.RegisterFrameHook(
+        runtime::FrameHookPoint::BeforeRender,
+        [this](const runtime::FrameContext& Context) {
             Impl->OnRenderSyncStage(Context);
         }
     );
@@ -2080,8 +2080,8 @@ void DevToolsSession::Shutdown() {
     Impl->ContentBrowser.reset();
 
     if (Impl->RuntimePtr != nullptr) {
-        Impl->RuntimePtr->UnregisterStageCallback(world::SystemStage::Input, Impl->InputCallbackId);
-        Impl->RuntimePtr->UnregisterStageCallback(world::SystemStage::RenderSync, Impl->RenderSyncCallbackId);
+        Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
+        Impl->RuntimePtr->UnregisterFrameHook(Impl->RenderSyncCallbackId);
         Impl->InputCallbackId = 0;
         Impl->RenderSyncCallbackId = 0;
         Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);

@@ -7,13 +7,13 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/world/Entity.h"
+#include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
 }  // namespace plana::platform
 
 namespace plana::world {
-class SystemScheduler;
 class World;
 }  // namespace plana::world
 

@@ -1,4 +1,4 @@
-#include "plana/world/ParticleSimulation.h"
+#include "plana/particles/ParticleSimulation.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,32 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
-namespace plana::world {
+namespace plana::particles {
+
+const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ParticleEffectComponent>(
+            "ParticleEffect",
+            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
+            "bursts requested by game code. Particles are visual only and are not entities"
+        )
+            .Requires<world::TransformComponent>()
+            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")
+            .Field(
+                "EffectPath",
+                &ParticleEffectComponent::EffectPath,
+                core::FieldFlags::Default,
+                "Content path of the .particle.json effect file"
+            )
+            .Build();
+    return Description;
+}
+
+void ParticleSimulation::RegisterComponents(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<ParticleEffectComponent>();
+    TargetWorld.RegisterRequest<ParticlePlayRequest>();
+    TargetWorld.RegisterRequest<ParticleBurstRequest>();
+}
 
 const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
     static const core::TypeDescriptor Description =
@@ -229,8 +254,10 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
     // Effects on entities: follow the entity and take the requested bursts while enabled.
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
     // Components are only read: nothing particles do changes the simulation state.
-    TargetWorld.Each<GlobalTransformComponent, ParticleEffectComponent>(
-        [&](EntityId Entity, const GlobalTransformComponent& Transform, const ParticleEffectComponent& Component) {
+    TargetWorld.Each<world::GlobalTransformComponent, ParticleEffectComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& Transform,
+            const ParticleEffectComponent& Component) {
             const core::Uuid Id = TargetWorld.GetUuid(Entity);
             ParticleEffectInstance& Instance = EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
@@ -354,40 +381,45 @@ u32 MakeParticleSpawnSeed(const ParticleEmitterState& State) noexcept {
 
 namespace {
 
-using ParticlesSystemWorld = SystemWorld<
-    Reads<GlobalTransformComponent, ParticleEffectComponent>,
-    Writes<ParticleSimulation>,
-    Sends<>,
-    Takes<ParticlePlayRequest, ParticleBurstRequest>>;
+using ParticlesSystemWorld = world::SystemWorld<
+    world::Reads<world::GlobalTransformComponent, ParticleEffectComponent>,
+    world::Writes<ParticleSimulation>,
+    world::Sends<>,
+    world::Takes<ParticlePlayRequest, ParticleBurstRequest>>;
 
 void StepParticles(ParticlesSystemWorld& World) {
     World.GetResource<ParticleSimulation>().Step(World);
 }
 
-using ParticleFrameSystemWorld = SystemWorld<Reads<FrameTime>, Writes<ParticleSimulation>>;
+using ParticleFrameSystemWorld = world::SystemWorld<world::Reads<world::FrameTime>, world::Writes<ParticleSimulation>>;
 
 // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
 void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
-    World.GetResource<ParticleSimulation>().AdvanceFrame(static_cast<f32>(World.GetResource<FrameTime>().GameDeltaSec));
+    World.GetResource<ParticleSimulation>().AdvanceFrame(
+        static_cast<f32>(World.GetResource<world::FrameTime>().GameDeltaSec)
+    );
 }
 
 }  // namespace
 
 bool AddParticleSystems(
-    SystemScheduler& Systems,
-    World& TargetWorld,
+    world::SystemScheduler& Systems,
+    world::World& TargetWorld,
     ParticleSimulation& Particles,
     std::string& OutError
 ) {
     TargetWorld.SetService(Particles);
     return Systems.AddSystem(
-               MakeSystem({.Name = "world.particles", .Stage = SystemStage::Animation}, &StepParticles),
+               world::MakeSystem({.Name = "particles.step", .Stage = world::SystemStage::Animation}, &StepParticles),
                OutError
            ) &&
         Systems.AddSystem(
-            MakeSystem({.Name = "world.particle_frame", .Stage = SystemStage::RenderSync}, &AdvanceParticleFrame),
+            world::MakeSystem(
+                {.Name = "particles.frame", .Stage = world::SystemStage::RenderSync},
+                &AdvanceParticleFrame
+            ),
             OutError
         );
 }
 
-}  // namespace plana::world
+}  // namespace plana::particles

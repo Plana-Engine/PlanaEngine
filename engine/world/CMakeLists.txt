@@ -3,8 +3,6 @@ add_library(plana_world STATIC
     src/Components.cpp
     src/DebugDrawBuffer.cpp
     src/GameResource.cpp
-    src/ParticleEffect.cpp
-    src/ParticleSimulation.cpp
     src/Prefab.cpp
     src/PrefabAuthoring.cpp
     src/PrefabHotReload.cpp

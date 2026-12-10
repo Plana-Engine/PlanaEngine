@@ -1,4 +1,4 @@
-#include "plana/world/ParticleEffect.h"
+#include "plana/particles/ParticleEffect.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 
-namespace plana::world {
+namespace plana::particles {
 
 namespace {
 
@@ -1026,4 +1026,4 @@ core::Json ParticleEffectLibrary::Inspect() const {
     return Effects;
 }
 
-}  // namespace plana::world
+}  // namespace plana::particles

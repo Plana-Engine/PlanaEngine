@@ -11,6 +11,7 @@
 #include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestSystem.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -643,18 +644,25 @@ TEST_CASE(
         // Pelvis offset is FootPlacement telemetry: pin it after the runtime ground probe (PostPhysics), before
         // Animation.
         WorldRef.AddOrReplace<anim::FootPlacementComponent>(TurnEntity).Enabled = false;
-        const u64 PinPelvisHook = Engine.RegisterStageCallback(
-            world::SystemStage::PostPhysics,
-            [&](const runtime::FrameContext&, core::JobSystem&) {
-                if (auto* TurnFoot =
-                        WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(runtime::RuntimeWrite, TurnEntity)) {
-                    TurnFoot->PelvisHeightOffsetM = -0.20f;
+        {
+            const test::ScopedTestSystem PinPelvis(
+                Engine,
+                {
+                    .Name = "test.pin_pelvis",
+                    .Stage = world::SystemStage::PostPhysics,
+                    .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
+                    .Run = [&](world::SystemContext&) {
+                        if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(
+                                runtime::RuntimeWrite,
+                                TurnEntity
+                            )) {
+                            TurnFoot->PelvisHeightOffsetM = -0.20f;
+                        }
+                    },
                 }
-            }
-        );
-
-        REQUIRE(Engine.StepFrames(62) == 62ULL);
-        Engine.UnregisterStageCallback(world::SystemStage::PostPhysics, PinPelvisHook);
+            );
+            REQUIRE(Engine.StepFrames(62) == 62ULL);
+        }
         const core::Vec3 TurnForward =
             WorldRef.TryGet<world::TransformComponent>(TurnEntity)->Rotation * core::Axis::Forward;
         // +90 deg around +Y turns left: forward -Z -> -X!

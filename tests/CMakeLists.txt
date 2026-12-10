@@ -173,6 +173,7 @@ target_link_libraries(plana_tests_objects
         plana::rhi
         plana::render
         plana::world
+        plana::particles
         plana::physics
         plana::anim
         plana::audio

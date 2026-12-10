@@ -22,6 +22,7 @@
 #include "plana/core/Timer.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
@@ -34,7 +35,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/EngineTuningStore.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -66,9 +66,9 @@ struct Runtime::Impl {
     anim::AnimationEngine Animation;
     audio::AudioEngine Audio;
     gameplay::CameraRigEngine CameraRig;
-    // Visual-only particles of every ParticleEffect and played effect (world.particles and world.particle_frame
+    // Visual-only particles of every ParticleEffect and played effect (particles.step and particles.frame
     // systems; the renderer simulates and draws them on the GPU).
-    world::ParticleSimulation Particles;
+    particles::ParticleSimulation Particles;
     // Request types already logged as left untaken at a tick end (logged once each, so a disabled consumer does not
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
@@ -96,9 +96,10 @@ struct Runtime::Impl {
     core::Timer WallTimer;
     core::Timer FrameTimer;
     core::Timer HotReloadPollTimer;
-    struct StageCallbackEntry {
+    struct FrameHookEntry {
         u64 Id = 0;
-        StageCallback Callback;
+        FrameHookPoint Point = FrameHookPoint::BeforeTicks;
+        FrameHook Hook;
     };
 
     struct BoundaryHookEntry {
@@ -154,7 +155,7 @@ struct Runtime::Impl {
         .FreeCameraEnabled = FreeCameraEnabled,
         .PendingRigLook = PendingRigLook,
     }};
-    std::array<std::vector<StageCallbackEntry>, static_cast<usize>(world::SystemStage::Count)> StageCallbacks{};
+    std::vector<FrameHookEntry> FrameHooks;
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;

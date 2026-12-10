@@ -10,10 +10,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
-
-namespace plana::world {
-class SystemScheduler;
-}  // namespace plana::world
+#include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::runtime {
 

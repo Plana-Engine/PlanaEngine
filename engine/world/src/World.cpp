@@ -13,7 +13,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
@@ -46,11 +45,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();
     RegisterComponent<TimelineRuntimeComponent>();
-    RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<PrefabComponent>();
-    RegisterRequest<ParticlePlayRequest>();
-    RegisterRequest<ParticleBurstRequest>();
     RegisterRequest<TimelineSeekRequest>();
 }
 
@@ -230,11 +226,11 @@ void World::Clear() {
 
     UuidToEntity.clear();
     PendingCommands.PendingPrefabSpawns.clear();
+    PendingCommands.PendingComponentEdits.clear();
     PendingCommands.PendingDespawns.clear();
-    for (auto& [Type, Queue] : RequestQueues) {
+    for (auto& [Type, Queue] : EventQueues) {
         Queue->Clear();
     }
-    ClearMessages();
     for (const GameResourceSlot& Slot : GameResources) {
         Slot.Reset(*this);
     }
@@ -263,8 +259,10 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
 }
 
 void World::ClearMessages() noexcept {
-    for (auto& [Type, Queue] : MessageQueues) {
-        Queue->Clear();
+    for (auto& [Type, Queue] : EventQueues) {
+        if (!Queue->IsRequestQueue()) {
+            Queue->Clear();
+        }
     }
 }
 
@@ -365,7 +363,8 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
 
 void World::ApplyCommands() {
     PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
-    if (PendingCommands.PendingDespawns.empty() && PendingCommands.PendingPrefabSpawns.empty()) {
+    if (PendingCommands.PendingDespawns.empty() && PendingCommands.PendingPrefabSpawns.empty() &&
+        PendingCommands.PendingComponentEdits.empty()) {
         return;
     }
     PLANA_PROFILE_SCOPE("World::ApplyCommands");
@@ -381,6 +380,7 @@ void World::ApplyCommands() {
             }
         }
     }
+    ApplyComponentEdits();
     while (!PendingCommands.PendingDespawns.empty()) {
         std::vector<EntityId> Batch;
         Batch.swap(PendingCommands.PendingDespawns);
@@ -400,6 +400,71 @@ void World::ApplyCommands() {
         }
     }
     AccessRecorder = CallerRecorder;
+}
+
+void World::ApplyComponentEdits() {
+    std::vector<Commands::PendingComponentEdit> Edits;
+    Edits.swap(PendingCommands.PendingComponentEdits);
+    // Entities in the order their first edit was queued; each entity's edits keep their queue order.
+    std::vector<EntityId> Entities;
+    for (const Commands::PendingComponentEdit& Edit : Edits) {
+        if (std::ranges::find(Entities, Edit.Entity) == Entities.end()) {
+            Entities.push_back(Edit.Entity);
+        }
+    }
+    for (const EntityId Entity : Entities) {
+        if (!IsAlive(Entity)) {
+            continue;
+        }
+        // What the entity holds once its edits are in: the last edit of each component wins.
+        std::vector<std::pair<std::string, bool>> Outcome;
+        for (const Commands::PendingComponentEdit& Edit : Edits) {
+            if (Edit.Entity != Entity) {
+                continue;
+            }
+            const auto Found = std::ranges::find(Outcome, Edit.Type->Name, &std::pair<std::string, bool>::first);
+            if (Found != Outcome.end()) {
+                Found->second = Edit.Adds;
+            } else {
+                Outcome.emplace_back(Edit.Type->Name, Edit.Adds);
+            }
+        }
+        core::Json Added = core::Json::MakeObject();
+        std::vector<std::string> Removed;
+        for (const auto& [Name, Adds] : Outcome) {
+            if (Adds) {
+                Added[Name] = core::Json::MakeObject();
+            } else {
+                Removed.push_back(Name);
+            }
+        }
+        const std::string Errors = FindComponentRuleErrors(Entity, Added, Removed);
+        if (!Errors.empty()) {
+            PLANA_LOG_ERROR(
+                World,
+                "Component edits on entity {} refused, nothing changed: {}",
+                GetUuid(Entity).ToString(),
+                Errors
+            );
+            PLANA_ASSERT(false, "Commands::Insert/Remove broke the component rules: {}", Errors);
+            continue;
+        }
+        for (const Commands::PendingComponentEdit& Edit : Edits) {
+            if (Edit.Entity == Entity) {
+                Edit.Apply(*this);
+            }
+        }
+        // Engine state follows its game component (RuntimeOf) in the same sync point.
+        for (const RuntimePair& Pair : RuntimePairs) {
+            IComponentPool& Input = *Pools[Pair.InputPool];
+            IComponentPool& Runtime = *Pools[Pair.RuntimePool];
+            if (Input.Contains(Entity) && !Runtime.Contains(Entity)) {
+                (void)Runtime.EmplaceDefault(Entity);
+            } else if (!Input.Contains(Entity) && Runtime.Contains(Entity)) {
+                (void)Runtime.Remove(Entity);
+            }
+        }
+    }
 }
 
 std::vector<std::string> WorldAccessRecorder::GetTouchedNames() const {

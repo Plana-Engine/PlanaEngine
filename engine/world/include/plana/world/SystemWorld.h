@@ -44,6 +44,34 @@ struct FirstWriteKeyOf<FirstType, RestTypes...> {
         typename WriteKeyOf<FirstType>::Type>;
 };
 
+// world::Commands as a system view hands it out: component inserts and removals only for the types its Writes<> lists.
+template <typename... WriteTypes>
+class DeclaredCommands {
+public:
+    explicit DeclaredCommands(Commands& InTarget) noexcept
+        : Target(&InTarget) {}
+
+    EntityRef SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
+        return Target->SpawnPrefab(Prefab, std::move(Options));
+    }
+    void Despawn(EntityId Entity) {
+        Target->Despawn(Entity);
+    }
+    template <ReflectableComponent ComponentType>
+        requires(std::is_same_v<ComponentType, WriteTypes> || ...)
+    void Insert(EntityId Entity, ComponentType Value) {
+        Target->Insert(Entity, std::move(Value));
+    }
+    template <ReflectableComponent ComponentType>
+        requires(std::is_same_v<ComponentType, WriteTypes> || ...)
+    void Remove(EntityId Entity) {
+        Target->template Remove<ComponentType>(Entity);
+    }
+
+private:
+    Commands* Target = nullptr;
+};
+
 // The one view every system body gets instead of the World (AGENTS.md rule `scheduled-systems`): the components,
 // resources, engine services (plana/world/EngineService.h) and messages its Reads<>/Writes<> declare, the requests its
 // Sends<>/Takes<> declare, and entity lookups. A Reads type arrives const, so writing it does not compile; an
@@ -117,9 +145,10 @@ public:
     }
     // Deferred structural changes (world::Commands), applied at the next sync point (World::ApplyCommands). Game code
     // makes entities only as prefabs: GetCommands().SpawnPrefab(prefabs::Name(), Options);
-    // GetCommands().Despawn(Entity) despawns Entity with its children.
-    [[nodiscard]] Commands& GetCommands() const noexcept {
-        return Target->GetCommands();
+    // GetCommands().Despawn(Entity) despawns Entity with its children; GetCommands().Insert(Entity, Value) and
+    // Remove<ComponentType>(Entity) change the components of a type in Writes<>.
+    [[nodiscard]] DeclaredCommands<WriteTypes...> GetCommands() const noexcept {
+        return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }
 
     // --- Components ---
@@ -234,6 +263,13 @@ public:
     [[nodiscard]] static SystemAccess WriteAccess() {
         return world::Access<WriteTypes...>();
     }
+    // The Sends<>/Takes<> lists (SystemDescription::Sends / Takes).
+    [[nodiscard]] static SystemAccess SendAccess() {
+        return world::Access<SendTypes...>();
+    }
+    [[nodiscard]] static SystemAccess TakeAccess() {
+        return world::Access<TakeTypes...>();
+    }
 
 private:
     template <typename, typename, typename, typename>
@@ -253,32 +289,37 @@ private:
 
 // Name, stage and order of a system (engine: MakeSystem; game: gameplay::GameSystemRegistrar::Add). What it reads and
 // writes comes from its view.
-struct SystemPlacement {
+template <SchedulerStage StageType>
+struct BasicSystemPlacement {
     // Unique "<module>.<system>" name, e.g. "physics.sync_to_world" or "first_person_sample.fire_projectiles".
     std::string Name{};
-    SystemStage Stage = SystemStage::PrePhysics;
+    StageType Stage = StagesOf<StageType>.front();
     // Same meaning as SystemDescription::After / Before.
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
 };
+using SystemPlacement = BasicSystemPlacement<SystemStage>;
 
 // The SystemDescription of a free function taking its view: Reads/Writes come from ViewType, and the view is made
 // with Keys (its module's WriteKey when it writes engine state the module owns). Called from the owner module's src/,
-// the only place its WriteKey exists.
-template <typename ViewType, typename... KeyTypes>
-[[nodiscard]] SystemDescription MakeSystem(
-    const SystemPlacement& Placement,
+// the only place its WriteKey exists. A braced placement is the game World's (SystemStage); another World's scheduler
+// names its stage type (MakeSystem<UiStage>(...)).
+template <SchedulerStage StageType = SystemStage, typename ViewType, typename... KeyTypes>
+[[nodiscard]] BasicSystemDescription<StageType> MakeSystem(
+    const BasicSystemPlacement<StageType>& Placement,
     void (*Run)(ViewType&),
     const KeyTypes&... Keys
 ) {
-    return SystemDescription{
+    return BasicSystemDescription<StageType>{
         .Name = Placement.Name,
         .Stage = Placement.Stage,
         .After = Placement.After,
         .Before = Placement.Before,
         .Reads = ViewType::ReadAccess(),
         .Writes = ViewType::WriteAccess(),
-        .Run = [Run, Keys...](SystemContext& Context) {
+        .Sends = ViewType::SendAccess(),
+        .Takes = ViewType::TakeAccess(),
+        .Run = [Run, Keys...](BasicSystemContext<StageType>& Context) {
             ViewType View(*Context.TargetWorld, Keys...);
             Run(View);
         },

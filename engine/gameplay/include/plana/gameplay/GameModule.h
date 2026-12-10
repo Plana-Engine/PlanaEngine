@@ -194,6 +194,7 @@ public:
             std::move(Placement),
             GameWorldType::ReadAccess(),
             GameWorldType::WriteAccess(),
+            GameWorldType::SendAccess(),
             [Body = std::move(Run)](world::World& Target) {
                 GameWorldType View(Target);
                 Body(View);
@@ -208,6 +209,7 @@ private:
         world::SystemPlacement Placement,
         const world::SystemAccess& ReadNames,
         world::SystemAccess WriteNames,
+        world::SystemAccess SendNames,
         ErasedRun Run,
         std::string& OutError
     );

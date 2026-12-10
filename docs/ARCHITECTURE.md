@@ -66,6 +66,7 @@ flowchart TD
         Physics["plana::physics<br/>(RigidBody / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
+        Particles["plana::particles<br/>(Effect Files / Emitter Spawning)"]
         UI["plana::ui (planned)<br/>(ECS UI / HUD & Menus / 2D draw list)"]
     end
 
@@ -98,9 +99,11 @@ flowchart TD
     Runtime --> Physics
     Runtime --> Anim
     Runtime --> Audio
+    Runtime --> Particles
 
     Game --> Physics
     Game --> Anim
+    Game --> Particles
     Game --> Asset
     Game -.->|planned| AI
     AI -.-> Physics
@@ -113,6 +116,7 @@ flowchart TD
     Anim --> World
     Anim --> Asset
     Audio --> Asset
+    Particles --> World
     UI -.-> Asset
 
     World --> Platform
@@ -144,12 +148,13 @@ flowchart TD
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
-| `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources and requests, `SystemScheduler`, scenes, `Tuning`, components that `render`/`audio` read through snapshots, particle effects |
+| `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources and requests, `SystemScheduler`, scenes, `Tuning`, components that `render`/`audio` read through snapshots |
+| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | Particle effect files (`.particle.json`), `ParticleEffect` component, play and burst requests, emitter spawning (`ParticleSimulation`); the GPU simulates the particles |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
@@ -203,7 +208,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
 - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다.
   `plana::runtime`의 `RenderSync` 단계가 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다.
-  그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경, 파티클 이펙트)의 컴포넌트는 `plana::world`에 있고, 렌더러는 스냅샷 타입만 압니다.
+  그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경)의 컴포넌트는 `plana::world`에, 파티클 이펙트는 `plana::particles`에 있고, 렌더러는 스냅샷 타입만 압니다.
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다.
   기하·재질 슬롯은 아레나와 Free-List로 회수합니다.
@@ -229,7 +234,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   Render Graph, 물리 씬 내부, 오디오 믹서, 에셋 캐시처럼 본래 트리·그래프·서비스인 것은 각 서브시스템의 자료구조를 씁니다.
 - **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
   월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다.
-  파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)도 지금 `plana::world`에 있습니다.
+  파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)은 `plana::particles`에 있습니다.
 - **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 한 프레임에 `RuntimeConfig::MaxTicksPerFrame`개까지 몰아 돌려 따라잡고, 그보다 많이 밀린 시간은 버려 게임이 실제 시간보다 느려집니다.
@@ -238,6 +243,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   뷰는 선언한 컴포넌트·리소스·엔진 서비스·요청만 내주고, 스케줄러의 접근 목록도 그 선언에서 나옵니다.
   엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정하고 `Inspect`의 `systems.engine_order`에 그대로 보이며, 게임 시스템은 `After`/`Before`로 그 사이에 끼웁니다.
   게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
+  스케줄러는 월드 종류마다 단계 enum 하나를 받는 `world::BasicSystemScheduler<StageType>`이고(게임 월드는 `SystemScheduler` = `BasicSystemScheduler<SystemStage>`), 단계마다 시계(고정 틱·프레임)와 구조 변경(엔티티 생성·삭제, 컴포넌트 추가·제거와 단계 끝 동기화 지점) 허용 여부를 `DescribeStage`가 정합니다.
+  다른 월드의 단계 enum을 쓰는 시스템을 게임 스케줄러에 올리면 컴파일 오류입니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(엔진이 계산한 값은 주인 모듈의 `*RuntimeComponent`, 게임 값은 게임 컴포넌트 필드, 큰 상태는 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
   엔진 서비스(`world::EngineService`: `PhysicsWorld`, `AudioEngine`, `ParticleSimulation`)는 `World::SetService`로 월드에 걸리지만 반사·저장·지문·`Inspect`·되감기에 들어가지 않으므로, 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
   시스템은 서비스를 뷰에 선언해야만 받습니다.
@@ -260,6 +267,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   - **`Commands` 버퍼와 동기화 지점**: 시스템은 구조 변경을 `World::GetCommands()`가 주는 `world::Commands`에 쌓고(`Commands.Despawn`, M12부터 `Commands.SpawnPrefab`), 동기화 지점에서 `World::ApplyCommands`가 EntityId 순서로 반영합니다.
     동기화 지점은 모두 `SystemScheduler`가 갖습니다: 프레임 시작, 고정 틱 단계마다 그 단계의 시스템이 끝난 뒤, 그리고 시스템처럼 순서를 받는 이름 있는 지점(`SystemScheduler::AddSyncPoint`)이며, `Inspect`의 `systems.sync_points`에 모두 보입니다.
     틱 밖의 저작 변경(에이전트, 되돌리기, 씬 로드)만 `World::Spawn`/`SpawnWithUuid`/`Despawn`을 바로 부릅니다.
+    컴포넌트를 붙이고 떼는 것도 `Commands.Insert`/`Remove`로 쌓고(뷰는 `Writes<...>`에 선언한 타입만 받고, 엔진 상태(`*Runtime`)와 저작 전용 컴포넌트는 받지 않음), 동기화 지점은 엔티티마다 쌓인 변경을 한꺼번에 컴포넌트 규칙(`Requires`·`ConflictsWith`)으로 검사해 통과할 때만 반영하며, 그 컴포넌트를 따르는 엔진 상태(`RuntimeOf`)도 함께 붙이고 뗍니다.
   - **스폰 (M12)**: `Commands.SpawnPrefab`은 넣는 순간 루트 Uuid를 실행 중 생성 시드 수열에서 정해 루트 `EntityRef`를 돌려줍니다.
     엔티티는 같은 틱, 게임 시스템 뒤·물리 앞의 동기화 지점(`world.apply_commands`, `PrePhysics` 게임 시스템은 그 앞에서 돎)에서 자식까지 한 번에 생기며, 그 전에는 `Resolve`가 빈 값입니다.
     파일 검사와 UUID 확인을 먼저 끝내고 하나라도 틀리면 아무것도 만들지 않습니다.
@@ -383,9 +391,11 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.
   계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다.
-  요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`world::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).
+  요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`particles::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).
   그 기능의 엔진 시스템이 `World::TakeRequests`로 보낸 순서대로 모두 가져갑니다.
-  보낸 쪽보다 앞에서 도는 시스템은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다.
+  요청 타입마다 가져가는 시스템은 하나뿐이고(뷰의 `Takes<...>`, 둘이면 `SystemScheduler::Build` 오류), 스케줄러는 같은 단계에서 보내는 시스템(`Sends<...>`)을 가져가는 시스템보다 먼저 돌립니다.
+  더 늦은 단계나 틱 밖(에이전트)에서 보낸 요청은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다.
+  요청과 메시지는 `World` 안에서 같은 큐 타입을 씁니다.
   `World::Clear`(씬 로드)도 비웁니다.
   바로 답이 필요한 조회(레이캐스트, 주변 찾기, 지금 애니메이션 상태)는 읽기 전용 함수를 바로 부릅니다.
   `GamePhysics`는 조회만 하고, 물리가 움직이는 엔티티의 순간 이동은 `physics::TeleportRequest`, 속도 바꾸기는 `physics::SetVelocityRequest`로 보냅니다.
