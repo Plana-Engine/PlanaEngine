@@ -1202,10 +1202,8 @@ std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar) {
     return core::ToCanonicalJsonText(Root);
 }
 
-bool HumanoidAvatarFromJsonText(
+core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     std::string_view JsonText,
-    HumanoidAvatarData& OutAvatar,
-    std::string& OutError,
     const SkeletonAssetData* OptionalSkeleton
 ) {
     // Comments are allowed: a model's hand-written override sidecar uses the same format.
@@ -1283,15 +1281,15 @@ bool HumanoidAvatarFromJsonText(
         ReadSpringBones(SpringBones, Parsed.SpringBones);
     });
 
-    if (!Reader.Finish(OutError)) {
-        return false;
+    std::string Error;
+    if (!Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     if (OptionalSkeleton != nullptr) {
         Parsed.ResolveJointIndices(*OptionalSkeleton);
     }
     PopulateDefaultHumanoidSockets(Parsed);
-    OutAvatar = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 }  // namespace plana::asset

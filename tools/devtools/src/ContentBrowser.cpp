@@ -203,9 +203,13 @@ void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, 
         Launch.Arguments.push_back(Config.GameContentRootDirectory);
     }
     RenderProcess = std::make_unique<platform::ChildProcess>();
-    std::string Error;
-    if (!RenderProcess->Start(Launch, {}, Error)) {
-        PLANA_LOG_WARN(DevTools, "Cannot start the thumbnail render for '{}': {}", Prefab.GetPath(), Error);
+    if (const core::Result<void> Started = RenderProcess->Start(Launch, {}); !Started) {
+        PLANA_LOG_WARN(
+            DevTools,
+            "Cannot start the thumbnail render for '{}': {}",
+            Prefab.GetPath(),
+            Started.error().Message
+        );
         RenderProcess.reset();
         Entry.State = ThumbnailState::Failed;
         return;

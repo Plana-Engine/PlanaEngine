@@ -387,9 +387,8 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 #endif
     EngineRuntime.Shutdown();
     if (Handoff.has_value()) {
-        std::string HandoffError;
-        if (!platform::LaunchDetachedProcess(*Handoff, HandoffError)) {
-            PLANA_LOG_ERROR(Cli, "Scene handoff failed: {}", HandoffError);
+        if (const core::Result<void> Launched = platform::LaunchDetachedProcess(*Handoff); !Launched) {
+            PLANA_LOG_ERROR(Cli, "Scene handoff failed: {}", Launched.error().Message);
             ExitCode = 1;
         }
     }

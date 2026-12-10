@@ -622,16 +622,15 @@ bool ParseSkeletonContainerFromVfs(
         if (!ReadSingleChunkRange(Vfs, CookedPath, *RigChunk, RigBytes)) {
             return false;
         }
-        std::string RigError;
-        if (!MmdRigFromJsonText(
-                std::string_view(reinterpret_cast<const char*>(RigBytes.data()), RigBytes.size()),
-                SkeletonHdr.JointCount,
-                OutSkeleton.MmdRig,
-                RigError
-            )) {
-            PLANA_LOG_ERROR(Asset, "Skeleton '{}': {}", LogicalKey, RigError);
+        core::Result<MmdRigData> Rig = MmdRigFromJsonText(
+            std::string_view(reinterpret_cast<const char*>(RigBytes.data()), RigBytes.size()),
+            SkeletonHdr.JointCount
+        );
+        if (!Rig) {
+            PLANA_LOG_ERROR(Asset, "Skeleton '{}': {}", LogicalKey, Rig.error().Message);
             return false;
         }
+        OutSkeleton.MmdRig = std::move(Rig).value();
     }
     return true;
 }
@@ -1385,12 +1384,12 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         if (!Impl->Vfs->ReadText(VfsPath, JsonText)) {
             continue;
         }
-        HumanoidAvatarData Parsed{};
-        std::string ParseError;
-        if (!HumanoidAvatarFromJsonText(JsonText, Parsed, ParseError, ReadySkeleton.get())) {
-            PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParseError);
+        core::Result<HumanoidAvatarData> ParsedAvatar = HumanoidAvatarFromJsonText(JsonText, ReadySkeleton.get());
+        if (!ParsedAvatar) {
+            PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParsedAvatar.error().Message);
             continue;
         }
+        HumanoidAvatarData Parsed = std::move(ParsedAvatar).value();
         {
             if (!ReadySkeleton && !Parsed.SkeletonLogicalPath.empty()) {
                 SkeletonAssetPtr LateSkeleton;

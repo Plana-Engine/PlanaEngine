@@ -8,6 +8,7 @@
 
 #include "plana/asset/AssetTypes.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::asset {
@@ -259,11 +260,9 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
 [[nodiscard]] HumanoidAvatarData BuildHeuristicAvatarFromSkeleton(const SkeletonAssetData& Skeleton);
 
 [[nodiscard]] std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar);
-// False with OutError naming the entry ("avatar.sockets[2].name: is required") when the file is not a valid avatar.
-[[nodiscard]] bool HumanoidAvatarFromJsonText(
+// InvalidData names the entry ("avatar.sockets[2].name: is required") when the file is not a valid avatar.
+[[nodiscard]] core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     std::string_view JsonText,
-    HumanoidAvatarData& OutAvatar,
-    std::string& OutError,
     const SkeletonAssetData* OptionalSkeleton = nullptr
 );
 

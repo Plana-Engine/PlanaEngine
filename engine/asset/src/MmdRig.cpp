@@ -114,8 +114,7 @@ std::string MmdRigToJsonText(const MmdRigData& Rig) {
     return core::ToCanonicalJsonText(Root);
 }
 
-bool MmdRigFromJsonText(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError) {
-    Out = MmdRigData{};
+core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCount) {
     const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "MMD rig");
     u32 Version = 0;
@@ -137,11 +136,11 @@ bool MmdRigFromJsonText(std::string_view Text, u32 JointCount, MmdRigData& Out, 
     Reader.ReadArray("append", Rig.Appends, [JointCount](core::JsonObjectReader& Append, MmdAppendDescription& Parsed) {
         ReadAppend(Append, JointCount, Parsed);
     });
-    if (!Reader.Finish(OutError)) {
-        return false;
+    std::string Error;
+    if (!Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
-    Out = std::move(Rig);
-    return true;
+    return Rig;
 }
 
 }  // namespace plana::asset

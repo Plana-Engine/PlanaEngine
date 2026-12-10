@@ -747,7 +747,8 @@ bool AiChatSession::Start(const AiChatConfig& Config, std::string& OutError) {
         Impl->Push(AiChatEntryKind::Error, OutError, {}, true);
         return false;
     }
-    if (!Impl->Process.Start(*Command, Config.WorkingDirectory, OutError)) {
+    if (core::Result<void> Started = Impl->Process.Start(*Command, Config.WorkingDirectory); !Started) {
+        OutError = std::move(Started).error().Message;
         Impl->Push(AiChatEntryKind::Error, OutError, {}, true);
         return false;
     }

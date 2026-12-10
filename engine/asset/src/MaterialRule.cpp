@@ -116,10 +116,9 @@ const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
     return "None";
 }
 
-bool ApplyMaterialRuleFields(
+core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,
-    MaterialBinaryDescription& Description,
-    std::string& OutError,
+    const MaterialBinaryDescription& Description,
     std::string_view ErrorPath
 ) {
     // A rule also holds keys for matching materials ("match"), which are not read here.
@@ -192,11 +191,11 @@ bool ApplyMaterialRuleFields(
     }
     Reader.Read("detail_normal_scale", Next.DetailNormalScale);
 
-    if (!Reader.Finish(OutError)) {
-        return false;
+    std::string Error;
+    if (!Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
-    Description = Next;
-    return true;
+    return Next;
 }
 
 core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Description) {

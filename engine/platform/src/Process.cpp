@@ -136,10 +136,9 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError) {
+core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request) {
     if (Request.ExecutablePath.empty()) {
-        OutError = "executable path is empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
     const std::wstring Application = Utf8ToWide(Request.ExecutablePath);
     std::wstring CommandLine = Utf8ToWide(BuildWindowsCommandLine(Request));
@@ -164,12 +163,14 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
             &Startup,
             &Info
         ) == FALSE) {
-        OutError = std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, GetLastError());
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, GetLastError())
+        );
     }
     CloseHandle(Info.hThread);
     CloseHandle(Info.hProcess);
-    return true;
+    return {};
 }
 
 #else
@@ -218,10 +219,9 @@ std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vect
     return Argv;
 }
 
-bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError) {
+core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request) {
     if (Request.ExecutablePath.empty()) {
-        OutError = "executable path is empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
     std::vector<std::string> Storage;
     const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
@@ -229,10 +229,12 @@ bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& Out
     pid_t Child = 0;
     const i32 Rc = posix_spawn(&Child, Request.ExecutablePath.c_str(), nullptr, nullptr, Argv.data(), environ);
     if (Rc != 0) {
-        OutError = std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc));
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Rc))
+        );
     }
-    return true;
+    return {};
 }
 
 #endif

@@ -176,11 +176,7 @@ struct ChildProcess::ImplState {
         Target.MarkClosed();
     }
 
-    [[nodiscard]] bool Launch(
-        const ProcessLaunchRequest& Request,
-        std::string_view WorkingDirectory,
-        std::string& OutError
-    ) {
+    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
         HANDLE ChildInputRead = nullptr;
         HANDLE ChildOutputWrite = nullptr;
         HANDLE ChildErrorWrite = nullptr;
@@ -192,9 +188,9 @@ struct ChildProcess::ImplState {
         if (!CreateInheritablePipe(ChildInputRead, InputWrite, false) ||
             !CreateInheritablePipe(OutputRead, ChildOutputWrite, true) ||
             !CreateInheritablePipe(ErrorRead, ChildErrorWrite, true)) {
-            OutError = std::format("CreatePipe failed (error {})", GetLastError());
+            std::string Message = std::format("CreatePipe failed (error {})", GetLastError());
             CloseChildEnds();
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
         // Inherit only the three pipe ends, not every inheritable handle this process happens to hold.
@@ -213,9 +209,9 @@ struct ChildProcess::ImplState {
                 nullptr,
                 nullptr
             ) == FALSE) {
-            OutError = std::format("process attribute list failed (error {})", GetLastError());
+            std::string Message = std::format("process attribute list failed (error {})", GetLastError());
             CloseChildEnds();
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
         STARTUPINFOEXW Startup{};
@@ -260,8 +256,10 @@ struct ChildProcess::ImplState {
         DeleteProcThreadAttributeList(AttributeList);
         CloseChildEnds();
         if (Created == FALSE) {
-            OutError = std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, CreateError);
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, CreateError)
+            );
         }
 
         // Kill-on-close job: the child and everything it starts die with this process.
@@ -283,7 +281,7 @@ struct ChildProcess::ImplState {
             ReadLoop(ErrorRead, Error);
         });
         Started = true;
-        return true;
+        return {};
     }
 
     [[nodiscard]] bool Write(std::string_view Line) {
@@ -396,11 +394,7 @@ struct ChildProcess::ImplState {
         Target.MarkClosed();
     }
 
-    [[nodiscard]] bool Launch(
-        const ProcessLaunchRequest& Request,
-        std::string_view WorkingDirectory,
-        std::string& OutError
-    ) {
+    [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
         std::array<i32, 2> InputPipe{-1, -1};
         std::array<i32, 2> OutputPipe{-1, -1};
         std::array<i32, 2> ErrorPipe{-1, -1};
@@ -412,9 +406,9 @@ struct ChildProcess::ImplState {
         };
         if (pipe2(InputPipe.data(), O_CLOEXEC) != 0 || pipe2(OutputPipe.data(), O_CLOEXEC) != 0 ||
             pipe2(ErrorPipe.data(), O_CLOEXEC) != 0) {
-            OutError = std::format("pipe2 failed: {}", std::strerror(errno));
+            std::string Message = std::format("pipe2 failed: {}", std::strerror(errno));
             CloseAll();
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
         posix_spawn_file_actions_t Actions{};
@@ -436,16 +430,18 @@ struct ChildProcess::ImplState {
         const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
 
         const bool SearchPath = Request.ExecutablePath.find('/') == std::string::npos;
-        const i32 Result = SearchPath
+        const i32 SpawnError = SearchPath
             ? posix_spawnp(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
             : posix_spawn(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
         (void)posix_spawn_file_actions_destroy(&Actions);
         (void)posix_spawnattr_destroy(&Attributes);
-        if (Result != 0) {
-            OutError = std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(Result));
+        if (SpawnError != 0) {
             ProcessId = -1;
             CloseAll();
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("posix_spawn failed for '{}': {}", Request.ExecutablePath, std::strerror(SpawnError))
+            );
         }
 
         InputWrite = std::exchange(InputPipe[1], -1);
@@ -459,7 +455,7 @@ struct ChildProcess::ImplState {
             ReadLoop(ErrorRead, Error);
         });
         Started = true;
-        return true;
+        return {};
     }
 
     [[nodiscard]] bool Write(std::string_view Line) {
@@ -563,21 +559,15 @@ ChildProcess::~ChildProcess() {
     Terminate();
 }
 
-bool ChildProcess::Start(
-    const ProcessLaunchRequest& Request,
-    std::string_view WorkingDirectory,
-    std::string& OutError
-) {
+core::Result<void> ChildProcess::Start(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
     if (Impl->Started) {
-        OutError = "child process is already running";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "child process is already running");
     }
     if (Request.ExecutablePath.empty()) {
-        OutError = "executable path is empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
     Impl = std::make_unique<ImplState>();
-    return Impl->Launch(Request, WorkingDirectory, OutError);
+    return Impl->Launch(Request, WorkingDirectory);
 }
 
 bool ChildProcess::WriteLine(std::string_view Line) {

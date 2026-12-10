@@ -53,29 +53,27 @@ TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[as
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material_patch", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
-    MaterialBinaryDescription Description{};
-    std::string Error;
-
-    REQUIRE(
-        plana::asset::ApplyMaterialRuleFields(
-            plana::core::Json{
-                {"match", "ignored by the rule fields"},
-                {"shading_model", "toon"},
-                {"role", "hair"},
-                {"outline", false},
-                {"eye_parallax", true},
-                {"custom_params", {0.1, 0.9}},
-                {"toon_params", {0.5}},
-                {"shade_color", {0.2, 0.3, 0.4}},
-                {"ior", 1.33},
-                {"specular_color", {1.0, 0.5}},
-                {"clearcoat", {0.8, 0.1}},
-                {"detail_uv_scale", 16.0},
-            },
-            Description,
-            Error
-        )
+    plana::core::Result<MaterialBinaryDescription> Applied = plana::asset::ApplyMaterialRuleFields(
+        plana::core::Json{
+            {"match", "ignored by the rule fields"},
+            {"shading_model", "toon"},
+            {"role", "hair"},
+            {"outline", false},
+            {"eye_parallax", true},
+            {"custom_params", {0.1, 0.9}},
+            {"toon_params", {0.5}},
+            {"shade_color", {0.2, 0.3, 0.4}},
+            {"ior", 1.33},
+            {"specular_color", {1.0, 0.5}},
+            {"clearcoat", {0.8, 0.1}},
+            {"detail_uv_scale", 16.0},
+        },
+        MaterialBinaryDescription{}
     );
+    if (!Applied) {
+        FAIL(Applied.error().Message);
+    }
+    const MaterialBinaryDescription Description = *Applied;
     CHECK(Description.Ior == 1.33f);
     CHECK(Description.SpecularColorFactor == std::array<plana::f32, 3>{1.0f, 0.5f, 1.0f});
     CHECK(Description.ClearcoatFactor == 0.8f);
@@ -93,29 +91,31 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
-    MaterialBinaryDescription Copy{};
-    REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Error));
-    CHECK(plana::asset::DescribeMaterialRuleFields(Copy) == Described);
+    plana::core::Result<MaterialBinaryDescription> Copy =
+        plana::asset::ApplyMaterialRuleFields(Described, MaterialBinaryDescription{});
+    REQUIRE(Copy.has_value());
+    CHECK(plana::asset::DescribeMaterialRuleFields(*Copy) == Described);
 
-    // A malformed value fails and leaves the desc untouched.
-    const plana::asset::MaterialPartRole RoleBefore = Description.PartRole;
-    CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description, Error)
-    );
-    CHECK_FALSE(Error.empty());
-    CHECK(Description.PartRole == RoleBefore);
+    // A malformed value fails with InvalidData naming the key.
+    const plana::core::Result<MaterialBinaryDescription> BadOutline =
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description);
+    REQUIRE_FALSE(BadOutline.has_value());
+    CHECK(BadOutline.error().Code == plana::core::ErrorCode::InvalidData);
+    CHECK(BadOutline.error().Message.find("outline") != std::string::npos);
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(
             plana::core::Json{{"toon_params", plana::core::Json::MakeArray()}},
-            Description,
-            Error
+            Description
         )
+            .has_value()
     );
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description, Error)
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description).has_value()
     );
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"ior", 0.5}}, Description, Error));
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description, Error));
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"ior", 0.5}}, Description).has_value());
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description).has_value()
+    );
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));
@@ -462,6 +462,38 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle) == plana::asset::AssetLoadState::Failed);
+
+    // 2c. A skeleton whose MMD rig chunk is not rig JSON fails to load instead of dropping the rig.
+    const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
+    const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
+    const std::string BrokenRigText = "not rig json";
+    const std::array<plana::asset::AssetChunkWriteInput, 3> BrokenRigChunks = {{
+        {.ChunkId = plana::asset::ChunkSkeletonHeader,
+         .Payload =
+             std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&RigSkeletonHdr), sizeof(RigSkeletonHdr))},
+        {.ChunkId = plana::asset::ChunkSkeletonJoints,
+         .Payload =
+             std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(&RigRootJoint), sizeof(RigRootJoint))},
+        {.ChunkId = plana::asset::ChunkSkeletonMmdRig,
+         .Payload = std::span<const plana::u8>(
+             reinterpret_cast<const plana::u8*>(BrokenRigText.data()),
+             BrokenRigText.size()
+         )},
+    }};
+    std::vector<plana::u8> BrokenRigBytes;
+    REQUIRE(
+        plana::asset::SerializeAssetContainer(
+            plana::asset::AssetKind::Skeleton,
+            plana::core::Uuid::FromName("broken_rig"),
+            BrokenRigChunks,
+            BrokenRigBytes
+        )
+    );
+    REQUIRE(Vfs.WriteBytesAtomic("cooked/broken_rig.passet", BrokenRigBytes));
+    RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
+    const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");
+    REQUIRE(BrokenRigSkeleton.IsValid());
+    CHECK(Assets.GetSkeletonState(BrokenRigSkeleton) == plana::asset::AssetLoadState::Failed);
 
 #if defined(PLANA_HAS_COOKER)
     // 3. Odd NPOT (5x3) mipmap cooking preserves bright right/bottom edge texels + deduplicates

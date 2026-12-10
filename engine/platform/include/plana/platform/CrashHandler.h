@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Result.h"
+
 namespace plana::platform {
 
 struct CrashHandlerConfig {
@@ -31,7 +33,7 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 [[nodiscard]] std::string CaptureCallstack(std::uint32_t SkipFrames = 0);
 
 // Windows: writes a minidump of this process (all threads, stacks and the memory they point at) to Path, for
-// opening with its PDBs in Visual Studio or WinDbg. Elsewhere returns false with OutError set.
-[[nodiscard]] bool WriteMinidump(std::string_view Path, std::string& OutError);
+// opening with its PDBs in Visual Studio or WinDbg. IoFailed when the file cannot be written; Unsupported elsewhere.
+[[nodiscard]] core::Result<void> WriteMinidump(std::string_view Path);
 
 }  // namespace plana::platform

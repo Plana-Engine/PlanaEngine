@@ -26,10 +26,8 @@ struct CrashProbeResult {
 // Runs tests/support/CrashProbe.cpp in Mode with its reports going to Directory and waits up to 60 s for it to die.
 CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std::string& Mode) {
     plana::platform::ChildProcess Probe;
-    std::string Error;
-    REQUIRE(
-        Probe.Start({.ExecutablePath = PLANA_TEST_CRASH_PROBE_PATH, .Arguments = {Directory.string(), Mode}}, {}, Error)
-    );
+    REQUIRE(Probe.Start({.ExecutablePath = PLANA_TEST_CRASH_PROBE_PATH, .Arguments = {Directory.string(), Mode}}, {})
+                .has_value());
     CrashProbeResult Result;
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     std::optional<plana::i32> ExitCode;
@@ -79,16 +77,16 @@ TEST_CASE("Crash handler is not installed in the test process", "[platform][cras
 TEST_CASE("Minidump writing works on Windows only", "[platform][crash]") {
     const plana::test::ScopedTemporaryDirectory Directory("crash_handler_minidump");
     const std::filesystem::path DumpPath = Directory.Path / "manual.dmp";
-    std::string Error;
-    const bool Written = plana::platform::WriteMinidump(DumpPath.string(), Error);
+    const plana::core::Result<void> Written = plana::platform::WriteMinidump(DumpPath.string());
 #if defined(_WIN32)
-    INFO(Error);
-    CHECK(Written);
+    if (!Written) {
+        FAIL(Written.error().Message);
+    }
     std::error_code SizeError;
     CHECK(std::filesystem::file_size(DumpPath, SizeError) > 0);
 #else
-    CHECK_FALSE(Written);
-    CHECK_FALSE(Error.empty());
+    REQUIRE_FALSE(Written.has_value());
+    CHECK(Written.error().Code == plana::core::ErrorCode::Unsupported);
 #endif
 }
 
