@@ -510,17 +510,17 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
-    std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(
-        Entity,
-        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
-        Error
-    ));
-    CHECK(Error.find("AnimatorRuntime") != std::string::npos);
+    const plana::core::Result<void> Applied =
+        World.ApplyEntityComponentsJson(Entity, plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}});
+    REQUIRE_FALSE(Applied);
+    CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
+    CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
     (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
-    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"}, Error));
+    const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
+    REQUIRE_FALSE(Removed);
+    CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) != nullptr);
 }
 
@@ -1021,9 +1021,8 @@ namespace {
     Config.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Config));
 
-    std::string Error;
-    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
-    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
+    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json"));
+    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json"));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"

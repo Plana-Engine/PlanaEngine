@@ -941,8 +941,7 @@ TEST_CASE("Agent RPC scene paths must stay inside VFS mounts", "[agent][vfs][sec
     REQUIRE(LoadOutside.Contains("error"));
 
     // The VFS keeps accepting physical paths from trusted callers (CLI arguments, tests).
-    std::string Error;
-    REQUIRE(Engine.LoadScene(OutsideScene.generic_string(), Error));
+    REQUIRE(Engine.LoadScene(OutsideScene.generic_string()));
     REQUIRE(Engine.GetVfs().ResolveMountedWritePath(OutsideScene.generic_string()).empty());
     REQUIRE_FALSE(Engine.GetVfs().ResolveMountedWritePath("captures/shot.png").empty());
 

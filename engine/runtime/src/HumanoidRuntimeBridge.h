@@ -8,6 +8,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -35,7 +36,7 @@ namespace plana::runtime {
 //   engine's.
 // - runtime.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
 //   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
-[[nodiscard]] bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems);
 
 // What the humanoid debug drawing reads (runtime.render_extract): shown skinned meshes, their poses and foot targets.
 using LocomotionDebugDrawWorld = world::SystemWorld<

@@ -27,30 +27,25 @@
 
 namespace plana::runtime {
 
-bool Runtime::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     std::string Text;
     if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
-        OutError = std::format("scene file not found: '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("scene file not found: '{}'", LogicalOrPhysicalPath));
     }
     std::optional<core::Json> ParsedRoot = core::Json::Parse(Text);
     if (!ParsedRoot.has_value()) {
-        OutError = std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
+        );
     }
     const core::Json& Root = *ParsedRoot;
-    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text), OutError);
+    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text));
 }
 
-bool Runtime::LoadSceneJson(
-    std::string_view LogicalPath,
-    const core::Json& Root,
-    std::string Text,
-    std::string& OutError
-) {
-    if (const core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root); !Loaded) {
-        OutError = Loaded.error().Message;
-        return false;
+core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const core::Json& Root, std::string Text) {
+    if (core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root); !Loaded) {
+        return Loaded;
     }
 
     Self->Physics.ResetSimulationState();
@@ -79,7 +74,7 @@ bool Runtime::LoadSceneJson(
         Self->Config.GameModule->OnSceneLoaded(GameContext);
     }
     CheckSceneGameModuleRequirement();
-    return true;
+    return {};
 }
 
 void Runtime::CheckSceneGameModuleRequirement() {
@@ -101,9 +96,8 @@ void Runtime::CheckSceneGameModuleRequirement() {
     Self->SceneGameModuleMismatch = Mismatch;
 }
 
-bool Runtime::SaveScene(
+core::Result<void> Runtime::SaveScene(
     std::string_view LogicalOrPhysicalPath,
-    std::string& OutError,
     std::vector<core::Uuid>* OutSkipped,
     std::vector<world::PrefabPatchBack>* OutPrefabs
 ) {
@@ -116,9 +110,10 @@ bool Runtime::SaveScene(
     if (!LoadedPath.empty() && Self->Vfs.ReadText(LoadedPath, BaseText)) {
         Root = core::Json::Parse(BaseText).value_or(core::Json());
         if (!Root.IsObject()) {
-            OutError =
-                std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("loaded scene file '{}' is no longer valid JSON; fix or reload it first", LoadedPath)
+            );
         }
     } else {
         Root = core::Json{
@@ -136,20 +131,20 @@ bool Runtime::SaveScene(
     core::Result<std::vector<world::PrefabPatchBack>> Taken =
         world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits);
     if (!Taken) {
-        OutError = std::move(Taken).error().Message;
-        return false;
+        return core::Fail(std::move(Taken).error());
     }
     std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (const world::PrefabPatchBack& Patch : Prefabs) {
         if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
-            OutError = std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath());
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath())
+            );
         }
         if (core::Result<void> Reloaded =
                 Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
             !Reloaded) {
-            OutError = std::move(Reloaded).error().Message;
-            return false;
+            return Reloaded;
         }
     }
     Self->SceneEdits = std::move(SceneOnlyEdits);
@@ -157,8 +152,10 @@ bool Runtime::SaveScene(
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
     if (!Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
-        OutError = std::format("failed to write scene file '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("failed to write scene file '{}'", LogicalOrPhysicalPath)
+        );
     }
     const bool SavedToLoadedFile = !LoadedPath.empty() &&
         (LoadedPath == LogicalOrPhysicalPath ||
@@ -173,7 +170,7 @@ bool Runtime::SaveScene(
         *OutPrefabs = std::move(Prefabs);
     }
     RefreshWatchedSceneAfterWrite(LogicalOrPhysicalPath);
-    return true;
+    return {};
 }
 
 world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
@@ -220,10 +217,9 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->SceneGameModuleMismatch = false;
 }
 
-bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+core::Result<void> Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath) {
     if (core::Result<void> Loaded = Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath); !Loaded) {
-        OutError = std::move(Loaded).error().Message;
-        return false;
+        return Loaded;
     }
 
     if (!Self->WatchedTuningLogicalPath.empty() && Self->WatchedTuningLogicalPath != LogicalOrPhysicalPath) {
@@ -236,13 +232,12 @@ bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
             (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
         }
     }
-    return true;
+    return {};
 }
 
-bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+core::Result<void> Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath) {
     if (core::Result<void> Saved = Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath); !Saved) {
-        OutError = std::move(Saved).error().Message;
-        return false;
+        return Saved;
     }
     const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
         (Self->WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
@@ -254,7 +249,7 @@ bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
             (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
         }
     }
-    return true;
+    return {};
 }
 
 void Runtime::WatchShaderSources() {
@@ -335,7 +330,6 @@ u32 Runtime::PollHotReload() {
         }
         const core::Json& Parsed = *ParsedText;
 
-        std::string Error;
         if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
             core::Json PreviousSceneJson;
             const core::Json* PreviousPtr = nullptr;
@@ -382,12 +376,17 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
             }
         } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
-            if (Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed, Error)) {
+            if (const core::Result<void> Applied = Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded particle effect '{}'", Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Particle effect '{}' reload failed: {}",
+                    Event.LogicalPath,
+                    Applied.error().Message
+                );
             }
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =

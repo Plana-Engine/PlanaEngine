@@ -680,9 +680,9 @@ struct DevToolsSession::ImplState {
             StatusBanner = "Load failed: Scene path is empty";
             return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
         }
-        if (std::string Error; !RuntimePtr->LoadScene(PathCopy, Error)) {
-            StatusBanner = std::format("Load failed: {}", Error);
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Loaded = RuntimePtr->LoadScene(PathCopy); !Loaded) {
+            StatusBanner = std::format("Load failed: {}", Loaded.error().Message);
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }
         PauseIfEditorStart();
         SetScenePathText(PathCopy);
@@ -739,7 +739,8 @@ struct DevToolsSession::ImplState {
             return true;
         }
         std::vector<world::PrefabPatchBack> Prefabs;
-        if (!RuntimePtr->SaveScene(Path, OutError, nullptr, &Prefabs)) {
+        if (core::Result<void> Saved = RuntimePtr->SaveScene(Path, nullptr, &Prefabs); !Saved) {
+            OutError = std::move(Saved).error().Message;
             return false;
         }
         for (const world::PrefabPatchBack& Patch : Prefabs) {
@@ -819,10 +820,10 @@ struct DevToolsSession::ImplState {
             }
             std::string TuningError;
             bool SavedOk = false;
-            if (Entry.Name == "engine") {
-                SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningError);
-            } else if (Entry.SaveToFileFunction) {
-                core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+            if (Entry.Name == "engine" || Entry.SaveToFileFunction) {
+                core::Result<void> Saved = Entry.Name == "engine"
+                    ? RuntimePtr->SaveTuning(Entry.ConfigPath)
+                    : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
                 SavedOk = Saved.has_value();
                 if (!Saved) {
                     TuningError = std::move(Saved).error().Message;
@@ -1676,17 +1677,11 @@ struct DevToolsSession::ImplState {
                 if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFunction)) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
-                        std::string Error;
-                        bool SavedOk = false;
-                        if (Entry.Name == "engine") {
-                            SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, Error);
-                        } else if (
-                            core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath)
-                        ) {
-                            SavedOk = true;
-                        } else {
-                            Error = std::move(Saved).error().Message;
-                        }
+                        core::Result<void> Saved = Entry.Name == "engine"
+                            ? RuntimePtr->SaveTuning(Entry.ConfigPath)
+                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+                        const bool SavedOk = Saved.has_value();
+                        const std::string Error = SavedOk ? std::string() : std::move(Saved).error().Message;
                         if (SavedOk) {
                             DirtyTuningDomains.erase(Entry.Name);
                             StatusBanner = std::format("Saved {}", Entry.ConfigPath);

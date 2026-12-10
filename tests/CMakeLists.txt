@@ -68,6 +68,7 @@ add_library(plana_tests_objects OBJECT
     world/TestSystemScheduler.cpp
     world/TestSystemWorld.cpp
     world/TestTransformHierarchy.cpp
+    world/TestComponentJsonEdits.cpp
     world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterMoveInput.cpp
@@ -99,8 +100,10 @@ add_library(plana_tests_objects OBJECT
     runtime/TestMeshComponents.cpp
     runtime/TestRenderInterpolation.cpp
     runtime/TestRuntimeAndCli.cpp
+    runtime/TestRuntimeSceneFiles.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
+    runtime/TestEngineSystemRegistration.cpp
     runtime/TestTickBudget.cpp
     runtime/TestTimeline.cpp
     runtime/TestTwoRuntimes.cpp

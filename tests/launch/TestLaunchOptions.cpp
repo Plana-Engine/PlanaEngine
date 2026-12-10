@@ -15,11 +15,20 @@ namespace {
 using plana::launch::LaunchBuild;
 using plana::launch::ParseArgs;
 
-[[nodiscard]] plana::launch::ParseResult Parse(
-    std::vector<std::string_view> Args,
-    LaunchBuild Build = LaunchBuild::Development
-) {
-    return ParseArgs(Args, Build);
+// ParseArgs's outcome flattened so checks read one field: the options on success, the error otherwise.
+struct ParseOutcome {
+    bool Ok = false;
+    plana::launch::LaunchOptions Options{};
+    plana::core::ErrorCode Code = plana::core::ErrorCode::Internal;
+    std::string ErrorMessage;
+};
+
+[[nodiscard]] ParseOutcome Parse(std::vector<std::string_view> Args, LaunchBuild Build = LaunchBuild::Development) {
+    plana::core::Result<plana::launch::LaunchOptions> Parsed = ParseArgs(Args, Build);
+    if (!Parsed) {
+        return {.Ok = false, .Code = Parsed.error().Code, .ErrorMessage = Parsed.error().Message};
+    }
+    return {.Ok = true, .Options = std::move(*Parsed)};
 }
 
 // main()-style Argc/Argv over Args (Args[0] is the executable name); the strings must outlive the call.
@@ -52,7 +61,7 @@ TEST_CASE("The option table has one row per option and every row is in --help", 
 }
 
 TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launch]") {
-    const plana::launch::ParseResult Defaults = Parse({});
+    const ParseOutcome Defaults = Parse({});
     REQUIRE(Defaults.Ok);
     CHECK(Defaults.Options.Mode == plana::runtime::RuntimeMode::Headless);
     CHECK_FALSE(Defaults.Options.Render);
@@ -60,7 +69,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Defaults.Options.EnableHotReload);
     CHECK(Defaults.Options.SceneFilePath.empty());
 
-    const plana::launch::ParseResult Parsed = Parse({
+    const ParseOutcome Parsed = Parse({
         "--frames",
         "10",
         "--warmup-frames",
@@ -117,7 +126,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--rpc-file", "requests.jsonl"}).Options.RpcFilePath == "requests.jsonl");
     }
     SECTION("--devtools opens a window and nothing else") {
-        const plana::launch::ParseResult DevTools = Parse({"--devtools"});
+        const ParseOutcome DevTools = Parse({"--devtools"});
         REQUIRE(DevTools.Ok);
         CHECK(DevTools.Options.LaunchDevTools);
         CHECK(DevTools.Options.Mode == plana::runtime::RuntimeMode::Window);
@@ -130,7 +139,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--render", "--inspect"}).Options.PrintInspectJson);
     }
     SECTION("agent options") {
-        const plana::launch::ParseResult Agent = Parse({"--agent-port", "0", "--agent-token", "secret"});
+        const ParseOutcome Agent = Parse({"--agent-port", "0", "--agent-token", "secret"});
         REQUIRE(Agent.Ok);
         CHECK(Agent.Options.AgentPort == std::optional<plana::u16>{0});
         CHECK(Agent.Options.AgentToken == "secret");
@@ -140,7 +149,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
     }
     SECTION("--log-level takes a level or Category=level") {
-        const plana::launch::ParseResult Levels = Parse({"--log-level", "warn", "--log-level", "Physics=debug"});
+        const ParseOutcome Levels = Parse({"--log-level", "warn", "--log-level", "Physics=debug"});
         REQUIRE(Levels.Ok);
         REQUIRE(Levels.Options.LogLevels.size() == 2u);
         CHECK_FALSE(Levels.Options.LogLevels[0].Category.has_value());
@@ -152,7 +161,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
 }
 
 TEST_CASE("The write-movie option runs headless with rendering and a 15 s default", "[launch][movie]") {
-    const plana::launch::ParseResult Default = Parse({"--write-movie", "scratch/video/clip"});
+    const ParseOutcome Default = Parse({"--write-movie", "scratch/video/clip"});
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
     CHECK(Default.Options.Render);
@@ -165,7 +174,7 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).DeterministicFrameDeltaSec == 0.0);
 
     // --frame-rate: a virtual display rate on the deterministic clock, so frames between ticks blend.
-    const plana::launch::ParseResult HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
+    const ParseOutcome HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
     REQUIRE(HighRate.Ok);
     CHECK(HighRate.Options.FrameRateHz == 144u);
     const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options, nullptr);
@@ -193,12 +202,14 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
              {"--seed", "0x"},
              {"--frames", "18446744073709551615", "--warmup-frames", "1"},
          }) {
-        const plana::launch::ParseResult Result = Parse(Args);
+        const ParseOutcome Result = Parse(Args);
         INFO(Args.front());
         CHECK_FALSE(Result.Ok);
         CHECK_FALSE(Result.ErrorMessage.empty());
     }
     CHECK(Parse({"--help", "--not-an-option"}).Options.ShowHelp);
+    CHECK(Parse({"--not-an-option"}).Code == plana::core::ErrorCode::NotFound);
+    CHECK(Parse({"--frames", "abc"}).Code == plana::core::ErrorCode::InvalidData);
 }
 
 TEST_CASE("Shipping builds refuse development options", "[launch]") {
@@ -211,9 +222,10 @@ TEST_CASE("Shipping builds refuse development options", "[launch]") {
         if (!Flag.ValueName.empty()) {
             Args.emplace_back("1");
         }
-        const plana::launch::ParseResult Result = Parse(Args, LaunchBuild::Shipping);
+        const ParseOutcome Result = Parse(Args, LaunchBuild::Shipping);
         INFO(Flag.Name);
         CHECK_FALSE(Result.Ok);
+        CHECK(Result.Code == plana::core::ErrorCode::Unsupported);
         CHECK(Result.ErrorMessage.find("shipping") != std::string::npos);
     }
 }

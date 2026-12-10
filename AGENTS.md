@@ -34,9 +34,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 
 ### Before a Pull Request
 ```powershell
-# PC: merge origin/main, format, windows-debug build, clang-tidy on changed files, the changed modules' tests; PASS/FAIL
-# per step. CI runs the rest; -FullTests (whole suite), -Linux (WSL Linux build, tests, changed-line coverage) and
-# -Mutation bring a CI step forward
+# PC: merge origin/main, conflicts with other open PRs, format, windows-debug build, clang-tidy on changed files, the
+# changed modules' tests; PASS/FAIL per step. CI runs the rest; -FullTests (whole suite), -Linux (WSL Linux build,
+# tests, changed-line coverage) and -Mutation bring a CI step forward
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 # Once per PC, for -Linux and -Mutation: the WSL distros of the Linux steps
 powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
@@ -126,7 +126,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Open it as a draft only when it is unfinished or must not merge before another pull request (stacked or overlapping), and mark it ready (`gh pr ready <number>`) once it may merge; a draft never merges.
   CI runs the fast jobs on the pull request, and the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
   A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
-  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files and the tests of the changed modules); CI runs the rest, including the full suite, the Linux build and changed-line coverage (`-FullTests`, `-Linux` run them on the PC).
+  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then checks it merges with the other open pull requests, format, windows-debug build, clang-tidy on changed files and the tests of the changed modules); CI runs the rest, including the full suite, the Linux build and changed-line coverage (`-FullTests`, `-Linux` run them on the PC).
   `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
   Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
   A PR fixing a bug an earlier PR introduced adds a `Fixes-regression-from: #N` line to its description (feeds `scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.

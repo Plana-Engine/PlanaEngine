@@ -12,6 +12,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 
@@ -45,7 +46,7 @@ public:
     // "axes"}; empty and zero values are left out.
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
     // Replaces the log with a "ticks" array; unknown keys and wrong types fail with the entry's index.
-    [[nodiscard]] bool FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec);
 
 private:
     struct Run {

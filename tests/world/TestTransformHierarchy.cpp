@@ -36,17 +36,41 @@ TEST_CASE("A parent is refused when the entity's own subtree would end too deep"
     const std::vector<world::EntityId> Branch = SpawnChain(World, "Branch", 4u);
     const world::EntityId Leaf = World.Spawn("Leaf");
 
-    std::string Error;
     // A lone entity may end exactly at the limit.
-    CHECK(World.ValidateParent(Leaf, World.GetUuid(Deep[MaxDepth - 1u]), Error));
-    CHECK(World.ValidateParent(world::EntityId{}, World.GetUuid(Deep[MaxDepth - 1u]), Error));
+    CHECK(World.ValidateParent(Leaf, World.GetUuid(Deep[MaxDepth - 1u])));
+    CHECK(World.ValidateParent(world::EntityId{}, World.GetUuid(Deep[MaxDepth - 1u])));
 
     // Under Deep[MaxDepth - 4] the branch's deepest entity has MaxDepth ancestors: allowed.
-    CHECK(World.ValidateParent(Branch[0], World.GetUuid(Deep[MaxDepth - 4u]), Error));
+    CHECK(World.ValidateParent(Branch[0], World.GetUuid(Deep[MaxDepth - 4u])));
     // One level lower it would have MaxDepth + 1, though the branch root alone would fit.
-    Error.clear();
-    CHECK_FALSE(World.ValidateParent(Branch[0], World.GetUuid(Deep[MaxDepth - 3u]), Error));
-    CHECK_THAT(Error, ContainsSubstring("deepest descendant"));
+    const core::Result<void> TooDeep = World.ValidateParent(Branch[0], World.GetUuid(Deep[MaxDepth - 3u]));
+    REQUIRE_FALSE(TooDeep);
+    CHECK_THAT(TooDeep.error().Message, ContainsSubstring("deepest descendant"));
     // The middle of the branch carries only its own descendants.
-    CHECK(World.ValidateParent(Branch[2], World.GetUuid(Deep[MaxDepth - 3u]), Error));
+    CHECK(World.ValidateParent(Branch[2], World.GetUuid(Deep[MaxDepth - 3u])));
+}
+
+TEST_CASE(
+    "A parent is refused when it closes a cycle, makes the chain too deep or is not alive",
+    "[world][hierarchy]"
+) {
+    world::World World;
+    constexpr u32 MaxDepth = world::World::MaxTransformParentDepth;
+    const std::vector<world::EntityId> Chain = SpawnChain(World, "Chain", MaxDepth + 1u);
+    const world::EntityId Leaf = World.Spawn("Leaf");
+
+    CHECK(World.ValidateParent(Leaf, core::Uuid{}));
+
+    const core::Result<void> Cycle = World.ValidateParent(Chain[0], World.GetUuid(Chain[2]));
+    REQUIRE_FALSE(Cycle);
+    CHECK(Cycle.error().Code == core::ErrorCode::InvalidData);
+    CHECK_THAT(Cycle.error().Message, ContainsSubstring("cycle"));
+
+    const core::Result<void> Deep = World.ValidateParent(Leaf, World.GetUuid(Chain.back()));
+    REQUIRE_FALSE(Deep);
+    CHECK_THAT(Deep.error().Message, ContainsSubstring("deeper than"));
+
+    const core::Result<void> Gone = World.ValidateParent(Leaf, core::Uuid::FromName("not-spawned"));
+    REQUIRE_FALSE(Gone);
+    CHECK_THAT(Gone.error().Message, ContainsSubstring("is not an alive entity"));
 }

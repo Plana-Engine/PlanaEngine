@@ -73,7 +73,6 @@ TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[wo
     CHECK(Components["Visibility"]["value"] == "Hidden");
     CHECK_FALSE(Components.Contains("GlobalVisibility"));
 
-    std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}, Error));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}));
     CHECK_FALSE(World.IsVisible(Entity));
 }

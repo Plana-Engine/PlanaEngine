@@ -341,11 +341,13 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         );
         // The successor is a game executable: its argument policy must accept exactly these flags.
         const std::vector<std::string_view> Views(Args.begin(), Args.end());
-        const launch::ParseResult Parsed = launch::ParseArgs(Views);
-        REQUIRE(Parsed.Ok);
-        CHECK(Parsed.Options.LaunchDevTools);
-        CHECK(Parsed.Options.SceneFilePath == "game://scenes/third_person_sample.scene.json");
-        CHECK(Parsed.Options.AgentPort == 19777);
+        const plana::core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Views);
+        if (!Parsed) {
+            FAIL(Parsed.error().Message);
+        }
+        CHECK(Parsed->LaunchDevTools);
+        CHECK(Parsed->SceneFilePath == "game://scenes/third_person_sample.scene.json");
+        CHECK(Parsed->AgentPort == 19777);
     }
 
     SECTION("engine-only DevTools hands a game scene off and asks the runtime to quit") {
