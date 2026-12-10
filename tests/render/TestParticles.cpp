@@ -72,9 +72,9 @@ void LoadEffect(
     const core::Json& Effect,
     const char* Path = TestEffectPath
 ) {
-    std::string Error;
-    REQUIRE(Simulation.GetEffects().FromJson(Path, Effect, Error));
-    CHECK(Error.empty());
+    if (const core::Result<void> Loaded = Simulation.GetEffects().FromJson(Path, Effect); !Loaded) {
+        FAIL(Loaded.error().Message);
+    }
 }
 
 [[nodiscard]] world::EntityId AddEffectEntity(world::World& SimWorld, const char* Path = TestEffectPath) {
@@ -111,10 +111,23 @@ void StepFrames(
 }
 
 [[nodiscard]] std::string ParseError(const core::Json& Effect) {
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    CHECK_FALSE(particles::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
-    return Error;
+    const core::Result<particles::ParticleEffectDescription> Parsed =
+        particles::ParseParticleEffect(Effect, TestEffectPath);
+    REQUIRE_FALSE(Parsed);
+    CHECK(Parsed.error().Code == core::ErrorCode::InvalidData);
+    return Parsed.error().Message;
+}
+
+// The effect Effect describes; fails the test when it does not parse.
+[[nodiscard]] particles::ParticleEffectDescription ParseValid(
+    const core::Json& Effect,
+    std::string_view Path = TestEffectPath
+) {
+    core::Result<particles::ParticleEffectDescription> Parsed = particles::ParseParticleEffect(Effect, Path);
+    if (!Parsed) {
+        FAIL(Parsed.error().Message);
+    }
+    return std::move(*Parsed);
 }
 
 }  // namespace
@@ -155,9 +168,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
              {{"name", "smoke"}, {"render", {{"type", "Sprite"}}}},
          })},
     };
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    REQUIRE(particles::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
+    const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     REQUIRE(Parsed.Emitters.size() == 2u);
 
     const std::vector<particles::ParticleEmitterDescription> Defaults = Parsed.ResolveEmitters({});
@@ -269,9 +280,7 @@ TEST_CASE(
         {"lifetime_loss", 0.1},
         {"surface_thickness_m", 0.3},
     };
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    REQUIRE(particles::ParseParticleEffect(WithUpdateModule(Collision), TestEffectPath, Parsed, Error));
+    particles::ParticleEffectDescription Parsed = ParseValid(WithUpdateModule(Collision));
     const particles::ParticleDepthCollision& Read = Parsed.Emitters[0].DepthCollision;
     CHECK(Read.Enabled);
     CHECK(Read.Bounce == Catch::Approx(0.4f));
@@ -280,7 +289,7 @@ TEST_CASE(
     CHECK(Read.SurfaceThicknessM == Catch::Approx(0.3f));
 
     // An emitter without the module does not collide.
-    REQUIRE(particles::ParseParticleEffect(BurstOnlyEffect(), TestEffectPath, Parsed, Error));
+    Parsed = ParseValid(BurstOnlyEffect());
     CHECK_FALSE(Parsed.Emitters[0].DepthCollision.Enabled);
 
     core::Json TooBouncy = Collision;
@@ -311,9 +320,7 @@ TEST_CASE(
          {"flipbook", {{"columns", 4}, {"rows", 4}, {"frames_per_sec", 12.0}, {"random_start_frame", true}}},
          {"velocity_stretch_sec", 0.02}}
     );
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    REQUIRE(particles::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
+    const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.RotationDeg.Max == Catch::Approx(360.0f));
     CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(-90.0f));
@@ -368,9 +375,7 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
          {"texture", "engine://particles/textures/spark_streak"},
          {"sort_priority", 2}}
     );
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    REQUIRE(particles::ParseParticleEffect(Effect, TestEffectPath, Parsed, Error));
+    const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Renderer == particles::ParticleRendererType::Ribbon);
     CHECK(Emitter.BlendMode == particles::ParticleBlendMode::Additive);
@@ -405,17 +410,8 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
             Render
         );
     };
-    particles::ParticleEffectDescription Parsed{};
-    std::string Error;
-    REQUIRE(
-        particles::ParseParticleEffect(
-            WithRender(
-                {{"type", "Mesh"}, {"mesh", "engine://primitives/box"}, {"material", "engine://materials/checker"}}
-            ),
-            TestEffectPath,
-            Parsed,
-            Error
-        )
+    const particles::ParticleEffectDescription Parsed = ParseValid(
+        WithRender({{"type", "Mesh"}, {"mesh", "engine://primitives/box"}, {"material", "engine://materials/checker"}})
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Renderer == particles::ParticleRendererType::Mesh);
@@ -770,10 +766,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         INFO(Relative);
         const core::Json Root = test::ReadJsonFile(test::GetContentDirectory().parent_path() / Relative);
         REQUIRE(Root.IsObject());
-        particles::ParticleEffectDescription Parsed{};
-        std::string Error;
-        CHECK(particles::ParseParticleEffect(Root, Relative, Parsed, Error));
-        CHECK(Error.empty());
+        const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
         // Each texture key names an engine particle texture that the build cooks.
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
             if (Emitter.TexturePath.empty()) {

@@ -41,8 +41,7 @@ struct PacingRun {
 // level is sampled after every device period and averaged per wall second; extremes count after SettleSec.
 [[nodiscard]] PacingRun SimulateWindowMode(f64 DeviceDrift, bool Paced, f64 Sec, f64 SettleSec) {
     audio::AudioEngine Engine;
-    std::string Error;
-    REQUIRE(Engine.Initialize({}, Error));
+    REQUIRE(Engine.Initialize({}));
     const audio::AudioPacerConfig Pacer{};
     Engine.EnableOutputRing(9600);
     // Same prefill StartDevice queues.
@@ -100,11 +99,14 @@ struct PacingRun {
 
 TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio]") {
     audio::AudioEngine Engine;
-    std::string Error;
-    REQUIRE(Engine.Initialize({}, Error));
+    REQUIRE(Engine.Initialize({}));
     CHECK_FALSE(Engine.IsDeviceRunning());
     const std::vector<f32> Signal = MakeRamp(4000);
-    const audio::AudioStreamHandle Stream = Engine.OpenStreamFromPcm(Signal, 2, "ramp", Error);
+    const core::Result<audio::AudioStreamHandle> StreamOpened = Engine.OpenStreamFromPcm(Signal, 2, "ramp");
+    if (!StreamOpened) {
+        FAIL(StreamOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Stream = *StreamOpened;
     REQUIRE(Stream.IsValid());
     REQUIRE(Engine.Play(Stream));
     Engine.EnableOutputRing(2000);
@@ -145,8 +147,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
 
 TEST_CASE("Suspended output queues nothing and resumes at the target latency", "[audio]") {
     audio::AudioEngine Engine;
-    std::string Error;
-    REQUIRE(Engine.Initialize({}, Error));
+    REQUIRE(Engine.Initialize({}));
     Engine.EnableOutputRing(9600);
     CHECK_FALSE(Engine.IsOutputSuspended());
     (void)Engine.ReadFrames(TickFrames, {});

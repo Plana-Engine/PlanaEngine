@@ -910,12 +910,7 @@ std::vector<ParticleEmitterDescription> ParticleEffectDescription::ResolveEmitte
     return Resolved;
 }
 
-bool ParseParticleEffect(
-    const core::Json& Root,
-    std::string_view Path,
-    ParticleEffectDescription& OutEffect,
-    std::string& OutError
-) {
+core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Root, std::string_view Path) {
     ParticleEffectDescription Effect{};
     Effect.Path = std::string(Path);
     ParseContext Context{.Effect = Effect};
@@ -945,11 +940,9 @@ bool ParseParticleEffect(
         }
     }
     if (!Valid) {
-        OutError = Context.Error;
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Context.Error));
     }
-    OutEffect = std::move(Effect);
-    return true;
+    return Effect;
 }
 
 std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std::string_view Path) {
@@ -970,28 +963,28 @@ std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std:
         PLANA_LOG_WARN(World, "Particle effect '{}' is not valid JSON", Path);
         return nullptr;
     }
-    const core::Json& Root = *ParsedRoot;
-    auto Effect = std::make_shared<ParticleEffectDescription>();
-    if (!ParseParticleEffect(Root, Path, *Effect, Loaded.Error)) {
+    core::Result<ParticleEffectDescription> Effect = ParseParticleEffect(*ParsedRoot, Path);
+    if (!Effect) {
+        Loaded.Error = Effect.error().Message;
         PLANA_LOG_WARN(World, "Particle effect '{}' is invalid: {}", Path, Loaded.Error);
         return nullptr;
     }
-    Loaded.Effect = std::move(Effect);
+    Loaded.Effect = std::make_shared<const ParticleEffectDescription>(std::move(*Effect));
     return Loaded.Effect;
 }
 
-bool ParticleEffectLibrary::FromJson(std::string_view Path, const core::Json& Root, std::string& OutError) {
-    auto Effect = std::make_shared<ParticleEffectDescription>();
-    if (!ParseParticleEffect(Root, Path, *Effect, OutError)) {
+core::Result<void> ParticleEffectLibrary::FromJson(std::string_view Path, const core::Json& Root) {
+    core::Result<ParticleEffectDescription> Effect = ParseParticleEffect(Root, Path);
+    if (!Effect) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
-            Found->second.Error = OutError;
+            Found->second.Error = Effect.error().Message;
         }
-        return false;
+        return core::Fail(std::move(Effect).error());
     }
     Entry& Target = Entries[std::string(Path)];
-    Target.Effect = std::move(Effect);
+    Target.Effect = std::make_shared<const ParticleEffectDescription>(std::move(*Effect));
     Target.Error.clear();
-    return true;
+    return {};
 }
 
 bool ParticleEffectLibrary::Contains(std::string_view Path) const {

@@ -114,18 +114,21 @@ void OpenTimelineMusic(
         return;
     }
     std::vector<u8> Bytes;
-    std::string Error;
     // A cooked track is named by its manifest key ("engine://music/<name>", tools/cooker); anything else is a file.
     const std::string Cooked = Assets.ResolveCookedPath(Timeline.AudioPath);
     const bool Read = (!Cooked.empty() && Vfs.ReadBytes(Cooked, Bytes)) || Vfs.ReadBytes(Timeline.AudioPath, Bytes);
-    if (Read) {
-        Cache.Stream = Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath, Error);
-    } else {
-        Error = "file not found";
-    }
-    if (!Cache.Stream.IsValid()) {
+    if (!Read) {
         Cache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Error);
+        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: file not found", Timeline.AudioPath);
+    } else if (
+        core::Result<audio::AudioStreamHandle> Opened =
+            Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath);
+        Opened
+    ) {
+        Cache.Stream = *Opened;
+    } else {
+        Cache.AudioFailed = true;
+        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Opened.error().Message);
     }
     TimelineRun.Anchored = false;
 }
