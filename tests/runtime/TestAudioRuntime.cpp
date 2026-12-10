@@ -81,9 +81,12 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     Engine.SetPlaySpeed(1.0);
 
     // A playing stream advances with the clock.
-    std::string Error;
-    const audio::AudioStreamHandle Music =
-        Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone", Error);
+    const core::Result<audio::AudioStreamHandle> MusicOpened =
+        Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 2ULL, 0.25f), 2u, "tone");
+    if (!MusicOpened) {
+        FAIL(MusicOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
     REQUIRE(Engine.GetAudioEngine().Play(Music));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
@@ -114,9 +117,12 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
     const auto Run = [](u64& OutClock, u64& OutCursor) {
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(MakeConfig()));
-        std::string Error;
-        const audio::AudioStreamHandle Music =
-            Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone", Error);
+        const core::Result<audio::AudioStreamHandle> MusicOpened =
+            Engine.GetAudioEngine().OpenStreamFromPcm(std::vector<f32>(48000ULL * 4ULL, 0.1f), 2u, "tone");
+        if (!MusicOpened) {
+            FAIL(MusicOpened.error().Message);
+        }
+        const audio::AudioStreamHandle Music = *MusicOpened;
         REQUIRE(Music.IsValid());
         REQUIRE(Engine.StepFrames(7) == 7ULL);
         REQUIRE(Engine.GetAudioEngine().Play(Music));

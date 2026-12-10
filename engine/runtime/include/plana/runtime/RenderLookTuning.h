@@ -228,13 +228,13 @@ struct ProfiledLookTraits {
 // RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
-// unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).
-[[nodiscard]] bool ParseCubeLutToStrip(
-    std::string_view CubeText,
-    u32& OutSize,
-    std::vector<u8>& OutStripRgba8,
-    std::string& OutError
-);
+// unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice). Text that is no
+// such LUT is InvalidData.
+struct CubeLutStrip {
+    u32 Size = 0;
+    std::vector<u8> StripRgba8;
+};
+[[nodiscard]] core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText);
 
 // Resolves PostProcessTuningParams::LutPath into a shared LUT strip, re-reading the `.cube` file
 // whenever the path or the owning tuning revision changes (zero-restart LUT hot reload).

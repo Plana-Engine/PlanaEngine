@@ -23,6 +23,7 @@
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Result.h"
 
 namespace plana::asset {
 
@@ -57,26 +58,31 @@ std::string CheckAssetKey(std::string_view Key) {
 }
 
 // Cooked name tables (mesh material slots, animation channel targets) are a top-level JSON array of strings.
-[[nodiscard]] bool ReadCookedStringArray(
+[[nodiscard]] core::Result<void> ReadCookedStringArray(
     std::span<const u8> Bytes,
     std::string_view What,
-    std::vector<std::string>& Out,
-    std::string& OutError
+    std::vector<std::string>& Out
 ) {
     core::Json Root = core::Json::MakeObject();
     Root[What] = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "");
     Reader.Read(What, Out);
-    return Reader.Finish(OutError);
+    if (std::string Error; !Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    }
+    return {};
 }
 
 // Cooked JSON metadata chunks are one object the cooker writes; ReadFields reads every key it holds.
 template <typename ReadFunction>
-[[nodiscard]] bool ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields, std::string& OutError) {
+[[nodiscard]] core::Result<void> ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields) {
     const core::Json Root = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "metadata");
     std::forward<ReadFunction>(ReadFields)(Reader);
-    return Reader.Finish(OutError);
+    if (std::string Error; !Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    }
+    return {};
 }
 
 bool ReadContainerHeaderAndDirectory(
@@ -330,9 +336,10 @@ bool ParseMeshContainerFromVfs(
         MaterialRefChunk != nullptr && MaterialRefChunk->SizeBytes > 0) {
         std::vector<u8> MaterialJsonBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *MaterialRefChunk, MaterialJsonBytes)) {
-            if (std::string Error;
-                !ReadCookedStringArray(MaterialJsonBytes, "material_slots", OutMesh.MaterialSlotPaths, Error)) {
-                PLANA_LOG_ERROR(Asset, "Mesh '{}': {}", LogicalKey, Error);
+            if (const core::Result<void> Read =
+                    ReadCookedStringArray(MaterialJsonBytes, "material_slots", OutMesh.MaterialSlotPaths);
+                !Read) {
+                PLANA_LOG_ERROR(Asset, "Mesh '{}': {}", LogicalKey, Read.error().Message);
                 return false;
             }
         }
@@ -484,8 +491,8 @@ bool ParseMaterialContainerFromVfs(
                 Meta.Read("matcap_path", OutMaterial.MatCapTexturePath);
                 Meta.Read("detail_normal_path", OutMaterial.DetailNormalTexturePath);
             };
-            if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
-                PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Error);
+            if (const core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
+                PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Read.error().Message);
                 return false;
             }
         }
@@ -753,9 +760,10 @@ bool ParseAnimationContainerFromVfs(
         NamesChunk != nullptr && NamesChunk->SizeBytes > 0) {
         std::vector<u8> NameBytes;
         if (ReadSingleChunkRange(Vfs, CookedPath, *NamesChunk, NameBytes)) {
-            if (std::string Error;
-                !ReadCookedStringArray(NameBytes, "channel_targets", OutAnimation.ChannelTargetNames, Error)) {
-                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Error);
+            if (const core::Result<void> Read =
+                    ReadCookedStringArray(NameBytes, "channel_targets", OutAnimation.ChannelTargetNames);
+                !Read) {
+                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Read.error().Message);
                 return false;
             }
         }
@@ -771,8 +779,8 @@ bool ParseAnimationContainerFromVfs(
                 Meta.Read("source_avatar", OutAnimation.SourceAvatarPath);
                 Meta.Read("source_hips_height_m", HipsHeight);
             };
-            if (std::string Error; !ReadCookedMetadata(MetaBytes, ReadFields, Error)) {
-                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Error);
+            if (const core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
+                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Read.error().Message);
                 return false;
             }
             if (HipsHeight > 0.0f) {
