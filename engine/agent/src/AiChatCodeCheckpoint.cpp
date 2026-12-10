@@ -38,8 +38,10 @@ constexpr std::chrono::seconds GitTimeout{30};
     }
     Arguments.insert(Arguments.begin(), {"-c", "core.quotepath=off"});
     platform::ChildProcess Process;
-    if (core::Result<void> Started =
-            Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments}, RepositoryRoot);
+    if (core::Result<void> Started = Process.Start(
+            platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+            RepositoryRoot
+        );
         !Started) {
         OutError = std::move(Started).error().Message;
         return false;
