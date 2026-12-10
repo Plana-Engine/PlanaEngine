@@ -339,8 +339,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
     외부 UI 라이브러리는 쓰지 않고 배치(Yoga 후보)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
-    UI는 게임 `World`를 직접 바꾸지 않고, UI 액션 요청이 다음 틱에 게임으로 들어갑니다.
-    게임 값 표시는 `UiSync`가 게임 월드에서 읽어 UI 컴포넌트에 씁니다.
+    UI는 게임 `World`를 직접 바꾸지 않고, 버튼의 `UiActionRequest`가 다음 틱에 게임으로 들어갑니다.
+    게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
     DevTools(ImGui)와 같은 그리기 목록 타입(지금 `render::OverlayDrawList`, M16에서 렌더 아래 모듈로 이동)을 써서 2D 그리기 경로가 하나입니다.
   - **AI-First & Headless 검증**: UI 엔티티와 위젯 상태는 씬 엔티티처럼 `Inspect()` JSON과 에이전트 명령으로 조회·패치되고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
