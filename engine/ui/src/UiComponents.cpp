@@ -1,5 +1,6 @@
 #include "plana/ui/UiComponents.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -52,9 +53,68 @@ bool FieldCodec<ui::UiLength>::FromJson(const Json& Value, ui::UiLength& OutValu
     return true;
 }
 
+Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
+    Json Out = Json::MakeObject();
+    for (const auto& [Name, Argument] : Value.Values) {
+        Out[Name] = Argument;
+    }
+    return Out;
+}
+
+bool FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value, ui::UiTextArgs& OutValue, std::string& OutError) {
+    if (!Value.IsObject()) {
+        OutError = R"(expected an object of named values, such as {"ammo": 12})";
+        return false;
+    }
+    ui::UiTextArgs Parsed;
+    for (const auto& [Name, Argument] : Value.Members()) {
+        if (!Argument.IsString() && !Argument.IsNumber() && !Argument.IsBool()) {
+            OutError = std::format("argument '{}': expected a string, number or boolean", Name);
+            return false;
+        }
+        Parsed.Set(Name, Argument);
+    }
+    OutValue = std::move(Parsed);
+    return true;
+}
+
 }  // namespace plana::core
 
 namespace plana::ui {
+
+void UiTextArgs::Set(std::string_view Name, core::Json Value) {
+    const auto Found = std::ranges::lower_bound(Values, Name, std::less<>{}, [](const auto& Entry) -> std::string_view {
+        return Entry.first;
+    });
+    if (Found != Values.end() && Found->first == Name) {
+        Found->second = std::move(Value);
+        return;
+    }
+    Values.emplace(Found, std::string(Name), std::move(Value));
+}
+
+const core::Json* UiTextArgs::Find(std::string_view Name) const noexcept {
+    const auto Found = std::ranges::lower_bound(Values, Name, std::less<>{}, [](const auto& Entry) -> std::string_view {
+        return Entry.first;
+    });
+    return Found != Values.end() && Found->first == Name ? &Found->second : nullptr;
+}
+
+std::string UiTextArgs::FormatValue(const core::Json& Value) {
+    if (const std::string* Text = Value.AsString(); Text != nullptr) {
+        return *Text;
+    }
+    if (const std::optional<bool> Flag = Value.AsBool(); Flag.has_value()) {
+        return *Flag ? "true" : "false";
+    }
+    if (const std::optional<i64> Whole = Value.AsI64(); Whole.has_value()) {
+        return std::format("{}", *Whole);
+    }
+    if (const std::optional<u64> Large = Value.AsU64(); Large.has_value()) {
+        return std::format("{}", *Large);
+    }
+    return std::format("{}", Value.AsF64().value_or(0.0));
+}
 
 const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
@@ -146,7 +206,7 @@ const core::TypeDescriptor& BackgroundColorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BackgroundColorComponent>("BackgroundColor", "Fill of a Node inside its border")
             .Requires<NodeComponent>()
-            .Field("Color", &BackgroundColorComponent::Color, core::FieldFlags::Default, "Display RGBA, 0..1")
+            .Field("Color", &BackgroundColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
             .Range(0.0, 1.0)
             .Build();
     return Description;
@@ -156,7 +216,7 @@ const core::TypeDescriptor& BorderColorComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BorderColorComponent>("BorderColor", "Color of a Node's border (widths: Node.Border)")
             .Requires<NodeComponent>()
-            .Field("Color", &BorderColorComponent::Color, core::FieldFlags::Default, "Display RGBA, 0..1")
+            .Field("Color", &BorderColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
             .Range(0.0, 1.0)
             .Build();
     return Description;
@@ -167,6 +227,66 @@ const core::TypeDescriptor& ZIndexComponent::DescribeType() {
         core::TypeBuilder<ZIndexComponent>("ZIndex", "Draw order among siblings: higher draws on top")
             .Requires<NodeComponent>()
             .Field("Value", &ZIndexComponent::Value)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextComponent>("Text", "Text from the string table shown in a Node")
+            .Requires<NodeComponent>()
+            .Field("Key", &TextComponent::Key, core::FieldFlags::Default, "String table key, such as hud.ammo")
+            .Field("Args", &TextComponent::Args, core::FieldFlags::Default, "Values of the string's {name} places")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextFontComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextFontComponent>("TextFont", "Font and size of a Text")
+            .Requires<TextComponent>()
+            .Field("Font", &TextFontComponent::Font, core::FieldFlags::Default, "Font file under engine:// or game://")
+            .Field("SizePixels", &TextFontComponent::SizePixels, core::FieldFlags::Default, "Em size")
+            .AtLeast(1.0)
+            .Field(
+                "LineHeightFactor",
+                &TextFontComponent::LineHeightFactor,
+                core::FieldFlags::Default,
+                "Distance between baselines, in ems"
+            )
+            .AtLeast(0.5)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextColorComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextColorComponent>("TextColor", "Color of a Text's glyphs")
+            .Requires<TextComponent>()
+            .Field("Color", &TextColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
+            .Range(0.0, 1.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextLayoutComponent>("TextLayout", "How a Text's lines break and align")
+            .Requires<TextComponent>()
+            .EnumField("Justify", &TextLayoutComponent::Justify)
+            .EnumField("LineBreak", &TextLayoutComponent::LineBreak)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& TextRuntimeComponent::DescribeType() {
+    constexpr core::FieldFlags Shown = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<TextRuntimeComponent>("TextRuntime", "A Text after the string table and layout")
+            .MarkRuntimeOnly()
+            .Field("String", &TextRuntimeComponent::String, Shown, "What the Text reads now")
+            .Field("SizePixels", &TextRuntimeComponent::SizePixels, Shown, "Extent of the laid-out text")
+            .Field("LineCount", &TextRuntimeComponent::LineCount, Shown)
             .Build();
     return Description;
 }

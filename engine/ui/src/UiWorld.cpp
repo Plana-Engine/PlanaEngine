@@ -1,8 +1,11 @@
 #include "plana/ui/UiWorld.h"
 
 #include <algorithm>
+#include <format>
+#include <utility>
 
 #include "UiSystems.h"
+#include "UiText.h"
 #include "plana/core/Profiler.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/world/SystemSchedulerImpl.h"
@@ -15,14 +18,18 @@ template class BasicSystemScheduler<ui::UiStage>;
 namespace plana::ui {
 
 struct UiWorld::Impl {
+    explicit Impl(UiWorldConfig Config)
+        : Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels) {}
+
     world::World Entities;
     UiScheduler Systems;
     UiLayoutService Layout;
+    UiTextService Text;
     core::UiDrawList NoDrawList;
 };
 
-UiWorld::UiWorld()
-    : Self(std::make_unique<Impl>()) {}
+UiWorld::UiWorld(UiWorldConfig Config)
+    : Self(std::make_unique<Impl>(std::move(Config))) {}
 
 UiWorld::~UiWorld() = default;
 
@@ -74,10 +81,20 @@ const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;
 }
 
+UiGlyphAtlasInfo UiWorld::GetGlyphAtlas() const noexcept {
+    return Self->Text.GetAtlas();
+}
+
+void UiWorld::SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept {
+    Self->Text.SetAtlasTexture(BindlessTextureIndex);
+}
+
 core::Json UiWorld::Inspect() const {
     core::Json Result = core::Json::MakeObject();
     Result["entities"] = static_cast<u64>(Self->Entities.GetAliveEntityCount());
     Result["layout_nodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
+    Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
+    Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         Result["scale_factor"] = Scale->Factor;
     }
@@ -89,6 +106,21 @@ core::Json UiWorld::Inspect() const {
     return Result;
 }
 
+core::Result<UiStringTable> UiStringTable::FromJson(const core::Json& Table) {
+    if (!Table.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a string table is one object of keys and strings");
+    }
+    UiStringTable Out;
+    for (const auto& [Key, Value] : Table.Members()) {
+        const std::string* Text = Value.AsString();
+        if (Text == nullptr) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("string table key '{}': not a string", Key));
+        }
+        Out.Strings.emplace(Key, *Text);
+    }
+    return Out;
+}
+
 core::Result<void> RegisterUi(UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
     (void)Entities.RegisterComponent<NodeComponent>();
@@ -96,12 +128,19 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.RegisterComponent<BackgroundColorComponent>();
     (void)Entities.RegisterComponent<BorderColorComponent>();
     (void)Entities.RegisterComponent<ZIndexComponent>();
+    (void)Entities.RegisterComponent<TextComponent>();
+    (void)Entities.RegisterComponent<TextFontComponent>();
+    (void)Entities.RegisterComponent<TextColorComponent>();
+    (void)Entities.RegisterComponent<TextLayoutComponent>();
+    (void)Entities.RegisterComponent<TextRuntimeComponent>();
     (void)Entities.SetResource(UiTime{});
     (void)Entities.SetResource(UiViewport{});
     (void)Entities.SetResource(UiScale{});
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
+    (void)Entities.SetResource(UiStringTable{});
     Entities.SetService(Ui.Self->Layout);
+    Entities.SetService(Ui.Self->Text);
 
     UiScheduler& Systems = Ui.GetSystems();
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
@@ -109,7 +148,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Systems.SetAccessCheckEnabled(true);
 #endif
     std::string Error;
-    if (!AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) || !Systems.Build(Error)) {
+    if (!AddTextSystems(Systems, Error) || !AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) ||
+        !Systems.Build(Error)) {
         return core::Fail(core::ErrorCode::Internal, std::move(Error));
     }
     return {};

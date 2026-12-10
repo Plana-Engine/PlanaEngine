@@ -153,7 +153,7 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, the UI draw list; `RegisterUi` only from `runtime` |
+| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
@@ -352,7 +352,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **런타임 게임 UI (`plana::ui`)** `[진행 M16]`:
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
     화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
-    외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
+    외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType SDF + HarfBuzz 셰이핑)만 라이브러리를 씁니다.
+    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일에서 옵니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
     `ui::UiWorld`는 런타임이 렌더러와 함께 만들고(그래픽이 없으면 없음) `ui::RegisterUi`로 컴포넌트·리소스·시스템을 받으며, 자기 `world::World`와 `UiStage` 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)의 스케줄러를 렌더 프레임마다 실시간 UI 시계로 돌립니다.
@@ -362,7 +363,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
     DevTools(ImGui)와 같은 그리기 목록 타입 `core::UiDrawList`(순수 데이터라 `core`에 있어 UI 모듈이 `render`를 링크하지 않음)를 써서 2D 그리기 경로가 하나입니다.
-    명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.
+    명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형, 글리프 아틀라스의 SDF 글자)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.
   - **AI-First & Headless 검증**: UI 엔티티와 위젯 상태는 씬 엔티티처럼 `Inspect()` JSON과 에이전트 명령으로 조회·패치되고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
 - **AI & 군중 (`plana::ai`)** `[예정: 정적 NavMesh·시야 감지·선언적 행동(적 NPC) M15 / 타일 스트리밍 NavMesh M26 / 교통·군중 M28]`: 정적 NavMesh와 장르 중립 선언적 행동(`.behavior.json`)으로 시작해 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 

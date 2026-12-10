@@ -137,6 +137,7 @@ add_library(plana_tests_objects OBJECT
     ui/TestUiLayout.cpp
     ui/TestUiPerf.cpp
     ui/TestUiRender.cpp
+    ui/TestUiText.cpp
 )
 
 add_executable(plana_tests)

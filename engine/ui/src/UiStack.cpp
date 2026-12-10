@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "UiSystems.h"
+#include "UiText.h"
 #include "UiWriteKey.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
@@ -22,7 +23,11 @@ using StackWorld = world::SystemWorld<
         BackgroundColorComponent,
         BorderColorComponent,
         ZIndexComponent,
-        UiViewport>,
+        TextComponent,
+        TextRuntimeComponent,
+        TextColorComponent,
+        UiViewport,
+        UiTextService>,
     world::Writes<NodeRuntimeComponent, UiDrawOutput>>;
 
 u32 PackColor(const core::Vec4& Color) {
@@ -44,7 +49,10 @@ StackTree CollectStackTree(StackWorld& World) {
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+            // Layout skips the children of a Text node, so they do not draw either.
+            if (!World.Has<TextComponent>(ParentEntity)) {
+                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+            }
         } else {
             Tree.Roots.push_back(Entity);
         }
@@ -68,20 +76,34 @@ void DrawNode(StackWorld& World, world::EntityId Entity, const NodeRuntimeCompon
     const f32 BorderWidth = BorderColor != nullptr
         ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w})
         : 0.0f;
-    if (Background == nullptr && BorderWidth <= 0.0f) {
-        return;
+    if (Background != nullptr || BorderWidth > 0.0f) {
+        Out.AddRect(
+            core::UiRectDrawOptions{
+                .Rect =
+                    {.Min = Placed.PositionPixels,
+                     .Size = Placed.SizePixels,
+                     .CornerRadii = Placed.BorderRadiusPixels,
+                     .BorderWidth = BorderWidth,
+                     .BorderColorRgba8 = BorderColor != nullptr ? PackColor(BorderColor->Color) : 0u},
+                .FillColorRgba8 = Background != nullptr ? PackColor(Background->Color) : 0u,
+            }
+        );
     }
-    Out.AddRect(
-        core::UiRectDrawOptions{
-            .Rect =
-                {.Min = Placed.PositionPixels,
-                 .Size = Placed.SizePixels,
-                 .CornerRadii = Placed.BorderRadiusPixels,
-                 .BorderWidth = BorderWidth,
-                 .BorderColorRgba8 = BorderColor != nullptr ? PackColor(BorderColor->Color) : 0u},
-            .FillColorRgba8 = Background != nullptr ? PackColor(Background->Color) : 0u,
-        }
-    );
+    if (const auto* Text = World.TryGet<TextRuntimeComponent>(Entity); Text != nullptr && !Text->Glyphs.empty()) {
+        const auto* Color = World.TryGet<TextColorComponent>(Entity);
+        Out.AddSdfText(
+            core::UiSdfTextDrawOptions{
+                .Quads = Text->Glyphs,
+                .Offset = Placed.PositionPixels +
+                    core::Vec2{
+                        Placed.BorderPixels.x + Placed.PaddingPixels.x,
+                        Placed.BorderPixels.y + Placed.PaddingPixels.y,
+                    },
+                .ColorRgba8 = PackColor(Color != nullptr ? Color->Color : TextColorComponent{}.Color),
+                .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
+            }
+        );
+    }
 }
 
 void StackSystem(StackWorld& World) {

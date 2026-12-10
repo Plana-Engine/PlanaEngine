@@ -66,6 +66,15 @@ namespace {
             Schema["type"] = "array";
             Schema["items"] = BuildKindSchema(ElementKind, FieldKind::Int32, EnumOptions);
             break;
+        case FieldKind::Object: {
+            Schema["type"] = "object";
+            Json ValueTypes = Json::MakeArray();
+            ValueTypes.PushBack("string");
+            ValueTypes.PushBack("number");
+            ValueTypes.PushBack("boolean");
+            Schema["additionalProperties"] = Json{{"type", std::move(ValueTypes)}};
+            break;
+        }
     }
 
     return Schema;
@@ -89,6 +98,7 @@ namespace {
         case FieldKind::WorldPosition64:
         case FieldKind::Uuid:
         case FieldKind::Enum:
+        case FieldKind::Object:
             return false;
         case FieldKind::Array:
             return ElementKind != FieldKind::Array && KindSupportsRange(ElementKind, FieldKind::Int32);
