@@ -102,9 +102,10 @@ bool Runtime::RegisterEngineSystems() {
     Add(world::SystemDescription{
         .Name = "runtime.timeline",
         .Stage = world::SystemStage::Input,
-        .Reads = world::Access<world::AudioClock, world::TimelineComponent>(),
+        .Reads = world::Access<world::AudioClock, world::TimelineComponent, world::DirectionalLightComponent>(),
         .Writes = world::Access<
             world::TimelineRuntimeComponent,
+            world::DirectionalLightRuntimeComponent,
             world::TransformComponent,
             world::CameraComponent,
             world::ProjectionComponent>(),
@@ -449,8 +450,7 @@ bool Runtime::RegisterEngineSystems() {
             anim::SkinnedMeshComponent,
             anim::LeaderPoseComponent,
             world::DirectionalLightComponent,
-            world::TimelineComponent,
-            world::TimelineRuntimeComponent,
+            world::DirectionalLightRuntimeComponent,
             world::EnvironmentComponent,
             world::PointLightComponent,
             world::SpotLightComponent,
