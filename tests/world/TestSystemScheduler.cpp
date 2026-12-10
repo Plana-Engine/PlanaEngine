@@ -780,7 +780,8 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
             (void)Context.TargetWorld->Spawn("Popup");
         },
     };
-    REQUIRE(Scheduler.AddSystem(std::move(Spawner), Error));
+    const bool AddedSpawner = Scheduler.AddSystem(std::move(Spawner), Error);
+    REQUIRE(AddedSpawner);
 
     PanelRuns = 0;
     PanelScheduler::ContextType Context{.TargetWorld = &Panels};
