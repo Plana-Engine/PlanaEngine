@@ -123,10 +123,9 @@ TEST_CASE(
         return static_cast<double>(Hits) / static_cast<double>(Count);
     };
 
-    std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -176,7 +175,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -231,17 +230,14 @@ TEST_CASE(
     CHECK(FoundFaceFrame);
 
     // 3. Zero-restart tuning_patch through the registry: outline + rim + see-through off.
-    core::Json PatchResult;
-    std::string PatchError;
     const core::Json ToonPatch{
         {"shading_outline_enabled", false},
         {"shading_see_through_enabled", false},
         {"shading_rim_strength", 0.0},
     };
-    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
+    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup"));
     const core::Json PostPatch{{"bloom_enabled", false}};
-    REQUIRE(Engine.GetTuningDomainRegistry()
-                .PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError));
+    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("post_process", PostPatch, "character_closeup"));
     // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
     REQUIRE(ShowcaseCamera.IsValid());
@@ -259,7 +255,7 @@ TEST_CASE(
     // 4. Invalid patches are rejected atomically.
     const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
     const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}};
-    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
+    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup"));
     CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
@@ -506,15 +502,13 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     runtime::ToonTuningStore Toon;
     std::string Error;
     const u64 Revision0 = Toon.GetRevision();
-    REQUIRE(Toon.PatchFromJson(
-        core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
-        Error
-    ));
+    REQUIRE(
+        Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}})
+    );
     CHECK(Toon.GetRevision() > Revision0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
     REQUIRE(Toon.PatchFromJson(
-        core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
-        Error
+        core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}}
     ));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
@@ -522,17 +516,16 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Revision1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}));
     CHECK_FALSE(Toon.PatchFromJson(
-        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
-        Error
+        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}}
     ));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, Error, "x"));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, "x"));
     CHECK(Toon.GetRevision() == Revision1);
     CHECK_FALSE(Toon.HasProfile("x"));
 
@@ -550,7 +543,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // JSON round trip preserves every profile.
     runtime::ToonTuningStore Reloaded;
-    REQUIRE(Reloaded.FromJson(Toon.ToJson(), Error));
+    REQUIRE(Reloaded.FromJson(Toon.ToJson()));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
     runtime::PostProcessTuningStore Post;
@@ -564,16 +557,15 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
                 {"bloom_mip_count", 4},
                 {"ao_enabled", true},
                 {"ao_radius_m", 0.5}}}}}
-        },
-        Error
+        }
     ));
     // Depth of field is switched by the camera's DepthOfField component, not by a look profile.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"dof_enabled", true}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"dof_enabled", true}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}));
 
     render::RenderPostProcessSettings Applied{};
     Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
@@ -582,7 +574,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));

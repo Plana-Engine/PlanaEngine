@@ -394,18 +394,19 @@ const core::TypeDescriptor& ToonTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool ToonTuningParams::Validate(const ToonTuningParams& Params, std::string& OutError) {
+core::Result<void> ToonTuningParams::Validate(const ToonTuningParams& Params) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     const render::ToonShadingParams& Shade = Params.Shading;
     if (Shade.IndirectMaxValueRatio < Shade.IndirectMinValueRatio) {
-        OutError = "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio"
+        );
     }
     if (Shade.OutlineFadeEndM <= Shade.OutlineFadeStartM) {
-        OutError = "toon OutlineFadeEndM must be beyond OutlineFadeStartM";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "toon OutlineFadeEndM must be beyond OutlineFadeStartM");
     }
-    return true;
+    return {};
 }
 
 render::RenderToonSettings ToonTuningParams::ToRenderSettings(u64 Revision) const {
@@ -486,14 +487,13 @@ const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool PostProcessTuningParams::Validate(const PostProcessTuningParams& Params, std::string& OutError) {
+core::Result<void> PostProcessTuningParams::Validate(const PostProcessTuningParams& Params) {
     // Single-field bounds are the .Range / .AtLeast / .AtMost declarations above; only relations between fields are
     // here.
     if (Params.MidHighlightPivot <= Params.ShadowMidPivot) {
-        OutError = "post_process MidHighlightPivot must be above ShadowMidPivot";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "post_process MidHighlightPivot must be above ShadowMidPivot");
     }
-    return true;
+    return {};
 }
 
 void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
@@ -583,11 +583,10 @@ const core::TypeDescriptor& EnvironmentTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params, std::string& OutError) {
+core::Result<void> EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params) {
     // Every bound is a single-field .Range declaration above; no relations between fields to check.
     (void)Params;
-    (void)OutError;
-    return true;
+    return {};
 }
 
 void EnvironmentTuningParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {

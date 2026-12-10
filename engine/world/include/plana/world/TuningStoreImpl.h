@@ -30,7 +30,7 @@ core::Json TuningStore<Params>::ToJson() const {
 }
 
 template <typename Params>
-bool TuningStore<Params>::FromJson(const core::Json& RootJson, std::string& OutError) {
+core::Result<void> TuningStore<Params>::FromJson(const core::Json& RootJson) {
     const std::string_view DomainKey = ParamsType::DomainKey();
     core::JsonObjectReader Reader(RootJson, std::format("{} tuning", DomainKey));
     i64 SchemaVersion = 1;
@@ -45,60 +45,63 @@ bool TuningStore<Params>::FromJson(const core::Json& RootJson, std::string& OutE
             Reader.Fail(DomainKey, SectionError);
         }
     }
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Reader.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     Values = Next;
     ++Revision;
-    return true;
+    return {};
 }
 
 template <typename Params>
-bool TuningStore<Params>::PatchFromJson(const core::Json& FieldPatch, std::string& OutError) {
+core::Result<void> TuningStore<Params>::PatchFromJson(const core::Json& FieldPatch) {
     if (!FieldPatch.IsObject()) {
-        OutError = std::format("{} tuning patch must be a JSON object of fields", ParamsType::DomainKey());
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} tuning patch must be a JSON object of fields", ParamsType::DomainKey())
+        );
     }
     ParamsType Candidate = Values;
-    if (!ParamsType::DescribeType().PatchFromJson(&Candidate, FieldPatch, OutError, core::FieldFlags::LiveTunable)) {
-        return false;
+    if (std::string Error;
+        !ParamsType::DescribeType().PatchFromJson(&Candidate, FieldPatch, Error, core::FieldFlags::LiveTunable)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     Values = Candidate;
     ++Revision;
-    return true;
+    return {};
 }
 
 template <typename Params>
-bool TuningStore<Params>::LoadFromFile(
+core::Result<void> TuningStore<Params>::LoadFromFile(
     const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("tuning file not found: '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("tuning file not found: '{}'", LogicalOrPhysicalPath));
     }
     std::optional<core::Json> ParsedText = core::Json::Parse(RawText);
     if (!ParsedText.has_value()) {
-        OutError = std::format("invalid JSON in tuning file '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("invalid JSON in tuning file '{}'", LogicalOrPhysicalPath)
+        );
     }
-    const core::Json& Parsed = *ParsedText;
-    return FromJson(Parsed, OutError);
+    return FromJson(*ParsedText);
 }
 
 template <typename Params>
-bool TuningStore<Params>::SaveToFile(
+core::Result<void> TuningStore<Params>::SaveToFile(
     platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) const {
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
-        OutError = std::format("failed to save tuning file '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("failed to save tuning file '{}'", LogicalOrPhysicalPath)
+        );
     }
-    return true;
+    return {};
 }
 
 template <typename Params>

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -47,20 +48,18 @@ public:
 
     [[nodiscard]] core::Json ToJson() const;
     // Replaces every value from the file format. On failure the store is left untouched.
-    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(const core::Json& RootJson);
     // Patches fields: a JSON object of ParamsType fields, never the file format. On failure the store is left
     // untouched.
-    [[nodiscard]] bool PatchFromJson(const core::Json& FieldPatch, std::string& OutError);
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch);
 
-    [[nodiscard]] bool LoadFromFile(
+    [[nodiscard]] core::Result<void> LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
+        std::string_view LogicalOrPhysicalPath
     );
-    [[nodiscard]] bool SaveToFile(
+    [[nodiscard]] core::Result<void> SaveToFile(
         platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
+        std::string_view LogicalOrPhysicalPath
     ) const;
 
     [[nodiscard]] core::Json Inspect() const;

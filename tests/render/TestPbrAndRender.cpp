@@ -62,15 +62,13 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         return Sum / static_cast<double>(PixelCount * 3u);
     };
 
-    std::string PatchError;
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
         plana::core::Json{
             {"tone_mapper", "Aces"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", false},
             {"visualization_mode", "Lit"},
-        },
-        PatchError
+        }
     ));
     plana::render::ImageRgba8 ImageNone{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNone, true));
@@ -78,14 +76,14 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     const double MeanNone = ComputeMeanRgb(ImageNone, OpaqueNone);
     REQUIRE(OpaqueNone);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Fxaa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Fxaa"}}));
     plana::render::ImageRgba8 ImageFxaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageFxaa, true));
     bool OpaqueFxaa = false;
     const double MeanFxaa = ComputeMeanRgb(ImageFxaa, OpaqueFxaa);
     REQUIRE(OpaqueFxaa);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Taa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Taa"}}));
     REQUIRE(Engine.StepFrames(3) == 3);
     plana::render::ImageRgba8 ImageTaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageTaa, true));
@@ -101,8 +99,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         plana::core::Json{
             {"tone_mapper", "Agx"},
             {"visualization_mode", "WorldNormal"},
-        },
-        PatchError
+        }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
@@ -112,21 +109,20 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", true},
             {"visualization_mode", "Lit"},
-        },
-        PatchError
+        }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
     // Every tone mapper renders an opaque frame whose mid-tones stay near Neutral's; Tony McMapface loads its
     // LUT next to the shaders (it would otherwise fall back to Neutral and match it exactly).
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"auto_exposure_enabled", false}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"auto_exposure_enabled", false}}));
     plana::render::ImageRgba8 ImageNeutral{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
     bool OpaqueNeutral = false;
     const double MeanNeutral = ComputeMeanRgb(ImageNeutral, OpaqueNeutral);
     REQUIRE(OpaqueNeutral);
     for (const char* Mapper : {"Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"}) {
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"tone_mapper", Mapper}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"tone_mapper", Mapper}}));
         plana::render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         bool Opaque = false;

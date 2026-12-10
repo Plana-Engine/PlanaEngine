@@ -138,7 +138,7 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
     static_assert(
         ((!world::NamedResource<WriteTypes> || world::GameResource<WriteTypes>) && ...),
         "Writes<> lists an engine World resource; a game writes only its own game resources "
-        "(plana/world/GameResource.h, registered with World::RegisterGameResource)"
+        "(plana/world/GameResource.h, registered with GameComponentRegistrar::RegisterGameResource)"
     );
     static_assert(
         ((!world::EngineService<ReadTypes> || GameService<ReadTypes>) && ...) &&
@@ -215,6 +215,26 @@ private:
     std::string NamePrefix;  // "<project_name>." that every system name must start with.
 };
 
+// What IGameModule::OnRegisterComponents may do to the World: register the game's components and game resources. The
+// game reaches the World's entities and resources only from its systems, through gameplay::GameWorld.
+class GameComponentRegistrar final {
+public:
+    explicit GameComponentRegistrar(world::World& InTarget) noexcept
+        : Target(InTarget) {}
+
+    template <world::ReflectableComponent ComponentType>
+    void RegisterComponent() {
+        (void)Target.RegisterComponent<ComponentType>();
+    }
+    template <world::GameResource ResourceType>
+    void RegisterGameResource() {
+        Target.RegisterGameResource<ResourceType>();
+    }
+
+private:
+    world::World& Target;
+};
+
 // Engine systems run in the runtime's stage table (subsystem_inspect "systems", engine_order). A game system orders
 // against them by name (After/Before); without constraints it runs after the stage's engine systems.
 
@@ -230,8 +250,8 @@ public:
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
     // Called during Runtime::Initialize before initial scene deserialization.
-    virtual void OnRegisterComponents(world::World& TargetWorld) {
-        (void)TargetWorld;
+    virtual void OnRegisterComponents(GameComponentRegistrar& Components) {
+        (void)Components;
     }
 
     // Called once after core engine subsystems and TuningDomainRegistry are initialized.

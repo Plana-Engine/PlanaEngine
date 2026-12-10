@@ -398,11 +398,10 @@ const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
     return Descriptor;
 }
 
-bool RagdollTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+core::Result<void> RagdollTuningTraits::Validate(const Params& Candidate) {
     // Every bound is a single-field .Range / .AtLeast declaration above; no relations between fields to check.
     (void)Candidate;
-    (void)OutError;
-    return true;
+    return {};
 }
 
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity) {

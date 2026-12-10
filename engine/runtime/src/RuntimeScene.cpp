@@ -221,7 +221,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (core::Result<void> Loaded = Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath); !Loaded) {
+        OutError = std::move(Loaded).error().Message;
         return false;
     }
 
@@ -239,7 +240,8 @@ bool Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& Ou
 }
 
 bool Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
-    if (!Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath, OutError)) {
+    if (core::Result<void> Saved = Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath); !Saved) {
+        OutError = std::move(Saved).error().Message;
         return false;
     }
     const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
@@ -361,12 +363,17 @@ u32 Runtime::PollHotReload() {
                 );
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (Self->EngineTuning.FromJson(Parsed, Error)) {
+            if (const core::Result<void> Applied = Self->EngineTuning.FromJson(Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
-                PLANA_LOG_WARN(Runtime, "Tuning reload validation failed for '{}': {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Tuning reload validation failed for '{}': {}",
+                    Event.LogicalPath,
+                    Applied.error().Message
+                );
             }
         } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
             if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
@@ -396,12 +403,12 @@ u32 Runtime::PollHotReload() {
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
             Domain != nullptr && Domain->FromJsonFunction
         ) {
-            if (Domain->FromJsonFunction(Parsed, Error)) {
+            if (const core::Result<void> Applied = Domain->FromJsonFunction(Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Error);
+                PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Applied.error().Message);
             }
         }
     }

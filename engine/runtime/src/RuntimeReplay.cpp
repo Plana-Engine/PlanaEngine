@@ -295,11 +295,10 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
     }
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         const world::TuningDomainEntry* Entry = Self->TuningRegistry.Find(Domain);
-        std::string Error;
         if (Entry == nullptr || !Entry->FromJsonFunction) {
             Warnings.PushBack(std::format("tuning '{}' does not exist here and was not restored", Domain));
-        } else if (!Entry->FromJsonFunction(Snapshot, Error)) {
-            Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Error));
+        } else if (const core::Result<void> Restored = Entry->FromJsonFunction(Snapshot); !Restored) {
+            Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);

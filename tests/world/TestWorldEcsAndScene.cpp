@@ -932,13 +932,11 @@ void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::cor
 }
 
 template <typename StoreType>
-void CheckProfiledTuningFile(
-    const plana::platform::VirtualFileSystem& Vfs,
-    const std::string& LogicalPath,
-    std::string& OutError
-) {
+void CheckProfiledTuningFile(const plana::platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
     StoreType FileStore;
-    CHECK(FileStore.LoadFromFile(Vfs, LogicalPath, OutError));
+    const plana::core::Result<void> Loaded = FileStore.LoadFromFile(Vfs, LogicalPath);
+    INFO((Loaded ? std::string() : Loaded.error().Message));
+    CHECK(Loaded);
     const StoreType CodeStore;
     const plana::core::Json CodeJson = CodeStore.ToJson();
     const plana::core::Json FileJson = FileStore.ToJson();
@@ -1037,7 +1035,8 @@ TEST_CASE(
             Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
             if (Module != nullptr) {
-                Module->OnRegisterComponents(Staging);
+                plana::gameplay::GameComponentRegistrar Registrar(Staging);
+                Module->OnRegisterComponents(Registrar);
             }
             const plana::core::Result<void> Loaded =
                 plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath);
@@ -1074,24 +1073,24 @@ TEST_CASE(
             std::string Error;
             if (FileName == "engine.json") {
                 plana::world::EngineTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::world::EngineTuningStore{}.ToJson()["engine"], Store.ToJson()["engine"]);
             } else if (FileName == "render.json") {
                 plana::runtime::RenderTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::runtime::RenderTuningStore{}.ToJson()["render"], Store.ToJson()["render"]);
             } else if (FileName == "character.json") {
-                CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "camera.json") {
-                CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "first_person_camera.json") {
-                CheckProfiledTuningFile<plana::gameplay::FirstPersonCameraTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::gameplay::FirstPersonCameraTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "toon.json") {
-                CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "post_process.json") {
-                CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "environment.json") {
-                CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "surface_materials.json") {
                 plana::physics::SurfaceMaterialTable Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
@@ -1101,7 +1100,7 @@ TEST_CASE(
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
             } else if (FileName == "ragdoll.json") {
-                CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath, Error);
+                CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "spring_bone.json") {
                 plana::anim::SpringBoneTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

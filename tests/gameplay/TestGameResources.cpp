@@ -45,8 +45,8 @@ public:
         return "key_game";
     }
 
-    void OnRegisterComponents(world::World& TargetWorld) override {
-        TargetWorld.RegisterGameResource<KeysCollectedResource>();
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameResource<KeysCollectedResource>();
     }
 
     core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {

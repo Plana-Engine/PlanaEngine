@@ -171,10 +171,10 @@ struct MotionVariant {
         } else if (Profile.empty() && Patch.Domain == "animation_graph") {
             Profile = GraphPlayer->Profile;
         }
-        core::Json Result;
-        std::string PatchError;
-        if (!Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile, Result, PatchError)) {
-            OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, PatchError);
+        if (const core::Result<core::Json> Patched =
+                Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile);
+            !Patched) {
+            OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, Patched.error().Message);
             return false;
         }
     }

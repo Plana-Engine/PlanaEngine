@@ -9,6 +9,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/render/RenderSettings.h"
 #include "plana/runtime/RenderLookTuningForward.h"
@@ -105,7 +106,7 @@ struct ToonTuningParams {
     render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const ToonTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const ToonTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "toon";
     }
@@ -163,7 +164,7 @@ struct PostProcessTuningParams {
     u32 AoStepsPerSlice = 4;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const PostProcessTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const PostProcessTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "post_process";
     }
@@ -196,7 +197,7 @@ struct EnvironmentTuningParams {
     render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Analytic;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const EnvironmentTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const EnvironmentTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "environment";
     }
@@ -218,8 +219,8 @@ struct ProfiledLookTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return ParamsType::DomainKey();
     }
-    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
-        return ParamsType::Validate(Candidate, OutError);
+    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate) {
+        return ParamsType::Validate(Candidate);
     }
 };
 

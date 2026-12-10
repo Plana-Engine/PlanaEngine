@@ -441,9 +441,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             if (!Self->Vfs.Exists(Entry.ConfigPath)) {
                 continue;
             }
-            std::string Error;
-            if (!Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath, Error)) {
-                PLANA_LOG_WARN(Runtime, "Optional config '{}' failed validation: {}", Entry.ConfigPath, Error);
+            if (const core::Result<void> Loaded = Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath); !Loaded) {
+                PLANA_LOG_WARN(
+                    Runtime,
+                    "Optional config '{}' failed validation: {}",
+                    Entry.ConfigPath,
+                    Loaded.error().Message
+                );
                 continue;
             }
             if (Self->Config.EnableHotReload) {
@@ -461,7 +465,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     LoadRegisteredDomainsFrom(0u);
 
     if (Self->Config.GameModule != nullptr) {
-        Self->Config.GameModule->OnRegisterComponents(Self->ActiveWorld);
+        gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
+        Self->Config.GameModule->OnRegisterComponents(Components);
         gameplay::GameModuleContext GameContext = MakeGameContext();
         if (!Self->Config.GameModule->OnInitialize(GameContext)) {
             PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
