@@ -35,6 +35,7 @@ target_link_libraries(plana_runtime
         plana::asset
         plana::physics
         plana::anim
+        plana::particles
         plana::audio
         plana::gameplay
 )

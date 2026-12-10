@@ -24,6 +24,7 @@
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsSystems.h"
@@ -33,7 +34,6 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 #include "plana/world/TimelineComponent.h"
@@ -79,7 +79,7 @@ bool Runtime::RegisterEngineSystems() {
         AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation, Error), Error);
         AddModule(AddHumanoidSystems(Self->Systems, Error), Error);
         AddModule(AddRenderExtractSystems(Self->Systems, Error), Error);
-        AddModule(world::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
+        AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
     }
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
@@ -112,11 +112,11 @@ bool Runtime::RegisterEngineSystems() {
     EngineOrder.emplace_back("world.sync_animated_transforms");
     EngineOrder.insert(
         EngineOrder.end(),
-        {"world.particles",
+        {"particles.step",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "runtime.camera_focus",
-         "world.particle_frame",
+         "particles.frame",
          "runtime.render_extract"}
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));

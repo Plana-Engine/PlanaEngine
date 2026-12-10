@@ -13,6 +13,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -27,7 +28,6 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 
@@ -137,7 +137,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::ActiveCamera,
         physics::PhysicsWorld,
         gameplay::CameraRigEngine,
-        world::ParticleSimulation>,
+        particles::ParticleSimulation>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
 
 // The RenderScene of the world poses and active camera as they are (camera-relative): what runtime.render_extract

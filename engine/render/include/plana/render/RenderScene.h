@@ -138,10 +138,10 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
-// Most keys of a particle size curve or color gradient (world::ParticleCurveMaxKeys).
+// Most keys of a particle size curve or color gradient (particles::ParticleCurveMaxKeys).
 inline constexpr usize RenderParticleCurveMaxKeys = 8;
 
-// One emitter of one particle effect instance (world::ParticleSimulation) with its look and the particles it starts
+// One emitter of one particle effect instance (particles::ParticleSimulation) with its look and the particles it starts
 // this frame. The renderer keeps MaxParticles particles per Key on the GPU, simulates them by
 // RenderScene::ParticleDeltaSec, sorts them back to front and draws them as sprites between the transparent surfaces
 // (by SortPriority, then the distance of Origin): textured (flipbook) or soft round, turned by their angle or
@@ -174,7 +174,7 @@ struct RenderParticleEmitter {
     u32 ColorKeyCount = 0;
     std::array<f32, RenderParticleCurveMaxKeys> ColorKeyLifeFractions{};
     std::array<core::Vec4, RenderParticleCurveMaxKeys> ColorKeys{};
-    // Bounces particles off the scene depth buffer (world::ParticleDepthCollision) when enabled.
+    // Bounces particles off the scene depth buffer (particles::ParticleDepthCollision) when enabled.
     bool DepthCollision = false;
     f32 CollisionBounce = 0.0f;
     f32 CollisionFriction = 0.0f;

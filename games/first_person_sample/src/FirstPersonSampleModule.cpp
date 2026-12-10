@@ -12,11 +12,11 @@
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/games/first_person_sample/Prefabs.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/World.h"
 
 namespace plana::games::first_person_sample {
@@ -46,11 +46,11 @@ using FireWorld = gameplay::GameWorld<
         world::ChildOfComponent,
         world::TransformComponent>,
     world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
-    world::Sends<world::ParticleBurstRequest>>;
+    world::Sends<particles::ParticleBurstRequest>>;
 using HitsWorld = gameplay::GameWorld<
     world::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
     world::Writes<ProjectileComponent>,
-    world::Sends<world::ParticlePlayRequest>>;
+    world::Sends<particles::ParticlePlayRequest>>;
 
 // Live balls of one launcher, for the MaxLiveProjectiles limit.
 struct LauncherBalls {
@@ -159,7 +159,7 @@ void FireProjectiles(FireWorld& WorldRef) {
 
         ++Launcher.ShotsFired;
         Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-        WorldRef.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
+        WorldRef.SendRequest(particles::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
         const core::Vec3 Forward = CameraTransform->GetForward();
         Shots.push_back(
             PendingShot{
@@ -202,7 +202,7 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
                 WorldRef.SendRequest(
-                    world::ParticlePlayRequest{
+                    particles::ParticlePlayRequest{
                         .EffectPath = Launcher->ImpactEffectPath,
                         .Position = Contact.ContactPoint,
                         .Direction = AwayFromSurface,

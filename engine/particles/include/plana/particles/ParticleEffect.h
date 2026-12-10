@@ -17,7 +17,7 @@ namespace plana::platform {
 class VirtualFileSystem;
 }
 
-namespace plana::world {
+namespace plana::particles {
 
 // A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
 // list of modules in four stages (spawn, init, update, render), plus named parameters that a play request
@@ -250,4 +250,4 @@ private:
     const platform::VirtualFileSystem* Files = nullptr;
 };
 
-}  // namespace plana::world
+}  // namespace plana::particles

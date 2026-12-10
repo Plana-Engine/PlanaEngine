@@ -31,13 +31,13 @@
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/EngineTuningStore.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -1833,8 +1833,8 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
             Error
         ));
         CHECK(Result["sent"] == true);
-        const std::vector<plana::world::ParticleBurstRequest> Sent =
-            LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>();
+        const std::vector<plana::particles::ParticleBurstRequest> Sent =
+            LiveWorld.TakeRequests<plana::particles::ParticleBurstRequest>();
         REQUIRE(Sent.size() == 1);
         CHECK(LiveWorld.Resolve(Sent[0].Effect) == Mover);
 
@@ -1848,7 +1848,7 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
             ErrorCode,
             Error
         ));
-        CHECK(LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>().empty());
+        CHECK(LiveWorld.TakeRequests<plana::particles::ParticleBurstRequest>().empty());
 
         REQUIRE(Dispatcher.InvokeMethod("world_query", {{"include_schemas", true}}, Result, ErrorCode, Error));
         CHECK(Result["request_schemas"].Contains("AnimationActionRequest"));

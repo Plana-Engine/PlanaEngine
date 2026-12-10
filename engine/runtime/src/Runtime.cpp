@@ -33,6 +33,7 @@
 namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
+    particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
@@ -583,7 +584,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
     (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
-    (void)Self->ActiveWorld.RemoveResource<world::ParticleSimulation>();
+    (void)Self->ActiveWorld.RemoveResource<particles::ParticleSimulation>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
@@ -636,7 +637,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
     (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
-    (void)Self->ActiveWorld.RemoveResource<world::ParticleSimulation>();
+    (void)Self->ActiveWorld.RemoveResource<particles::ParticleSimulation>();
     (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
     (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
@@ -1082,9 +1083,9 @@ bool Runtime::StepFrame() {
                 return false;
             }
             // The particle counts this frame read back are Inspect telemetry of the particle service.
-            std::vector<world::ParticleLiveCount> Counts;
+            std::vector<particles::ParticleLiveCount> Counts;
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
-                Counts.push_back(world::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
+                Counts.push_back(particles::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
             }
             Self->Particles.SetLiveParticleCounts(Counts);
         }

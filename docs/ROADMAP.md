@@ -200,7 +200,7 @@ flowchart TB
   이름 붙은 이미터 여러 개, 이미터마다 `spawn`/`init`/`update`/`render` 단계와 `"type"`이 붙은 모듈 목록, 값 표기 4종(상수·`random`·`over_life`·`gradient`), 이름 붙은 파라미터(`{"parameter": 이름}`)로 이루어집니다.
   노드 그래프와 식 언어는 두지 않습니다.
 - **구조 (확정)**: 엔티티에는 `ParticleEffect` 컴포넌트(`effect_path`)를 붙이고, 게임 코드는 요청 `ParticleBurstRequest`(엔티티)와 `ParticlePlayRequest`(파일 경로, 위치, 방향, 파라미터)를 보냅니다.
-  파티클 하나하나는 엔티티가 아니라 `world::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
+  파티클 하나하나는 엔티티가 아니라 `particles::ParticleSimulation`에 두며, 화면 표시 전용이라 시뮬레이션 상태·네트워크 동기화 대상이 아닙니다.
 - **시뮬레이션 (확정)**: GPU 시뮬레이션이 기본입니다.
   방출 개수·버스트만 CPU에서 정하고, 파티클 하나하나는 GPU 컴퓨트에서 진행·정렬합니다.
   파티클은 결정적일 필요가 없습니다.
@@ -873,5 +873,5 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **기반 마무리**: 진행 중인 리플렉션 목록, 컴포넌트 재구성, 남은 모듈의 `core::Json`으로 JSON 읽기 경로 통일을 마칩니다.
-- **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나누고(`AgentDispatcher.cpp`·`DevToolsApp.cpp`), 파티클 방출 계산(`ParticleSimulation`)과 이펙트 파서를 `plana::runtime`으로 옮겨 `plana::world`에는 데이터만 남기며, 서비스 안에 숨은 엔티티별 상태를 컴포넌트로 옮깁니다.
+- **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나누고(`AgentDispatcher.cpp`·`DevToolsApp.cpp`), 서비스 안에 숨은 엔티티별 상태를 컴포넌트로 옮깁니다.
 - 이어서 Stage 3 공포 샘플의 뼈대를 만들고 M13으로 넘어갑니다.

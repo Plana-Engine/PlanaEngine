@@ -736,24 +736,4 @@ const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<ParticleEffectComponent>(
-            "ParticleEffect",
-            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
-            "bursts "
-            "requested by game code. Particles are visual only and are not entities"
-        )
-            .Requires<TransformComponent>()
-            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")
-            .Field(
-                "EffectPath",
-                &ParticleEffectComponent::EffectPath,
-                core::FieldFlags::Default,
-                "Content path of the .particle.json effect file"
-            )
-            .Build();
-    return Description;
-}
-
 }  // namespace plana::world

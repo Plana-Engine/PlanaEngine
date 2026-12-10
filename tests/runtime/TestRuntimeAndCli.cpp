@@ -549,7 +549,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.spring_bone",
             "anim.finish",
             "world.sync_animated_transforms",
-            "world.particles"
+            "particles.step"
         }
     );
     CHECK(
@@ -558,7 +558,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_frame_transforms",
             "world.select_active_camera",
             "runtime.camera_focus",
-            "world.particle_frame",
+            "particles.frame",
             "runtime.render_extract",
         }
     );

@@ -13,7 +13,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/world/ParticleSimulation.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
@@ -46,11 +45,8 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<SpotLightComponent>();
     RegisterComponent<TimelineComponent>();
     RegisterComponent<TimelineRuntimeComponent>();
-    RegisterComponent<ParticleEffectComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<PrefabComponent>();
-    RegisterRequest<ParticlePlayRequest>();
-    RegisterRequest<ParticleBurstRequest>();
     RegisterRequest<TimelineSeekRequest>();
 }
 
