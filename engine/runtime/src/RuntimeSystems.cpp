@@ -43,20 +43,8 @@ namespace plana::runtime {
 
 namespace {
 
-// The tick's time and input and the frame's time: World resources the runtime sets from initialization on and
-// replaces before every tick and frame (plana/world/Time.h).
-const world::FixedTime& TickTime(const world::World& ActiveWorld) {
-    const auto* const Time = ActiveWorld.TryGetResource<world::FixedTime>();
-    PLANA_ASSERT(Time != nullptr, "FixedTime is set at runtime initialization");
-    return *Time;
-}
-
-const gameplay::PlayerInputs& TickInput(const world::World& ActiveWorld) {
-    const auto* const Input = ActiveWorld.TryGetResource<gameplay::PlayerInputs>();
-    PLANA_ASSERT(Input != nullptr, "PlayerInputs is set at runtime initialization");
-    return *Input;
-}
-
+// The frame's time: a World resource the runtime sets from initialization on and replaces before every frame
+// (plana/world/Time.h).
 const world::FrameTime& RenderedFrameTime(const world::World& ActiveWorld) {
     const auto* const Time = ActiveWorld.TryGetResource<world::FrameTime>();
     PLANA_ASSERT(Time != nullptr, "FrameTime is set at runtime initialization");
