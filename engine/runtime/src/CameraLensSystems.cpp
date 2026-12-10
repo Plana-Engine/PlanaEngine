@@ -31,12 +31,13 @@ using CameraFocusWorld = world::SystemWorld<
         ToonTuningService>,
     world::Writes<world::DepthOfFieldRuntimeComponent>>;
 
-// Runs every rendered frame (also while the simulation is paused), so runtime.render_extract stays a read-only snapshot.
-// runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame stage may
-// not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
+// Runs every rendered frame (also while the simulation is paused), so runtime.render_extract stays a read-only
+// snapshot. runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame
+// stage may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
-    const f32 FaceCenterHeightM = World.GetResource<ToonTuningService>().Store->GetProfile({}).Shading.FaceCenterHeightM;
+    const f32 FaceCenterHeightM =
+        World.GetResource<ToonTuningService>().Store->GetProfile({}).Shading.FaceCenterHeightM;
     World.Each<world::DepthOfFieldComponent, world::GlobalTransformComponent, world::DepthOfFieldRuntimeComponent>(
         [&](world::EntityId Entity,
             const world::DepthOfFieldComponent& Lens,
@@ -66,13 +67,13 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
 
 bool AddCameraLensSystems(world::SystemScheduler& Systems, std::string& OutError) {
     return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "runtime.camera_lens", .Stage = world::SystemStage::Input},
-            &MatchCameraLenses,
-            RuntimeWrite
-        ),
-        OutError
-    ) &&
+               world::MakeSystem(
+                   {.Name = "runtime.camera_lens", .Stage = world::SystemStage::Input},
+                   &MatchCameraLenses,
+                   RuntimeWrite
+               ),
+               OutError
+           ) &&
         Systems.AddSystem(
             world::MakeSystem(
                 {.Name = "runtime.camera_focus", .Stage = world::SystemStage::RenderSync},

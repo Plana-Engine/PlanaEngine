@@ -477,8 +477,8 @@ private:
     // Counts time the fixed stepper dropped (more ticks owed than RuntimeConfig::MaxTicksPerFrame); warns once.
     void RecordDroppedSimTime(f64 DroppedSec);
     // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
-    // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene (world.select_active_camera in RenderSync), so every
-    // reader of the resource sees the camera as it is now.
+    // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene
+    // (world.select_active_camera in RenderSync), so every reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // runtime.render_extract's body: the RenderScene of the world poses and active camera as they are (read only).
     [[nodiscard]] render::RenderScene ExtractWorldRenderScene(const RenderExtractOptions& Options);

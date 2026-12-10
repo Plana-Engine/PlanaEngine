@@ -12,9 +12,9 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
+#include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
-#include "plana/world/Components.h"
 #include "plana/world/ProfileTuningStore.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -238,7 +238,7 @@ public:
     // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically by the
     // tick's FixedTime. A rig turns by the look input (PlayerInputs) of the player who steers its Target
     // (PlayerComponent.Controlled), none without one. Returns true if at least one camera rig updated.
-    bool Step(CameraRigStepWorld TargetWorld);
+    [[nodiscard]] bool Step(CameraRigStepWorld TargetWorld);
 
     // The local rotation an enabled first-person rig on CameraEntity would have after its last Step turned it by
     // PendingLookDelta more (this machine's look input no tick has taken yet; only when the slot 0 player steers its

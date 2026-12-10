@@ -609,7 +609,12 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     );
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
-        Names{"runtime.humanoid_post_physics", "anim.ragdoll_pose", "gameplay.camera_rig", "world.sync_camera_transforms"}
+        Names{
+            "runtime.humanoid_post_physics",
+            "anim.ragdoll_pose",
+            "gameplay.camera_rig",
+            "world.sync_camera_transforms"
+        }
     );
     CHECK(EngineRuntime.StepFrame());
     EngineRuntime.Shutdown();

@@ -109,8 +109,7 @@ template <typename SourceType>
 // True when this machine's player (slot 0, whose look the frame has not handed to a tick yet) steers Target.
 template <typename SourceType>
 [[nodiscard]] bool IsLocalPlayerTarget(const SourceType& SourceWorld, world::EntityId Target) {
-    const auto* const Player =
-        SourceWorld.template TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
+    const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(FindControllingPlayer(SourceWorld, Target));
     return Player != nullptr && Player->Slot == 0u;
 }
 

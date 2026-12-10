@@ -80,7 +80,8 @@ void Prepare(PrepareSystemWorld& World) {
         }
     );
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
-    Animation.Prepare(World, World.GetResource<asset::AssetManager>(), static_cast<f32>(Time.DeltaSec), Time.Deterministic);
+    Animation
+        .Prepare(World, World.GetResource<asset::AssetManager>(), static_cast<f32>(Time.DeltaSec), Time.Deterministic);
 }
 
 using StageSystemWorld = world::SystemWorld<
@@ -147,11 +148,8 @@ using FinishSystemWorld = world::SystemWorld<
         core::JobSystem>>;
 
 void Finish(FinishSystemWorld& World) {
-    World.GetResource<AnimationEngine>().Finish(
-        World,
-        World.GetResource<asset::AssetManager>(),
-        World.GetResource<core::JobSystem>()
-    );
+    World.GetResource<AnimationEngine>()
+        .Finish(World, World.GetResource<asset::AssetManager>(), World.GetResource<core::JobSystem>());
 }
 
 using RagdollPoseSystemWorld = world::SystemWorld<
@@ -198,18 +196,14 @@ bool AddAnimationSystems(
                OutError
            ) &&
         Systems.AddSystem(
-               world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite),
-               OutError
-           ) &&
-        AddStage<AnimationStage::State>(Systems, OutError) &&
-        AddStage<AnimationStage::Trajectory>(Systems, OutError) &&
+            world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite),
+            OutError
+        ) &&
+        AddStage<AnimationStage::State>(Systems, OutError) && AddStage<AnimationStage::Trajectory>(Systems, OutError) &&
         AddStage<AnimationStage::MotionMatching>(Systems, OutError) &&
         AddStage<AnimationStage::Pose>(Systems, OutError) && AddStage<AnimationStage::Adjust>(Systems, OutError) &&
         AddStage<AnimationStage::SpringBone>(Systems, OutError) &&
-        Systems.AddSystem(
-            world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite),
-            OutError
-        );
+        Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite), OutError);
 }
 
 }  // namespace plana::anim

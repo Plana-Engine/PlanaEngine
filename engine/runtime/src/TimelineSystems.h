@@ -41,7 +41,8 @@ public:
     static constexpr std::string_view ServiceName = "TimelinePlayer";
 
     TimelinePlayer(const platform::VirtualFileSystem& InVfs, const RuntimeConfig& InConfig) noexcept
-        : Vfs(InVfs), Config(InConfig) {}
+        : Vfs(InVfs)
+        , Config(InConfig) {}
 
     // Closes every music stream and drops the clips (scene change, shutdown).
     void Release(audio::AudioEngine& Audio);

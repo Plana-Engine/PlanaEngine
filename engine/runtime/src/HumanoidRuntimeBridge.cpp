@@ -137,85 +137,86 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
 
 // Sends CharacterController movement and posture to the animation (AnimationMovementRequest, AnimationPostureRequest),
 // and the ragdoll posture of NPCs without a CharacterController.
-[[nodiscard]] CharacterMotions SendCharacterMotion(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
+[[nodiscard]] CharacterMotions SendCharacterMotion(
+    HumanoidPostPhysicsWorld& ActiveWorld,
+    const physics::PhysicsWorld& Physics
+) {
     CharacterMotions Sent;
-    ActiveWorld
-        .Each<
-            world::TransformComponent,
-            physics::CharacterControllerComponent,
-            physics::CharacterControllerRuntimeComponent,
-            anim::AnimatorComponent>([&](world::EntityId Entity,
-                                         const world::TransformComponent& Transform,
-                                         const physics::CharacterControllerComponent& Character,
-                                         const physics::CharacterControllerRuntimeComponent& CharacterRun,
-                                         const anim::AnimatorComponent& /*Animator*/) {
-            if (!Character.Enabled) {
-                return;
-            }
-            anim::AnimationMovementRequest Movement{.Target = ActiveWorld.MakeRef(Entity)};
-            const core::Vec3 LocalVelocity =
-                glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
-            Movement.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-            Movement.LocomotionSpeedMps =
-                std::min(CharacterRun.HorizontalSpeedMps, glm::length(Movement.LocalMoveVelocityMps));
-            // No CharacterMoveInput: no intent, so LocalMoveInput stays zero.
-            if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
-                const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
-                const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
-                    core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
-                const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
-                Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
-            }
-            Movement.LocalMoveLimits =
-                physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
-            Movement.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
+    ActiveWorld.Each<
+        world::TransformComponent,
+        physics::CharacterControllerComponent,
+        physics::CharacterControllerRuntimeComponent,
+        anim::AnimatorComponent>([&](world::EntityId Entity,
+                                     const world::TransformComponent& Transform,
+                                     const physics::CharacterControllerComponent& Character,
+                                     const physics::CharacterControllerRuntimeComponent& CharacterRun,
+                                     const anim::AnimatorComponent& /*Animator*/) {
+        if (!Character.Enabled) {
+            return;
+        }
+        anim::AnimationMovementRequest Movement{.Target = ActiveWorld.MakeRef(Entity)};
+        const core::Vec3 LocalVelocity =
+            glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
+        Movement.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
+        Movement.LocomotionSpeedMps =
+            std::min(CharacterRun.HorizontalSpeedMps, glm::length(Movement.LocalMoveVelocityMps));
+        // No CharacterMoveInput: no intent, so LocalMoveInput stays zero.
+        if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
+            const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
+            const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
+                core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
+            const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
+            Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+        }
+        Movement.LocalMoveLimits =
+            physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
+        Movement.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
 
-            const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
-            anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
-            if (CharacterRun.State == physics::CharacterMovementState::Ragdoll ||
-                (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
-                Posture = anim::LocomotionAnimationState::Ragdoll;
-            } else if (
-                CharacterRun.State == physics::CharacterMovementState::RecoveringFromRagdoll ||
-                (RagdollRun != nullptr && RagdollRun->IsRecovering())
-            ) {
-                Posture = (RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::RecoveringFront)
-                    ? anim::LocomotionAnimationState::GetUpFront
-                    : anim::LocomotionAnimationState::GetUpBack;
-            } else if (
-                !ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) &&
-                CharacterRun.State != physics::CharacterMovementState::ExternalControl &&
-                // The push-off before a delayed jump plays as part of the jump clip.
-                (CharacterRun.JumpTakeoffTimerSec > 0.0f || !LooksGrounded(Physics, Entity, Transform, CharacterRun))
-            ) {
-                Posture = anim::LocomotionAnimationState::Jumping;
-            }
-            // Otherwise on the ground, or moved by game code (ExternalControl): the Animator's CustomStateName
-            // and actions decide what plays.
-            Sent[Entity] = CharacterMotion{.Posture = Posture, .LocomotionSpeedMps = Movement.LocomotionSpeedMps};
-            ActiveWorld.SendRequest(Movement);
-            ActiveWorld.SendRequest(
-                anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
-            );
-        });
+        const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
+        anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
+        if (CharacterRun.State == physics::CharacterMovementState::Ragdoll ||
+            (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
+            Posture = anim::LocomotionAnimationState::Ragdoll;
+        } else if (
+            CharacterRun.State == physics::CharacterMovementState::RecoveringFromRagdoll ||
+            (RagdollRun != nullptr && RagdollRun->IsRecovering())
+        ) {
+            Posture = (RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::RecoveringFront)
+                ? anim::LocomotionAnimationState::GetUpFront
+                : anim::LocomotionAnimationState::GetUpBack;
+        } else if (
+            !ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) &&
+            CharacterRun.State != physics::CharacterMovementState::ExternalControl &&
+            // The push-off before a delayed jump plays as part of the jump clip.
+            (CharacterRun.JumpTakeoffTimerSec > 0.0f || !LooksGrounded(Physics, Entity, Transform, CharacterRun))
+        ) {
+            Posture = anim::LocomotionAnimationState::Jumping;
+        }
+        // Otherwise on the ground, or moved by game code (ExternalControl): the Animator's CustomStateName
+        // and actions decide what plays.
+        Sent[Entity] = CharacterMotion{.Posture = Posture, .LocomotionSpeedMps = Movement.LocomotionSpeedMps};
+        ActiveWorld.SendRequest(Movement);
+        ActiveWorld.SendRequest(
+            anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
+        );
+    });
 
     // Ragdoll posture of NPCs without a CharacterController.
-    ActiveWorld
-        .Each<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
-                                                    const physics::RagdollRuntimeComponent& RagdollRun) {
-            if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
-                return;
-            }
-            const anim::LocomotionAnimationState Posture = RagdollPosture(RagdollRun);
-            const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
-            Sent[Entity] = CharacterMotion{
-                .Posture = Posture,
-                .LocomotionSpeedMps = Run != nullptr ? Run->LocomotionSpeedMps : 0.0f,
-            };
-            ActiveWorld.SendRequest(
-                anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
-            );
-        });
+    ActiveWorld.Each<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
+                                                           const physics::RagdollRuntimeComponent& RagdollRun) {
+        if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
+            return;
+        }
+        const anim::LocomotionAnimationState Posture = RagdollPosture(RagdollRun);
+        const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+        Sent[Entity] = CharacterMotion{
+            .Posture = Posture,
+            .LocomotionSpeedMps = Run != nullptr ? Run->LocomotionSpeedMps : 0.0f,
+        };
+        ActiveWorld.SendRequest(
+            anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
+        );
+    });
     return Sent;
 }
 
@@ -272,10 +273,10 @@ void SolveFootPlacement(
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
 
     ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent>();
-    ActiveWorld
-        .Each<world::TransformComponent, anim::FootPlacementComponent>([&](world::EntityId Entity,
-                                                                           const world::TransformComponent& Transform,
-                                                                           const anim::FootPlacementComponent& Foot) {
+    ActiveWorld.Each<world::TransformComponent, anim::FootPlacementComponent>(
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const anim::FootPlacementComponent& Foot) {
             auto* const FootRunPtr = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
             if (FootRunPtr == nullptr) {
                 return;
@@ -445,7 +446,8 @@ void SolveFootPlacement(
                     FootRun.Active = false;
                 }
             }
-        });
+        }
+    );
 }
 
 }  // namespace

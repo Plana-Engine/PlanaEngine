@@ -55,7 +55,10 @@ bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError) {
             OutError
         ) &&
         Systems.AddSystem(
-            MakeSystem({.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync}, &SelectActiveCameraSystem),
+            MakeSystem(
+                {.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync},
+                &SelectActiveCameraSystem
+            ),
             OutError
         ) &&
         Systems.AddSystem(

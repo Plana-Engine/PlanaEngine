@@ -1,8 +1,7 @@
 #pragma once
 
-#include <string_view>
-
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"

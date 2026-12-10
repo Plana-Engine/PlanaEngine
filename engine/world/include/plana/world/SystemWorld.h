@@ -183,8 +183,8 @@ public:
     // The same, or nullptr while the World has none (a resource set only sometimes, like ActiveCamera).
     template <typename ResourceType>
         requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
-    [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*> TryGetResource(
-    ) const noexcept {
+    [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
+    TryGetResource() const noexcept {
         return Target->template TryGetResource<ResourceType>();
     }
 

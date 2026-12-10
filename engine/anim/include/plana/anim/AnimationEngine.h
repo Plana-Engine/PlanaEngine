@@ -216,10 +216,15 @@ public:
 
     // The animation stages, one scheduler system each (anim.prepare ... anim.finish). Prepare picks the SkinnedMesh +
     // Animator entities evaluated this tick; RunStage evaluates them for one of the stages between, in deterministic
-    // EntityId order (JobSystem::ParallelFor); Finish ends the tick. A stage whose stage before it has not run since the
-    // last prepare does nothing (finish then only places BoneSocket children). The world poses of bone socket children
-    // follow in world.sync_animated_transforms.
-    void Prepare(AnimationPrepareWorld TargetWorld, asset::AssetManager& Assets, f32 DeltaSec, bool WaitForAssets = false);
+    // EntityId order (JobSystem::ParallelFor); Finish ends the tick. A stage whose stage before it has not run since
+    // the last prepare does nothing (finish then only places BoneSocket children). The world poses of bone socket
+    // children follow in world.sync_animated_transforms.
+    void Prepare(
+        AnimationPrepareWorld TargetWorld,
+        asset::AssetManager& Assets,
+        f32 DeltaSec,
+        bool WaitForAssets = false
+    );
     void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
     void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
@@ -248,7 +253,7 @@ public:
 
 private:
     // The per-entity work of State..Finish; returns whether it ran (the stage it continues ran since the last prepare).
-    bool RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
+    [[nodiscard]] bool RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

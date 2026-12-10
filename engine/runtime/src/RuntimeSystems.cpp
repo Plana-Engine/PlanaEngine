@@ -201,7 +201,9 @@ bool Runtime::RegisterEngineSystems() {
         {"world.particles",
          "world.sync_frame_transforms",
          "world.select_active_camera",
-         "runtime.camera_focus", "world.particle_frame", "runtime.render_extract"}
+         "runtime.camera_focus",
+         "world.particle_frame",
+         "runtime.render_extract"}
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));
 

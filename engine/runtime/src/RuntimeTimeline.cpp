@@ -336,12 +336,11 @@ void DriveTimelineLight(
 // Every directional light shines its own color and rotation unless a timeline keys it again this tick.
 void ClearTimelineLightKeys(TimelineWorld& World) {
     World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent>();
-    World.Each<world::DirectionalLightRuntimeComponent>(
-        [](world::EntityId /*Entity*/, world::DirectionalLightRuntimeComponent& Light) {
-            Light.ColorKeyed = false;
-            Light.RotationKeyed = false;
-        }
-    );
+    World.Each<world::DirectionalLightRuntimeComponent>([](world::EntityId /*Entity*/,
+                                                           world::DirectionalLightRuntimeComponent& Light) {
+        Light.ColorKeyed = false;
+        Light.RotationKeyed = false;
+    });
 }
 
 // runtime.timeline: every timeline's clock, music, performer, camera and light this tick.
@@ -443,7 +442,11 @@ bool AddTimelineSystems(
 ) {
     TargetWorld.SetService(Timelines);
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "runtime.timeline", .Stage = world::SystemStage::Input}, &StepTimelines, RuntimeWrite),
+        world::MakeSystem(
+            {.Name = "runtime.timeline", .Stage = world::SystemStage::Input},
+            &StepTimelines,
+            RuntimeWrite
+        ),
         OutError
     );
 }

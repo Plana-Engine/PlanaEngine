@@ -41,7 +41,8 @@ struct PhysicsDebugDrawSettings {
 };
 
 // What PhysicsWorld::ActivateRagdoll reads: where the entity is and its ragdoll settings.
-using RagdollActivationWorld = world::SystemWorld<world::Reads<world::TransformComponent, RagdollComponent>, world::Writes<>>;
+using RagdollActivationWorld =
+    world::SystemWorld<world::Reads<world::TransformComponent, RagdollComponent>, world::Writes<>>;
 
 // What PhysicsWorld::SyncFromWorld (physics.sync_from_world) reads and writes: bodies, characters and ragdolls follow
 // their components, and teleports, velocities and get-up requests reach them.

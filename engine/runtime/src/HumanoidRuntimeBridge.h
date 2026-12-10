@@ -24,7 +24,8 @@ namespace plana::runtime {
 //   character (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character.
 // - runtime.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, DevTools or agent RPC)
 //   and activates the 11-limb Jolt Ragdoll from the animated pose with the impulse, or pushes one already active.
-//   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the engine's.
+//   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the
+//   engine's.
 // - runtime.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
 //   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
 [[nodiscard]] bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError);

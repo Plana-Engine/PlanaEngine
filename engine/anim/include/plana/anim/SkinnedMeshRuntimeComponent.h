@@ -64,13 +64,19 @@ template <typename SourceType>
 // The SkinnedMeshRuntime of the pose Entity shows (its leader's for a LeaderPose follower); null before its first
 // evaluation.
 template <typename SourceType>
-[[nodiscard]] const SkinnedMeshRuntimeComponent* FindShownPose(const SourceType& Source, world::EntityId Entity) noexcept {
+[[nodiscard]] const SkinnedMeshRuntimeComponent* FindShownPose(
+    const SourceType& Source,
+    world::EntityId Entity
+) noexcept {
     return Source.template TryGet<SkinnedMeshRuntimeComponent>(FindPoseOwner(Source, Entity));
 }
 
 // The pose Entity shows (its leader's for a LeaderPose follower); empty or null before its first evaluation.
 template <typename SourceType>
-[[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(const SourceType& Source, world::EntityId Entity) noexcept {
+[[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(
+    const SourceType& Source,
+    world::EntityId Entity
+) noexcept {
     const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
     return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
 }
@@ -83,7 +89,10 @@ template <typename SourceType>
     return Shown != nullptr ? std::span<const core::Mat4>(Shown->ModelSpaceMatrices) : std::span<const core::Mat4>{};
 }
 template <typename SourceType>
-[[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(const SourceType& Source, world::EntityId Entity) noexcept {
+[[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(
+    const SourceType& Source,
+    world::EntityId Entity
+) noexcept {
     const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
     return Shown != nullptr ? Shown->Avatar.get() : nullptr;
 }
