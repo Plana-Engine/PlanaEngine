@@ -11,10 +11,10 @@
 
 namespace plana::games::first_person_sample {
 
-// Fires physical balls from a first-person camera (an entity with FirstPersonCamera) along its view direction when
-// the "primary_action" input is pressed. Only the launcher whose camera rides on a player-controlled character reads
-// the local input. Each ball is a dynamic sphere body with continuous collision detection, so a fast ball does not
-// pass through thin blocks.
+// The gun: fires physical balls along the view direction of its parent first-person camera (the entity its ChildOf
+// names, which has FirstPersonCamera) when the "primary_action" input is pressed. Only the launcher whose camera rides
+// on a player-controlled character reads the local input. Each ball is a dynamic sphere body with continuous
+// collision detection, so a fast ball does not pass through thin blocks.
 struct ProjectileLauncherComponent {
     bool Enabled = true;
     f32 LaunchSpeedMps = 32.0f;
@@ -27,8 +27,9 @@ struct ProjectileLauncherComponent {
     f32 MuzzleDistanceM = 0.7f;
     // The oldest ball is removed when a new one would exceed this count (keeps the Debug build fast).
     u32 MaxLiveProjectiles = 24;
-    // Particle effects: a burst of the ParticleEffect entity at the muzzle on every shot, and the effect file played
-    // where a ball first hits something, thrown back from the surface. Unset / empty = no effect.
+    // Particle effects: a burst of the ParticleEffect entity at the muzzle (an entity of the same gun prefab) on every
+    // shot, and the effect file played where a ball first hits something, thrown back from the surface. Unset / empty
+    // = no effect.
     world::EntityRef MuzzleFlash{};
     std::string ImpactEffectPath;
 

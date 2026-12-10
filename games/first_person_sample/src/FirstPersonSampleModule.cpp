@@ -43,6 +43,7 @@ using FireWorld = gameplay::GameWorld<
         gameplay::FirstPersonCameraComponent,
         gameplay::PlayerComponent,
         physics::CharacterControllerComponent,
+        world::ChildOfComponent,
         world::TransformComponent>,
     world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
     world::Sends<world::ParticleBurstRequest>>;
@@ -133,45 +134,45 @@ void FireProjectiles(FireWorld& WorldRef) {
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
 
     std::vector<PendingShot> Shots;
-    WorldRef.Each<ProjectileLauncherComponent, gameplay::FirstPersonCameraComponent, world::TransformComponent>(
-        [&](world::EntityId LauncherEntity,
-            ProjectileLauncherComponent& Launcher,
-            const gameplay::FirstPersonCameraComponent& Camera,
-            const world::TransformComponent& CameraTransform) {
-            Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
-            if (!Launcher.Enabled || !Camera.Enabled || Launcher.CooldownRemainingSec > 0.0f) {
-                return;
-            }
-            const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(WorldRef, Camera);
-            if (Input == nullptr || !Input->WasActionPressed(FireAction)) {
-                return;
-            }
-            const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
-            if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u &&
-                Live->LiveCount >= Launcher.MaxLiveProjectiles) {
-                if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
-                    Oldest->RemainingLifetimeSec = 0.0f;
-                }
-                WorldRef.GetCommands().Despawn(Live->Oldest);
-            }
-
-            ++Launcher.ShotsFired;
-            Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-            WorldRef.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
-            const core::Vec3 Forward = CameraTransform.GetForward();
-            Shots.push_back(
-                PendingShot{
-                    .Launcher = WorldRef.MakeRef(LauncherEntity),
-                    .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
-                    .VelocityMps = Forward * Launcher.LaunchSpeedMps,
-                    .RadiusM = Launcher.ProjectileRadiusM,
-                    .MassKg = Launcher.ProjectileMassKg,
-                    .LifetimeSec = Launcher.ProjectileLifetimeSec,
-                    .ShotNumber = Launcher.ShotsFired,
-                }
-            );
+    WorldRef.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
+                                                                            ProjectileLauncherComponent& Launcher,
+                                                                            const world::ChildOfComponent& Gun) {
+        Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
+        const world::EntityId CameraEntity = WorldRef.Resolve(Gun.Parent);
+        const auto* Camera = WorldRef.TryGet<gameplay::FirstPersonCameraComponent>(CameraEntity);
+        const auto* CameraTransform = WorldRef.TryGet<world::TransformComponent>(CameraEntity);
+        if (!Launcher.Enabled || Camera == nullptr || CameraTransform == nullptr || !Camera->Enabled ||
+            Launcher.CooldownRemainingSec > 0.0f) {
+            return;
         }
-    );
+        const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(WorldRef, *Camera);
+        if (Input == nullptr || !Input->WasActionPressed(FireAction)) {
+            return;
+        }
+        const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
+        if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u && Live->LiveCount >= Launcher.MaxLiveProjectiles) {
+            if (auto* Oldest = WorldRef.TryGet<ProjectileComponent>(Live->Oldest)) {
+                Oldest->RemainingLifetimeSec = 0.0f;
+            }
+            WorldRef.GetCommands().Despawn(Live->Oldest);
+        }
+
+        ++Launcher.ShotsFired;
+        Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
+        WorldRef.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
+        const core::Vec3 Forward = CameraTransform->GetForward();
+        Shots.push_back(
+            PendingShot{
+                .Launcher = WorldRef.MakeRef(LauncherEntity),
+                .Position = CameraTransform->Position.Translated(Forward * Launcher.MuzzleDistanceM),
+                .VelocityMps = Forward * Launcher.LaunchSpeedMps,
+                .RadiusM = Launcher.ProjectileRadiusM,
+                .MassKg = Launcher.ProjectileMassKg,
+                .LifetimeSec = Launcher.ProjectileLifetimeSec,
+                .ShotNumber = Launcher.ShotsFired,
+            }
+        );
+    });
 
     for (const PendingShot& Shot : Shots) {
         SpawnBall(WorldRef, Shot);
@@ -219,8 +220,8 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileLauncherComponent>(
             "ProjectileLauncher",
-            "First-person sample ball launcher on a FirstPersonCamera entity: fires physical balls along the view "
-            "on the primary_action input."
+            "First-person sample gun under a FirstPersonCamera entity (its ChildOf parent): fires physical balls along "
+            "the camera's view on the primary_action input."
         )
             .Field("Enabled", &ProjectileLauncherComponent::Enabled)
             .Field("LaunchSpeedMps", &ProjectileLauncherComponent::LaunchSpeedMps)

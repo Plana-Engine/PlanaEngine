@@ -24,6 +24,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
@@ -1016,13 +1017,24 @@ TEST_CASE(
             LogicalPath += FileName;
             INFO("Validating scene file: " << LogicalPath);
 
+            // A game scene places that game's prefabs (game://prefabs/...), so its content folder is mounted as
+            // game:// for the load.
+            plana::platform::VirtualFileSystem GameVfs;
+            if (Module != nullptr) {
+                REQUIRE(GameVfs.Initialize({
+                    .CustomContentRoot = ContentRoot.generic_string(),
+                    .GameContentRoot = Root.generic_string(),
+                }));
+            }
+            const plana::platform::VirtualFileSystem& SceneVfs = Module != nullptr ? GameVfs : Vfs;
             plana::world::World Staging(0x5CE4EULL);
+            Staging.GetPrefabs().SetFileSystem(&SceneVfs);
             Engine.GetWorld().CloneRegisteredComponentsTo(Staging);
             if (Module != nullptr) {
                 Module->OnRegisterComponents(Staging);
             }
             std::string LoadError;
-            CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, Vfs, LogicalPath, LoadError));
+            CHECK(plana::world::SceneSerializer::LoadSceneFile(Staging, SceneVfs, LogicalPath, LoadError));
             CHECK(LoadError.empty());
             ++CheckedScenes;
         }
