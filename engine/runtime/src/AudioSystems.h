@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Result.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::audio {
@@ -18,11 +19,10 @@ namespace plana::runtime {
 // does not know the World (its AudioClock is a world resource); the runtime's stage table orders them.
 //   audio.update (Input): mixes the tick's frames and advances the AudioClock before anything reads the time.
 // Puts Audio in TargetWorld as an engine service; Audio must outlive TargetWorld's use of it.
-[[nodiscard]] bool AddAudioSystems(
+[[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    audio::AudioEngine& Audio,
-    std::string& OutError
+    audio::AudioEngine& Audio
 );
 
 }  // namespace plana::runtime

@@ -434,11 +434,10 @@ bool TimelinePlayer::LoadsAssetsSync() const noexcept {
     return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
 }
 
-bool AddTimelineSystems(
+core::Result<void> AddTimelineSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    TimelinePlayer& Timelines,
-    std::string& OutError
+    TimelinePlayer& Timelines
 ) {
     TargetWorld.SetService(Timelines);
     return Systems.AddSystem(
@@ -446,8 +445,7 @@ bool AddTimelineSystems(
             {.Name = "runtime.timeline", .Stage = world::SystemStage::Input},
             &StepTimelines,
             RuntimeWrite
-        ),
-        OutError
+        )
     );
 }
 

@@ -174,36 +174,52 @@ void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
 }
 
 template <AnimationStage Stage>
-[[nodiscard]] bool AddStage(world::SystemScheduler& Systems, std::string& OutError) {
-    return Systems.AddSystem(world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite), OutError);
+[[nodiscard]] core::Result<void> AddStage(world::SystemScheduler& Systems) {
+    return Systems.AddSystem(world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite));
 }
 
 }  // namespace
 
-bool AddAnimationSystems(
+core::Result<void> AddAnimationSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    AnimationEngine& Animation,
-    std::string& OutError
+    AnimationEngine& Animation
 ) {
     TargetWorld.SetService(Animation);
-    return Systems.AddSystem(
-               world::MakeSystem(
-                   {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::PostPhysics},
-                   &ApplyRagdollPoses,
-                   AnimationWrite
-               ),
-               OutError
-           ) &&
-        Systems.AddSystem(
-            world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite),
-            OutError
-        ) &&
-        AddStage<AnimationStage::State>(Systems, OutError) && AddStage<AnimationStage::Trajectory>(Systems, OutError) &&
-        AddStage<AnimationStage::MotionMatching>(Systems, OutError) &&
-        AddStage<AnimationStage::Pose>(Systems, OutError) && AddStage<AnimationStage::Adjust>(Systems, OutError) &&
-        AddStage<AnimationStage::SpringBone>(Systems, OutError) &&
-        Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite), OutError);
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::PostPhysics},
+                &ApplyRagdollPoses,
+                AnimationWrite
+            )
+        );
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added =
+            Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite));
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::State>(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::Trajectory>(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::MotionMatching>(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::Pose>(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::Adjust>(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStage<AnimationStage::SpringBone>(Systems); !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
 }
 
 }  // namespace plana::anim

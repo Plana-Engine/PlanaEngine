@@ -28,47 +28,46 @@ void SyncAnimatedTransformsSystem(TransformSyncWorld& World) {
 
 }  // namespace
 
-bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError) {
-    return Systems.AddSyncPoint("world.apply_commands", SystemStage::PrePhysics, OutError) &&
-        Systems.AddSystem(
-            MakeSystem(
-                {.Name = "world.sync_transforms", .Stage = SystemStage::TransformSync},
-                &SyncTransformsSystem,
-                WorldWrite
-            ),
-            OutError
-        ) &&
-        Systems.AddSystem(
-            MakeSystem(
-                {.Name = "world.sync_camera_transforms", .Stage = SystemStage::PostPhysics},
-                &SyncTransformsSystem,
-                WorldWrite
-            ),
-            OutError
-        ) &&
-        Systems.AddSystem(
-            MakeSystem(
-                {.Name = "world.sync_frame_transforms", .Stage = SystemStage::RenderSync},
-                &SyncTransformsSystem,
-                WorldWrite
-            ),
-            OutError
-        ) &&
-        Systems.AddSystem(
-            MakeSystem(
-                {.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync},
-                &SelectActiveCameraSystem
-            ),
-            OutError
-        ) &&
-        Systems.AddSystem(
-            MakeSystem(
-                {.Name = "world.sync_animated_transforms", .Stage = SystemStage::Animation},
-                &SyncAnimatedTransformsSystem,
-                WorldWrite
-            ),
-            OutError
-        );
+core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSyncPoint("world.apply_commands", SystemStage::PrePhysics); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
+            {.Name = "world.sync_transforms", .Stage = SystemStage::TransformSync},
+            &SyncTransformsSystem,
+            WorldWrite
+        ));
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
+            {.Name = "world.sync_camera_transforms", .Stage = SystemStage::PostPhysics},
+            &SyncTransformsSystem,
+            WorldWrite
+        ));
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
+            {.Name = "world.sync_frame_transforms", .Stage = SystemStage::RenderSync},
+            &SyncTransformsSystem,
+            WorldWrite
+        ));
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
+            {.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync},
+            &SelectActiveCameraSystem
+        ));
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(MakeSystem(
+        {.Name = "world.sync_animated_transforms", .Stage = SystemStage::Animation},
+        &SyncAnimatedTransformsSystem,
+        WorldWrite
+    ));
 }
 
 }  // namespace plana::world

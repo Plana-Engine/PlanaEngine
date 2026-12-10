@@ -97,6 +97,7 @@ add_library(plana_tests_objects OBJECT
     runtime/TestRuntimeAndCli.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
+    runtime/TestEngineSystemRegistration.cpp
     runtime/TestTickBudget.cpp
     runtime/TestTimeline.cpp
     runtime/TestTwoRuntimes.cpp
