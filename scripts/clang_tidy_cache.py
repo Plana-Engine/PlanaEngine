@@ -40,20 +40,22 @@ CACHE_FORMAT = "plana-clang-tidy-cache-v3"
 MSVC_DRIVERS = {"cl", "cl.exe", "clang-cl", "clang-cl.exe"}
 # English and localized `/showIncludes` lines look like "<word>: <words>: <path>".
 SHOW_INCLUDES_LINE = re.compile(r"^[^:]+:[^:]+:\s+(.*\S)\s*$")
-SOURCE_ROOT = Path(__file__).resolve().parent.parent
+# The root as this script was invoked, which replayed output names; its resolved form (a Windows 8.3 short name such as
+# C:\Users\RUNNER~1 resolves to the long one) is matched too.
+SOURCE_ROOT = Path(os.path.abspath(__file__)).parent.parent
 SOURCE_ROOT_PLACEHOLDER = "<plana-source-root>"
 PRUNE_INTERVAL_SEC = 24 * 60 * 60
 PRUNE_AFTER_SEC = 30 * PRUNE_INTERVAL_SEC
 
 
-def source_root_pattern(root: Path) -> re.Pattern[str]:
+def source_root_pattern(*roots: Path) -> re.Pattern[str]:
     """Matches the source root as commands spell it: either slash, any case on Windows, not inside a longer name."""
-    spellings = sorted({str(root), root.as_posix()}, key=len, reverse=True)
+    spellings = sorted({spelling for root in roots for spelling in (str(root), root.as_posix())}, key=len, reverse=True)
     flags = re.IGNORECASE if os.name == "nt" else 0
     return re.compile("(?:" + "|".join(re.escape(spelling) for spelling in spellings) + r")(?![\w.-])", flags)
 
 
-SOURCE_ROOT_PATTERN = source_root_pattern(SOURCE_ROOT)
+SOURCE_ROOT_PATTERN = source_root_pattern(SOURCE_ROOT, SOURCE_ROOT.resolve())
 
 
 def portable_text(text: str) -> str:
