@@ -94,16 +94,16 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
         );
         return false;
     }
-    core::Json Response;
-    std::string Error;
-    const bool Sent = Call(AgentAuthMethod, core::Json{{"token", Token}}, Response, Error);
+    const core::Result<core::Json> Answer = Call(AgentAuthMethod, core::Json{{"token", Token}});
+    const bool Sent = Answer.has_value();
+    const core::Json Response = Sent ? *Answer : core::Json();
     const bool Accepted = Sent && Response.IsObject() && Response.Contains("result") && Response["result"].IsObject() &&
         Response["result"]["authenticated"].AsBool().value_or(false);
     if (!Accepted) {
         Disconnect();
         Impl->LastError = Sent && Response.Contains("error")
             ? std::format("agent authentication rejected: {}", core::ToCompactJsonText(Response["error"]))
-            : std::format("agent authentication failed: {}", Error);
+            : std::format("agent authentication failed: {}", Answer.error().Message);
         return false;
     }
     return true;
@@ -179,15 +179,9 @@ bool AgentIpcClient::IsConnected() const noexcept {
     return Impl && Impl->Socket != InvalidClientSocket;
 }
 
-bool AgentIpcClient::SendRawRequest(
-    std::string_view RequestJsonLine,
-    std::string& OutResponseJson,
-    std::string& OutError
-) {
-    OutResponseJson.clear();
+core::Result<std::string> AgentIpcClient::SendRawRequest(std::string_view RequestJsonLine) {
     if (!IsConnected()) {
-        OutError = "AgentIpcClient is not connected";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "AgentIpcClient is not connected");
     }
 
     std::string WirePayload(RequestJsonLine);
@@ -231,27 +225,26 @@ bool AgentIpcClient::SendRawRequest(
         const ssize_t Sent = send(Impl->Socket, WirePayload.data() + TotalSent, Remaining, MSG_NOSIGNAL);
 #endif
         if (Sent <= 0) {
-            OutError = "socket send failed";
             Disconnect();
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, "socket send failed");
         }
         TotalSent += static_cast<usize>(Sent);
     }
 
     if (!ExpectResponse) {
-        return true;
+        return std::string();
     }
 
     std::vector<char> Chunk(4096);
     while (true) {
         const usize NewlinePosition = Impl->ReceiveBuffer.find('\n');
         if (NewlinePosition != std::string::npos) {
-            OutResponseJson = Impl->ReceiveBuffer.substr(0, NewlinePosition);
-            if (!OutResponseJson.empty() && OutResponseJson.back() == '\r') {
-                OutResponseJson.pop_back();
+            std::string ResponseLine = Impl->ReceiveBuffer.substr(0, NewlinePosition);
+            if (!ResponseLine.empty() && ResponseLine.back() == '\r') {
+                ResponseLine.pop_back();
             }
             Impl->ReceiveBuffer.erase(0, NewlinePosition + 1);
-            return true;
+            return ResponseLine;
         }
 
 #if defined(_WIN32)
@@ -260,20 +253,14 @@ bool AgentIpcClient::SendRawRequest(
         const ssize_t BytesRead = recv(Impl->Socket, Chunk.data(), Chunk.size(), 0);
 #endif
         if (BytesRead <= 0) {
-            OutError = "connection closed while waiting for JSON-RPC response";
             Disconnect();
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, "connection closed while waiting for JSON-RPC response");
         }
         Impl->ReceiveBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
     }
 }
 
-bool AgentIpcClient::Call(
-    std::string_view Method,
-    const core::Json& Params,
-    core::Json& OutResponse,
-    std::string& OutError
-) {
+core::Result<core::Json> AgentIpcClient::Call(std::string_view Method, const core::Json& Params) {
     const u64 Id = Impl->NextRequestId++;
     const core::Json Request{
         {"jsonrpc", "2.0"},
@@ -282,18 +269,19 @@ bool AgentIpcClient::Call(
         {"params", Params},
     };
 
-    std::string RawResponse;
-    if (!SendRawRequest(core::ToCompactJsonText(Request), RawResponse, OutError)) {
-        return false;
+    core::Result<std::string> RawResponse = SendRawRequest(core::ToCompactJsonText(Request));
+    if (!RawResponse) {
+        return core::Fail(std::move(RawResponse).error());
     }
 
-    std::optional<core::Json> ParsedResponse = core::Json::Parse(RawResponse);
+    std::optional<core::Json> ParsedResponse = core::Json::Parse(*RawResponse);
     if (!ParsedResponse) {
-        OutError = std::format("received malformed JSON from IPC server: {}", RawResponse);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("received malformed JSON from IPC server: {}", *RawResponse)
+        );
     }
-    OutResponse = std::move(*ParsedResponse);
-    return true;
+    return *std::move(ParsedResponse);
 }
 
 }  // namespace plana::agent

@@ -20,6 +20,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
@@ -175,13 +176,13 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
 
         i32 RemoteExit = 0;
         for (const std::string& Command : BatchCommands) {
-            std::string Response;
-            std::string Error;
-            if (!Client.SendRawRequest(Command, Response, Error)) {
-                std::cerr << "IPC error: " << Error << '\n';
+            const core::Result<std::string> Sent = Client.SendRawRequest(Command);
+            if (!Sent) {
+                std::cerr << "IPC error: " << Sent.error().Message << '\n';
                 core::Logger::SetConsoleEnabled(PreviousConsole);
                 return 5;
             }
+            const std::string& Response = *Sent;
             if (!Response.empty()) {
                 std::cout << Response << '\n';
             }

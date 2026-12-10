@@ -43,6 +43,18 @@
 
 namespace {
 
+// Calls Method on a connected client; REQUIREs a response.
+plana::core::Json RequireCall(
+    plana::agent::AgentIpcClient& Client,
+    std::string_view Method,
+    const plana::core::Json& Params
+) {
+    plana::core::Result<plana::core::Json> Response = Client.Call(Method, Params);
+    INFO(Method << ": " << (Response ? std::string() : Response.error().Message));
+    REQUIRE(Response);
+    return *std::move(Response);
+}
+
 plana::core::Json CallMcpTool(
     plana::agent::McpServerBridge& Bridge,
     plana::i32 Id,
@@ -121,22 +133,21 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE(ClientA.Connect(PortA));
     REQUIRE(ClientB.Connect(PortB));
 
-    std::string Error;
     plana::core::Json ResponseA;
     plana::core::Json ResponseB;
 
-    REQUIRE(ClientA.Call("entity_spawn", {{"name", "AlphaOnlyCar"}}, ResponseA, Error));
+    ResponseA = RequireCall(ClientA, "entity_spawn", {{"name", "AlphaOnlyCar"}});
     REQUIRE(ResponseA["result"]["name"] == "AlphaOnlyCar");
 
-    REQUIRE(ClientB.Call("entity_spawn", {{"name", "BetaOnlyTruck"}}, ResponseB, Error));
-    REQUIRE(ClientB.Call("entity_spawn", {{"name", "BetaPedestrian"}}, ResponseB, Error));
+    ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaOnlyTruck"}});
+    ResponseB = RequireCall(ClientB, "entity_spawn", {{"name", "BetaPedestrian"}});
 
     // Verify complete state isolation across the two simultaneous instances.
-    REQUIRE(ClientA.Call("world_query", plana::core::Json::MakeObject(), ResponseA, Error));
+    ResponseA = RequireCall(ClientA, "world_query", plana::core::Json::MakeObject());
     REQUIRE(ResponseA["result"]["total_alive"] == 1);
     REQUIRE(ResponseA["result"]["entities"][0]["name"] == "AlphaOnlyCar");
 
-    REQUIRE(ClientB.Call("world_query", plana::core::Json::MakeObject(), ResponseB, Error));
+    ResponseB = RequireCall(ClientB, "world_query", plana::core::Json::MakeObject());
     REQUIRE(ResponseB["result"]["total_alive"] == 2);
 
     // Also test McpServerBridge remote-attach forwarding over AgentIpcClient!
@@ -149,7 +160,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     const plana::core::Json QuitCall = CallMcpTool(AttachedMcp, 11, "engine_quit", plana::core::Json::MakeObject());
     REQUIRE_FALSE(QuitCall["isError"].AsBool().value_or(true));
     REQUIRE(QuitCall["structuredContent"]["quitting"] == true);
-    REQUIRE(ClientB.Call("engine_quit", plana::core::Json::MakeObject(), ResponseB, Error));
+    ResponseB = RequireCall(ClientB, "engine_quit", plana::core::Json::MakeObject());
 
     OwnerPumpA.join();
     OwnerPumpB.join();
@@ -810,8 +821,6 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     REQUIRE_FALSE(plana::agent::AgentTokensEqual(Token, ""));
 
     const std::string SpawnEvil = R"({"jsonrpc":"2.0","id":7,"method":"entity_spawn","params":{"name":"EvilBox"}})";
-    std::string Raw;
-    std::string Error;
 
     // 2. A wrong token is rejected.
     {
@@ -825,11 +834,12 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     {
         plana::agent::AgentIpcClient Unauthenticated;
         REQUIRE(Unauthenticated.ConnectUnauthenticated(Port));
-        REQUIRE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Error));
-        const plana::core::Json Response = plana::test::ParseJsonText(Raw);
+        const plana::core::Result<std::string> Raw = Unauthenticated.SendRawRequest(SpawnEvil);
+        REQUIRE(Raw);
+        const plana::core::Json Response = plana::test::ParseJsonText(*Raw);
         REQUIRE(Response["error"]["code"] == -32001);
         REQUIRE(Response["id"] == 7);
-        REQUIRE_FALSE(Unauthenticated.SendRawRequest(SpawnEvil, Raw, Error));
+        REQUIRE_FALSE(Unauthenticated.SendRawRequest(SpawnEvil));
     }
 
     // 4. A browser-style POST whose body is a valid JSON-RPC line never runs: the connection drops at the request
@@ -841,7 +851,7 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
             "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.invalid\r\nContent-Type: "
             "text/plain\r\n\r\n" +
             SpawnEvil;
-        REQUIRE_FALSE(Browser.SendRawRequest(HttpRequest, Raw, Error));
+        REQUIRE_FALSE(Browser.SendRawRequest(HttpRequest));
     }
     REQUIRE(plana::agent::LooksLikeHttpRequest("GET / HTTP/1.1\r\n"));
     REQUIRE(plana::agent::LooksLikeHttpRequest("\r\nOPTIONS * HTTP/1.1\r\n"));
@@ -852,14 +862,14 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     Client.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Client.Connect(Port));
     plana::core::Json Response;
-    REQUIRE(Client.Call("world_query", {{"name", "EvilBox"}}, Response, Error));
+    Response = RequireCall(Client, "world_query", {{"name", "EvilBox"}});
     REQUIRE(Response["result"]["total_alive"] == 0);
 
     const plana::core::Json ServerInspect = Server.Inspect();
     REQUIRE(ServerInspect["auth_required"] == true);
     REQUIRE(ServerInspect["rejected_connections"].AsU64().value_or(0) >= 4u);
 
-    REQUIRE(Client.Call("engine_quit", plana::core::Json::MakeObject(), Response, Error));
+    Response = RequireCall(Client, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
     Client.Disconnect();
     const std::string TokenFile = Server.GetTokenFilePath();
@@ -1891,4 +1901,14 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         CHECK(Fixture.Engine.GetPlaySpeed() == 2.0);
         Fixture.Engine.SetPlaySpeed(1.0);
     }
+}
+
+TEST_CASE("AgentIpcClient refuses requests before it is connected", "[agent][ipc]") {
+    plana::agent::AgentIpcClient Client;
+    const plana::core::Result<std::string> Raw = Client.SendRawRequest(R"({"jsonrpc":"2.0","id":1,"method":"x"})");
+    REQUIRE_FALSE(Raw);
+    CHECK(Raw.error().Code == plana::core::ErrorCode::Refused);
+    const plana::core::Result<plana::core::Json> Called = Client.Call("world_query", plana::core::Json::MakeObject());
+    REQUIRE_FALSE(Called);
+    CHECK(Called.error().Message == "AgentIpcClient is not connected");
 }
