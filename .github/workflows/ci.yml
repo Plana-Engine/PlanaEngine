@@ -426,6 +426,7 @@ jobs:
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
+          scripts/ci/ensure_ubuntu_sources.sh
           sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19 gdb ninja-build pkg-config curl zip unzip tar \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
@@ -566,6 +567,7 @@ jobs:
           # Skip rebuilding the man page index after each install (tens of seconds on some runs).
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update
+          scripts/ci/ensure_ubuntu_sources.sh
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           packages="ninja-build pkg-config curl zip unzip tar libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
