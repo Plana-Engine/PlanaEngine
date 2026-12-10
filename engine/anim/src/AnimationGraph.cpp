@@ -76,8 +76,8 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
                 if (Variant.TimeScale <= 0.0f || Variant.SpeedScale <= 0.0f) {
                     VariantReader.Fail("time_scale", "time_scale and speed_scale must be > 0");
                 }
-                if (std::string Error; !VariantReader.Finish(Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+                if (core::Result<void> Read = VariantReader.Finish(); !Read) {
+                    return core::Fail(std::move(Read).error());
                 }
                 Parsed.Variants.push_back(Variant);
             }
@@ -124,8 +124,8 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
             Reader.Fail(Key, "must be >= 0");
         }
     }
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return Parsed;
 }
@@ -164,8 +164,8 @@ core::Result<TurnAroundDescription> ParseTurnAround(const core::Json& Object, co
     if (Parsed.BlendHalfLifeSec < 0.0f) {
         Reader.Fail("blend_half_life_sec", "must be >= 0");
     }
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return Parsed;
 }
@@ -250,8 +250,8 @@ core::Result<void> ParseBlendSamples(const core::Json& Array, const std::string&
         Reader.ReadRequired("clip", Sample.ClipPath);
         Reader.Read("velocity", Sample.VelocityLocal);
         Reader.Read("playback_scale", Sample.PlaybackScale);
-        if (std::string Error; !Reader.Finish(Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.LocomotionSamples2D.push_back(std::move(Sample));
     }
@@ -283,8 +283,8 @@ core::Result<void> ParseNotifies(const core::Json& Array, const std::string& Pat
         if (Notify.MinSpeedMps < 0.0f) {
             Reader.Fail("min_speed_mps", "must be >= 0");
         }
-        if (std::string Error; !Reader.Finish(Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.LocomotionNotifies.push_back(std::move(Notify));
     }
@@ -318,8 +318,8 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         if (!std::ranges::all_of(Description.MovingClips, HasContentRoot)) {
             Reader.Fail("moving_clips", "every clip must start with engine:// or game://");
         }
-        if (std::string Error; !Reader.Finish(Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.StateClips[StateKey] = std::move(Description);
     }
@@ -350,8 +350,8 @@ core::Result<void> ParseUpperBodyLayers(
                 Reader.Fail(Key, "must be from 0 to 1");
             }
         }
-        if (std::string Error; !Reader.Finish(Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
     }
@@ -374,8 +374,8 @@ core::Result<AnimationGraphProfile> ParseProfileFromJson(std::string_view Name, 
     const core::Json* Layers = Reader.Find("upper_body_layers");
     const core::Json* MotionMatching = Reader.Find("motion_matching");
     const core::Json* TurnAround = Reader.Find("turn_around");
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (Samples != nullptr) {
         if (core::Result<void> Read =
@@ -463,8 +463,9 @@ core::Result<void> AnimationGraphStore::FromJsonText(std::string_view JsonText) 
     if (ProfilesObject == nullptr || !ProfilesObject->IsObject() || ProfilesObject->Size() == 0) {
         Reader.Fail("profiles", "must be an object with at least one profile");
     }
-    if (std::string Error; !Reader.Finish(Error) || ProfilesObject == nullptr) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    // A missing profiles object failed the reader above, so ProfilesObject is set past this check.
+    if (core::Result<void> Read = Reader.Finish(); !Read || ProfilesObject == nullptr) {
+        return core::Fail(std::move(Read).error());
     }
 
     std::unordered_map<std::string, AnimationGraphProfile> Staged;

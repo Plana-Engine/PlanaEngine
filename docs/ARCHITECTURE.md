@@ -190,7 +190,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값으로 알립니다.
   실패 이유가 둘 이상인 호출은 `core::Result<T>`(`core/Result.h`)를 돌려주고, 실패 종류(`core::ErrorCode`)와 사람이 읽는 문장을 담은 `core::Error`가 호출마다 맥락을 앞에 붙이며(`WithContext`) 맨 위 로그까지 올라갑니다.
   실패하는 길이 하나뿐인 조회(`TryGet`, `Find*`)는 `bool`, `std::optional`, `nullptr`를 씁니다.
-  예전 `bool` + `OutError` 함수는 모듈 단위로 `core::Result`로 옮기는 중입니다.
+  `bool`과 `std::string& OutError` 출력 인자로 실패를 알리는 함수는 두지 않습니다(`cmake/CheckArchitecture.cmake`가 검사).
   `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
   잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
   JSON 값은 `core::Json`(`core/Json.h`)입니다: 읽기는 타입을 먼저 확인하고(`Find`, `As*`, `StringOr`) 예외를 던지지 않으며, 엔진 고유 형식은 `core::JsonObjectReader`로 읽습니다.

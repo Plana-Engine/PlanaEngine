@@ -46,12 +46,11 @@ core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
     if (Value == nullptr || Value->IsNull()) {
         return std::optional<core::WorldPosition64>{};
     }
-    core::WorldPosition64 Position{};
-    std::string CoordinateError;
-    if (!core::FieldCodec<core::WorldPosition64>::FromJson(*Value, Position, CoordinateError)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Key, CoordinateError));
+    core::Result<core::WorldPosition64> Position = core::FieldCodec<core::WorldPosition64>::FromJson(*Value);
+    if (!Position) {
+        return core::Fail(std::move(Position).error().WithContext(Key));
     }
-    return std::optional<core::WorldPosition64>{Position};
+    return std::optional<core::WorldPosition64>{*Position};
 }
 
 // Smallest box around every point added, in world meters.

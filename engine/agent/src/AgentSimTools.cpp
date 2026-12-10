@@ -48,16 +48,18 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         for (const core::Json& InObject : Params["inputs"].Elements()) {
             platform::InputFrame Frame{};
             if (InObject.Contains("move_axis") && !InObject["move_axis"].IsNull()) {
-                std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["move_axis"], Frame.MoveAxis, Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::format("inputs.move_axis: {}", Error));
+                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["move_axis"]);
+                if (!Parsed) {
+                    return core::Fail(std::move(Parsed).error().WithContext("inputs.move_axis"));
                 }
+                Frame.MoveAxis = *Parsed;
             }
             if (InObject.Contains("look_delta") && !InObject["look_delta"].IsNull()) {
-                std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["look_delta"], Frame.LookDelta, Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::format("inputs.look_delta: {}", Error));
+                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["look_delta"]);
+                if (!Parsed) {
+                    return core::Fail(std::move(Parsed).error().WithContext("inputs.look_delta"));
                 }
+                Frame.LookDelta = *Parsed;
             }
             AgentParamsReader InputReader(InObject);
             Frame.LeftTrigger = InputReader.ReadF32("left_trigger", 0.0f);
@@ -76,17 +78,19 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
                 Frame.HasGamepadAnalog = true;
             }
             if (InObject.Contains("raw_left_stick") && !InObject["raw_left_stick"].IsNull()) {
-                std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["raw_left_stick"], Frame.RawLeftStick, Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::format("inputs.raw_left_stick: {}", Error));
+                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["raw_left_stick"]);
+                if (!Parsed) {
+                    return core::Fail(std::move(Parsed).error().WithContext("inputs.raw_left_stick"));
                 }
+                Frame.RawLeftStick = *Parsed;
                 Frame.HasGamepadAnalog = true;
             }
             if (InObject.Contains("raw_right_stick") && !InObject["raw_right_stick"].IsNull()) {
-                std::string Error;
-                if (!core::FieldCodec<core::Vec2>::FromJson(InObject["raw_right_stick"], Frame.RawRightStick, Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::format("inputs.raw_right_stick: {}", Error));
+                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["raw_right_stick"]);
+                if (!Parsed) {
+                    return core::Fail(std::move(Parsed).error().WithContext("inputs.raw_right_stick"));
                 }
+                Frame.RawRightStick = *Parsed;
                 Frame.HasGamepadAnalog = true;
             }
             if (InObject.Contains("keys") && !InObject["keys"].IsNull()) {

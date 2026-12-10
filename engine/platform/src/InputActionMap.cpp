@@ -644,9 +644,10 @@ core::Result<void> InputActionMap::PatchFromJson(const core::Json& PatchJson) {
     }
 
     if (const core::Json* Gamepad = Reader.Find("gamepad"); Gamepad != nullptr && !Gamepad->IsNull()) {
-        std::string GamepadError;
-        if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad, GamepadError)) {
-            Reader.Fail("gamepad", GamepadError);
+        if (const core::Result<void> Written =
+                GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad);
+            !Written) {
+            Reader.Fail("gamepad", Written.error().Message);
         }
     }
 
@@ -665,8 +666,8 @@ core::Result<void> InputActionMap::PatchFromJson(const core::Json& PatchJson) {
         });
     }
 
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     *this = std::move(Staged);
     ++Revision;

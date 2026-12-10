@@ -87,8 +87,7 @@ core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
     Reader.Read("schema_version", SchemaVersion);
     Reader.ReadRaw("assets", Assets);
     Reader.ReadRaw("models", Models);
-    std::string Error;
-    if (Reader.Finish(Error) && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.IsObject() &&
+    if (Reader.Finish() && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.IsObject() &&
         Models.IsObject()) {
         Manifest["assets"] = std::move(Assets);
         Manifest["models"] = std::move(Models);

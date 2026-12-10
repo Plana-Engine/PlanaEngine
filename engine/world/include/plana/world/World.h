@@ -857,8 +857,8 @@ private:
         [[nodiscard]] core::Result<void> PushJson(const core::Json& Fields) override {
             if constexpr (ReflectableRequest<EventType>) {
                 EventType Request{};
-                if (std::string Error; !Descriptor->PatchFromJson(&Request, Fields, Error)) {
-                    return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+                if (core::Result<void> Written = Descriptor->PatchFromJson(&Request, Fields); !Written) {
+                    return Written;
                 }
                 Entries.push_back(std::move(Request));
                 return {};

@@ -104,8 +104,8 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     if (!Root.Has("entities")) {
         Root.Fail("entities", "is required (a prefab is a scene file with one root entity)");
     }
-    if (std::string Error; !Root.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Root.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (SchemaVersion != SceneSerializer::CurrentSchemaVersion) {
         return core::Fail(
@@ -665,24 +665,17 @@ EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Opt
 
 namespace plana::core {
 
-bool FieldCodec<world::PrefabPath>::FromJson(
-    const core::Json& Json,
-    world::PrefabPath& OutValue,
-    std::string& OutError
-) {
+Result<world::PrefabPath> FieldCodec<world::PrefabPath>::FromJson(const core::Json& Json) {
     const std::string* Text = Json.AsString();
     if (Text == nullptr) {
-        OutError = "expected a prefab path string";
-        return false;
+        return Fail(ErrorCode::InvalidData, "expected a prefab path string");
     }
     if (!Text->empty()) {
         if (std::string FormError = world::CheckPrefabPathForm(*Text); !FormError.empty()) {
-            OutError = std::move(FormError);
-            return false;
+            return Fail(ErrorCode::InvalidData, std::move(FormError));
         }
     }
-    OutValue = world::PrefabPath(*Text);
-    return true;
+    return world::PrefabPath(*Text);
 }
 
 }  // namespace plana::core

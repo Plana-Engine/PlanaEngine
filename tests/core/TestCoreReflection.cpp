@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -73,11 +74,10 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     REQUIRE(Serialized["position"][2].AsF64().value_or(0.0) == Catch::Approx(987654.125).margin(1e-9));
 
     // Partial field patch preserves unmentioned fields (e.g. Scale).
-    std::string Error;
     const plana::core::Json Patch = {
         {"position", {-10.0, 5.0, 20.0}},
     };
-    REQUIRE(TransformDescription.PatchFromJson(&Transform, Patch, Error));
+    REQUIRE(TransformDescription.PatchFromJson(&Transform, Patch));
     REQUIRE(Transform.Position.X == Catch::Approx(-10.0));
     REQUIRE(Transform.Position.Y == Catch::Approx(5.0));
     REQUIRE(Transform.Position.Z == Catch::Approx(20.0));
@@ -85,13 +85,15 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
 
     // Reject unknown field names cleanly.
     const plana::core::Json InvalidPatch = {{"non_existent_field", 123}};
-    REQUIRE_FALSE(TransformDescription.PatchFromJson(&Transform, InvalidPatch, Error));
-    REQUIRE_FALSE(Error.empty());
+    CHECK(
+        plana::test::FailureMessage(TransformDescription.PatchFromJson(&Transform, InvalidPatch)) ==
+        "Transform: unknown field 'non_existent_field'"
+    );
 
     // Enum reflection & JSON Schema generation.
     MaterialOverrideComponent Mesh{};
     const auto& MeshDescription = MaterialOverrideComponent::DescribeType();
-    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_model", "Toon"}, {"material_asset_path", "m"}}, Error));
+    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_model", "Toon"}, {"material_asset_path", "m"}}));
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::Toon);
     REQUIRE(Mesh.MaterialAssetPath == "m");
 
@@ -108,7 +110,7 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
         {"material_asset_path", "m"},
         {"shading_model", "InvalidNonExistentShading"},
     };
-    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch, Error));
+    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch));
     REQUIRE(Mesh.MaterialAssetPath.empty());
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::FromMaterial);
 
@@ -116,17 +118,19 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
         {"material_asset_path", "m"},
         {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
     };
-    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch, Error));
+    REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch));
     REQUIRE(Mesh.MaterialAssetPath.empty());
     REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
 
     // Strict integer range checks reject silent truncation/wraparound.
-    plana::i32 Signed32 = 7;
-    REQUIRE_FALSE(plana::core::FieldCodec<plana::i32>::FromJson(plana::core::Json(5000000000LL), Signed32, Error));
-    REQUIRE(Signed32 == 7);
-    plana::u32 Unsigned32 = 9u;
-    REQUIRE_FALSE(plana::core::FieldCodec<plana::u32>::FromJson(plana::core::Json(5000000000ULL), Unsigned32, Error));
-    REQUIRE(Unsigned32 == 9u);
+    CHECK(
+        plana::test::FailureMessage(plana::core::FieldCodec<plana::i32>::FromJson(plana::core::Json(5000000000LL))) ==
+        "integer out of 32-bit signed range"
+    );
+    CHECK(
+        plana::test::FailureMessage(plana::core::FieldCodec<plana::u32>::FromJson(plana::core::Json(5000000000ULL))) ==
+        "integer out of 32-bit unsigned range"
+    );
 }
 
 TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[core][reflection]") {
@@ -140,13 +144,10 @@ TEST_CASE("Reflected JSON keys are the snake_case of the C++ member name", "[cor
 
     // Only the JSON key is accepted in a patch; the C++ name is not a second spelling.
     plana::world::TransformComponent Transform{};
-    std::string Error;
     CHECK_FALSE(
-        plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"Scale", {1.0, 1.0, 1.0}}}, Error)
+        plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"Scale", {1.0, 1.0, 1.0}}})
     );
-    CHECK(
-        plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"scale", {1.0, 1.0, 1.0}}}, Error)
-    );
+    CHECK(plana::world::TransformComponent::DescribeType().PatchFromJson(&Transform, {{"scale", {1.0, 1.0, 1.0}}}));
 }
 
 namespace {
@@ -201,8 +202,7 @@ TEST_CASE("Enum names come from the enumerators and leave out the Count sentinel
     MaterialOverrideComponent Mesh{};
     Mesh.ShadingModel = ShadingModelOverride::Unlit;
     CHECK(Description.ToJson(&Mesh)["shading_model"] == "Unlit");
-    std::string Error;
-    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_model", 1}}, Error));
+    CHECK_FALSE(Description.PatchFromJson(&Mesh, {{"shading_model", 1}}));
     CHECK(Mesh.ShadingModel == ShadingModelOverride::Unlit);
 }
 
@@ -367,33 +367,36 @@ const plana::core::TypeDescriptor& DescribeRangeProbe() {
 TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the schema", "[core][reflection]") {
     const plana::core::TypeDescriptor& Description = DescribeRangeProbe();
     RangeProbe Probe{};
-    std::string Error;
 
     // In range: accepted, including the bounds themselves.
-    REQUIRE(Description.PatchFromJson(&Probe, {{"radius_m", 2.0}, {"angle_deg", 0.0}, {"count", 4}}, Error));
+    REQUIRE(Description.PatchFromJson(&Probe, {{"radius_m", 2.0}, {"angle_deg", 0.0}, {"count", 4}}));
     CHECK(Probe.RadiusM == 2.0f);
     CHECK(Probe.Count == 4);
 
     // Out of range: rejected with the allowed range, and the patch leaves the instance unchanged.
-    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"angle_deg", 45.0}, {"radius_m", -0.3}}, Error));
-    CHECK(Error == "RangeProbe.radius_m: value -0.3 is out of range: allowed range is 0.05 to 2");
+    CHECK(
+        plana::test::FailureMessage(Description.PatchFromJson(&Probe, {{"angle_deg", 45.0}, {"radius_m", -0.3}})) ==
+        "RangeProbe.radius_m: value -0.3 is out of range: allowed range is 0.05 to 2"
+    );
     CHECK(Probe.AngleDeg == 0.0f);
     CHECK(Probe.RadiusM == 2.0f);
 
     // Vector fields check every component; one-sided limits say so.
-    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"half_extents_m", {1.0, -1.0, 1.0}}}, Error));
-    CHECK(Error == "RangeProbe.half_extents_m: value -1.0 is out of range: allowed values are 0 or more");
-    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"count", 5}}, Error));
+    CHECK(
+        plana::test::FailureMessage(Description.PatchFromJson(&Probe, {{"half_extents_m", {1.0, -1.0, 1.0}}})) ==
+        "RangeProbe.half_extents_m: value -1.0 is out of range: allowed values are 0 or more"
+    );
+    CHECK_FALSE(Description.PatchFromJson(&Probe, {{"count", 5}}));
 
     // A direct WriteJson (the DevTools Inspector path) gets the same check.
     const plana::core::FieldDescriptor* Angle = Description.FindField("angle_deg");
     REQUIRE(Angle != nullptr);
-    CHECK_FALSE(Angle->WriteJson(&Probe, 120.0, Error));
-    CHECK(Angle->WriteJson(&Probe, 60.0, Error));
+    CHECK_FALSE(Angle->WriteJson(&Probe, 120.0));
+    CHECK(Angle->WriteJson(&Probe, 60.0));
     CHECK(Probe.AngleDeg == 60.0f);
 
     // Fields without a range accept anything their type accepts.
-    CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}, Error));
+    CHECK(Description.PatchFromJson(&Probe, {{"free", -1.0e6}}));
 
     const plana::core::Json Schema = Description.BuildJsonSchema();
     CHECK(Schema["properties"]["radius_m"]["minimum"] == 0.05);
@@ -415,9 +418,8 @@ TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflectio
     CHECK(Projection["properties"]["fov_y_deg"]["maximum"] == plana::world::CameraMaxFovYDeg.Value);
 
     plana::world::SpotLightComponent Spot{};
-    std::string Error;
-    CHECK_FALSE(
-        plana::world::SpotLightComponent::DescribeType().PatchFromJson(&Spot, {{"outer_cone_deg", 120.0}}, Error)
+    const std::string Error = plana::test::FailureMessage(
+        plana::world::SpotLightComponent::DescribeType().PatchFromJson(&Spot, {{"outer_cone_deg", 120.0}})
     );
     CHECK(Error.find("allowed range is 0 to 90") != std::string::npos);
 }
@@ -458,8 +460,7 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     Patch["points_m"] = Json::MakeArray({Json::MakeArray({0.0, 1.0, 2.0}), Json::MakeArray({3.0, 4.0, 5.0})});
     Patch["names"] = Json::MakeArray({"door_a", "door_b"});
     Patch["links"] = Json::MakeArray({Link.ToString()});
-    std::string Error;
-    REQUIRE(Description.PatchFromJson(&Probe, Patch, Error));
+    REQUIRE(Description.PatchFromJson(&Probe, Patch));
     CHECK(Probe.Counts == std::vector<plana::u32>{1u, 2u, 3u});
     REQUIRE(Probe.PointsM.size() == 2u);
     CHECK(Probe.PointsM[1] == plana::core::Vec3{3.0f, 4.0f, 5.0f});
@@ -476,20 +477,21 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     // One bad element rejects the whole list and names its index; the field keeps its old value.
     const plana::core::FieldDescriptor* Names = Description.FindField("names");
     REQUIRE(Names != nullptr);
-    CHECK_FALSE(Names->WriteJson(&Probe, Json::MakeArray({"ok", 7}), Error));
-    CHECK(Error.starts_with("element 1:"));
+    CHECK(plana::test::FailureMessage(Names->WriteJson(&Probe, Json::MakeArray({"ok", 7}))).starts_with("element 1:"));
     CHECK(Probe.Names.size() == 2u);
-    CHECK_FALSE(Names->WriteJson(&Probe, Json(std::string("not a list")), Error));
-    CHECK(Error == "expected an array");
+    CHECK(
+        plana::test::FailureMessage(Names->WriteJson(&Probe, Json(std::string("not a list")))) == "expected an array"
+    );
 
     // Ranges apply to every number of every element, vectors included.
-    CHECK_FALSE(Description.FindField("counts")->WriteJson(&Probe, Json::MakeArray({1, 11}), Error));
-    CHECK_FALSE(Description.FindField("points_m")
-                    ->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}), Error));
+    CHECK_FALSE(Description.FindField("counts")->WriteJson(&Probe, Json::MakeArray({1, 11})));
+    CHECK_FALSE(
+        Description.FindField("points_m")->WriteJson(&Probe, Json::MakeArray({Json::MakeArray({0.0, -1.0, 0.0})}))
+    );
     CHECK(Probe.PointsM.size() == 2u);
 
     // An empty list is a valid value.
-    REQUIRE(Names->WriteJson(&Probe, Json::MakeArray(), Error));
+    REQUIRE(Names->WriteJson(&Probe, Json::MakeArray()));
     CHECK(Probe.Names.empty());
 
     // The descriptor and schema say what each element is.
