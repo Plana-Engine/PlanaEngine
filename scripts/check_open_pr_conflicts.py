@@ -101,8 +101,8 @@ def main() -> int:
             git("update-ref", "-d", f"refs/plana-open-pr/{pull_request.number}")
     if failed:
         print(
-            "check_open_pr_conflicts: wait until those pull requests merge, then rebase onto origin/main. Never merge "
-            "another pull request's branch into this one: when that one merges first, its changes arrive twice."
+            "check_open_pr_conflicts: wait until those pull requests merge, then run this script again (step 1 merges "
+            "origin/main). Never merge another pull request's branch into this one: its changes would arrive twice."
         )
         return 1
     print(f"check_open_pr_conflicts: merges cleanly with {len(others)} open pull requests")
