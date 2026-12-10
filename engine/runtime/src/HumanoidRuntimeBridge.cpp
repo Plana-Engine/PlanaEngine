@@ -560,29 +560,32 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 
 }  // namespace
 
-bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError) {
-    return Systems.AddSystem(
-               world::MakeSystem(
-                   {.Name = "runtime.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
-                   &HandOffRootMotionToPhysics
-               ),
-               OutError
-           ) &&
-        Systems.AddSystem(
+core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "runtime.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+                &HandOffRootMotionToPhysics
+            )
+        );
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
                 {.Name = "runtime.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
                 &ActivateRequestedRagdolls
-            ),
-            OutError
-        ) &&
-        Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
-                &SyncPostPhysicsHumanoidState,
-                RuntimeWrite
-            ),
-            OutError
+            )
         );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+            &SyncPostPhysicsHumanoidState,
+            RuntimeWrite
+        )
+    );
 }
 
 void EmitHumanoidSkeletonDebugDraw(HumanoidSkeletonDebugDrawWorld ActiveWorld) {

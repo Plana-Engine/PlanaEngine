@@ -98,6 +98,7 @@ add_library(plana_tests_objects OBJECT
     runtime/TestRuntimeAndCli.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
+    runtime/TestEngineSystemRegistration.cpp
     runtime/TestTickBudget.cpp
     runtime/TestTimeline.cpp
     runtime/TestTwoRuntimes.cpp
@@ -203,8 +204,9 @@ endif()
 
 # CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
 # so other processes cannot stall their measured frames.
-catch_discover_tests(plana_tests TEST_SPEC "~[perf]")
-catch_discover_tests(plana_tests TEST_SPEC "[perf]" PROPERTIES RUN_SERIAL TRUE)
+# Each test's Catch2 tags are its CTest labels (scripts/pre_pr_check.ps1 runs the changed modules' tests by label).
+catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
+catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames
