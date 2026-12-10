@@ -22,6 +22,7 @@ add_library(plana_tests_objects OBJECT
     core/TestJobSystem.cpp
     core/TestJsonObjectReader.cpp
     core/TestJson.cpp
+    core/TestResult.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
     asset/TestAsset.cpp
