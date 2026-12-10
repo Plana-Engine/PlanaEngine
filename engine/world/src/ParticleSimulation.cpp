@@ -368,9 +368,7 @@ using ParticleFrameSystemWorld = SystemWorld<Reads<FrameTime>, Writes<ParticleSi
 
 // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
 void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
-    World.GetResource<ParticleSimulation>().AdvanceFrame(
-        static_cast<f32>(World.GetResource<FrameTime>().GameDeltaSec)
-    );
+    World.GetResource<ParticleSimulation>().AdvanceFrame(static_cast<f32>(World.GetResource<FrameTime>().GameDeltaSec));
 }
 
 }  // namespace

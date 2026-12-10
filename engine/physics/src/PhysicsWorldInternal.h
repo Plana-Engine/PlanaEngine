@@ -392,7 +392,11 @@ using CharacterSourceWorld = world::SystemWorld<
         CharacterControllerRuntimeComponent,
         CharacterExternalControlComponent>,
     world::Writes<>>;
-void SyncCharactersFromWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, CharacterSourceWorld TargetWorld);
+void SyncCharactersFromWorld(
+    PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    CharacterSourceWorld TargetWorld
+);
 // What StepCharacters touches: move input and requests in, the character's runtime state out.
 using CharacterStepWorld = world::SystemWorld<
     world::Reads<

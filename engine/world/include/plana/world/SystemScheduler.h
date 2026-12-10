@@ -185,8 +185,8 @@ public:
         return !Dirty;
     }
 
-    // Builds if needed, then runs the stage's enabled systems in order, then (in a fixed-tick stage) its end sync point.
-    // Returns false (and runs nothing) when the schedule cannot be built or the stage is invalid.
+    // Builds if needed, then runs the stage's enabled systems in order, then (in a fixed-tick stage) its end sync
+    // point. Returns false (and runs nothing) when the schedule cannot be built or the stage is invalid.
     [[nodiscard]] bool RunStage(SystemStage Stage, SystemContext& Context);
     [[nodiscard]] bool IsRunning() const noexcept {
         return Running;
