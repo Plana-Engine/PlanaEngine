@@ -49,25 +49,24 @@ public:
         TargetWorld.RegisterGameResource<KeysCollectedResource>();
     }
 
-    bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
-        if (!Systems.Add<CollectWorld>(
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        if (core::Result<void> Added = Systems.Add<CollectWorld>(
                 {.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics},
                 [](CollectWorld& World) {
                     KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                     ++Keys.Count;
                     Keys.AllFound = Keys.Count >= 3u;
-                },
-                OutError
-            )) {
-            return false;
+                }
+            );
+            !Added) {
+            return Added;
         }
         return Systems.Add<ObserveWorld>(
             {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
             [this](ObserveWorld& World) {
                 const KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
                 LastSeenCount = Keys.Count;
-            },
-            OutError
+            }
         );
     }
 };

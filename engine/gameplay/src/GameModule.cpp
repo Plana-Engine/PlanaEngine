@@ -33,26 +33,30 @@ GameSystemRegistrar::GameSystemRegistrar(world::SystemScheduler& InSystems, std:
     : Systems(&InSystems)
     , NamePrefix(std::move(InNamePrefix)) {}
 
-bool GameSystemRegistrar::AddErased(
+core::Result<void> GameSystemRegistrar::AddErased(
     world::SystemPlacement Placement,
     const world::SystemAccess& ReadNames,
     world::SystemAccess WriteNames,
     world::SystemAccess SendNames,
-    ErasedRun Run,
-    std::string& OutError
+    ErasedRun Run
 ) {
     if (!Placement.Name.starts_with(NamePrefix) || Placement.Name.size() == NamePrefix.size()) {
-        OutError = std::format("game system '{}' must be named '{}<system>'", Placement.Name, NamePrefix);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("game system '{}' must be named '{}<system>'", Placement.Name, NamePrefix)
+        );
     }
     // Game state changes only in fixed ticks; rendering only reads it (ARCHITECTURE.md 3.5).
     if (!world::IsFixedTickStage(Placement.Stage)) {
-        OutError = std::format(
-            "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages Input..Animation",
-            Placement.Name,
-            core::EnumName(Placement.Stage)
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages "
+                "Input..Animation",
+                Placement.Name,
+                core::EnumName(Placement.Stage)
+            )
         );
-        return false;
     }
     world::SystemDescription EngineDescription{};
     EngineDescription.Name = std::move(Placement.Name);
@@ -73,7 +77,10 @@ bool GameSystemRegistrar::AddErased(
         }
         Body(*RunContext.TargetWorld);
     };
-    return Systems->AddSystem(std::move(EngineDescription), OutError);
+    if (std::string Error; !Systems->AddSystem(std::move(EngineDescription), Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    }
+    return {};
 }
 
 core::Json IGameModule::Inspect(const world::World& SourceWorld) const {
