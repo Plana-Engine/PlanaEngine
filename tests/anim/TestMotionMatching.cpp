@@ -542,7 +542,6 @@ TEST_CASE("Removing the motion root puts the hips at the origin facing forward (
 
 TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][motionmatching]") {
     anim::AnimationGraphStore Store;
-    std::string Error;
     REQUIRE(Store.FromJsonText(
         R"({
         "profiles": {
@@ -559,8 +558,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         },
         "default_profile": "default"
-    })",
-        Error
+    })"
     ));
     const anim::AnimationGraphProfile* Matched = Store.FindProfile("matched");
     REQUIRE(Matched != nullptr);
@@ -583,7 +581,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.GaitFromSpeed);
     const core::Json Saved = Store.ToJson();
     anim::AnimationGraphStore Reloaded;
-    REQUIRE(Reloaded.FromJsonText(core::ToCanonicalJsonText(Saved), Error));
+    REQUIRE(Reloaded.FromJsonText(core::ToCanonicalJsonText(Saved)));
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFromSpeed);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFlightAlsoRuns);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.MinRemainingSec == Approx(0.3f));
@@ -595,18 +593,15 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
 
     CHECK_FALSE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"search_interval_sec": -1}})"),
-        Error,
         "matched"
     ));
     REQUIRE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
-        Error,
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
     REQUIRE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"upper_body_jump_half_life_sec": 0.2}})"),
-        Error,
         "matched"
     ));
     CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
@@ -615,7 +610,6 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
             R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
                 "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
         ),
-        Error,
         "matched"
     ));
     const anim::MotionMatchingDescription& Hybrid = Store.FindProfile("matched")->MotionMatching;
@@ -628,17 +622,13 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
     CHECK_FALSE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
-        Error,
         "matched"
     ));
-    CHECK_FALSE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
-        Error,
-        "matched"
-    ));
+    CHECK_FALSE(
+        Store.PatchFromJson(plana::test::ParseJsonText(R"({"motion_matching": {"root_pull_ratio": -0.5}})"), "matched")
+    );
     CHECK_FALSE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"min_remaining_sec": -0.1}})"),
-        Error,
         "matched"
     ));
 }
@@ -650,8 +640,7 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
         R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
         {"event": "Breath", "phase": 0.5}
-    ]}}})",
-        Error
+    ]}}})"
     ));
     const anim::AnimationGraphProfile* Profile = Store.FindProfile("default");
     REQUIRE(Profile != nullptr);
@@ -660,37 +649,38 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Profile->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
 
     anim::AnimationGraphStore Rejected;
-    CHECK_FALSE(Rejected.FromJsonText(
+    // The message of a refused load, so each case can check which key it names.
+    const auto RejectMessage = [&Rejected](std::string_view Text) {
+        const core::Result<void> Loaded = Rejected.FromJsonText(Text);
+        CHECK_FALSE(Loaded);
+        return Loaded ? std::string() : Loaded.error().Message;
+    };
+    Error = RejectMessage(
         R"({"profiles": {"default": {"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
-    ]}}})",
-        Error
-    ));
+    ]}}})"
+    );
     CHECK(Error.find("foot") != std::string::npos);
 
     // A misspelled key is an error naming its path, not a silently ignored setting.
-    CHECK_FALSE(Rejected.FromJsonText(
+    Error = RejectMessage(
         R"({"profiles": {"default": {"states": {"Jumping": {
         "clip": "engine://a/jump", "loopping": true
-    }}}}})",
-        Error
-    ));
+    }}}}})"
+    );
     CHECK(Error.find("profiles.default.states.Jumping") != std::string::npos);
     CHECK(Error.find("'loopping'") != std::string::npos);
 
     // A clip key without its content root never loads: the state would play nothing.
-    CHECK_FALSE(Rejected.FromJsonText(
+    Error = RejectMessage(
         R"({"profiles": {"default": {"states": {"Jumping": {
         "clip": "engine://a/jump", "moving_clips": ["engine://a/jump_run", "a/jump_run_mirror"]
-    }}}}})",
-        Error
-    ));
-    CHECK(Error.find("moving_clips") != std::string::npos);
-    CHECK_FALSE(
-        Rejected.FromJsonText(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "a/jump"}}}}})", Error)
+    }}}}})"
     );
+    CHECK(Error.find("moving_clips") != std::string::npos);
+    Error = RejectMessage(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "a/jump"}}}}})");
     CHECK(Error.find("engine://") != std::string::npos);
-    CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})", Error));
+    CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})"));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -729,16 +719,10 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     {
-        std::string GraphError;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     }
     if (ProfilePatch != nullptr) {
-        std::string Error;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().PatchFromJson(plana::test::ParseJsonText(ProfilePatch), Error, Profile)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().PatchFromJson(plana::test::ParseJsonText(ProfilePatch), Profile));
     }
 
     world::World World;

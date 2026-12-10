@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "surfaces": {
+    "Asphalt": {
+      "friction": 0.9,
+      "restitution": 0.1,
+      "traction_scale": 1.05
+    },
+    "Character": {
+      "friction": 0.0,
+      "restitution": 0.0,
+      "traction_scale": 1.0
+    },
+    "Concrete": {
+      "friction": 0.85,
+      "restitution": 0.12,
+      "traction_scale": 1.0
+    },
+    "Default": {
+      "friction": 0.65,
+      "restitution": 0.15,
+      "traction_scale": 1.0
+    },
+    "Dirt": {
+      "friction": 0.6,
+      "restitution": 0.08,
+      "traction_scale": 0.76
+    },
+    "Glass": {
+      "friction": 0.3,
+      "restitution": 0.35,
+      "traction_scale": 0.65
+    },
+    "Grass": {
+      "friction": 0.52,
+      "restitution": 0.06,
+      "traction_scale": 0.68
+    },
+    "Gravel": {
+      "friction": 0.58,
+      "restitution": 0.1,
+      "traction_scale": 0.72
+    },
+    "Ice": {
+      "friction": 0.07,
+      "restitution": 0.15,
+      "traction_scale": 0.22
+    },
+    "Metal": {
+      "friction": 0.45,
+      "restitution": 0.3,
+      "traction_scale": 0.82
+    },
+    "Rubber": {
+      "friction": 0.95,
+      "restitution": 0.55,
+      "traction_scale": 1.1
+    },
+    "Sand": {
+      "friction": 0.48,
+      "restitution": 0.04,
+      "traction_scale": 0.58
+    },
+    "Water": {
+      "friction": 0.25,
+      "restitution": 0.02,
+      "traction_scale": 0.45
+    },
+    "Wood": {
+      "friction": 0.55,
+      "restitution": 0.22,
+      "traction_scale": 0.85
+    }
+  }
+}

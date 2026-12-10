@@ -133,12 +133,9 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
-    std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
-        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
-        PatchError
+        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})")
     ));
-    CHECK(PatchError.empty());
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);

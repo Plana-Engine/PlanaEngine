@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -53,191 +54,176 @@ core::Json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
     };
 }
 
-bool ReadFloatField(
+core::Result<void> ReadFloatField(
     const core::Json& Object,
     const char* Section,
     const char* Key,
     f32 MinValue,
     f32 MaxValue,
-    f32& InOutValue,
-    std::string& OutError
+    f32& InOutValue
 ) {
     const auto It = Object.Find(Key);
     if (It == nullptr) {
-        return true;
+        return {};
     }
     if (!It->IsNumber()) {
-        OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be a number";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::string("spring_bone: '") + Section + "." + Key + "' must be a number"
+        );
     }
     const auto Value = static_cast<f32>(It->AsF64().value_or(0.0));
     if (!std::isfinite(Value)) {
-        OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be finite";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::string("spring_bone: '") + Section + "." + Key + "' must be finite"
+        );
     }
     InOutValue = std::clamp(Value, MinValue, MaxValue);
-    return true;
+    return {};
 }
 
-bool ReadUintField(
+core::Result<void> ReadUintField(
     const core::Json& Object,
     const char* Section,
     const char* Key,
     u32 MinValue,
     u32 MaxValue,
-    u32& InOutValue,
-    std::string& OutError
+    u32& InOutValue
 ) {
     const auto It = Object.Find(Key);
     if (It == nullptr) {
-        return true;
+        return {};
     }
     if (!It->IsInteger()) {
-        OutError = std::string("spring_bone: '") + Section + "." + Key + "' must be an integer";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::string("spring_bone: '") + Section + "." + Key + "' must be an integer"
+        );
     }
     const i64 Value = It->AsI64().value_or(0);
     InOutValue = static_cast<u32>(std::clamp<i64>(Value, static_cast<i64>(MinValue), static_cast<i64>(MaxValue)));
-    return true;
+    return {};
 }
 
-bool FindSection(const core::Json& Root, const char* Key, const core::Json*& OutSection, std::string& OutError) {
-    OutSection = nullptr;
+// The object at Root[Key], nullptr when Root has no Key; fails when Key holds something else.
+core::Result<const core::Json*> FindSection(const core::Json& Root, const char* Key) {
     const auto It = Root.Find(Key);
     if (It == nullptr) {
-        return true;
+        return nullptr;
     }
     if (!It->IsObject()) {
-        OutError = std::string("spring_bone: '") + Key + "' must be an object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::string("spring_bone: '") + Key + "' must be an object");
     }
-    OutSection = It;
-    return true;
+    return It;
 }
 
-bool ParseParamsFromJson(const core::Json& Root, SpringBoneTuningParams& OutParams, std::string& OutError) {
+// Reads the fields of one section in order and keeps the first failure; later reads are skipped after it.
+class SectionReader final {
+public:
+    void Float(const core::Json& Object, const char* Section, const char* Key, f32 MinValue, f32 MaxValue, f32& Value) {
+        if (Failure.has_value()) {
+            return;
+        }
+        if (core::Result<void> Read = ReadFloatField(Object, Section, Key, MinValue, MaxValue, Value); !Read) {
+            Failure = std::move(Read).error();
+        }
+    }
+    void Uint(const core::Json& Object, const char* Section, const char* Key, u32 MinValue, u32 MaxValue, u32& Value) {
+        if (Failure.has_value()) {
+            return;
+        }
+        if (core::Result<void> Read = ReadUintField(Object, Section, Key, MinValue, MaxValue, Value); !Read) {
+            Failure = std::move(Read).error();
+        }
+    }
+    // The section at Root[Key] (nullptr when absent or after a failure).
+    [[nodiscard]] const core::Json* Find(const core::Json& Root, const char* Key) {
+        if (Failure.has_value()) {
+            return nullptr;
+        }
+        core::Result<const core::Json*> Found = FindSection(Root, Key);
+        if (!Found) {
+            Failure = std::move(Found).error();
+            return nullptr;
+        }
+        return *Found;
+    }
+    void Fail(std::string Message) {
+        if (!Failure.has_value()) {
+            Failure = core::Error{.Code = core::ErrorCode::InvalidData, .Message = std::move(Message)};
+        }
+    }
+    [[nodiscard]] const std::optional<core::Error>& GetFailure() const noexcept {
+        return Failure;
+    }
+
+private:
+    std::optional<core::Error> Failure;
+};
+
+core::Result<SpringBoneTuningParams> ParseParamsFromJson(const core::Json& Root) {
     if (!Root.IsObject()) {
-        OutError = "spring_bone: root must be a JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "spring_bone: root must be a JSON object");
     }
     SpringBoneTuningParams Parsed{};
 
     if (const auto It = Root.Find("enabled"); It != nullptr) {
         if (!It->IsBool()) {
-            OutError = "spring_bone: 'enabled' must be a boolean";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "spring_bone: 'enabled' must be a boolean");
         }
         Parsed.Enabled = It->AsBool().value_or(false);
     }
 
-    const core::Json* Section = nullptr;
-    if (!FindSection(Root, "solver", Section, OutError)) {
-        return false;
+    SectionReader Reader;
+    if (const core::Json* Solver = Reader.Find(Root, "solver"); Solver != nullptr) {
+        Reader.Uint(*Solver, "solver", "substeps", 1u, 8u, Parsed.Substeps);
+        Reader.Uint(*Solver, "solver", "max_catch_up_ticks", 1u, 8u, Parsed.MaxCatchUpTicks);
+        Reader.Uint(*Solver, "solver", "collision_iterations", 0u, 8u, Parsed.CollisionIterations);
+        Reader.Uint(*Solver, "solver", "max_joints_per_entity", 0u, 4096u, Parsed.MaxJointsPerEntity);
+        Reader.Float(*Solver, "solver", "reference_rate_hz", 1.0f, 1000.0f, Parsed.ReferenceRateHz);
     }
-    if (Section != nullptr &&
-        (!ReadUintField(*Section, "solver", "substeps", 1u, 8u, Parsed.Substeps, OutError) ||
-         !ReadUintField(*Section, "solver", "max_catch_up_ticks", 1u, 8u, Parsed.MaxCatchUpTicks, OutError) ||
-         !ReadUintField(*Section, "solver", "collision_iterations", 0u, 8u, Parsed.CollisionIterations, OutError) ||
-         !ReadUintField(*Section, "solver", "max_joints_per_entity", 0u, 4096u, Parsed.MaxJointsPerEntity, OutError) ||
-         !ReadFloatField(*Section, "solver", "reference_rate_hz", 1.0f, 1000.0f, Parsed.ReferenceRateHz, OutError))) {
-        return false;
+    if (const core::Json* Multipliers = Reader.Find(Root, "multipliers"); Multipliers != nullptr) {
+        Reader.Float(*Multipliers, "multipliers", "stiffness", 0.0f, 10.0f, Parsed.StiffnessScale);
+        Reader.Float(*Multipliers, "multipliers", "gravity", -10.0f, 10.0f, Parsed.GravityScale);
+        Reader.Float(*Multipliers, "multipliers", "drag", 0.0f, 10.0f, Parsed.DragScale);
+        Reader.Float(*Multipliers, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale);
+        Reader.Float(*Multipliers, "multipliers", "side_share", 0.0f, 1.0f, Parsed.SideShare);
     }
-
-    if (!FindSection(Root, "multipliers", Section, OutError)) {
-        return false;
+    if (const core::Json* Inertia = Reader.Find(Root, "inertia"); Inertia != nullptr) {
+        Reader.Float(*Inertia, "inertia", "clamp_distance_m", 0.0f, 100.0f, Parsed.InertiaClampDistanceM);
+        Reader.Float(*Inertia, "inertia", "clamp_angle_deg", 0.0f, 180.0f, Parsed.InertiaClampAngleDeg);
+        Reader.Float(*Inertia, "inertia", "teleport_reset_distance_m", 0.0f, 1.0e6f, Parsed.TeleportResetDistanceM);
+        Reader.Float(*Inertia, "inertia", "max_tail_speed_mps", 0.01f, 1000.0f, Parsed.MaxTailSpeedMps);
+        Reader.Float(*Inertia, "inertia", "anchor_inertia_scale", 0.0f, 1.0f, Parsed.AnchorInertiaScale);
     }
-    if (Section != nullptr &&
-        (!ReadFloatField(*Section, "multipliers", "stiffness", 0.0f, 10.0f, Parsed.StiffnessScale, OutError) ||
-         !ReadFloatField(*Section, "multipliers", "gravity", -10.0f, 10.0f, Parsed.GravityScale, OutError) ||
-         !ReadFloatField(*Section, "multipliers", "drag", 0.0f, 10.0f, Parsed.DragScale, OutError) ||
-         !ReadFloatField(*Section, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale, OutError) ||
-         !ReadFloatField(*Section, "multipliers", "side_share", 0.0f, 1.0f, Parsed.SideShare, OutError))) {
-        return false;
-    }
-
-    if (!FindSection(Root, "inertia", Section, OutError)) {
-        return false;
-    }
-    if (Section != nullptr &&
-        (!ReadFloatField(
-             *Section,
-             "inertia",
-             "clamp_distance_m",
-             0.0f,
-             100.0f,
-             Parsed.InertiaClampDistanceM,
-             OutError
-         ) ||
-         !ReadFloatField(*Section, "inertia", "clamp_angle_deg", 0.0f, 180.0f, Parsed.InertiaClampAngleDeg, OutError) ||
-         !ReadFloatField(
-             *Section,
-             "inertia",
-             "teleport_reset_distance_m",
-             0.0f,
-             1.0e6f,
-             Parsed.TeleportResetDistanceM,
-             OutError
-         ) ||
-         !ReadFloatField(*Section, "inertia", "max_tail_speed_mps", 0.01f, 1000.0f, Parsed.MaxTailSpeedMps, OutError) ||
-         !ReadFloatField(
-             *Section,
-             "inertia",
-             "anchor_inertia_scale",
-             0.0f,
-             1.0f,
-             Parsed.AnchorInertiaScale,
-             OutError
-         ))) {
-        return false;
-    }
-
-    if (!FindSection(Root, "wind", Section, OutError)) {
-        return false;
-    }
-    if (Section != nullptr) {
-        if (const auto DirectionIt = Section->Find("direction"); DirectionIt != nullptr) {
+    if (const core::Json* Wind = Reader.Find(Root, "wind"); Wind != nullptr) {
+        if (const auto DirectionIt = Wind->Find("direction"); DirectionIt != nullptr) {
             if (!DirectionIt->IsArray() || DirectionIt->Size() != 3u || !(*DirectionIt)[0].IsNumber() ||
                 !(*DirectionIt)[1].IsNumber() || !(*DirectionIt)[2].IsNumber()) {
-                OutError = "spring_bone: 'wind.direction' must be an array of 3 numbers";
-                return false;
+                Reader.Fail("spring_bone: 'wind.direction' must be an array of 3 numbers");
+            } else {
+                const core::Vec3 Direction{
+                    static_cast<f32>((*DirectionIt)[0].AsF64().value_or(0.0)),
+                    static_cast<f32>((*DirectionIt)[1].AsF64().value_or(0.0)),
+                    static_cast<f32>((*DirectionIt)[2].AsF64().value_or(0.0)),
+                };
+                if (!std::isfinite(Direction.x) || !std::isfinite(Direction.y) || !std::isfinite(Direction.z)) {
+                    Reader.Fail("spring_bone: 'wind.direction' must be finite");
+                } else {
+                    Parsed.Wind.Direction = Direction;
+                }
             }
-            const core::Vec3 Direction{
-                static_cast<f32>((*DirectionIt)[0].AsF64().value_or(0.0)),
-                static_cast<f32>((*DirectionIt)[1].AsF64().value_or(0.0)),
-                static_cast<f32>((*DirectionIt)[2].AsF64().value_or(0.0)),
-            };
-            if (!std::isfinite(Direction.x) || !std::isfinite(Direction.y) || !std::isfinite(Direction.z)) {
-                OutError = "spring_bone: 'wind.direction' must be finite";
-                return false;
-            }
-            Parsed.Wind.Direction = Direction;
         }
-        if (!ReadFloatField(*Section, "wind", "strength", -100.0f, 100.0f, Parsed.Wind.Strength, OutError) ||
-            !ReadFloatField(*Section, "wind", "gust_amplitude", 0.0f, 100.0f, Parsed.Wind.GustAmplitude, OutError) ||
-            !ReadFloatField(
-                *Section,
-                "wind",
-                "gust_frequency_hz",
-                0.0f,
-                100.0f,
-                Parsed.Wind.GustFrequencyHz,
-                OutError
-            ) ||
-            !ReadFloatField(
-                *Section,
-                "wind",
-                "spatial_phase_per_m",
-                0.0f,
-                1000.0f,
-                Parsed.Wind.SpatialPhasePerMeter,
-                OutError
-            )) {
-            return false;
-        }
+        Reader.Float(*Wind, "wind", "strength", -100.0f, 100.0f, Parsed.Wind.Strength);
+        Reader.Float(*Wind, "wind", "gust_amplitude", 0.0f, 100.0f, Parsed.Wind.GustAmplitude);
+        Reader.Float(*Wind, "wind", "gust_frequency_hz", 0.0f, 100.0f, Parsed.Wind.GustFrequencyHz);
+        Reader.Float(*Wind, "wind", "spatial_phase_per_m", 0.0f, 1000.0f, Parsed.Wind.SpatialPhasePerMeter);
     }
-
-    OutParams = Parsed;
-    return true;
+    if (Reader.GetFailure().has_value()) {
+        return core::Fail(*Reader.GetFailure());
+    }
+    return Parsed;
 }
 
 // ---- Solver math ----------------------------------------------------------------------------------
@@ -432,18 +418,17 @@ bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs,
 
 bool SpringBoneTuningStore::FromJsonText(std::string_view JsonText) {
     const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
-    std::string Error;
-    return FromJson(Root, Error);
+    return FromJson(Root).has_value();
 }
 
-bool SpringBoneTuningStore::FromJson(const core::Json& Root, std::string& OutError) {
-    SpringBoneTuningParams Parsed{};
-    if (!ParseParamsFromJson(Root, Parsed, OutError)) {
-        return false;
+core::Result<void> SpringBoneTuningStore::FromJson(const core::Json& Root) {
+    core::Result<SpringBoneTuningParams> Parsed = ParseParamsFromJson(Root);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error());
     }
-    Params = Parsed;
+    Params = *Parsed;
     ++Revision;
-    return true;
+    return {};
 }
 
 bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
@@ -451,20 +436,19 @@ bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::st
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
 
-bool SpringBoneTuningStore::PatchFromJson(const core::Json& Patch, std::string& OutError) {
+core::Result<void> SpringBoneTuningStore::PatchFromJson(const core::Json& Patch) {
     if (!Patch.IsObject()) {
-        OutError = "spring_bone: patch must be a JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "spring_bone: patch must be a JSON object");
     }
     core::Json Merged = SerializeParamsToJson(Params);
     Merged.MergePatch(Patch);
-    SpringBoneTuningParams Parsed{};
-    if (!ParseParamsFromJson(Merged, Parsed, OutError)) {
-        return false;
+    core::Result<SpringBoneTuningParams> Parsed = ParseParamsFromJson(Merged);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error());
     }
-    Params = Parsed;
+    Params = *Parsed;
     ++Revision;
-    return true;
+    return {};
 }
 
 void SpringBoneTuningStore::ResetDefaults() {

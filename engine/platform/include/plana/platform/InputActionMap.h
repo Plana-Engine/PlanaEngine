@@ -11,6 +11,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 
@@ -168,37 +169,24 @@ public:
     }
 
     [[nodiscard]] core::Json ToJson() const;
-    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
-    [[nodiscard]] bool PatchFromJson(const core::Json& PatchJson, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(const core::Json& RootJson);
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& PatchJson);
 
-    [[nodiscard]] bool LoadFromFile(
-        const VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool SaveToFile(
-        VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
-    ) const;
+    // A missing file is NotFound, a failed write IoFailed, anything else InvalidData.
+    [[nodiscard]] core::Result<void> LoadFromFile(const VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath);
+    [[nodiscard]] core::Result<void> SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath) const;
 
     // Synthetic input by action/axis name (agent sim_step "actions"/"axes", tests): writes into Frame the
     // binding that makes the named action report down, or the named axis report Value. Lookup order is the
     // active context, then "Default", then the remaining contexts by name, so a frame staged before a
     // context switch (e.g. "throttle" queued while still on foot) still targets the context that defines it.
-    // OutContext receives the context whose binding was used. Runs only when called; Evaluate() is unchanged.
-    [[nodiscard]] bool ApplyActionToFrame(
-        std::string_view ActionName,
-        InputFrame& Frame,
-        std::string& OutContext,
-        std::string& OutError
-    ) const;
-    [[nodiscard]] bool ApplyAxisToFrame(
+    // Returns the context whose binding was used; an unknown name is NotFound. Runs only when called; Evaluate() is
+    // unchanged.
+    [[nodiscard]] core::Result<std::string> ApplyActionToFrame(std::string_view ActionName, InputFrame& Frame) const;
+    [[nodiscard]] core::Result<std::string> ApplyAxisToFrame(
         std::string_view AxisName,
         f32 Value,
-        InputFrame& Frame,
-        std::string& OutContext,
-        std::string& OutError
+        InputFrame& Frame
     ) const;
 
     // Result of the last Evaluate(): active context, held/pressed actions and axis values.
