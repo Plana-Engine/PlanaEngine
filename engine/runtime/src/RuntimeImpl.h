@@ -85,6 +85,8 @@ struct Runtime::Impl {
     // snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
+    // The game UI's screen file (LoadUiScreen), reloaded when it changes.
+    std::string WatchedUiScreenLogicalPath;
     std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;

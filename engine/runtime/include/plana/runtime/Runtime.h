@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
@@ -410,6 +411,9 @@ public:
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
     // The game UI's world, drawn on every rendered frame; nullptr without graphics (headless servers have no UI).
     [[nodiscard]] ui::UiWorld* GetUi() noexcept;
+    // Loads a screen file (.ui.json under engine:// or game://) into the game UI and, with hot reload on, reloads it
+    // in place when the file changes (a failed reload keeps the screen).
+    [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
