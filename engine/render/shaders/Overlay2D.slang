@@ -1,13 +1,23 @@
 import PbrCommon;
 
+// One core::UiDrawCommand per draw (C++ mirror: OverlayPushConstants in RendererGpuTypes.h).
 struct OverlayPushConstants {
     float2 Scale;
     float2 Translate;
+    float4 CornerRadii;
+    float2 RectMin;
+    float2 RectSize;
+    float2 GradientDirection;
     uint BindlessTextureIndex;
+    uint ShapeKind;
+    float BorderWidth;
+    uint BorderColorRgba8;
+    uint GradientEndColorRgba8;
     uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
 };
+
+// core::UiShapeKind
+static const uint ShapeKindRect = 1u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -23,6 +33,7 @@ struct OverlayVertexOutput {
     float4 Position : SV_Position;
     [[vk::location(0)]] float2 Uv : TEXCOORD0;
     [[vk::location(1)]] float4 Color : COLOR0;
+    [[vk::location(2)]] float2 DisplayPosition : TEXCOORD1;
 };
 
 [shader("vertex")]
@@ -31,7 +42,40 @@ OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
     Out.Position = float4(Input.Position * Push.Scale + Push.Translate, 0.0, 1.0);
     Out.Uv = Input.Uv;
     Out.Color = Input.Color;
+    Out.DisplayPosition = Input.Position;
     return Out;
+}
+
+// Signed distance in pixels from the rounded rectangle's edge (negative inside). Offset is the position relative to
+// the rectangle's center, +Y down; Radii are top-left, top-right, bottom-right, bottom-left.
+float RoundedRectDistance(float2 Offset, float2 HalfSize, float4 Radii) {
+    float Radius = Offset.x < 0.0 ? (Offset.y < 0.0 ? Radii.x : Radii.w) : (Offset.y < 0.0 ? Radii.y : Radii.z);
+    Radius = clamp(Radius, 0.0, min(HalfSize.x, HalfSize.y));
+    const float2 Corner = abs(Offset) - HalfSize + Radius;
+    return length(max(Corner, 0.0)) + min(max(Corner.x, Corner.y), 0.0) - Radius;
+}
+
+float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
+    const float2 HalfSize = Push.RectSize * 0.5;
+    const float2 Offset = Input.DisplayPosition - (Push.RectMin + HalfSize);
+
+    float4 Fill = Input.Color;
+    if (any(Push.GradientDirection != 0.0)) {
+        const float2 Direction = normalize(Push.GradientDirection);
+        const float Extent = max(dot(abs(Direction), HalfSize), 1e-4);
+        const float Along = saturate(0.5 + 0.5 * dot(Offset, Direction) / Extent);
+        Fill = lerp(Input.Color, UnpackRgba8Unorm(Push.GradientEndColorRgba8), Along);
+    }
+    Fill *= TextureColor;
+
+    const float Distance = RoundedRectDistance(Offset, HalfSize, Push.CornerRadii);
+    float4 Color = Fill;
+    if (Push.BorderWidth > 0.0) {
+        const float InBorder = saturate(0.5 + Distance + Push.BorderWidth);
+        Color = lerp(Fill, UnpackRgba8Unorm(Push.BorderColorRgba8), InBorder);
+    }
+    Color.a *= saturate(0.5 - Distance);
+    return Color;
 }
 
 [shader("fragment")]
@@ -40,6 +84,9 @@ float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     if (Push.BindlessTextureIndex != 0xFFFFFFFFu) {
         TextureColor = BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)]
                        .SampleLevel(Input.Uv, 0.0);
+    }
+    if (Push.ShapeKind == ShapeKindRect) {
+        return ShadeRect(Input, TextureColor);
     }
     return Input.Color * TextureColor;
 }

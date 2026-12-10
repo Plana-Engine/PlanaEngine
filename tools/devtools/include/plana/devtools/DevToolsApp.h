@@ -70,7 +70,7 @@ struct ShortcutInfo {
 
 // Instance-owned Dear ImGui DevTools session attached to a plana::runtime::Runtime.
 // Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside DevToolsApp.cpp and
-// renders 100% through plana::render::OverlayDrawList + Bindless Viewport Texture without raw Vk*.
+// renders 100% through core::UiDrawList + Bindless Viewport Texture without raw Vk*.
 class DevToolsSession {
 public:
     DevToolsSession();

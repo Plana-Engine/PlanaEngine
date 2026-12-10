@@ -413,7 +413,7 @@ const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() co
     return Impl->Particles.LiveCounts;
 }
 
-void Renderer::SetOverlayDrawList(OverlayDrawList DrawList) {
+void Renderer::SetUiDrawList(core::UiDrawList DrawList) {
     Impl->Overlay.PendingOverlay = std::move(DrawList);
 }
 

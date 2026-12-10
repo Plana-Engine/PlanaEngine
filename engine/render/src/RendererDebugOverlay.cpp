@@ -79,7 +79,7 @@ void Renderer::ImplState::UploadDebugLinesAndOverlay(FrameState& F) {
             std::memcpy(
                 MappedVb,
                 Overlay.PendingOverlay.Vertices.data(),
-                Overlay.PendingOverlay.Vertices.size() * sizeof(OverlayVertex)
+                Overlay.PendingOverlay.Vertices.size() * sizeof(core::UiVertex)
             );
             RhiDevice.UnmapBuffer(ActiveOverlayVb);
         }
@@ -311,22 +311,22 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             Push.Scale = core::Vec2{2.0f / DisplayWidth, 2.0f / DisplayHeight};
             Push.Translate = core::Vec2{-1.0f, -1.0f};
 
-            for (const OverlayDrawCommand& CommandItem : Overlay.ActiveOverlayCommands) {
-                if (CommandItem.IndexCount == 0 || CommandItem.ScissorWidth == 0 || CommandItem.ScissorHeight == 0) {
+            for (const core::UiDrawCommand& CommandItem : Overlay.ActiveOverlayCommands) {
+                if (CommandItem.IndexCount == 0 || CommandItem.Scissor.Width == 0 || CommandItem.Scissor.Height == 0) {
                     continue;
                 }
                 if (static_cast<u64>(CommandItem.FirstIndex) + CommandItem.IndexCount > UploadedOverlayIndexCount) {
                     continue;
                 }
-                const i64 X0 = std::clamp<i64>(CommandItem.ScissorX, 0, static_cast<i64>(OutW));
-                const i64 Y0 = std::clamp<i64>(CommandItem.ScissorY, 0, static_cast<i64>(OutH));
+                const i64 X0 = std::clamp<i64>(CommandItem.Scissor.X, 0, static_cast<i64>(OutW));
+                const i64 Y0 = std::clamp<i64>(CommandItem.Scissor.Y, 0, static_cast<i64>(OutH));
                 const i64 X1 = std::clamp<i64>(
-                    static_cast<i64>(CommandItem.ScissorX) + CommandItem.ScissorWidth,
+                    static_cast<i64>(CommandItem.Scissor.X) + CommandItem.Scissor.Width,
                     0,
                     static_cast<i64>(OutW)
                 );
                 const i64 Y1 = std::clamp<i64>(
-                    static_cast<i64>(CommandItem.ScissorY) + CommandItem.ScissorHeight,
+                    static_cast<i64>(CommandItem.Scissor.Y) + CommandItem.Scissor.Height,
                     0,
                     static_cast<i64>(OutH)
                 );
@@ -340,9 +340,17 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
                     static_cast<u32>(X1 - X0),
                     static_cast<u32>(Y1 - Y0)
                 );
-                Push.BindlessTextureIndex = (CommandItem.BindlessTextureIndex == rhi::Device::InvalidBindlessIndex)
+                Push.BindlessTextureIndex = (CommandItem.BindlessTextureIndex == core::UiNoTexture)
                     ? AssetCache.GetDefaultWhiteBindlessIndex()
                     : CommandItem.BindlessTextureIndex;
+                Push.ShapeKind = static_cast<u32>(CommandItem.Kind);
+                Push.RectMin = CommandItem.Rect.Min;
+                Push.RectSize = CommandItem.Rect.Size;
+                Push.CornerRadii = CommandItem.Rect.CornerRadii;
+                Push.BorderWidth = CommandItem.Rect.BorderWidth;
+                Push.BorderColorRgba8 = CommandItem.Rect.BorderColorRgba8;
+                Push.GradientDirection = CommandItem.Rect.GradientDirection;
+                Push.GradientEndColorRgba8 = CommandItem.Rect.GradientEndColorRgba8;
                 PassCommand.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexed(CommandItem.IndexCount, 1, CommandItem.FirstIndex, CommandItem.VertexOffset, 0);
                 ++LastStats.DrawCalls;
