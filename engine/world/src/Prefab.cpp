@@ -87,11 +87,10 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     return true;
 }
 
-[[nodiscard]] bool ReadEntities(
+[[nodiscard]] core::Result<void> ReadEntities(
     const core::Json& RootJson,
     std::vector<PrefabEntity>& OutEntities,
-    std::string& OutRequiredGameModule,
-    std::string& OutError
+    std::string& OutRequiredGameModule
 ) {
     core::JsonObjectReader Root(RootJson, "prefab");
     i32 SchemaVersion = 0;
@@ -105,31 +104,34 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     if (!Root.Has("entities")) {
         Root.Fail("entities", "is required (a prefab is a scene file with one root entity)");
     }
-    if (!Root.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Root.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     if (SchemaVersion != SceneSerializer::CurrentSchemaVersion) {
-        OutError = std::format(
-            "schema_version must be {} (prefabs use the scene file format; convert with python "
-            "scripts/migrate_scenes.py)",
-            SceneSerializer::CurrentSchemaVersion
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "schema_version must be {} (prefabs use the scene file format; convert with python "
+                "scripts/migrate_scenes.py)",
+                SceneSerializer::CurrentSchemaVersion
+            )
         );
-        return false;
     }
     if (OutEntities.empty()) {
-        OutError = "a prefab needs at least one entity";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "a prefab needs at least one entity");
     }
-    return true;
+    return {};
 }
 
-[[nodiscard]] bool CheckComponents(const World& ComponentSource, const PrefabEntity& Entity, std::string& OutError) {
+[[nodiscard]] core::Result<void> CheckComponents(const World& ComponentSource, const PrefabEntity& Entity) {
     if (Entity.Components.Contains(PrefabComponentName)) {
-        OutError = std::format(
-            "{} holds a Prefab component; prefabs do not nest yet, put the parts in this prefab instead",
-            DescribeEntity(Entity)
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "{} holds a Prefab component; prefabs do not nest yet, put the parts in this prefab instead",
+                DescribeEntity(Entity)
+            )
         );
-        return false;
     }
     std::string ComponentError;
     if (!ComponentSource.ValidateEntityComponentsJson(
@@ -138,19 +140,20 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             ComponentError,
             core::FieldFlags::Serializable
         )) {
-        OutError = std::format("{}: {}", DescribeEntity(Entity), ComponentError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", DescribeEntity(Entity), ComponentError));
     }
-    return true;
+    return {};
 }
 
 // Fills LocalParentUuid from ChildOf.parent and checks that there is one root and every chain ends in it.
-[[nodiscard]] bool LinkParents(std::vector<PrefabEntity>& Entities, std::string& OutError) {
+[[nodiscard]] core::Result<void> LinkParents(std::vector<PrefabEntity>& Entities) {
     std::unordered_map<core::Uuid, usize, core::UuidHasher> IndexByUuid;
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (!IndexByUuid.emplace(Entities[Index].LocalUuid, Index).second) {
-            OutError = std::format("uuid {} is used by two entities", Entities[Index].LocalUuid.ToString());
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("uuid {} is used by two entities", Entities[Index].LocalUuid.ToString())
+            );
         }
     }
     const PrefabEntity* Root = nullptr;
@@ -164,22 +167,26 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
         }
         if (!Entity.LocalParentUuid.IsValid()) {
             if (Root != nullptr) {
-                OutError = std::format(
-                    "{} and {} both have no ChildOf parent; a prefab has exactly one root and every other "
-                    "entity names its parent",
-                    DescribeEntity(*Root),
-                    DescribeEntity(Entity)
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "{} and {} both have no ChildOf parent; a prefab has exactly one root and every other "
+                        "entity names its parent",
+                        DescribeEntity(*Root),
+                        DescribeEntity(Entity)
+                    )
                 );
-                return false;
             }
             Root = &Entity;
         } else if (!IndexByUuid.contains(Entity.LocalParentUuid)) {
-            OutError = std::format(
-                "{} has ChildOf parent {}, which is not an entity of this prefab",
-                DescribeEntity(Entity),
-                Entity.LocalParentUuid.ToString()
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "{} has ChildOf parent {}, which is not an entity of this prefab",
+                    DescribeEntity(Entity),
+                    Entity.LocalParentUuid.ToString()
+                )
             );
-            return false;
         }
     }
     for (const PrefabEntity& Entity : Entities) {
@@ -187,24 +194,25 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
         core::Uuid Current = Entity.LocalParentUuid;
         while (Current.IsValid()) {
             if (++Depth > World::MaxTransformParentDepth) {
-                OutError = std::format(
-                    "{}: parent chain is longer than {} or has a cycle",
-                    DescribeEntity(Entity),
-                    World::MaxTransformParentDepth
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "{}: parent chain is longer than {} or has a cycle",
+                        DescribeEntity(Entity),
+                        World::MaxTransformParentDepth
+                    )
                 );
-                return false;
             }
             // Every parent was found above.
             Current = Entities[IndexByUuid.find(Current)->second].LocalParentUuid;
         }
     }
-    return true;
+    return {};
 }
 
-[[nodiscard]] bool CheckRootOnlyAndLinks(
+[[nodiscard]] core::Result<void> CheckRootOnlyAndLinks(
     const World& ComponentSource,
-    const std::vector<PrefabEntity>& Entities,
-    std::string& OutError
+    const std::vector<PrefabEntity>& Entities
 ) {
     UuidSet LocalUuids;
     for (const PrefabEntity& Entity : Entities) {
@@ -215,19 +223,21 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             (void)Payload;
             const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
             if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly && Entity.LocalParentUuid.IsValid()) {
-                OutError = std::format(
-                    "{} has a parent but its {} component only works on the prefab's root",
-                    DescribeEntity(Entity),
-                    ComponentName
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "{} has a parent but its {} component only works on the prefab's root",
+                        DescribeEntity(Entity),
+                        ComponentName
+                    )
                 );
-                return false;
             }
         }
         if (const std::string RuleErrors = ComponentSource.FindComponentRuleErrors(EntityId{}, Entity.Components);
             !RuleErrors.empty()) {
-            OutError = std::format("{}: {}", DescribeEntity(Entity), RuleErrors);
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", DescribeEntity(Entity), RuleErrors));
         }
+        std::string LinkError;
         ForEachEntityLink(
             ComponentSource,
             Entity.Components,
@@ -235,8 +245,8 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
                 std::string_view FieldKey,
                 const core::Uuid& Linked,
                 const core::Json& /*Slot*/) {
-                if (OutError.empty() && !LocalUuids.contains(Linked)) {
-                    OutError = std::format(
+                if (LinkError.empty() && !LocalUuids.contains(Linked)) {
+                    LinkError = std::format(
                         "{}: {}.{} names {}, which is not an entity of this prefab (a prefab links only its own "
                         "entities)",
                         DescribeEntity(Entity),
@@ -247,11 +257,11 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
                 }
             }
         );
-        if (!OutError.empty()) {
-            return false;
+        if (!LinkError.empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(LinkError));
         }
     }
-    return true;
+    return {};
 }
 
 // Root first, then breadth-first by parent; siblings keep their file order.
@@ -292,64 +302,60 @@ std::string CheckPrefabPathForm(std::string_view Path) {
     return {};
 }
 
-bool ReadPrefabJson(
+core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
     const PrefabPath& Path,
-    const core::Json& RootJson,
-    PrefabTemplate& OutTemplate,
-    std::string& OutError
+    const core::Json& RootJson
 ) {
     PrefabTemplate Parsed;
     Parsed.Path = Path;
     std::vector<PrefabEntity> Entities;
-    if (!ReadEntities(RootJson, Entities, Parsed.RequiredGameModule, OutError)) {
-        return false;
+    if (core::Result<void> Read = ReadEntities(RootJson, Entities, Parsed.RequiredGameModule); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     for (const PrefabEntity& Entity : Entities) {
-        if (!CheckComponents(ComponentSource, Entity, OutError)) {
-            return false;
+        if (core::Result<void> Checked = CheckComponents(ComponentSource, Entity); !Checked) {
+            return core::Fail(std::move(Checked).error());
         }
     }
-    if (!LinkParents(Entities, OutError) || !CheckRootOnlyAndLinks(ComponentSource, Entities, OutError)) {
-        return false;
+    if (core::Result<void> Linked = LinkParents(Entities); !Linked) {
+        return core::Fail(std::move(Linked).error());
+    }
+    if (core::Result<void> Checked = CheckRootOnlyAndLinks(ComponentSource, Entities); !Checked) {
+        return core::Fail(std::move(Checked).error());
     }
     Parsed.Entities = SortParentsFirst(std::move(Entities));
     Parsed.ContentHash = core::HashString64(core::ToCanonicalJsonText(RootJson));
-    OutTemplate = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
-bool ReadPrefabFile(
+core::Result<PrefabTemplate> ReadPrefabFile(
     const World& ComponentSource,
     const platform::VirtualFileSystem& Vfs,
-    const PrefabPath& Path,
-    PrefabTemplate& OutTemplate,
-    std::string& OutError
+    const PrefabPath& Path
 ) {
     if (std::string FormError = CheckPrefabPathForm(Path.GetPath()); !FormError.empty()) {
-        OutError = std::move(FormError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(FormError));
     }
     std::string Text;
     if (!Vfs.ReadText(Path.GetPath(), Text)) {
-        OutError = std::format(
-            "prefab '{}' not found (engine:// is the root content/ folder, game:// the game's content/ folder)",
-            Path.GetPath()
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "prefab '{}' not found (engine:// is the root content/ folder, game:// the game's content/ folder)",
+                Path.GetPath()
+            )
         );
-        return false;
     }
     std::optional<core::Json> ParsedRootJson = core::Json::Parse(Text);
     if (!ParsedRootJson.has_value()) {
-        OutError = std::format("prefab '{}' is not valid JSON", Path.GetPath());
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("prefab '{}' is not valid JSON", Path.GetPath()));
     }
-    const core::Json& RootJson = *ParsedRootJson;
-    std::string Error;
-    if (!ReadPrefabJson(ComponentSource, Path, RootJson, OutTemplate, Error)) {
-        OutError = std::format("prefab '{}': {}", Path.GetPath(), Error);
-        return false;
+    core::Result<PrefabTemplate> Read = ReadPrefabJson(ComponentSource, Path, *ParsedRootJson);
+    if (!Read) {
+        return core::Fail(std::move(Read).error().WithContext(std::format("prefab '{}'", Path.GetPath())));
     }
-    return true;
+    return Read;
 }
 
 core::Uuid MakePrefabInstanceUuid(
@@ -407,23 +413,24 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
     return Description;
 }
 
-std::shared_ptr<const PrefabTemplate> PrefabLibrary::Get(
+core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::Get(
     const World& ComponentSource,
-    const PrefabPath& Path,
-    std::string& OutError
+    const PrefabPath& Path
 ) {
     if (const auto Found = Templates.find(Path.GetPath()); Found != Templates.end()) {
         return Found->second;
     }
     if (Files == nullptr) {
-        OutError = std::format("prefab '{}': this world has no file system to read prefabs from", Path.GetPath());
-        return nullptr;
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            std::format("prefab '{}': this world has no file system to read prefabs from", Path.GetPath())
+        );
     }
-    auto Loaded = std::make_shared<PrefabTemplate>();
-    if (!ReadPrefabFile(ComponentSource, *Files, Path, *Loaded, OutError)) {
-        return nullptr;
+    core::Result<PrefabTemplate> Loaded = ReadPrefabFile(ComponentSource, *Files, Path);
+    if (!Loaded) {
+        return core::Fail(std::move(Loaded).error());
     }
-    std::shared_ptr<const PrefabTemplate> Shared = std::move(Loaded);
+    std::shared_ptr<const PrefabTemplate> Shared = std::make_shared<const PrefabTemplate>(*std::move(Loaded));
     Templates.emplace(Path.GetPath(), Shared);
     NewlyReadPaths.push_back(Path.GetPath());
     return Shared;
@@ -432,11 +439,10 @@ std::shared_ptr<const PrefabTemplate> PrefabLibrary::Get(
 namespace {
 
 // Every instance Uuid must be free before anything is created.
-[[nodiscard]] bool CheckInstanceUuidsFree(
+[[nodiscard]] core::Result<void> CheckInstanceUuidsFree(
     const World& Target,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid,
-    std::string& OutError,
     usize FirstEntity = 0
 ) {
     for (const PrefabEntity& Entity : Template.Entities | std::views::drop(FirstEntity)) {
@@ -444,29 +450,31 @@ namespace {
         const EntityId Existing = Target.FindEntityByUuid(InstanceUuid);
         if (Existing.IsValid()) {
             const auto* ExistingName = Target.TryGet<NameComponent>(Existing);
-            OutError = std::format(
-                "prefab '{}': uuid {} for {} is already used by entity '{}' (was this instance root spawned twice?)",
-                Template.Path.GetPath(),
-                InstanceUuid.ToString(),
-                DescribeEntity(Entity),
-                ExistingName != nullptr ? ExistingName->Name : std::string{}
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "prefab '{}': uuid {} for {} is already used by entity '{}' (was this instance root spawned "
+                    "twice?)",
+                    Template.Path.GetPath(),
+                    InstanceUuid.ToString(),
+                    DescribeEntity(Entity),
+                    ExistingName != nullptr ? ExistingName->Name : std::string{}
+                )
             );
-            return false;
         }
     }
-    return true;
+    return {};
 }
 
 // Creates entity Index of one instance (Entries from MakePrefabInstanceEntities) with its name and components and
-// appends it to Created; false with OutError when it cannot.
-[[nodiscard]] bool CreateInstanceEntity(
+// appends it to Created.
+[[nodiscard]] core::Result<void> CreateInstanceEntity(
     World& Target,
     const PrefabTemplate& Template,
     const core::Json& Entries,
     usize Index,
     const std::string& Name,
-    std::vector<EntityId>& Created,
-    std::string& OutError
+    std::vector<EntityId>& Created
 ) {
     const PrefabEntity& Entity = Template.Entities[Index];
     const core::Json* Entry = Entries.Element(Index);
@@ -474,18 +482,22 @@ namespace {
     (void)core::Uuid::TryParse(Entry != nullptr ? Entry->StringOr("uuid", "") : "", InstanceUuid);
     const EntityId Spawned = Target.SpawnWithUuid(Name, InstanceUuid);
     if (!Spawned.IsValid()) {
-        OutError = std::format("prefab '{}': could not create {}", Template.Path.GetPath(), DescribeEntity(Entity));
-        return false;
+        return core::Fail(
+            core::ErrorCode::Internal,
+            std::format("prefab '{}': could not create {}", Template.Path.GetPath(), DescribeEntity(Entity))
+        );
     }
     Created.push_back(Spawned);
     const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
     std::string ComponentError;
     if (Components == nullptr ||
         !Target.ApplyEntityComponentsJson(Spawned, *Components, ComponentError, core::FieldFlags::Serializable)) {
-        OutError = std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), ComponentError);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("prefab '{}': {}: {}", Template.Path.GetPath(), DescribeEntity(Entity), ComponentError)
+        );
     }
-    return true;
+    return {};
 }
 
 void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
@@ -498,10 +510,14 @@ void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
 
 }  // namespace
 
-bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string& OutError) {
-    const std::shared_ptr<const PrefabTemplate> Template = Target.GetPrefabs().Get(Target, Spawn.Prefab, OutError);
-    if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, Spawn.RootUuid, OutError)) {
-        return false;
+core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn) {
+    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Spawn.Prefab);
+    if (!Found) {
+        return core::Fail(std::move(Found).error());
+    }
+    const std::shared_ptr<const PrefabTemplate> Template = *std::move(Found);
+    if (core::Result<void> Free = CheckInstanceUuidsFree(Target, *Template, Spawn.RootUuid); !Free) {
+        return Free;
     }
     const core::Uuid& ParentUuid = Spawn.Options.Parent.Id;
     const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, Spawn.RootUuid);
@@ -513,9 +529,9 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     for (usize Index = 0; Index < Template->Entities.size(); ++Index) {
         const std::string& Name =
             (Index == 0 && !Spawn.Options.Name.empty()) ? Spawn.Options.Name : Template->Entities[Index].Name;
-        if (!CreateInstanceEntity(Target, *Template, Entries, Index, Name, Created, OutError)) {
+        if (core::Result<void> Made = CreateInstanceEntity(Target, *Template, Entries, Index, Name, Created); !Made) {
             RollBack();
-            return false;
+            return Made;
         }
     }
 
@@ -530,42 +546,51 @@ bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string&
     }
     // A root value set for this spawn may add a component whose required ones the prefab lacks, or one that conflicts.
     if (const std::string RuleErrors = Target.FindComponentRuleErrors(Root); !RuleErrors.empty()) {
-        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), RuleErrors);
         RollBack();
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("prefab '{}': root: {}", Template->Path.GetPath(), RuleErrors)
+        );
     }
     if (ParentUuid.IsValid()) {
         if (const std::string RootOnly = Target.FindRootOnlyComponent(Root); !RootOnly.empty()) {
-            OutError = std::format(
-                "prefab '{}': its root holds {}, which only a root of the world may have, so it cannot get a parent",
-                Template->Path.GetPath(),
-                RootOnly
-            );
             RollBack();
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "prefab '{}': its root holds {}, which only a root of the world may have, so it cannot get a "
+                    "parent",
+                    Template->Path.GetPath(),
+                    RootOnly
+                )
+            );
         }
         // Checked once the instance exists, so the prefab's own depth below its root counts against the limit too.
-        if (!Target.ValidateParent(Root, ParentUuid, OutError)) {
-            OutError =
-                std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), OutError);
+        if (std::string ParentError; !Target.ValidateParent(Root, ParentUuid, ParentError)) {
             RollBack();
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("prefab '{}': parent {}: {}", Template->Path.GetPath(), ParentUuid.ToString(), ParentError)
+            );
         }
         Target.AddOrReplace<ChildOfComponent>(Root, ChildOfComponent{.Parent = EntityRef{.Id = ParentUuid}});
     }
-    return true;
+    return {};
 }
 
-bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError) {
+core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root) {
     const auto* const Marker = std::as_const(Target).TryGet<PrefabComponent>(Root);
     if (Marker == nullptr) {
-        OutError = "entity has no Prefab component";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "entity has no Prefab component");
     }
     const core::Uuid RootUuid = Target.GetUuid(Root);
-    const std::shared_ptr<const PrefabTemplate> Template = Target.GetPrefabs().Get(Target, Marker->Path, OutError);
-    if (Template == nullptr || !CheckInstanceUuidsFree(Target, *Template, RootUuid, OutError, 1u)) {
-        return false;
+    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Marker->Path);
+    if (!Found) {
+        return core::Fail(std::move(Found).error());
+    }
+    const std::shared_ptr<const PrefabTemplate> Template = *std::move(Found);
+    if (core::Result<void> Free = CheckInstanceUuidsFree(Target, *Template, RootUuid, 1u); !Free) {
+        return Free;
     }
     const core::Json Entries = MakePrefabInstanceEntities(Target, *Template, RootUuid);
     // The root's own values come from the prefab; its placement and parent stay as the scene wrote them.
@@ -581,25 +606,21 @@ bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError) {
     }
     std::string ComponentError;
     if (!Target.ApplyEntityComponentsJson(Root, RootComponents, ComponentError, core::FieldFlags::Serializable)) {
-        OutError = std::format("prefab '{}': root: {}", Template->Path.GetPath(), ComponentError);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("prefab '{}': root: {}", Template->Path.GetPath(), ComponentError)
+        );
     }
     std::vector<EntityId> Created;
     for (usize Index = 1; Index < Template->Entities.size(); ++Index) {
-        if (!CreateInstanceEntity(
-                Target,
-                *Template,
-                Entries,
-                Index,
-                Template->Entities[Index].Name,
-                Created,
-                OutError
-            )) {
+        if (core::Result<void> Made =
+                CreateInstanceEntity(Target, *Template, Entries, Index, Template->Entities[Index].Name, Created);
+            !Made) {
             DespawnInReverse(Target, Created);
-            return false;
+            return Made;
         }
     }
-    return true;
+    return {};
 }
 
 std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root) {

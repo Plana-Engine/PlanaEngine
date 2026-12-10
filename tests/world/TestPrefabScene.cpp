@@ -84,12 +84,11 @@ struct TurretContent {
     }
 
     [[nodiscard]] plana::world::EntityId Barrel(const char* RootUuid) {
-        std::string Error;
         const auto Template =
-            Target.GetPrefabs().Get(Target, plana::world::PrefabPath("game://prefabs/turret.prefab.json"), Error);
-        REQUIRE(Template != nullptr);
+            Target.GetPrefabs().Get(Target, plana::world::PrefabPath("game://prefabs/turret.prefab.json"));
+        REQUIRE(Template);
         return Target.FindEntityByUuid(
-            plana::world::MakePrefabInstanceUuid(ParseUuid(RootUuid), *Template, ParseUuid(BarrelUuid))
+            plana::world::MakePrefabInstanceUuid(ParseUuid(RootUuid), **Template, ParseUuid(BarrelUuid))
         );
     }
 };

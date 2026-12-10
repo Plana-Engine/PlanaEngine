@@ -132,16 +132,22 @@ bool Runtime::SaveScene(
 
     // Edits made inside prefab instances go to their prefab files (and from there to every live instance) first.
     world::SceneEditSet SceneOnlyEdits = Self->SceneEdits;
-    std::vector<world::PrefabPatchBack> Prefabs;
-    if (!world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits, Prefabs, OutError)) {
+    core::Result<std::vector<world::PrefabPatchBack>> Taken =
+        world::TakePrefabPatchBacks(Self->ActiveWorld, Self->Vfs, SceneOnlyEdits);
+    if (!Taken) {
+        OutError = std::move(Taken).error().Message;
         return false;
     }
+    std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (const world::PrefabPatchBack& Patch : Prefabs) {
         if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
             OutError = std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath());
             return false;
         }
-        if (!Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile, OutError)) {
+        if (core::Result<void> Reloaded =
+                Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
+            !Reloaded) {
+            OutError = std::move(Reloaded).error().Message;
             return false;
         }
     }
@@ -369,13 +375,14 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Particle effect '{}' reload failed: {}", Event.LogicalPath, Error);
             }
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
-            if (Self->ActiveWorld.GetPrefabs()
-                    .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed, Error)) {
+            if (const core::Result<void> Applied =
+                    Self->ActiveWorld.GetPrefabs()
+                        .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded prefab '{}' into its instances", Event.LogicalPath);
             } else {
-                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Error);
+                PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);

@@ -56,13 +56,12 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
     for (const auto& [Path, RecordedHash] : Prefabs->Members()) {
         const std::string* const Recorded = RecordedHash.AsString();
-        std::string Error;
-        const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path), Error);
-        if (Template == nullptr) {
-            OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Error));
+        const auto Template = Target.GetPrefabs().Get(Target, world::PrefabPath(Path));
+        if (!Template) {
+            OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Template.error().Message));
             continue;
         }
-        const std::string Current = std::format("{:016x}", Template->ContentHash);
+        const std::string Current = std::format("{:016x}", (*Template)->ContentHash);
         if (Recorded == nullptr || *Recorded != Current) {
             OutWarnings.PushBack(
                 std::format(

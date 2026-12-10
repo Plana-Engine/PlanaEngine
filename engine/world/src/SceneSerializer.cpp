@@ -145,9 +145,8 @@ bool ParseEntityEntry(
         Roots.push_back(Entity);
     });
     for (const EntityId Root : Roots) {
-        std::string InstanceError;
-        if (!ExpandPrefabInstance(Target, Root, InstanceError)) {
-            OutError = std::format("entity {}: {}", Target.GetUuid(Root).ToString(), InstanceError);
+        if (const core::Result<void> Expanded = ExpandPrefabInstance(Target, Root); !Expanded) {
+            OutError = std::format("entity {}: {}", Target.GetUuid(Root).ToString(), Expanded.error().Message);
             return false;
         }
     }
@@ -475,9 +474,8 @@ bool SceneSerializer::HotReloadFromJson(
     }
 
     for (const EntityId Root : NewInstanceRoots) {
-        std::string InstanceError;
-        if (!ExpandPrefabInstance(TargetWorld, Root, InstanceError)) {
-            OutError = std::format("entity {}: {}", TargetWorld.GetUuid(Root).ToString(), InstanceError);
+        if (const core::Result<void> Expanded = ExpandPrefabInstance(TargetWorld, Root); !Expanded) {
+            OutError = std::format("entity {}: {}", TargetWorld.GetUuid(Root).ToString(), Expanded.error().Message);
             return false;
         }
     }
