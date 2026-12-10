@@ -16,14 +16,13 @@ public:
         return "player_input_test";
     }
 
-    [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+    [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         return Systems.Add<gameplay::PlayerCharacterInputWorld>(
             world::SystemPlacement{
                 .Name = "player_input_test.player_character_input",
                 .Stage = world::SystemStage::Input,
             },
-            gameplay::ApplyPlayerCharacterInput,
-            OutError
+            gameplay::ApplyPlayerCharacterInput
         );
     }
 };

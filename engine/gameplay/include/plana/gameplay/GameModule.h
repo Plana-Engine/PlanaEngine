@@ -13,6 +13,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/Json.h"
 #include "plana/core/Random.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
@@ -170,25 +171,23 @@ inline constexpr bool IsGameWorld<world::SystemWorld<ReadList, WriteList, SendLi
 // replaced from game code. A body runs only on ticks that advance time, with the World of that tick:
 //   using GoalWorld = GameWorld<world::Reads<CourseGoalComponent>, world::Writes<CourseRunnerComponent>>;
 //   void RecordFinishedRunners(GoalWorld& World);
-//   Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
-//       RecordFinishedRunners, OutError);
+//   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
+//       RecordFinishedRunners);
 class GameSystemRegistrar {
 public:
     GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix);
 
     template <typename GameWorldType>
-    [[nodiscard]] bool Add(
-        world::SystemPlacement Placement,
-        std::function<void(GameWorldType&)> Run,
-        std::string& OutError
-    ) {
+    [[nodiscard]] core::Result<void> Add(world::SystemPlacement Placement, std::function<void(GameWorldType&)> Run) {
         static_assert(
             IsGameWorld<GameWorldType>,
             "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
         );
         if (!Run) {
-            OutError = std::format("game system '{}' has no Run function", Placement.Name);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("game system '{}' has no Run function", Placement.Name)
+            );
         }
         return AddErased(
             std::move(Placement),
@@ -198,20 +197,18 @@ public:
             [Body = std::move(Run)](world::World& Target) {
                 GameWorldType View(Target);
                 Body(View);
-            },
-            OutError
+            }
         );
     }
 
 private:
     using ErasedRun = std::function<void(world::World&)>;
-    [[nodiscard]] bool AddErased(
+    [[nodiscard]] core::Result<void> AddErased(
         world::SystemPlacement Placement,
         const world::SystemAccess& ReadNames,
         world::SystemAccess WriteNames,
         world::SystemAccess SendNames,
-        ErasedRun Run,
-        std::string& OutError
+        ErasedRun Run
     );
 
     world::SystemScheduler* Systems = nullptr;
@@ -249,12 +246,11 @@ public:
     }
 
     // Called once during Runtime::Initialize, after the engine systems are registered, to add the
-    // module's systems (GameSystemRegistrar::Add). Returning false or an invalid schedule (unknown
-    // After/Before names, cycles) fails Initialize.
-    [[nodiscard]] virtual bool OnRegisterSystems(GameSystemRegistrar& Systems, std::string& OutError) {
+    // module's systems (GameSystemRegistrar::Add). An error or an invalid schedule (unknown After/Before
+    // names, cycles) fails Initialize.
+    [[nodiscard]] virtual core::Result<void> OnRegisterSystems(GameSystemRegistrar& Systems) {
         (void)Systems;
-        (void)OutError;
-        return true;
+        return {};
     }
 
     // Game-rule state for agents and tests (subsystem_inspect "game", sim_step observe): what the module
