@@ -20,13 +20,6 @@ namespace {
                                             : static_cast<AnimationStage>(static_cast<u32>(Stage) - 1u);
 }
 
-// Whether Entity is drawn (World::IsVisible): its GlobalVisibility, visible before world.sync_transforms reached it.
-template <typename ViewType>
-bool IsShown(const ViewType& TargetWorld, world::EntityId Entity) {
-    const auto* Global = TargetWorld.template TryGet<world::GlobalVisibilityComponent>(Entity);
-    return Global == nullptr || Global->Visible;
-}
-
 // This tick's animation requests, the last one per entity.
 struct TickRequests {
     std::map<world::EntityId, AnimationExternalDriveRequest> Drives;
@@ -366,7 +359,7 @@ struct AnimationEngine::ImplState {
     void CollectRequiredPoseEntities(AnimationPrepareWorld TargetWorld) {
         RequiredPoseEntities.clear();
         TargetWorld.Each<LeaderPoseComponent>([&](world::EntityId Entity, const LeaderPoseComponent& Follower) {
-            if (!IsShown(TargetWorld, Entity) || !Follower.Leader.IsSet()) {
+            if (!world::IsShown(TargetWorld, Entity) || !Follower.Leader.IsSet()) {
                 return;
             }
             const world::EntityId LeaderEntity = TargetWorld.Resolve(Follower.Leader);
@@ -1007,7 +1000,7 @@ void AnimationEngine::Prepare(
         MeshRun.ShowsLeaderPose = false;
 
         const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity);
-        if ((!IsShown(TargetWorld, Entity) && !RequiredByFollower) || SkeletonMesh.SkeletonAssetPath.empty()) {
+        if ((!world::IsShown(TargetWorld, Entity) && !RequiredByFollower) || SkeletonMesh.SkeletonAssetPath.empty()) {
             return;
         }
 

@@ -3,11 +3,18 @@
 #include <string>
 #include <string_view>
 
+#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Types.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -30,12 +37,31 @@ namespace plana::runtime {
 //   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
 [[nodiscard]] bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError);
 
+// What the humanoid debug drawing reads (runtime.render_extract): shown skinned meshes, their poses and foot targets.
+using LocomotionDebugDrawWorld = world::SystemWorld<
+    world::Reads<
+        world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
+        anim::AnimatorRuntimeComponent,
+        anim::FootPlacementRuntimeComponent,
+        physics::CharacterMoveInputComponent>,
+    world::Writes<world::DebugDrawBuffer>>;
+using HumanoidSkeletonDebugDrawWorld = world::SystemWorld<
+    world::Reads<
+        world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
+        anim::SkinnedMeshComponent,
+        anim::SkinnedMeshRuntimeComponent,
+        anim::LeaderPoseComponent,
+        anim::FootPlacementRuntimeComponent>,
+    world::Writes<world::DebugDrawBuffer, asset::AssetManager>>;
+
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
-void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets);
+void EmitHumanoidSkeletonDebugDraw(HumanoidSkeletonDebugDrawWorld ActiveWorld);
 
 // RenderSync: per character, for tuning locomotion by eye (RenderTuningParams::DrawLocomotionDebug): the move input
 // (blue arrow from the capsule), motion matching's predicted path (green) and the playing clip's own path (orange),
 // the line from the capsule to the shown body root (white), pinned feet (red) and foot IK targets (yellow).
-void EmitLocomotionDebugDraw(world::World& ActiveWorld);
+void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld ActiveWorld);
 
 }  // namespace plana::runtime

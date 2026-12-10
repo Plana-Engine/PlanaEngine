@@ -213,6 +213,19 @@ using CameraRigStepWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<CameraAimRequest>>;
 
+// What the camera drawn between ticks reads of its rig (CameraRigEngine::ResolveFirstPersonLook and the rest): the
+// rigs, their last tick and the players who steer their targets.
+using CameraRigDrawWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        world::ChildOfComponent,
+        ThirdPersonCameraComponent,
+        ThirdPersonCameraRuntimeComponent,
+        FirstPersonCameraComponent,
+        FirstPersonCameraRuntimeComponent,
+        PlayerComponent>,
+    world::Writes<>>;
+
 // Instance-owned camera rigs: the 3rd-person spring arm (Jolt sphere-sweep wall avoidance, smooth named profile
 // transitions, an optional pivot override entity) and the first-person camera.
 class CameraRigEngine {
@@ -244,7 +257,7 @@ public:
     // PendingLookDelta more (this machine's look input no tick has taken yet; only when the slot 0 player steers its
     // Target), for the camera drawn between ticks; nullopt for any other camera. Reads the world only.
     [[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
-        const world::World& SourceWorld,
+        CameraRigDrawWorld SourceWorld,
         world::EntityId CameraEntity,
         const core::Vec2& PendingLookDelta
     ) const;
@@ -254,7 +267,7 @@ public:
     // between ticks minus its tick place), sweeping the arm against walls again; nullopt for any other camera or one
     // under a parent. Reads only.
     [[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
-        const world::World& SourceWorld,
+        CameraRigDrawWorld SourceWorld,
         const physics::PhysicsWorld& Physics,
         world::EntityId CameraEntity,
         const core::Vec2& PendingLookDelta,
@@ -263,7 +276,7 @@ public:
     // The entity a spring arm on CameraEntity orbits (its PivotOverride, else its Target); invalid for any other
     // camera.
     [[nodiscard]] world::EntityId FindThirdPersonPivot(
-        const world::World& SourceWorld,
+        CameraRigDrawWorld SourceWorld,
         world::EntityId CameraEntity
     ) const;
 

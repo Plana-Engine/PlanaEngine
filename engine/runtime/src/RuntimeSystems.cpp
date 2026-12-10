@@ -1,5 +1,5 @@
-// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): one SystemDescription per
-// per-tick engine step.
+// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): every module's register
+// function, then the stage table that orders them.
 
 #include <algorithm>
 #include <chrono>
@@ -41,18 +41,6 @@
 
 namespace plana::runtime {
 
-namespace {
-
-// The frame's time: a World resource the runtime sets from initialization on and replaces before every frame
-// (plana/world/Time.h).
-const world::FrameTime& RenderedFrameTime(const world::World& ActiveWorld) {
-    const auto* const Time = ActiveWorld.TryGetResource<world::FrameTime>();
-    PLANA_ASSERT(Time != nullptr, "FrameTime is set at runtime initialization");
-    return *Time;
-}
-
-}  // namespace
-
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
@@ -63,13 +51,6 @@ bool Runtime::RegisterEngineSystems() {
     Self->Systems.SetAccessCheckEnabled(true);
 #endif
     bool AllAdded = true;
-    const auto Add = [&](world::SystemDescription Description) {
-        std::string Error;
-        if (!Self->Systems.AddSystem(std::move(Description), Error)) {
-            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Error);
-            AllAdded = false;
-        }
-    };
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // Module register functions: each adds its systems (with a stage only) and its engine services. The stage table
@@ -86,6 +67,7 @@ bool Runtime::RegisterEngineSystems() {
     Self->ActiveWorld.SetService(Self->EngineTuningService);
     Self->ActiveWorld.SetService(Self->RenderTuningService);
     Self->ActiveWorld.SetService(Self->ToonTuningService);
+    Self->ActiveWorld.SetService(Self->Extractor);
     {
         std::string Error;
         AddModule(world::AddWorldSystems(Self->Systems, Error), Error);
@@ -96,65 +78,9 @@ bool Runtime::RegisterEngineSystems() {
         AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig, Error), Error);
         AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation, Error), Error);
         AddModule(AddHumanoidSystems(Self->Systems, Error), Error);
+        AddModule(AddRenderExtractSystems(Self->Systems, Error), Error);
         AddModule(world::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
     }
-
-    // --- RenderSync (once per rendered frame) ---
-    // Camera focus pull runs every rendered frame (also while the simulation is paused) so the
-    // extraction below stays a read-only snapshot of world state.
-    Add(world::SystemDescription{
-        .Name = "runtime.render_extract",
-        .Stage = world::SystemStage::RenderSync,
-        .Reads = world::Access<
-            world::TransformComponent,
-            world::ChildOfComponent,
-            world::BoneSocketRuntimeComponent,
-            world::GlobalTransformComponent,
-            world::GlobalVisibilityComponent,
-            world::GlobalTransformRuntimeComponent,
-            world::CameraComponent,
-            world::FreeFlyCameraComponent,
-            gameplay::ThirdPersonCameraComponent,
-            gameplay::ThirdPersonCameraRuntimeComponent,
-            gameplay::FirstPersonCameraComponent,
-            gameplay::FirstPersonCameraRuntimeComponent,
-            world::ProjectionComponent,
-            world::ExposureComponent,
-            world::DepthOfFieldComponent,
-            world::DepthOfFieldRuntimeComponent,
-            world::MeshComponent,
-            world::MaterialOverrideComponent,
-            world::VisibilityComponent,
-            anim::SkinnedMeshComponent,
-            anim::LeaderPoseComponent,
-            world::DirectionalLightComponent,
-            world::DirectionalLightRuntimeComponent,
-            world::EnvironmentComponent,
-            world::PointLightComponent,
-            world::SpotLightComponent,
-            world::ReflectionProbeComponent,
-            physics::RagdollRuntimeComponent,
-            anim::SkinnedMeshRuntimeComponent,
-            anim::AnimatorRuntimeComponent,
-            anim::FootPlacementRuntimeComponent,
-            world::FrameTime,
-            world::ActiveCamera>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            if (IsGraphicsActive()) {
-                const bool SyncAssets = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless);
-                render::RenderScene Built = ExtractWorldRenderScene({
-                    .CommitMotionHistory = true,
-                    .AgeDebugPrimitives = true,
-                    .WaitForAssets = SyncAssets,
-                    .InterpolateBetweenTicks = true,
-                });
-                Built.DeltaSec = static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec);
-                Self->RendererLayer->SetRenderScene(std::move(Built));
-            } else {
-                Self->ActiveWorld.GetDebugDraw().EndFrame();
-            }
-        },
-    });
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
     // included, is subsystem_inspect "systems").

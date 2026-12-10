@@ -480,7 +480,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
 }
 
 std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
-    const world::World& SourceWorld,
+    CameraRigDrawWorld SourceWorld,
     world::EntityId CameraEntity,
     const core::Vec2& PendingLookDelta
 ) const {
@@ -501,7 +501,7 @@ std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
 }
 
 std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
-    const world::World& SourceWorld,
+    CameraRigDrawWorld SourceWorld,
     const physics::PhysicsWorld& Physics,
     world::EntityId CameraEntity,
     const core::Vec2& PendingLookDelta,
@@ -561,7 +561,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
 }
 
 world::EntityId CameraRigEngine::FindThirdPersonPivot(
-    const world::World& SourceWorld,
+    CameraRigDrawWorld SourceWorld,
     world::EntityId CameraEntity
 ) const {
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);

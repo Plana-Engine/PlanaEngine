@@ -40,7 +40,7 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
 std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
-    runtime::EmitLocomotionDebugDraw(World);
+    runtime::EmitLocomotionDebugDraw(runtime::LocomotionDebugDrawWorld(World));
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});
 }
 

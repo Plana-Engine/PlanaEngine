@@ -1600,7 +1600,7 @@ usize PhysicsWorld::GetLastStepContactCount() const noexcept {
 }
 
 void PhysicsWorld::EmitDebugDraw(
-    const world::World& TargetWorld,
+    PhysicsDebugDrawWorld TargetWorld,
     world::DebugDrawBuffer& OutDebugDraw,
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
@@ -1612,7 +1612,11 @@ void PhysicsWorld::EmitDebugDraw(
     const f64 MaxDistanceSquared = Settings.MaxDistance * Settings.MaxDistance;
 
     if (Settings.DrawColliders || Settings.DrawVelocities) {
-        const std::vector<world::EntityId> Entities = TargetWorld.GetAliveEntitiesSorted();
+        std::vector<world::EntityId> Entities;
+        TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent& /*Collider*/) {
+            Entities.push_back(Entity);
+        });
+        std::ranges::sort(Entities);
         for (const world::EntityId Entity : Entities) {
             if (const auto BodyIt = Sim.BodiesByEntity.find(Entity);
                 BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner != BodyOwnerKind::StandaloneCollider) {

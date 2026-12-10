@@ -65,9 +65,4 @@ void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld) {
     Active.Entity = PickActiveCamera(TargetWorld, Active.Entity);
 }
 
-EntityId ActiveCameraOf(const World& TargetWorld) {
-    const auto* Active = TargetWorld.TryGetResource<ActiveCamera>();
-    return Active != nullptr ? Active->Entity : EntityId{};
-}
-
 }  // namespace plana::world
