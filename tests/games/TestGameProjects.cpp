@@ -408,4 +408,3 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
     }
 }
 #endif
-
