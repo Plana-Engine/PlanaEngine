@@ -29,4 +29,4 @@
   조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체), 에이전트용 상태(`subsystem_inspect game`)만 담당합니다.
   공은 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
-- 씬은 `content/scenes/first_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
+- 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.

@@ -37,4 +37,4 @@
 - 게임 모듈(`ThirdPersonSampleModule`)은 목표 판정과 에이전트용 상태(`subsystem_inspect game`)만 담당합니다.
   목표는 트리거 콜라이더에 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다.
   판정은 물리 단계가 보고한 트리거 진입 이벤트만 읽습니다.
-- 씬은 `content/scenes/third_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
+- 씬은 `games/third_person_sample/content/scenes/third_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.

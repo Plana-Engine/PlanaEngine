@@ -13,7 +13,6 @@ ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 IDENTITY = (1.0, 0.0, 0.0, 0.0)
 
 
-
 # Every entity in a committed scene has uuid = entity_uuid(scene_name, entity_name): the same each time a script runs,
 # and different from every entity of every other scene, so scenes can later be mixed (prefabs, streamed cells).
 SCENE_ENTITY_NAMESPACE = uuid.UUID("6f1d2b1e-4c1a-5d0e-9a57-91a2c3e4f5a6")
@@ -82,10 +81,6 @@ class UuidAllocator:
         return value
 
 
-
-
-
-
 def _cross(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 
@@ -132,8 +127,6 @@ def transform(position, rotation=IDENTITY, scale=(1.0, 1.0, 1.0)):
     }
 
 
-
-
 def mesh(
     mesh_asset_path,
     cast_shadows=True,
@@ -171,19 +164,3 @@ def static_mesh(shape, tint, uv_scale=(1.0, 1.0), checker=False, shading="FromMa
         uv_scale,
         shading,
     )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
