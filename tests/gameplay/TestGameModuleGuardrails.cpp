@@ -69,13 +69,14 @@ TEST_CASE(
             world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = world::SystemStage::Input;
-            using InputOnlyWorld = gameplay::GameWorld<world::Reads<gameplay::PlayerComponent>, world::Writes<>>;
+            using InputOnlyWorld =
+                gameplay::GameWorld<world::Reads<gameplay::PlayerInputs, gameplay::PlayerComponent>, world::Writes<>>;
             return Systems.Add<InputOnlyWorld>(
                 std::move(Description),
                 [this](InputOnlyWorld& World) {
                     World.Each<gameplay::PlayerComponent>([&](world::EntityId,
                                                               const gameplay::PlayerComponent& Player) {
-                        const platform::ResolvedInputActions& Input = World.GetPlayerInput(Player);
+                        const platform::ResolvedInputActions& Input = World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
                         SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory");
                         SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1");
                     });
@@ -287,4 +288,43 @@ TEST_CASE(
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+namespace {
+
+using PlayerOnlyWorld = plana::gameplay::GameWorld<
+    plana::world::Reads<plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
+    plana::world::Writes<>>;
+// A game view is the engine's view; one that takes requests is not a game view (the registrar refuses it).
+static_assert(plana::gameplay::IsGameWorld<PlayerOnlyWorld>);
+static_assert(!plana::gameplay::IsGameWorld<plana::world::SystemWorld<
+                  plana::world::Reads<>,
+                  plana::world::Writes<>,
+                  plana::world::Sends<>,
+                  plana::world::Takes<plana::physics::CharacterJumpRequest>>>);
+
+void ReadNothing(PlayerOnlyWorld& /*World*/) {}
+
+}  // namespace
+
+TEST_CASE("Game systems run only in fixed-tick stages and read input per player", "[gameplay][guardrails]") {
+    using namespace plana;
+    world::SystemScheduler Scheduler;
+    gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
+    std::string Error;
+    CHECK_FALSE(Registrar.Add<PlayerOnlyWorld>(
+        {.Name = "stage_game.draw", .Stage = world::SystemStage::RenderSync},
+        ReadNothing,
+        Error
+    ));
+    CHECK(Error.find("per-frame stage") != std::string::npos);
+    CHECK(Registrar.Add<PlayerOnlyWorld>(
+        {.Name = "stage_game.tick", .Stage = world::SystemStage::Animation},
+        ReadNothing,
+        Error
+    ));
+
+    gameplay::PlayerInputs Inputs{};
+    Inputs.Slots[2].ActiveContext = "Driving";
+    CHECK(Inputs.ForPlayer(gameplay::PlayerComponent{.Slot = 2}).ActiveContext == "Driving");
 }

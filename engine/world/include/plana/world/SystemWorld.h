@@ -254,12 +254,16 @@ struct SystemPlacement {
 // with Keys (its module's WriteKey when it writes engine state the module owns). Called from the owner module's src/,
 // the only place its WriteKey exists.
 template <typename ViewType, typename... KeyTypes>
-[[nodiscard]] SystemDescription MakeSystem(SystemPlacement Placement, void (*Run)(ViewType&), const KeyTypes&... Keys) {
+[[nodiscard]] SystemDescription MakeSystem(
+    const SystemPlacement& Placement,
+    void (*Run)(ViewType&),
+    const KeyTypes&... Keys
+) {
     return SystemDescription{
-        .Name = std::move(Placement.Name),
+        .Name = Placement.Name,
         .Stage = Placement.Stage,
-        .After = std::move(Placement.After),
-        .Before = std::move(Placement.Before),
+        .After = Placement.After,
+        .Before = Placement.Before,
         .Reads = ViewType::ReadAccess(),
         .Writes = ViewType::WriteAccess(),
         .Run = [Run, Keys...](SystemContext& Context) {

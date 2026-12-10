@@ -345,8 +345,9 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
-using ProbeWorld =
-    plana::gameplay::GameWorld<plana::world::Reads<plana::gameplay::PlayerComponent>, plana::world::Writes<>>;
+using ProbeWorld = plana::gameplay::GameWorld<
+    plana::world::Reads<plana::world::FixedTime, plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
+    plana::world::Writes<>>;
 
 // Registers one game system per engine anchor and records the order they run in.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
@@ -378,12 +379,14 @@ public:
             return Systems.Add<ProbeWorld>(
                 std::move(Description),
                 [this, Name](ProbeWorld& World) {
-                    const plana::world::FixedTime& Time = World.GetFixedTime();
+                    const plana::world::FixedTime& Time = World.GetResource<plana::world::FixedTime>();
                     Ran.push_back(Name);
                     LastSimTick = Time.Tick;
                     // The scene has no Player entity: a default one reads slot 0, this machine's input.
                     SawResolvedInput = SawResolvedInput ||
-                        !World.GetPlayerInput(plana::gameplay::PlayerComponent{}).ActiveContext.empty();
+                        !World.GetResource<plana::gameplay::PlayerInputs>()
+                             .ForPlayer(plana::gameplay::PlayerComponent{})
+                             .ActiveContext.empty();
                     AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
                 },
                 OutError
@@ -562,7 +565,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Probe.SawResolvedInput);
     CHECK(Probe.RejectedForeignName);
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
-    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+    CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::world::FixedTime>());
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::PlayerInputs>());
 
@@ -587,7 +590,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     EngineRuntime.Shutdown();
     CHECK(EngineRuntime.GetSystemScheduler().GetSystemCount() == 0);
 
-    CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GameModuleContext>());
+    CHECK_FALSE(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
 
     // Without a game module only the engine systems are scheduled.
     Config.GameModule = nullptr;

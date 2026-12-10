@@ -244,6 +244,12 @@ public:
             "component '{}': a name ending in Runtime and `using RuntimeOf = <Name>Component;` go together",
             Descriptor.Name
         );
+        // Only engine results own a WriteKey: a `<Name>Runtime` or a world-space `Global<Name>`.
+        PLANA_ASSERT(
+            !OwnedComponent<ComponentType> || RuntimeComponent<ComponentType> || Descriptor.Name.starts_with("Global"),
+            "component '{}' has a WriteKey, which only a <Name>Runtime or Global<Name> component has",
+            Descriptor.Name
+        );
 
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
         auto* RawPtr = PoolPtr.get();

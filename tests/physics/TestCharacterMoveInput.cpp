@@ -2,6 +2,7 @@
 #include <string>
 
 #include "TestConsoleSilence.h"
+#include "TestPhysicsSync.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -37,7 +38,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
     const auto SpeedOf = [&] {
@@ -109,7 +110,7 @@ TEST_CASE(
         SimWorld.TryGet<world::TransformComponent>(Walker)->Position = core::WorldPosition64{3.0, 2.0, 1.0};
         Physics.SyncFromWorld(SimWorld, 1.0 / 60.0);
         Physics.Step(SimWorld, 1.0 / 60.0);
-        Physics.SyncToWorld(SimWorld);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     }
     CHECK(
         SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->State ==

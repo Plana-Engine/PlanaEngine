@@ -3,6 +3,7 @@
 #include <cmath>
 #include <string>
 
+#include "TestPhysicsSync.h"
 #include "TestConsoleSilence.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
@@ -65,7 +66,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
         SimWorld.ClearMessages();
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         const auto Contacts = SimWorld.ReadMessages<plana::physics::CollisionMessage>();
         if (!Contacts.empty()) {
             const auto& Ev = Contacts.front();
@@ -180,8 +181,8 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
         PhysicsB.SyncFromWorld(WorldB, DeltaSec);
         PhysicsA.Step(WorldA, DeltaSec);
         PhysicsB.Step(WorldB, DeltaSec);
-        PhysicsA.SyncToWorld(WorldA);
-        PhysicsB.SyncToWorld(WorldB);
+        plana::test::SyncPhysicsToWorld(PhysicsA, WorldA);
+        plana::test::SyncPhysicsToWorld(PhysicsB, WorldB);
     }
 
     CHECK(WorldA.TryGet<plana::world::TransformComponent>(BallA)->Position.Y < 6.0);
@@ -222,7 +223,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
     StepTicks(30);
@@ -317,7 +318,7 @@ TEST_CASE(
             for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
                 Physics.SyncFromWorld(SimWorld, TickSec);
                 Physics.Step(SimWorld, TickSec);
-                Physics.SyncToWorld(SimWorld);
+                plana::test::SyncPhysicsToWorld(Physics, SimWorld);
             }
         };
         StepTicks(30);
@@ -378,7 +379,7 @@ TEST_CASE(
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
     const auto CharacterOf = [&]() -> physics::CharacterMoveInputComponent& {
@@ -451,7 +452,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         const auto StepTick = [&]() {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         };
         for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
             StepTick();
@@ -515,7 +516,7 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     const auto StepTick = [&]() {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     };
     for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
         StepTick();
@@ -584,7 +585,7 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
                 }
                 Physics.SyncFromWorld(SimWorld, TickSec);
                 Physics.Step(SimWorld, TickSec);
-                Physics.SyncToWorld(SimWorld);
+                plana::test::SyncPhysicsToWorld(Physics, SimWorld);
             }
         };
         StepTicks(30, 0.0f, false);
@@ -663,7 +664,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
     StepTicks(30);
@@ -794,7 +795,7 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
             Physics.SyncFromWorld(SimWorld, DeltaSec);
             Physics.Step(SimWorld, DeltaSec);
-            Physics.SyncToWorld(SimWorld);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
     StepTicks(30);

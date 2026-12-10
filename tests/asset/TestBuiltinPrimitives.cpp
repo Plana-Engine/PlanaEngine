@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "TestConsoleSilence.h"
+#include "TestPhysicsSync.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
@@ -232,7 +233,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     constexpr f64 DeltaSec = 1.0 / 60.0;
     Physics.SyncFromWorld(SimWorld, DeltaSec);
     Physics.Step(SimWorld, DeltaSec);
-    Physics.SyncToWorld(SimWorld);
+    plana::test::SyncPhysicsToWorld(Physics, SimWorld);
 
     const auto CastDown = [&Physics](f64 X, f64 Z) {
         plana::physics::RaycastQuery Query{};

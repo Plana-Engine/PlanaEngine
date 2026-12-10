@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "TestPhysicsSync.h"
 #include "TestConsoleSilence.h"
 #include "plana/core/JobSystem.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -33,7 +34,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     const auto StepTick = [&]() {
         Physics.SyncFromWorld(SimWorld, DeltaSec);
         Physics.Step(SimWorld, DeltaSec);
-        Physics.SyncToWorld(SimWorld);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     };
     StepTick();
 
