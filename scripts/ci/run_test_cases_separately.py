@@ -1,11 +1,15 @@
 """Runs each Catch2 test case of a test program in its own process, as CTest does (catch_discover_tests).
 
-    python3 scripts/ci/run_test_cases_separately.py <test program> <test specification> [<option>...]
+    python3 scripts/ci/run_test_cases_separately.py [--stop-at-first-failure] <test program> <test specification>
+        [<option>...]
 
 Lists the test cases the specification selects, then runs each one alone with the same options. Prints the output
 of the cases that fail and exits 1 when any fails or the specification selects none. The mutation job runs the tests
 through this script, so a test passes there exactly when it passes under CTest: one process per test case means a
 test that leaves global state behind (a logger level, a static cache) cannot make a later test case fail or pass.
+
+--stop-at-first-failure ends the run at the first failing test case. mull-runner runs the tests once per mutant and
+only reads whether they all passed, so the cases after the first failure cannot change its verdict.
 """
 
 from __future__ import annotations
@@ -41,10 +45,14 @@ def list_test_cases(program: str, specification: str, options: list[str]) -> lis
 
 
 def main() -> int:
-    if len(sys.argv) < 3:
+    arguments = sys.argv[1:]
+    stop_at_first_failure = arguments[:1] == ["--stop-at-first-failure"]
+    if stop_at_first_failure:
+        arguments = arguments[1:]
+    if len(arguments) < 2:
         print(__doc__, file=sys.stderr)
         return 2
-    program, specification, options = sys.argv[1], sys.argv[2], sys.argv[3:]
+    program, specification, options = arguments[0], arguments[1], arguments[2:]
     names = list_test_cases(program, specification, options)
     if not names:
         print(f"error: no test case matches {specification}")
@@ -52,7 +60,11 @@ def main() -> int:
     started = time.monotonic()
     failed: list[str] = []
     skipped = 0
+    run_count = 0
     for name in names:
+        if failed and stop_at_first_failure:
+            break
+        run_count += 1
         # --warn UnmatchedTestSpec: a name the escaped specification does not match fails instead of passing with
         # zero test cases.
         run = subprocess.run(
@@ -66,8 +78,12 @@ def main() -> int:
         elif run.returncode != 0:
             failed.append(name)
             print(run.stdout, run.stderr, sep="\n")
-    passed = len(names) - len(failed) - skipped
-    print(f"test cases: {len(names)} run one per process | {passed} passed | {skipped} skipped | {len(failed)} failed")
+    passed = run_count - len(failed) - skipped
+    not_run = len(names) - run_count
+    print(
+        f"test cases: {len(names)} run one per process | {passed} passed | {skipped} skipped | {len(failed)} failed"
+        f" | {not_run} not run"
+    )
     print(f"time: {time.monotonic() - started:.1f} s")
     for name in failed:
         print(f"failed: {name}")

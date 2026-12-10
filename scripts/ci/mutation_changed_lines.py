@@ -143,7 +143,8 @@ def run(build_directory: Path, base: str) -> int:
     environment.pop("PLANA_REQUIRE_GPU", None)
     test_program = build_directory / "bin" / "plana_tests"
     # The runner lists the test cases the filter selects and runs each alone, with --filenames-as-tags on every call.
-    runner_arguments = [str(SEPARATE_RUNNER), str(test_program), test_filter, "--filenames-as-tags"]
+    test_arguments = [str(test_program), test_filter, "--filenames-as-tags"]
+    runner_arguments = [str(SEPARATE_RUNNER), *test_arguments]
     # Mull skips mutants on lines the selected tests never run (the changed-line coverage check reports those). It
     # reads that from an LLVM profile of one plain run of the same tests: one raw profile per test process (%p).
     profile_directory = build_directory / "mull-profiles"
@@ -222,7 +223,11 @@ def run(build_directory: Path, base: str) -> int:
         sys.executable,
         str(test_program),
         "--",
-        *runner_arguments,
+        # A mutant is noticed once one test case fails; the rest of the cases would only take time (a mutant that
+        # survives still runs them all).
+        str(SEPARATE_RUNNER),
+        "--stop-at-first-failure",
+        *test_arguments,
     ]
     print("Mutated files:", *files, sep="\n  ")
     print("Test files:", *test_files, sep="\n  ")
