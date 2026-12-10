@@ -51,10 +51,9 @@ TEST_CASE("VRM 1.0 metadata: morph names, MToon hints, humanoid bones and expres
         }}
     })");
 
-    cooker::VrmExtractedMetadata Meta;
-    std::string Error;
-    REQUIRE(cooker::ExtractVrmAndMorphMetadata(Gltf, Meta, Error));
-    CHECK(Error.empty());
+    const core::Result<cooker::VrmExtractedMetadata> Extracted = cooker::ExtractVrmAndMorphMetadata(Gltf);
+    REQUIRE(Extracted);
+    const cooker::VrmExtractedMetadata& Meta = *Extracted;
     CHECK(Meta.IsVrm1);
     CHECK_FALSE(Meta.IsVrm0);
 
@@ -120,9 +119,9 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
         }}
     })");
 
-    cooker::VrmExtractedMetadata Meta;
-    std::string Error;
-    REQUIRE(cooker::ExtractVrmAndMorphMetadata(Gltf, Meta, Error));
+    const core::Result<cooker::VrmExtractedMetadata> Extracted = cooker::ExtractVrmAndMorphMetadata(Gltf);
+    REQUIRE(Extracted);
+    const cooker::VrmExtractedMetadata& Meta = *Extracted;
     CHECK(Meta.IsVrm0);
     CHECK(Meta.ExplicitBoneNodeIndices[static_cast<usize>(asset::HumanoidBoneId::Hips)] == 2);
 
@@ -153,23 +152,20 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
 }
 
 TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][vrm]") {
-    cooker::VrmExtractedMetadata Meta;
-    std::string Error;
-    CHECK_FALSE(
-        cooker::ExtractVrmAndMorphMetadata(
-            plana::test::ParseJsonText(
-                R"({"extensions": {"VRM": {"humanoid": {"humanBones": [{"bone": "hips", "node": "2"}]}}}})"
-            ),
-            Meta,
-            Error
+    const core::Result<cooker::VrmExtractedMetadata> Failed = cooker::ExtractVrmAndMorphMetadata(
+        plana::test::ParseJsonText(
+            R"({"extensions": {"VRM": {"humanoid": {"humanBones": [{"bone": "hips", "node": "2"}]}}}})"
         )
     );
-    CHECK(Error.find("extensions.VRM.humanoid.humanBones[0].node") != std::string::npos);
-    CHECK_FALSE(Meta.IsVrm0);
+    REQUIRE_FALSE(Failed);
+    CHECK(Failed.error().Code == core::ErrorCode::InvalidData);
+    CHECK(Failed.error().Message.find("extensions.VRM.humanoid.humanBones[0].node") != std::string::npos);
 
-    REQUIRE(cooker::ExtractVrmAndMorphMetadata(plana::test::ParseJsonText(R"({"nodes": []})"), Meta, Error));
-    CHECK_FALSE(Meta.IsVrm0);
-    CHECK_FALSE(Meta.IsVrm1);
-    CHECK(Meta.Expressions.empty());
+    const core::Result<cooker::VrmExtractedMetadata> Plain =
+        cooker::ExtractVrmAndMorphMetadata(plana::test::ParseJsonText(R"({"nodes": []})"));
+    REQUIRE(Plain);
+    CHECK_FALSE(Plain->IsVrm0);
+    CHECK_FALSE(Plain->IsVrm1);
+    CHECK(Plain->Expressions.empty());
 }
 #endif

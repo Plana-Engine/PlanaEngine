@@ -172,13 +172,14 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     Options.GenerateLods = false;
     Options.GenerateMipmaps = false;
     Options.LogicalPrefix = "engine://models/coat";
-    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+    const plana::core::Result<plana::cooker::GltfCookSummary> Cook = plana::cooker::CookGltfFile(
         (Temporary.Path / "coat.gltf").string(),
         (Temporary.Path / "cooked").string(),
         Options
     );
-    INFO("Cook error: " << Cook.ErrorMessage);
-    REQUIRE(Cook.Success);
+    if (!Cook) {
+        FAIL("Cook error: " << Cook.error().Message);
+    }
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -222,26 +223,28 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     CHECK_FALSE(plana::cooker::IsImageSourceExtension(".gltf"));
 
     const std::filesystem::path CookedDirectory = Temporary.Path / "cooked";
-    const plana::cooker::ImageCookSummary Cooked = plana::cooker::CookImageFile(
+    const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
         Source.string(),
         CookedDirectory.string(),
         "engine://particles/textures/sparkle_star",
         true,
         false
     );
-    INFO(Cooked.ErrorMessage);
-    REQUIRE(Cooked.Success);
-    CHECK(Cooked.Width == 64u);
-    CHECK(Cooked.Height == 64u);
-    const plana::cooker::ImageCookSummary Again =
+    if (!Cooked) {
+        FAIL(Cooked.error().Message);
+    }
+    CHECK(Cooked->Width == 64u);
+    CHECK(Cooked->Height == 64u);
+    const plana::core::Result<plana::cooker::ImageCookSummary> Again =
         plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "", true, false);
-    REQUIRE(Again.Success);
-    CHECK(Again.LogicalKey == "engine://textures/sparkle_star");
-    CHECK(Again.SkippedUpToDate);
-    CHECK_FALSE(
-        plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "textures/sparkle_star", true, false)
-            .Success
-    );
+    REQUIRE(Again);
+    CHECK(Again->LogicalKey == "engine://textures/sparkle_star");
+    CHECK(Again->SkippedUpToDate);
+    const plana::core::Result<plana::cooker::ImageCookSummary> NoRoot =
+        plana::cooker::CookImageFile(Source.string(), CookedDirectory.string(), "textures/sparkle_star", true, false);
+    REQUIRE_FALSE(NoRoot);
+    CHECK(NoRoot.error().Code == plana::core::ErrorCode::InvalidData);
+    CHECK(NoRoot.error().Message.find("content root") != std::string::npos);
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -277,14 +280,15 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     Options.GenerateLods = false;
     Options.GenerateMipmaps = false;
     Options.LogicalPrefix = "engine://models/big";
-    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+    const plana::core::Result<plana::cooker::GltfCookSummary> Cook = plana::cooker::CookGltfFile(
         (Temporary.Path / "big.gltf").string(),
         (Temporary.Path / "cooked").string(),
         Options
     );
-    INFO("Cook error: " << Cook.ErrorMessage);
-    REQUIRE(Cook.Success);
-    REQUIRE(Cook.SkeletonsCooked == 1u);
+    if (!Cook) {
+        FAIL("Cook error: " << Cook.error().Message);
+    }
+    REQUIRE(Cook->SkeletonsCooked == 1u);
 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
@@ -324,14 +328,13 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
     Options.GenerateLods = false;
     Options.GenerateMipmaps = false;
     Options.LogicalPrefix = "engine://models/big";
-    const plana::cooker::GltfCookSummary Cook = plana::cooker::CookGltfFile(
+    const plana::core::Result<plana::cooker::GltfCookSummary> Cook = plana::cooker::CookGltfFile(
         (Temporary.Path / "big.gltf").string(),
         (Temporary.Path / "cooked").string(),
         Options
     );
-    CHECK_FALSE(Cook.Success);
-    CHECK(Cook.SkeletonsCooked == 0u);
-    INFO("Cook error: " << Cook.ErrorMessage);
-    CHECK(Cook.ErrorMessage.find(std::to_string(JointCount) + " joints") != std::string::npos);
+    REQUIRE_FALSE(Cook);
+    CHECK(Cook.error().Code == plana::core::ErrorCode::Unsupported);
+    CHECK(Cook.error().Message.find(std::to_string(JointCount) + " joints") != std::string::npos);
 #endif
 }

@@ -200,14 +200,10 @@ asset::MmdRigData BuildRig(const MmdSource& Source, const std::unordered_map<usi
 
 }  // namespace
 
-bool BuildMmdRigFromGltfExtras(
+core::Result<asset::MmdRigData> BuildMmdRigFromGltfExtras(
     const core::Json& GltfJson,
-    const std::unordered_map<usize, u32>& NodeToJoint,
-    asset::MmdRigData& OutRig,
-    std::string& OutError
+    const std::unordered_map<usize, u32>& NodeToJoint
 ) {
-    OutRig = asset::MmdRigData{};
-    OutError.clear();
     // The glTF root and `extras` carry keys of other tools; `extras.mmd` is ours and is read strictly.
     core::JsonObjectReader Gltf(GltfJson, "", core::JsonObjectReader::UnknownKeys::Allow);
     std::optional<MmdSource> Source;
@@ -219,17 +215,16 @@ bool BuildMmdRigFromGltfExtras(
             (void)Reader.Finish(MmdError);
         }
     });
-    if (!Gltf.Finish(OutError)) {
-        return false;
+    if (std::string Error; !Gltf.Finish(Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     if (!MmdError.empty()) {
-        OutError = std::move(MmdError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(MmdError));
     }
-    if (Source) {
-        OutRig = BuildRig(*Source, NodeToJoint);
+    if (!Source) {
+        return asset::MmdRigData{};
     }
-    return true;
+    return BuildRig(*Source, NodeToJoint);
 }
 
 }  // namespace plana::cooker

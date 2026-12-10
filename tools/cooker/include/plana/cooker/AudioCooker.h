@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -32,18 +33,15 @@ struct DecodedAudio {
     }
 };
 
-struct AudioCookResult {
-    bool Success = false;
+struct CookedAudio {
     core::Uuid ContentHash{};
     std::vector<u8> ContainerBytes;
     u64 TotalFrames = 0;
     u32 PacketCount = 0;
     u32 PreSkipSamples = 0;
-    std::string ErrorMessage;
 };
 
 struct AudioCookSummary {
-    bool Success = false;
     std::string LogicalKey;
     std::string CookedRelativePath;
     core::Uuid ContentHash{};
@@ -51,7 +49,6 @@ struct AudioCookSummary {
     u64 TotalFrames = 0;
     u32 Channels = 0;
     std::string ManifestPath;
-    std::string ErrorMessage;
 };
 
 // True for the source extensions CookAudioFile reads (.wav .flac .mp3 .ogg, any case).
@@ -59,15 +56,13 @@ struct AudioCookSummary {
 
 // Decodes an encoded source file held in memory to 48 kHz float PCM (mono stays mono, everything else becomes
 // stereo). Extension picks OGG Vorbis; other data goes to miniaudio's WAV / FLAC / MP3 decoders.
-[[nodiscard]] bool DecodeAudioSource(
+[[nodiscard]] core::Result<DecodedAudio> DecodeAudioSource(
     std::span<const u8> EncodedBytes,
-    std::string_view Extension,
-    DecodedAudio& OutAudio,
-    std::string& OutError
+    std::string_view Extension
 );
 
 // Encodes 48 kHz PCM (1 or 2 channels) to a .paudio container.
-[[nodiscard]] AudioCookResult CookAudioData(
+[[nodiscard]] core::Result<CookedAudio> CookAudioData(
     const DecodedAudio& Audio,
     const core::Uuid& SourceHash,
     const AudioCookOptions& Options = {}
@@ -75,7 +70,7 @@ struct AudioCookSummary {
 
 // Cooks one source file into OutputCookedPhysicalDirectory/<content hash>.passet and merges its entry
 // ({"cooked_path", "content_hash", "kind": "Audio"}) into asset_manifest.json there.
-[[nodiscard]] AudioCookSummary CookAudioFile(
+[[nodiscard]] core::Result<AudioCookSummary> CookAudioFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedPhysicalDirectory,
     const AudioCookOptions& Options = {}
