@@ -487,7 +487,8 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     EarlyReader.Stage = SystemStage::PrePhysics;
     EarlyReader.Reads = plana::world::Access<BumpMessage>();
     EarlyReader.Run = [](SystemContext& /*Context*/) {};
-    REQUIRE(Scheduler.AddSystem(std::move(EarlyReader)));
+    const bool EarlyReaderAdded = Scheduler.AddSystem(std::move(EarlyReader)).has_value();
+    REQUIRE(EarlyReaderAdded);
     Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("game.early_reader") != std::string::npos);
     CHECK(Error.find("BumpMessage") != std::string::npos);
