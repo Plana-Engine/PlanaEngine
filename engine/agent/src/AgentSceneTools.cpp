@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
@@ -18,37 +19,34 @@
 
 namespace plana::agent {
 
-bool AgentDispatcher::HandleSceneLoad(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Params) {
     if (!Params.Contains("path") || !Params["path"].IsString()) {
-        OutError = "missing string parameter 'path'";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
     }
     const auto& Path = *Params["path"].AsString();
-    if (ResolveAgentReadPath(TargetRuntime, Path, OutError).empty()) {
-        return false;
+    if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
+        return core::Fail(std::move(Physical).error());
     }
-    if (!TargetRuntime.LoadScene(Path, OutError)) {
-        return false;
+    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     PLANA_LOG_INFO(Agent, "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
-    OutResult = core::Json{
+    return core::Json{
         {"loaded", true},
         {"path", Path},
         {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandleSceneSave(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Params) {
     if (!Params.Contains("path") || !Params["path"].IsString()) {
-        OutError = "missing string parameter 'path'";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "missing string parameter 'path'");
     }
     const auto& Path = *Params["path"].AsString();
-    const std::string PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path, OutError);
-    if (PhysicalPath.empty()) {
-        return false;
+    core::Result<std::string> PhysicalPath = ResolveAgentWritePath(TargetRuntime, Path);
+    if (!PhysicalPath) {
+        return core::Fail(std::move(PhysicalPath).error());
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
     if (UndoJournal != nullptr) {
@@ -72,8 +70,8 @@ bool AgentDispatcher::HandleSceneSave(const core::Json& Params, core::Json& OutR
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
-    if (!TargetRuntime.SaveScene(Path, OutError, &Skipped, &Prefabs)) {
-        return false;
+    if (std::string Error; !TargetRuntime.SaveScene(Path, Error, &Skipped, &Prefabs)) {
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Error));
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
@@ -83,61 +81,66 @@ bool AgentDispatcher::HandleSceneSave(const core::Json& Params, core::Json& OutR
     for (const core::Uuid& Id : Skipped) {
         SkippedJson.PushBack(Id.ToString());
     }
-    OutResult = core::Json{
+    return core::Json{
         {"saved", true},
-        {"path", PhysicalPath},
+        {"path", *PhysicalPath},
         {"edited_entities", EditedEntities},
         {"skipped_uuids", std::move(SkippedJson)},
         {"prefabs", std::move(PrefabsJson)},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*Params*/) {
     // Copy: LoadScene replaces the loaded path it is read from.
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
-        OutError = "no scene file is loaded (scene_clear leaves none); use scene_load with a path";
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "no scene file is loaded (scene_clear leaves none); use scene_load with a path"
+        );
     }
     const usize DiscardedEdits = TargetRuntime.GetSceneEdits().GetEntityCount();
-    if (!TargetRuntime.LoadScene(Path, OutError)) {
-        return false;
+    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     PLANA_LOG_INFO(Agent, "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
-    OutResult = core::Json{
+    return core::Json{
         {"reloaded", true},
         {"path", Path},
         {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
         {"discarded_edited_entities", DiscardedEdits},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandleSceneClear(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    std::string NewName;
-    if (!ReadOptionalString(Params, "scene_name", "empty", NewName, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const std::string NewName = Reader.ReadString("scene_name", "empty");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     TargetRuntime.ClearWorldScene(NewName);
-    OutResult = core::Json{
+    return core::Json{
         {"cleared", true},
         {"scene_name", NewName},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandleTuningGet(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
-    std::string Domain = "all";
-    if (!ReadOptionalString(Params, "domain", "all", Domain, OutError)) {
-        return false;
+core::Result<core::Json> AgentDispatcher::HandleTuningGet(const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const std::string Domain = Reader.ReadString("domain", "all");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, OutResult, OutError);
+    core::Json Inspected;
+    if (std::string Error; !TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, Inspected, Error)) {
+        return core::Fail(core::ErrorCode::NotFound, std::move(Error));
+    }
+    return Inspected;
 }
 
-bool AgentDispatcher::HandleTuningPatch(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
     // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing 'domain' or a missing
     // or non-object 'patch'.
     const std::string Domain = *Params["domain"].AsString();
@@ -145,43 +148,43 @@ bool AgentDispatcher::HandleTuningPatch(const core::Json& Params, core::Json& Ou
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    return TargetRuntime.GetTuningDomainRegistry()
-        .PatchDomain(Domain, Params["patch"], ProfileName, OutResult, OutError);
+    core::Json Patched;
+    if (std::string Error;
+        !TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName, Patched, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    }
+    return Patched;
 }
 
-bool AgentDispatcher::HandleMaterial(
-    std::string_view Action,
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
-    if (Action == "inspect") {
-        std::string Target;
-        if (!ReadOptionalString(Params, "target", {}, Target, OutError)) {
-            return false;
-        }
-        return InspectMaterials(TargetRuntime, Target, OutResult, OutError);
+core::Result<core::Json> AgentDispatcher::HandleMaterial(std::string_view Action, const core::Json& Params) {
+    AgentParamsReader Reader(Params);
+    const std::string Target = Action == "inspect" ? Reader.ReadString("target") : std::string{};
+    const std::string Path = Action == "inspect" ? std::string{} : Reader.ReadString("path");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    std::string Path;
-    if (!ReadOptionalString(Params, "path", {}, Path, OutError)) {
-        return false;
+    if (Action == "inspect") {
+        return InspectMaterials(TargetRuntime, Target);
     }
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeMaterialChange(TargetRuntime);
     }
     if (Action == "reset") {
-        OutResult = core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
-        return true;
+        return core::Json{{"reset", ResetMaterialOverrides(TargetRuntime, Path)}};
     }
     if (Path.empty()) {
-        OutError = "material_patch needs path (<model>/mat_<n>, from material_inspect)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "material_patch needs path (<model>/mat_<n>, from material_inspect)"
+        );
     }
     if (!Params.Contains("fields")) {
-        OutError = "material_patch needs fields (an object of .cook.json material keys)";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "material_patch needs fields (an object of .cook.json material keys)"
+        );
     }
-    return PatchMaterial(TargetRuntime, Path, Params["fields"], OutResult, OutError);
+    return PatchMaterial(TargetRuntime, Path, Params["fields"]);
 }
 
 }  // namespace plana::agent

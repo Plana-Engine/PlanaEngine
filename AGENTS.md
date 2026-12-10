@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 ### Before a Pull Request
 ```powershell
 # PC: merge origin/main, format, windows-debug build, clang-tidy on changed files, full test suite, then in WSL the Linux
-# build and tests, changed-line coverage and mutation testing; PASS/FAIL per step
+# build and tests and changed-line coverage (-Mutation adds mutation testing, which CI always runs); PASS/FAIL per step
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
 # Once per PC: the WSL distro of the Linux steps
 powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
@@ -125,7 +125,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Open it as a draft only when it is unfinished or must not merge before another pull request (stacked or overlapping), and mark it ready (`gh pr ready <number>`) once it may merge; a draft never merges.
   CI runs the fast jobs on the pull request, and the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
   A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
-  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files, the full test suite, and in WSL the Linux build and tests with CI's changed-line coverage and mutation checks); CI runs the rest.
+  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files, the full test suite, and in WSL the Linux build and tests with CI's changed-line coverage check); CI runs the rest.
   `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
   Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
   A PR fixing a bug an earlier PR introduced adds a `Fixes-regression-from: #N` line to its description (feeds `scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.
