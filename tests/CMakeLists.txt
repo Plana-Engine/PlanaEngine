@@ -63,6 +63,7 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabScene.cpp
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
+    world/TestSceneSerializer.cpp
     world/TestSystemScheduler.cpp
     world/TestSystemWorld.cpp
     world/TestTransformHierarchy.cpp
