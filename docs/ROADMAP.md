@@ -39,8 +39,8 @@ flowchart TB
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
-    class M0,M11,S1 done
-    class S2,S3,S4,S5 stage
+    class M0,M11,M12,S1,S2 done
+    class S3,S4,S5 stage
 ```
 
 - **마일스톤은 엔진 기능 하나 (확정)**: 마일스톤 하나는 엔진 기능 하나이고, 그 기능의 범위·완료 조건·후보를 모두 그 마일스톤 절에만 적습니다.
@@ -140,6 +140,7 @@ flowchart TB
     Fast Restart(M21) 전까지 씬은 파일 상태로 다시 시작합니다.
 - **진행**: AI 채팅의 채팅·승인·재빌드 후 재시작을 만들었고 가짜 ACP 에이전트로 CI에서 검증합니다.
   사용자 PC에서 실행기로 연 DevTools의 AI 채팅이 Claude Code와 연결되어 답하는 것을 확인했고, 승인 버튼과 실제 재빌드 후 재시작은 Stage 2 샘플 작업에 쓰며 다듬습니다.
+  완료 조건 중 "둘 이상의 에이전트 비교"는 아직 하지 않았습니다(2026-12-10 기준 연결을 확인한 것은 Claude Code뿐이고, Codex·Gemini CLI로 같은 작업을 해 본 기록이 없음).
   설계는 ARCHITECTURE 3.6 "DevTools AI 채팅".
 - **플레이 중 고치기 도구 (완료)**: 플레이 중 고치기를 돕는 장치는 이 마일스톤에 넣습니다.
   - **엔진 로그 읽기**: AI가 `log_read`로 최근 경고·오류를 읽고, 채팅은 메시지마다 새 오류·경고 수를 알려 줍니다.
@@ -209,7 +210,7 @@ flowchart TB
 
 ---
 
-## M12: Prefabs (`plana::world`, `plana::runtime`, `plana::agent`)
+## M12: Prefabs (`plana::world`, `plana::runtime`, `plana::agent`) (완료)
 **목표**: 게임이 실행 중에 만드는 물체(총알·캐릭터·총기)를 C++ 코드에 값을 적어 만들지 않고, **`.prefab.json` 프리팹을 `Commands.SpawnPrefab` 하나로 띄우는 방식**으로 만듭니다.
 씬 로드·게임 스폰·에이전트 스폰(이후 M26 셀 스트리밍)이 같은 스폰 경로를 쓰고, Stage 2 샘플의 총알·캐릭터·총기를 프리팹으로 바꿔 검증합니다.
 개발은 플레이하며 하므로(M9), 프리팹 만들기·고치기도 게임을 멈추지 않고 합니다.
@@ -260,10 +261,10 @@ flowchart TB
   - **원본이 바뀌면 실행 중 인스턴스에 반영**: 프리팹 파일이 바뀌면(저장·외부 편집) 위 핫리로드 규칙으로 살아 있는 인스턴스에 반영합니다.
   - **에이전트 명령**: `prefab_create`(엔티티 → 프리팹), `prefab_spawn`, 프리팹 원본 수정 명령을 MCP 도구로 1:1 노출하고, 기존 변경 RPC와 같은 선검증 + 트랜잭션 규약을 따릅니다.
     AI 답변 하나 되돌리기(`AgentUndoJournal`)가 프리팹 생성·수정·스폰도 되돌립니다.
-- **Stage 2 샘플 전환**: First Person Sample 총알을 먼저 바꿔 런타임 스폰의 본보기로 삼습니다(지금 `SpawnBall`이 메시·색·콜라이더·감쇠·CCD를 C++에 적어 만들고, 발사기는 `projectile_prefab` 경로를 받게 됨).
-  이어서 Third Person Sample 캐릭터와 First Person Sample 총기를 프리팹으로 바꿉니다.
-- **ECS 규모 회귀 벤치마크 (프리팹 착수 전 선행, `plana::world`)**: 1천·1만·10만 엔티티(25% 계층) 기준 `Each`·`SyncTransforms`·대량 스폰 시간을 측정하는 Catch2 벤치마크를 추가해 기준선을 확보하고, 프리팹 도입으로 생기는 성능 회귀를 감지합니다.
-  Release 실측 기준선(10만 엔티티): `Each<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
+- **Stage 2 샘플 전환 (완료)**: First Person Sample 총알(`projectile_ball`)은 게임이 `Commands.SpawnPrefab`으로 띄우고, 총(`first_person_gun`: 부품·총구 화염·발사기)과 Third Person Sample 마네킹(`player_mannequin`)은 씬에 놓인 프리팹 인스턴스입니다.
+  총의 발사기가 총구 화염을 가리키므로 발사기도 총 프리팹 루트로 옮겼고, 발사기는 부모 카메라의 시선으로 쏩니다(씬의 다른 엔티티는 인스턴스 안을 가리키지 않는 규칙).
+- **ECS 규모 회귀 벤치마크는 M15로 옮김**: 프리팹이 한 번에 띄우는 엔티티가 수십 개라 M12에서는 규모 문제가 드러나지 않았습니다.
+  엔티티 수가 처음 늘어나는 M15 NPC와 함께 변경 감지를 다룰 때 측정합니다(M15 "ECS 규모 벤치마크와 변경 감지").
 - **완료 조건 밖 후보** (근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.8·4): Bevy 비교에서 나온 구현안입니다.
   프리팹 구현 때 실제 필요(대량 스폰 시간, 게임 모듈이 인스턴스 완성 시점을 기다려야 하는지)를 확인하고 정합니다.
   씬·프리팹 파일 형식은 바꾸지 않습니다.
@@ -277,11 +278,10 @@ flowchart TB
   - `PLANA_HEADLESS_ONLY=ON` 프리팹 스폰 검증 통과: 재로드 후 인스턴스 안 UUID 동일, 프리팹 하나가 한 틱에 통째로 들어옴, `Commands.SpawnPrefab`이 돌려준 `EntityRef`가 같은 틱 물리 전에 살아 있음, 씬 로드·게임 스폰·에이전트 `prefab_spawn`이 같은 경로를 탐
   - First Person Sample 총알·총기와 Third Person Sample 캐릭터가 프리팹에서 스폰되고, 샘플 C++ 코드에 이 물체들의 컴포넌트 값이 남지 않음
   - 플레이 중 에이전트 명령만으로 엔티티를 프리팹으로 저장 → 스폰 → 원본 수정 → 살아 있는 인스턴스 반영 → 되돌리기까지 하는 MCP E2E 시나리오 통과, 인스턴스 안 수정이 저장 시 프리팹 원본에 필드 단위로만 반영됨
-  - ECS 규모 벤치마크가 위 기준선 대비 회귀 없음
 
 ---
 
-## Stage 2: 샘플 게임 2종 (First Person Sample · Third Person Sample)
+## Stage 2: 샘플 게임 2종 (First Person Sample · Third Person Sample) (완료)
 **목표**: 입력·캐릭터 이동·카메라·물리·레이캐스트 같은 기본 게임플레이 기능을 **장르 표준 샘플 게임 두 개**로 실전 검증하고, 새 게임을 시작할 때 복사해 쓰는 출발점으로 삼습니다.
 
 - **성격: 장르 표준 샘플 (저장소에 커밋)**
@@ -293,7 +293,7 @@ flowchart TB
 - **프로젝트 (확정)**: `games/first_person_sample/`, `games/third_person_sample/`.
   폴더 이름이 `plana_project.json`의 `name`, `game://` 마운트, 게임 시스템 이름 접두사가 되므로 나중에 바꾸지 않습니다.
 - **First Person Sample**: 1인칭 시점으로 걷기·질주·점프, 마우스로 시점 회전(커서 잠금), `primary_action`으로 CCD 구 강체를 쏘아 쌓아 둔 블럭 더미를 물리로 무너뜨립니다.
-  총은 카메라를 따라가는 내장 도형 메시입니다.
+  총은 카메라의 자식으로 놓인 프리팹(내장 도형 메시)이고, 공도 프리팹으로 띄웁니다.
 - **Third Person Sample**: 표준 마네킹(`ual_mannequin`, ARCHITECTURE "표준 휴머노이드")이 걷기·달리기·점프로 계단·경사로·높이가 다른 발판이 있는 코스를 지나 목표 발판(트리거 콜라이더)에 닿습니다. 3인칭 스프링암 카메라는 벽에 막히면 당겨집니다.
 - **샘플을 위해 넣은 엔진 기능**: `FirstPersonCamera` 카메라 리그와 마우스 잠금(`lock_mouse`), 트리거 콜라이더의 겹침 이벤트, 내장 도형 `capsule`·`cylinder`·`cone`·`ramp`, 표준 휴머노이드 규격과 표준 마네킹, Debug 빌드에서도 부드럽게 돌도록 핵심 모듈 최적화와 수직동기화 틱 페이싱.
 - **Debug 빌드 물리 비용** (기준 PC, 1080p Headless, 계속 움직이는 상자): 300개 2.0ms, 1000개 4.9ms, 2000개 9.8ms/프레임.
@@ -305,8 +305,10 @@ flowchart TB
   - AI 직접 플레이: 에이전트가 MCP `sim_step` 입력만으로 First Person Sample에서 블럭을 쏘아 위치가 바뀌는 것을, Third Person Sample에서 점프로 높은 발판에 오르는 것을 확인하는 자동 테스트
   - 샘플마다 고정 시점 골든 이미지 1장 이상
 - **산출물**: 샘플 게임 프로젝트 2개, 추가한 장르 중립 엔진 기능, 샘플을 만들며 드러난 편집·제작 불편 목록(M22 범위 재계획에 사용)
-- **진행**: 두 샘플 첫 버전과 AI 직접 플레이 테스트가 들어갔고, 기준 PC Debug 빌드에서 실행기로 두 샘플을 열어 약 60 FPS를 확인했습니다.
-  골든 이미지, Release 성능 게이트 측정, 편집·제작 불편 목록 정리, 총알·캐릭터·총기의 M12 프리팹 전환이 남았습니다.
+- **결과**: 두 샘플과 AI 직접 플레이 테스트, 샘플마다 골든 이미지 1장(CI)이 들어갔고, 총알·총·캐릭터는 M12 프리팹입니다.
+  기준 PC Debug 빌드에서 실행기로 두 샘플을 열어 약 60 FPS를 확인했습니다.
+  Release Headless 1080p 측정(2026-12-08, 1,200프레임): GPU 0.25~0.29ms, 프레임 벽시계 0.30~0.39ms, VRAM 최대 378MB로 성능 게이트(GPU 6.0ms, 60 FPS)와 8GB 예산 안입니다(씬이 작아 그리는 물체 38~75개).
+  편집·제작 불편 목록은 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)이고, M21·M22 범위를 다시 정할 때 씁니다.
 - **완료 기준**: 두 샘플을 실행기에서 처음부터 플레이할 수 있고, 총알·캐릭터·총기가 M12 프리팹으로 스폰되며(1인칭: 이동·조준·발사로 블럭 더미를 무너뜨림, 3인칭: 코스를 걷고 뛰고 점프해 끝까지 도달), 위 자동 테스트와 골든이 CI에서 통과
 
 ---
@@ -363,6 +365,9 @@ flowchart TB
 - **조종 관계 통일**: 추적자가 `CharacterControllerComponent`를 함께 쓰기 전에 판단합니다.
   지금 "누가 무엇을 조종하는가"는 `gameplay::PlayerCharacterControlComponent`(붙은 캐릭터를 로컬 플레이어가 조종), 게임 모듈이 만들 탑승자↔운전자 링크, 카메라 리그의 `Target`/`Focus`(`EntityRef`)에 흩어져 있습니다.
   컨트롤러(플레이어 또는 AI) → 조종 대상 하나의 `world::EntityRef` 관계로 통일해 입력 라우팅·카메라 추적·승하차가 같은 원본을 읽게 하는 안이고, 기존 씬은 마이그레이션 스크립트로 변환합니다.
+- **ECS 규모 벤치마크와 변경 감지 (`plana::world`)**: NPC가 늘어 엔티티 수가 처음 커지는 이 마일스톤에서 함께 다룹니다.
+  1천·1만·10만 엔티티(25% 계층) 기준 `Each`·`SyncTransforms`·대량 스폰 시간을 재는 Catch2 벤치마크로 기준선을 잡고, 바뀐 컴포넌트만 처리하는 변경 감지(근거: [BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4)가 필요한지 이 수치로 정합니다.
+  M12 착수 전 Release 실측(10만 엔티티, 벤치마크 코드는 커밋하지 않음): `Each<Transform>` 1.13ms(삭제·재생성으로 dense 순서가 섞인 뒤 2.50ms), 25% 계층 `SyncTransforms` 2.19ms(틱당 2회 + 렌더 씬 구성 1회로 프레임당 3~4회 호출), 빈 슬롯 5만 개 상태에서 2만 개 재생성 65ms.
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플에서 추적자가 순찰 → 소리·시야로 플레이어 감지 → 문을 지나 추적 → 숨은 플레이어를 놓침 → 수색 후 복귀를 거치는 Headless 시나리오 통과
   - 같은 입력으로 1,000프레임 재현 시 NPC 위치·상태 오차 `0.0`(멀티스레드 포함)
@@ -592,7 +597,7 @@ flowchart TB
 
 ## M22: Editor (`plana::ui`, `plana::devtools`, `plana::agent`, `plana::world`, `plana::runtime`, `tools/cooker`)
 **목표**: **사람(DevTools)과 AI(MCP 에이전트)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로**를 완성하고, DevTools를 M16 `plana::ui`로 옮겨 Editor로 바꿉니다.
-범위는 Stage 2·3 샘플을 만들며 겪은 편집 불편 목록으로 Stage 3 종료 재계획 때 확정합니다.
+범위는 Stage 2·3 샘플을 만들며 겪은 편집 불편 목록(Stage 2: [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md))으로 Stage 3 종료 재계획 때 확정합니다.
 
 - **핵심 산출물**
   - **DevTools를 `plana::ui`로 (확정)**: DevTools의 모든 패널을 M16 `plana::ui`로 옮기고 Dear ImGui를 엔진에서 뺍니다.
@@ -734,7 +739,7 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 **목표**: Stage 1~2에서 다듬은 캐릭터·프리팹 자산을 수 km² 규모의 심리스(Seamless) 오픈월드로 확장
 
 - **핵심 산출물**
-  - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M12 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지).
+  - **ECS 규모 대응 (스트리밍 착수 전 선행, `plana::world`)**: 스트리밍이 셀 단위 대량 스폰·해제를 반복하므로, M15 ECS 규모 벤치마크 기준선으로 확장성 병목을 찾아 해소합니다(결정적 순회 순서 유지).
     계층 표현은 `ChildOf` 컴포넌트이며 씬·프리팹 형식은 바뀌지 않습니다(확정).
   - 대규모 월드 좌표 정밀도 검증(수십 km 영역 Camera-Relative Rendering 및 `JPH_DOUBLE_PRECISION` 물리 무결성 검증)
   - 월드 파티션(Grid Cell) 기반 비동기 스트리밍 로더 & 언로더(M12 `.prefab.json` 대량 배치·스트리밍 연동, `.pak` 청크 단위 스트리밍)
@@ -776,7 +781,7 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 - **완료 조건 (Exit Criteria)**
   - 최소 4km × 4km 테스트 월드에서 고속 이동·차량 주행 시 메모리·VRAM 누수 및 스트리밍 히치(Hitch) 없이 60 FPS 유지
   - 스트리밍 셀 로드/언로드, `BC1`~`BC7` 텍스처 스트리밍 및 대규모 프리팹 스폰 Headless 자동 스트레스 테스트 통과
-  - ECS 규모 벤치마크(10만 엔티티, 25% 계층)가 M12 기준선 대비 개선되고, 프리팹 대량 스폰(2만 엔티티)이 단일 프레임 히치 없이 완료
+  - ECS 규모 벤치마크(10만 엔티티, 25% 계층)가 M15 기준선 대비 개선되고, 프리팹 대량 스폰(2만 엔티티)이 단일 프레임 히치 없이 완료
 
 ---
 
@@ -867,7 +872,6 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
 ---
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
-- **Stage 2 마무리**: 두 샘플의 골든 이미지와 Release 성능 게이트를 채우고, 총알·캐릭터·총기를 M12 프리팹으로 바꾸며, 샘플을 만들며 겪은 편집·제작 불편 목록을 정리합니다(M22 범위 재계획에 사용).
 - **기반 마무리**: 진행 중인 리플렉션 목록, 컴포넌트 재구성, 남은 모듈의 `core::Json`으로 JSON 읽기 경로 통일을 마칩니다.
 - **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나누고(`AgentDispatcher.cpp`·`DevToolsApp.cpp`), 파티클 방출 계산(`ParticleSimulation`)과 이펙트 파서를 `plana::runtime`으로 옮겨 `plana::world`에는 데이터만 남기며, 서비스 안에 숨은 엔티티별 상태를 컴포넌트로 옮깁니다.
 - 이어서 Stage 3 공포 샘플의 뼈대를 만들고 M13으로 넘어갑니다.
