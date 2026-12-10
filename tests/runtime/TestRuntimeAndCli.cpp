@@ -391,17 +391,17 @@ public:
         return "stage_order_probe";
     }
 
-    bool OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems, std::string& OutError) override {
+    plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
         // Names outside the module's own prefix are refused.
-        std::string PrefixError;
-        RejectedForeignName = !Systems.Add<ProbeWorld>(
+        const plana::core::Result<void> Foreign = Systems.Add<ProbeWorld>(
             plana::world::SystemPlacement{
                 .Name = "physics.extra",
                 .Stage = plana::world::SystemStage::Input,
             },
-            [](ProbeWorld& /*World*/) {},
-            PrefixError
+            [](ProbeWorld& /*World*/) {}
         );
+        RejectedForeignName = !Foreign && Foreign.error().Code == plana::core::ErrorCode::InvalidData &&
+            Foreign.error().Message == "game system 'physics.extra' must be named 'stage_order_probe.<system>'";
         const auto Add = [&](const std::string& Name,
                              plana::world::SystemStage Stage,
                              std::vector<std::string> After,
@@ -411,31 +411,34 @@ public:
             Description.Stage = Stage;
             Description.After = std::move(After);
             Description.Before = std::move(Before);
-            return Systems.Add<ProbeWorld>(
-                std::move(Description),
-                [this, Name](ProbeWorld& World) {
-                    const plana::world::FixedTime& Time = World.GetResource<plana::world::FixedTime>();
-                    Ran.push_back(Name);
-                    LastSimTick = Time.Tick;
-                    // The scene has no Player entity: a default one reads slot 0, this machine's input.
-                    SawResolvedInput = SawResolvedInput ||
-                        !World.GetResource<plana::gameplay::PlayerInputs>()
-                             .ForPlayer(plana::gameplay::PlayerComponent{})
-                             .ActiveContext.empty();
-                    AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
-                },
-                OutError
-            );
+            return Systems.Add<ProbeWorld>(std::move(Description), [this, Name](ProbeWorld& World) {
+                const plana::world::FixedTime& Time = World.GetResource<plana::world::FixedTime>();
+                Ran.push_back(Name);
+                LastSimTick = Time.Tick;
+                // The scene has no Player entity: a default one reads slot 0, this machine's input.
+                SawResolvedInput = SawResolvedInput ||
+                    !World.GetResource<plana::gameplay::PlayerInputs>()
+                         .ForPlayer(plana::gameplay::PlayerComponent{})
+                         .ActiveContext.empty();
+                AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
+            });
         };
-        return Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}) &&
-            Add("stage_order_probe.pre_physics",
-                plana::world::SystemStage::PrePhysics,
-                {"runtime.root_motion_handoff"},
-                {"runtime.ragdoll_activation"}) &&
-            Add("stage_order_probe.post_physics",
-                plana::world::SystemStage::PostPhysics,
-                {},
-                {"runtime.humanoid_post_physics"});
+        for (plana::core::Result<void> Added : {
+                 Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
+                 Add("stage_order_probe.pre_physics",
+                     plana::world::SystemStage::PrePhysics,
+                     {"runtime.root_motion_handoff"},
+                     {"runtime.ragdoll_activation"}),
+                 Add("stage_order_probe.post_physics",
+                     plana::world::SystemStage::PostPhysics,
+                     {},
+                     {"runtime.humanoid_post_physics"}),
+             }) {
+            if (!Added) {
+                return Added;
+            }
+        }
+        return {};
     }
 
     std::vector<std::string> Ran;
