@@ -653,13 +653,18 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
                 (std::istreambuf_iterator<char>(SidecarIn)),
                 std::istreambuf_iterator<char>()
             );
-            asset::HumanoidAvatarData OverrideAvatar{};
-            std::string SidecarError;
-            if (asset::HumanoidAvatarFromJsonText(SidecarText, OverrideAvatar, SidecarError, &UnifiedSkeleton)) {
-                OverrideAvatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
-                return OverrideAvatar;
+            core::Result<asset::HumanoidAvatarData> OverrideAvatar =
+                asset::HumanoidAvatarFromJsonText(SidecarText, &UnifiedSkeleton);
+            if (OverrideAvatar) {
+                OverrideAvatar->SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
+                return std::move(OverrideAvatar).value();
             }
-            PLANA_LOG_WARN(Cooker, "Sidecar avatar '{}' ignored: {}", OptionalSidecarAvatarJson.string(), SidecarError);
+            PLANA_LOG_WARN(
+                Cooker,
+                "Sidecar avatar '{}' ignored: {}",
+                OptionalSidecarAvatarJson.string(),
+                OverrideAvatar.error().Message
+            );
         }
     }
 

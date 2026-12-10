@@ -53,10 +53,7 @@ TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[as
 
 TEST_CASE("Material rule fields share one vocabulary between cook.json and material_patch", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
-    MaterialBinaryDescription Description{};
-    std::string Error;
-
-    REQUIRE(
+    plana::core::Result<MaterialBinaryDescription> Applied =
         plana::asset::ApplyMaterialRuleFields(
             plana::core::Json{
                 {"match", "ignored by the rule fields"},
@@ -72,10 +69,12 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
                 {"clearcoat", {0.8, 0.1}},
                 {"detail_uv_scale", 16.0},
             },
-            Description,
-            Error
-        )
-    );
+            MaterialBinaryDescription{}
+        );
+    if (!Applied) {
+        FAIL(Applied.error().Message);
+    }
+    const MaterialBinaryDescription Description = *Applied;
     CHECK(Description.Ior == 1.33f);
     CHECK(Description.SpecularColorFactor == std::array<plana::f32, 3>{1.0f, 0.5f, 1.0f});
     CHECK(Description.ClearcoatFactor == 0.8f);
@@ -93,29 +92,31 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
     const plana::core::Json Described = plana::asset::DescribeMaterialRuleFields(Description);
     CHECK(Described["role"] == "Hair");
     CHECK(Described["shading_model"] == "Toon");
-    MaterialBinaryDescription Copy{};
-    REQUIRE(plana::asset::ApplyMaterialRuleFields(Described, Copy, Error));
-    CHECK(plana::asset::DescribeMaterialRuleFields(Copy) == Described);
+    plana::core::Result<MaterialBinaryDescription> Copy =
+        plana::asset::ApplyMaterialRuleFields(Described, MaterialBinaryDescription{});
+    REQUIRE(Copy.has_value());
+    CHECK(plana::asset::DescribeMaterialRuleFields(*Copy) == Described);
 
-    // A malformed value fails and leaves the desc untouched.
-    const plana::asset::MaterialPartRole RoleBefore = Description.PartRole;
-    CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description, Error)
-    );
-    CHECK_FALSE(Error.empty());
-    CHECK(Description.PartRole == RoleBefore);
+    // A malformed value fails with InvalidData naming the key.
+    const plana::core::Result<MaterialBinaryDescription> BadOutline =
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"role", "Cloth"}, {"outline", 1}}, Description);
+    REQUIRE_FALSE(BadOutline.has_value());
+    CHECK(BadOutline.error().Code == plana::core::ErrorCode::InvalidData);
+    CHECK(BadOutline.error().Message.find("outline") != std::string::npos);
     CHECK_FALSE(
         plana::asset::ApplyMaterialRuleFields(
             plana::core::Json{{"toon_params", plana::core::Json::MakeArray()}},
-            Description,
-            Error
+            Description
         )
+            .has_value()
     );
     CHECK_FALSE(
-        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description, Error)
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"shading_model", "Hologram"}}, Description).has_value()
     );
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"ior", 0.5}}, Description, Error));
-    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description, Error));
+    CHECK_FALSE(plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"ior", 0.5}}, Description).has_value());
+    CHECK_FALSE(
+        plana::asset::ApplyMaterialRuleFields(plana::core::Json{{"detail_uv_scale", 0.0}}, Description).has_value()
+    );
 
     CHECK(plana::asset::IsMaterialRuleField("toon_params"));
     CHECK_FALSE(plana::asset::IsMaterialRuleField("face_sdf"));

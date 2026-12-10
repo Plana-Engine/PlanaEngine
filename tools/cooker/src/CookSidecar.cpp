@@ -54,13 +54,10 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     }
     asset::MaterialBinaryDescription Scratch{};
     for (usize Index = 0; Index < Parsed.Materials.size(); ++Index) {
-        if (!asset::ApplyMaterialRuleFields(
-                Parsed.Materials[Index].LookFields,
-                Scratch,
-                Error,
-                Reader.ElementPath("materials", Index)
-            )) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        core::Result<asset::MaterialBinaryDescription> Checked =
+            asset::ApplyMaterialRuleFields(Parsed.Materials[Index].LookFields, Scratch, Reader.ElementPath("materials", Index));
+        if (!Checked) {
+            return core::Fail(std::move(Checked).error());
         }
     }
     return Parsed;

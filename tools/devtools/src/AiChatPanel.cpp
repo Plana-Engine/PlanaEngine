@@ -591,8 +591,15 @@ void AiChatPanel::StartRebuildRestart() {
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
     const platform::ProcessLaunchRequest Script =
         agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
-    if (!agent::WriteAiChatRestartPlan(PlanPath, Plan, Error) || !platform::LaunchDetachedProcess(Script, Error)) {
+    if (!agent::WriteAiChatRestartPlan(PlanPath, Plan, Error)) {
         Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild and restart failed to start: {}", Error));
+        return;
+    }
+    if (const core::Result<void> Launched = platform::LaunchDetachedProcess(Script); !Launched) {
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            std::format("Rebuild and restart failed to start: {}", Launched.error().Message)
+        );
         return;
     }
     PLANA_LOG_INFO(DevTools, "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);

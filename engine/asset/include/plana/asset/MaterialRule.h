@@ -6,6 +6,7 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 
 // Per-material look fields shared by the `<model>.cook.json` "materials" rules (tools/cooker) and the live
 // `material_patch` agent tool, so both speak one vocabulary and a live tweak can be pasted into the sidecar as is:
@@ -28,13 +29,11 @@ namespace plana::asset {
 [[nodiscard]] std::span<const std::string_view> MaterialRuleFieldKeys() noexcept;
 [[nodiscard]] bool IsMaterialRuleField(std::string_view Key) noexcept;
 
-// Applies every look field present in Rule to Description and ignores other keys (the cooker's match / texture keys).
-// Returns false with OutError on the first malformed value, leaving Description unchanged. ErrorPath names the rule in
-// OutError ("cook sidecar.materials[2]").
-[[nodiscard]] bool ApplyMaterialRuleFields(
+// Returns Description with every look field present in Rule applied, ignoring other keys (the cooker's match /
+// texture keys). InvalidData names the first malformed value under ErrorPath ("cook sidecar.materials[2]").
+[[nodiscard]] core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,
-    MaterialBinaryDescription& Description,
-    std::string& OutError,
+    const MaterialBinaryDescription& Description,
     std::string_view ErrorPath = "material rule"
 );
 
