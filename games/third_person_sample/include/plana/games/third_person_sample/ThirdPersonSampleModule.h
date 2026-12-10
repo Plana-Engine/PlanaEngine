@@ -42,7 +42,7 @@ public:
     }
 
     void OnRegisterComponents(world::World& TargetWorld) override;
-    [[nodiscard]] bool OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) override;
+    [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
     // Each runner: position, movement state and course result (finished, on which tick, at which goal).
     [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;
 };
