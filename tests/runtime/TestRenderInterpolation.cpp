@@ -458,11 +458,15 @@ TEST_CASE(
     Engine.SetFreeCameraEnabled(true);
     const MovingScene Moving = SpawnMovingScene(Engine);
     Engine.GetWorld().AddOrReplace<world::FreeFlyCameraComponent>(Moving.Camera);
-    const u64 MoveHook = Engine.RegisterStageCallback(
-        world::SystemStage::PrePhysics,
-        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
-            Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X +=
-                SpeedMps * Context.FixedDeltaSec;
+    const test::ScopedTestSystem MoveHook(
+        Engine,
+        {
+            .Name = "test.move",
+            .Stage = world::SystemStage::PrePhysics,
+            .Writes = world::Access<world::TransformComponent>(),
+            .Run = [&](world::SystemContext&) {
+                Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X += SpeedMps * TickSec;
+            },
         }
     );
     REQUIRE(Engine.StepFrames(4) == 4);
@@ -474,6 +478,5 @@ TEST_CASE(
         BlendedFrames += Drawn.Camera.WorldOrigin.X < TickX(Engine, Moving.Camera) ? 1u : 0u;
     }
     CHECK(BlendedFrames > 0u);
-    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
     Engine.Shutdown();
 }
