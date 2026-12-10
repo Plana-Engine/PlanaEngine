@@ -8,6 +8,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -36,26 +37,18 @@ namespace plana::agent {
 
 namespace {
 
-// Reads an optional WorldPosition64 param; false (with OutError) only when it is present and malformed.
-bool ReadOptionalPosition(
-    const core::Json& Params,
-    std::string_view Key,
-    core::WorldPosition64& OutPosition,
-    bool& OutPresent,
-    std::string& OutError
-) {
-    OutPresent = false;
+// Reads an optional WorldPosition64 param: empty when it is absent, InvalidData when it is malformed.
+core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(const core::Json& Params, std::string_view Key) {
     const core::Json* const Value = Params.Find(Key);
     if (Value == nullptr || Value->IsNull()) {
-        return true;
+        return std::optional<core::WorldPosition64>{};
     }
+    core::WorldPosition64 Position{};
     std::string CoordinateError;
-    if (!core::FieldCodec<core::WorldPosition64>::FromJson(*Value, OutPosition, CoordinateError)) {
-        OutError = std::format("{}: {}", Key, CoordinateError);
-        return false;
+    if (!core::FieldCodec<core::WorldPosition64>::FromJson(*Value, Position, CoordinateError)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Key, CoordinateError));
     }
-    OutPresent = true;
-    return true;
+    return std::optional<core::WorldPosition64>{Position};
 }
 
 // Smallest box around every point added, in world meters.
@@ -139,14 +132,13 @@ WorldBox ComputeVisibleBounds(
 
 }  // namespace
 
-bool AgentDispatcher::HandlePrefabSpawn(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
 
     const core::Json* const PrefabParam = Params.Find("prefab");
     const std::string* const PrefabText = (PrefabParam != nullptr) ? PrefabParam->AsString() : nullptr;
     if (PrefabText == nullptr) {
-        OutError = "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "'prefab' must be a prefab path such as game://prefabs/projectile_ball.prefab.json");
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(*PrefabText)};
@@ -154,8 +146,7 @@ bool AgentDispatcher::HandlePrefabSpawn(const core::Json& Params, core::Json& Ou
     if (UuidParam != nullptr && !UuidParam->IsNull()) {
         const std::string* const UuidText = UuidParam->AsString();
         if (UuidText == nullptr || !core::Uuid::TryParse(*UuidText, Spawn.RootUuid) || !Spawn.RootUuid.IsValid()) {
-            OutError = "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
         }
     } else {
         // An instance placed by editing gets a random root Uuid (not the game's seeded sequence), like entity_spawn.
@@ -165,30 +156,33 @@ bool AgentDispatcher::HandlePrefabSpawn(const core::Json& Params, core::Json& Ou
     const std::string ParentText = Params.StringOr("parent", "");
     if (!ParentText.empty() &&
         (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
-        OutError = "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)");
     }
 
-    bool HasPosition = false;
-    bool HasLookAt = false;
-    core::WorldPosition64 LookAtTarget{};
-    if (!ReadOptionalPosition(Params, "position", Spawn.Options.Position, HasPosition, OutError) ||
-        !ReadOptionalPosition(Params, "look_at", LookAtTarget, HasLookAt, OutError)) {
-        return false;
+    const core::Result<std::optional<core::WorldPosition64>> Position = ReadOptionalPosition(Params, "position");
+    if (!Position) {
+        return core::Fail(Position.error());
     }
+    if (Position->has_value()) {
+        Spawn.Options.Position = **Position;
+    }
+    const core::Result<std::optional<core::WorldPosition64>> LookAt = ReadOptionalPosition(Params, "look_at");
+    if (!LookAt) {
+        return core::Fail(LookAt.error());
+    }
+    const bool HasLookAt = LookAt->has_value();
     if (HasLookAt && Spawn.Options.Parent.IsSet()) {
-        OutError = "look_at cannot be combined with parent: the root's rotation is relative to its parent";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "look_at cannot be combined with parent: the root's rotation is relative to its parent");
     }
 
     // Reads and checks the whole prefab and every instance Uuid before anything is created; a refusal leaves the world
     // untouched.
-    if (!world::SpawnPrefabNow(WorldRef, Spawn, OutError)) {
-        return false;
+    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     if (HasLookAt) {
-        WorldRef.GetOrAdd<world::TransformComponent>(Root).SetLookAt(LookAtTarget);
+        WorldRef.GetOrAdd<world::TransformComponent>(Root).SetLookAt(**LookAt);
     }
     WorldRef.SyncTransforms();
 
@@ -210,39 +204,41 @@ bool AgentDispatcher::HandlePrefabSpawn(const core::Json& Params, core::Json& Ou
         Spawn.RootUuid.ToString(),
         EntityUuids.Size()
     );
-    OutResult = WorldRef.SerializeEntity(Root, core::FieldFlags::Inspectable);
-    OutResult["prefab"] = Spawn.Prefab.GetPath();
-    OutResult["entity_uuids"] = std::move(EntityUuids);
-    return true;
+    core::Json Response = WorldRef.SerializeEntity(Root, core::FieldFlags::Inspectable);
+    Response["prefab"] = Spawn.Prefab.GetPath();
+    Response["entity_uuids"] = std::move(EntityUuids);
+    return Response;
 }
 
-bool AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string PrefabText = Params.StringOr("prefab", "");
     const std::string OutputPath = Params.StringOr("output_path", "");
     if (PrefabText.empty() || OutputPath.empty()) {
-        OutError = "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "'prefab' (a prefab path) and 'output_path' (such as 'captures/thumbnails/<name>.png') are required");
     }
     if (!TargetRuntime.IsGraphicsActive()) {
-        OutError = "prefab_thumbnail needs rendering; start the engine with --render";
-        return false;
+        return core::Fail(core::ErrorCode::Unsupported, "prefab_thumbnail needs rendering; start the engine with --render");
     }
     const world::EntityId Camera = world::SelectActiveCamera(WorldRef).Entity;
     if (!Camera.IsValid()) {
-        OutError = "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json";
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json"
+        );
     }
     // Like every agent file path: only a logical path inside a writable VFS mount, never an absolute or '..' path.
     const std::string ResolvedOutput = TargetRuntime.GetVfs().ResolveMountedWritePath(OutputPath);
     if (ResolvedOutput.empty()) {
-        OutError = std::format("'{}' is not inside a writable VFS mount; use 'captures/<name>.png'", OutputPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("'{}' is not inside a writable VFS mount; use 'captures/<name>.png'", OutputPath)
+        );
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
-    if (!world::SpawnPrefabNow(WorldRef, Spawn, OutError)) {
-        return false;
+    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     WorldRef.SyncTransforms();
@@ -273,14 +269,12 @@ bool AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params, core::Json
     WorldRef.SyncTransforms();
 
     if (!Captured) {
-        OutError = "offscreen capture failed";
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, "offscreen capture failed");
     }
     if (!render::SavePng(ResolvedOutput, Image, {})) {
-        OutError = std::format("Failed to save PNG to '{}'", OutputPath);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("Failed to save PNG to '{}'", OutputPath));
     }
-    OutResult = core::Json{
+    return core::Json{
         {"prefab", Spawn.Prefab.GetPath()},
         {"output_path", ResolvedOutput},
         {"width", Image.Width},
@@ -288,42 +282,39 @@ bool AgentDispatcher::HandlePrefabThumbnail(const core::Json& Params, core::Json
         {"bounds_min", {Box.Min.x, Box.Min.y, Box.Min.z}},
         {"bounds_max", {Box.Max.x, Box.Max.y, Box.Max.z}},
     };
-    return true;
 }
 
-bool AgentDispatcher::HandlePrefabCreate(const core::Json& Params, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string PathText = Params.StringOr("path", "");
     core::Uuid RootUuid{};
     if (!core::Uuid::TryParse(Params.StringOr("uuid", ""), RootUuid) || !RootUuid.IsValid()) {
-        OutError = "'uuid' must be the uuid of the entity to save as a prefab (with its children)";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "'uuid' must be the uuid of the entity to save as a prefab (with its children)");
     }
     if (const std::string Problem = world::CheckPrefabPathForm(PathText); !Problem.empty()) {
-        OutError = Problem;
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, Problem);
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
     if (!WorldRef.IsAlive(Root)) {
-        OutError = std::format("no entity has uuid {}", RootUuid.ToString());
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", RootUuid.ToString()));
     }
     const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(PathText);
     if (Physical.empty()) {
-        OutError = std::format("'{}' is not inside a writable VFS mount", PathText);
-        return false;
+        return core::Fail(core::ErrorCode::Refused, std::format("'{}' is not inside a writable VFS mount", PathText));
     }
     std::error_code FileError;
     if (std::filesystem::exists(platform::Utf8ToPath(Physical), FileError)) {
-        OutError = std::format(
-            "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
-            PathText
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
+                PathText
+            )
         );
-        return false;
     }
     core::Json Prefab;
-    if (!world::BuildPrefabFromEntities(WorldRef, Root, Prefab, OutError)) {
-        return false;
+    if (std::string Error; !world::BuildPrefabFromEntities(WorldRef, Root, Prefab, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
 
     // The instance that replaces the selection keeps its uuid, name, placement and parent.
@@ -344,15 +335,13 @@ bool AgentDispatcher::HandlePrefabCreate(const core::Json& Params, core::Json& O
         UndoJournal->BeforePrefabFileWrite(Physical);
     }
     if (!TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab))) {
-        OutError = std::format("could not write '{}'", PathText);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("could not write '{}'", PathText));
     }
     // The file must read back as a valid prefab before the selection becomes an instance of it.
     std::string ReadError;
     if (WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, ReadError) == nullptr) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        OutError = std::format("the new prefab does not read back, so nothing changed: {}", ReadError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("the new prefab does not read back, so nothing changed: {}", ReadError));
     }
 
     const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
@@ -363,13 +352,15 @@ bool AgentDispatcher::HandlePrefabCreate(const core::Json& Params, core::Json& O
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Entity));
     }
     (void)WorldRef.Despawn(Root);
-    if (!world::SpawnPrefabNow(WorldRef, Spawn, OutError)) {
-        OutError = std::format(
-            "'{}' was written but the instance could not replace the selection (undo the reply to get it back): {}",
-            PathText,
-            OutError
+    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'{}' was written but the instance could not replace the selection (undo the reply to get it back): {}",
+                PathText,
+                Error
+            )
         );
-        return false;
     }
     const world::EntityId Instance = WorldRef.FindEntityByUuid(RootUuid);
     WorldRef.SyncTransforms();
@@ -384,12 +375,11 @@ bool AgentDispatcher::HandlePrefabCreate(const core::Json& Params, core::Json& O
         EntityUuids.PushBack(Member.ToString());
     }
     PLANA_LOG_INFO(Agent, "Saved {} entities as prefab '{}'", Selection.size(), PathText);
-    OutResult = core::Json{
+    return core::Json{
         {"prefab", PathText},
         {"uuid", RootUuid.ToString()},
         {"entity_uuids", std::move(EntityUuids)},
     };
-    return true;
 }
 
 }  // namespace plana::agent

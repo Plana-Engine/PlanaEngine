@@ -143,132 +143,139 @@ bool AgentDispatcher::InvokeMethod(
         return false;
     }
 
+    core::Result<core::Json> Result = RunTool(Method, Params);
+    if (!Result) {
+        // render_capture and engine_rebuild_restart fail while running, the other tools on what their params ask.
+        OutErrorCode = (Method == "render_capture" || Method == "engine_rebuild_restart") ? RpcExecutionError
+            : (Result.error().Code == core::ErrorCode::Internal)                           ? RpcMethodNotFound
+                                                                                           : RpcInvalidParams;
+        OutErrorMessage = std::move(Result).error().Message;
+        return false;
+    }
+    OutResult = std::move(Result).value();
+    return true;
+}
+
+core::Result<core::Json> AgentDispatcher::RunTool(std::string_view Method, const core::Json& Params) {
     if (Method == "world_query") {
-        return HandleWorldQuery(Params, OutResult, OutErrorMessage);
+        return HandleWorldQuery(Params);
     }
     if (Method == "subsystem_inspect") {
-        return HandleSubsystemInspect(Params, OutResult, OutErrorMessage);
+        return HandleSubsystemInspect(Params);
     }
     if (Method == "entity_inspect") {
-        return HandleEntityInspect(Params, OutResult, OutErrorMessage);
+        return HandleEntityInspect(Params);
     }
     if (Method == "entity_spawn") {
-        return HandleEntitySpawn(Params, OutResult, OutErrorMessage);
+        return HandleEntitySpawn(Params);
     }
     if (Method == "entity_despawn") {
-        return HandleEntityDespawn(Params, OutResult, OutErrorMessage);
+        return HandleEntityDespawn(Params);
     }
     if (Method == "prefab_spawn") {
-        return HandlePrefabSpawn(Params, OutResult, OutErrorMessage);
+        return HandlePrefabSpawn(Params);
     }
     if (Method == "prefab_create") {
-        return HandlePrefabCreate(Params, OutResult, OutErrorMessage);
+        return HandlePrefabCreate(Params);
     }
     if (Method == "prefab_thumbnail") {
-        return HandlePrefabThumbnail(Params, OutResult, OutErrorMessage);
+        return HandlePrefabThumbnail(Params);
     }
     if (Method == "entity_patch") {
-        return HandleEntityPatch(Params, OutResult, OutErrorMessage);
+        return HandleEntityPatch(Params);
     }
     if (Method == "sim_step") {
-        return HandleSimStep(Params, OutResult, OutErrorMessage);
+        return HandleSimStep(Params);
     }
     if (Method == "world_send_request") {
-        return HandleWorldSendRequest(Params, OutResult, OutErrorMessage);
+        return HandleWorldSendRequest(Params);
     }
     if (Method == "sim_set_speed") {
-        return HandleSimSetSpeed(Params, OutResult, OutErrorMessage);
+        return HandleSimSetSpeed(Params);
     }
     if (Method == "log_read") {
-        return HandleLogRead(Params, OutResult, OutErrorMessage);
+        return HandleLogRead(Params);
     }
     if (Method == "log_set_level") {
-        return HandleLogSetLevel(Params, OutResult, OutErrorMessage);
+        return HandleLogSetLevel(Params);
     }
     if (Method == "render_capture") {
-        const bool Ok = HandleRenderCapture(Params, OutResult, OutErrorMessage);
-        if (!Ok) {
-            OutErrorCode = RpcExecutionError;
-        }
-        return Ok;
+        return HandleRenderCapture(Params);
     }
     if (Method == "capture_read") {
-        return HandleCaptureRead(Params, OutResult, OutErrorMessage);
+        return HandleCaptureRead(Params);
     }
     if (Method == "capture_restore") {
-        const bool Ok = HandleCaptureRestore(Params, OutResult, OutErrorMessage);
-        if (Ok && UndoJournal != nullptr && OutResult["scene_loaded"].AsBool().value_or(false)) {
+        core::Result<core::Json> Restored = HandleCaptureRestore(Params);
+        if (Restored && UndoJournal != nullptr && (*Restored)["scene_loaded"].AsBool().value_or(false)) {
             UndoJournal->NoteSceneReplaced();
         }
-        return Ok;
+        return Restored;
     }
     if (Method == "perf_inspect") {
-        return HandlePerformanceSnapshot(Params, OutResult, OutErrorMessage);
+        return HandlePerformanceSnapshot(Params);
     }
     if (Method == "scene_load" || Method == "scene_reload" || Method == "scene_clear") {
-        const bool Ok = (Method == "scene_load") ? HandleSceneLoad(Params, OutResult, OutErrorMessage)
-            : (Method == "scene_reload")         ? HandleSceneReload(Params, OutResult, OutErrorMessage)
-                                                 : HandleSceneClear(Params, OutResult, OutErrorMessage);
-        if (Ok && UndoJournal != nullptr) {
+        core::Result<core::Json> Replaced = (Method == "scene_load") ? HandleSceneLoad(Params)
+            : (Method == "scene_reload")                               ? HandleSceneReload(Params)
+                                                                       : HandleSceneClear(Params);
+        if (Replaced && UndoJournal != nullptr) {
             UndoJournal->NoteSceneReplaced();
         }
-        return Ok;
+        return Replaced;
     }
     if (Method == "scene_save") {
-        return HandleSceneSave(Params, OutResult, OutErrorMessage);
+        return HandleSceneSave(Params);
     }
     if (Method == "replay_save" || Method == "replay_play" || Method == "replay_inspect" || Method == "replay_stop") {
-        const bool Ok = HandleReplay(Method.substr(7), Params, OutResult, OutErrorMessage);
-        if (Ok && Method == "replay_play" && UndoJournal != nullptr) {
+        core::Result<core::Json> Replayed = HandleReplay(Method.substr(7), Params);
+        if (Replayed && Method == "replay_play" && UndoJournal != nullptr) {
             UndoJournal->NoteSceneReplaced();
         }
-        return Ok;
+        return Replayed;
     }
     if (Method == "tuning_inspect") {
-        return HandleTuningGet(Params, OutResult, OutErrorMessage);
+        return HandleTuningGet(Params);
     }
     if (Method == "tuning_patch") {
-        return HandleTuningPatch(Params, OutResult, OutErrorMessage);
+        return HandleTuningPatch(Params);
     }
     if (Method == "debug_draw") {
-        return HandleDebugDraw(Params, OutResult, OutErrorMessage);
+        return HandleDebugDraw(Params);
     }
     if (Method == "material_inspect" || Method == "material_patch" || Method == "material_reset") {
-        return HandleMaterial(Method.substr(9), Params, OutResult, OutErrorMessage);
+        return HandleMaterial(Method.substr(9), Params);
     }
     if (Method == "timeline_inspect") {
-        return HandleTimelineInspect(Params, OutResult, OutErrorMessage);
+        return HandleTimelineInspect(Params);
     }
     if (Method == "engine_quit") {
         QuitRequested = true;
         TargetRuntime.GetPlatform().RequestQuit();
         PLANA_LOG_INFO(Agent, "Received engine_quit request");
-        OutResult = core::Json{{"quitting", true}};
-        return true;
+        return core::Json{{"quitting", true}};
     }
 
     if (Method == "engine_rebuild_restart") {
         if (RebuildRestart == nullptr || !RebuildRestart->IsAvailable()) {
-            OutErrorCode = RpcExecutionError;
-            OutErrorMessage =
+            return core::Fail(
+                core::ErrorCode::Refused,
                 "engine_rebuild_restart works only from the DevTools AI chat; ask the user to rebuild "
-                "and restart the engine";
-            return false;
+                "and restart the engine"
+            );
         }
         RebuildRestart->Request();
         PLANA_LOG_INFO(Agent, "Received engine_rebuild_restart request");
-        OutResult = core::Json{
+        return core::Json{
             {"restart_scheduled", true},
             {"next",
              "End your reply now. When it ends the engine quits, rebuilds, starts again in the same scene and "
              "sends you a message with the build result."},
         };
-        return true;
     }
 
-    OutErrorCode = RpcMethodNotFound;
-    OutErrorMessage = std::format("Unknown tool '{}'", Method);
-    return false;
+    // A catalog tool without a handler here is an engine bug; the client hears of it as an unknown method.
+    return core::Fail(core::ErrorCode::Internal, std::format("Unknown tool '{}'", Method));
 }
 
 core::Json AgentDispatcher::Inspect() const {

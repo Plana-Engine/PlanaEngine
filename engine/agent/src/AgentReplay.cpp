@@ -6,6 +6,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
@@ -61,21 +62,14 @@ std::string MakeDefaultReplayPath(const runtime::Runtime& Engine) {
 
 }  // namespace
 
-bool AgentDispatcher::HandleReplay(
-    std::string_view Action,
-    const core::Json& Params,
-    core::Json& OutResult,
-    std::string& OutError
-) {
+core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, const core::Json& Params) {
     if (Action == "inspect") {
-        OutResult = TargetRuntime.InspectReplay();
-        return true;
+        return TargetRuntime.InspectReplay();
     }
     if (Action == "stop") {
         const bool WasActive = TargetRuntime.IsReplayActive();
         TargetRuntime.StopReplay();
-        OutResult = core::Json{{"stopped", WasActive}};
-        return true;
+        return core::Json{{"stopped", WasActive}};
     }
 
     if (Action == "save") {
@@ -83,29 +77,29 @@ bool AgentDispatcher::HandleReplay(
             ? *Params["path"].AsString()
             : MakeDefaultReplayPath(TargetRuntime);
         if (!EndsWith(Path, ReplayFileSuffix)) {
-            OutError = std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path);
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("'path' must end in {} (got '{}')", ReplayFileSuffix, Path));
         }
         if (TargetRuntime.GetVfs().ResolveMountedWritePath(Path).empty()) {
-            OutError = std::format(
-                "'{}' is not inside a writable VFS mount; pass a logical path such as "
-                "'captures/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
-                Path
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "'{}' is not inside a writable VFS mount; pass a logical path such as "
+                    "'captures/replays/<name>.replay.json' (absolute and '..' paths are rejected)",
+                    Path
+                )
             );
-            return false;
         }
         core::Json Recording;
-        if (!TargetRuntime.BuildInputRecording(Recording, OutError)) {
-            return false;
+        if (std::string Error; !TargetRuntime.BuildInputRecording(Recording, Error)) {
+            return core::Fail(core::ErrorCode::Refused, std::move(Error));
         }
         if (!TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording))) {
-            OutError = std::format("failed to write '{}'", Path);
-            return false;
+            return core::Fail(core::ErrorCode::IoFailed, std::format("failed to write '{}'", Path));
         }
         const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
         const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
         PLANA_LOG_INFO(Agent, "Saved {} recorded ticks to '{}'", TickCount, Path);
-        OutResult = core::Json{
+        return core::Json{
             {"path", Path},
             {"scene_path", Recording["scene_path"]},
             {"start_tick", Recording["start_tick"]},
@@ -115,47 +109,47 @@ bool AgentDispatcher::HandleReplay(
             {"unrepeated_changes", Recording["unrepeated_changes"]},
             {"truncated", Recording["truncated"].AsBool().value_or(false)},
         };
-        return true;
     }
 
     // play
     const auto& Path = *Params["path"].AsString();
     const bool RunToEnd = Params["run_to_end"].AsBool().value_or(false);
     if (RunToEnd && Params.Contains("watch_last_sec")) {
-        OutError = "use either run_to_end (no watching) or watch_last_sec, not both";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "use either run_to_end (no watching) or watch_last_sec, not both");
     }
     std::string Text;
     if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty() || !TargetRuntime.GetVfs().ReadText(Path, Text)) {
-        OutError = std::format(
-            "'{}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as "
-            "'captures/replays/<name>.replay.json'",
-            Path
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "'{}' is not an existing file inside a VFS mount; pass the path replay_save returned, such as "
+                "'captures/replays/<name>.replay.json'",
+                Path
+            )
         );
-        return false;
     }
     std::optional<core::Json> ParsedRecording = core::Json::Parse(Text);
     if (!ParsedRecording.has_value()) {
-        OutError = std::format("'{}' is not valid JSON", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
     }
     const core::Json& Recording = *ParsedRecording;
     const f64 WatchLastSec = RunToEnd ? 0.0 : Params["watch_last_sec"].AsF64().value_or(-1.0);
-    if (!TargetRuntime.StartReplay(Recording, WatchLastSec, OutResult, OutError)) {
-        return false;
+    core::Json Response;
+    if (std::string Error; !TargetRuntime.StartReplay(Recording, WatchLastSec, Response, Error)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
     }
-    OutResult["path"] = Path;
+    Response["path"] = Path;
     if (RunToEnd) {
         // Catch-up runs many ticks per frame, so this many frames always reach the end.
-        const u64 MaxFrames = OutResult["tick_count"].AsU64().value_or(0) + 2u;
+        const u64 MaxFrames = Response["tick_count"].AsU64().value_or(0) + 2u;
         for (u64 Frame = 0; Frame < MaxFrames && TargetRuntime.IsReplayActive(); ++Frame) {
             if (!TargetRuntime.StepFrame()) {
                 break;
             }
         }
-        OutResult["status"] = TargetRuntime.InspectReplay();
+        Response["status"] = TargetRuntime.InspectReplay();
     }
-    return true;
+    return Response;
 }
 
 }  // namespace plana::agent
