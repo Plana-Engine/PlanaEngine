@@ -27,8 +27,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Para
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
     }
-    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     PLANA_LOG_INFO(Agent, "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
@@ -63,8 +63,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
-    if (std::string Error; !TargetRuntime.SaveScene(Path, Error, &Skipped, &Prefabs)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::move(Error));
+    if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs); !Saved) {
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
@@ -93,8 +93,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*
         );
     }
     const usize DiscardedEdits = TargetRuntime.GetSceneEdits().GetEntityCount();
-    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     PLANA_LOG_INFO(Agent, "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{

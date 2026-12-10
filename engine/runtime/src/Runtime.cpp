@@ -540,19 +540,17 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     // Load engine://config/engine.json when present.
     if (Self->Vfs.Exists("engine://config/engine.json")) {
-        std::string IgnoredError;
-        (void)LoadTuning("engine://config/engine.json", IgnoredError);
+        (void)LoadTuning("engine://config/engine.json");
     }
 
     // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
-        std::string SceneError;
-        if (!LoadScene(Self->Config.InitialScenePath, SceneError)) {
+        if (const core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
             PLANA_LOG_ERROR(
                 Runtime,
                 "Failed to load initial scene '{}': {}",
                 Self->Config.InitialScenePath,
-                SceneError
+                Loaded.error().Message
             );
             Shutdown();
             return false;

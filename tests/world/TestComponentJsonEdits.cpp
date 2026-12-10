@@ -1,0 +1,76 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <string>
+#include <vector>
+
+#include "plana/core/Json.h"
+#include "plana/core/Result.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+void CheckFails(const core::Result<void>& Outcome, core::ErrorCode Code, const char* Text) {
+    REQUIRE_FALSE(Outcome);
+    CHECK(Outcome.error().Code == Code);
+    CHECK_THAT(Outcome.error().Message, ContainsSubstring(Text));
+}
+
+}  // namespace
+
+TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
+    world::World World;
+    const world::EntityId Entity = World.Spawn("Box");
+    const world::EntityId Gone = World.Spawn("Gone");
+    REQUIRE(World.Despawn(Gone));
+    const core::Json Move{{"Transform", {{"position", {1.0, 2.0, 3.0}}}}};
+
+    CheckFails(World.ApplyEntityComponentsJson(Gone, Move), core::ErrorCode::NotFound, "not alive");
+    CheckFails(World.ValidateEntityComponentsJson(Gone, Move), core::ErrorCode::NotFound, "not alive");
+    CheckFails(World.RemoveEntityComponentsByName(Gone, {"Transform"}), core::ErrorCode::NotFound, "not alive");
+
+    CheckFails(
+        World.ApplyEntityComponentsJson(Entity, core::Json::MakeArray()),
+        core::ErrorCode::InvalidData,
+        "must be a JSON object"
+    );
+    CheckFails(
+        World.ApplyEntityComponentsJson(Entity, {{"NoSuchComponent", core::Json::MakeObject()}}),
+        core::ErrorCode::NotFound,
+        "NoSuchComponent"
+    );
+    CheckFails(
+        World.ApplyEntityComponentsJson(Entity, {{"GlobalTransform", core::Json::MakeObject()}}),
+        core::ErrorCode::Refused,
+        "engine state"
+    );
+    CheckFails(
+        World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}),
+        core::ErrorCode::InvalidData,
+        "position"
+    );
+    CHECK_FALSE(World.Has<world::TransformComponent>(Entity));
+
+    CheckFails(
+        World.RemoveEntityComponentsByName(Entity, {"NoSuchComponent"}),
+        core::ErrorCode::NotFound,
+        "NoSuchComponent"
+    );
+    CheckFails(
+        World.RemoveEntityComponentsByName(Entity, {"GlobalTransform"}),
+        core::ErrorCode::Refused,
+        "engine state"
+    );
+
+    // A valid patch adds the component, a second one changes it in place, and removal by name takes it off.
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", {4.0, 5.0, 6.0}}}}}));
+    REQUIRE(World.Has<world::TransformComponent>(Entity));
+    CHECK(World.Has<world::GlobalTransformComponent>(Entity));
+    REQUIRE(World.RemoveEntityComponentsByName(Entity, {"Transform"}));
+    CHECK_FALSE(World.Has<world::TransformComponent>(Entity));
+    CHECK_FALSE(World.Has<world::GlobalTransformComponent>(Entity));
+}

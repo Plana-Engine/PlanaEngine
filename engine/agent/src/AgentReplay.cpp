@@ -92,10 +92,11 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
                 )
             );
         }
-        core::Json Recording;
-        if (std::string Error; !TargetRuntime.BuildInputRecording(Recording, Error)) {
-            return core::Fail(core::ErrorCode::Refused, std::move(Error));
+        core::Result<core::Json> Built = TargetRuntime.BuildInputRecording();
+        if (!Built) {
+            return core::Fail(std::move(Built).error());
         }
+        const core::Json Recording = *std::move(Built);
         if (!TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording))) {
             return core::Fail(core::ErrorCode::IoFailed, std::format("failed to write '{}'", Path));
         }
@@ -140,10 +141,11 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
     }
     const core::Json& Recording = *ParsedRecording;
     const f64 WatchLastSec = RunToEnd ? 0.0 : Params["watch_last_sec"].AsF64().value_or(-1.0);
-    core::Json Response;
-    if (std::string Error; !TargetRuntime.StartReplay(Recording, WatchLastSec, Response, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    core::Result<core::Json> Started = TargetRuntime.StartReplay(Recording, WatchLastSec);
+    if (!Started) {
+        return core::Fail(std::move(Started).error());
     }
+    core::Json Response = *std::move(Started);
     Response["path"] = Path;
     if (RunToEnd) {
         // Catch-up runs many ticks per frame, so this many frames always reach the end.
