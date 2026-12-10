@@ -22,7 +22,7 @@ using StackWorld = world::SystemWorld<
         BackgroundColorComponent,
         BorderColorComponent,
         ZIndexComponent,
-        UiScreen>,
+        UiViewport>,
     world::Writes<NodeRuntimeComponent, UiDrawOutput>>;
 
 u32 PackColor(const core::Vec4& Color) {
@@ -86,7 +86,7 @@ void DrawNode(StackWorld& World, world::EntityId Entity, const NodeRuntimeCompon
 
 void StackSystem(StackWorld& World) {
     PLANA_PROFILE_SCOPE("ui.stack");
-    const UiScreen& Display = World.GetResource<UiScreen>();
+    const UiViewport& Display = World.GetResource<UiViewport>();
     core::UiDrawList& Out = World.GetResource<UiDrawOutput>().DrawList;
     Out.Clear();
     Out.DisplayWidth = Display.WidthPixels;

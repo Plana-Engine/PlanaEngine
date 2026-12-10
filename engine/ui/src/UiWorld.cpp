@@ -46,7 +46,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
         Time->ElapsedSec += Time->DeltaSec;
         ++Time->Frame;
     }
-    if (auto* Display = Entities.TryGetResource<UiScreen>(); Display != nullptr) {
+    if (auto* Display = Entities.TryGetResource<UiViewport>(); Display != nullptr) {
         Display->WidthPixels = Options.DisplayWidthPixels;
         Display->HeightPixels = Options.DisplayHeightPixels;
     }
@@ -97,7 +97,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.RegisterComponent<BorderColorComponent>();
     (void)Entities.RegisterComponent<ZIndexComponent>();
     (void)Entities.SetResource(UiTime{});
-    (void)Entities.SetResource(UiScreen{});
+    (void)Entities.SetResource(UiViewport{});
     (void)Entities.SetResource(UiScale{});
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});

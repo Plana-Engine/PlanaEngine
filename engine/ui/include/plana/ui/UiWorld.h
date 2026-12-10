@@ -67,8 +67,8 @@ struct UiTime {
 };
 
 // The display the UI is drawn on: the window, or the DevTools game viewport.
-struct UiScreen {
-    static constexpr std::string_view ResourceName = "UiScreen";
+struct UiViewport {
+    static constexpr std::string_view ResourceName = "UiViewport";
 
     u32 WidthPixels = 0;
     u32 HeightPixels = 0;

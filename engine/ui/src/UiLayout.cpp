@@ -72,7 +72,7 @@ using LayoutWorld = world::SystemWorld<
         world::VisibilityComponent,
         UiScale,
         UiSafeArea,
-        UiScreen,
+        UiViewport,
         UiTime>,
     world::Writes<NodeRuntimeComponent, UiLayoutService>>;
 
@@ -550,7 +550,7 @@ void LayoutSystem(LayoutWorld& World) {
     UiLayoutService& Layout = World.GetResource<UiLayoutService>();
     const UiScale& Scale = World.GetResource<UiScale>();
     const UiSafeArea& SafeArea = World.GetResource<UiSafeArea>();
-    const UiScreen& Display = World.GetResource<UiScreen>();
+    const UiViewport& Display = World.GetResource<UiViewport>();
     const u64 Frame = World.GetResource<UiTime>().Frame + 1u;
 
     const LayoutTree Tree = CollectTree(World, Layout, Frame, Scale.Factor);
