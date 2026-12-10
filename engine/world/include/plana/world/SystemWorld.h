@@ -263,6 +263,13 @@ public:
     [[nodiscard]] static SystemAccess WriteAccess() {
         return world::Access<WriteTypes...>();
     }
+    // The Sends<>/Takes<> lists (SystemDescription::Sends / Takes).
+    [[nodiscard]] static SystemAccess SendAccess() {
+        return world::Access<SendTypes...>();
+    }
+    [[nodiscard]] static SystemAccess TakeAccess() {
+        return world::Access<TakeTypes...>();
+    }
 
 private:
     template <typename, typename, typename, typename>
@@ -310,6 +317,8 @@ template <SchedulerStage StageType = SystemStage, typename ViewType, typename...
         .Before = Placement.Before,
         .Reads = ViewType::ReadAccess(),
         .Writes = ViewType::WriteAccess(),
+        .Sends = ViewType::SendAccess(),
+        .Takes = ViewType::TakeAccess(),
         .Run = [Run, Keys...](BasicSystemContext<StageType>& Context) {
             ViewType View(*Context.TargetWorld, Keys...);
             Run(View);

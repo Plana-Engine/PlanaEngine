@@ -293,6 +293,10 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
         }
     }
 
+    if (std::string RequestError = AddRequestEdges(Successors, InDegree); !RequestError.empty()) {
+        return Fail(std::move(RequestError));
+    }
+
     // Kahn's algorithm per stage; among ready systems the lowest tie priority runs first. The priority is the
     // registration index, or a seeded random key per system while a tie-order seed is set.
     std::vector<u64> TiePriority(Count);
@@ -342,6 +346,39 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
     LastBuildError.clear();
     Dirty = false;
     return true;
+}
+
+template <typename StageType>
+std::string BasicSystemScheduler<StageType>::AddRequestEdges(
+    std::vector<std::vector<usize>>& Successors,
+    std::vector<usize>& InDegree
+) const {
+    const usize Count = Systems.size();
+    // Requests: one system takes each type, and in its stage every sender runs before it, so a request sent in the tick
+    // reaches it in that tick. A sender in a later stage (or outside the tick) has its requests taken in the next tick.
+    for (usize Taker = 0; Taker < Count; ++Taker) {
+        const DescriptionType& TakerDescription = Systems[Taker].Description;
+        for (const std::string& Request : TakerDescription.Takes.Names()) {
+            for (usize Other = Taker + 1; Other < Count; ++Other) {
+                if (Systems[Other].Description.Takes.Contains(Request)) {
+                    return std::format(
+                        "request {} is taken by both '{}' and '{}'; one system takes each request type",
+                        Request,
+                        TakerDescription.Name,
+                        Systems[Other].Description.Name
+                    );
+                }
+            }
+            for (usize Sender = 0; Sender < Count; ++Sender) {
+                if (Sender != Taker && Systems[Sender].Description.Stage == TakerDescription.Stage &&
+                    Systems[Sender].Description.Sends.Contains(Request)) {
+                    Successors[Sender].push_back(Taker);
+                    ++InDegree[Taker];
+                }
+            }
+        }
+    }
+    return {};
 }
 
 template <typename StageType>
@@ -527,6 +564,8 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                     {"before", detail::ToJsonArray(Entry.Description.Before)},
                     {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
                     {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
+                    {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
+                    {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
                     {"undeclared_access", detail::ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},

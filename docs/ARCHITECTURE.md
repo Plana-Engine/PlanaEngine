@@ -393,7 +393,9 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다.
   요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`particles::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).
   그 기능의 엔진 시스템이 `World::TakeRequests`로 보낸 순서대로 모두 가져갑니다.
-  보낸 쪽보다 앞에서 도는 시스템은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다.
+  요청 타입마다 가져가는 시스템은 하나뿐이고(뷰의 `Takes<...>`, 둘이면 `SystemScheduler::Build` 오류), 스케줄러는 같은 단계에서 보내는 시스템(`Sends<...>`)을 가져가는 시스템보다 먼저 돌립니다.
+  더 늦은 단계나 틱 밖(에이전트)에서 보낸 요청은 다음 틱에 가져가고, 한 틱이 지나도 아무도 가져가지 않은 요청은 버리면서 타입마다 한 번 로그를 남깁니다.
+  요청과 메시지는 `World` 안에서 같은 큐 타입을 씁니다.
   `World::Clear`(씬 로드)도 비웁니다.
   바로 답이 필요한 조회(레이캐스트, 주변 찾기, 지금 애니메이션 상태)는 읽기 전용 함수를 바로 부릅니다.
   `GamePhysics`는 조회만 하고, 물리가 움직이는 엔티티의 순간 이동은 `physics::TeleportRequest`, 속도 바꾸기는 `physics::SetVelocityRequest`로 보냅니다.

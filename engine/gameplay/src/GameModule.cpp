@@ -37,6 +37,7 @@ bool GameSystemRegistrar::AddErased(
     world::SystemPlacement Placement,
     const world::SystemAccess& ReadNames,
     world::SystemAccess WriteNames,
+    world::SystemAccess SendNames,
     ErasedRun Run,
     std::string& OutError
 ) {
@@ -64,6 +65,7 @@ bool GameSystemRegistrar::AddErased(
     }
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
+    EngineDescription.Sends = std::move(SendNames);
     EngineDescription.Run = [Body = std::move(Run)](world::SystemContext& RunContext) {
         const auto* const Time = std::as_const(*RunContext.TargetWorld).TryGetResource<world::FixedTime>();
         if (Time == nullptr || Time->IsPaused()) {

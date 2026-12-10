@@ -186,6 +186,11 @@ struct BasicSystemDescription {
     // the access check (SetAccessCheckEnabled), reserved for parallel execution.
     SystemAccess Reads{};
     SystemAccess Writes{};
+    // Request types the system sends and takes (World::SendRequest / TakeRequests). One system takes each type; in its
+    // stage the senders run before it, and a request sent after it ran (a later stage, outside the tick) waits for the
+    // next tick.
+    SystemAccess Sends{};
+    SystemAccess Takes{};
     std::function<void(BasicSystemContext<StageType>&)> Run{};
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;
@@ -310,6 +315,12 @@ private:
         std::vector<std::string> UndeclaredAccess;
     };
 
+    // Build's request edges (DescriptionType::Takes): sender -> taker within a stage. The error when two systems take
+    // one request type, otherwise empty.
+    [[nodiscard]] std::string AddRequestEdges(
+        std::vector<std::vector<usize>>& Successors,
+        std::vector<usize>& InDegree
+    ) const;
     [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
     void RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder);
     [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;

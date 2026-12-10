@@ -685,6 +685,57 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
     CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"].AsBool().value_or(false));
 }
 
+TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][ecs][scheduler]") {
+    const plana::test::ScopedConsoleSilence Silence;
+    plana::world::World World;
+    World.RegisterRequest<PlayOnce>();
+    std::vector<std::string> Log;
+    std::string Error;
+    SystemScheduler Scheduler;
+
+    // Registered taker first: without the request edge it would run before the sender.
+    SystemDescription Taker = MakeLoggingSystem("engine.take", SystemStage::PrePhysics, Log);
+    Taker.Takes = plana::world::Access<PlayOnce>();
+    std::vector<plana::i32> Taken;
+    Taker.Run = [&](SystemContext& Context) {
+        Log.emplace_back("engine.take");
+        for (const PlayOnce& Request : Context.TargetWorld->TakeRequests<PlayOnce>()) {
+            Taken.push_back(Request.Value);
+        }
+    };
+    SystemDescription Sender = MakeLoggingSystem("game.send", SystemStage::PrePhysics, Log);
+    Sender.Sends = plana::world::Access<PlayOnce>();
+    Sender.Run = [&](SystemContext& Context) {
+        Log.emplace_back("game.send");
+        Context.TargetWorld->SendRequest(PlayOnce{.Value = 1});
+    };
+    // A sender in a later stage: its request waits for the next tick.
+    SystemDescription LateSender = MakeLoggingSystem("game.late_send", SystemStage::PostPhysics, Log);
+    LateSender.Sends = plana::world::Access<PlayOnce>();
+    LateSender.Run = [&](SystemContext& Context) {
+        Context.TargetWorld->SendRequest(PlayOnce{.Value = 2});
+    };
+    REQUIRE(Scheduler.AddSystem(Taker, Error));
+    REQUIRE(Scheduler.AddSystem(Sender, Error));
+    REQUIRE(Scheduler.AddSystem(LateSender, Error));
+    REQUIRE(Scheduler.Build(Error));
+    CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == std::vector<std::string>{"game.send", "engine.take"});
+
+    SystemContext Context{.TargetWorld = &World};
+    for (plana::i32 Tick = 0; Tick < 2; ++Tick) {
+        REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
+        REQUIRE(Scheduler.RunStage(SystemStage::PostPhysics, Context));
+        CHECK(World.EndRequestTick().empty());
+    }
+    CHECK(Taken == std::vector<plana::i32>{1, 2, 1});
+
+    SystemDescription SecondTaker = MakeLoggingSystem("engine.take_too", SystemStage::Physics, Log);
+    SecondTaker.Takes = plana::world::Access<PlayOnce>();
+    REQUIRE(Scheduler.AddSystem(SecondTaker, Error));
+    CHECK_FALSE(Scheduler.Build(Error));
+    CHECK(Error.find("taken by both 'engine.take' and 'engine.take_too'") != std::string::npos);
+}
+
 // A second World kind's scheduler is the same class over its own stage enum (plana::ui does this for its stages).
 template class plana::world::BasicSystemScheduler<PanelStage>;
 

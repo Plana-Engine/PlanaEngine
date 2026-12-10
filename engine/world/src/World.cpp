@@ -228,10 +228,9 @@ void World::Clear() {
     PendingCommands.PendingPrefabSpawns.clear();
     PendingCommands.PendingComponentEdits.clear();
     PendingCommands.PendingDespawns.clear();
-    for (auto& [Type, Queue] : RequestQueues) {
+    for (auto& [Type, Queue] : EventQueues) {
         Queue->Clear();
     }
-    ClearMessages();
     for (const GameResourceSlot& Slot : GameResources) {
         Slot.Reset(*this);
     }
@@ -260,8 +259,10 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
 }
 
 void World::ClearMessages() noexcept {
-    for (auto& [Type, Queue] : MessageQueues) {
-        Queue->Clear();
+    for (auto& [Type, Queue] : EventQueues) {
+        if (!Queue->IsRequestQueue()) {
+            Queue->Clear();
+        }
     }
 }
 
