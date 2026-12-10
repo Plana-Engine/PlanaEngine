@@ -114,6 +114,10 @@ struct MotionDatabase {
     std::vector<std::vector<MotionRoot>> SourceRoots;
     // Per frame: 1 = a running gait (both feet leave the ground within a quarter second), 0 = walking or standing.
     std::vector<u8> FrameRunning;
+    // Per frame: planar root speed over the last segment of its future path (as the query's wanted gait reads it).
+    std::vector<f32> FrameEndSpeedMps;
+    // Per frame: seconds until its clip's last searchable frame.
+    std::vector<f32> FrameRemainingSec;
     // Per frame: its MotionPhase.
     std::vector<MotionPhase> FramePhases;
     // Hips joint bind rotation in model space: its forward axis is the character's facing.
@@ -220,6 +224,12 @@ void BuildMotionQuery(
 struct MotionGaitQuery {
     i32 Running = -1;
     f32 MismatchCost = 0.0f;
+    // > 0: a frame runs when its FrameEndSpeedMps is above this (the query's own rule) instead of FrameRunning.
+    f32 RunSpeedMps = 0.0f;
+    // With RunSpeedMps: a frame whose feet leave the ground (FrameRunning) runs too, at any speed.
+    bool FlightAlsoRuns = false;
+    // Frames with less than this left before their clip's last searchable frame are never picked.
+    f32 MinRemainingSec = 0.0f;
     // Wanted phase (none = any): a frame of another phase costs PhaseMismatchCost more, so a start or a stop plays
     // a take's own start or stop instead of a walking frame that happens to fit the trajectory.
     std::optional<MotionPhase> Phase;

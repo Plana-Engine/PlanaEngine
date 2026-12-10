@@ -18,6 +18,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Angle.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -443,6 +444,84 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     CHECK_FALSE(std::isfinite(anim::MotionFrameCostBreakdown(Database, Query, Database.Frames.size()).Total()));
 }
 
+TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    // A slow walk, a fast walk (feet never both off the ground) and a slow hop (both feet leave the ground).
+    const anim::MotionDatabase Database = BuildWalkerDatabase(
+        Skeleton,
+        {WalkerClip{.SpeedMps = 1.0f}, WalkerClip{.SpeedMps = 3.0f}, WalkerClip{.SpeedMps = 1.0f, .Hops = true}}
+    );
+    REQUIRE(Database.FrameEndSpeedMps.size() == Database.Frames.size());
+    REQUIRE(Database.FrameRemainingSec.size() == Database.Frames.size());
+
+    // Each frame's speed at the end of its future path is its clip's speed (away from the clip's end, where the
+    // smoothed root path slows); the time left counts down to 0 at the last searchable frame of each clip.
+    usize SlowHopRunningFrame = Database.Frames.size();
+    for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
+        const u32 Clip = Database.Frames[Frame].ClipIndex;
+        if (Database.FrameRemainingSec[Frame] > 0.5f) {
+            CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
+        }
+        const bool LastOfClip = Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
+        if (LastOfClip) {
+            CHECK(Database.FrameRemainingSec[Frame] == 0.0f);
+        } else {
+            CHECK(
+                Database.FrameRemainingSec[Frame] ==
+                Approx(
+                    Database.FrameRemainingSec[Frame + 1] +
+                    (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec)
+                )
+            );
+        }
+        if (Clip == 2u && Database.FrameRunning[Frame] != 0 && SlowHopRunningFrame == Database.Frames.size()) {
+            SlowHopRunningFrame = Frame;
+        }
+    }
+    CHECK(Database.FrameRemainingSec[0] > 1.0f);
+    REQUIRE(SlowHopRunningFrame < Database.Frames.size());
+
+    const anim::MotionTrajectoryQuery Path =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    anim::BuildMotionQuery(Database, 10, Path, Query);
+    const usize SlowWalkFrame = 20;
+    REQUIRE(Database.Frames[SlowWalkFrame].ClipIndex == 0u);
+    usize FastFrame = 0;
+    while (Database.Frames[FastFrame].ClipIndex != 1u) {
+        ++FastFrame;
+    }
+    FastFrame += 10;
+
+    // Feet off the ground label running; by speed the fast walk runs and the slow hop walks, unless flight also runs.
+    const anim::MotionGaitQuery ByFeet{.Running = 1, .MismatchCost = 100.0f};
+    const anim::MotionGaitQuery BySpeed{.Running = 1, .MismatchCost = 100.0f, .RunSpeedMps = 2.0f};
+    const anim::MotionGaitQuery BySpeedOrFlight{
+        .Running = 1,
+        .MismatchCost = 100.0f,
+        .RunSpeedMps = 2.0f,
+        .FlightAlsoRuns = true,
+    };
+    const auto GaitCost = [&](usize Frame, const anim::MotionGaitQuery& Gait) {
+        return anim::MotionFrameCostBreakdown(Database, Query, Frame, Gait).GaitMismatch;
+    };
+    CHECK(GaitCost(FastFrame, ByFeet) == 100.0f);
+    CHECK(GaitCost(FastFrame, BySpeed) == 0.0f);
+    CHECK(GaitCost(SlowWalkFrame, BySpeed) == 100.0f);
+    CHECK(GaitCost(SlowHopRunningFrame, ByFeet) == 0.0f);
+    CHECK(GaitCost(SlowHopRunningFrame, BySpeed) == 100.0f);
+    CHECK(GaitCost(SlowHopRunningFrame, BySpeedOrFlight) == 0.0f);
+
+    // Frames too close to their clip's end are never picked.
+    anim::MotionGaitQuery Late = BySpeed;
+    Late.MinRemainingSec = 1.5f;
+    const anim::MotionSearchResult Kept = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late);
+    REQUIRE(Kept.FrameIndex >= 0);
+    CHECK(Database.FrameRemainingSec[static_cast<usize>(Kept.FrameIndex)] >= 1.5f);
+    Late.MinRemainingSec = 100.0f;
+    CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late).FrameIndex == -1);
+}
+
 TEST_CASE("Removing the motion root puts the hips at the origin facing forward (-Z)", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     std::vector<anim::JointLocalTransform> Pose;
@@ -474,6 +553,8 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
                                             "run_speed_mps": 2.0, "predict_from_intent": true,
                                             "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
+                                            "gait_from_speed": true, "gait_flight_also_runs": true,
+                                            "min_remaining_sec": 0.3,
                                             "max_torso_lead_deg": 30,
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         },
@@ -496,6 +577,16 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.TorsoLeadRatio == Approx(0.4f));
     CHECK(Matched->MotionMatching.MaxTorsoLeadDeg == Approx(30.0f));
     CHECK(Matched->MotionMatching.PredictFromIntent);
+    CHECK(Matched->MotionMatching.GaitFromSpeed);
+    CHECK(Matched->MotionMatching.GaitFlightAlsoRuns);
+    CHECK(Matched->MotionMatching.MinRemainingSec == Approx(0.3f));
+    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.GaitFromSpeed);
+    const core::Json Saved = Store.ToJson();
+    anim::AnimationGraphStore Reloaded;
+    REQUIRE(Reloaded.FromJsonText(core::ToCanonicalJsonText(Saved), Error));
+    CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFromSpeed);
+    CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFlightAlsoRuns);
+    CHECK(Reloaded.FindProfile("matched")->MotionMatching.MinRemainingSec == Approx(0.3f));
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
     CHECK(Matched->MotionMatching.Variants[0].TimeScale == Approx(1.3f));
@@ -542,6 +633,11 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     ));
     CHECK_FALSE(Store.PatchFromJson(
         plana::test::ParseJsonText(R"({"motion_matching": {"root_pull_ratio": -0.5}})"),
+        Error,
+        "matched"
+    ));
+    CHECK_FALSE(Store.PatchFromJson(
+        plana::test::ParseJsonText(R"({"motion_matching": {"min_remaining_sec": -0.1}})"),
         Error,
         "matched"
     ));

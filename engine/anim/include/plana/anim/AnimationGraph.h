@@ -104,6 +104,11 @@ struct MotionMatchingDescription {
     // of the other gait costs GaitMismatchCost more.
     f32 RunSpeedMps = 2.2f;
     f32 GaitMismatchCost = 0.0f;
+    // Gait of a data frame from its own future speed (the query's rule) instead of feet leaving the ground.
+    bool GaitFromSpeed = false;
+    bool GaitFlightAlsoRuns = false;
+    // Never jump to a frame with less than this left before its clip's last searchable frame.
+    f32 MinRemainingSec = 0.0f;
     // Starting, stopping and standing (MotionPhase, from the predicted path) prefer a take's frames of that phase:
     // another phase costs this much more (0 = off).
     f32 PhaseMismatchCost = 0.0f;
