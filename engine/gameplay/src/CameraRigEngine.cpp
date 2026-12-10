@@ -560,7 +560,10 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     return CameraRigView{.Position = View.Position, .Rotation = View.Rotation};
 }
 
-world::EntityId CameraRigEngine::FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity) const {
+world::EntityId CameraRigEngine::FindThirdPersonPivot(
+    CameraRigDrawWorld SourceWorld,
+    world::EntityId CameraEntity
+) const {
     const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(CameraEntity);
     if (Rig == nullptr) {
         return world::EntityId{};

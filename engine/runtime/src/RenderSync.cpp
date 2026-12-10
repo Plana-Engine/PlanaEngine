@@ -12,11 +12,10 @@
 #include <unordered_set>
 #include <vector>
 
-#include "RenderExtract.h"
-
 #include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "LookTuningServices.h"
+#include "RenderExtract.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
@@ -76,7 +75,10 @@ struct RenderExtractContext {
 };
 
 // The MaterialOverride of Entity, or the defaults (the mesh's own material, untinted) without one.
-const world::MaterialOverrideComponent& FindMaterialOverride(const RenderExtractWorld& ActiveWorld, world::EntityId Entity) {
+const world::MaterialOverrideComponent& FindMaterialOverride(
+    const RenderExtractWorld& ActiveWorld,
+    world::EntityId Entity
+) {
     static const world::MaterialOverrideComponent Defaults{};
     const auto* Found = ActiveWorld.TryGet<world::MaterialOverrideComponent>(Entity);
     return Found != nullptr ? *Found : Defaults;
@@ -1048,14 +1050,15 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
             ? *CameraTickTransform
             : ResolveDrawTransform(Context, CameraEntity, *CameraTickTransform);
-        if (const std::optional<gameplay::CameraRigView> View = CameraMovesPerFrame ? std::nullopt
-                                                                                    : ResolveThirdPersonDrawView(
-                                                                                          Context,
-                                                                                          World.GetResource<gameplay::CameraRigEngine>(),
-                                                                                          World.GetResource<physics::PhysicsWorld>(),
-                                                                                          From.PendingRigLook,
-                                                                                          CameraEntity
-                                                                                      )) {
+        if (const std::optional<gameplay::CameraRigView> View = CameraMovesPerFrame
+                ? std::nullopt
+                : ResolveThirdPersonDrawView(
+                      Context,
+                      World.GetResource<gameplay::CameraRigEngine>(),
+                      World.GetResource<physics::PhysicsWorld>(),
+                      From.PendingRigLook,
+                      CameraEntity
+                  )) {
             DrawnCameraTransform.Position = View->Position;
             DrawnCameraTransform.Rotation = View->Rotation;
         } else if (!CameraMovesPerFrame) {

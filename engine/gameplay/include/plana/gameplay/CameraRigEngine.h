@@ -213,8 +213,8 @@ using CameraRigStepWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<CameraAimRequest>>;
 
-// What the camera drawn between ticks reads of its rig (CameraRigEngine::ResolveFirstPersonLook and the rest): the rigs,
-// their last tick and the players who steer their targets.
+// What the camera drawn between ticks reads of its rig (CameraRigEngine::ResolveFirstPersonLook and the rest): the
+// rigs, their last tick and the players who steer their targets.
 using CameraRigDrawWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -275,7 +275,10 @@ public:
     ) const;
     // The entity a spring arm on CameraEntity orbits (its PivotOverride, else its Target); invalid for any other
     // camera.
-    [[nodiscard]] world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity) const;
+    [[nodiscard]] world::EntityId FindThirdPersonPivot(
+        CameraRigDrawWorld SourceWorld,
+        world::EntityId CameraEntity
+    ) const;
 
     // True when a rig updated by the last Step asked for the mouse to be locked (LockMouse).
     [[nodiscard]] bool WantsMouseLock() const noexcept {
