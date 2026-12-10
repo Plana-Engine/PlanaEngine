@@ -138,6 +138,13 @@ struct Stage {
     return *TimelineRun;
 }
 
+// What the timeline keyed on its light this tick.
+[[nodiscard]] const world::DirectionalLightRuntimeComponent& GetKeyedSun(runtime::Runtime& Engine, const Stage& S) {
+    const auto* Light = Engine.GetWorld().TryGet<world::DirectionalLightRuntimeComponent>(S.Sun);
+    REQUIRE(Light != nullptr);
+    return *Light;
+}
+
 void SeekTimeline(runtime::Runtime& Engine, const Stage& S, f32 TimeSec) {
     world::World& World = Engine.GetWorld();
     World.SendRequest(world::TimelineSeekRequest{.Target = World.MakeRef(S.Timeline), .TimeSec = TimeSec});
@@ -208,13 +215,17 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(Transform->GetUp().y == Catch::Approx(1.0f).margin(1e-5f));
     const auto* Projection = Engine.GetWorld().TryGet<world::ProjectionComponent>(S.Camera);
     CHECK(Projection->FovYDeg.Value == Catch::Approx(35.0f));
-    // The sun's color keys are the timeline's output; the DirectionalLight itself keeps its authored values.
-    CHECK(GetTimelineRun(Engine, S).SunColorKeyed);
-    CHECK(GetTimelineRun(Engine, S).SunColor.x == Catch::Approx(0.75f));
-    CHECK(GetTimelineRun(Engine, S).SunColor.z == Catch::Approx(0.25f));
+    // The sun's color keys go to the light's DirectionalLightRuntime; the DirectionalLight keeps its authored values.
+    CHECK(GetKeyedSun(Engine, S).ColorKeyed);
+    CHECK(GetKeyedSun(Engine, S).Color.x == Catch::Approx(0.75f));
+    CHECK(GetKeyedSun(Engine, S).Color.z == Catch::Approx(0.25f));
+    CHECK(
+        Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color ==
+        world::DirectionalLightComponent{}.Color
+    );
     // The rotation keys turn the light, not its entity: its Transform keeps the authored rotation.
-    REQUIRE(GetTimelineRun(Engine, S).SunRotationKeyed);
-    CHECK((GetTimelineRun(Engine, S).SunRotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
+    REQUIRE(GetKeyedSun(Engine, S).RotationKeyed);
+    CHECK((GetKeyedSun(Engine, S).Rotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
     CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(S.Sun)->Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
@@ -271,7 +282,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
         Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
-        Out.SunColor = GetTimelineRun(Engine, S).SunColor;
+        Out.SunColor = GetKeyedSun(Engine, S).Color;
         Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
         Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
         Engine.Shutdown();

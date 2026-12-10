@@ -38,6 +38,19 @@
 
 namespace plana::runtime {
 
+// A timeline entity's loaded clips and open music stream. A cache: dropping it only reloads the assets and reopens the
+// stream at the timeline's current time.
+struct TimelineCacheEntry {
+    std::string ClipPath;
+    std::string CameraClipPath;
+    std::string AudioPath;
+    asset::AnimationLease Clip;
+    asset::AnimationLease CameraClip;
+    audio::AudioStreamHandle Stream{};
+    bool AudioFailed = false;
+    bool StreamPlaying = false;
+};
+
 struct Runtime::Impl {
     // First, so it records the log lines of every other member's construction and teardown.
     core::LogHistory Logs;
@@ -141,18 +154,7 @@ struct Runtime::Impl {
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
 
-    // Per timeline entity: loaded clips and the open music stream. A cache: dropping it only
-    // reloads the assets and reopens the stream at the timeline's current time.
-    struct TimelineCacheEntry {
-        std::string ClipPath;
-        std::string CameraClipPath;
-        std::string AudioPath;
-        asset::AnimationLease Clip;
-        asset::AnimationLease CameraClip;
-        audio::AudioStreamHandle Stream{};
-        bool AudioFailed = false;
-        bool StreamPlaying = false;
-    };
+    // Per timeline entity (RuntimeTimeline.cpp).
     std::map<world::EntityId, TimelineCacheEntry> Timelines;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its

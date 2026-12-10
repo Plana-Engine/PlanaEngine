@@ -801,6 +801,18 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");
 
+    // A model cooked again gets a new entry; the one handed out before stays as it was until Shutdown.
+    plana::core::Json Recooked = Manifest;
+    Recooked["models"]["engine://models/kit"]["skeleton"] = "engine://models/kit/skeleton_v2";
+    REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCompactJsonText(Recooked)));
+    REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+    const plana::asset::CookedModelEntry* RecookedKit = Assets.FindModelPrefab("engine://models/kit");
+    REQUIRE(RecookedKit != nullptr);
+    CHECK(RecookedKit != Kit);
+    CHECK(RecookedKit->SkeletonLogicalPath == "engine://models/kit/skeleton_v2");
+    CHECK(Kit->SkeletonLogicalPath == "engine://models/kit/skeleton");
+    CHECK(Kit->Nodes[0].SkeletonLogicalPath == "engine://models/kit/skeleton");
+
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();

@@ -365,6 +365,22 @@ struct DirectionalLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// What a DirectionalLight shines this tick when a timeline keys it (runtime.timeline, the Timeline's Light): the keyed
+// color and rotation replace the component's Color and its entity's rotation for the renderer; the entity's
+// Transform and the component keep their authored values. Runtime only, never saved; engine/runtime adds it and is
+// its only writer (AGENTS.md rule `write-owner`).
+struct DirectionalLightRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = DirectionalLightComponent;
+
+    bool ColorKeyed = false;
+    core::Vec3 Color{0.0f, 0.0f, 0.0f};
+    bool RotationKeyed = false;
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Local lights. Positions come from the entity's TransformComponent; a spot light shines along the entity's
 // local forward (core::Axis::Forward, AGENTS.md rule `axis-convention`). IntensityLm is luminous power in lumens
 // (ARCHITECTURE 3.3): the luminous intensity is IntensityLm / (4 pi) candela for points and spots alike (inverse-square

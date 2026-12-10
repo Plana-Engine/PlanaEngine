@@ -36,7 +36,8 @@ struct TimelineComponent {
     EntityRef Performer{};
     // Entity with Transform + Camera the CameraOrbit channel drives (position, rotation, FOV).
     EntityRef Camera{};
-    // Entity with a DirectionalLight the DirectionalLight.* field channels drive.
+    // Entity with a DirectionalLight the DirectionalLight.color and Transform.rotation channels key (its
+    // DirectionalLightRuntimeComponent).
     EntityRef Light{};
 
     // Playing advances with the audio clock, paused holds the current time. Playback holds at DurationSec by itself
@@ -66,12 +67,6 @@ struct TimelineRuntimeComponent {
     u32 SeekCount = 0;
     bool ClipReady = false;
     bool AudioReady = false;
-    // The light keys sampled this tick (DirectionalLight.color / Transform.rotation channels) for the Light entity;
-    // the renderer shines them instead of that DirectionalLight's own Color and its entity's rotation.
-    bool SunColorKeyed = false;
-    core::Vec3 SunColor{0.0f, 0.0f, 0.0f};
-    bool SunRotationKeyed = false;
-    core::Quat SunRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

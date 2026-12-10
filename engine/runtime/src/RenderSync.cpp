@@ -25,7 +25,6 @@
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
-#include "plana/world/TimelineComponent.h"
 
 namespace plana::runtime {
 
@@ -177,36 +176,10 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
     return CameraRig.ResolveThirdPersonView(Context.ActiveWorld, Physics, CameraEntity, PendingLook, PivotDrawOffset);
 }
 
-// The light keys (TimelineRuntimeComponent::SunColor / SunRotation) a timeline sampled this tick for Light, over the
-// DirectionalLight's own color and its entity's rotation. Several timelines on one light: the last in entity order
-// wins.
-void ApplyTimelineSunKeys(
-    const world::World& ActiveWorld,
-    world::EntityId Light,
-    core::Quat& InOutRotation,
-    core::Vec3& InOutColor
-) {
-    ActiveWorld.Each<world::TimelineComponent, world::TimelineRuntimeComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::TimelineComponent& Timeline,
-            const world::TimelineRuntimeComponent& TimelineRun) {
-            if (ActiveWorld.Resolve(Timeline.Light) != Light) {
-                return;
-            }
-            if (TimelineRun.SunColorKeyed) {
-                InOutColor = TimelineRun.SunColor;
-            }
-            if (TimelineRun.SunRotationKeyed) {
-                InOutRotation = TimelineRun.SunRotation;
-            }
-        }
-    );
-}
-
-// Sun (first enabled directional light, shining along its entity's forward, with the light keys a timeline sampled for
-// it this tick; dark when every directional light is disabled), local point / spot lights pre-exposed with Exposure,
-// and enabled reflection probes. Local lights keep deterministic entity order; disabled or zero-range lights are
-// skipped.
+// Sun (first enabled directional light, shining along its entity's forward, with the color and rotation a timeline
+// keyed on it this tick, DirectionalLightRuntimeComponent; dark when every directional light is disabled), local point
+// / spot lights pre-exposed with Exposure, and enabled reflection probes. Local lights keep deterministic entity order;
+// disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -221,9 +194,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 FoundDisabledSun = true;
                 return;
             }
-            core::Quat Rotation = LightTransform.Rotation;
-            core::Vec3 SunColor = Light.Color;
-            ApplyTimelineSunKeys(Context.ActiveWorld, Entity, Rotation, SunColor);
+            const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
+            const core::Quat Rotation =
+                (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
+            const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
             if (!FoundSun) {
                 // The scene's SunDirection points toward the sun: against the light's travel.
                 Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
