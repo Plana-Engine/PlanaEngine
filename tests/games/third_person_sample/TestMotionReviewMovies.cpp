@@ -289,8 +289,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
         FAIL(Error);
     }
     // Review movies show the locomotion debug lines (input, predicted and playing paths, pinned feet).
-    std::string PatchError;
-    REQUIRE(Session.Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_locomotion_debug", true}}, PatchError));
+    REQUIRE(Session.Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_locomotion_debug", true}}));
     Session.Step(10);
 
     std::error_code RemoveError;

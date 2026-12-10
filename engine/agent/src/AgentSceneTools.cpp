@@ -126,11 +126,7 @@ core::Result<core::Json> AgentDispatcher::HandleTuningGet(const core::Json& Para
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    core::Json Inspected;
-    if (std::string Error; !TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, Inspected, Error)) {
-        return core::Fail(core::ErrorCode::NotFound, std::move(Error));
-    }
-    return Inspected;
+    return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain);
 }
 
 core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
@@ -141,10 +137,11 @@ core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Pa
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Json Patched;
-    if (std::string Error;
-        !TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName, Patched, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    core::Result<core::Json> Patched =
+        TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName);
+    if (!Patched) {
+        // Every refusal reads as bad input to the agent, an unknown domain included.
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
     return Patched;
 }

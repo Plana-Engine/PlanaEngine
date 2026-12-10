@@ -114,9 +114,9 @@ TEST_CASE(
     CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Profile == "hybrid_o3de");
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de");
-    core::Json Character;
-    REQUIRE(Session.Engine.GetTuningDomainRegistry().InspectDomain("character", Character, Error));
-    CHECK(Character["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);
+    const core::Result<core::Json> Character = Session.Engine.GetTuningDomainRegistry().InspectDomain("character");
+    REQUIRE(Character);
+    CHECK((*Character)["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);
 
     test::MotionVariant BadComponent = Variant;
     BadComponent.PlayerComponents = ParseText(R"({"Animator": {"no_such_field": 1}})");

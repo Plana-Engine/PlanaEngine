@@ -56,18 +56,15 @@ bool TuningDomainRegistry::HasDomain(std::string_view Name) const {
     return Find(Name) != nullptr;
 }
 
-bool TuningDomainRegistry::InspectDomain(std::string_view Name, core::Json& OutResult, std::string& OutError) const {
+core::Result<core::Json> TuningDomainRegistry::InspectDomain(std::string_view Name) const {
     if (Name == "all") {
-        OutResult = InspectAll();
-        return true;
+        return InspectAll();
     }
     const TuningDomainEntry* Entry = Find(Name);
     if (Entry == nullptr || !Entry->InspectFunction) {
-        OutError = std::format("Unknown tuning domain '{}'", Name);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown tuning domain '{}'", Name));
     }
-    OutResult = Entry->InspectFunction();
-    return true;
+    return Entry->InspectFunction();
 }
 
 core::Json TuningDomainRegistry::InspectAll() const {
@@ -80,31 +77,25 @@ core::Json TuningDomainRegistry::InspectAll() const {
     return Result;
 }
 
-bool TuningDomainRegistry::PatchDomain(
+core::Result<core::Json> TuningDomainRegistry::PatchDomain(
     std::string_view Name,
     const core::Json& FieldPatch,
-    std::string_view ProfileName,
-    core::Json& OutResult,
-    std::string& OutError
+    std::string_view ProfileName
 ) const {
     const TuningDomainEntry* Entry = Find(Name);
     if (Entry == nullptr || !Entry->PatchFromJsonFunction) {
-        OutError = std::format("Unknown tuning domain '{}'", Name);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown tuning domain '{}'", Name));
     }
     if (!ProfileName.empty() && !Entry->HasProfiles) {
-        OutError = std::format("tuning domain '{}' has no profiles; leave 'profile' out", Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("tuning domain '{}' has no profiles; leave 'profile' out", Name)
+        );
     }
-    if (!Entry->PatchFromJsonFunction(FieldPatch, ProfileName, OutError)) {
-        return false;
+    if (core::Result<void> Patched = Entry->PatchFromJsonFunction(FieldPatch, ProfileName); !Patched) {
+        return core::Fail(std::move(Patched).error());
     }
-    if (Entry->InspectFunction) {
-        OutResult = Entry->InspectFunction();
-    } else {
-        OutResult = core::Json::MakeObject();
-    }
-    return true;
+    return Entry->InspectFunction ? Entry->InspectFunction() : core::Json::MakeObject();
 }
 
 }  // namespace plana::world
