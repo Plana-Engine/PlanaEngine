@@ -847,6 +847,8 @@ bool Runtime::StepFrame() {
     };
 
     InvokeStage(world::SystemStage::Input, Context);
+    // What the frame's input callbacks (tools, tests) queued is in before the ticks.
+    Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
     // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
     // from reaching the game while DevTools has the input.
     const bool InputSuppressed = Self->SimulationInputSuppressed && !Context.Input.Injected;
@@ -982,7 +984,7 @@ bool Runtime::StepFrame() {
         );
 
         // Engine and game systems run from the SystemScheduler (RegisterEngineSystems); stage
-        // callbacks keep running after each stage's systems, followed by the deferred command flush.
+        // callbacks run after each stage's systems and its end sync point; what they queue waits for the next one.
         world::SystemContext SystemContext{
             .TargetWorld = &Self->ActiveWorld,
             .Stage = world::SystemStage::Input,
@@ -999,7 +1001,6 @@ bool Runtime::StepFrame() {
         CurrentStageMs[static_cast<usize>(world::SystemStage::TransformSync)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::PostPhysics, SystemContext);
         InvokeStage(world::SystemStage::PostPhysics, Context);
-        Self->ActiveWorld.ApplyCommands();
         CurrentStageMs[static_cast<usize>(world::SystemStage::PostPhysics)] += StageTimer.LapSec() * 1000.0;
         (void)Self->Systems.RunStage(world::SystemStage::Animation, SystemContext);
         InvokeStage(world::SystemStage::Animation, Context);
@@ -1079,6 +1080,12 @@ bool Runtime::StepFrame() {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", CurrentFrame);
                 return false;
             }
+            // The particle counts this frame read back are Inspect telemetry of the particle service.
+            std::vector<world::ParticleLiveCount> Counts;
+            for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
+                Counts.push_back(world::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
+            }
+            Self->Particles.SetLiveParticleCounts(Counts);
         }
     }
     CurrentStageMs[static_cast<usize>(world::SystemStage::Render)] += StageTimer.LapSec() * 1000.0;
@@ -1433,9 +1440,6 @@ void Runtime::InvokeStage(world::SystemStage Stage, const FrameContext& Context)
         if (Entry.Callback) {
             Entry.Callback(Context, Self->Jobs);
         }
-    }
-    if (Stage < world::SystemStage::RenderSync) {
-        Self->ActiveWorld.ApplyCommands();
     }
     Self->InRenderSync = WasInRenderSync;
 }

@@ -384,17 +384,30 @@ struct PhysicsWorld::ImplState {
 
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
-void SyncCharactersFromWorld(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    world::World& TargetWorld,
-    f64 FixedDeltaSec
-);
+// What SyncCharactersFromWorld reads: a capsule follows its enabled character.
+using CharacterSourceWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        CharacterControllerComponent,
+        CharacterControllerRuntimeComponent,
+        CharacterExternalControlComponent>,
+    world::Writes<>>;
+void SyncCharactersFromWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, CharacterSourceWorld TargetWorld);
+// What StepCharacters touches: move input and requests in, the character's runtime state out.
+using CharacterStepWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        CharacterControllerComponent,
+        CharacterMoveInputComponent,
+        CharacterExternalControlComponent>,
+    world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(
     PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    CharacterStepWorld TargetWorld,
     f64 FixedDeltaSec
 );
 // What SyncCharactersToWorld touches: a character's Transform follows its capsule unless something else drives it.
@@ -421,11 +434,17 @@ void TeleportTrackedCharacter(
 
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedRagdolls(JoltSimulationState& Sim);
+// What SyncRagdollsFromWorld touches: ragdolls switched off or asked to get up hand the body back to the character.
+using RagdollSourceWorld = world::SystemWorld<
+    world::Reads<CharacterControllerComponent, RagdollComponent>,
+    world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<RagdollRecoverRequest>>;
 void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    RagdollSourceWorld TargetWorld,
     f64 FixedDeltaSec
 );
 void SyncRagdollsToWorld(

@@ -64,8 +64,8 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     bool ObservedImpactContact = false;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         SimWorld.ClearMessages();
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         const auto Contacts = SimWorld.ReadMessages<plana::physics::CollisionMessage>();
         if (!Contacts.empty()) {
@@ -177,10 +177,10 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
 
     constexpr plana::f64 DeltaSec = 1.0 / 60.0;
     for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
-        PhysicsA.SyncFromWorld(WorldA, DeltaSec);
-        PhysicsB.SyncFromWorld(WorldB, DeltaSec);
-        PhysicsA.Step(WorldA, DeltaSec);
-        PhysicsB.Step(WorldB, DeltaSec);
+        plana::test::SyncPhysicsFromWorld(PhysicsA, WorldA, DeltaSec);
+        plana::test::SyncPhysicsFromWorld(PhysicsB, WorldB, DeltaSec);
+        plana::test::StepPhysics(PhysicsA, WorldA, DeltaSec);
+        plana::test::StepPhysics(PhysicsB, WorldB, DeltaSec);
         plana::test::SyncPhysicsToWorld(PhysicsA, WorldA);
         plana::test::SyncPhysicsToWorld(PhysicsB, WorldB);
     }
@@ -221,8 +221,8 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](plana::i32 Ticks) {
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
@@ -316,8 +316,8 @@ TEST_CASE(
         const auto StepTicks = [&](plana::i32 Ticks) {
             constexpr f64 TickSec = 1.0 / 60.0;
             for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-                Physics.SyncFromWorld(SimWorld, TickSec);
-                Physics.Step(SimWorld, TickSec);
+                plana::test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+                plana::test::StepPhysics(Physics, SimWorld, TickSec);
                 plana::test::SyncPhysicsToWorld(Physics, SimWorld);
             }
         };
@@ -377,8 +377,8 @@ TEST_CASE(
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](plana::i32 Ticks) {
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
@@ -450,8 +450,8 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
         };
         const auto StepTick = [&]() {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         };
         for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
@@ -514,8 +514,8 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     };
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTick = [&]() {
-        Physics.SyncFromWorld(SimWorld, DeltaSec);
-        Physics.Step(SimWorld, DeltaSec);
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     };
     for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
@@ -583,8 +583,8 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
                         }
                     );
                 }
-                Physics.SyncFromWorld(SimWorld, TickSec);
-                Physics.Step(SimWorld, TickSec);
+                plana::test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+                plana::test::StepPhysics(Physics, SimWorld, TickSec);
                 plana::test::SyncPhysicsToWorld(Physics, SimWorld);
             }
         };
@@ -662,8 +662,8 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
@@ -793,8 +793,8 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };

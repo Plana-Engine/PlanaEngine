@@ -11,6 +11,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -363,6 +364,15 @@ void StepParticles(ParticlesSystemWorld& World) {
     World.GetResource<ParticleSimulation>().Step(World);
 }
 
+using ParticleFrameSystemWorld = SystemWorld<Reads<FrameTime>, Writes<ParticleSimulation>>;
+
+// Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
+void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
+    World.GetResource<ParticleSimulation>().AdvanceFrame(
+        static_cast<f32>(World.GetResource<FrameTime>().GameDeltaSec)
+    );
+}
+
 }  // namespace
 
 bool AddParticleSystems(
@@ -373,9 +383,13 @@ bool AddParticleSystems(
 ) {
     TargetWorld.SetService(Particles);
     return Systems.AddSystem(
-        MakeSystem({.Name = "world.particles", .Stage = SystemStage::Animation}, &StepParticles),
-        OutError
-    );
+               MakeSystem({.Name = "world.particles", .Stage = SystemStage::Animation}, &StepParticles),
+               OutError
+           ) &&
+        Systems.AddSystem(
+            MakeSystem({.Name = "world.particle_frame", .Stage = SystemStage::RenderSync}, &AdvanceParticleFrame),
+            OutError
+        );
 }
 
 }  // namespace plana::world

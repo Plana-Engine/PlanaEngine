@@ -1,5 +1,8 @@
 #include "plana/world/World.h"
 
+#include "TransformSync.h"
+#include "WorldWriteKey.h"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -629,88 +632,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
 }
 
 void World::SyncTransforms() {
-    PLANA_PROFILE_SCOPE("World::SyncTransforms");
-    auto* TransformPool = FindPool<TransformComponent>();
-    if (TransformPool == nullptr || TransformPool->Size() == 0) {
-        return;
-    }
-    ComponentPool<GlobalTransformComponent>& GlobalPool = RegisterComponent<GlobalTransformComponent>();
-    ComponentPool<GlobalVisibilityComponent>& GlobalVisibilityPool = RegisterComponent<GlobalVisibilityComponent>();
-    const ComponentPool<ChildOfComponent>* ChildOfPool = FindPool<ChildOfComponent>();
-    const ComponentPool<VisibilityComponent>* VisibilityPool = FindPool<VisibilityComponent>();
-    const ComponentPool<BoneSocketRuntimeComponent>* SocketPool = FindPool<BoneSocketRuntimeComponent>();
-
-    // Resolve parent chains up to MaxTransformParentDepth deterministically, each parent before its children. An
-    // entity whose parent is missing, too deep or part of a cycle is placed as a root (its Transform is world).
-    const std::vector<EntityId> Ordered = GetAliveEntitiesSorted();
-    std::vector<u8> VisitState(Slots.size(), 0u);  // 0 = unvisited, 1 = visiting, 2 = resolved
-
-    const auto ResolveEntity = [&](auto& Self, EntityId Entity, u32 Depth) -> void {
-        if (!Entity.IsValid() || Entity.Index >= Slots.size() || VisitState[Entity.Index] != 0u) {
-            return;
-        }
-        const TransformComponent* Local = TransformPool->TryGet(Entity);
-        if (Local == nullptr) {
-            VisitState[Entity.Index] = 2u;
-            return;
-        }
-        VisitState[Entity.Index] = 1u;
-
-        GlobalTransformComponent Result{
-            .Position = Local->Position,
-            .Rotation = Local->Rotation,
-            .Scale = Local->Scale,
-            .TeleportSerial = Local->TeleportSerial,
-        };
-        const VisibilityComponent* OwnVisibility = VisibilityPool != nullptr ? VisibilityPool->TryGet(Entity) : nullptr;
-        const Visibility Own = OwnVisibility != nullptr ? OwnVisibility->Value : Visibility::Inherited;
-        bool Visible = (Own != Visibility::Hidden);
-        const ChildOfComponent* ChildOf = ChildOfPool != nullptr ? ChildOfPool->TryGet(Entity) : nullptr;
-        if (ChildOf != nullptr && ChildOf->Parent.IsSet() && Depth < MaxTransformParentDepth) {
-            const EntityId ParentEntity = Resolve(ChildOf->Parent);
-            if (ParentEntity.IsValid() && ParentEntity != Entity && ParentEntity.Index < Slots.size() &&
-                VisitState[ParentEntity.Index] != 1u) {
-                Self(Self, ParentEntity, Depth + 1u);
-                if (const GlobalTransformComponent* Parent = GlobalPool.TryGet(ParentEntity); Parent != nullptr) {
-                    // A child's Position is an offset in the parent's space: small, so float math is exact enough.
-                    core::Vec3 LocalOffset{Local->Position.OffsetFrom(core::WorldPosition64{})};
-                    core::Quat LocalRotation = Local->Rotation;
-                    core::Vec3 LocalScale = Local->Scale;
-                    // A bone socket sits between the parent and the child's own Transform.
-                    if (const BoneSocketRuntimeComponent* Socket =
-                            SocketPool != nullptr ? SocketPool->TryGet(Entity) : nullptr;
-                        Socket != nullptr && Socket->Found) {
-                        LocalOffset = Socket->OffsetM + Socket->Rotation * (Socket->Scale * LocalOffset);
-                        LocalRotation = glm::normalize(Socket->Rotation * LocalRotation);
-                        LocalScale = Socket->Scale * LocalScale;
-                    }
-                    Result.Position = Parent->Position.Translated(Parent->Rotation * (Parent->Scale * LocalOffset));
-                    Result.Rotation = glm::normalize(Parent->Rotation * LocalRotation);
-                    Result.Scale = Parent->Scale * LocalScale;
-                    Result.TeleportSerial = Parent->TeleportSerial + Local->TeleportSerial;
-                }
-                if (const GlobalVisibilityComponent* ParentVisibility = GlobalVisibilityPool.TryGet(ParentEntity);
-                    ParentVisibility != nullptr && Own == Visibility::Inherited) {
-                    Visible = ParentVisibility->Visible;
-                }
-            }
-        }
-        if (GlobalTransformComponent* Existing = GlobalPool.TryGet(Entity); Existing != nullptr) {
-            *Existing = Result;
-        } else {
-            GlobalPool.EmplaceOrReplace(Entity, Result);  // Only for a Transform added straight into its pool.
-        }
-        if (GlobalVisibilityComponent* Existing = GlobalVisibilityPool.TryGet(Entity); Existing != nullptr) {
-            Existing->Visible = Visible;
-        } else {
-            GlobalVisibilityPool.EmplaceOrReplace(Entity, GlobalVisibilityComponent{.Visible = Visible});
-        }
-        VisitState[Entity.Index] = 2u;
-    };
-
-    for (const EntityId Entity : Ordered) {
-        ResolveEntity(ResolveEntity, Entity, 0u);
-    }
+    world::SyncTransforms(TransformSyncWorld(*this, WorldWrite));
 }
 
 bool World::IsVisible(EntityId Entity) const {

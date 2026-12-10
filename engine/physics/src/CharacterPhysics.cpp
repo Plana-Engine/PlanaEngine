@@ -356,12 +356,7 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     Sim.NextCharacterId = 1u;
 }
 
-void SyncCharactersFromWorld(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    world::World& TargetWorld,
-    f64 /*FixedDeltaSec*/
-) {
+void SyncCharactersFromWorld(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, CharacterSourceWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncCharactersFromWorld");
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
@@ -381,8 +376,7 @@ void SyncCharactersFromWorld(
     const u32 CharacterCollideMask = LayerBit(PhysicsLayer::StaticWorld) | LayerBit(PhysicsLayer::DynamicProp);
     const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
 
-    std::as_const(TargetWorld)
-        .Each<world::TransformComponent, CharacterControllerComponent, CharacterControllerRuntimeComponent>(
+    TargetWorld.Each<world::TransformComponent, CharacterControllerComponent, CharacterControllerRuntimeComponent>(
             [&](world::EntityId Entity,
                 const world::TransformComponent& Transform,
                 const CharacterControllerComponent& Character,
@@ -535,7 +529,7 @@ void StepCharacters(
     PhysicsWorld& /*Physics*/,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    CharacterStepWorld TargetWorld,
     f64 FixedDeltaSec
 ) {
     // This step's jumps and animation motion, per entity (several in one tick add up). Taken first so a character
@@ -566,7 +560,7 @@ void StepCharacters(
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Record.Entity);
+        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled || Record.Character == nullptr) {
             continue;
         }
@@ -598,7 +592,7 @@ void StepCharacters(
             if (CharacterRun->StateTimerSec >= RecoverDuration) {
                 CharacterRun->State = CharacterMovementState::Grounded;
                 CharacterRun->StateTimerSec = 0.0f;
-                if (auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(PhysicsWrite, Record.Entity)) {
+                if (auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Record.Entity)) {
                     if (RagdollRun->IsRecovering()) {
                         RagdollRun->State = RagdollState::Inactive;
                     }
