@@ -114,6 +114,8 @@ public:
 
     // Resolves a logical path or ContentHash UUID string to a VFS-readable cooked container path.
     [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
+    // The cooked model entry of a source model, or null. The entry never changes and stays valid until Shutdown, also
+    // across ReloadManifest (which adds a new entry for a model it cooked again).
     [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
 
     // --- Humanoid Avatar Metadata (.avatar.json + heuristic skeleton fallback) ---
