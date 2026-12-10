@@ -1,6 +1,10 @@
 #include "plana/asset/AssetFormat.h"
 
-#include <cstring>
+#include <array>
+#include <bit>
+#include <optional>
+
+#include "plana/core/ByteIo.h"
 
 namespace plana::asset {
 
@@ -71,9 +75,10 @@ bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinary
     if (Payload.size() < MaterialBinaryDescriptionMinBytes || Payload.size() > sizeof(MaterialBinaryDescription)) {
         return false;
     }
-    MaterialBinaryDescription Decoded{};
-    std::memcpy(&Decoded, Payload.data(), Payload.size());
-    OutDescription = Decoded;
+    // Older, shorter payloads leave the fields added since at their defaults.
+    auto Padded = std::bit_cast<std::array<u8, sizeof(MaterialBinaryDescription)>>(MaterialBinaryDescription{});
+    core::WriteBytes(Padded, 0, Payload);
+    OutDescription = std::bit_cast<MaterialBinaryDescription>(Padded);
     return true;
 }
 
@@ -123,33 +128,22 @@ bool SerializeAssetContainer(
     Header.SourceHashLow = SourceHash.Low;
     Header.TotalFileBytes = TotalBytes;
 
-    if (!Directory.empty()) {
-        std::memcpy(
-            OutContainerBytes.data() + sizeof(AssetContainerHeader),
-            Directory.data(),
-            Directory.size() * sizeof(AssetChunkEntry)
-        );
-    }
-
+    core::WriteBytes(OutContainerBytes, sizeof(AssetContainerHeader), core::BytesOfArray(Directory));
     for (usize Index = 0; Index < Chunks.size(); ++Index) {
-        const std::span<const u8> Payload = Chunks[Index].Payload;
-        if (!Payload.empty()) {
-            std::memcpy(OutContainerBytes.data() + Directory[Index].OffsetBytes, Payload.data(), Payload.size());
-        }
+        core::WriteBytes(OutContainerBytes, static_cast<usize>(Directory[Index].OffsetBytes), Chunks[Index].Payload);
     }
 
     // Compute deterministic 128-bit ContentHash over Kind + Directory + Payloads (excluding
     // SourceHash so identical content from moved paths still hashes identically).
-    std::memcpy(OutContainerBytes.data(), &Header, sizeof(AssetContainerHeader));
     AssetContainerHeader HashableHeader = Header;
     HashableHeader.SourceHashHigh = 0;
     HashableHeader.SourceHashLow = 0;
-    std::memcpy(OutContainerBytes.data(), &HashableHeader, sizeof(AssetContainerHeader));
+    core::WriteBytes(OutContainerBytes, 0, core::BytesOf(HashableHeader));
 
     const core::Uuid ContentHash = ComputeContentHash128(OutContainerBytes);
     Header.ContentHashHigh = ContentHash.High;
     Header.ContentHashLow = ContentHash.Low;
-    std::memcpy(OutContainerBytes.data(), &Header, sizeof(AssetContainerHeader));
+    core::WriteBytes(OutContainerBytes, 0, core::BytesOf(Header));
 
     if (OutContentHash != nullptr) {
         *OutContentHash = ContentHash;
@@ -165,11 +159,11 @@ bool ParseAssetContainerDirectory(
     OutHeader = AssetContainerHeader{};
     OutChunks.clear();
 
-    if (PrefixBytes.size() < sizeof(AssetContainerHeader)) {
+    const std::optional<AssetContainerHeader> ReadHeader = core::ReadPod<AssetContainerHeader>(PrefixBytes);
+    if (!ReadHeader) {
         return false;
     }
-
-    std::memcpy(&OutHeader, PrefixBytes.data(), sizeof(AssetContainerHeader));
+    OutHeader = *ReadHeader;
     if (OutHeader.Magic != AssetContainerMagic || OutHeader.SchemaVersion != AssetSchemaVersion ||
         OutHeader.Kind == AssetKind::Unknown) {
         return false;
@@ -179,19 +173,12 @@ bool ParseAssetContainerDirectory(
         return false;
     }
 
-    const usize RequiredBytes =
-        sizeof(AssetContainerHeader) + static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry);
-    if (PrefixBytes.size() < RequiredBytes || OutHeader.TotalFileBytes < RequiredBytes) {
+    const usize DirectoryBytes = static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry);
+    if (PrefixBytes.size() < sizeof(AssetContainerHeader) + DirectoryBytes ||
+        OutHeader.TotalFileBytes < sizeof(AssetContainerHeader) + DirectoryBytes ||
+        !core::ReadPodArray(PrefixBytes.subspan(sizeof(AssetContainerHeader), DirectoryBytes), OutChunks)) {
+        OutChunks.clear();
         return false;
-    }
-
-    OutChunks.resize(OutHeader.ChunkCount);
-    if (OutHeader.ChunkCount > 0) {
-        std::memcpy(
-            OutChunks.data(),
-            PrefixBytes.data() + sizeof(AssetContainerHeader),
-            static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry)
-        );
     }
 
     for (const AssetChunkEntry& Entry : OutChunks) {

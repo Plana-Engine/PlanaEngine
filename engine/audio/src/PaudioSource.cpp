@@ -3,10 +3,11 @@
 #include <opus.h>
 
 #include <algorithm>
-#include <cstring>
 #include <format>
+#include <optional>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/ByteIo.h"
 
 namespace plana::audio {
 
@@ -74,10 +75,11 @@ ma_result ReadSource(ma_data_source* DataSource, void* FramesOut, ma_uint64 Fram
         const u64 Take = std::min<u64>(Source.PendingCount, Wanted - Done);
         // miniaudio may read with no output buffer to discard frames.
         if (Out != nullptr) {
-            std::memcpy(
-                Out + (Done * Source.Channels),
-                Source.Pending.data() + (static_cast<usize>(Source.PendingOffset) * Source.Channels),
-                static_cast<usize>(Take) * Source.Channels * sizeof(f32)
+            std::copy_n(
+                Source.Pending.begin() +
+                    static_cast<std::ptrdiff_t>(static_cast<usize>(Source.PendingOffset) * Source.Channels),
+                static_cast<usize>(Take) * Source.Channels,
+                Out + (Done * Source.Channels)
             );
         }
         Source.PendingOffset += static_cast<u32>(Take);
@@ -132,20 +134,10 @@ constexpr ma_data_source_vtable PaudioVtable = {
     .flags = 0,
 };
 
-template <typename T>
-[[nodiscard]] bool ReadPod(std::span<const u8> Bytes, u64 Offset, T& Out) noexcept {
-    if (Offset + sizeof(T) > Bytes.size()) {
-        return false;
-    }
-    std::memcpy(&Out, Bytes.data() + Offset, sizeof(T));
-    return true;
-}
-
 }  // namespace
 
 bool IsAssetContainer(std::span<const u8> Bytes) noexcept {
-    u32 Magic = 0;
-    return ReadPod(Bytes, 0u, Magic) && Magic == asset::AssetContainerMagic;
+    return core::ReadPod<u32>(Bytes) == asset::AssetContainerMagic;
 }
 
 PaudioSource::~PaudioSource() {
@@ -165,14 +157,16 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
     }
     const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
     const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
-    asset::AudioHeaderBinaryDescription AudioHeader{};
-    if (HeaderChunk == nullptr || PacketChunk == nullptr || HeaderChunk->SizeBytes < sizeof(AudioHeader) ||
-        !ReadPod(ContainerBytes, HeaderChunk->OffsetBytes, AudioHeader) ||
+    const std::optional<asset::AudioHeaderBinaryDescription> ReadHeader = HeaderChunk == nullptr
+        ? std::nullopt
+        : core::ReadPod<asset::AudioHeaderBinaryDescription>(ContainerBytes, HeaderChunk->OffsetBytes);
+    if (!ReadHeader || PacketChunk == nullptr || HeaderChunk->SizeBytes < sizeof(asset::AudioHeaderBinaryDescription) ||
         PacketChunk->OffsetBytes > ContainerBytes.size() ||
         PacketChunk->SizeBytes > ContainerBytes.size() - PacketChunk->OffsetBytes) {
         OutError = ".paudio container is missing its header or packets";
         return false;
     }
+    const asset::AudioHeaderBinaryDescription& AudioHeader = *ReadHeader;
     if (AudioHeader.EncodingKind != static_cast<u8>(asset::AudioEncodingKind::RawOpus) ||
         AudioHeader.SampleRateHz != asset::PaudioSampleRate ||
         (AudioHeader.ChannelCount != 1u && AudioHeader.ChannelCount != 2u) || PacketChunk->Param0 == 0u ||
@@ -201,8 +195,9 @@ bool InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSou
     u64 Offset = PacketChunk->OffsetBytes;
     const u64 End = PacketChunk->OffsetBytes + PacketChunk->SizeBytes;
     for (u32 Packet = 0; Packet < PacketChunk->Param1; ++Packet) {
-        u16 Length = 0;
-        if (!ReadPod(Bytes, Offset, Length) || Offset + sizeof(u16) + Length > End) {
+        const std::optional<u16> ReadLength = core::ReadPod<u16>(Bytes, Offset);
+        const u16 Length = ReadLength.value_or(u16{0});
+        if (!ReadLength || Offset + sizeof(u16) + Length > End) {
             OutError = std::format(".paudio packet {} runs past the packet chunk", Packet);
             return false;
         }

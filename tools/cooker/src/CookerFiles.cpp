@@ -6,6 +6,7 @@
 #include <iterator>
 #include <string>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -105,7 +106,7 @@ core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Ki
 
 bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
     const std::string Text = core::ToCanonicalJsonText(Manifest);
-    return WriteFileAtomic(ManifestFile, std::span(reinterpret_cast<const u8*>(Text.data()), Text.size()));
+    return WriteFileAtomic(ManifestFile, core::TextBytes(Text));
 }
 
 core::Result<CookedFile> WriteCookedAsset(
