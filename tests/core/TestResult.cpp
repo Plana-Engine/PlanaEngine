@@ -97,10 +97,12 @@ TEST_CASE("Result moves its value and error out without copying", "[core][result
     Numbers.value().push_back(5);
     (*Numbers).push_back(6);
     REQUIRE(Numbers->size() == 6);
-    REQUIRE(std::move(Numbers).value_or(std::vector<i32>{}) == std::vector<i32>{1, 2, 3, 4, 5, 6});
+    const std::vector<i32> NumbersTaken = std::move(Numbers).value_or(std::vector<i32>{});
+    REQUIRE(NumbersTaken == std::vector<i32>{1, 2, 3, 4, 5, 6});
 
     Result<std::vector<i32>> Missing = Fail(ErrorCode::IoFailed, "disk");
-    REQUIRE(std::move(Missing).value_or(std::vector<i32>{9}) == std::vector<i32>{9});
+    const std::vector<i32> Fallback = std::move(Missing).value_or(std::vector<i32>{9});
+    REQUIRE(Fallback == std::vector<i32>{9});
 
     Result<i32> Failed = Fail(ErrorCode::DeviceLost, "gpu");
     const Error Moved = std::move(Failed).error();
