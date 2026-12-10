@@ -1104,6 +1104,7 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
                     ToJoltQuat(Transform.Rotation),
                     static_cast<f32>(FixedDeltaSec)
                 );
+                Record.KinematicMoving = true;
             } else {
                 const JPH::EActivation Act = (EffectiveRigidBody.MotionKind == BodyMotionKind::Static)
                     ? JPH::EActivation::DontActivate
@@ -1117,6 +1118,13 @@ void PhysicsWorld::SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec) {
             }
             Record.LastPosition = Transform.Position;
             Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
+        } else if (Record.KinematicMoving) {
+            // MoveKinematic sets the velocity that reaches the target in one tick; once the Transform stops, so must
+            // the body, or it drifts past the Transform.
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic) {
+                BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+            }
+            Record.KinematicMoving = false;
         }
     });
 
