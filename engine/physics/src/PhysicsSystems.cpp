@@ -4,11 +4,53 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::physics {
 
 namespace {
+
+using SyncFromWorldSystemWorld = world::SystemWorld<
+    world::Reads<
+        world::FixedTime,
+        RigidBodyComponent,
+        LockedAxesComponent,
+        ColliderComponent,
+        CharacterControllerComponent,
+        CharacterExternalControlComponent,
+        RagdollComponent>,
+    world::Writes<
+        PhysicsWorld,
+        world::TransformComponent,
+        RigidBodyRuntimeComponent,
+        CharacterControllerRuntimeComponent,
+        RagdollRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
+
+void SyncFromWorld(SyncFromWorldSystemWorld& World) {
+    World.GetResource<PhysicsWorld>().SyncFromWorld(World, World.GetResource<world::FixedTime>().DeltaSec);
+}
+
+using StepSystemWorld = world::SystemWorld<
+    world::Reads<
+        world::FixedTime,
+        world::TransformComponent,
+        CharacterControllerComponent,
+        CharacterMoveInputComponent,
+        CharacterExternalControlComponent,
+        RagdollComponent>,
+    world::Writes<PhysicsWorld, CharacterControllerRuntimeComponent, RagdollRuntimeComponent, CollisionMessage>,
+    world::Sends<>,
+    world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+
+// A paused tick moves nothing.
+void Step(StepSystemWorld& World) {
+    if (const world::FixedTime& Time = World.GetResource<world::FixedTime>(); !Time.IsPaused()) {
+        World.GetResource<PhysicsWorld>().Step(World, Time.DeltaSec);
+    }
+}
 
 using SyncToWorldSystemWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, RagdollComponent>,
@@ -33,13 +75,25 @@ bool AddPhysicsSystems(
 ) {
     TargetWorld.SetService(Physics);
     return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
-            &SyncToWorld,
-            PhysicsWrite
-        ),
-        OutError
-    );
+               world::MakeSystem(
+                   {.Name = "physics.sync_from_world", .Stage = world::SystemStage::PrePhysics},
+                   &SyncFromWorld,
+                   PhysicsWrite
+               ),
+               OutError
+           ) &&
+        Systems.AddSystem(
+            world::MakeSystem({.Name = "physics.step", .Stage = world::SystemStage::Physics}, &Step, PhysicsWrite),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
+                &SyncToWorld,
+                PhysicsWrite
+            ),
+            OutError
+        );
 }
 
 }  // namespace plana::physics

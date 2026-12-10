@@ -589,3 +589,72 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     CHECK(Error.find("game.early_reader") != std::string::npos);
     CHECK(Error.find("BumpMessage") != std::string::npos);
 }
+
+TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[world][ecs][scheduler]") {
+    plana::world::World World;
+    plana::world::SystemScheduler Scheduler;
+    std::string Error;
+    const plana::world::EntityId Early = World.Spawn("Early");
+    const plana::world::EntityId Late = World.Spawn("Late");
+    const plana::world::EntityId Framed = World.Spawn("Framed");
+
+    REQUIRE_FALSE(Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::RenderSync, Error));
+    CHECK(Error.find("per-frame stage") != std::string::npos);
+    REQUIRE(Scheduler.AddSyncPoint("test.flush", plana::world::SystemStage::PrePhysics, Error));
+
+    bool EarlyGoneBeforeReader = false;
+    bool LateAliveInReader = false;
+    plana::world::SystemDescription Queue{
+        .Name = "test.queue",
+        .Stage = plana::world::SystemStage::PrePhysics,
+        .Before = {"test.flush"},
+        .Run = [&](plana::world::SystemContext& Context) {
+            Context.TargetWorld->GetCommands().Despawn(Early);
+        },
+    };
+    REQUIRE(Scheduler.AddSystem(Queue, Error));
+    plana::world::SystemDescription Reader{
+        .Name = "test.reader",
+        .Stage = plana::world::SystemStage::PrePhysics,
+        .After = {"test.flush"},
+        .Run = [&](plana::world::SystemContext& Context) {
+            EarlyGoneBeforeReader = !Context.TargetWorld->IsAlive(Early);
+            Context.TargetWorld->GetCommands().Despawn(Late);
+            LateAliveInReader = Context.TargetWorld->IsAlive(Late);
+        },
+    };
+    REQUIRE(Scheduler.AddSystem(Reader, Error));
+
+    plana::world::SystemContext Context{.TargetWorld = &World};
+    REQUIRE(Scheduler.RunStage(plana::world::SystemStage::PrePhysics, Context));
+    // The named sync point applies what ran before it; the stage's end applies the rest.
+    CHECK(EarlyGoneBeforeReader);
+    CHECK(LateAliveInReader);
+    CHECK_FALSE(World.IsAlive(Late));
+
+    World.GetCommands().Despawn(Framed);
+    Scheduler.RunFrameStartSyncPoint(World);
+    CHECK_FALSE(World.IsAlive(Framed));
+
+    const plana::core::Json Inspected = Scheduler.Inspect();
+    std::vector<std::string> SyncPoints;
+    const plana::core::Json& Points = Inspected["sync_points"];
+    for (plana::usize Index = 0; Index < Points.Size(); ++Index) {
+        const std::string* Point = Points[Index].AsString();
+        SyncPoints.emplace_back(Point != nullptr ? *Point : "");
+    }
+    CHECK(
+        SyncPoints ==
+        std::vector<std::string>{
+            "frame_start",
+            "Input.end",
+            "test.flush",
+            "PrePhysics.end",
+            "Physics.end",
+            "TransformSync.end",
+            "PostPhysics.end",
+            "Animation.end",
+        }
+    );
+    CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"].AsBool().value_or(false));
+}

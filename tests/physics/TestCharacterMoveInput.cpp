@@ -36,8 +36,8 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
         for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-            Physics.SyncFromWorld(SimWorld, DeltaSec);
-            Physics.Step(SimWorld, DeltaSec);
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
             plana::test::SyncPhysicsToWorld(Physics, SimWorld);
         }
     };
@@ -108,8 +108,8 @@ TEST_CASE(
     // Game code moves the character while it is under external control; physics leaves the Transform where it was put.
     for (i32 Tick = 0; Tick < 10; ++Tick) {
         SimWorld.TryGet<world::TransformComponent>(Walker)->Position = core::WorldPosition64{3.0, 2.0, 1.0};
-        Physics.SyncFromWorld(SimWorld, 1.0 / 60.0);
-        Physics.Step(SimWorld, 1.0 / 60.0);
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
+        plana::test::StepPhysics(Physics, SimWorld, 1.0 / 60.0);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     }
     CHECK(

@@ -816,7 +816,7 @@ void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
-    world::World& TargetWorld,
+    RagdollSourceWorld TargetWorld,
     f64 FixedDeltaSec
 ) {
     const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
@@ -834,7 +834,7 @@ void SyncRagdollsFromWorld(
     for (const world::EntityId Entity : Stale) {
         DestroyTrackedRagdoll(Sim, Entity);
         if (TargetWorld.IsAlive(Entity)) {
-            if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
+            if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
                 RagdollRun->State = RagdollState::Inactive;
                 RagdollRun->ActiveTimerSec = 0.0f;
                 RagdollRun->SettledTimerSec = 0.0f;
@@ -842,7 +842,7 @@ void SyncRagdollsFromWorld(
                 RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
                 RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
             }
-            if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
+            if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
                 CharacterRun != nullptr &&
                 (CharacterRun->State == CharacterMovementState::Ragdoll ||
                  CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll)) {
@@ -859,80 +859,75 @@ void SyncRagdollsFromWorld(
     }
 
     const u64 StoreRevision = State.RagdollTuning.GetRevision();
-    TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>(
-        PhysicsWrite,
-        [&](world::EntityId Entity, const RagdollComponent& Ragdoll, RagdollRuntimeComponent& RagdollRun) {
-            if (!Ragdoll.Enabled) {
-                if (RagdollRun.State != RagdollState::Inactive) {
-                    RagdollRun.State = RagdollState::Inactive;
-                    RagdollRun.ActiveTimerSec = 0.0f;
-                    RagdollRun.SettledTimerSec = 0.0f;
-                    RagdollRun.RecoveryTimerSec = 0.0f;
-                    if (auto* CharacterRun =
-                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
-                        CharacterRun != nullptr &&
-                        CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
-                        CharacterRun->State = CharacterMovementState::Grounded;
-                        CharacterRun->StateTimerSec = 0.0f;
-                        SetTrackedCharacterPresence(Sim, Entity, true);
-                    }
+    TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>([&](world::EntityId Entity,
+                                                                    const RagdollComponent& Ragdoll,
+                                                                    RagdollRuntimeComponent& RagdollRun) {
+        if (!Ragdoll.Enabled) {
+            if (RagdollRun.State != RagdollState::Inactive) {
+                RagdollRun.State = RagdollState::Inactive;
+                RagdollRun.ActiveTimerSec = 0.0f;
+                RagdollRun.SettledTimerSec = 0.0f;
+                RagdollRun.RecoveryTimerSec = 0.0f;
+                if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
+                    CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
+                    CharacterRun->State = CharacterMovementState::Grounded;
+                    CharacterRun->StateTimerSec = 0.0f;
+                    SetTrackedCharacterPresence(Sim, Entity, true);
                 }
-                return;
             }
-            const auto ActiveIt = Sim.RagdollsByEntity.find(Entity);
-            if (ActiveIt != Sim.RagdollsByEntity.end() && ActiveIt->second != nullptr) {
-                TrackedRagdollRecord& Record = *ActiveIt->second;
-                if (Record.AppliedTuningRevision != StoreRevision || Record.ProfileName != Ragdoll.TuningProfile) {
-                    Record.ProfileName = Ragdoll.TuningProfile;
-                    Record.ActiveTuning = State.RagdollTuning.GetProfile(Record.ProfileName);
-                    Record.AppliedTuningRevision = StoreRevision;
-                    if (Record.RagdollInstance != nullptr) {
-                        const RagdollTuningParams& T = Record.ActiveTuning;
-                        JPH::Ragdoll& Instance = *Record.RagdollInstance;
-                        for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
-                            const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
-                            JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
-                            if (Lock.Succeeded()) {
-                                JPH::Body& Body = Lock.GetBody();
-                                Body.SetFriction(T.Friction);
-                                Body.SetRestitution(T.Restitution);
-                                if (JPH::MotionProperties* Mp = Body.GetMotionProperties()) {
-                                    Mp->SetLinearDamping(T.LinearDamping);
-                                    Mp->SetAngularDamping(T.AngularDamping);
-                                    const f32 LimbMass =
-                                        std::max(0.5f, T.TotalMassKg * RagdollBlueprints[Index].MassFraction);
-                                    if (Body.GetShape() != nullptr) {
-                                        JPH::MassProperties MassProps = Body.GetShape()->GetMassProperties();
-                                        MassProps.ScaleToMass(LimbMass);
-                                        Mp->SetMassProperties(JPH::EAllowedDOFs::All, MassProps);
-                                    }
+            return;
+        }
+        const auto ActiveIt = Sim.RagdollsByEntity.find(Entity);
+        if (ActiveIt != Sim.RagdollsByEntity.end() && ActiveIt->second != nullptr) {
+            TrackedRagdollRecord& Record = *ActiveIt->second;
+            if (Record.AppliedTuningRevision != StoreRevision || Record.ProfileName != Ragdoll.TuningProfile) {
+                Record.ProfileName = Ragdoll.TuningProfile;
+                Record.ActiveTuning = State.RagdollTuning.GetProfile(Record.ProfileName);
+                Record.AppliedTuningRevision = StoreRevision;
+                if (Record.RagdollInstance != nullptr) {
+                    const RagdollTuningParams& T = Record.ActiveTuning;
+                    JPH::Ragdoll& Instance = *Record.RagdollInstance;
+                    for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
+                        const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
+                        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+                        if (Lock.Succeeded()) {
+                            JPH::Body& Body = Lock.GetBody();
+                            Body.SetFriction(T.Friction);
+                            Body.SetRestitution(T.Restitution);
+                            if (JPH::MotionProperties* Mp = Body.GetMotionProperties()) {
+                                Mp->SetLinearDamping(T.LinearDamping);
+                                Mp->SetAngularDamping(T.AngularDamping);
+                                const f32 LimbMass =
+                                    std::max(0.5f, T.TotalMassKg * RagdollBlueprints[Index].MassFraction);
+                                if (Body.GetShape() != nullptr) {
+                                    JPH::MassProperties MassProps = Body.GetShape()->GetMassProperties();
+                                    MassProps.ScaleToMass(LimbMass);
+                                    Mp->SetMassProperties(JPH::EAllowedDOFs::All, MassProps);
                                 }
                             }
                         }
-                        Instance.Activate();
                     }
+                    Instance.Activate();
                 }
-                if (Recovers.contains(Entity)) {
-                    (void)Physics.DeactivateRagdollToRecovery(RagdollRecoveryWorld(TargetWorld, PhysicsWrite), Entity);
-                }
-            } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
-                RagdollRun.ActiveTimerSec = std::max(0.0f, RagdollRun.ActiveTimerSec - DeltaSec);
-                RagdollRun.RecoveryTimerSec += DeltaSec;
-                const f32 GetUpDuration = State.RagdollTuning.GetProfile(Ragdoll.TuningProfile).GetUpDurationSec;
-                if (RagdollRun.RecoveryTimerSec >= GetUpDuration) {
-                    RagdollRun.State = RagdollState::Inactive;
-                    RagdollRun.RecoveryTimerSec = 0.0f;
-                    if (auto* CharacterRun =
-                            TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity);
-                        CharacterRun != nullptr &&
-                        CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
-                        CharacterRun->State = CharacterMovementState::Grounded;
-                        CharacterRun->StateTimerSec = 0.0f;
-                    }
+            }
+            if (Recovers.contains(Entity)) {
+                (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
+            }
+        } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
+            RagdollRun.ActiveTimerSec = std::max(0.0f, RagdollRun.ActiveTimerSec - DeltaSec);
+            RagdollRun.RecoveryTimerSec += DeltaSec;
+            const f32 GetUpDuration = State.RagdollTuning.GetProfile(Ragdoll.TuningProfile).GetUpDurationSec;
+            if (RagdollRun.RecoveryTimerSec >= GetUpDuration) {
+                RagdollRun.State = RagdollState::Inactive;
+                RagdollRun.RecoveryTimerSec = 0.0f;
+                if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
+                    CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
+                    CharacterRun->State = CharacterMovementState::Grounded;
+                    CharacterRun->StateTimerSec = 0.0f;
                 }
             }
         }
-    );
+    });
 }
 
 void SyncRagdollsToWorld(

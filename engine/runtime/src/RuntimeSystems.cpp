@@ -34,6 +34,7 @@
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 #include "plana/world/TimelineComponent.h"
+#include "plana/world/WorldSystems.h"
 
 namespace plana::runtime {
 
@@ -90,6 +91,7 @@ bool Runtime::RegisterEngineSystems() {
     };
     {
         std::string Error;
+        AddModule(world::AddWorldSystems(Self->Systems, Error), Error);
         AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Error), Error);
         AddModule(AddCameraLensSystems(Self->Systems, Error), Error);
         AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics, Error), Error);
@@ -140,72 +142,6 @@ bool Runtime::RegisterEngineSystems() {
             physics::CharacterControllerRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             ActivateRequestedRagdolls(Self->ActiveWorld, Self->Physics);
-        },
-    });
-    // Sync point between the game's PrePhysics systems (GameSystemRegistrar runs them before it) and physics: prefabs a
-    // game spawned this tick are in before physics.sync_from_world makes their bodies, so they move this tick.
-    Add(world::SystemDescription{
-        .Name = "world.apply_commands",
-        .Stage = world::SystemStage::PrePhysics,
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.ApplyCommands();
-        },
-    });
-    Add(world::SystemDescription{
-        .Name = "physics.sync_from_world",
-        .Stage = world::SystemStage::PrePhysics,
-        .Reads = world::Access<
-            world::TransformComponent,
-            physics::RigidBodyComponent,
-            physics::LockedAxesComponent,
-            physics::ColliderComponent,
-            physics::CharacterControllerComponent,
-            physics::CharacterExternalControlComponent,
-            physics::RagdollComponent,
-            world::FixedTime>(),
-        .Writes = world::Access<
-            world::TransformComponent,
-            physics::RigidBodyRuntimeComponent,
-            physics::CharacterControllerRuntimeComponent,
-            physics::RagdollRuntimeComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->Physics.SyncFromWorld(Self->ActiveWorld, TickTime(Self->ActiveWorld).DeltaSec);
-        },
-    });
-
-    // --- Physics ---
-    Add(world::SystemDescription{
-        .Name = "physics.step",
-        .Stage = world::SystemStage::Physics,
-        .Reads = world::Access<
-            physics::CharacterControllerComponent,
-            physics::CharacterMoveInputComponent,
-            physics::CharacterExternalControlComponent,
-            physics::RagdollComponent,
-            world::FixedTime>(),
-        .Writes = world::Access<
-            physics::CharacterControllerRuntimeComponent,
-            physics::RagdollRuntimeComponent,
-            physics::CollisionMessage>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            if (const world::FixedTime& Time = TickTime(Self->ActiveWorld); !Time.IsPaused()) {
-                Self->Physics.Step(Self->ActiveWorld, Time.DeltaSec);
-            }
-        },
-    });
-
-    // --- TransformSync ---
-    Add(world::SystemDescription{
-        .Name = "world.sync_transforms",
-        .Stage = world::SystemStage::TransformSync,
-        .Reads = world::Access<
-            world::TransformComponent,
-            world::ChildOfComponent,
-            world::BoneSocketRuntimeComponent,
-            world::VisibilityComponent>(),
-        .Writes = world::Access<world::GlobalTransformComponent, world::GlobalVisibilityComponent>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            Self->ActiveWorld.SyncTransforms();
         },
     });
 
@@ -406,23 +342,6 @@ bool Runtime::RegisterEngineSystems() {
         .Writes = world::Access<world::DepthOfFieldRuntimeComponent>(),
         .Run = [this](world::SystemContext& /*Context*/) {
             UpdateCameraFocus(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).DeltaSec));
-        },
-    });
-    // Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game
-    // time, taking the live counts the renderer read back.
-    Add(world::SystemDescription{
-        .Name = "world.particle_frame",
-        .Stage = world::SystemStage::RenderSync,
-        .Reads = world::Access<world::FrameTime>(),
-        .Run = [this](world::SystemContext& /*Context*/) {
-            if (IsGraphicsActive()) {
-                std::vector<world::ParticleLiveCount> Counts;
-                for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
-                    Counts.push_back(world::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
-                }
-                Self->Particles.SetLiveParticleCounts(Counts);
-            }
-            Self->Particles.AdvanceFrame(static_cast<f32>(RenderedFrameTime(Self->ActiveWorld).GameDeltaSec));
         },
     });
     Add(world::SystemDescription{

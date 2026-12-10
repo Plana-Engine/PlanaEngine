@@ -108,6 +108,33 @@ bool SystemScheduler::AddSystem(SystemDescription Description, std::string& OutE
     return true;
 }
 
+bool SystemScheduler::AddSyncPoint(std::string Name, SystemStage Stage, std::string& OutError) {
+    if (!IsFixedTickStage(Stage)) {
+        OutError = std::format(
+            "sync point '{}' is in the per-frame stage {}; entities change only in fixed-tick stages",
+            Name,
+            SystemStageToString(Stage)
+        );
+        return false;
+    }
+    SystemDescription Description{
+        .Name = std::move(Name),
+        .Stage = Stage,
+        .Run = [](SystemContext& Context) {
+            Context.TargetWorld->ApplyCommands();
+        },
+    };
+    if (!AddSystem(std::move(Description), OutError)) {
+        return false;
+    }
+    Systems.back().IsSyncPoint = true;
+    return true;
+}
+
+void SystemScheduler::RunFrameStartSyncPoint(World& TargetWorld) {
+    TargetWorld.ApplyCommands();
+}
+
 bool SystemScheduler::RemoveSystem(std::string_view Name) {
     if (Running) {
         PLANA_LOG_ERROR(World, "Cannot remove system '{}' while a stage is running", Name);
@@ -395,7 +422,7 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
         if (!Entry.Enabled) {
             continue;
         }
-        World* const CheckedWorld = AccessCheckEnabled ? Context.TargetWorld : nullptr;
+        World* const CheckedWorld = (AccessCheckEnabled && !Entry.IsSyncPoint) ? Context.TargetWorld : nullptr;
         WorldAccessRecorder Recorder;
         WorldAccessRecorder* PreviousRecorder = nullptr;
         if (CheckedWorld != nullptr) {
@@ -422,6 +449,10 @@ bool SystemScheduler::RunStage(SystemStage Stage, SystemContext& Context) {
         Entry.LastMs = ElapsedMs;
         Entry.TotalMs += ElapsedMs;
         Entry.MaxMs = std::max(Entry.MaxMs, ElapsedMs);
+    }
+    // The stage's end sync point: what its systems queued is in before the next stage.
+    if (IsFixedTickStage(Stage) && Context.TargetWorld != nullptr) {
+        Context.TargetWorld->ApplyCommands();
     }
     return true;
 }
@@ -522,6 +553,7 @@ core::Json SystemScheduler::Inspect() const {
             StageSystems.PushBack(
                 core::Json{
                     {"name", Entry.Description.Name},
+                    {"sync_point", Entry.IsSyncPoint},
                     {"enabled", Entry.Enabled},
                     {"after", ToJsonArray(Entry.Description.After)},
                     {"before", ToJsonArray(Entry.Description.Before)},
@@ -538,10 +570,28 @@ core::Json SystemScheduler::Inspect() const {
         Stages[SystemStageToString(Stage)] = std::move(StageSystems);
     }
 
+    // Every sync point: the frame start, then per fixed-tick stage its named ones (where they run: the stage's order
+    // above) and its end.
+    core::Json SyncPoints = core::Json::MakeArray();
+    SyncPoints.PushBack("frame_start");
+    for (usize StageIndex = 0; StageIndex < StageCount; ++StageIndex) {
+        const auto Stage = static_cast<SystemStage>(StageIndex);
+        if (!IsFixedTickStage(Stage)) {
+            continue;
+        }
+        for (const SystemEntry& Entry : Systems) {
+            if (Entry.IsSyncPoint && Entry.Description.Stage == Stage) {
+                SyncPoints.PushBack(Entry.Description.Name);
+            }
+        }
+        SyncPoints.PushBack(std::format("{}.end", SystemStageToString(Stage)));
+    }
+
     return core::Json{
         {"subsystem", "plana::world::SystemScheduler"},
         {"built", !Dirty},
         {"engine_order", ToJsonArray(EngineOrder)},
+        {"sync_points", std::move(SyncPoints)},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
         {"access_check", AccessCheckEnabled},

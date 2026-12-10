@@ -10,6 +10,7 @@
 #include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/physics/SurfaceType.h"
@@ -39,6 +40,35 @@ struct PhysicsDebugDrawSettings {
     f64 MaxDistance = 150.0;
 };
 
+// What PhysicsWorld::SyncFromWorld (physics.sync_from_world) reads and writes: bodies, characters and ragdolls follow
+// their components, and teleports, velocities and get-up requests reach them.
+using PhysicsSourceWorld = world::SystemWorld<
+    world::Reads<
+        RigidBodyComponent,
+        LockedAxesComponent,
+        ColliderComponent,
+        CharacterControllerComponent,
+        CharacterExternalControlComponent,
+        RagdollComponent>,
+    world::Writes<
+        world::TransformComponent,
+        RigidBodyRuntimeComponent,
+        CharacterControllerRuntimeComponent,
+        RagdollRuntimeComponent>,
+    world::Sends<>,
+    world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
+// What PhysicsWorld::Step (physics.step) reads and writes: characters move as asked, and the step's contacts become
+// CollisionMessages.
+using PhysicsStepWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        CharacterControllerComponent,
+        CharacterMoveInputComponent,
+        CharacterExternalControlComponent,
+        RagdollComponent>,
+    world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent, CollisionMessage>,
+    world::Sends<>,
+    world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 // What PhysicsWorld::SyncToWorld (physics.sync_to_world) reads and writes: where the step left bodies, characters and
 // ragdolls goes back into their Transform and runtime components.
 using PhysicsResultWorld = world::SystemWorld<
@@ -106,12 +136,12 @@ public:
     [[nodiscard]] bool DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
-    // SystemStage::PrePhysics: Synchronizes ECS RigidBody/Collider/Character/Ragdoll mutations into
-    // Jolt in deterministic ascending EntityId order.
-    void SyncFromWorld(world::World& TargetWorld, f64 FixedDeltaSec);
+    // physics.sync_from_world (SystemStage::PrePhysics): Synchronizes ECS RigidBody/Collider/Character/Ragdoll
+    // mutations into Jolt in deterministic ascending EntityId order.
+    void SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaSec);
 
-    // SystemStage::Physics: Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
-    void Step(world::World& TargetWorld, f64 FixedDeltaSec);
+    // physics.step (SystemStage::Physics): Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
+    void Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec);
 
     // physics.sync_to_world (SystemStage::TransformSync): Copies 64-bit RVec3/Quat transforms and velocities back to
     // ECS.

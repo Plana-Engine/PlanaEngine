@@ -413,7 +413,7 @@ public:
 // Game code gets GamePhysics, not PhysicsWorld: it can query but never step, sync, reset or shut down
 // the simulation, nor edit tuning stores (compile-time guarantee).
 template <typename T>
-concept CanStepPhysics = requires(T& Physics, plana::world::World& TargetWorld) { Physics.Step(TargetWorld, 0.0); };
+concept CanStepPhysics = requires(T& Physics, plana::physics::PhysicsStepWorld View) { Physics.Step(View, 0.0); };
 template <typename T>
 concept CanResetPhysics = requires(T& Physics) { Physics.ResetSimulationState(); };
 template <typename T>

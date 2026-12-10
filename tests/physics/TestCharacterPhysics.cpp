@@ -249,8 +249,8 @@ TEST_CASE(
     RedundantCollider.Shape = physics::ColliderShapeKind::Capsule;
 
     for (plana::i32 Tick = 0; Tick < 30; ++Tick) {
-        Physics.SyncFromWorld(World, 1.0 / 60.0);
-        Physics.Step(World, 1.0 / 60.0);
+        plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+        plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
         plana::test::SyncPhysicsToWorld(Physics, World);
     }
 
@@ -276,8 +276,8 @@ TEST_CASE(
     TriggerCollider.IsTrigger = true;
 
     World.ClearMessages();
-    Physics.SyncFromWorld(World, 1.0 / 60.0);
-    Physics.Step(World, 1.0 / 60.0);
+    plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+    plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
     bool SawCharacterTrigger = false;
     for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
@@ -300,16 +300,16 @@ TEST_CASE(
     // switches to EmptyShape so Character-layer raycasts pass cleanly through without hitting
     // the hidden occupant.
     World.AddOrReplace<physics::CharacterExternalControlComponent>(Driver);
-    Physics.SyncFromWorld(World, 1.0 / 60.0);
-    Physics.Step(World, 1.0 / 60.0);
+    plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+    plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
     const core::WorldPosition64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
     REQUIRE(World.Despawn(Driver));
-    Physics.SyncFromWorld(World, 1.0 / 60.0);
-    Physics.Step(World, 1.0 / 60.0);
+    plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+    plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
     CHECK(Physics.GetTotalBodyCount() == 1u);
 

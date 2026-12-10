@@ -231,8 +231,8 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
     );
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    Physics.SyncFromWorld(SimWorld, DeltaSec);
-    Physics.Step(SimWorld, DeltaSec);
+    plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+    plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
     plana::test::SyncPhysicsToWorld(Physics, SimWorld);
 
     const auto CastDown = [&Physics](f64 X, f64 Z) {
