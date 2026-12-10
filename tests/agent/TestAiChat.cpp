@@ -98,9 +98,12 @@ TEST_CASE("AI chat offers Claude Code, Codex and Gemini and reads extra agents f
         {"id": "gemini", "display_name": "Gemini (local build)", "commands": [["node", "gemini.js", "--acp"]]},
         {"id": "my_agent", "commands": [["my-agent", "--acp"]], "preferred_mode_ids": ["auto"]}
     ]})json";
-    std::string Error;
-    const std::vector<plana::agent::AiChatAgentConfig> Agents = plana::agent::LoadAiChatAgents(Path.string(), Error);
-    CHECK(Error.empty());
+    plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Loaded =
+        plana::agent::LoadAiChatAgents(Path.string());
+    if (!Loaded) {
+        FAIL(Loaded.error().Message);
+    }
+    const std::vector<plana::agent::AiChatAgentConfig> Agents = *std::move(Loaded);
     REQUIRE(Agents.size() == 4u);
     CHECK(Agents[2].DisplayName == "Gemini (local build)");
     CHECK(Agents[2].Commands.front() == std::vector<std::string>{"node", "gemini.js", "--acp"});
@@ -109,14 +112,23 @@ TEST_CASE("AI chat offers Claude Code, Codex and Gemini and reads extra agents f
     CHECK(Agents[3].PreferredModeIds == std::vector<std::string>{"auto"});
 
     std::ofstream(Path) << R"({"agents": [{"id": "no_command"}]})";
-    Error.clear();
-    CHECK(plana::agent::LoadAiChatAgents(Path.string(), Error).size() == 3u);
-    CHECK(Error.find("commands") != std::string::npos);
+    const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Malformed =
+        plana::agent::LoadAiChatAgents(Path.string());
+    REQUIRE_FALSE(Malformed);
+    CHECK(Malformed.error().Code == plana::core::ErrorCode::InvalidData);
+    CHECK(Malformed.error().Message.find(Path.string()) != std::string::npos);
+    CHECK(Malformed.error().Message.find("commands") != std::string::npos);
+    std::ofstream(Path) << R"({"agents": 5})";
+    const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> NoArray =
+        plana::agent::LoadAiChatAgents(Path.string());
+    REQUIRE_FALSE(NoArray);
+    CHECK(NoArray.error().Message.find("needs an \"agents\" array") != std::string::npos);
     std::filesystem::remove(Path);
 
-    Error.clear();
-    CHECK(plana::agent::LoadAiChatAgents(Path.string(), Error).size() == 3u);  // no file: built-in agents only
-    CHECK(Error.empty());
+    const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Missing =
+        plana::agent::LoadAiChatAgents(Path.string());
+    REQUIRE(Missing);
+    CHECK(Missing->size() == 3u);  // no file: built-in agents only
 }
 
 TEST_CASE("AI chat hides its context lines when a conversation is replayed", "[agent][ai_chat]") {
@@ -179,10 +191,9 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
 
 TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
-    std::string Error;
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.Instructions = "Be brief.";
-    REQUIRE(Session.Start(Config, Error));
+    REQUIRE(Session.Start(Config));
     REQUIRE(Session.Send("블럭을 쌓아 줘", "[Plana DevTools] scene=engine://scenes/a.scene.json"));
     CHECK(Session.IsBusy());  // queued until the conversation is open
     REQUIRE(PollUntil(Session, [&] {
@@ -258,8 +269,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
 
 TEST_CASE("AI chat shows the agent's permission options and sends the chosen one", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
-    std::string Error;
-    REQUIRE(Session.Start(MakeFakeConfig(), Error));
+    REQUIRE(Session.Start(MakeFakeConfig()));
 
     REQUIRE(Session.Send("ask before running"));
     REQUIRE(PollUntil(Session, [&] {
@@ -301,10 +311,9 @@ TEST_CASE("AI chat shows the agent's permission options and sends the chosen one
 
 TEST_CASE("AI chat continues a saved conversation and logs in when the agent asks", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
-    std::string Error;
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.ResumeSessionId = "fake-session-1";
-    REQUIRE(Session.Start(Config, Error));
+    REQUIRE(Session.Start(Config));
     REQUIRE(PollUntil(Session, [&] {
         return !EntriesOfKind(Session, AiChatEntryKind::Assistant).empty() &&
             Session.GetEntries().back().Text == "Continuing the conversation";
@@ -320,7 +329,7 @@ TEST_CASE("AI chat continues a saved conversation and logs in when the agent ask
     plana::agent::AiChatSession Fresh;
     Config = MakeFakeConfig({"--no-load", "--require-login"});
     Config.ResumeSessionId = "fake-session-1";
-    REQUIRE(Fresh.Start(Config, Error));
+    REQUIRE(Fresh.Start(Config));
     REQUIRE(Fresh.Send("hello"));
     REQUIRE(PollUntil(Fresh, [&] {
         return !Fresh.IsBusy();
@@ -336,9 +345,10 @@ TEST_CASE("AI chat explains how to set up an agent that is not installed", "[age
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.Agent.Commands = {{"plana_no_such_agent_command"}};
     plana::agent::AiChatSession Session;
-    std::string Error;
-    CHECK_FALSE(Session.Start(Config, Error));
-    CHECK(Error == "Fake Agent was not found. Install the fake agent.");
+    const plana::core::Result<void> Started = Session.Start(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(Started.error().Message == "Fake Agent was not found. Install the fake agent.");
     CHECK_FALSE(Session.IsRunning());
     REQUIRE_FALSE(Session.GetEntries().empty());
     CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
@@ -391,8 +401,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     Plan.LogPath = (Directory / "rebuild.log").string();
     Plan.ResultPath = (Directory / "restart_result.json").string();
     const std::string PlanPath = (Directory / "restart_plan.json").string();
-    std::string Error;
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan, Error));
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
     const plana::core::Json Written = plana::test::ReadJsonFile(PlanPath);
     CHECK(Written["argument_line"] == R"(--devtools --scene "game://scenes/a b.scene.json")");
@@ -437,8 +446,7 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     Plan.LogPath = (Directory / "rebuild.log").string();
     Plan.ResultPath = (Directory / "restart_result.json").string();
     const std::string PlanPath = (Directory / "restart_plan.json").string();
-    std::string Error;
-    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan, Error));
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
     // A failing stand-in build: the script must still record the result and start the executable.
     REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
@@ -535,9 +543,12 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     REQUIRE(Git(Repository, {"commit", "-q", "-m", "base"}));
     WriteText(Repository / "dirty.txt", "b2");  // changed before the reply, not committed
 
-    plana::agent::AiChatCodeCheckpoint Checkpoint;
-    std::string Error;
-    REQUIRE(plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string(), Checkpoint, Error));
+    plana::core::Result<plana::agent::AiChatCodeCheckpoint> Began =
+        plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string());
+    if (!Began) {
+        FAIL(Began.error().Message);
+    }
+    plana::agent::AiChatCodeCheckpoint Checkpoint = *std::move(Began);
     REQUIRE(Checkpoint.DirtyBefore.size() == 1u);
 
     // The reply edits, creates and deletes files.
@@ -546,7 +557,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     WriteText(Repository / "new.txt", "n");
     WriteText(Repository / "src" / "Added.cpp", "int Value = 1;");
     std::filesystem::remove(Repository / "gone.txt");
-    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint, Error));
+    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint));
     CHECK_FALSE(Checkpoint.HeadMoved);
     REQUIRE(Checkpoint.Changed.size() == 5u);
     const auto OriginOf = [&Checkpoint](std::string_view Path) {
@@ -561,7 +572,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK(OriginOf("src/Added.cpp") == plana::agent::AiChatFileOrigin::Missing);
 
     // The list survives a restart.
-    REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}, Error));
+    REQUIRE(plana::agent::WriteAiChatCodeCheckpoints(Storage.string(), {Checkpoint}));
     const std::vector<plana::agent::AiChatCodeCheckpoint> Loaded =
         plana::agent::ReadAiChatCodeCheckpoints(Storage.string());
     REQUIRE(Loaded.size() == 1u);
@@ -581,10 +592,14 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK(ReadText(Repository / "new.txt") == "n, edited by the person");
 
     // A reply that committed is not undone.
-    REQUIRE(plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string(), Checkpoint, Error));
+    Began = plana::agent::BeginAiChatCodeCheckpoint(Repository.string(), Storage.string());
+    if (!Began) {
+        FAIL(Began.error().Message);
+    }
+    Checkpoint = *std::move(Began);
     WriteText(Repository / "committed.txt", "a3");
     REQUIRE(Git(Repository, {"commit", "-q", "-am", "second"}));
-    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint, Error));
+    REQUIRE(plana::agent::FinishAiChatCodeCheckpoint(Checkpoint));
     CHECK(Checkpoint.HeadMoved);
     CHECK_FALSE(plana::agent::UndoAiChatCodeCheckpoint(Checkpoint).Problems.empty());
     CHECK(ReadText(Repository / "committed.txt") == "a3");
@@ -592,5 +607,19 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
     CHECK(plana::agent::IsRebuildFile("engine/core/src/Log.cpp"));
     CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
     CHECK_FALSE(plana::agent::IsRebuildFile("content/config/engine.json"));
+
+    // Outside a repository git status fails, and a file where the undo directory goes cannot hold checkpoints.json.
+    const std::filesystem::path NotRepository = Root / "plain";
+    std::filesystem::create_directories(NotRepository);
+    const plana::core::Result<plana::agent::AiChatCodeCheckpoint> Outside =
+        plana::agent::BeginAiChatCodeCheckpoint(NotRepository.string(), Storage.string());
+    REQUIRE_FALSE(Outside);
+    CHECK(Outside.error().Code == plana::core::ErrorCode::IoFailed);
+    CHECK(Outside.error().Message.starts_with("git status failed"));
+    WriteText(Root / "occupied", "x");
+    const plana::core::Result<void> Blocked =
+        plana::agent::WriteAiChatCodeCheckpoints((Root / "occupied").string(), {Checkpoint});
+    REQUIRE_FALSE(Blocked);
+    CHECK(Blocked.error().Code == plana::core::ErrorCode::IoFailed);
     std::filesystem::remove_all(Root, Ignored);
 }

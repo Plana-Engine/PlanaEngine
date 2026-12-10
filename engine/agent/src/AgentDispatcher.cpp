@@ -138,8 +138,8 @@ bool AgentDispatcher::InvokeMethod(
         }
         return false;
     }
-    if (!CheckJsonAgainstSchema(Params, Tool->InputSchema, "params", OutErrorMessage)) {
-        OutErrorMessage = std::format("{}: {}", Method, OutErrorMessage);
+    if (const core::Result<void> Checked = CheckJsonAgainstSchema(Params, Tool->InputSchema, "params"); !Checked) {
+        OutErrorMessage = std::format("{}: {}", Method, Checked.error().Message);
         return false;
     }
 

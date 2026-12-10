@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Process.h"
 
@@ -41,11 +42,7 @@ struct AiChatRestartPlan {
 // Nearest directory at or above Start that holds CMakeCache.txt (the build tree of a running executable).
 [[nodiscard]] std::string FindBuildDirectory(std::string_view Start);
 
-[[nodiscard]] bool WriteAiChatRestartPlan(
-    std::string_view PlanPath,
-    const AiChatRestartPlan& Plan,
-    std::string& OutError
-);
+[[nodiscard]] core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan);
 
 // Command that runs the restart script on PlanPath: `scripts/rebuild_and_restart.ps1` through PowerShell on
 // Windows, `scripts/rebuild_and_restart.sh` through sh elsewhere. RepositoryRoot holds `scripts/`.
