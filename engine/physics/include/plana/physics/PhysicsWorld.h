@@ -40,6 +40,9 @@ struct PhysicsDebugDrawSettings {
     f64 MaxDistance = 150.0;
 };
 
+// What PhysicsWorld::ActivateRagdoll reads: where the entity is and its ragdoll settings.
+using RagdollActivationWorld = world::SystemWorld<world::Reads<world::TransformComponent, RagdollComponent>, world::Writes<>>;
+
 // What PhysicsWorld::SyncFromWorld (physics.sync_from_world) reads and writes: bodies, characters and ragdolls follow
 // their components, and teleports, velocities and get-up requests reach them.
 using PhysicsSourceWorld = world::SystemWorld<
@@ -124,9 +127,11 @@ public:
     [[nodiscard]] RagdollTuningStore& GetRagdollTuning() noexcept;
     [[nodiscard]] const RagdollTuningStore& GetRagdollTuning() const noexcept;
 
-    // Humanoid Jolt Ragdoll activation, recovery transition, and live world-space limb query.
+    // Humanoid Jolt Ragdoll activation (runtime.ragdoll_activation, from the animated pose), recovery transition, and
+    // live world-space limb query. A character's CharacterControllerRuntime follows the activation in the next
+    // physics.sync_from_world (state Ragdoll, the inherited velocity).
     [[nodiscard]] bool ActivateRagdoll(
-        world::World& TargetWorld,
+        RagdollActivationWorld TargetWorld,
         world::EntityId Entity,
         const asset::HumanoidAvatarData* Avatar,
         std::span<const core::Mat4> ModelSpaceMatrices,

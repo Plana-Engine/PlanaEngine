@@ -12,8 +12,13 @@ class SystemScheduler;
 //   systems and physics, so prefabs a game spawned this tick get their bodies and move this tick.
 //   world.sync_transforms (TransformSync): every entity's GlobalTransform and GlobalVisibility from its own and its
 //   parents' (World::SyncTransforms).
+//   world.sync_camera_transforms (PostPhysics, after gameplay.camera_rig): the same again once the camera rigs placed
+//   their cameras, for the PostPhysics and Animation systems that read where the camera is.
+//   world.sync_frame_transforms (RenderSync): the same once per rendered frame, after what moves between ticks (the
+//   free-fly camera), so the frame is extracted from current world poses.
+//   world.select_active_camera (RenderSync): the ActiveCamera resource for the frame (UpdateActiveCamera).
 //   world.sync_animated_transforms (Animation, after anim.finish): the same again once the bone sockets are placed, so
-//   a child on a bone socket follows this tick's pose; the only other writer of GlobalTransform in a tick.
+//   a child on a bone socket follows this tick's pose.
 [[nodiscard]] bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError);
 
 }  // namespace plana::world

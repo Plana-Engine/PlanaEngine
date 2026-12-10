@@ -56,8 +56,12 @@ using PrepareSystemWorld = world::SystemWorld<
         AnimationPostureRequest,
         AnimationMovementRequest>>;
 
-// The viewer (the active camera) and the engine profile's LOD distances, then AnimationEngine::Prepare.
+// The viewer (the active camera) and the engine profile's LOD distances, then AnimationEngine::Prepare. The last tick's
+// root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its own.
 void Prepare(PrepareSystemWorld& World) {
+    World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
+        Run.PendingRootMotion = RootMotionDelta{};
+    });
     AnimationEngine& Animation = World.GetResource<AnimationEngine>();
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
     if (const auto* Active = World.TryGetResource<world::ActiveCamera>(); Active != nullptr) {
@@ -150,6 +154,22 @@ void Finish(FinishSystemWorld& World) {
     );
 }
 
+using RagdollPoseSystemWorld = world::SystemWorld<
+    world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent, world::FixedTime>,
+    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent, AnimationEngine, asset::AssetManager>,
+    world::Sends<>,
+    world::Takes<AnimationRagdollPoseRequest>>;
+
+// The limb poses runtime.humanoid_post_physics read from the ragdolls this tick, in the order sent.
+void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
+    AnimationEngine& Animation = World.GetResource<AnimationEngine>();
+    asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
+    const bool WaitForAssets = World.GetResource<world::FixedTime>().Deterministic;
+    for (const AnimationRagdollPoseRequest& Request : World.TakeRequests<AnimationRagdollPoseRequest>()) {
+        Animation.ApplyRagdollWorldPoses(World, Assets, World.Resolve(Request.Target), Request.Limbs, WaitForAssets);
+    }
+}
+
 [[nodiscard]] world::SystemPlacement PlacementOf(AnimationStage Stage) {
     const auto Found = std::ranges::find(AnimationStageOrder, Stage, &AnimationStageSystem::Stage);
     return {.Name = std::string(Found->SystemName), .Stage = world::SystemStage::Animation};
@@ -170,6 +190,14 @@ bool AddAnimationSystems(
 ) {
     TargetWorld.SetService(Animation);
     return Systems.AddSystem(
+               world::MakeSystem(
+                   {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::PostPhysics},
+                   &ApplyRagdollPoses,
+                   AnimationWrite
+               ),
+               OutError
+           ) &&
+        Systems.AddSystem(
                world::MakeSystem(PlacementOf(AnimationStage::Prepare), &Prepare, AnimationWrite),
                OutError
            ) &&

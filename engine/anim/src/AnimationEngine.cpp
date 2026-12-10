@@ -730,21 +730,6 @@ bool HasBoneSockets(const world::World& TargetWorld) {
     return Found;
 }
 
-// FindModelSpaceMatrices through a view: the model-space pose Entity shows (its leader's for a LeaderPose follower).
-template <typename ViewType>
-std::span<const core::Mat4> ShownModelSpaceMatrices(const ViewType& TargetWorld, world::EntityId Entity) {
-    world::EntityId Owner = Entity;
-    const auto* Shown = TargetWorld.template TryGet<SkinnedMeshRuntimeComponent>(Entity);
-    const auto* Follower = TargetWorld.template TryGet<LeaderPoseComponent>(Entity);
-    if (Shown != nullptr && Follower != nullptr && Shown->ShowsLeaderPose) {
-        if (const world::EntityId Leader = TargetWorld.Resolve(Follower->Leader); Leader.IsValid()) {
-            Owner = Leader;
-        }
-    }
-    const auto* Pose = TargetWorld.template TryGet<SkinnedMeshRuntimeComponent>(Owner);
-    return Pose != nullptr ? std::span<const core::Mat4>(Pose->ModelSpaceMatrices) : std::span<const core::Mat4>{};
-}
-
 // Where the socket (or joint) named SocketName sits in the host's model space this tick; Found false while the host has
 // no pose or no such socket or joint. An avatar socket adds its own offset, rotation and scale to its joint.
 [[nodiscard]] world::BoneSocketRuntimeComponent PlaceBoneSocket(
@@ -811,6 +796,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
     TargetWorld.RegisterRequest<AnimationPostureRequest>();
     TargetWorld.RegisterRequest<AnimationMovementRequest>();
+    TargetWorld.RegisterRequest<AnimationRagdollPoseRequest>();
 }
 
 void AnimationEngine::ResetCaches() {
@@ -1175,7 +1161,7 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
         const world::BoneSocketRuntimeComponent Placed = HostEntity.IsValid() && HostEntity != AttachEntity
             ? PlaceBoneSocket(
                   Impl->FindResolvedState(HostEntity),
-                  ShownModelSpaceMatrices(TargetWorld, HostEntity),
+                  FindModelSpaceMatrices(TargetWorld, HostEntity),
                   Assets,
                   Socket.SocketName
               )
@@ -1194,7 +1180,7 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
 }
 
 void AnimationEngine::ApplyRagdollWorldPoses(
-    world::World& TargetWorld,
+    AnimationRagdollPoseWorld TargetWorld,
     asset::AssetManager& Assets,
     world::EntityId Entity,
     std::span<const RagdollLimbWorldPose> LimbPoses,
@@ -1203,22 +1189,28 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     if (!Impl || !Entity.IsValid() || LimbPoses.empty()) {
         return;
     }
-    auto* SkeletonMesh = TargetWorld.TryGet<SkinnedMeshComponent>(Entity);
-    auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+    const auto* SkeletonMesh = TargetWorld.TryGet<SkinnedMeshComponent>(Entity);
+    const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
     if (SkeletonMesh == nullptr || Transform == nullptr || SkeletonMesh->SkeletonAssetPath.empty()) {
         return;
     }
 
     EntityAnimationCache& State = Impl->CachesByEntity[Entity];
+    // A ragdoll before the entity's first anim.prepare: its runtime components start here.
     if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
-        TargetWorld.AddOrReplace<AnimatorRuntimeComponent>(
-            AnimationWrite,
-            Entity,
-            MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity))
-        );
+        TargetWorld.MatchRuntimeComponents<AnimatorRuntimeComponent>();
+        if (auto* Started = TargetWorld.RuntimeOf<AnimatorRuntimeComponent>(Entity)) {
+            *Started = MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity));
+        }
     }
-    AnimatorRuntimeComponent& Run = *TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
-    auto& MeshRun = TargetWorld.GetOrAdd<SkinnedMeshRuntimeComponent>(AnimationWrite, Entity);
+    TargetWorld.MatchRuntimeComponents<SkinnedMeshRuntimeComponent>();
+    auto* const RunPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
+    auto* const MeshRunPtr = TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(Entity);
+    if (RunPtr == nullptr || MeshRunPtr == nullptr) {
+        return;
+    }
+    AnimatorRuntimeComponent& Run = *RunPtr;
+    SkinnedMeshRuntimeComponent& MeshRun = *MeshRunPtr;
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
         State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
@@ -1312,16 +1304,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     Run.TargetState = LocomotionAnimationState::Ragdoll;
     Run.TargetCustomStateName.clear();
     Run.ActionStateName.clear();
-}
-
-RootMotionDelta AnimationEngine::ConsumeRootMotionDelta(world::World& TargetWorld, world::EntityId Entity) noexcept {
-    auto* Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(AnimationWrite, Entity);
-    if (Run == nullptr) {
-        return {};
-    }
-    const RootMotionDelta Copy = Run->PendingRootMotion;
-    Run->PendingRootMotion = RootMotionDelta{};
-    return Copy;
 }
 
 core::Json AnimationEngine::Inspect() const {

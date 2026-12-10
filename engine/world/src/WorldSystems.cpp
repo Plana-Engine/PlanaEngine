@@ -1,5 +1,6 @@
 #include "plana/world/WorldSystems.h"
 
+#include "ActiveCameraSystem.h"
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
 #include "plana/world/SystemScheduler.h"
@@ -35,6 +36,26 @@ bool AddWorldSystems(SystemScheduler& Systems, std::string& OutError) {
                 &SyncTransformsSystem,
                 WorldWrite
             ),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            MakeSystem(
+                {.Name = "world.sync_camera_transforms", .Stage = SystemStage::PostPhysics},
+                &SyncTransformsSystem,
+                WorldWrite
+            ),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            MakeSystem(
+                {.Name = "world.sync_frame_transforms", .Stage = SystemStage::RenderSync},
+                &SyncTransformsSystem,
+                WorldWrite
+            ),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            MakeSystem({.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync}, &SelectActiveCameraSystem),
             OutError
         ) &&
         Systems.AddSystem(

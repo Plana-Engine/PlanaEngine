@@ -1,11 +1,13 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Types.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -17,26 +19,15 @@ namespace plana::runtime {
     std::string_view OwnerSkeletonLogicalPath
 );
 
-// SystemStage::PrePhysics: Sends the animation's root motion and turn of the last tick to the character
-// (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character directly.
-void HandOffRootMotionToPhysics(world::World& ActiveWorld);
-
-// SystemStage::PrePhysics: Takes RagdollActivateRequest (from game systems, DevTools or agent RPC): activates the
-// 11-limb Jolt Ragdoll with the impulse, or pushes one already active. Deciding when a hit should knock a character
-// down is game logic (e.g. a car hitting a pedestrian), not the engine's.
-void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld& Physics);
-
-// SystemStage::PostPhysics: Syncs Character/Ragdoll states to Animator, transfers active ragdoll
-// limb world poses, and solves physics-raycast Foot Placement IK.
-void SyncPostPhysicsHumanoidState(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
-    anim::AnimationEngine& Animation,
-    asset::AssetManager& Assets,
-    f32 StepDeltaSec,
-    bool WaitForAssets,
-    bool DrawHumanoidDebug
-);
+// The humanoid bridge between animation and physics (AGENTS.md rule `scheduled-systems`):
+// - runtime.root_motion_handoff (PrePhysics): sends the animation's root motion and turn of the last tick to the
+//   character (CharacterRootMotionRequest / CharacterAnimationTurnRequest), or moves an entity without a character.
+// - runtime.ragdoll_activation (PrePhysics): takes RagdollActivateRequest (from game systems, DevTools or agent RPC)
+//   and activates the 11-limb Jolt Ragdoll from the animated pose with the impulse, or pushes one already active.
+//   Deciding when a hit should knock a character down is game logic (e.g. a car hitting a pedestrian), not the engine's.
+// - runtime.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
+//   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
+[[nodiscard]] bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError);
 
 // RenderSync: Emits humanoid skeleton bones, bone sockets, and active Foot IK targets/normals.
 void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets);

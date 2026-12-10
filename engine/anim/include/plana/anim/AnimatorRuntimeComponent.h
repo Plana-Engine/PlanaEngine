@@ -110,7 +110,8 @@ struct AnimatorRuntimeComponent {
     TurnAroundState TurnAround;
     bool RagdollDriven = false;
 
-    // Root motion delta waiting for the physics hand-off.
+    // Root motion of the last tick's pose, read by runtime.root_motion_handoff before physics; anim.prepare starts it
+    // again from zero every tick.
     RootMotionDelta PendingRootMotion{};
 
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.

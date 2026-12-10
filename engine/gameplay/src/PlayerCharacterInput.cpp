@@ -35,7 +35,7 @@ void RegisterPlayerCharacterControlComponents(world::World& TargetWorld) {
 }
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
-    // Character -> look yaw of the rig that follows it (the rigs' state from the last tick's runtime.camera_rig).
+    // Character -> look yaw of the rig that follows it (the rigs' state from the last tick's gameplay.camera_rig).
     std::vector<std::pair<world::EntityId, core::Radians>> LookYaws;
     World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {
         const auto* RigRun = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);

@@ -416,6 +416,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             }
         );
         Self->ActiveWorld.SetResource(world::FrameTime{});
+        Self->ActiveWorld.SetResource(world::ActiveCamera{});
         Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
@@ -588,7 +589,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
-    ReleaseTimelines();
+    Self->Timelines.Release(Self->Audio);
     if (Rollback.AudioUp) {
         Self->Audio.Shutdown();
     }
@@ -643,7 +644,7 @@ void Runtime::Shutdown() {
     Self->Animation.ResetState();
     Self->Particles.Clear();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
-    ReleaseTimelines();
+    Self->Timelines.Release(Self->Audio);
     Self->Audio.Shutdown();
     Self->Physics.Shutdown();
     Self->Jobs.Shutdown();

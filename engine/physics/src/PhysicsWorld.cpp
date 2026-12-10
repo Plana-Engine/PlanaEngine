@@ -852,6 +852,24 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
+    // Ragdolls runtime.ragdoll_activation started this tick; their characters hand the body to them.
+    for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
+        if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
+            RagdollRun->State = RagdollState::ActivePhysics;
+            RagdollRun->ActiveTimerSec = 0.0f;
+            RagdollRun->SettledTimerSec = 0.0f;
+            RagdollRun->RecoveryTimerSec = 0.0f;
+            RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
+        }
+        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
+            CharacterRun->State = CharacterMovementState::Ragdoll;
+            CharacterRun->StateTimerSec = 0.0f;
+            CharacterRun->IsGrounded = false;
+            CharacterRun->VelocityMps = InheritedVelocity;
+        }
+    }
+    Sim.StartedRagdolls.clear();
+
     SyncCharactersFromWorld(*Impl, Sim, TargetWorld);
     SyncRagdollsFromWorld(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
 

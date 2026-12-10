@@ -234,7 +234,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
   엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 시스템은 뷰 하나(`world::SystemWorld<Reads<...>, Writes<...>, Sends<...>, Takes<...>>`, 게임은 같은 뷰에 게임 규칙을 더한 `gameplay::GameWorld`)를 받는 자유 함수입니다(AGENTS.md 규칙 `scheduled-systems`).
   뷰는 선언한 컴포넌트·리소스·엔진 서비스·요청만 내주고, 스케줄러의 접근 목록도 그 선언에서 나옵니다.
   엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정하고 `Inspect`의 `systems.engine_order`에 그대로 보이며, 게임 시스템은 `After`/`Before`로 그 사이에 끼웁니다.
-  아직 람다(`SystemDescription`)로 등록하는 엔진 시스템은 `world::Access<...>()`로 선언하고, 어서트 빌드의 접근 검사가 선언 밖 접근을 보고합니다.
+  아직 람다(`SystemDescription`)로 등록하는 엔진 시스템(지금은 `runtime.render_extract`뿐)은 `world::Access<...>()`로 선언하고, 어서트 빌드의 접근 검사가 선언 밖 접근을 보고합니다.
   게임 모듈은 `GameSystemRegistrar`로 고정 틱 단계에만 시스템을 더합니다.
 - **상태 배치 규칙(숨은 상태 금지)**: 다음 틱이 다시 읽는 상태는 엔티티에 둡니다(엔진이 계산한 값은 주인 모듈의 `*RuntimeComponent`, 게임 값은 게임 컴포넌트 필드, 큰 상태는 `TypeBuilder::MarkRuntimeOnly()` 컴포넌트).
   엔진 서비스(`world::EngineService`: `PhysicsWorld`, `AudioEngine`, `ParticleSimulation`)는 `World::SetService`로 월드에 걸리지만 반사·저장·지문·`Inspect`·되감기에 들어가지 않으므로, 버려도 결과가 같은 캐시와 컴포넌트에 둘 수 없는 백엔드 객체만 둡니다.
@@ -275,7 +275,7 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
   코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
-- **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `runtime.camera_rig` 같은 함수)에만 씁니다.
+- **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `gameplay.camera_rig` 같은 함수)에만 씁니다.
   상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
   `Runtime`·`World`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetResource`).
 - **JSON 동사**: 값(`core::Json`)으로 쓰기는 `ToJson`, 값에서 채우기는 `FromJson`, 일부 키만 바꾸기는 `PatchFromJson`입니다.
@@ -402,11 +402,11 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
     네트워크/에이전트 포트와 로그 인스턴스 태그는 `RuntimeConfig`로 주입하여 단일 PC 내 단일·다중 프로세스 멀티플레이 디버깅을 지원합니다.
   - `CLI`, `DevTools`, `Agent`, 게임 클라이언트, 멀티플레이 전용 서버(Dedicated Server)가 모두 동일한 `Runtime`을 설정(`RuntimeConfig`: Headless / Window / Server / Client)만 바꿔 구동합니다.
   - Headless 시각 검증 시에는 오프스크린 Vulkan(또는 Lavapipe)을 활성화하고, 순수 전용 서버 구동 시에는 `RuntimeConfig`에서 렌더링·오디오·UI 서브시스템 초기화를 생략(시뮬레이션 전용 모드)하여 GPU 드라이버 없는 경량 서버 환경에서도 실행되게 합니다.
-  - 모듈 둘 이상을 잇는 엔진 시스템(플레이어 캐릭터 입력, 루트 모션 인계, 휴머노이드 후처리, 래그돌 전환, 카메라 리그·초점, 타임라인, 렌더 추출)은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
+  - 모듈 둘 이상을 잇는 엔진 시스템(플레이어 캐릭터 입력, 루트 모션 인계, 휴머노이드 후처리, 래그돌 전환, 카메라 초점, 타임라인, 렌더 추출)은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
   - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
-    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), `plana::anim`(`AddAnimationSystems`), 오디오·카메라 렌즈(`plana::audio`가 `world`를 모르므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
+    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), `plana::anim`(`AddAnimationSystems`), `plana::gameplay`(`AddCameraRigSystems`), 오디오·카메라 렌즈·타임라인·휴머노이드(모듈 둘 이상을 이으므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
     카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:

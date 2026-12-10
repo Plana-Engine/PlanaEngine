@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
@@ -21,6 +22,7 @@
 #include "plana/render/ShaderInterop.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/ParticleSimulation.h"
 #include "plana/world/SceneSerializer.h"
@@ -155,7 +157,7 @@ std::optional<core::Quat> ResolveFirstPersonDrawLook(
 // A spring-arm camera drawn between ticks orbits by the look input no tick has taken yet, around its focus as drawn
 // this frame, with the arm swept against walls again (gameplay::CameraRigEngine::ResolveThirdPersonView). nullopt in
 // the same cases as ResolveFirstPersonDrawLook. When simulation and rendering run on separate threads (ROADMAP "CPU
-// 프레임 병렬화"), this sweep must not query the physics world the simulation thread is changing.
+// ?꾨젅??蹂묐젹??), this sweep must not query the physics world the simulation thread is changing.
 std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
     const RenderExtractContext& Context,
     const gameplay::CameraRigEngine& CameraRig,
@@ -963,9 +965,14 @@ void AppendDebugLines(
 }  // namespace
 
 render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& Options) {
-    const bool WaitForAssets = Options.WaitForAssets;
-    PLANA_PROFILE_SCOPE("Runtime::BuildWorldRenderScene");
     Self->ActiveWorld.SyncTransforms();
+    (void)UpdateActiveCamera();
+    return ExtractWorldRenderScene(Options);
+}
+
+render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions& Options) {
+    const bool WaitForAssets = Options.WaitForAssets;
+    PLANA_PROFILE_SCOPE("Runtime::ExtractWorldRenderScene");
 
     const RenderTuningParams& RenderParams = Self->RenderTuning.GetParams();
 
@@ -997,7 +1004,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
-    const world::EntityId CameraEntity = UpdateActiveCamera();
+    const world::EntityId CameraEntity = world::ActiveCameraOf(Self->ActiveWorld);
     const auto* CameraTickTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (CameraTickTransform != nullptr && Camera != nullptr) {
@@ -1051,7 +1058,13 @@ render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& O
                 if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
                     FocusDistance = Focus->FocusDistanceM;
                 } else {
-                    (void)ComputeCameraFocusTargetDistance(*CameraTransform, *Lens, FocusDistance);
+                    (void)ComputeCameraFocusTargetDistance(
+                        Context.ActiveWorld,
+                        *CameraTransform,
+                        *Lens,
+                        Self->ToonTuning.GetProfile({}).Shading.FaceCenterHeightM,
+                        FocusDistance
+                    );
                 }
             }
             Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);

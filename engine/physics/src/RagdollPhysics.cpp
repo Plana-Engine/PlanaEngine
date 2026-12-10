@@ -429,7 +429,7 @@ void DestroyAllTrackedRagdolls(JoltSimulationState& Sim) {
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool PhysicsWorld::ActivateRagdoll(
-    world::World& TargetWorld,
+    RagdollActivationWorld TargetWorld,
     world::EntityId Entity,
     const asset::HumanoidAvatarData* Avatar,
     std::span<const core::Mat4> ModelSpaceMatrices,
@@ -457,14 +457,10 @@ bool PhysicsWorld::ActivateRagdoll(
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
 
-    // Suspend CharacterVirtual cleanly when Ragdoll takes over physics ownership.
-    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(PhysicsWrite, Entity)) {
-        CharacterRun->State = CharacterMovementState::Ragdoll;
-        CharacterRun->StateTimerSec = 0.0f;
-        CharacterRun->IsGrounded = false;
-        CharacterRun->VelocityMps = InheritedVelocity;
-        SetTrackedCharacterPresence(Sim, Entity, false);
-    }
+    // Suspend CharacterVirtual cleanly when Ragdoll takes over physics ownership. The runtime components (ragdoll and
+    // character) follow in the next physics.sync_from_world.
+    SetTrackedCharacterPresence(Sim, Entity, false);
+    Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
 
     auto Record = std::make_unique<TrackedRagdollRecord>();
     Record->Entity = Entity;
@@ -713,13 +709,6 @@ bool PhysicsWorld::ActivateRagdoll(
     Record->RagdollInstance = std::move(Instance);
     Sim.RagdollsByEntity.emplace(Entity, std::move(Record));
 
-    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(PhysicsWrite, Entity)) {
-        RagdollRun->State = RagdollState::ActivePhysics;
-        RagdollRun->ActiveTimerSec = 0.0f;
-        RagdollRun->SettledTimerSec = 0.0f;
-        RagdollRun->RecoveryTimerSec = 0.0f;
-        RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
-    }
     return true;
 }
 

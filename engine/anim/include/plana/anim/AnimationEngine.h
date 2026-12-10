@@ -178,6 +178,11 @@ using AnimationFinishWorld = world::SystemWorld<
         world::BoneSocketRuntimeComponent,
         AnimationNotifyMessage>>;
 
+// anim.ragdoll_pose: the ragdolled entity's skeleton and placement, and the pose it writes.
+using AnimationRagdollPoseWorld = world::SystemWorld<
+    world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
+    world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
+
 // Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
 // Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationEngine {
@@ -228,21 +233,15 @@ public:
         bool WaitForAssets = false
     );
 
-    // Transfers physics-driven ragdoll world limb poses onto the entity's evaluated skeleton so
-    // GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
+    // anim.ragdoll_pose: puts physics-driven ragdoll world limb poses (AnimationRagdollPoseRequest) onto the entity's
+    // skeleton so GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
     void ApplyRagdollWorldPoses(
-        world::World& TargetWorld,
+        AnimationRagdollPoseWorld TargetWorld,
         asset::AssetManager& Assets,
         world::EntityId Entity,
         std::span<const RagdollLimbWorldPose> LimbPoses,
         bool WaitForAssets = false
     );
-
-    // Consumes and clears the latest extracted Root Motion delta for an entity (AnimatorRuntimeComponent).
-    [[nodiscard]] static RootMotionDelta ConsumeRootMotionDelta(
-        world::World& TargetWorld,
-        world::EntityId Entity
-    ) noexcept;
 
     [[nodiscard]] core::Json Inspect() const;
     [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;

@@ -13,8 +13,9 @@ namespace plana::anim {
 
 // Defined in engine/anim/src only (AnimatorRuntimeComponent.h declares it too).
 struct AnimationWriteKey;
-// The game component this one follows (AnimationComponents.h).
+// The game components this one follows and the Find*() functions read (AnimationComponents.h).
 struct SkinnedMeshComponent;
+struct LeaderPoseComponent;
 
 // What the animation of one SkinnedMesh entity shows this tick, for the modules that draw or follow it (render
 // extraction, ragdoll activation, foot IK, camera targets): the pose, its joint and skinning matrices, morph weights
@@ -45,29 +46,64 @@ struct SkinnedMeshRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The Find*() functions below take a World or a system view (world::SystemWorld) that reads SkinnedMeshRuntime and
+// LeaderPose.
+
 // The entity whose pose Entity shows: its LeaderPose Leader when it follows one, otherwise Entity itself.
-[[nodiscard]] world::EntityId FindPoseOwner(const world::World& World, world::EntityId Entity) noexcept;
+template <typename SourceType>
+[[nodiscard]] world::EntityId FindPoseOwner(const SourceType& Source, world::EntityId Entity) noexcept {
+    const auto* Shown = Source.template TryGet<SkinnedMeshRuntimeComponent>(Entity);
+    const auto* Follower = Source.template TryGet<LeaderPoseComponent>(Entity);
+    if (Shown == nullptr || Follower == nullptr || !Shown->ShowsLeaderPose) {
+        return Entity;
+    }
+    const world::EntityId Leader = Source.Resolve(Follower->Leader);
+    return Leader.IsValid() ? Leader : Entity;
+}
+
+// The SkinnedMeshRuntime of the pose Entity shows (its leader's for a LeaderPose follower); null before its first
+// evaluation.
+template <typename SourceType>
+[[nodiscard]] const SkinnedMeshRuntimeComponent* FindShownPose(const SourceType& Source, world::EntityId Entity) noexcept {
+    return Source.template TryGet<SkinnedMeshRuntimeComponent>(FindPoseOwner(Source, Entity));
+}
 
 // The pose Entity shows (its leader's for a LeaderPose follower); empty or null before its first evaluation.
-[[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(
-    const world::World& World,
-    world::EntityId Entity
-) noexcept;
+template <typename SourceType>
+[[nodiscard]] std::span<const core::Mat4> FindSkinningPalette(const SourceType& Source, world::EntityId Entity) noexcept {
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
+    return Shown != nullptr ? std::span<const core::Mat4>(Shown->SkinningMatrices) : std::span<const core::Mat4>{};
+}
+template <typename SourceType>
 [[nodiscard]] std::span<const core::Mat4> FindModelSpaceMatrices(
-    const world::World& World,
+    const SourceType& Source,
     world::EntityId Entity
-) noexcept;
-[[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(
-    const world::World& World,
-    world::EntityId Entity
-) noexcept;
+) noexcept {
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
+    return Shown != nullptr ? std::span<const core::Mat4>(Shown->ModelSpaceMatrices) : std::span<const core::Mat4>{};
+}
+template <typename SourceType>
+[[nodiscard]] const asset::HumanoidAvatarData* FindEntityAvatar(const SourceType& Source, world::EntityId Entity) noexcept {
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
+    return Shown != nullptr ? Shown->Avatar.get() : nullptr;
+}
+template <typename SourceType>
 [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindActiveMorphWeights(
-    const world::World& World,
+    const SourceType& Source,
     world::EntityId Entity
-) noexcept;
+) noexcept {
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
+    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->MorphWeights)
+                            : std::span<const ActiveMorphWeightEntry>{};
+}
+template <typename SourceType>
 [[nodiscard]] std::span<const ActiveMorphWeightEntry> FindPreviousMorphWeights(
-    const world::World& World,
+    const SourceType& Source,
     world::EntityId Entity
-) noexcept;
+) noexcept {
+    const SkinnedMeshRuntimeComponent* Shown = FindShownPose(Source, Entity);
+    return Shown != nullptr ? std::span<const ActiveMorphWeightEntry>(Shown->PreviousMorphWeights)
+                            : std::span<const ActiveMorphWeightEntry>{};
+}
 
 }  // namespace plana::anim

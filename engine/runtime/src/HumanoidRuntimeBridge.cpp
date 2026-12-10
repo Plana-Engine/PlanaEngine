@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "LookTuningServices.h"
 #include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -19,10 +20,49 @@
 #include "plana/physics/RagdollComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 
 namespace plana::runtime {
 
 namespace {
+
+using RootMotionHandoffWorld = world::SystemWorld<
+    world::Reads<anim::AnimatorComponent, anim::AnimatorRuntimeComponent, physics::CharacterControllerComponent>,
+    world::Writes<world::TransformComponent>,
+    world::Sends<physics::CharacterAnimationTurnRequest, physics::CharacterRootMotionRequest>>;
+
+using RagdollActivationSystemWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        physics::RagdollComponent,
+        physics::RagdollRuntimeComponent,
+        physics::CharacterControllerRuntimeComponent,
+        anim::SkinnedMeshRuntimeComponent,
+        anim::LeaderPoseComponent>,
+    world::Writes<physics::PhysicsWorld>,
+    world::Sends<>,
+    world::Takes<physics::RagdollActivateRequest>>;
+
+using HumanoidPostPhysicsWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        physics::CharacterControllerComponent,
+        physics::CharacterMoveInputComponent,
+        physics::CharacterExternalControlComponent,
+        physics::CharacterControllerRuntimeComponent,
+        physics::RagdollComponent,
+        physics::RagdollRuntimeComponent,
+        anim::SkinnedMeshRuntimeComponent,
+        anim::LeaderPoseComponent,
+        anim::AnimatorComponent,
+        anim::AnimatorRuntimeComponent,
+        anim::FootPlacementComponent,
+        world::FixedTime,
+        physics::PhysicsWorld,
+        RenderTuningService>,
+    world::Writes<anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
+    world::Sends<anim::AnimationMovementRequest, anim::AnimationPostureRequest, anim::AnimationRagdollPoseRequest>>;
 
 [[nodiscard]] std::string LookupExpectedSkeletonForMesh(
     const asset::AssetManager& Assets,
@@ -97,9 +137,9 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
 
 // Sends CharacterController movement and posture to the animation (AnimationMovementRequest, AnimationPostureRequest),
 // and the ragdoll posture of NPCs without a CharacterController.
-[[nodiscard]] CharacterMotions SendCharacterMotion(world::World& ActiveWorld, const physics::PhysicsWorld& Physics) {
+[[nodiscard]] CharacterMotions SendCharacterMotion(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
     CharacterMotions Sent;
-    std::as_const(ActiveWorld)
+    ActiveWorld
         .Each<
             world::TransformComponent,
             physics::CharacterControllerComponent,
@@ -160,7 +200,7 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
         });
 
     // Ragdoll posture of NPCs without a CharacterController.
-    std::as_const(ActiveWorld)
+    ActiveWorld
         .Each<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
                                                     const physics::RagdollRuntimeComponent& RagdollRun) {
             if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
@@ -179,75 +219,64 @@ using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
     return Sent;
 }
 
-// Transfer active Jolt Ragdoll world limb poses onto evaluated skeletons.
-void SyncRagdollPoses(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
-    anim::AnimationEngine& Animation,
-    asset::AssetManager& Assets,
-    bool WaitForAssets
-) {
-    std::as_const(ActiveWorld)
-        .Each<physics::RagdollComponent, physics::RagdollRuntimeComponent>(
-            [&](world::EntityId Entity,
-                const physics::RagdollComponent& Ragdoll,
-                const physics::RagdollRuntimeComponent& RagdollRun) {
-                if (!Ragdoll.Enabled || !RagdollRun.IsPhysicsActive()) {
-                    return;
+// Sends where each active ragdoll put its limbs to the animation (anim.ragdoll_pose poses the skeleton with them).
+void SendRagdollPoses(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
+    ActiveWorld.Each<physics::RagdollComponent, physics::RagdollRuntimeComponent>(
+        [&](world::EntityId Entity,
+            const physics::RagdollComponent& Ragdoll,
+            const physics::RagdollRuntimeComponent& RagdollRun) {
+            if (!Ragdoll.Enabled || !RagdollRun.IsPhysicsActive()) {
+                return;
+            }
+            const auto LimbPoses = Physics.FindRagdollLimbPoses(Entity);
+            if (LimbPoses.empty()) {
+                return;
+            }
+            const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
+            anim::AnimationRagdollPoseRequest Request{.Target = ActiveWorld.MakeRef(Entity)};
+            Request.Limbs.reserve(std::min<usize>(LimbPoses.size(), physics::RagdollLimbCount));
+            for (const physics::RagdollLimbPose& Source : LimbPoses) {
+                if (Request.Limbs.size() >= physics::RagdollLimbCount) {
+                    break;
                 }
-                const auto LimbPoses = Physics.FindRagdollLimbPoses(Entity);
-                if (LimbPoses.empty()) {
-                    return;
+                i32 JointIndex = Source.SkeletonJointIndex;
+                if (JointIndex < 0 && Avatar != nullptr) {
+                    JointIndex = Avatar->FindJointIndex(Source.Bone);
+                    if (JointIndex < 0 && Source.Bone == asset::HumanoidBoneId::Chest) {
+                        JointIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::Spine);
+                    }
                 }
-                const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
-                std::array<anim::RagdollLimbWorldPose, physics::RagdollLimbCount> Converted{};
-                usize ValidCount = 0;
-                for (const physics::RagdollLimbPose& Source : LimbPoses) {
-                    if (ValidCount >= Converted.size()) {
-                        break;
-                    }
-                    i32 JointIndex = Source.SkeletonJointIndex;
-                    if (JointIndex < 0 && Avatar != nullptr) {
-                        JointIndex = Avatar->FindJointIndex(Source.Bone);
-                        if (JointIndex < 0 && Source.Bone == asset::HumanoidBoneId::Chest) {
-                            JointIndex = Avatar->FindJointIndex(asset::HumanoidBoneId::Spine);
-                        }
-                    }
-                    Converted[ValidCount++] = anim::RagdollLimbWorldPose{
+                Request.Limbs.push_back(
+                    anim::RagdollLimbWorldPose{
                         .JointIndex = JointIndex,
                         .WorldPosition = Source.WorldPosition,
                         .WorldRotation = Source.WorldRotation,
-                    };
-                }
-                Animation.ApplyRagdollWorldPoses(
-                    ActiveWorld,
-                    Assets,
-                    Entity,
-                    std::span<const anim::RagdollLimbWorldPose>(Converted.data(), ValidCount),
-                    WaitForAssets
+                    }
                 );
             }
-        );
+            ActiveWorld.SendRequest(std::move(Request));
+        }
+    );
 }
 
 // Solve physics-raycast foot placement: FootPlacementComponent settings in, FootPlacementRuntimeComponent out.
 void SolveFootPlacement(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
+    HumanoidPostPhysicsWorld& ActiveWorld,
+    const physics::PhysicsWorld& Physics,
     const CharacterMotions& Motions,
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
     const u32 IkGroundMask =
         physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
-    world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
+    world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
 
-    ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent>(RuntimeWrite);
-    std::as_const(ActiveWorld)
+    ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent>();
+    ActiveWorld
         .Each<world::TransformComponent, anim::FootPlacementComponent>([&](world::EntityId Entity,
                                                                            const world::TransformComponent& Transform,
                                                                            const anim::FootPlacementComponent& Foot) {
-            auto* const FootRunPtr = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(RuntimeWrite, Entity);
+            auto* const FootRunPtr = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
             if (FootRunPtr == nullptr) {
                 return;
             }
@@ -441,10 +470,14 @@ bool IsPartMeshCompatibleWithSkeleton(
     return PartSkeletonCooked == OwnerSkeletonCooked;
 }
 
-void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
+namespace {
+
+// runtime.root_motion_handoff
+void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
-            const anim::RootMotionDelta RootDelta = anim::AnimationEngine::ConsumeRootMotionDelta(ActiveWorld, Entity);
+            const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+            const anim::RootMotionDelta RootDelta = Run != nullptr ? Run->PendingRootMotion : anim::RootMotionDelta{};
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
             if (RootDelta.TurnActive && Character != nullptr) {
                 ActiveWorld.SendRequest(
@@ -478,7 +511,9 @@ void HandOffRootMotionToPhysics(world::World& ActiveWorld) {
     );
 }
 
-void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld& Physics) {
+// runtime.ragdoll_activation
+void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
+    physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     // In entity order (like every other physics pass), impulses of one entity summed.
     std::map<world::EntityId, core::Vec3> Impulses;
     for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
@@ -506,19 +541,46 @@ void ActivateRequestedRagdolls(world::World& ActiveWorld, physics::PhysicsWorld&
     }
 }
 
-void SyncPostPhysicsHumanoidState(
-    world::World& ActiveWorld,
-    physics::PhysicsWorld& Physics,
-    anim::AnimationEngine& Animation,
-    asset::AssetManager& Assets,
-    f32 StepDeltaSec,
-    bool WaitForAssets,
-    bool DrawHumanoidDebug
-) {
+// runtime.humanoid_post_physics
+void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
+    const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     const CharacterMotions Motions = SendCharacterMotion(ActiveWorld, Physics);
-    SyncRagdollPoses(ActiveWorld, Physics, Animation, Assets, WaitForAssets);
-    SolveFootPlacement(ActiveWorld, Physics, Motions, StepDeltaSec, DrawHumanoidDebug);
+    SendRagdollPoses(ActiveWorld, Physics);
+    SolveFootPlacement(
+        ActiveWorld,
+        Physics,
+        Motions,
+        static_cast<f32>(ActiveWorld.GetResource<world::FixedTime>().DeltaSec),
+        ActiveWorld.GetResource<RenderTuningService>().Store->GetParams().DrawHumanoidSkeleton
+    );
+}
+
+}  // namespace
+
+bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError) {
+    return Systems.AddSystem(
+               world::MakeSystem(
+                   {.Name = "runtime.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+                   &HandOffRootMotionToPhysics
+               ),
+               OutError
+           ) &&
+        Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "runtime.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
+                &ActivateRequestedRagdolls
+            ),
+            OutError
+        ) &&
+        Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+                &SyncPostPhysicsHumanoidState,
+                RuntimeWrite
+            ),
+            OutError
+        );
 }
 
 void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets) {
