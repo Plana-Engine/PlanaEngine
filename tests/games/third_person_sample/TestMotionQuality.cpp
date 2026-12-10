@@ -128,6 +128,8 @@ struct BodyFrame {
     bool Grounded = false;
     // The animation playing: "<state>: <clip>" (DescribeAnimation).
     std::string Animation;
+    // Trace column (PLANA_MOTION_JUMP_TRACE): the motion matching search state of this tick, empty while off.
+    std::string Search;
 
     // Pelvis facing seen from above, from the line between the hip joints (the left hip is on the -X side of a body
     // facing -Z).
@@ -214,6 +216,34 @@ struct BodyFrame {
     Body.CapsuleM = glm::dvec3{Capsule.X, Capsule.Y, Capsule.Z};
     Body.Grounded = Character.IsGrounded;
     Body.Animation = DescribeAnimation(Session, Names);
+    if (const auto* Run = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
+        Run != nullptr && Run->MotionMatching.Active) {
+        const anim::MotionMatchingState& Motion = Run->MotionMatching;
+        const auto Parts = [](const anim::MotionCostBreakdown& Cost) {
+            return std::format(
+                "{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f}",
+                Cost.Total(),
+                Cost.FootPosition,
+                Cost.FootVelocity,
+                Cost.HipsVelocity,
+                Cost.TrajectoryPosition,
+                Cost.TrajectoryDirection,
+                Cost.PastTrajectoryPosition,
+                Cost.PastTrajectoryDirection,
+                Cost.GaitMismatch
+            );
+        };
+        Body.Search = std::format(
+            "{};{:.3f};{};{};{};{:.3f};{}",
+            Motion.ClipIndex,
+            Motion.ClipTimeSec,
+            Motion.JumpPending ? 1 : 0,
+            Parts(Motion.CurrentBreakdown),
+            Parts(Motion.BestBreakdown),
+            Motion.SinceSearchSec,
+            Motion.JumpCount
+        );
+    }
     return Body;
 }
 
@@ -642,6 +672,8 @@ private:
     return Rest;
 }
 
+void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies);
+
 void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, i32 StandTicks, MotionResults& Results) {
     ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
@@ -672,6 +704,7 @@ void MeasureGait(
     Results.Values[StopName + ".capsule_stop_sec"] = TimeToStopSec(Run.Bodies, StopIndex);
     Results.Values[StopName + ".settle_sec"] = TimeToSettleSec(Run.Bodies, StopIndex, Rest);
     Run.Measure(StopIndex, Rest, {}).Report(StopName, Results, StandTicks);
+    WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
 }
 
 // Moves forward for 1.5 s, then turns the stick to Stick and keeps it there for 2 s.
@@ -690,6 +723,7 @@ void MeasureTurn(
     const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
     Results.Values[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
     Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Results, StandTicks);
+    WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
 }
 
 // Walks or sprints up the 0.2 m stairs to the landing, and walks back down them.
@@ -728,11 +762,11 @@ void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies)
         return;
     }
     std::ofstream Trace(std::format("{}_{}.csv", TracePath, Name));
-    Trace << "tick,grounded,capsule_x,capsule_y,capsule_z,hips_x,hips_y,hips_z,animation\n";
+    Trace << "tick,grounded,capsule_x,capsule_y,capsule_z,hips_x,hips_y,hips_z,animation,search\n";
     for (usize Index = 0; Index < Bodies.size(); ++Index) {
         const BodyFrame& Body = Bodies[Index];
         Trace << std::format(
-            "{},{},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{}\n",
+            "{},{},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{},{}\n",
             Index,
             Body.Grounded ? 1 : 0,
             Body.CapsuleM.x,
@@ -741,7 +775,8 @@ void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies)
             Body.Hips.x,
             Body.Hips.y,
             Body.Hips.z,
-            Body.Animation
+            Body.Animation,
+            Body.Search
         );
     }
 }
@@ -783,11 +818,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
             LowestHipsM = std::min(LowestHipsM, Run.Bodies[Index].Hips.y - Run.Bodies[Index].CapsuleM.y);
         }
         const std::string Name{Case.Name};
-        Results.Values[Name + ".landing_dip_cm"] = 100.0 * (BeforeHipsM - LowestHipsM);
-        Results.Values[Name + ".air_sec"] = static_cast<f64>(Landed - JumpIndex) * TickSec;
-        if (!Moving) {
-            Results.Values[Name + ".settle_sec"] = TimeToSettleSec(Run.Bodies, Landed, Rest);
-        }
         WriteJumpTrace(Name, Run.Bodies);
         Run.Measure(JumpIndex, Rest, {.MeasureFloat = false}).Report(Name, Results);
         Run.Measure(Landed, Rest, {.MeasureFloat = false}).Report(Name + "_landing", Results);

@@ -294,6 +294,132 @@ def read_bvh(path: pathlib.Path, target_fps: float) -> Take:
     return take
 
 
+# CMU motion capture: ASF lengths are in units of 1/0.45 inch.
+ASF_LENGTH_UNIT_M = 0.0254 / 0.45
+# CMU bone names start with l or r for the side: lfemur, rhumerus.
+ASF_SIDED_PARTS = (
+    "hipjoint", "femur", "tibia", "foot", "toes", "clavicle", "humerus", "radius", "wrist", "hand", "fingers", "thumb",
+)
+
+
+def asf_joint_name(name: str) -> str:
+    """lfemur -> left_femur, so side_of() reads the side the way it does for other rigs."""
+    for prefix, side in (("l", "left_"), ("r", "right_")):
+        if name.startswith(prefix) and name[1:] in ASF_SIDED_PARTS:
+            return side + name[1:]
+    return name
+
+
+def asf_euler(axes: list[str], degrees: list[float]) -> Quat:
+    """ASF/AMC Euler angles: the first listed axis turns first (rx ry rz -> Rz * Ry * Rx)."""
+    rotation = q_identity()
+    for axis, value in zip(axes, degrees, strict=True):
+        rotation = q_multiply(q_euler_axis(axis.upper(), value), rotation)
+    return rotation
+
+
+def read_asf_amc(skeleton_path: pathlib.Path, motion_path: pathlib.Path, source_fps: float, target_fps: float) -> Take:
+    """Reads a CMU ASF skeleton and one of its AMC takes. Each bone with degrees of freedom becomes a joint at the
+    bone's start (where it turns); a bone without any turns with its parent, so it only lengthens the offset of its
+    children. Leaf bones get an end joint so their direction is known."""
+    bones: dict[str, dict] = {}
+    children: dict[str, list[str]] = {"root": []}
+    root_axes: list[str] = []
+    section = ""
+    current: dict | None = None
+    for raw in skeleton_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        words = raw.split()
+        if not words or words[0].startswith("#"):
+            continue
+        if words[0].startswith(":"):
+            section = words[0]
+            if section == ":root":
+                current = None
+            continue
+        if section == ":root" and words[0] == "order":
+            root_axes = [word[1].lower() for word in words[1:] if word.upper().startswith("R")]
+        elif section == ":bonedata":
+            if words[0] == "begin":
+                current = {"dof": [], "axis": [0.0, 0.0, 0.0], "axis_order": "XYZ"}
+            elif words[0] == "end" and current is not None:
+                bones[current["name"]] = current
+                children.setdefault(current["name"], [])
+                current = None
+            elif current is not None and words[0] == "name":
+                current["name"] = words[1]
+            elif current is not None and words[0] == "direction":
+                current["direction"] = [float(v) for v in words[1:4]]
+            elif current is not None and words[0] == "length":
+                current["length"] = float(words[1]) * ASF_LENGTH_UNIT_M
+            elif current is not None and words[0] == "axis":
+                current["axis"] = [float(v) for v in words[1:4]]
+                current["axis_order"] = words[4] if len(words) > 4 else "XYZ"
+            elif current is not None and words[0] == "dof":
+                current["dof"] = [word[1].lower() for word in words[1:]]
+        elif section == ":hierarchy" and words[0] not in ("begin", "end"):
+            children.setdefault(words[0], []).extend(words[1:])
+
+    take = Take()
+    joint_of: dict[str, int] = {}
+    # Per ASF bone: the joint that turns it, and the axis frame its AMC angles are given in.
+    turning: dict[str, int] = {}
+    frames_of: dict[str, Quat] = {}
+
+    def add_joint(name: str, parent: int, offset: Vector) -> int:
+        take.names.append(name)
+        take.parents.append(parent)
+        take.rest_translation.append(offset)
+        take.rest_rotation.append(q_identity())
+        return len(take.names) - 1
+
+    joint_of["root"] = add_joint("root", -1, [0.0, 0.0, 0.0])
+
+    def visit(bone_name: str, parent_joint: int, offset: Vector) -> None:
+        bone = bones[bone_name]
+        segment = v_scale(bone["direction"], bone["length"])
+        if bone["dof"]:
+            joint = add_joint(asf_joint_name(bone_name), parent_joint, offset)
+            turning[bone_name] = joint
+            frames_of[bone_name] = asf_euler(list(bone["axis_order"].lower()), bone["axis"])
+            child_parent, child_offset = joint, segment
+        else:
+            child_parent, child_offset = parent_joint, v_add(offset, segment)
+        if not children.get(bone_name):
+            add_joint(asf_joint_name(bone_name) + "_end", child_parent, child_offset)
+        for child in children.get(bone_name, []):
+            visit(child, child_parent, child_offset)
+
+    for child in children["root"]:
+        visit(child, joint_of["root"], [0.0, 0.0, 0.0])
+
+    frames: list[dict[str, list[float]]] = []
+    for raw in motion_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        words = raw.split()
+        if not words or words[0].startswith(("#", ":")):
+            continue
+        if len(words) == 1 and words[0].isdigit():
+            frames.append({})
+        elif frames:
+            frames[-1][words[0]] = [float(v) for v in words[1:]]
+    step = max(1, round(source_fps / target_fps))
+    take.fps = source_fps / step
+    for values in frames[::step]:
+        translations = [list(t) for t in take.rest_translation]
+        rotations = [q_identity() for _ in take.names]
+        root = values.get("root", [0.0] * 6)
+        translations[joint_of["root"]] = [v * ASF_LENGTH_UNIT_M for v in root[:3]]
+        rotations[joint_of["root"]] = asf_euler(root_axes, root[3 : 3 + len(root_axes)])
+        for bone_name, joint in turning.items():
+            angles = values.get(bone_name, [0.0] * len(bones[bone_name]["dof"]))
+            frame = frames_of[bone_name]
+            rotations[joint] = q_normalize(
+                q_multiply(q_multiply(frame, asf_euler(bones[bone_name]["dof"], angles)), q_conj(frame))
+            )
+        take.frame_translation.append(translations)
+        take.frame_rotation.append(rotations)
+    return take
+
+
 def read_glb(path: pathlib.Path) -> tuple[dict, bytes]:
     data = path.read_bytes()
     if data[:4] == b"glTF":
@@ -857,6 +983,28 @@ def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
                 deltas[bone] = q_normalize(q_multiply(lean_back, delta))
 
 
+
+def lean_forward(motion: HumanoidMotion, base_deg: float, per_mps_deg: float) -> None:
+    """Leans the torso forward by base_deg plus per_mps_deg per m/s of the hips' planar speed (counted up to 5 m/s),
+    about the axis across the hips' facing, spread over the spine like raise_torso; arms follow, legs stay."""
+    share = {"spine": 0.4, "chest": 0.75, "neck": 0.6, "head": 0.25}
+    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in LEG_PARTS)}
+    count = len(motion.deltas)
+    for frame in range(count):
+        first, last = max(0, frame - 2), min(count - 1, frame + 2)
+        step_x = motion.hips[last][0] - motion.hips[first][0]
+        step_z = motion.hips[last][2] - motion.hips[first][2]
+        speed_mps = math.hypot(step_x, step_z) * motion.fps / max(1, last - first)
+        facing = q_rotate(motion.deltas[frame]["hips"], [0.0, 0.0, 1.0])
+        facing = v_normalize([facing[0], 0.0, facing[2]])
+        angle_rad = math.radians(base_deg + per_mps_deg * min(speed_mps, 5.0))
+        axis = v_normalize(v_cross([0.0, 1.0, 0.0], facing))
+        for bone, delta in motion.deltas[frame].items():
+            if bone not in still:
+                motion.deltas[frame][bone] = q_normalize(
+                    q_multiply(q_axis_angle(axis, angle_rad * share.get(bone, 1.0)), delta)
+                )
+
 Leg = tuple[Vector, Vector, Vector, Vector, list[Quat]]
 
 
@@ -1202,6 +1350,25 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
     }
 
 
+
+def repeat_loop(clip: dict, seconds: float, mannequin: Mannequin) -> dict:
+    """A looping in-place clip played over and over for about seconds (at least twice) as one take that travels at
+    the clip's velocity: a motion matching database searches takes, and a short loop alone has too few frames."""
+    # Clip hips are in units of the standing hips height (build_clip), the velocity in meters.
+    to_normalized = STANDING_HIPS_NORMALIZED / mannequin.pelvis_height_m
+    cycle = clip["frames"]
+    cycle_frames = len(cycle) - 1
+    repeats = max(2, round(seconds * clip["fps"] / cycle_frames))
+    frames = []
+    for repeat in range(repeats):
+        for frame in cycle[:-1] if repeat < repeats - 1 else cycle:
+            travel = to_normalized * len(frames) / clip["fps"]
+            hips = list(frame["hips"])
+            hips[0] = round(hips[0] + clip["velocity_mps"][0] * travel, 5)
+            hips[2] = round(hips[2] + clip["velocity_mps"][1] * travel, 5)
+            frames.append({**frame, "hips": hips})
+    return {**clip, "loop": False, "frames": frames}
+
 def mirror_clip(clip: dict) -> dict:
     """Left-right mirror (across the character's X axis) of a built clip, named <name>Mirror.
 
@@ -1243,6 +1410,8 @@ def load_take(entry: dict, base_directory: pathlib.Path, fps: float) -> Take:
     path = base_directory / entry["file"]
     if path.suffix.lower() == ".bvh":
         return read_bvh(path, fps)
+    if path.suffix.lower() == ".amc":
+        return read_asf_amc(base_directory / entry["skeleton"], path, entry["source_fps"], fps)
     return read_glb_take(path, entry["animation"], fps)
 
 
@@ -1275,7 +1444,11 @@ def main() -> None:
         motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
         if "smooth_arms_hz" in entry:
             smooth_arms_and_head(motion, entry["smooth_arms_hz"])
+        if "lean_forward_deg" in entry:
+            lean_forward(motion, *entry["lean_forward_deg"])
         clip = build_clip(motion, entry, mannequin)
+        if "repeat_sec" in entry:
+            clip = repeat_loop(clip, entry["repeat_sec"], mannequin)
         clips = [clip, mirror_clip(clip)] if entry.get("mirror", False) else [clip]
         for built in clips:
             # Stored gzip-compressed: the motion matching takes are several MB of JSON each.

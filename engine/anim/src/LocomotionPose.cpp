@@ -389,6 +389,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
         );
         // Wanted gait from the speed the capsule is heading for (end of the predicted path).
         MotionGaitQuery Gait{};
+        Gait.MinRemainingSec = Settings.MinRemainingSec;
         if (Settings.GaitMismatchCost > 0.0f) {
             const core::Vec2 Last =
                 Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
@@ -396,6 +397,8 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
                 MotionTrajectoryTimesSec.back() - MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2];
             Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps ? 1 : 0;
             Gait.MismatchCost = Settings.GaitMismatchCost;
+            Gait.RunSpeedMps = Settings.GaitFromSpeed ? Settings.RunSpeedMps : 0.0f;
+            Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
         }
         if (Settings.PhaseMismatchCost > 0.0f) {
             Gait.Phase = WantedMotionPhase(Trajectory);

@@ -40,6 +40,9 @@ core::Json SerializeMotionMatching(const MotionMatchingDescription& Description)
         {"run_speed_mps", Description.RunSpeedMps},
         {"predict_from_intent", Description.PredictFromIntent},
         {"gait_mismatch_cost", Description.GaitMismatchCost},
+        {"gait_from_speed", Description.GaitFromSpeed},
+        {"gait_flight_also_runs", Description.GaitFlightAlsoRuns},
+        {"min_remaining_sec", Description.MinRemainingSec},
         {"phase_mismatch_cost", Description.PhaseMismatchCost},
         {"steady_gait_blend", Description.SteadyGaitBlend},
         {"steady_gait_hold_sec", Description.SteadyGaitHoldSec},
@@ -87,8 +90,10 @@ bool ParseMotionMatching(
     }
     Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
     Reader.Read("steady_gait_blend", Parsed.SteadyGaitBlend);
+    Reader.Read("gait_from_speed", Parsed.GaitFromSpeed);
+    Reader.Read("gait_flight_also_runs", Parsed.GaitFlightAlsoRuns);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 27> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 28> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"upper_body_jump_half_life_sec", &Parsed.UpperBodyJumpHalfLifeSec},
@@ -107,6 +112,7 @@ bool ParseMotionMatching(
         {"run_speed_mps", &Parsed.RunSpeedMps},
         {"gait_mismatch_cost", &Parsed.GaitMismatchCost},
         {"phase_mismatch_cost", &Parsed.PhaseMismatchCost},
+        {"min_remaining_sec", &Parsed.MinRemainingSec},
         {"steady_gait_hold_sec", &Parsed.SteadyGaitHoldSec},
         {"steady_gait_turn_deg", &Parsed.SteadyGaitTurnDeg},
         {"steady_gait_root_offset_m", &Parsed.SteadyGaitRootOffsetM},
