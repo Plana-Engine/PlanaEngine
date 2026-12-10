@@ -8,7 +8,7 @@
 #include "plana/core/Types.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/GpuAssetCache.h"
-#include "plana/render/OverlayTypes.h"
+#include "plana/core/UiDrawList.h"
 #include "plana/render/RenderGraph.h"
 #include "plana/render/RenderScene.h"
 
@@ -126,11 +126,11 @@ public:
     // Live particles per emitter from the latest GPU readback (emitters the GPU has not counted yet are missing).
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
-    // Submits an optional 2D UI/ImGui overlay draw list for the upcoming frame.
-    void SetOverlayDrawList(OverlayDrawList DrawList);
+    // Submits the 2D draw list (DevTools or game UI) the next frame draws on top of the 3D image.
+    void SetUiDrawList(core::UiDrawList DrawList);
 
     // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
-    // texture (GetViewportBindlessTextureIndex) while OverlayDrawList renders the full DevTools UI.
+    // texture (GetViewportBindlessTextureIndex) while the UI draw list renders the full DevTools UI.
     void SetViewportCompositionMode(bool Enabled) noexcept;
     [[nodiscard]] bool IsViewportCompositionMode() const noexcept;
     void SetViewportSize(u32 Width, u32 Height) noexcept;

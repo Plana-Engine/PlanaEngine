@@ -46,7 +46,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
-#include "plana/render/OverlayTypes.h"
+#include "plana/core/UiDrawList.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/RenderLookTuning.h"
@@ -926,8 +926,8 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    render::OverlayDrawList BuildOverlayDrawList(const ImDrawData* DrawData) {
-        render::OverlayDrawList Out{};
+    core::UiDrawList BuildUiDrawList(const ImDrawData* DrawData) {
+        core::UiDrawList Out{};
         if (DrawData == nullptr || DrawData->CmdListsCount <= 0) {
             return Out;
         }
@@ -956,7 +956,7 @@ struct DevToolsSession::ImplState {
             for (i32 VIndex = 0; VIndex < CommandList->VtxBuffer.Size; ++VIndex) {
                 const ImDrawVert& Source = CommandList->VtxBuffer[VIndex];
                 Out.Vertices.push_back(
-                    render::OverlayVertex{
+                    core::UiVertex{
                         .Position = core::Vec2{Source.pos.x - ClipOffset.x, Source.pos.y - ClipOffset.y},
                         .Uv = core::Vec2{Source.uv.x, Source.uv.y},
                         .ColorRgba8 = Source.col,
@@ -993,14 +993,17 @@ struct DevToolsSession::ImplState {
                 }
 
                 Out.Commands.push_back(
-                    render::OverlayDrawCommand{
+                    core::UiDrawCommand{
                         .FirstIndex = GlobalIndexBase + SourceCommand.IdxOffset,
                         .IndexCount = SourceCommand.ElemCount,
                         .VertexOffset = GlobalVertexBase + static_cast<i32>(SourceCommand.VtxOffset),
-                        .ScissorX = ScissorX,
-                        .ScissorY = ScissorY,
-                        .ScissorWidth = static_cast<u32>(ScissorRight - ScissorX),
-                        .ScissorHeight = static_cast<u32>(ScissorBottom - ScissorY),
+                        .Scissor =
+                            core::UiScissor{
+                                .X = ScissorX,
+                                .Y = ScissorY,
+                                .Width = static_cast<u32>(ScissorRight - ScissorX),
+                                .Height = static_cast<u32>(ScissorBottom - ScissorY),
+                            },
                         .BindlessTextureIndex = DecodeBindlessTextureId(SourceCommand.GetTexID()),
                     }
                 );
@@ -1865,7 +1868,7 @@ struct DevToolsSession::ImplState {
         ImGui::Render();
         const ImDrawData* DrawData = ImGui::GetDrawData();
         SyncImGuiTextures(DrawData);
-        RuntimePtr->GetRenderer()->SetOverlayDrawList(BuildOverlayDrawList(DrawData));
+        RuntimePtr->GetRenderer()->SetUiDrawList(BuildUiDrawList(DrawData));
         ++BuiltFrames;
     }
 

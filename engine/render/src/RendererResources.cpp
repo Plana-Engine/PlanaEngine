@@ -246,7 +246,7 @@ bool Renderer::ImplState::EnsureOverlayBufferCapacity(usize NeededVertices, usiz
         }
         Overlay.OverlayVertexBuffers[Slot] = RhiDevice.CreateBuffer(
             rhi::BufferDescription{
-                .SizeBytes = NewVertexCap * sizeof(OverlayVertex),
+                .SizeBytes = NewVertexCap * sizeof(core::UiVertex),
                 .Usage = rhi::BufferUsage::Vertex,
                 .Memory = rhi::MemoryUsage::CpuToGpu,
                 .DebugName = "OverlayDynamicVB",
