@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Process.h"
 
@@ -26,12 +27,9 @@ public:
     ChildProcess(const ChildProcess&) = delete;
     ChildProcess& operator=(const ChildProcess&) = delete;
 
-    // Starts Request in WorkingDirectory (empty = this process's current directory). Fails when already running.
-    [[nodiscard]] bool Start(
-        const ProcessLaunchRequest& Request,
-        std::string_view WorkingDirectory,
-        std::string& OutError
-    );
+    // Starts Request in WorkingDirectory (empty = this process's current directory). Refused when already running,
+    // InvalidData for an empty executable path, IoFailed when the OS cannot start it.
+    [[nodiscard]] core::Result<void> Start(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory);
 
     // Writes Line plus '\n' to the child's stdin. False when the child is not running or the pipe is closed.
     [[nodiscard]] bool WriteLine(std::string_view Line);

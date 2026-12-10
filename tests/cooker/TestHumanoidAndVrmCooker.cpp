@@ -542,7 +542,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
 
     // Verify malformed / null-typed .avatar.json fields never throw.
     {
-        asset::HumanoidAvatarData MalformedAvatar{};
         const char* NullTypedJson = R"({
             "schema_version": "bad_type",
             "skeleton_path": null,
@@ -557,13 +556,10 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
                 "Happy": { "is_binary": "nope", "morphs": [{ "mesh": null, "index": "x" }] }
             }
         })";
-        std::string MalformedError;
-        bool MalformedOk = true;
-        REQUIRE_NOTHROW(
-            MalformedOk = asset::HumanoidAvatarFromJsonText(NullTypedJson, MalformedAvatar, MalformedError)
-        );
-        CHECK_FALSE(MalformedOk);
-        CHECK_FALSE(MalformedError.empty());
+        const core::Result<asset::HumanoidAvatarData> Malformed = asset::HumanoidAvatarFromJsonText(NullTypedJson);
+        REQUIRE_FALSE(Malformed.has_value());
+        CHECK(Malformed.error().Code == core::ErrorCode::InvalidData);
+        CHECK_FALSE(Malformed.error().Message.empty());
     }
 
     // Verify cooked animation clip preserves ANJN target names and humanoid bone IDs.

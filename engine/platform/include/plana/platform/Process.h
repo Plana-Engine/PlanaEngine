@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
+
 namespace plana::platform {
 
 // A process to start: absolute or working-directory-relative executable path plus its arguments
@@ -31,6 +33,7 @@ struct ProcessLaunchRequest {
 // Starts Request as an independent process in the current working directory and returns without
 // waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this
 // process's output keeps capturing the successor's log.
-[[nodiscard]] bool LaunchDetachedProcess(const ProcessLaunchRequest& Request, std::string& OutError);
+// InvalidData for an empty executable path, IoFailed when the OS cannot start it.
+[[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
 
 }  // namespace plana::platform

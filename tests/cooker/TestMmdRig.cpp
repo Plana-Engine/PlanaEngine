@@ -204,9 +204,12 @@ TEST_CASE("MMD IK keys switch chains off and append bones follow their source", 
 TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") {
     const asset::SkeletonAssetData Skeleton = MakeLeg();
     const std::string Text = asset::MmdRigToJsonText(Skeleton.MmdRig);
-    asset::MmdRigData Parsed{};
-    std::string Error;
-    REQUIRE(asset::MmdRigFromJsonText(Text, static_cast<u32>(Skeleton.Joints.size()), Parsed, Error));
+    core::Result<asset::MmdRigData> ParsedRig =
+        asset::MmdRigFromJsonText(Text, static_cast<u32>(Skeleton.Joints.size()));
+    if (!ParsedRig) {
+        FAIL(ParsedRig.error().Message);
+    }
+    const asset::MmdRigData Parsed = std::move(ParsedRig).value();
     CHECK(Parsed.EvaluationOrder == Skeleton.MmdRig.EvaluationOrder);
     REQUIRE(Parsed.IkChains.size() == 1u);
     CHECK(Parsed.IkChains[0].EffectorJoint == Ankle);
@@ -218,23 +221,19 @@ TEST_CASE("MMD rig JSON round-trips and rejects bad joints", "[cooker][asset]") 
     CHECK(Parsed.Appends[0].Ratio == 0.5f);
     CHECK(asset::MmdRigToJsonText(Parsed) == Text);
 
-    CHECK_FALSE(asset::MmdRigFromJsonText(Text, 4u, Parsed, Error));
-    CHECK(Parsed.IsEmpty());
+    const core::Result<asset::MmdRigData> TooFewJoints = asset::MmdRigFromJsonText(Text, 4u);
+    REQUIRE_FALSE(TooFewJoints.has_value());
+    CHECK(TooFewJoints.error().Code == core::ErrorCode::InvalidData);
     CHECK_FALSE(
-        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u, Parsed, Error)
+        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"ik":[{"joint":0,"effector":"x"}]})", 7u).has_value()
     );
-    CHECK_FALSE(asset::MmdRigFromJsonText("not json", 7u, Parsed, Error));
+    CHECK_FALSE(asset::MmdRigFromJsonText("not json", 7u).has_value());
     // A key the parser does not know is an error that names it, not a silently ignored setting.
-    CHECK_FALSE(
-        asset::MmdRigFromJsonText(
-            R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})",
-            7u,
-            Parsed,
-            Error
-        )
-    );
-    CHECK(Error.find("'ratoi'") != std::string::npos);
-    CHECK(Error.find("append[0]") != std::string::npos);
+    const core::Result<asset::MmdRigData> Misspelled =
+        asset::MmdRigFromJsonText(R"({"version":1,"order":[0],"append":[{"joint":0,"source":1,"ratoi":0.5}]})", 7u);
+    REQUIRE_FALSE(Misspelled.has_value());
+    CHECK(Misspelled.error().Message.find("'ratoi'") != std::string::npos);
+    CHECK(Misspelled.error().Message.find("append[0]") != std::string::npos);
 }
 
 #if defined(PLANA_HAS_COOKER)

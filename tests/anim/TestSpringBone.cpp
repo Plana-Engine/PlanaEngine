@@ -395,10 +395,11 @@ TEST_CASE(
         CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
         CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
 
-        asset::HumanoidAvatarData Reloaded{};
-        std::string ReloadError;
-        REQUIRE(asset::HumanoidAvatarFromJsonText(JsonText, Reloaded, ReloadError, &Skeleton));
-        CHECK(ReloadError.empty());
+        core::Result<asset::HumanoidAvatarData> ReloadedAvatar = asset::HumanoidAvatarFromJsonText(JsonText, &Skeleton);
+        if (!ReloadedAvatar) {
+            FAIL(ReloadedAvatar.error().Message);
+        }
+        const asset::HumanoidAvatarData Reloaded = std::move(ReloadedAvatar).value();
         REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
         CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
         CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
@@ -417,11 +418,12 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
         // Avatars cooked without spring bones (no "spring_bones" key) still load.
-        asset::HumanoidAvatarData Legacy{};
         core::Json LegacyJson = Parsed;
         REQUIRE(LegacyJson.Erase("spring_bones"));
-        std::string LegacyError;
-        REQUIRE(asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), Legacy, LegacyError, &Skeleton));
+        core::Result<asset::HumanoidAvatarData> LegacyAvatar =
+            asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
+        REQUIRE(LegacyAvatar.has_value());
+        const asset::HumanoidAvatarData Legacy = std::move(LegacyAvatar).value();
         CHECK(Legacy.SpringBones.IsEmpty());
         CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("spring_bones"));
     }

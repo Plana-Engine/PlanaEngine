@@ -346,8 +346,11 @@ TEST_CASE("AI chat explains how to set up an agent that is not installed", "[age
 
 TEST_CASE("Child process can be killed while it waits for input", "[agent][platform][ai_chat]") {
     plana::platform::ChildProcess Process;
-    std::string Error;
-    REQUIRE(Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {}, Error));
+    REQUIRE(Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {}).has_value());
+    const plana::core::Result<void> Again =
+        Process.Start({.ExecutablePath = PLANA_TEST_FAKE_ACP_AGENT_PATH, .Arguments = {}}, {});
+    REQUIRE_FALSE(Again.has_value());
+    CHECK(Again.error().Code == plana::core::ErrorCode::Refused);
     CHECK(Process.IsRunning());
     Process.Terminate();
     CHECK_FALSE(Process.IsRunning());
@@ -440,7 +443,9 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     // A failing stand-in build: the script must still record the result and start the executable.
     REQUIRE(setenv("PLANA_REBUILD_COMMAND", "echo 'fake.cpp(3): error C2143: boom'; exit 2", 1) == 0);
     plana::platform::ChildProcess Script;
-    REQUIRE(Script.Start(plana::agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath), {}, Error));
+    REQUIRE(
+        Script.Start(plana::agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath), {}).has_value()
+    );
     std::optional<plana::i32> ExitCode;
     for (plana::i32 Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
         (void)Script.TakeOutputLines();
@@ -486,15 +491,15 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
         {"-c", "user.name=plana-test", "-c", "user.email=plana-test@example.invalid", "-c", "commit.gpgsign=false"}
     );
     plana::platform::ChildProcess Process;
-    std::string Error;
-    if (!Process.Start(
-            plana::platform::ProcessLaunchRequest{
-                .ExecutablePath = plana::platform::FindExecutableOnPath("git"),
-                .Arguments = std::move(Arguments),
-            },
-            Directory.string(),
-            Error
-        )) {
+    if (!Process
+             .Start(
+                 plana::platform::ProcessLaunchRequest{
+                     .ExecutablePath = plana::platform::FindExecutableOnPath("git"),
+                     .Arguments = std::move(Arguments),
+                 },
+                 Directory.string()
+             )
+             .has_value()) {
         return false;
     }
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);

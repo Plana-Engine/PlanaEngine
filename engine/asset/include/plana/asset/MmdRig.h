@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/Result.h"
 
 // MMD rig (MmdRigData) <-> the JSON stored in ChunkSkeletonMmdRig:
 // {"version": 1, "order": [joint...], "ik": [{"joint", "effector", "loops", "limit_angle", "links": [{"joint",
@@ -14,8 +15,8 @@ namespace plana::asset {
 
 [[nodiscard]] std::string MmdRigToJsonText(const MmdRigData& Rig);
 
-// Parses and validates (every joint index < JointCount, finite numbers, non-empty chains). On failure Out is left
-// empty and OutError says why.
-[[nodiscard]] bool MmdRigFromJsonText(std::string_view Text, u32 JointCount, MmdRigData& Out, std::string& OutError);
+// Parses and validates (every joint index < JointCount, finite numbers, non-empty chains). InvalidData says why it
+// is not a valid rig.
+[[nodiscard]] core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCount);
 
 }  // namespace plana::asset

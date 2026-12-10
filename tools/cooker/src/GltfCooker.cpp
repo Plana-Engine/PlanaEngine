@@ -1898,11 +1898,13 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
                 continue;
             }
         }
-        std::string RuleError;
-        if (!asset::ApplyMaterialRuleFields(Rule.LookFields, MaterialData.Description, RuleError)) {
-            PLANA_LOG_WARN(Cooker, "Sidecar rule for material '{}' skipped: {}", MaterialName, RuleError);
+        core::Result<asset::MaterialBinaryDescription> Patched =
+            asset::ApplyMaterialRuleFields(Rule.LookFields, MaterialData.Description);
+        if (!Patched) {
+            PLANA_LOG_WARN(Cooker, "Sidecar rule for material '{}' skipped: {}", MaterialName, Patched.error().Message);
             continue;
         }
+        MaterialData.Description = *Patched;
         if (!Rule.FaceSdf.empty()) {
             (void)CookSidecarTexture(
                 Rule.FaceSdf,

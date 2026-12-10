@@ -265,7 +265,6 @@ TEST_CASE("Configure-time staged content mirrors the source content tree", "[gam
 
 #if defined(_WIN32)
 TEST_CASE("LaunchDetachedProcess starts a real process and reports missing executables", "[games][platform][process]") {
-    std::string Error;
     const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
     if (!std::filesystem::exists(Command)) {
         SKIP("cmd.exe not found");
@@ -274,11 +273,17 @@ TEST_CASE("LaunchDetachedProcess starts a real process and reports missing execu
         .ExecutablePath = Command.string(),
         .Arguments = {"/c", "exit", "0"},
     };
-    CHECK(plana::platform::LaunchDetachedProcess(Shell, Error));
+    CHECK(plana::platform::LaunchDetachedProcess(Shell).has_value());
 
     const plana::platform::ProcessLaunchRequest Missing{.ExecutablePath = "C:/definitely/missing/plana_game.exe"};
-    CHECK_FALSE(plana::platform::LaunchDetachedProcess(Missing, Error));
-    CHECK(Error.find("CreateProcessW failed") != std::string::npos);
+    const plana::core::Result<void> MissingLaunch = plana::platform::LaunchDetachedProcess(Missing);
+    REQUIRE_FALSE(MissingLaunch.has_value());
+    CHECK(MissingLaunch.error().Code == plana::core::ErrorCode::IoFailed);
+    CHECK(MissingLaunch.error().Message.find("CreateProcessW failed") != std::string::npos);
+
+    const plana::core::Result<void> EmptyLaunch = plana::platform::LaunchDetachedProcess({});
+    REQUIRE_FALSE(EmptyLaunch.has_value());
+    CHECK(EmptyLaunch.error().Code == plana::core::ErrorCode::InvalidData);
 }
 #endif
 

@@ -151,10 +151,13 @@ bool PatchMaterial(
     auto Next = Current ? std::make_shared<render::MaterialOverrideMap>(*Current)
                         : std::make_shared<render::MaterialOverrideMap>();
     const auto Existing = Next->find(MaterialPath);
-    asset::MaterialBinaryDescription Patched = (Existing != Next->end()) ? Existing->second : Cooked;
-    if (!asset::ApplyMaterialRuleFields(Fields, Patched, OutError)) {
+    core::Result<asset::MaterialBinaryDescription> PatchedResult =
+        asset::ApplyMaterialRuleFields(Fields, (Existing != Next->end()) ? Existing->second : Cooked);
+    if (!PatchedResult) {
+        OutError = std::move(PatchedResult).error().Message;
         return false;
     }
+    const asset::MaterialBinaryDescription& Patched = *PatchedResult;
     (*Next)[std::string(MaterialPath)] = Patched;
     TargetRuntime.SetMaterialOverrides(std::move(Next));
 
