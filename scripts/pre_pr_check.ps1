@@ -16,9 +16,9 @@
       3. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
       4. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included
-      5. tests   the plana_tests cases tagged with the changed modules ([runtime] for engine/runtime, tools/cli or
-                 tests/runtime ...); the full windows-debug CTest suite, skipped tests listed by name, when a changed
-                 file is outside engine/, tools/ and tests/<module>/ or with -FullTests
+      5. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
+                 tests/runtime ...; the whole suite when a changed file is outside engine/, tools/ and tests/<module>/
+                 or with -FullTests); skipped tests are listed by name
       6. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
                    Lavapipe, which renders the golden images CI compares
       7. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
@@ -62,21 +62,21 @@ function Invoke-Step([string]$Step, [scriptblock]$Body) {
     return $Status -eq "PASS"
 }
 
-# The Catch2 tags of the modules the branch changes ("[runtime],[world]"), or "" when a changed file belongs to no
+# The modules the branch changes, which are also Catch2 tags (runtime, world), or none when a changed file belongs to no
 # module (build files, scripts, content, games, docs): then the full suite runs.
-function Get-ChangedModuleTestSpec {
+function Get-ChangedModules {
     $Tags = [System.Collections.Generic.SortedSet[string]]::new()
     foreach ($Path in @(git diff --name-only origin/main...HEAD)) {
         if ($Path -notmatch '^(engine|tools|tests)/([a-z_]+)/') {
-            return ""
+            return @()
         }
         $Module = $Matches[2]
         if ($Module -in @("support", "games", "scenes", "golden", "scripts")) {
-            return ""
+            return @()
         }
-        $null = $Tags.Add("[$Module]")
+        $null = $Tags.Add($Module)
     }
-    return ($Tags -join ",")
+    return @($Tags)
 }
 
 function Write-Summary {
@@ -122,18 +122,19 @@ try {
 
     # 5. The changed modules' tests, or the full suite with the CI's parallelism; skipped tests are listed so a skip is
     # never silent.
-    $TestSpec = if ($FullTests) { "" } else { Get-ChangedModuleTestSpec }
-    if ($Built -and $TestSpec) {
-        $null = Invoke-Step "tests" {
-            Write-Host "pre_pr_check: plana_tests $TestSpec (changed modules; -FullTests runs the whole suite)"
-            & (Join-Path $BuildDirectory "bin\plana_tests.exe") $TestSpec
-        }
-    } elseif ($Built) {
+    $Modules = if ($FullTests) { @() } else { @(Get-ChangedModules) }
+    if ($Built) {
         $TestLog = Join-Path $BuildDirectory "pre_pr_check_ctest.log"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         Write-Host "pre_pr_check: --- tests ---"
         $Parallel = if ($env:CTEST_PARALLEL_LEVEL) { $env:CTEST_PARALLEL_LEVEL } else { "4" }
-        ctest --preset $Preset --parallel $Parallel | Tee-Object -FilePath $TestLog | Write-Host
+        # CTest labels are the Catch2 tags (catch_discover_tests ADD_TAGS_AS_LABELS).
+        $LabelArguments = @()
+        if ($Modules.Count -gt 0) {
+            Write-Host "pre_pr_check: tests tagged $($Modules -join ', ') (changed modules; -FullTests runs the whole suite)"
+            $LabelArguments = @("--label-regex", "^($($Modules -join '|'))$")
+        }
+        ctest --preset $Preset --parallel $Parallel @LabelArguments | Tee-Object -FilePath $TestLog | Write-Host
         $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
         $Skipped = @(Select-String -Path $TestLog -Pattern '^\s*\d+ - (.+) \(Skipped\)\s*$' |
             ForEach-Object { $_.Matches[0].Groups[1].Value })
