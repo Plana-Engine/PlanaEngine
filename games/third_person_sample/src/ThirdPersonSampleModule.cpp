@@ -79,24 +79,24 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
     Components.RegisterComponent<CourseRunnerComponent>();
 }
 
-bool ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
+core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     // Input: the player's keyboard and pad drive the player character.
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "third_person_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+    if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
             std::move(PlayerInput),
-            gameplay::ApplyPlayerCharacterInput,
-            OutError
-        )) {
-        return false;
+            gameplay::ApplyPlayerCharacterInput
+        );
+        !Added) {
+        return Added;
     }
 
     // PostPhysics: reads the trigger overlaps of the physics step that just ran.
     world::SystemPlacement Description{};
     Description.Name = "third_person_sample.course_goal";
     Description.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners, OutError);
+    return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners);
 }
 
 core::Json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const {

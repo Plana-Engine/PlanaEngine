@@ -237,17 +237,17 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
     Components.RegisterComponent<ProjectileComponent>();
 }
 
-bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems, std::string& OutError) {
+core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     // Input: the player's keyboard and pad drive the player character.
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "first_person_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    if (!Systems.Add<gameplay::PlayerCharacterInputWorld>(
+    if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
             std::move(PlayerInput),
-            gameplay::ApplyPlayerCharacterInput,
-            OutError
-        )) {
-        return false;
+            gameplay::ApplyPlayerCharacterInput
+        );
+        !Added) {
+        return Added;
     }
 
     // PrePhysics, before the physics sync: a ball created this tick gets its body in the same physics step.
@@ -255,15 +255,15 @@ bool FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Fire.Name = "first_person_sample.fire_projectiles";
     Fire.Stage = world::SystemStage::PrePhysics;
     Fire.Before = {"physics.sync_from_world"};
-    if (!Systems.Add<FireWorld>(std::move(Fire), FireProjectiles, OutError)) {
-        return false;
+    if (core::Result<void> Added = Systems.Add<FireWorld>(std::move(Fire), FireProjectiles); !Added) {
+        return Added;
     }
 
     // PostPhysics: reads the contacts of the physics step that just ran.
     world::SystemPlacement Hits{};
     Hits.Name = "first_person_sample.projectile_hits";
     Hits.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits, OutError);
+    return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits);
 }
 
 core::Json FirstPersonSampleModule::Inspect(const world::World& WorldRef) const {
