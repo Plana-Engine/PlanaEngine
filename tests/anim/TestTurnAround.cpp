@@ -46,9 +46,8 @@ TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot dis
 
 TEST_CASE("Turn-around settings round-trip and reject bad values", "[anim][turnaround]") {
     anim::AnimationGraphStore Store;
-    std::string Error;
     const auto Patch = [&](const core::Json& TurnAround) {
-        return Store.PatchFromJson({{"turn_around", TurnAround}}, Error);
+        return Store.PatchFromJson({{"turn_around", TurnAround}});
     };
     REQUIRE(Patch({{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}));
     // A later patch keeps what it does not name.
@@ -85,10 +84,7 @@ struct MannequinDriver {
         REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         {
-            std::string GraphError;
-            REQUIRE(
-                Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-            );
+            REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
         }
         anim::AnimationEngine::RegisterComponents(World);
         Entity = World.Spawn("Mannequin");
@@ -190,10 +186,8 @@ TEST_CASE(
     CHECK_FALSE(Driver.Step(0.0f).TurnAround.Active);
 
     REQUIRE(StartTurn(1.6f));
-    std::string Error;
     REQUIRE(Driver.Animation.GetAnimationGraphStore().PatchFromJson(
-        {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}},
-        Error
+        {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}}
     ));
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 

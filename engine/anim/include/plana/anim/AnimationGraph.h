@@ -13,6 +13,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 
@@ -146,25 +147,17 @@ class AnimationGraphStore {
 public:
     AnimationGraphStore();
 
-    // Unknown keys, wrong types and out-of-range values fail the whole load (OutError names the path); the store
-    // keeps its previous profiles then.
-    [[nodiscard]] bool LoadFromFile(
-        const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalPath,
-        std::string& OutError
-    );
-    [[nodiscard]] bool FromJsonText(std::string_view JsonText, std::string& OutError);
+    // Unknown keys, wrong types and out-of-range values fail the whole load (InvalidData, the message names the path);
+    // the store keeps its previous profiles then. A missing file is NotFound.
+    [[nodiscard]] core::Result<void> LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
+    [[nodiscard]] core::Result<void> FromJsonText(std::string_view JsonText);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
     // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
     [[nodiscard]] core::Json ToJson() const;
 
     // Merges FieldPatch (fields of one profile, never the file format) into the profile ProfileName, or the default
-    // profile when it is empty. The profile must exist. On failure the store is left untouched.
-    [[nodiscard]] bool PatchFromJson(
-        const core::Json& FieldPatch,
-        std::string& OutError,
-        std::string_view ProfileName = {}
-    );
+    // profile when it is empty. The profile must exist (NotFound otherwise). On failure the store is left untouched.
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch, std::string_view ProfileName = {});
 
     // The profile named ProfileName, else the default profile (else any), else nullptr when nothing is loaded.
     [[nodiscard]] const AnimationGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;

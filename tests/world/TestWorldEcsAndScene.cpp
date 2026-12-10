@@ -1070,7 +1070,6 @@ TEST_CASE(
             const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());
             REQUIRE(Parsed.IsObject());
 
-            std::string Error;
             if (FileName == "engine.json") {
                 plana::world::EngineTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
@@ -1093,11 +1092,11 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "surface_materials.json") {
                 plana::physics::SurfaceMaterialTable Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::physics::SurfaceMaterialTable{}.ToJson(), Store.ToJson());
             } else if (FileName == "input_actions.json") {
                 plana::platform::InputActionMap Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
             } else if (FileName == "ragdoll.json") {
                 CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath);
@@ -1111,11 +1110,10 @@ TEST_CASE(
                 CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath, Error));
+                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
             }
-            CHECK(Error.empty());
             ++CheckedConfigs;
         }
     }

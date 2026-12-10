@@ -103,23 +103,29 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             if (InObject.Contains("actions") && !InObject["actions"].IsNull()) {
                 for (const auto& ActionName : InObject["actions"].Elements()) {
                     const auto& NameRef = *ActionName.AsString();
-                    std::string Context;
-                    if (std::string Error; !Actions.ApplyActionToFrame(NameRef, Frame, Context, Error)) {
-                        return core::Fail(core::ErrorCode::NotFound, std::format("inputs.actions: {}", Error));
+                    core::Result<std::string> Context = Actions.ApplyActionToFrame(NameRef, Frame);
+                    if (!Context) {
+                        return core::Fail(
+                            core::ErrorCode::NotFound,
+                            std::format("inputs.actions: {}", Context.error().Message)
+                        );
                     }
-                    ActionContexts[NameRef] = Context;
+                    ActionContexts[NameRef] = std::move(*Context);
                 }
             }
             if (InObject.Contains("axes") && !InObject["axes"].IsNull()) {
                 for (const auto& AxisItem : InObject["axes"].Members()) {
                     const std::string& AxisName = AxisItem.first;
                     const core::Json& AxisValue = AxisItem.second;
-                    std::string Context;
-                    if (std::string Error;
-                        !Actions.ApplyAxisToFrame(AxisName, AxisValue.AsF32().value_or(0.0f), Frame, Context, Error)) {
-                        return core::Fail(core::ErrorCode::NotFound, std::format("inputs.axes: {}", Error));
+                    core::Result<std::string> Context =
+                        Actions.ApplyAxisToFrame(AxisName, AxisValue.AsF32().value_or(0.0f), Frame);
+                    if (!Context) {
+                        return core::Fail(
+                            core::ErrorCode::NotFound,
+                            std::format("inputs.axes: {}", Context.error().Message)
+                        );
                     }
-                    AxisContexts[AxisName] = Context;
+                    AxisContexts[AxisName] = std::move(*Context);
                 }
             }
             const u32 RepeatCount = InputReader.ReadU32("repeat", 1u);

@@ -74,6 +74,7 @@ add_library(plana_tests_objects OBJECT
     physics/TestHumanoidIk.cpp
     physics/TestKinematicBody.cpp
     physics/TestRagdoll.cpp
+    physics/TestSurfaceMaterialFiles.cpp
     gameplay/TestCameraRig.cpp
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
@@ -85,6 +86,7 @@ add_library(plana_tests_objects OBJECT
     anim/TestSpringBone.cpp
     anim/TestSkinnedMeshRuntime.cpp
     anim/TestTurnAround.cpp
+    anim/TestTuningStoreErrors.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp
     audio/TestPaudio.cpp
