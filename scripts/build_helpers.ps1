@@ -51,3 +51,21 @@ function Test-ExeStale {
     $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot
     return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
 }
+
+# WSL distro of the Linux-only CI checks (scripts/wsl_checks.sh): made by scripts/setup_wsl_checks.ps1, used by
+# scripts/pre_pr_check.ps1.
+$PlanaWslDistro = "plana-checks"
+
+# "C:\a\b" -> "/mnt/c/a/b", the path WSL sees a Windows file at.
+function ConvertTo-WslPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $Full = [IO.Path]::GetFullPath($Path) -replace '\\', '/'
+    return "/mnt/" + $Full.Substring(0, 1).ToLowerInvariant() + $Full.Substring(2)
+}
+
+# True when the WSL distro of the Linux checks exists and starts.
+function Test-PlanaWslDistro {
+    # wsl.exe prints its own errors as UTF-16 on stdout; only the exit code matters here.
+    $null = wsl.exe -d $PlanaWslDistro -u root -- true
+    return $LASTEXITCODE -eq 0
+}
