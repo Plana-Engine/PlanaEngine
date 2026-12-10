@@ -194,10 +194,7 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
 
 const core::TypeDescriptor& CameraTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CameraTuningParams>(
-            "CameraTuningParams",
-            "3rd-person spring-arm camera rig profile"
-        )
+        core::TypeBuilder<CameraTuningParams>("CameraTuningParams", "3rd-person spring-arm camera rig profile")
             .Field("ArmLengthM", &CameraTuningParams::ArmLengthM)
             .AtLeast(0.2)
             .Field("PivotOffset", &CameraTuningParams::PivotOffset)
@@ -424,7 +421,12 @@ bool CameraRigEngine::Step(
                 RigRun.OrbitYawDeg = core::WrapSigned(Aim->YawDeg);
                 RigRun.OrbitPitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
             }
-            TurnLook(RigRun.OrbitYawDeg, RigRun.OrbitPitchDeg, PlayerLookDelta(TargetWorld, Inputs, TargetEntity), Params);
+            TurnLook(
+                RigRun.OrbitYawDeg,
+                RigRun.OrbitPitchDeg,
+                PlayerLookDelta(TargetWorld, Inputs, TargetEntity),
+                Params
+            );
 
             // Resolve the active pivot entity (defaults to the target unless game logic set PivotOverride this tick).
             const world::EntityId ActivePivotEntity = ResolveOrbitPivot(TargetWorld, Rig, TargetEntity);

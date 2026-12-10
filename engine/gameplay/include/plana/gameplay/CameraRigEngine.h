@@ -143,8 +143,9 @@ struct ThirdPersonCameraRuntimeComponent {
 
 // First-person camera (on an entity with Camera; it sets the Projection field of view when there is one): sits at
 // the target's eye position and turns with the look input. Look sensitivity, pitch limits and the field of view come
-// from its first_person_camera tuning profile (FirstPersonCameraTuningParams). The target character's CharacterMoveInput.ReferenceYawRad follows the camera yaw, so
-// movement is relative to where the player looks (the game's input system sets it, see ApplyPlayerCharacterInput).
+// from its first_person_camera tuning profile (FirstPersonCameraTuningParams). The target character's
+// CharacterMoveInput.ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks (the
+// game's input system sets it, see ApplyPlayerCharacterInput).
 struct FirstPersonCameraComponent {
     bool Enabled = true;
     // The character the camera rides on (saved as its Uuid).

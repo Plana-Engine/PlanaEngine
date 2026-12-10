@@ -10,18 +10,10 @@
       "min_wall_clearance_distance_m": 0.45,
       "pitch_max_deg": 70.0,
       "pitch_min_deg": -52.0,
-      "pivot_offset": [
-        0.0,
-        1.52,
-        0.0
-      ],
+      "pivot_offset": [0.0, 1.52, 0.0],
       "probe_sphere_radius_m": 0.22,
       "profile_blend_duration_sec": 0.32,
-      "shoulder_offset": [
-        0.36,
-        0.06,
-        0.0
-      ]
+      "shoulder_offset": [0.36, 0.06, 0.0]
     }
   }
 }
