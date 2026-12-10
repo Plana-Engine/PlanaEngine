@@ -3,6 +3,7 @@
     Check before opening or pushing a pull request on a PC (AGENTS.md rule `workflow`). Run it from the worktree of the
     change:
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation   # step 8 too
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
@@ -16,7 +17,8 @@
                    renders the golden images CI compares
       7. coverage  in WSL: the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/changed_line_coverage.sh, CI's Linux headless-debug build job)
-      8. mutation  in WSL: the tests notice at least 60% of the mutants Mull plants on the changed lines
+      8. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
+                   request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
     Steps 2 and 4 are scripts/check_changed_files.py; steps 6 to 8 are scripts/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
@@ -24,7 +26,7 @@
     CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
     and the motion quality measurement and review movies of animation changes.
 #>
-param()
+param([switch]$Mutation)
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -113,23 +115,32 @@ try {
     }
 
     # 6-8. The Linux-only CI checks in WSL (scripts/wsl_checks.sh), each in the distro of its CI job's Ubuntu release.
-    # The two distros build at the same time: mutation runs in the background, its output shown when it ends.
-    $Missing = @($PlanaWslDistros.Values | Where-Object { -not (Test-WslDistro $_.Name) } | ForEach-Object { $_.Name })
-    if ($Missing.Count -eq 0) {
-        $WslScript = ConvertTo-WslPath (Join-Path $PSScriptRoot "wsl_checks.sh")
-        $GitDirectory = ConvertTo-WslPath (git rev-parse --path-format=absolute --git-common-dir)
-        $Head = git rev-parse HEAD
-        $Base = git rev-parse origin/main
-        $Uncommitted = if (git status --porcelain --untracked-files=no) { "uncommitted changes not checked" } else { "" }
+    # With -Mutation the two distros build at the same time: mutation runs in the background, its output shown when it
+    # ends.
+    $WslScript = ConvertTo-WslPath (Join-Path $PSScriptRoot "wsl_checks.sh")
+    $GitDirectory = ConvertTo-WslPath (git rev-parse --path-format=absolute --git-common-dir)
+    $Head = git rev-parse HEAD
+    $Base = git rev-parse origin/main
+    $Uncommitted = if (git status --porcelain --untracked-files=no) { "uncommitted changes not checked" } else { "" }
+    $SetupHint = "run scripts/setup_wsl_checks.ps1 once"
+
+    $MutationProcess = $null
+    if (-not $Mutation) {
+        $MutationSkip = "CI's Mutation job runs it; -Mutation runs it here"
+    } elseif (-not (Test-WslDistro $PlanaWslDistros.mutation.Name)) {
+        $MutationSkip = "no WSL distro $($PlanaWslDistros.mutation.Name); $SetupHint"
+    } else {
         New-Item -ItemType Directory -Force $BuildDirectory | Out-Null
         $MutationLog = Join-Path $BuildDirectory "pre_pr_check_mutation.log"
         $MutationTimer = [Diagnostics.Stopwatch]::StartNew()
-        $Mutation = Start-Process wsl.exe -NoNewWindow -PassThru -RedirectStandardOutput $MutationLog `
+        $MutationProcess = Start-Process wsl.exe -NoNewWindow -PassThru -RedirectStandardOutput $MutationLog `
             -RedirectStandardError "$MutationLog.err" -ArgumentList @("-d", $PlanaWslDistros.mutation.Name, "-u", "root",
             "--", "bash", $WslScript, "mutation", $GitDirectory, $Head, $Base)
         # Windows PowerShell reports no ExitCode for a Start-Process process whose handle was never read.
-        $null = $Mutation.Handle
+        $null = $MutationProcess.Handle
+    }
 
+    if (Test-WslDistro $PlanaWslDistros.coverage.Name) {
         Write-Host "pre_pr_check: --- linux, coverage ---"
         $Timer = [Diagnostics.Stopwatch]::StartNew()
         wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript coverage $GitDirectory $Head $Base | Out-Host
@@ -142,15 +153,20 @@ try {
             Add-StepResult "linux" "PASS" $Timer.Elapsed $Uncommitted
             Add-StepResult "coverage" $(if ($CoverageExit -eq 0) { "PASS" } else { "FAIL" }) ([TimeSpan]::Zero) $Uncommitted
         }
-
-        Write-Host "pre_pr_check: --- mutation ---"
-        $Mutation.WaitForExit()
-        Get-Content $MutationLog, "$MutationLog.err" | Out-Host
-        Add-StepResult "mutation" $(if ($Mutation.ExitCode -eq 0) { "PASS" } else { "FAIL" }) $MutationTimer.Elapsed $Uncommitted
     } else {
-        foreach ($Step in @("linux", "coverage", "mutation")) {
-            Add-StepResult $Step "SKIP" ([TimeSpan]::Zero) "no WSL distro $($Missing -join ', '); run scripts/setup_wsl_checks.ps1 once"
+        foreach ($Step in @("linux", "coverage")) {
+            Add-StepResult $Step "SKIP" ([TimeSpan]::Zero) "no WSL distro $($PlanaWslDistros.coverage.Name); $SetupHint"
         }
+    }
+
+    if ($MutationProcess) {
+        Write-Host "pre_pr_check: --- mutation ---"
+        $MutationProcess.WaitForExit()
+        Get-Content $MutationLog, "$MutationLog.err" | Out-Host
+        $Status = if ($MutationProcess.ExitCode -eq 0) { "PASS" } else { "FAIL" }
+        Add-StepResult "mutation" $Status $MutationTimer.Elapsed $Uncommitted
+    } else {
+        Add-StepResult "mutation" "SKIP" ([TimeSpan]::Zero) $MutationSkip
     }
 
     exit (Write-Summary)
