@@ -420,3 +420,60 @@ TEST_CASE(
 
     Engine.Shutdown();
 }
+
+TEST_CASE(
+    "Render extraction takes the camera aspect from the window when no renderer draws",
+    "[runtime][render_extract]"
+) {
+    SECTION("A wide window sets width over height") {
+        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-extract-aspect");
+        Config.Window.Width = 1000;
+        Config.Window.Height = 400;
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        CHECK(Engine.BuildWorldRenderScene({}).Camera.AspectRatio == Catch::Approx(2.5f));
+        Engine.Shutdown();
+    }
+    SECTION("A window without height keeps the default aspect") {
+        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-extract-flat");
+        Config.Window.Width = 1000;
+        Config.Window.Height = 0;
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        CHECK(Engine.BuildWorldRenderScene({}).Camera.AspectRatio == Catch::Approx(render::CameraData{}.AspectRatio));
+        Engine.Shutdown();
+    }
+}
+
+TEST_CASE(
+    "A free-fly camera on the headless deterministic clock is drawn between ticks",
+    "[runtime][render_extract][render_interpolation]"
+) {
+    // Outside the deterministic clock a free-fly camera moves on the wall clock and is drawn where it is; on it, it
+    // moves in ticks like everything else, so frames between ticks blend it.
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-render-extract-free-fly");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.SetFreeCameraEnabled(true);
+    const MovingScene Moving = SpawnMovingScene(Engine);
+    Engine.GetWorld().AddOrReplace<world::FreeFlyCameraComponent>(Moving.Camera);
+    const u64 MoveHook = Engine.RegisterStageCallback(
+        world::SystemStage::PrePhysics,
+        [&](const runtime::FrameContext& Context, core::JobSystem& /*Jobs*/) {
+            Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X +=
+                SpeedMps * Context.FixedDeltaSec;
+        }
+    );
+    REQUIRE(Engine.StepFrames(4) == 4);
+
+    u64 BlendedFrames = 0;
+    for (u64 Frame = 0; Frame < 12u; ++Frame) {
+        REQUIRE(Engine.StepFrame());
+        const render::RenderScene Drawn = Engine.BuildWorldRenderScene({.InterpolateBetweenTicks = true});
+        BlendedFrames += Drawn.Camera.WorldOrigin.X < TickX(Engine, Moving.Camera) ? 1u : 0u;
+    }
+    CHECK(BlendedFrames > 0u);
+    Engine.UnregisterStageCallback(world::SystemStage::PrePhysics, MoveHook);
+    Engine.Shutdown();
+}
