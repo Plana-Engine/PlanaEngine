@@ -67,6 +67,7 @@ add_library(plana_tests_objects OBJECT
     physics/TestCharacterPhysics.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
+    physics/TestKinematicBody.cpp
     physics/TestRagdoll.cpp
     gameplay/TestCameraRig.cpp
     gameplay/TestGameModuleGuardrails.cpp
