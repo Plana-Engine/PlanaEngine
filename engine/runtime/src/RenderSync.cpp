@@ -1,4 +1,4 @@
-// RenderSync: extracts the world into a render::RenderScene (Runtime::BuildWorldRenderScene).
+// runtime.render_extract: extracts the world into a render::RenderScene (RenderExtract.h).
 
 #include <algorithm>
 #include <chrono>
@@ -12,8 +12,11 @@
 #include <unordered_set>
 #include <vector>
 
+#include "RenderExtract.h"
+
 #include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
+#include "LookTuningServices.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
@@ -56,10 +59,10 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
     return render::RenderShadingModelOverride::FromMaterial;
 }
 
-// What the render extraction stages below read and fill (Runtime::Impl itself is private to Runtime). Extraction
-// only reads the world; its debug-draw buffer is the one part it writes, so AppendDebugLines gets a mutable World.
+// What the render extraction stages below read and fill. Extraction only reads the world; its debug-draw buffer and
+// asset loads are the parts it changes.
 struct RenderExtractContext {
-    const world::World& ActiveWorld;
+    RenderExtractWorld ActiveWorld;
     asset::AssetManager& Assets;
     const RenderTuningParams& RenderParams;
     bool WaitForAssets = false;
@@ -68,12 +71,12 @@ struct RenderExtractContext {
     f64 InterpolationAlpha = 1.0;
     // RuntimeStats::SimTicksExecuted: the tick the world state is from.
     u64 LatestTick = 0;
-    // Runtime::Impl::ReportedUnskinnedModels.
+    // RenderExtractor::ReportedUnskinnedModels.
     std::unordered_set<std::string>& ReportedUnskinnedModels;
 };
 
 // The MaterialOverride of Entity, or the defaults (the mesh's own material, untinted) without one.
-const world::MaterialOverrideComponent& FindMaterialOverride(const world::World& ActiveWorld, world::EntityId Entity) {
+const world::MaterialOverrideComponent& FindMaterialOverride(const RenderExtractWorld& ActiveWorld, world::EntityId Entity) {
     static const world::MaterialOverrideComponent Defaults{};
     const auto* Found = ActiveWorld.TryGet<world::MaterialOverrideComponent>(Entity);
     return Found != nullptr ? *Found : Defaults;
@@ -96,7 +99,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
 }
 
 // FrameTime::InterpolationAlpha of the frame being rendered (1 before the first frame sets it).
-f64 FrameInterpolationAlpha(const world::World& ActiveWorld) {
+f64 FrameInterpolationAlpha(const RenderExtractWorld& ActiveWorld) {
     const auto* Time = ActiveWorld.TryGetResource<world::FrameTime>();
     return Time != nullptr ? Time->InterpolationAlpha : 1.0;
 }
@@ -393,7 +396,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             const world::GlobalTransformComponent& TickTransform,
             const world::MeshComponent& Mesh) {
             if (Mesh.MeshAssetPath.empty() || Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity) ||
-                !Context.ActiveWorld.IsVisible(Entity)) {
+                !world::IsShown(Context.ActiveWorld, Entity)) {
                 return;
             }
             const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
@@ -745,7 +748,7 @@ void AppendSkinnedMeshObjects(
         Motion.TrackObject(Object, SubNodeIndex);
     };
 
-    if (!Context.ActiveWorld.IsVisible(Entity)) {
+    if (!world::IsShown(Context.ActiveWorld, Entity)) {
         return;
     }
     PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
@@ -902,14 +905,10 @@ void ExtractSkinnedMeshes(
 }
 
 // Physics / skeleton / origin-axes debug draw plus the world's queued debug lines, as camera-relative segments.
-void AppendDebugLines(
-    RenderExtractContext& Context,
-    world::World& DebugDrawWorld,
-    physics::PhysicsWorld& Physics,
-    const RenderExtractOptions& Options
-) {
+void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions& Options) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
+    world::DebugDrawBuffer& Debug = Context.ActiveWorld.GetResource<world::DebugDrawBuffer>();
 
     if (RenderParams.DrawPhysicsColliders || RenderParams.DrawPhysicsContacts || RenderParams.DrawPhysicsVelocities ||
         RenderParams.DrawPhysicsConstraints) {
@@ -918,15 +917,15 @@ void AppendDebugLines(
         PhysicsDebug.DrawContacts = RenderParams.DrawPhysicsContacts;
         PhysicsDebug.DrawVelocities = RenderParams.DrawPhysicsVelocities;
         PhysicsDebug.DrawConstraints = RenderParams.DrawPhysicsConstraints;
-        Physics
-            .EmitDebugDraw(Context.ActiveWorld, DebugDrawWorld.GetDebugDraw(), Scene.Camera.WorldOrigin, PhysicsDebug);
+        Context.ActiveWorld.GetResource<physics::PhysicsWorld>()
+            .EmitDebugDraw(Context.ActiveWorld, Debug, Scene.Camera.WorldOrigin, PhysicsDebug);
     }
 
     if (RenderParams.DrawHumanoidSkeleton) {
-        EmitHumanoidSkeletonDebugDraw(DebugDrawWorld, Context.Assets);
+        EmitHumanoidSkeletonDebugDraw(Context.ActiveWorld);
     }
     if (RenderParams.DrawLocomotionDebug) {
-        EmitLocomotionDebugDraw(DebugDrawWorld);
+        EmitLocomotionDebugDraw(Context.ActiveWorld);
     }
 
     if (RenderParams.DrawWorldOriginAxes && !Scene.Objects.empty()) {
@@ -944,7 +943,7 @@ void AppendDebugLines(
         }
     }
 
-    const auto RawDebugLines = DebugDrawWorld.GetDebugDraw().GetLines();
+    const auto RawDebugLines = Debug.GetLines();
     Scene.DebugLines.reserve(Scene.DebugLines.size() + RawDebugLines.size());
     for (const world::DebugLineCommand& Command : RawDebugLines) {
         Scene.DebugLines.push_back(
@@ -958,60 +957,93 @@ void AppendDebugLines(
     }
 
     if (Options.AgeDebugPrimitives) {
-        DebugDrawWorld.GetDebugDraw().EndFrame();
+        Debug.EndFrame();
     }
+}
+
+// runtime.render_extract
+void ExtractForRenderer(RenderExtractWorld& World) {
+    const RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
+    if (!Extractor.IsGraphicsActive()) {
+        World.GetResource<world::DebugDrawBuffer>().EndFrame();
+        return;
+    }
+    render::RenderScene Built = ExtractRenderScene(
+        World,
+        {
+            .CommitMotionHistory = true,
+            .AgeDebugPrimitives = true,
+            .WaitForAssets = Extractor.WaitsForAssets(),
+            .InterpolateBetweenTicks = true,
+        }
+    );
+    Built.DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
+    Extractor.SubmitToRenderer(std::move(Built));
 }
 
 }  // namespace
 
+bool AddRenderExtractSystems(world::SystemScheduler& Systems, std::string& OutError) {
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "runtime.render_extract", .Stage = world::SystemStage::RenderSync},
+            &ExtractForRenderer
+        ),
+        OutError
+    );
+}
+
 render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
     (void)UpdateActiveCamera();
-    return ExtractWorldRenderScene(Options);
+    return ExtractRenderScene(RenderExtractWorld(Self->ActiveWorld), Options);
 }
 
-render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions& Options) {
+// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
+render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
     const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("Runtime::ExtractWorldRenderScene");
 
-    const RenderTuningParams& RenderParams = Self->RenderTuning.GetParams();
+    RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
+    const RenderExtractor::Sources& From = Extractor.GetSources();
+    const RenderTuningParams& RenderParams = From.RenderTuning.GetParams();
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = Self->Stats.FramesExecuted;
-    Scene.SimTick = Self->Stats.SimTicksExecuted;
-    Scene.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
+    Scene.FrameIndex = From.Stats.FramesExecuted;
+    Scene.SimTick = From.Stats.SimTicksExecuted;
+    Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
-    Scene.MaterialOverrides = Self->MaterialOverrides;
+    Scene.MaterialOverrides = From.MaterialOverrides;
 
-    if (Self->RendererLayer != nullptr && Self->RendererLayer->GetViewportHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(Self->RendererLayer->GetViewportWidth()) /
-            static_cast<f32>(Self->RendererLayer->GetViewportHeight());
-    } else if (Self->PlatformLayer.GetWindowHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(Self->PlatformLayer.GetWindowWidth()) /
-            static_cast<f32>(Self->PlatformLayer.GetWindowHeight());
+    if (From.RendererLayer != nullptr && From.RendererLayer->GetViewportHeight() > 0) {
+        Scene.Camera.AspectRatio = static_cast<f32>(From.RendererLayer->GetViewportWidth()) /
+            static_cast<f32>(From.RendererLayer->GetViewportHeight());
+    } else if (From.PlatformLayer.GetWindowHeight() > 0) {
+        Scene.Camera.AspectRatio = static_cast<f32>(From.PlatformLayer.GetWindowWidth()) /
+            static_cast<f32>(From.PlatformLayer.GetWindowHeight());
     }
     RenderExtractContext Context{
-        .ActiveWorld = Self->ActiveWorld,
-        .Assets = Self->Assets,
+        .ActiveWorld = World,
+        .Assets = World.GetResource<asset::AssetManager>(),
         .RenderParams = RenderParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
-        .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(Self->ActiveWorld) : 1.0,
-        .LatestTick = Self->Stats.SimTicksExecuted,
-        .ReportedUnskinnedModels = Self->ReportedUnskinnedModels,
+        .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(World) : 1.0,
+        .LatestTick = From.Stats.SimTicksExecuted,
+        .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
-    const world::EntityId CameraEntity = world::ActiveCameraOf(Self->ActiveWorld);
+    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* CameraTickTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (CameraTickTransform != nullptr && Camera != nullptr) {
         // The free-fly camera moves every frame on the wall clock (not in ticks) outside the deterministic clock, so it
         // is drawn where it is.
-        const bool DeterministicClock = Self->Config.DeterministicClock && Self->Config.Mode == RuntimeMode::Headless;
-        const bool CameraMovesPerFrame = !DeterministicClock && Self->FreeCameraEnabled &&
+        const bool DeterministicClock = From.Config.DeterministicClock && From.Config.Mode == RuntimeMode::Headless;
+        const bool CameraMovesPerFrame = !DeterministicClock && From.FreeCameraEnabled &&
             Context.ActiveWorld.Has<world::FreeFlyCameraComponent>(CameraEntity);
         world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
             ? *CameraTickTransform
@@ -1019,9 +1051,9 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
         if (const std::optional<gameplay::CameraRigView> View = CameraMovesPerFrame ? std::nullopt
                                                                                     : ResolveThirdPersonDrawView(
                                                                                           Context,
-                                                                                          Self->CameraRig,
-                                                                                          Self->Physics,
-                                                                                          Self->PendingRigLook,
+                                                                                          World.GetResource<gameplay::CameraRigEngine>(),
+                                                                                          World.GetResource<physics::PhysicsWorld>(),
+                                                                                          From.PendingRigLook,
                                                                                           CameraEntity
                                                                                       )) {
             DrawnCameraTransform.Position = View->Position;
@@ -1029,8 +1061,8 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
         } else if (!CameraMovesPerFrame) {
             DrawnCameraTransform.Rotation = ResolveFirstPersonDrawLook(
                                                 Context,
-                                                Self->CameraRig,
-                                                Self->PendingRigLook,
+                                                World.GetResource<gameplay::CameraRigEngine>(),
+                                                From.PendingRigLook,
                                                 CameraEntity,
                                                 *CameraTickTransform
             )
@@ -1062,7 +1094,7 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
                         Context.ActiveWorld,
                         *CameraTransform,
                         *Lens,
-                        Self->ToonTuning.GetProfile({}).Shading.FaceCenterHeightM,
+                        From.ToonTuning.GetProfile({}).Shading.FaceCenterHeightM,
                         FocusDistance
                     );
                 }
@@ -1079,7 +1111,7 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     ExtractLights(Context, Exposure);
-    ExtractParticles(Scene, Self->Particles, Exposure);
+    ExtractParticles(Scene, World.GetResource<world::ParticleSimulation>(), Exposure);
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
@@ -1102,16 +1134,16 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
 
     // Look profiles: Toon character shading + cinematic post-processing ("toon" / "post_process"
     // tuning domains, zero-restart Hot Reload).
-    const ToonTuningParams& ToonParams = Self->ToonTuning.GetProfile(ToonProfileName);
-    Scene.Toon = ToonParams.ToRenderSettings(Self->ToonTuning.GetRevision());
-    const PostProcessTuningParams& PostParams = Self->PostProcessTuning.GetProfile(PostProcessProfileName);
+    const ToonTuningParams& ToonParams = From.ToonTuning.GetProfile(ToonProfileName);
+    Scene.Toon = ToonParams.ToRenderSettings(From.ToonTuning.GetRevision());
+    const PostProcessTuningParams& PostParams = From.PostProcessTuning.GetProfile(PostProcessProfileName);
     PostParams.ApplyTo(Scene.PostProcess);
-    Self->LookLutCache
-        .Resolve(Self->Vfs, PostParams, Self->PostProcessTuning.GetRevision(), Scene.PostProcess.ColorGrading);
+    Extractor.LookLutCache
+        .Resolve(From.Vfs, PostParams, From.PostProcessTuning.GetRevision(), Scene.PostProcess.ColorGrading);
     // Volumetric fog ("environment" tuning domain).
-    Self->EnvironmentTuning.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
+    From.EnvironmentTuning.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
 
-    render::MotionHistoryCache& Motion = Self->MotionHistory;
+    render::MotionHistoryCache& Motion = Extractor.MotionHistory;
     Motion.BeginExtraction();
 
     ExtractRigidMeshes(Context, Motion);
@@ -1121,7 +1153,7 @@ render::RenderScene Runtime::ExtractWorldRenderScene(const RenderExtractOptions&
         Motion.Commit();
     }
 
-    AppendDebugLines(Context, Self->ActiveWorld, Self->Physics, Options);
+    AppendDebugLines(Context, Options);
     return Scene;
 }
 

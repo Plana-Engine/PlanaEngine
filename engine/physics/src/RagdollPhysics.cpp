@@ -1076,7 +1076,7 @@ void SyncRagdollsToWorld(
 
 void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,
-    const world::World& /*TargetWorld*/,
+    PhysicsDebugDrawWorld /*TargetWorld*/,
     world::DebugDrawBuffer& OutDebugDraw,
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings

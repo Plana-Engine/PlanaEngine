@@ -40,6 +40,18 @@ struct PhysicsDebugDrawSettings {
     f64 MaxDistance = 150.0;
 };
 
+// What PhysicsWorld::EmitDebugDraw reads: the colliders and characters it draws.
+using PhysicsDebugDrawWorld = world::SystemWorld<
+    world::Reads<
+        world::TransformComponent,
+        ColliderComponent,
+        RigidBodyComponent,
+        RigidBodyRuntimeComponent,
+        CharacterControllerComponent,
+        CharacterControllerRuntimeComponent,
+        CharacterExternalControlComponent>,
+    world::Writes<>>;
+
 // What PhysicsWorld::ActivateRagdoll reads: where the entity is and its ragdoll settings.
 using RagdollActivationWorld =
     world::SystemWorld<world::Reads<world::TransformComponent, RagdollComponent>, world::Writes<>>;
@@ -178,7 +190,7 @@ public:
 
     // Emits GPU-independent WorldPosition64 debug lines into DebugDrawBuffer (zero plana::render dep).
     void EmitDebugDraw(
-        const world::World& TargetWorld,
+        PhysicsDebugDrawWorld TargetWorld,
         world::DebugDrawBuffer& OutDebugDraw,
         const core::WorldPosition64& ViewOrigin,
         const PhysicsDebugDrawSettings& Settings

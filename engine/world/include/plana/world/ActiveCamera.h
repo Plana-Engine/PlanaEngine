@@ -34,7 +34,12 @@ struct ActiveCameraChoice {
 // Returns the chosen camera.
 EntityId UpdateActiveCamera(World& TargetWorld);
 
-// The ActiveCamera resource's entity (invalid before the runtime set it or without an active camera).
-[[nodiscard]] EntityId ActiveCameraOf(const World& TargetWorld);
+// The ActiveCamera resource's entity (invalid before the runtime set it or without an active camera), in a World or a
+// system view that reads ActiveCamera.
+template <typename SourceType>
+[[nodiscard]] EntityId ActiveCameraOf(const SourceType& Source) {
+    const auto* Active = Source.template TryGetResource<ActiveCamera>();
+    return Active != nullptr ? Active->Entity : EntityId{};
+}
 
 }  // namespace plana::world

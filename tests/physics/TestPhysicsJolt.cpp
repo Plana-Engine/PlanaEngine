@@ -121,7 +121,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     plana::physics::PhysicsDebugDrawSettings DebugSettings{};
     DebugSettings.DrawColliders = true;
     DebugSettings.DrawVelocities = true;
-    Physics.EmitDebugDraw(SimWorld, SimWorld.GetDebugDraw(), BaseAnchor, DebugSettings);
+    Physics.EmitDebugDraw(plana::physics::PhysicsDebugDrawWorld(SimWorld), SimWorld.GetDebugDraw(), BaseAnchor, DebugSettings);
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
     // Live patch SurfaceMaterialTable and Inspect JSON telemetry.

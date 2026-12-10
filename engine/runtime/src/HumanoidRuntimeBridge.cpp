@@ -585,13 +585,14 @@ bool AddHumanoidSystems(world::SystemScheduler& Systems, std::string& OutError) 
         );
 }
 
-void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManager& Assets) {
-    world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
+void EmitHumanoidSkeletonDebugDraw(HumanoidSkeletonDebugDrawWorld ActiveWorld) {
+    world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
+    asset::AssetManager& Assets = ActiveWorld.GetResource<asset::AssetManager>();
     ActiveWorld.Each<world::GlobalTransformComponent, anim::SkinnedMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const anim::SkinnedMeshComponent& SkeletonComponent) {
-            if (!ActiveWorld.IsVisible(Entity)) {
+            if (!world::IsShown(ActiveWorld, Entity)) {
                 return;
             }
             const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
@@ -659,7 +660,7 @@ void EmitHumanoidSkeletonDebugDraw(world::World& ActiveWorld, asset::AssetManage
     );
 }
 
-void EmitLocomotionDebugDraw(world::World& ActiveWorld) {
+void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld ActiveWorld) {
     // Lines float this far above the capsule's base so the floor does not hide them; the arrow is this long at a full
     // stick, its head this long.
     constexpr f64 AboveFloorM = 0.03;
@@ -672,13 +673,13 @@ void EmitLocomotionDebugDraw(world::World& ActiveWorld) {
     const core::Vec4 BodyColor{1.0f, 1.0f, 1.0f, 1.0f};
     const core::Vec4 PinnedColor{1.0f, 0.2f, 0.2f, 1.0f};
     const core::Vec4 TargetColor{1.0f, 0.95f, 0.2f, 1.0f};
-    world::DebugDrawBuffer& Debug = ActiveWorld.GetDebugDraw();
-    std::as_const(ActiveWorld)
+    world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
+    ActiveWorld
         .Each<world::GlobalTransformComponent, anim::AnimatorRuntimeComponent>(
             [&](world::EntityId Entity,
                 const world::GlobalTransformComponent& Transform,
                 const anim::AnimatorRuntimeComponent& Run) {
-                if (!ActiveWorld.IsVisible(Entity)) {
+                if (!world::IsShown(ActiveWorld, Entity)) {
                     return;
                 }
                 const f64 FloorY = Transform.Position.Y + AboveFloorM;

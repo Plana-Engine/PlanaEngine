@@ -635,8 +635,7 @@ void World::SyncTransforms() {
 }
 
 bool World::IsVisible(EntityId Entity) const {
-    const auto* Global = TryGet<GlobalVisibilityComponent>(Entity);
-    return Global == nullptr || Global->Visible;
+    return IsShown(*this, Entity);
 }
 
 bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const {

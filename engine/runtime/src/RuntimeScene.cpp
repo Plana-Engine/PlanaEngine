@@ -57,7 +57,7 @@ bool Runtime::LoadSceneJson(
     Self->Particles.Clear();
     Self->InputActions.SetActiveContext("Default");
     Self->SceneEdits.Clear();
-    Self->MotionHistory.Clear();
+    Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();
     Self->Pacer.Reset();
@@ -198,7 +198,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     }
     Self->LastLoadedSceneText.clear();
     Self->SceneEdits.Clear();
-    Self->MotionHistory.Clear();
+    Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();
     Self->Pacer.Reset();
