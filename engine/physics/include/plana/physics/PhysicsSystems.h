@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/Result.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
@@ -20,11 +21,10 @@ class PhysicsWorld;
 //   physics.sync_to_world (TransformSync): where the step left bodies, characters and ragdolls goes back into their
 //   Transform and runtime components (PhysicsWorld::SyncToWorld).
 // Puts Physics in TargetWorld as an engine service; Physics must outlive TargetWorld's use of it.
-[[nodiscard]] bool AddPhysicsSystems(
+[[nodiscard]] core::Result<void> AddPhysicsSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    PhysicsWorld& Physics,
-    std::string& OutError
+    PhysicsWorld& Physics
 );
 
 }  // namespace plana::physics

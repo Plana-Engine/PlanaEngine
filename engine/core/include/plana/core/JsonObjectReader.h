@@ -12,7 +12,8 @@
 //   Reader.ReadArray("samples", Parsed.Samples, [](core::JsonObjectReader& Item, Sample& Out) {
 //       Item.ReadRequired("clip", Out.Clip);
 //   });
-//   if (!Reader.Finish(OutError)) { return false; }   // "turn_around: unknown key 'duraton_sec' (known: ...)"
+//   if (core::Result<void> Read = Reader.Finish(); !Read) { return core::Fail(std::move(Read).error()); }
+//   // InvalidData "turn_around: unknown key 'duraton_sec' (known: ...)"
 
 #include <optional>
 #include <span>
@@ -25,6 +26,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -150,8 +152,8 @@ public:
         return !Error.empty();
     }
 
-    // False with OutError set when any read failed or the object holds a key nothing read.
-    [[nodiscard]] bool Finish(std::string& OutError);
+    // InvalidData with the first error when any read failed or the object holds a key nothing read.
+    [[nodiscard]] Result<void> Finish();
 
 private:
     [[nodiscard]] const Json* Take(std::string_view Key);

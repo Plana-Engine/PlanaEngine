@@ -40,13 +40,14 @@ core::Result<void> TuningStore<Params>::FromJson(const core::Json& RootJson) {
     }
     ParamsType Next{};
     if (const core::Json* Section = Reader.Find(DomainKey); Section != nullptr && !Reader.HasError()) {
-        std::string SectionError;
-        if (!ParamsType::DescribeType().PatchFromJson(&Next, *Section, SectionError, core::FieldFlags::LiveTunable)) {
-            Reader.Fail(DomainKey, SectionError);
+        if (const core::Result<void> Written =
+                ParamsType::DescribeType().PatchFromJson(&Next, *Section, core::FieldFlags::LiveTunable);
+            !Written) {
+            Reader.Fail(DomainKey, Written.error().Message);
         }
     }
-    if (std::string Error; !Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     Values = Next;
     ++Revision;
@@ -62,9 +63,10 @@ core::Result<void> TuningStore<Params>::PatchFromJson(const core::Json& FieldPat
         );
     }
     ParamsType Candidate = Values;
-    if (std::string Error;
-        !ParamsType::DescribeType().PatchFromJson(&Candidate, FieldPatch, Error, core::FieldFlags::LiveTunable)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Written =
+            ParamsType::DescribeType().PatchFromJson(&Candidate, FieldPatch, core::FieldFlags::LiveTunable);
+        !Written) {
+        return Written;
     }
     Values = Candidate;
     ++Revision;

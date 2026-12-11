@@ -12,6 +12,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
@@ -22,7 +23,7 @@ namespace plana::world {
 class World;
 
 // The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
-// Input..Animation run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
+// Input..StateTransition run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
 enum class SystemStage : u8 {
     Input = 0,
     PrePhysics = 1,
@@ -30,8 +31,11 @@ enum class SystemStage : u8 {
     TransformSync = 3,
     PostPhysics = 4,
     Animation = 5,
-    RenderSync = 6,
-    Render = 7,
+    // Game flow state changes (plana/gameplay/GameState.h): the last fixed-tick stage, so a tick's systems all ran in
+    // one state and the next tick starts in the new one.
+    StateTransition = 6,
+    RenderSync = 7,
+    Render = 8,
 };
 
 // What drives a stage: the fixed simulation tick or the rendered frame (the caller of RunStage keeps to it).
@@ -57,6 +61,7 @@ struct StageRules {
         case SystemStage::TransformSync:
         case SystemStage::PostPhysics:
         case SystemStage::Animation:
+        case SystemStage::StateTransition:
             return StageRules{.Clock = StageClock::FixedTick, .ChangesStructure = true};
         case SystemStage::RenderSync:
         case SystemStage::Render:
@@ -104,10 +109,9 @@ concept NamedResource = requires {
 // scene JSON key), a named World resource, an engine service (plana/world/EngineService.h) or a message
 // (plana/world/Message.h).
 template <typename AccessType>
-concept DeclarableAccess =
-    NamedResource<AccessType> || EngineService<AccessType> || NamedMessage<AccessType> || requires {
-        { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
-    };
+concept DeclarableAccess = NamedResource<AccessType> || EngineService<AccessType> || requires {
+    { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+};
 
 // The components and resources one system reads or writes. Made only from types (world::Access<...>()), so a
 // declaration cannot name something that does not exist or misspell it.
@@ -145,16 +149,14 @@ private:
             return AccessType::ResourceName;
         } else if constexpr (EngineService<AccessType>) {
             return AccessType::ServiceName;
-        } else if constexpr (NamedMessage<AccessType>) {
-            return AccessType::MessageName;
         } else {
             return AccessType::DescribeType().Name;
         }
     }
     template <DeclarableAccess AccessType>
     void AddMessage() {
-        if constexpr (NamedMessage<AccessType>) {
-            AddUnique(MessageList, AccessType::MessageName);
+        if constexpr (ReflectableMessage<AccessType>) {
+            AddUnique(MessageList, AccessType::DescribeType().Name);
         }
     }
     void Add(std::string_view Name);
@@ -216,7 +218,7 @@ public:
     BasicSystemScheduler& operator=(const BasicSystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    [[nodiscard]] bool AddSystem(DescriptionType Description, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSystem(DescriptionType Description);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "first_person_sample."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
@@ -238,12 +240,12 @@ public:
     // stage's systems), the frame start (RunFrameStartSyncPoint) and each one added here, which sits in such a stage
     // and is ordered like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's
     // PrePhysics systems and physics.sync_from_world. Inspect lists every sync point under "sync_points".
-    [[nodiscard]] bool AddSyncPoint(std::string Name, StageType Stage, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSyncPoint(std::string Name, StageType Stage);
     void RunFrameStartSyncPoint(World& TargetWorld);
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
-    [[nodiscard]] bool Build(std::string& OutError);
+    [[nodiscard]] core::Result<void> Build();
     [[nodiscard]] bool IsBuilt() const noexcept {
         return !Dirty;
     }

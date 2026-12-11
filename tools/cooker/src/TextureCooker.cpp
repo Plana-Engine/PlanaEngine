@@ -32,6 +32,7 @@
 #include <memory>
 
 #include "CookerFiles.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -487,10 +488,7 @@ core::Result<CookedTexture> CookDecodedTexture(
     Chunks.push_back(
         asset::AssetChunkWriteInput{
             .ChunkId = asset::ChunkTextureHeader,
-            .Payload = std::span<const u8>(
-                reinterpret_cast<const u8*>(&Result.Header),
-                sizeof(asset::TextureHeaderBinaryDescription)
-            ),
+            .Payload = core::BytesOf(Result.Header),
         }
     );
 

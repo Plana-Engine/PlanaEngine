@@ -22,6 +22,9 @@
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/rhi/Device.h"
@@ -39,6 +42,9 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
+    gameplay::RegisterGameStateTypes(TargetWorld);
+    gameplay::RegisterInteractionTypes(TargetWorld);
+    gameplay::RegisterKinematicMoverTypes(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -279,6 +285,14 @@ const RenderTuningStore& Runtime::GetRenderTuning() const noexcept {
     return Self->RenderTuning;
 }
 
+RenderQualityTuningStore& Runtime::GetRenderQualityTuning() noexcept {
+    return Self->RenderQualityTuning;
+}
+
+const RenderQualityTuningStore& Runtime::GetRenderQualityTuning() const noexcept {
+    return Self->RenderQualityTuning;
+}
+
 ToonTuningStore& Runtime::GetToonTuning() noexcept {
     return Self->ToonTuning;
 }
@@ -403,9 +417,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
     // resource starts at frame 0 with the engine.
     {
-        std::string AudioError;
-        if (!Self->Audio.Initialize(audio::AudioEngineConfig{}, AudioError)) {
-            PLANA_LOG_ERROR(Runtime, "Audio engine failed to initialize: {}", AudioError);
+        if (const core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
+            PLANA_LOG_ERROR(Runtime, "Audio engine failed to initialize: {}", AudioUp.error().Message);
             return AbortInitialize();
         }
         Rollback.AudioUp = true;
@@ -423,8 +436,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
-            if (!Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill, AudioError)) {
-                PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", AudioError);
+            if (const core::Result<void> Device = Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill);
+                !Device) {
+                PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", Device.error().Message);
             }
         }
     }
@@ -469,7 +483,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     LoadRegisteredDomainsFrom(0u);
 
     if (Self->Config.GameModule != nullptr) {
-        Self->Config.GameModule->OnRegisterComponents(Self->ActiveWorld);
+        gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
+        Self->Config.GameModule->OnRegisterComponents(Components);
         gameplay::GameModuleContext GameContext = MakeGameContext();
         if (!Self->Config.GameModule->OnInitialize(GameContext)) {
             PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
@@ -549,19 +564,17 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     // Load engine://config/engine.json when present.
     if (Self->Vfs.Exists("engine://config/engine.json")) {
-        std::string IgnoredError;
-        (void)LoadTuning("engine://config/engine.json", IgnoredError);
+        (void)LoadTuning("engine://config/engine.json");
     }
 
     // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
-        std::string SceneError;
-        if (!LoadScene(Self->Config.InitialScenePath, SceneError)) {
+        if (const core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
             PLANA_LOG_ERROR(
                 Runtime,
                 "Failed to load initial scene '{}': {}",
                 Self->Config.InitialScenePath,
-                SceneError
+                Loaded.error().Message
             );
             Shutdown();
             return false;
@@ -984,6 +997,7 @@ core::Json Runtime::Inspect() const {
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
         {"render_tuning", Self->RenderTuning.Inspect()},
+        {"render_quality", Self->RenderQualityTuning.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},

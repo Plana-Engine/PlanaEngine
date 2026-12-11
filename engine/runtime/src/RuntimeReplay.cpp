@@ -174,14 +174,13 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
     (void)Recording.Ticks.Append(Actions, SimDeltaSec);
 }
 
-bool Runtime::BuildInputRecording(core::Json& OutRecording, std::string& OutError) {
+core::Result<core::Json> Runtime::BuildInputRecording() {
     const Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending || Recording.Ticks.GetTickCount() == 0) {
-        OutError = "nothing recorded yet: no tick has run since the scene started";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "nothing recorded yet: no tick has run since the scene started");
     }
     const gameplay::IGameModule* Module = Self->Config.GameModule;
-    OutRecording = core::Json{
+    core::Json Recorded{
         {"schema_version", ReplaySchemaVersion},
         {"scene_path", Recording.ScenePath},
         {"start_scene", Recording.StartScene},
@@ -200,23 +199,23 @@ bool Runtime::BuildInputRecording(core::Json& OutRecording, std::string& OutErro
     for (const auto& [Path, Hash] : Self->ActiveWorld.GetPrefabs().ListContentHashes()) {
         Prefabs[Path] = std::format("{:016x}", Hash);
     }
-    OutRecording["prefabs"] = std::move(Prefabs);
+    Recorded["prefabs"] = std::move(Prefabs);
     if (Recording.Ticks.IsFull()) {
-        OutRecording["truncated"] = true;
+        Recorded["truncated"] = true;
         // The end state is past the recorded ticks: nothing to compare against.
-        OutRecording["end_state_hash"] = "";
+        Recorded["end_state_hash"] = "";
     }
-    return true;
+    return Recorded;
 }
 
-bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::Json& OutResult, std::string& OutError) {
+core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec) {
     if (!Recording.IsObject()) {
-        OutError = "replay file: must be a JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: must be a JSON object");
     }
+    std::string Problem;
     const auto Require = [&](const char* Key, auto HasType, const char* What) {
         if (!Recording.Contains(Key) || !HasType(Recording[Key])) {
-            OutError = std::format("replay file: '{}' must be {}", Key, What);
+            Problem = std::format("replay file: '{}' must be {}", Key, What);
             return false;
         }
         return true;
@@ -249,7 +248,7 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
             },
             "an array"
         )) {
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Problem));
     }
     const std::string ScenePath = *Recording["scene_path"].AsString();
     const std::string RecordedModule = (Recording.Contains("game_module") && Recording["game_module"].IsString())
@@ -259,30 +258,33 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
         ? *Recording["end_state_hash"].AsString()
         : std::string();
     if (Recording["schema_version"].AsU64().value_or(0) != ReplaySchemaVersion) {
-        OutError = std::format(
-            "replay file: schema_version {} is not supported (this build reads {})",
-            Recording["schema_version"].AsU64().value_or(0),
-            ReplaySchemaVersion
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "replay file: schema_version {} is not supported (this build reads {})",
+                Recording["schema_version"].AsU64().value_or(0),
+                ReplaySchemaVersion
+            )
         );
-        return false;
     }
     const f64 RecordedTimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
     if (!SameBits(RecordedTimestepSec, Self->Config.FixedTimestepSec)) {
-        OutError = std::format(
-            "replay file: recorded with a {} s fixed tick, this engine runs {} s; start the engine with the same tick",
-            RecordedTimestepSec,
-            Self->Config.FixedTimestepSec
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "replay file: recorded with a {} s fixed tick, this engine runs {} s; start the engine with the same "
+                "tick",
+                RecordedTimestepSec,
+                Self->Config.FixedTimestepSec
+            )
         );
-        return false;
     }
     InputTickLog Ticks;
-    if (!Ticks.FromJson(Recording["ticks"], RecordedTimestepSec, OutError)) {
-        OutError = "replay file: " + OutError;
-        return false;
+    if (core::Result<void> Read = Ticks.FromJson(Recording["ticks"], RecordedTimestepSec); !Read) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: " + Read.error().Message);
     }
     if (Ticks.GetTickCount() == 0) {
-        OutError = "replay file: no ticks";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: no ticks");
     }
 
     core::Json Warnings = core::Json::MakeArray();
@@ -303,9 +305,9 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const core::Json& StartScene = Recording["start_scene"];
-    if (!LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene), OutError)) {
-        OutError = "replay file: start_scene: " + OutError;
-        return false;
+    if (const core::Result<void> Loaded = LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene));
+        !Loaded) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_scene: " + Loaded.error().Message);
     }
     if (Recording.Contains("unrepeated_changes") && Recording["unrepeated_changes"].IsArray() &&
         !Recording["unrepeated_changes"].IsEmpty()) {
@@ -337,7 +339,7 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
         (WatchLastSec < 0.0) ? TickCount : static_cast<u64>(std::llround(WatchLastSec / Self->Config.FixedTimestepSec));
     Replay.FastUntilTick = (WatchTicks >= TickCount) ? 0u : TickCount - WatchTicks;
 
-    OutResult = core::Json{
+    core::Json Started{
         {"tick_count", TickCount},
         {"duration_sec", static_cast<f64>(TickCount) * Self->Config.FixedTimestepSec},
         {"start_tick", Self->Stats.SimTicksExecuted},
@@ -345,7 +347,7 @@ bool Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec, core::J
         {"warnings", std::move(Warnings)},
     };
     PLANA_LOG_INFO(Runtime, "Replaying {} ticks of '{}'", TickCount, Replay.Source);
-    return true;
+    return Started;
 }
 
 void Runtime::StopReplay() noexcept {

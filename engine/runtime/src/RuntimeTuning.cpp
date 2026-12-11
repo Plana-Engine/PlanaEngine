@@ -21,25 +21,13 @@
 
 namespace plana::runtime {
 
-namespace {
-
-// The animation graph, spring bone, surface and input stores still report failures as bool + text; the registry takes
-// core::Result.
-[[nodiscard]] core::Result<void> ToResult(bool Succeeded, std::string Error) {
-    if (Succeeded) {
-        return {};
-    }
-    return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
-}
-
-}  // namespace
-
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Runtime::RegisterCoreTuningDomains() {
     Self->TuningRegistry.Clear();
 
     world::RegisterTuningDomain(Self->TuningRegistry, Self->EngineTuning);
     world::RegisterTuningDomain(Self->TuningRegistry, Self->RenderTuning);
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->RenderQualityTuning);
 
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());
@@ -56,22 +44,15 @@ void Runtime::RegisterCoreTuningDomains() {
             return Self->Animation.GetAnimationGraphStore().Inspect();
         };
         AnimationGraphEntry.FromJsonFunction = [this](const core::Json& Root) {
-            std::string Error;
-            const bool Read =
-                Self->Animation.GetAnimationGraphStore().FromJsonText(core::ToCompactJsonText(Root), Error);
-            return ToResult(Read, std::move(Error));
+            return Self->Animation.GetAnimationGraphStore().FromJsonText(core::ToCompactJsonText(Root));
         };
         AnimationGraphEntry.HasProfiles = true;
         AnimationGraphEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view ProfileName) {
-            std::string Error;
-            const bool Patched = Self->Animation.GetAnimationGraphStore().PatchFromJson(Patch, Error, ProfileName);
-            return ToResult(Patched, std::move(Error));
+            return Self->Animation.GetAnimationGraphStore().PatchFromJson(Patch, ProfileName);
         };
         AnimationGraphEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-                std::string Error;
-                const bool Loaded = Self->Animation.GetAnimationGraphStore().LoadFromFile(VfsRef, Path, Error);
-                return ToResult(Loaded, std::move(Error));
+                return Self->Animation.GetAnimationGraphStore().LoadFromFile(VfsRef, Path);
             };
         AnimationGraphEntry.ResetToDefaultsFunction = [this]() {
             Self->Animation.GetAnimationGraphStore() = anim::AnimationGraphStore{};
@@ -89,14 +70,10 @@ void Runtime::RegisterCoreTuningDomains() {
             return Self->Animation.GetSpringBoneTuning().Inspect();
         };
         SpringBoneEntry.FromJsonFunction = [this](const core::Json& Root) {
-            std::string Error;
-            const bool Read = Self->Animation.GetSpringBoneTuning().FromJson(Root, Error);
-            return ToResult(Read, std::move(Error));
+            return Self->Animation.GetSpringBoneTuning().FromJson(Root);
         };
         SpringBoneEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            std::string Error;
-            const bool Patched = Self->Animation.GetSpringBoneTuning().PatchFromJson(Patch, Error);
-            return ToResult(Patched, std::move(Error));
+            return Self->Animation.GetSpringBoneTuning().PatchFromJson(Patch);
         };
         SpringBoneEntry.LoadFromFileFunction =
             [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) -> core::Result<void> {
@@ -128,24 +105,16 @@ void Runtime::RegisterCoreTuningDomains() {
             return Self->Physics.GetSurfaceMaterialTable().Inspect();
         };
         SurfacesEntry.FromJsonFunction = [this](const core::Json& Root) {
-            std::string Error;
-            const bool Read = Self->Physics.GetSurfaceMaterialTable().FromJson(Root, Error);
-            return ToResult(Read, std::move(Error));
+            return Self->Physics.GetSurfaceMaterialTable().FromJson(Root);
         };
         SurfacesEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            std::string Error;
-            const bool Patched = Self->Physics.GetSurfaceMaterialTable().PatchFromJson(Patch, Error);
-            return ToResult(Patched, std::move(Error));
+            return Self->Physics.GetSurfaceMaterialTable().PatchFromJson(Patch);
         };
         SurfacesEntry.LoadFromFileFunction = [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            std::string Error;
-            const bool Loaded = Self->Physics.GetSurfaceMaterialTable().LoadFromFile(VfsRef, Path, Error);
-            return ToResult(Loaded, std::move(Error));
+            return Self->Physics.GetSurfaceMaterialTable().LoadFromFile(VfsRef, Path);
         };
         SurfacesEntry.SaveToFileFunction = [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            std::string Error;
-            const bool Saved = Self->Physics.GetSurfaceMaterialTable().SaveToFile(VfsRef, Path, Error);
-            return ToResult(Saved, std::move(Error));
+            return Self->Physics.GetSurfaceMaterialTable().SaveToFile(VfsRef, Path);
         };
         SurfacesEntry.ResetToDefaultsFunction = [this]() {
             Self->Physics.GetSurfaceMaterialTable().ResetDefaults();
@@ -166,24 +135,16 @@ void Runtime::RegisterCoreTuningDomains() {
             return Self->InputActions.Inspect();
         };
         InputEntry.FromJsonFunction = [this](const core::Json& Root) {
-            std::string Error;
-            const bool Read = Self->InputActions.FromJson(Root, Error);
-            return ToResult(Read, std::move(Error));
+            return Self->InputActions.FromJson(Root);
         };
         InputEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            std::string Error;
-            const bool Patched = Self->InputActions.PatchFromJson(Patch, Error);
-            return ToResult(Patched, std::move(Error));
+            return Self->InputActions.PatchFromJson(Patch);
         };
         InputEntry.LoadFromFileFunction = [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            std::string Error;
-            const bool Loaded = Self->InputActions.LoadFromFile(VfsRef, Path, Error);
-            return ToResult(Loaded, std::move(Error));
+            return Self->InputActions.LoadFromFile(VfsRef, Path);
         };
         InputEntry.SaveToFileFunction = [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            std::string Error;
-            const bool Saved = Self->InputActions.SaveToFile(VfsRef, Path, Error);
-            return ToResult(Saved, std::move(Error));
+            return Self->InputActions.SaveToFile(VfsRef, Path);
         };
         InputEntry.ResetToDefaultsFunction = [this]() {
             Self->InputActions.ResetDefaults();

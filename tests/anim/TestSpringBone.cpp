@@ -1499,10 +1499,8 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     Vfs.Shutdown();
 
     // Merge-patch keeps untouched fields.
-    std::string Error;
     REQUIRE(Store.PatchFromJson(
-        core::Json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}},
-        Error
+        core::Json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}}
     ));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
     CHECK(Store.GetParams().Substeps == 4u);
@@ -1512,16 +1510,18 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     CHECK(Store.GetParams().CollisionIterations == Defaults.CollisionIterations);
 
     // Invalid patches are rejected atomically.
-    CHECK_FALSE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", "many"}}}}, Error));
-    CHECK_FALSE(Error.empty());
-    CHECK_FALSE(Store.PatchFromJson(core::Json{{"wind", {{"direction", {1.0, 2.0}}}}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(core::Json{{"inertia", 3}}, Error));
-    CHECK_FALSE(Store.PatchFromJson(core::Json::MakeArray(), Error));
+    const core::Result<void> Refused = Store.PatchFromJson(core::Json{{"solver", {{"substeps", "many"}}}});
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Code == core::ErrorCode::InvalidData);
+    CHECK(Refused.error().Message.find("solver.substeps") != std::string::npos);
+    CHECK_FALSE(Store.PatchFromJson(core::Json{{"wind", {{"direction", {1.0, 2.0}}}}}));
+    CHECK_FALSE(Store.PatchFromJson(core::Json{{"inertia", 3}}));
+    CHECK_FALSE(Store.PatchFromJson(core::Json::MakeArray()));
     CHECK(Store.GetRevision() == InitialRevision + 2u);
     CHECK(Store.GetParams().Substeps == 4u);
 
     // Out-of-range values are clamped to safe solver limits.
-    REQUIRE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}, Error));
+    REQUIRE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}));
     CHECK(Store.GetParams().Substeps == 8u);
     CHECK(Store.GetParams().CollisionIterations == 0u);
 
@@ -1738,8 +1738,7 @@ TEST_CASE(
 
     world::World Reloaded(0x5B0BULL);
     anim::AnimationEngine::RegisterComponents(Reloaded);
-    std::string LoadError;
-    REQUIRE(world::SceneSerializer::FromJson(Reloaded, Saved, LoadError));
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded, Saved));
     const world::EntityId ReloadedEntity = Reloaded.FindEntityByName("SpringAuthored");
     REQUIRE(ReloadedEntity.IsValid());
     const auto* ReloadedSpring = Reloaded.TryGet<anim::SpringBoneComponent>(ReloadedEntity);
@@ -1766,7 +1765,6 @@ TEST_CASE(
         REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
 
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
-        std::string PatchError;
         REQUIRE(OutEngine.GetAnimationEngine().GetSpringBoneTuning().PatchFromJson(
             core::Json{
                 {"solver", {{"substeps", 3}, {"collision_iterations", 2}}},
@@ -1776,8 +1774,7 @@ TEST_CASE(
                   {"gust_amplitude", 0.9},
                   {"gust_frequency_hz", 0.8},
                   {"spatial_phase_per_m", 1.9}}},
-            },
-            PatchError
+            }
         ));
 
         physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysicsWorld().GetRagdollTuning();

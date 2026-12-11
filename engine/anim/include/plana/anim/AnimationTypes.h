@@ -2,12 +2,15 @@
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::anim {
 
@@ -87,12 +90,15 @@ struct RootMotionDelta {
 // A clip notify that fired this tick (a footstep), written by anim.finish as a World message
 // (plana/world/Message.h); game systems read them with Reads<AnimationNotifyMessage> and WorldRef.ReadMessages.
 struct AnimationNotifyMessage {
-    static constexpr std::string_view MessageName = "AnimationNotifyMessage";
+    using IsMessage = std::true_type;
 
-    world::EntityId Entity{};
+    // The animated entity whose clip fired it; anim.finish sets it when it writes the message.
+    world::EntityRef Source{};
     std::string EventName;
     f32 NormalizedPhase = 0.0f;
     f32 LocomotionSpeedMps = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct RagdollLimbWorldPose {

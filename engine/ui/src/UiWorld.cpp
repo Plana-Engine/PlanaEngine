@@ -122,13 +122,12 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     // The scene loader reads the screen's name as the world's scene name.
     core::Json AsScene = Screen;
     AsScene["scene_name"] = Screen["screen"];
-    std::string Error;
     const bool Reload = Path == Self->ScreenPath;
-    const bool Loaded = Reload
-        ? world::SceneSerializer::HotReloadFromJson(Self->Entities, AsScene, Error, &Self->ScreenJson)
-        : world::SceneSerializer::FromJson(Self->Entities, AsScene, Error);
+    const core::Result<void> Loaded = Reload
+        ? world::SceneSerializer::HotReloadFromJson(Self->Entities, AsScene, &Self->ScreenJson)
+        : world::SceneSerializer::FromJson(Self->Entities, AsScene);
     if (!Loaded) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("screen '{}': {}", Path, Error));
+        return core::Fail(Loaded.error().Code, std::format("screen '{}': {}", Path, Loaded.error().Message));
     }
     Self->ScreenPath = std::string(Path);
     Self->ScreenJson = std::move(AsScene);
@@ -181,11 +180,13 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Layout);
 
     UiScheduler& Systems = Ui.GetSystems();
-    std::string Error;
-    if (!AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) || !Systems.Build(Error)) {
-        return core::Fail(core::ErrorCode::Internal, std::move(Error));
+    if (core::Result<void> Added = AddLayoutSystems(Systems); !Added) {
+        return Added;
     }
-    return {};
+    if (core::Result<void> Added = AddStackSystems(Systems); !Added) {
+        return Added;
+    }
+    return Systems.Build();
 }
 
 }  // namespace plana::ui

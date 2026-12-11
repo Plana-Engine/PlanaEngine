@@ -1,0 +1,175 @@
+#include <catch2/catch_test_macros.hpp>
+#include <limits>
+#include <memory>
+#include <string>
+
+#include "TestResult.h"
+#include "plana/core/Angle.h"
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
+#include "plana/core/Uuid.h"
+
+namespace {
+
+using plana::f32;
+using plana::f64;
+using plana::i32;
+using plana::i64;
+using plana::u32;
+using plana::u64;
+using plana::core::FieldCodec;
+using plana::core::Json;
+using plana::test::FailureMessage;
+
+constexpr f64 Infinity = std::numeric_limits<f64>::infinity();
+
+struct NestedBlock {
+    i32 Count = 1;
+};
+
+struct FlagProbe {
+    i32 Tunable = 0;
+    i32 Telemetry = 0;
+    i32 Transient = 0;
+    NestedBlock Block;
+};
+
+const plana::core::TypeDescriptor& DescribeFlagProbe() {
+    static const plana::core::TypeDescriptor Descriptor =
+        plana::core::TypeBuilder<FlagProbe>("FlagProbe")
+            .Field("Tunable", &FlagProbe::Tunable)
+            .Field("Telemetry", &FlagProbe::Telemetry, plana::core::FieldFlags::Serializable)
+            .Field("Transient", &FlagProbe::Transient, plana::core::FieldFlags::Inspectable)
+            .Field("Block.Count", &FlagProbe::Block, &NestedBlock::Count)
+            .Build();
+    return Descriptor;
+}
+
+// Not copyable, so its patches write in place instead of through a staged copy.
+struct MoveOnlyProbe {
+    i32 Value = 0;
+    std::unique_ptr<i32> Owned;
+};
+
+const plana::core::TypeDescriptor& DescribeMoveOnlyProbe() {
+    static const plana::core::TypeDescriptor Descriptor =
+        plana::core::TypeBuilder<MoveOnlyProbe>("MoveOnlyProbe").Field("Value", &MoveOnlyProbe::Value).Build();
+    return Descriptor;
+}
+
+}  // namespace
+
+TEST_CASE("Field codecs refuse values of the wrong type or range by name", "[core][reflection]") {
+    CHECK(FailureMessage(FieldCodec<bool>::FromJson(Json(1))) == "expected boolean");
+    CHECK(FailureMessage(FieldCodec<i32>::FromJson(Json(1.5))) == "expected 32-bit signed integer");
+    CHECK(FailureMessage(FieldCodec<u32>::FromJson(Json(1.5))) == "expected non-negative 32-bit integer");
+    CHECK(FailureMessage(FieldCodec<i64>::FromJson(Json("7"))) == "expected 64-bit signed integer");
+    CHECK(FailureMessage(FieldCodec<u64>::FromJson(Json(-1))) == "expected non-negative 64-bit integer");
+    CHECK(FailureMessage(FieldCodec<u64>::FromJson(Json(0.5))) == "expected non-negative 64-bit integer");
+    CHECK(FieldCodec<u64>::FromJson(Json(u64{1} << 40u)).value_or(0u) == (u64{1} << 40u));
+
+    CHECK(FailureMessage(FieldCodec<plana::core::Degrees>::FromJson(Json("90"))) == "expected angle number");
+    CHECK(FailureMessage(FieldCodec<plana::core::Radians>::FromJson(Json(1.0e300))) == "expected finite angle number");
+    CHECK(FieldCodec<plana::core::Radians>::FromJson(Json(0.5)).value_or(plana::core::Radians{0.0f}).Value == 0.5f);
+
+    CHECK(FailureMessage(FieldCodec<f32>::FromJson(Json(1.0e300))) == "expected finite float32 number");
+    CHECK(FailureMessage(FieldCodec<f64>::FromJson(Json(true))) == "expected float64 number");
+    CHECK(FailureMessage(FieldCodec<f64>::FromJson(Json(Infinity))) == "expected finite float64 number");
+    CHECK(FailureMessage(FieldCodec<std::string>::FromJson(Json(3))) == "expected string");
+
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Vec2>::FromJson(Json::MakeArray({1.0}))) ==
+        "expected [x, y] numeric array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Vec2>::FromJson(Json::MakeArray({1.0, 1.0e300}))) ==
+        "expected finite [x, y] numeric array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Vec3>::FromJson(Json::MakeArray({1.0, 2.0}))) ==
+        "expected [x, y, z] numeric array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Vec3>::FromJson(Json::MakeArray({1.0, 2.0, 1.0e300}))) ==
+        "expected finite [x, y, z] numeric array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Vec4>::FromJson(Json::MakeArray({1.0, 2.0, 3.0}))) ==
+        "expected [x, y, z, w] numeric array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json("identity"))) ==
+        "expected [w, x, y, z] quaternion array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Quat>::FromJson(Json::MakeArray({1.0, 0.0, 0.0, 1.0e300}))) ==
+        "expected finite [w, x, y, z] quaternion array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::WorldPosition64>::FromJson(Json::MakeArray({1.0, 2.0}))) ==
+        "expected [x, y, z] float64 world position array"
+    );
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::WorldPosition64>::FromJson(Json::MakeArray({1.0, 2.0, Infinity}))) ==
+        "expected finite float64 world coordinates"
+    );
+    CHECK(FailureMessage(FieldCodec<plana::core::Uuid>::FromJson(Json(42))) == "expected UUID string");
+    CHECK(
+        FailureMessage(FieldCodec<plana::core::Uuid>::FromJson(Json("not-a-uuid"))) ==
+        "invalid UUID format (expected 8-4-4-4-12 hex)"
+    );
+}
+
+TEST_CASE("Reflected patches refuse fields the context may not write", "[core][reflection]") {
+    const plana::core::TypeDescriptor& Description = DescribeFlagProbe();
+    FlagProbe Probe{};
+    using plana::core::ErrorCode;
+    using plana::core::FieldFlags;
+
+    const plana::core::Result<void> Telemetry =
+        Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFlags::LiveTunable);
+    REQUIRE_FALSE(Telemetry);
+    CHECK(Telemetry.error().Code == ErrorCode::Refused);
+    CHECK(
+        Telemetry.error().Message == "FlagProbe.telemetry: field is read-only telemetry and cannot be patched directly"
+    );
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, {{"transient", 3}}, FieldFlags::Serializable)) ==
+        "FlagProbe.transient: transient runtime field is not serializable"
+    );
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, {{"tunable", 3}}, FieldFlags::Replicated)) ==
+        "FlagProbe.tunable: field is not mutable in this context"
+    );
+    CHECK(Probe.Telemetry == 0);
+    CHECK(Probe.Transient == 0);
+    CHECK(Probe.Tunable == 0);
+
+    CHECK(FailureMessage(Description.PatchFromJson(&Probe, Json::MakeArray())) == "FlagProbe: expected JSON object");
+    const plana::core::Result<void> NoTarget = Description.PatchFromJson(nullptr, {{"tunable", 1}});
+    REQUIRE_FALSE(NoTarget);
+    CHECK(NoTarget.error().Code == ErrorCode::Internal);
+    CHECK(NoTarget.error().Message == "FlagProbe: null target instance");
+
+    // A nested member reads through its own codec and names the flat key.
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, {{"block_count", "many"}})) ==
+        "FlagProbe.block_count: expected 32-bit signed integer"
+    );
+    REQUIRE(Description.PatchFromJson(&Probe, {{"block_count", 5}}));
+    CHECK(Probe.Block.Count == 5);
+}
+
+TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection]") {
+    const plana::core::TypeDescriptor& Description = DescribeMoveOnlyProbe();
+    MoveOnlyProbe Probe{};
+    REQUIRE(Description.PatchFromJson(&Probe, {{"value", 9}}));
+    CHECK(Probe.Value == 9);
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, {{"value", "nine"}})) ==
+        "MoveOnlyProbe.value: expected 32-bit signed integer"
+    );
+    CHECK(Probe.Value == 9);
+}

@@ -211,7 +211,7 @@ struct FieldCodec<ui::UiLength> {
     static constexpr FieldKind Kind = FieldKind::String;
 
     [[nodiscard]] static Json ToJson(const ui::UiLength& Value);
-    [[nodiscard]] static bool FromJson(const Json& Value, ui::UiLength& OutValue, std::string& OutError);
+    [[nodiscard]] static Result<ui::UiLength> FromJson(const Json& Value);
 };
 
 }  // namespace plana::core

@@ -139,8 +139,7 @@ TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime
              core::Json{{"temporal_blend", 1.0}},
          }) {
         runtime::EnvironmentTuningParams Bad = Params;
-        std::string Error;
-        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, Error));
+        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch));
     }
 }
 

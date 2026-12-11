@@ -248,7 +248,7 @@ struct FieldCodec<world::PrefabPath> {
         return Value.GetPath();
     }
 
-    [[nodiscard]] static bool FromJson(const core::Json& Json, world::PrefabPath& OutValue, std::string& OutError);
+    [[nodiscard]] static Result<world::PrefabPath> FromJson(const core::Json& Json);
 };
 
 }  // namespace plana::core

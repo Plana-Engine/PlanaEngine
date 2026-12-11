@@ -133,12 +133,9 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
-    std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
-        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
-        PatchError
+        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})")
     ));
-    CHECK(PatchError.empty());
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
@@ -163,13 +160,14 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     std::vector<std::string> Recorded;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
-    const std::array<SystemStage, 8> AllStages = {
+    const std::array<SystemStage, 9> AllStages = {
         SystemStage::Input,
         SystemStage::PrePhysics,
         SystemStage::Physics,
         SystemStage::TransformSync,
         SystemStage::PostPhysics,
         SystemStage::Animation,
+        SystemStage::StateTransition,
         SystemStage::RenderSync,
         SystemStage::Render,
     };
@@ -226,6 +224,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         "TransformSync",
         "PostPhysics",
         "Animation",
+        "StateTransition",
         "BeforeRender",
     };
     REQUIRE(Recorded.size() == 10 * FrameOrder.size());
@@ -513,17 +512,17 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
-    std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(
-        Entity,
-        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
-        Error
-    ));
-    CHECK(Error.find("AnimatorRuntime") != std::string::npos);
+    const plana::core::Result<void> Applied =
+        World.ApplyEntityComponentsJson(Entity, plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}});
+    REQUIRE_FALSE(Applied);
+    CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
+    CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
     (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
-    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"}, Error));
+    const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
+    REQUIRE_FALSE(Removed);
+    CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) != nullptr);
 }
 
@@ -556,6 +555,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
+            "gameplay.kinematic_mover",
             "world.apply_commands",
             "physics.sync_from_world",
         }
@@ -570,6 +570,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction",
         }
     );
     CHECK(
@@ -586,6 +587,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "particles.step"
         }
+    );
+    CHECK(
+        Systems.GetStageOrder(SystemStage::StateTransition) ==
+        Names{"gameplay.state_transition", "gameplay.despawn_on_exit"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==
@@ -648,7 +653,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
-            "world.sync_camera_transforms"
+            "world.sync_camera_transforms",
+            "gameplay.interaction"
         }
     );
     CHECK(EngineRuntime.StepFrame());
@@ -1024,9 +1030,8 @@ namespace {
     Config.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Config));
 
-    std::string Error;
-    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
-    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
+    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json"));
+    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json"));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"

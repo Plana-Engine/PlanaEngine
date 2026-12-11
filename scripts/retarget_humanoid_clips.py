@@ -994,28 +994,6 @@ def raise_torso(motion: HumanoidMotion, angle_rad: float) -> None:
                 deltas[bone] = q_normalize(q_multiply(lean_back, delta))
 
 
-def lean_forward(motion: HumanoidMotion, base_deg: float, per_mps_deg: float) -> None:
-    """Leans the torso forward by base_deg plus per_mps_deg per m/s of the hips' planar speed (counted up to 5 m/s),
-    about the axis across the hips' facing, spread over the spine like raise_torso; arms follow, legs stay."""
-    share = {"spine": 0.4, "chest": 0.75, "neck": 0.6, "head": 0.25}
-    still = {"hips", *(f"{side}{part}" for side in ("left", "right") for part in LEG_PARTS)}
-    count = len(motion.deltas)
-    for frame in range(count):
-        first, last = max(0, frame - 2), min(count - 1, frame + 2)
-        step_x = motion.hips[last][0] - motion.hips[first][0]
-        step_z = motion.hips[last][2] - motion.hips[first][2]
-        speed_mps = math.hypot(step_x, step_z) * motion.fps / max(1, last - first)
-        facing = q_rotate(motion.deltas[frame]["hips"], [0.0, 0.0, 1.0])
-        facing = v_normalize([facing[0], 0.0, facing[2]])
-        angle_rad = math.radians(base_deg + per_mps_deg * min(speed_mps, 5.0))
-        axis = v_normalize(v_cross([0.0, 1.0, 0.0], facing))
-        for bone, delta in motion.deltas[frame].items():
-            if bone not in still:
-                motion.deltas[frame][bone] = q_normalize(
-                    q_multiply(q_axis_angle(axis, angle_rad * share.get(bone, 1.0)), delta)
-                )
-
-
 Leg = tuple[Vector, Vector, Vector, Vector, list[Quat]]
 
 
@@ -1455,8 +1433,6 @@ def main() -> None:
         motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
         if "smooth_arms_hz" in entry:
             smooth_arms_and_head(motion, entry["smooth_arms_hz"])
-        if "lean_forward_deg" in entry:
-            lean_forward(motion, *entry["lean_forward_deg"])
         clip = build_clip(motion, entry, mannequin)
         if "repeat_sec" in entry:
             clip = repeat_loop(clip, entry["repeat_sec"], mannequin)

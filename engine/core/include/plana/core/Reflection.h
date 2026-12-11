@@ -18,6 +18,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -92,14 +93,12 @@ struct FieldCodec<bool> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, bool& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<bool> FromJson(const Json& Value) {
         const std::optional<bool> Parsed = Value.AsBool();
         if (!Parsed) {
-            OutError = "expected boolean";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected boolean");
         }
-        OutValue = *Parsed;
-        return true;
+        return *Parsed;
     }
 };
 
@@ -111,18 +110,15 @@ struct FieldCodec<i32> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, i32& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<i32> FromJson(const Json& Value) {
         if (!Value.IsInteger()) {
-            OutError = "expected 32-bit signed integer";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected 32-bit signed integer");
         }
         const std::optional<i32> Parsed = Value.AsI32();
         if (!Parsed) {
-            OutError = "integer out of 32-bit signed range";
-            return false;
+            return Fail(ErrorCode::InvalidData, "integer out of 32-bit signed range");
         }
-        OutValue = *Parsed;
-        return true;
+        return *Parsed;
     }
 };
 
@@ -134,18 +130,15 @@ struct FieldCodec<u32> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, u32& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<u32> FromJson(const Json& Value) {
         if (!Value.IsInteger()) {
-            OutError = "expected non-negative 32-bit integer";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected non-negative 32-bit integer");
         }
         const std::optional<u32> Parsed = Value.AsU32();
         if (!Parsed) {
-            OutError = "integer out of 32-bit unsigned range";
-            return false;
+            return Fail(ErrorCode::InvalidData, "integer out of 32-bit unsigned range");
         }
-        OutValue = *Parsed;
-        return true;
+        return *Parsed;
     }
 };
 
@@ -157,18 +150,15 @@ struct FieldCodec<i64> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, i64& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<i64> FromJson(const Json& Value) {
         if (!Value.IsInteger()) {
-            OutError = "expected 64-bit signed integer";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected 64-bit signed integer");
         }
         const std::optional<i64> Parsed = Value.AsI64();
         if (!Parsed) {
-            OutError = "integer out of 64-bit signed range";
-            return false;
+            return Fail(ErrorCode::InvalidData, "integer out of 64-bit signed range");
         }
-        OutValue = *Parsed;
-        return true;
+        return *Parsed;
     }
 };
 
@@ -180,35 +170,29 @@ struct FieldCodec<u64> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, u64& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<u64> FromJson(const Json& Value) {
         if (!Value.IsInteger()) {
-            OutError = "expected non-negative 64-bit integer";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected non-negative 64-bit integer");
         }
         const std::optional<u64> Parsed = Value.AsU64();
         if (!Parsed) {
-            OutError = "expected non-negative 64-bit integer";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected non-negative 64-bit integer");
         }
-        OutValue = *Parsed;
-        return true;
+        return *Parsed;
     }
 };
 
 // Angles are plain JSON numbers in their own unit (degrees for `Degrees`, radians for `Radians`).
 template <typename AngleType>
-[[nodiscard]] bool AngleFromJson(const Json& Value, AngleType& OutValue, std::string& OutError) {
+[[nodiscard]] Result<AngleType> AngleFromJson(const Json& Value) {
     if (!Value.IsNumber()) {
-        OutError = "expected angle number";
-        return false;
+        return Fail(ErrorCode::InvalidData, "expected angle number");
     }
     const std::optional<f32> Candidate = Value.AsF32();
     if (!Candidate) {
-        OutError = "expected finite angle number";
-        return false;
+        return Fail(ErrorCode::InvalidData, "expected finite angle number");
     }
-    OutValue = AngleType{*Candidate};
-    return true;
+    return AngleType{*Candidate};
 }
 
 template <>
@@ -219,8 +203,8 @@ struct FieldCodec<Degrees> {
         return Value.Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Degrees& OutValue, std::string& OutError) {
-        return AngleFromJson(Value, OutValue, OutError);
+    [[nodiscard]] static Result<Degrees> FromJson(const Json& Value) {
+        return AngleFromJson<Degrees>(Value);
     }
 };
 
@@ -232,8 +216,8 @@ struct FieldCodec<Radians> {
         return Value.Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Radians& OutValue, std::string& OutError) {
-        return AngleFromJson(Value, OutValue, OutError);
+    [[nodiscard]] static Result<Radians> FromJson(const Json& Value) {
+        return AngleFromJson<Radians>(Value);
     }
 };
 
@@ -245,18 +229,15 @@ struct FieldCodec<f32> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, f32& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<f32> FromJson(const Json& Value) {
         if (!Value.IsNumber()) {
-            OutError = "expected float32 number";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected float32 number");
         }
         const std::optional<f32> Candidate = Value.AsF32();
         if (!Candidate) {
-            OutError = "expected finite float32 number";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected finite float32 number");
         }
-        OutValue = *Candidate;
-        return true;
+        return *Candidate;
     }
 };
 
@@ -268,18 +249,15 @@ struct FieldCodec<f64> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, f64& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<f64> FromJson(const Json& Value) {
         if (!Value.IsNumber()) {
-            OutError = "expected float64 number";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected float64 number");
         }
         const std::optional<f64> Candidate = Value.AsF64();
         if (!Candidate) {
-            OutError = "expected finite float64 number";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected finite float64 number");
         }
-        OutValue = *Candidate;
-        return true;
+        return *Candidate;
     }
 };
 
@@ -291,14 +269,12 @@ struct FieldCodec<std::string> {
         return Value;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, std::string& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<std::string> FromJson(const Json& Value) {
         const std::string* Text = Value.AsString();
         if (Text == nullptr) {
-            OutError = "expected string";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected string");
         }
-        OutValue = *Text;
-        return true;
+        return *Text;
     }
 };
 
@@ -310,20 +286,17 @@ struct FieldCodec<Vec2> {
         return Json::MakeArray({Value.x, Value.y});
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Vec2& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<Vec2> FromJson(const Json& Value) {
         std::array<f32, 2> Parsed{};
         switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                OutError = "expected [x, y] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected [x, y] numeric array");
             case NumberArrayRead::NotFinite:
-                OutError = "expected finite [x, y] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected finite [x, y] numeric array");
             case NumberArrayRead::Ok:
                 break;
         }
-        OutValue = Vec2{Parsed[0], Parsed[1]};
-        return true;
+        return Vec2{Parsed[0], Parsed[1]};
     }
 };
 
@@ -335,20 +308,17 @@ struct FieldCodec<Vec3> {
         return Json::MakeArray({Value.x, Value.y, Value.z});
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Vec3& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<Vec3> FromJson(const Json& Value) {
         std::array<f32, 3> Parsed{};
         switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                OutError = "expected [x, y, z] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected [x, y, z] numeric array");
             case NumberArrayRead::NotFinite:
-                OutError = "expected finite [x, y, z] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected finite [x, y, z] numeric array");
             case NumberArrayRead::Ok:
                 break;
         }
-        OutValue = Vec3{Parsed[0], Parsed[1], Parsed[2]};
-        return true;
+        return Vec3{Parsed[0], Parsed[1], Parsed[2]};
     }
 };
 
@@ -360,20 +330,17 @@ struct FieldCodec<Vec4> {
         return Json::MakeArray({Value.x, Value.y, Value.z, Value.w});
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Vec4& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<Vec4> FromJson(const Json& Value) {
         std::array<f32, 4> Parsed{};
         switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                OutError = "expected [x, y, z, w] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected [x, y, z, w] numeric array");
             case NumberArrayRead::NotFinite:
-                OutError = "expected finite [x, y, z, w] numeric array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected finite [x, y, z, w] numeric array");
             case NumberArrayRead::Ok:
                 break;
         }
-        OutValue = Vec4{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
-        return true;
+        return Vec4{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
     }
 };
 
@@ -386,22 +353,19 @@ struct FieldCodec<Quat> {
         return Json::MakeArray({Value.w, Value.x, Value.y, Value.z});
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Quat& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<Quat> FromJson(const Json& Value) {
         std::array<f32, 4> Parsed{};
         switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                OutError = "expected [w, x, y, z] quaternion array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected [w, x, y, z] quaternion array");
             case NumberArrayRead::NotFinite:
-                OutError = "expected finite [w, x, y, z] quaternion array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected finite [w, x, y, z] quaternion array");
             case NumberArrayRead::Ok:
                 break;
         }
         const Quat Raw{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
         const f32 LengthSquared = glm::dot(Raw, Raw);
-        OutValue = (LengthSquared > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        return true;
+        return (LengthSquared > 1e-8f) ? glm::normalize(Raw) : Quat{1.0f, 0.0f, 0.0f, 0.0f};
     }
 };
 
@@ -413,20 +377,17 @@ struct FieldCodec<WorldPosition64> {
         return Json::MakeArray({Value.X, Value.Y, Value.Z});
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, WorldPosition64& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<WorldPosition64> FromJson(const Json& Value) {
         std::array<f64, 3> Parsed{};
         switch (ReadNumberArray(Value, std::span<f64>(Parsed))) {
             case NumberArrayRead::WrongShape:
-                OutError = "expected [x, y, z] float64 world position array";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected [x, y, z] float64 world position array");
             case NumberArrayRead::NotFinite:
-                OutError = "expected finite float64 world coordinates";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected finite float64 world coordinates");
             case NumberArrayRead::Ok:
                 break;
         }
-        OutValue = WorldPosition64{Parsed[0], Parsed[1], Parsed[2]};
-        return true;
+        return WorldPosition64{Parsed[0], Parsed[1], Parsed[2]};
     }
 };
 
@@ -438,17 +399,16 @@ struct FieldCodec<Uuid> {
         return Value.ToString();
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, Uuid& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<Uuid> FromJson(const Json& Value) {
         const std::string* Text = Value.AsString();
         if (Text == nullptr) {
-            OutError = "expected UUID string";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected UUID string");
         }
-        if (!Uuid::TryParse(*Text, OutValue)) {
-            OutError = "invalid UUID format (expected 8-4-4-4-12 hex)";
-            return false;
+        Uuid Parsed;
+        if (!Uuid::TryParse(*Text, Parsed)) {
+            return Fail(ErrorCode::InvalidData, "invalid UUID format (expected 8-4-4-4-12 hex)");
         }
-        return true;
+        return Parsed;
     }
 };
 
@@ -466,32 +426,28 @@ struct FieldCodec<std::vector<ElementType>> {
     static_assert(ElementKind != FieldKind::Array, "a list field holds single values, not lists");
 
     [[nodiscard]] static Json ToJson(const std::vector<ElementType>& Value) {
-        Json Result = Json::MakeArray();
+        Json Elements = Json::MakeArray();
         for (const ElementType& Element : Value) {
-            Result.PushBack(FieldCodec<ElementType>::ToJson(Element));
+            Elements.PushBack(FieldCodec<ElementType>::ToJson(Element));
         }
-        return Result;
+        return Elements;
     }
 
-    [[nodiscard]] static bool FromJson(const Json& Value, std::vector<ElementType>& OutValue, std::string& OutError) {
+    [[nodiscard]] static Result<std::vector<ElementType>> FromJson(const Json& Value) {
         if (!Value.IsArray()) {
-            OutError = "expected an array";
-            return false;
+            return Fail(ErrorCode::InvalidData, "expected an array");
         }
         const std::span<const Json> Elements = Value.Elements();
         std::vector<ElementType> Parsed;
         Parsed.reserve(Elements.size());
         for (usize Index = 0; Index < Elements.size(); ++Index) {
-            ElementType Element{};
-            std::string ElementError;
-            if (!FieldCodec<ElementType>::FromJson(Elements[Index], Element, ElementError)) {
-                OutError = std::format("element {}: {}", Index, ElementError);
-                return false;
+            Result<ElementType> Element = FieldCodec<ElementType>::FromJson(Elements[Index]);
+            if (!Element) {
+                return Fail(std::move(Element).error().WithContext(std::format("element {}", Index)));
             }
-            Parsed.push_back(std::move(Element));
+            Parsed.push_back(*std::move(Element));
         }
-        OutValue = std::move(Parsed);
-        return true;
+        return std::move(Parsed);
     }
 };
 
@@ -514,19 +470,16 @@ struct FieldDescriptor {
     // Editor drag step for one unit of mouse movement (TypeBuilder::Step); 0 = the editor's default.
     f64 Step = 0.0;
     std::function<Json(const void*)> ReadJson;
-    std::function<bool(void*, const Json&, std::string&)> WriteJson;
+    // Writes Value into the field of Instance; a value the field cannot take is InvalidData and leaves it unchanged.
+    std::function<Result<void>(void*, const Json&)> WriteJson;
 
     [[nodiscard]] bool HasRange() const noexcept {
         return Minimum.has_value() || Maximum.has_value();
     }
     [[nodiscard]] bool SupportsRange() const noexcept;
-    // Checks a number, or every number of an array, against Min/Max; false with a message naming the allowed range.
-    [[nodiscard]] static bool CheckLimits(
-        std::optional<f64> Min,
-        std::optional<f64> Max,
-        const Json& Value,
-        std::string& OutError
-    );
+    // Checks a number, or every number of an array, against Min/Max; InvalidData with a message naming the allowed
+    // range.
+    [[nodiscard]] static Result<void> CheckLimits(std::optional<f64> Min, std::optional<f64> Max, const Json& Value);
 
     [[nodiscard]] Json BuildJsonSchema() const;
 };
@@ -558,10 +511,11 @@ public:
 
     [[nodiscard]] Json ToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
 
-    [[nodiscard]] bool PatchFromJson(
+    // Writes every field PatchJson names, all or nothing; a field the type lacks, one without RequiredFlag or a value
+    // a field rejects is InvalidData (Refused for a missing flag).
+    [[nodiscard]] Result<void> PatchFromJson(
         void* Instance,
         const Json& PatchJson,
-        std::string& OutError,
         FieldFlags RequiredFlag = FieldFlags::None
     ) const;
 
@@ -626,9 +580,13 @@ public:
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson(Typed->*MemberPtr);
         };
-        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value, std::string& OutError) -> bool {
-            auto* Typed = static_cast<ClassType*>(RawInstance);
-            return FieldCodec<MemberType>::FromJson(Value, Typed->*MemberPtr, OutError);
+        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
+            Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+            if (!Parsed) {
+                return Fail(std::move(Parsed).error());
+            }
+            static_cast<ClassType*>(RawInstance)->*MemberPtr = *std::move(Parsed);
+            return {};
         };
         Descriptor.Fields.push_back(std::move(NewField));
         return *this;
@@ -650,10 +608,13 @@ public:
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return FieldCodec<MemberType>::ToJson((Typed->*NestedPtr).*MemberPtr);
         };
-        NewField.WriteJson = [NestedPtr,
-                              MemberPtr](void* RawInstance, const Json& Value, std::string& OutError) -> bool {
-            auto* Typed = static_cast<ClassType*>(RawInstance);
-            return FieldCodec<MemberType>::FromJson(Value, (Typed->*NestedPtr).*MemberPtr, OutError);
+        NewField.WriteJson = [NestedPtr, MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
+            Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+            if (!Parsed) {
+                return Fail(std::move(Parsed).error());
+            }
+            (static_cast<ClassType*>(RawInstance)->*NestedPtr).*MemberPtr = *std::move(Parsed);
+            return {};
         };
         Descriptor.Fields.push_back(std::move(NewField));
         return *this;
@@ -684,19 +645,17 @@ public:
             const auto* Typed = static_cast<const ClassType*>(RawInstance);
             return std::string(EnumName(Typed->*MemberPtr));
         };
-        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value, std::string& OutError) -> bool {
+        NewField.WriteJson = [MemberPtr](void* RawInstance, const Json& Value) -> Result<void> {
             const std::string* Wanted = Value.AsString();
             if (Wanted == nullptr) {
-                OutError = "expected an enum name string";
-                return false;
+                return Fail(ErrorCode::InvalidData, "expected an enum name string");
             }
             const std::optional<EnumType> Parsed = EnumFromName<EnumType>(*Wanted);
             if (!Parsed.has_value()) {
-                OutError = std::format("unknown enum value '{}'", *Wanted);
-                return false;
+                return Fail(ErrorCode::InvalidData, std::format("unknown enum value '{}'", *Wanted));
             }
             static_cast<ClassType*>(RawInstance)->*MemberPtr = *Parsed;
-            return true;
+            return {};
         };
 
         Descriptor.Fields.push_back(std::move(NewField));
@@ -751,10 +710,12 @@ private:
         PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.CppName);
         Last.Minimum = Min;
         Last.Maximum = Max;
-        std::function<bool(void*, const Json&, std::string&)> Inner = std::move(Last.WriteJson);
-        Last.WriteJson =
-            [Inner = std::move(Inner), Min, Max](void* RawInstance, const Json& Value, std::string& OutError) -> bool {
-            return FieldDescriptor::CheckLimits(Min, Max, Value, OutError) && Inner(RawInstance, Value, OutError);
+        std::function<Result<void>(void*, const Json&)> Inner = std::move(Last.WriteJson);
+        Last.WriteJson = [Inner = std::move(Inner), Min, Max](void* RawInstance, const Json& Value) -> Result<void> {
+            if (Result<void> Within = FieldDescriptor::CheckLimits(Min, Max, Value); !Within) {
+                return Within;
+            }
+            return Inner(RawInstance, Value);
         };
         return *this;
     }

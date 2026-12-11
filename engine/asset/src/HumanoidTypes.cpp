@@ -1281,9 +1281,8 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
         ReadSpringBones(SpringBones, Parsed.SpringBones);
     });
 
-    std::string Error;
-    if (!Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (OptionalSkeleton != nullptr) {
         Parsed.ResolveJointIndices(*OptionalSkeleton);

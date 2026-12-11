@@ -127,8 +127,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig("game://scenes/third_person_sample.scene.json", Module.get())));
     world::SystemScheduler& Systems = Engine.GetSystemScheduler();
-    std::string Error;
-    REQUIRE(Systems.Build(Error));
+    REQUIRE(Systems.Build());
     std::vector<std::vector<std::string>> Registered;
     Registered.reserve(world::StageCount<world::SystemStage>);
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
@@ -139,7 +138,7 @@ TEST_CASE(
     bool AnyStageReordered = false;
     for (const u64 Seed : ShuffleSeeds) {
         Systems.SetTieOrderSeed(Seed);
-        REQUIRE(Systems.Build(Error));
+        REQUIRE(Systems.Build());
         for (usize Stage = 0; Stage < Registered.size(); ++Stage) {
             AnyStageReordered =
                 AnyStageReordered || Systems.GetStageOrder(static_cast<world::SystemStage>(Stage)) != Registered[Stage];

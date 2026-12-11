@@ -1184,10 +1184,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     {
-        std::string GraphError;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     }
 
     world::World World;
@@ -1277,10 +1274,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     {
-        std::string GraphError;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     }
 
     world::World World;
@@ -1361,10 +1355,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     {
-        std::string GraphError;
-        REQUIRE(
-            Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-        );
+        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     }
     const f32 HalfLifeSec = Animation.GetAnimationGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);

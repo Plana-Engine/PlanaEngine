@@ -1,11 +1,14 @@
 #pragma once
 
-#include <string_view>
+#include <array>
+#include <type_traits>
 
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::physics {
 
@@ -97,20 +100,47 @@ struct SweepHit {
 };
 
 // One contact or trigger overlap of a physics step, written by physics.step as a World message
-// (plana/world/Message.h); game systems read them with Reads<CollisionMessage> and WorldRef.ReadMessages.
+// (plana/world/Message.h); game systems read them with Reads<CollisionMessage> and WorldRef.ReadMessages, and find
+// their own entity's side with SidesOf (below). EntityA is the lower EntityId of the pair; an entity without a body is
+// unset. WorldNormal points from A into B.
 struct CollisionMessage {
-    static constexpr std::string_view MessageName = "CollisionMessage";
+    using IsMessage = std::true_type;
 
-    world::EntityId EntityA{};
-    world::EntityId EntityB{};
+    world::EntityRef EntityA{};
+    world::EntityRef EntityB{};
     core::WorldPosition64 ContactPoint{};
     core::Vec3 WorldNormal{0.0f, 1.0f, 0.0f};
-    f32 NormalImpulse = 0.0f;
-    f32 RelativeSpeed = 0.0f;
+    f32 NormalImpulseNs = 0.0f;
+    f32 RelativeSpeedMps = 0.0f;
     SurfaceType SurfaceA = SurfaceType::Default;
     SurfaceType SurfaceB = SurfaceType::Default;
     bool IsTriggerOverlap = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// One side of a contact, seen from the entity Mine.
+struct ContactSide {
+    world::EntityId Mine{};
+    world::EntityId Other{};
+    // The contact normal pointing from Mine into Other.
+    core::Vec3 NormalToOther{0.0f, 1.0f, 0.0f};
+};
+
+// Both sides of Contact, resolved in SourceWorld (a World or a system view): A's, then B's. A rule about one kind of
+// entity goes over both and keeps the side whose Mine is that kind, so it never picks EntityA or EntityB by hand:
+//   for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
+//       if (const auto* Goal = WorldRef.TryGet<GoalComponent>(Side.Mine)) { ... Side.Other entered it ... }
+//   }
+template <typename SourceType>
+[[nodiscard]] std::array<ContactSide, 2> SidesOf(const SourceType& SourceWorld, const CollisionMessage& Contact) {
+    const world::EntityId EntityA = SourceWorld.Resolve(Contact.EntityA);
+    const world::EntityId EntityB = SourceWorld.Resolve(Contact.EntityB);
+    return {{
+        {.Mine = EntityA, .Other = EntityB, .NormalToOther = Contact.WorldNormal},
+        {.Mine = EntityB, .Other = EntityA, .NormalToOther = -Contact.WorldNormal},
+    }};
+}
 
 struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
