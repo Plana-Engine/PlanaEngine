@@ -3,6 +3,7 @@
 #include <chrono>
 #include <string>
 
+#include "TestUiFiles.h"
 #include "plana/core/Log.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -118,5 +119,69 @@ TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
     CHECK(FirstMs < FirstLayoutBudgetMs);
     CHECK(UnchangedMs < UnchangedFrameBudgetMs);
     CHECK(ChangedMs < ChangedFrameBudgetMs);
+#endif
+}
+
+namespace {
+
+// 500 text nodes in a wrapping row: a Hangul label and a number each ("아이템 17 x 3"), all different.
+void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
+    world::World& Entities = Ui.GetWorld();
+    ui::UiStringTable Table;
+    Table.Strings["item"] = "아이템 {index} x {count}";
+    Entities.SetResource(std::move(Table));
+    ui::NodeComponent RootNode{};
+    RootNode.Width = ui::UiLength::Percent(100.0f);
+    RootNode.Height = ui::UiLength::Percent(100.0f);
+    RootNode.FlexWrap = ui::UiFlexWrap::Wrap;
+    const world::EntityId Root = Entities.Spawn();
+    Entities.AddOrReplace<ui::NodeComponent>(Root, RootNode);
+    for (u32 Index = 0; Index < Count; ++Index) {
+        const world::EntityId Label = Entities.Spawn();
+        Entities.AddOrReplace<ui::NodeComponent>(Label, ui::NodeComponent{});
+        Entities.AddOrReplace<world::ChildOfComponent>(
+            Label,
+            world::ChildOfComponent{.Parent = Entities.MakeRef(Root)}
+        );
+        ui::TextComponent Text{.Key = "item"};
+        Text.Args.Set("index", core::Json(Index));
+        Text.Args.Set("count", core::Json(Index % 7u));
+        Entities.AddOrReplace<ui::TextComponent>(Label, std::move(Text));
+        Entities.AddOrReplace<ui::TextFontComponent>(Label, ui::TextFontComponent{.SizePixels = 18.0f});
+    }
+}
+
+// Budget: 1.5x twice the reference PC's best (Windows Release: the first frame of 500 new texts, their glyphs already
+// in the atlas, 2.7 ms; a frame with nothing changed 0.5 ms), since CI's hosted runners run up to about 2x slower.
+constexpr f64 FirstTextFrameBudgetMs = 2.7 * 2.0 * 1.5;
+constexpr f64 UnchangedTextFrameBudgetMs = 0.5 * 2.0 * 1.5;
+
+}  // namespace
+
+TEST_CASE("UI frame budget with 500 text nodes", "[ui][perf][text]") {
+    f64 FirstMs = 1.0e9;
+    for (u32 Run = 0; Run < 3; ++Run) {
+        ui::UiWorld Fresh(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
+        REQUIRE(ui::RegisterUi(Fresh));
+        // Loads the font and rasterizes every glyph the texts use, so the measured frame only shapes and places.
+        BuildTextNodes(Fresh, 10);
+        (void)MeasureUpdateMs(Fresh);
+        BuildTextNodes(Fresh, 500);
+        FirstMs = std::min(FirstMs, MeasureUpdateMs(Fresh));
+        REQUIRE(Fresh.GetDrawList().Commands.size() == 510u);
+    }
+
+    ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
+    REQUIRE(ui::RegisterUi(Ui));
+    BuildTextNodes(Ui, 500);
+    (void)MeasureUpdateMs(Ui);
+    f64 UnchangedMs = 1.0e9;
+    for (u32 Run = 0; Run < 5; ++Run) {
+        UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
+    }
+    PLANA_LOG_INFO(Test, "UI text perf: first {:.2f} ms, unchanged {:.2f} ms", FirstMs, UnchangedMs);
+#ifdef NDEBUG
+    CHECK(FirstMs < FirstTextFrameBudgetMs);
+    CHECK(UnchangedMs < UnchangedTextFrameBudgetMs);
 #endif
 }
