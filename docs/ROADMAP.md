@@ -328,9 +328,11 @@ flowchart TB
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
   - 해상도 대응: 길이는 1920×1080 기준 픽셀이고 `UiScale`이 화면에 맞춰 가로·세로 중 작은 비율 × 사용자 UI 크기로 늘이며, 남는 축은 퍼센트·flex가 채움.
     UI 루트는 `UiSafeArea`(창의 노치·둥근 모서리 + TV 오버스캔) 안에 배치 (완료)
+  - 화면 파일 `.ui.json`은 씬 형식 그대로(`schema_version`, `entities`)에 `scene_name` 대신 `screen` 이름을 두고, UI 컴포넌트와 `ChildOf`·`Visibility`만 담음.
+    씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
   - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.

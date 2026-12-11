@@ -326,6 +326,33 @@ u32 Runtime::PollShaderHotReload() {
     return 1;
 }
 
+core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
+    if (Self->Ui == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
+    }
+    std::string Text;
+    if (!Self->Vfs.ReadText(Path, Text)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("screen file not found: '{}'", Path));
+    }
+    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    if (!Parsed.has_value()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON syntax in screen file '{}'", Path));
+    }
+    if (core::Result<void> Loaded = Self->Ui->LoadScreen(Path, *Parsed); !Loaded) {
+        return Loaded;
+    }
+    if (Self->Config.EnableHotReload && Self->WatchedUiScreenLogicalPath != Path) {
+        if (!Self->WatchedUiScreenLogicalPath.empty()) {
+            Self->Watcher.UnwatchFile(Self->WatchedUiScreenLogicalPath);
+        }
+        Self->WatchedUiScreenLogicalPath = std::string(Path);
+        if (const std::string Physical = Self->Vfs.ResolveReadPath(Path); !Physical.empty()) {
+            (void)Self->Watcher.WatchFile(Path, Physical);
+        }
+    }
+    return {};
+}
+
 u32 Runtime::PollHotReload() {
     if (!Self->Config.EnableHotReload) {
         return 0;
@@ -377,6 +404,17 @@ u32 Runtime::PollHotReload() {
                     Event.LogicalPath,
                     Applied.error().Message
                 );
+            }
+        } else if (
+            Self->Ui != nullptr && !Self->WatchedUiScreenLogicalPath.empty() &&
+            Event.LogicalPath == Self->WatchedUiScreenLogicalPath
+        ) {
+            if (const core::Result<void> Screen = Self->Ui->LoadScreen(Event.LogicalPath, Parsed); Screen) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded UI screen '{}' (rev={})", Event.LogicalPath, Event.Revision);
+            } else {
+                PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
             }
         } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
             if (const core::Result<void> Applied = Self->EngineTuning.FromJson(Parsed)) {
