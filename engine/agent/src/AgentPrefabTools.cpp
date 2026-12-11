@@ -46,12 +46,11 @@ core::Result<std::optional<core::WorldPosition64>> ReadOptionalPosition(
     if (Value == nullptr || Value->IsNull()) {
         return std::optional<core::WorldPosition64>{};
     }
-    core::WorldPosition64 Position{};
-    std::string CoordinateError;
-    if (!core::FieldCodec<core::WorldPosition64>::FromJson(*Value, Position, CoordinateError)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Key, CoordinateError));
+    core::Result<core::WorldPosition64> Position = core::FieldCodec<core::WorldPosition64>::FromJson(*Value);
+    if (!Position) {
+        return core::Fail(std::move(Position).error().WithContext(Key));
     }
-    return std::optional<core::WorldPosition64>{Position};
+    return std::optional<core::WorldPosition64>{*Position};
 }
 
 // Smallest box around every point added, in world meters.
@@ -189,8 +188,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
 
     // Reads and checks the whole prefab and every instance Uuid before anything is created; a refusal leaves the world
     // untouched.
-    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
+        return core::Fail(std::move(Spawned).error());
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     if (HasLookAt) {
@@ -255,8 +254,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     }
 
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
-    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
+        return core::Fail(std::move(Spawned).error());
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     WorldRef.SyncTransforms();
@@ -333,10 +332,11 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
             )
         );
     }
-    core::Json Prefab;
-    if (std::string Error; !world::BuildPrefabFromEntities(WorldRef, Root, Prefab, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    core::Result<core::Json> Built = world::BuildPrefabFromEntities(WorldRef, Root);
+    if (!Built) {
+        return core::Fail(std::move(Built).error());
     }
+    core::Json Prefab = *std::move(Built);
 
     // The instance that replaces the selection keeps its uuid, name, placement and parent.
     world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PathText), .RootUuid = RootUuid};
@@ -359,13 +359,9 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
         return core::Fail(core::ErrorCode::IoFailed, std::format("could not write '{}'", PathText));
     }
     // The file must read back as a valid prefab before the selection becomes an instance of it.
-    std::string ReadError;
-    if (WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab, ReadError) == nullptr) {
+    if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab); !ReadBack) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("the new prefab does not read back, so nothing changed: {}", ReadError)
-        );
+        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
 
     const std::vector<world::EntityId> Selection = WorldRef.CollectWithDescendants(Root);
@@ -376,13 +372,13 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
         TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Entity));
     }
     (void)WorldRef.Despawn(Root);
-    if (std::string Error; !world::SpawnPrefabNow(WorldRef, Spawn, Error)) {
+    if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
         return core::Fail(
-            core::ErrorCode::InvalidData,
+            Spawned.error().Code,
             std::format(
                 "'{}' was written but the instance could not replace the selection (undo the reply to get it back): {}",
                 PathText,
-                Error
+                Spawned.error().Message
             )
         );
     }

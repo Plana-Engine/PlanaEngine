@@ -133,12 +133,9 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
-    std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
-        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
-        PatchError
+        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})")
     ));
-    CHECK(PatchError.empty());
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
@@ -361,12 +358,9 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     };
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
-    std::string Error;
-    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
-    REQUIRE(
-        EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error)
-    );
-    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}, Error));
+    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}));
+    REQUIRE(EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}));
+    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -516,17 +510,17 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
-    std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(
-        Entity,
-        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
-        Error
-    ));
-    CHECK(Error.find("AnimatorRuntime") != std::string::npos);
+    const plana::core::Result<void> Applied =
+        World.ApplyEntityComponentsJson(Entity, plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}});
+    REQUIRE_FALSE(Applied);
+    CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
+    CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
     (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
-    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"}, Error));
+    const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
+    REQUIRE_FALSE(Removed);
+    CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) != nullptr);
 }
 
@@ -868,6 +862,70 @@ TEST_CASE("Runtime excludes timing warm-up frames from wall-clock and CPU stage 
     }
 }
 
+TEST_CASE("Each fixed-tick stage's CPU time counts under that stage", "[runtime][perf]") {
+    using plana::world::SystemStage;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    constexpr double StallMs = 20.0;
+    const plana::test::ScopedTestSystem Stall(
+        EngineRuntime,
+        {
+            .Name = "test.input_stall",
+            .Stage = SystemStage::Input,
+            .Run = [](plana::world::SystemContext&) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            },
+        }
+    );
+
+    REQUIRE(EngineRuntime.StepFrame());
+    const auto& Timings = EngineRuntime.GetStats().StageTimings;
+    CHECK(Timings[static_cast<plana::usize>(SystemStage::Input)].LastMs >= StallMs);
+    CHECK(Timings[static_cast<plana::usize>(SystemStage::PrePhysics)].LastMs < StallMs);
+}
+
+TEST_CASE("A frame stops when its system schedule does not build", "[runtime][scheduler]") {
+    using plana::world::SystemStage;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.DeterministicClock = true;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    REQUIRE(EngineRuntime.StepFrame());
+    const plana::u64 TicksBefore = EngineRuntime.GetStats().SimTicksExecuted;
+    {
+        // Each waits for the other: no order exists.
+        const plana::test::ScopedTestSystem First(
+            EngineRuntime,
+            {
+                .Name = "test.cycle_first",
+                .Stage = SystemStage::PrePhysics,
+                .After = {"test.cycle_second"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        const plana::test::ScopedTestSystem Second(
+            EngineRuntime,
+            {
+                .Name = "test.cycle_second",
+                .Stage = SystemStage::PrePhysics,
+                .After = {"test.cycle_first"},
+                .Run = [](plana::world::SystemContext&) {},
+            }
+        );
+        CHECK_FALSE(EngineRuntime.StepFrame());
+        CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore);
+    }
+    // Without the cycle the next frame runs again.
+    CHECK(EngineRuntime.StepFrame());
+    CHECK(EngineRuntime.GetStats().SimTicksExecuted == TicksBefore + 1u);
+}
+
 TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "[runtime][perf][agent]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -963,9 +1021,8 @@ namespace {
     Config.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Config));
 
-    std::string Error;
-    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
-    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
+    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json"));
+    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json"));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"

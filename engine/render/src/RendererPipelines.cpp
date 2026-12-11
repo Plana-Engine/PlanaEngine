@@ -8,7 +8,7 @@
 #include "RendererGpuTypes.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Log.h"
-#include "plana/render/OverlayTypes.h"
+#include "plana/core/UiDrawList.h"
 
 namespace plana::render {
 
@@ -1044,7 +1044,7 @@ using rhi::ShaderStage;
                     {.Location = 1, .AttributeFormat = rhi::Format::RG32Float, .OffsetBytes = 8},
                     {.Location = 2, .AttributeFormat = rhi::Format::RGBA8Unorm, .OffsetBytes = 16},
                 },
-            .VertexStrideBytes = sizeof(OverlayVertex),
+            .VertexStrideBytes = sizeof(core::UiVertex),
             .ColorAttachmentFormats = {rhi::Format::RGBA8Unorm},
             .DepthTestEnable = false,
             .DepthWriteEnable = false,

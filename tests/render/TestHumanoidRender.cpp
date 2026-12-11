@@ -129,13 +129,12 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
 
     // 4. Verify SelectionOutline on morphed+skinned VrmHeroine and Skeleton Debug Draw lines!
     TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
-    std::string PatchError;
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", true}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", true}}));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
     CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted >= 40u);
     TargetRenderer->SetSelectedEntityId(0ULL);
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", false}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_humanoid_skeleton", false}}));
 
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on VrmHeroine (eyes ~1.41 m)!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
@@ -264,9 +263,8 @@ TEST_CASE(
         }
     }
 
-    std::string PatchError;
-    REQUIRE(Engine.GetEngineTuning().PatchFromJson(core::Json{{"enable_animation_lod_throttling", true}}, PatchError));
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", -1}}, PatchError));
+    REQUIRE(Engine.GetEngineTuning().PatchFromJson(core::Json{{"enable_animation_lod_throttling", true}}));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", -1}}));
 
     // Warm up streaming + PSOs + IBL bake.
     REQUIRE(Engine.StepFrames(6) == 6ULL);
@@ -286,7 +284,7 @@ TEST_CASE(
     CHECK(TargetRenderer->GetLastFrameStats().InstancesSubmitted >= 56u);
 
     // Force all 56 humanoids to LOD0 and verify automatic distance LOD reduced triangle count!
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", 0}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"force_mesh_lod", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const u32 ForcedLod0Triangles = TargetRenderer->GetLastFrameStats().TrianglesSubmitted;
     CHECK(LodTriangles < ForcedLod0Triangles);

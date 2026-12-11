@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
@@ -287,18 +288,19 @@ public:
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
 
     // Declarative .scene.json and Tuning management (auto-registers files for Hot Reload).
-    [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    // A missing file is NotFound, a file that is not a valid scene InvalidData.
+    [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     // Writes the loaded scene file (re-read from disk; an empty scene after ClearWorldScene) with the recorded
     // authored changes (GetSceneEdits) applied, so values the simulation moved are never saved (AGENTS.md
     // rule `shared-editor-commands`). Saving to the loaded file clears the recorded changes. OutSkipped (optional)
-    // receives edited entities that are neither in the file nor spawned through the change set.
+    // receives edited entities that are neither in the file nor spawned through the change set. A file that cannot be
+    // written is IoFailed.
     // Edits made inside prefab instances are not written to the scene: they are saved into their prefab files first
     // and every live instance of those prefabs takes them (world::TakePrefabPatchBacks, PrefabLibrary::Reload);
     // OutPrefabs (optional) receives the prefab files written, with their live instance counts. When a prefab file
     // cannot take the edits nothing is written.
-    [[nodiscard]] bool SaveScene(
+    [[nodiscard]] core::Result<void> SaveScene(
         std::string_view LogicalOrPhysicalPath,
-        std::string& OutError,
         std::vector<core::Uuid>* OutSkipped = nullptr,
         std::vector<world::PrefabPatchBack>* OutPrefabs = nullptr
     );
@@ -310,8 +312,8 @@ public:
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
-    [[nodiscard]] bool LoadTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
-    [[nodiscard]] bool SaveTuning(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] core::Result<void> LoadTuning(std::string_view LogicalOrPhysicalPath);
+    [[nodiscard]] core::Result<void> SaveTuning(std::string_view LogicalOrPhysicalPath);
     u32 PollHotReload();
     // DevTools Ctrl+R: the next Hot Reload poll runs this frame, re-reads every watched file by content (not by
     // timestamp) and reloads the cooked asset manifest, for changes the file watch missed.
@@ -417,20 +419,17 @@ public:
     [[nodiscard]] core::Json BuildCaptureMetadata();
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
-    // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one.
-    [[nodiscard]] bool BuildInputRecording(core::Json& OutRecording, std::string& OutError);
+    // asked. BuildInputRecording returns it as a .replay.json document whose expected end state is the current one;
+    // Refused before the first recorded tick.
+    [[nodiscard]] core::Result<core::Json> BuildInputRecording();
     // Puts the recording's start state back (tuning, the scene with its unsaved changes as they were, tick number,
     // world seed; current unsaved scene changes are dropped like scene_reload) and from the next frame feeds the
     // recorded ticks instead of live input. Ticks before the last WatchLastSec run fast without sound (a negative
     // value plays everything at the play speed). Live pause and single steps still work. At the end the simulation
-    // pauses and InspectReplay reports whether the state matches the recording's end. OutResult: tick counts and
-    // warnings (e.g. changes made during the recording that a replay does not repeat).
-    [[nodiscard]] bool StartReplay(
-        const core::Json& Recording,
-        f64 WatchLastSec,
-        core::Json& OutResult,
-        std::string& OutError
-    );
+    // pauses and InspectReplay reports whether the state matches the recording's end. Returns tick counts and
+    // warnings (e.g. changes made during the recording that a replay does not repeat); a file that cannot be replayed
+    // is InvalidData.
+    [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
     // Stops feeding recorded input; live input drives the following ticks.
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
@@ -477,6 +476,60 @@ private:
     void WatchShaderSources();
     [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
+
+    // StepFrame's parts, in the order it runs them (RuntimeFrame.cpp, which defines these types).
+    struct FrameClock;
+    struct StageTimes;
+    struct TickPace;
+    struct TickTime;
+    struct FixedTicksResult;
+    // False when a boundary hook asked to quit.
+    [[nodiscard]] bool RunBoundaryHooks();
+    [[nodiscard]] FrameClock AdvanceFrameClock();
+    // Input stage: Hot Reload, platform events, BeforeTicks hooks, input latch and free camera. Empty on quit.
+    [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
+    void PollHotReloadIfDue();
+    void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
+    // The frame's fixed ticks; empty when a stage failed.
+    [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
+        FrameContext& Context,
+        const FrameClock& Clock,
+        StageTimes& Stages
+    );
+    // One tick; its game time, or empty when a stage failed.
+    [[nodiscard]] std::optional<f64> RunFixedTick(
+        FrameContext& Context,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        u32 TickOffset,
+        StageTimes& Stages
+    );
+    // The tick's actions (from the recording while replaying, which also sets the tick's time), recorded if recording.
+    [[nodiscard]] platform::ResolvedInputActions ResolveTickInput(
+        platform::InputFrame& Input,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        u32 TickOffset,
+        TickTime& InOutTime
+    );
+    void PublishTickResources(
+        u64 Tick,
+        const FrameClock& Clock,
+        const TickPace& Pace,
+        const TickTime& Time,
+        platform::ResolvedInputActions&& TickInput
+    );
+    // Every fixed-tick stage of world::SystemStage in order.
+    [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
+    [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
+    void DropUntakenRequests(u64 Tick);
+    // The world::FrameTime resource and the look the first-person camera drawn between ticks turns by.
+    void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
+    void UpdatePendingRigLook(const platform::InputFrame& Input, f64 InterpolationAlpha);
+    // RenderSync stage, BeforeRender hooks, the renderer.
+    [[nodiscard]] bool RunFrameStages(const FrameContext& Context, StageTimes& Stages);
+    void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
+
     void RecordStageDuration(world::SystemStage Stage, f64 DurationMs, bool IsTimedFrame) noexcept;
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     // Inspect "ticks": ticks per frame, tick CPU time against its budget, dropped simulation time (RuntimeStats).
@@ -501,11 +554,10 @@ private:
     void UpdateMouseLock(platform::InputFrame& Input);
 
     // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
-    [[nodiscard]] bool LoadSceneJson(
+    [[nodiscard]] core::Result<void> LoadSceneJson(
         std::string_view LogicalPath,
         const core::Json& Root,
-        std::string Text,
-        std::string& OutError
+        std::string Text
     );
     // Input recording and replay steps of the fixed-tick loop (RuntimeReplay.cpp).
     void BeginInputRecording();

@@ -839,8 +839,8 @@ struct Renderer::ImplState {
         std::array<rhi::BufferHandle, FrameRingSlots> OverlayIndexBuffers{};
         usize OverlayVertexCapacity = 0;
         usize OverlayIndexCapacity = 0;
-        OverlayDrawList PendingOverlay{};
-        std::vector<OverlayDrawCommand> ActiveOverlayCommands;
+        core::UiDrawList PendingOverlay{};
+        std::vector<core::UiDrawCommand> ActiveOverlayCommands;
         u32 ActiveOverlayDisplayW = 0;
         u32 ActiveOverlayDisplayH = 0;
     };

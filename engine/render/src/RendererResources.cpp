@@ -129,11 +129,14 @@ void Renderer::ImplState::EnsureTonyLut() {
     if (std::ifstream File(LutPath, std::ios::binary); File) {
         Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());
     }
-    DecodedLut3D Lut;
+    const core::Result<DecodedLut3D> Decoded = DecodeRgb9e5DdsLut(Bytes);
     std::string Error;
     if (Bytes.empty()) {
         Error = "file not found";
-    } else if (DecodeRgb9e5DdsLut(Bytes, Lut, Error)) {
+    } else if (!Decoded) {
+        Error = Decoded.error().Message;
+    } else {
+        const DecodedLut3D& Lut = *Decoded;
         const std::vector<u16> Strip = BuildLutStripRgba16F(Lut);
         const rhi::TextureHandle NewTexture = RhiDevice.CreateTexture(
             rhi::TextureDescription{
@@ -246,7 +249,7 @@ bool Renderer::ImplState::EnsureOverlayBufferCapacity(usize NeededVertices, usiz
         }
         Overlay.OverlayVertexBuffers[Slot] = RhiDevice.CreateBuffer(
             rhi::BufferDescription{
-                .SizeBytes = NewVertexCap * sizeof(OverlayVertex),
+                .SizeBytes = NewVertexCap * sizeof(core::UiVertex),
                 .Usage = rhi::BufferUsage::Vertex,
                 .Memory = rhi::MemoryUsage::CpuToGpu,
                 .DebugName = "OverlayDynamicVB",

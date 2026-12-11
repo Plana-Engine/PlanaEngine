@@ -107,25 +107,22 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     // or Vulkan Validation errors
     Session.Shutdown();
     {
-        plana::render::OverlayDrawList HeavyOverlay{};
+        plana::core::UiDrawList HeavyOverlay{};
         HeavyOverlay.DisplayWidth = 960;
         HeavyOverlay.DisplayHeight = 540;
         constexpr plana::u32 QuadCount = 17000u;  // 68,000 vertices (> 65,535 16-bit limit)
         HeavyOverlay.Vertices.resize(static_cast<plana::usize>(QuadCount) * 4ULL);
         HeavyOverlay.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
         HeavyOverlay.Commands.push_back(
-            plana::render::OverlayDrawCommand{
+            plana::core::UiDrawCommand{
                 .FirstIndex = 0u,
                 .IndexCount = 6u,
                 .VertexOffset = static_cast<plana::i32>((QuadCount - 1u) * 4u),
-                .ScissorX = -20,
-                .ScissorY = -15,
-                .ScissorWidth = 80u,
-                .ScissorHeight = 60u,
-                .BindlessTextureIndex = plana::rhi::Device::InvalidBindlessIndex,
+                .Scissor = {.X = -20, .Y = -15, .Width = 80u, .Height = 60u},
+                .BindlessTextureIndex = plana::core::UiNoTexture,
             }
         );
-        Engine.GetRenderer()->SetOverlayDrawList(std::move(HeavyOverlay));
+        Engine.GetRenderer()->SetUiDrawList(std::move(HeavyOverlay));
         REQUIRE(Engine.GetRenderer()->RenderFrame(false));
     }
 
@@ -357,8 +354,7 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
         REQUIRE(std::ranges::find(Scenes, "engine://local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
     }
 
-    std::string Error;
-    REQUIRE(Session.LoadScene(Chosen, Error));
+    REQUIRE(Session.LoadScene(Chosen));
     REQUIRE(Session.GetScenePath() == Chosen);
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
@@ -370,10 +366,14 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     REQUIRE(MeshCount > 0u);
 
     // A failed load keeps the current scene and save path
-    REQUIRE(!Session.LoadScene("engine://scenes/does_not_exist.scene.json", Error));
-    REQUIRE(!Error.empty());
+    const plana::core::Result<void> Missing = Session.LoadScene("engine://scenes/does_not_exist.scene.json");
+    REQUIRE_FALSE(Missing);
+    CHECK(Missing.error().Code == plana::core::ErrorCode::InvalidData);
+    REQUIRE_FALSE(Missing.error().Message.empty());
     REQUIRE(Session.GetScenePath() == Chosen);
-    REQUIRE(!Session.LoadScene("", Error));
+    const plana::core::Result<void> Empty = Session.LoadScene("");
+    REQUIRE_FALSE(Empty);
+    CHECK(Empty.error().Message == "Scene path is empty");
 
     Session.Shutdown();
     Engine.Shutdown();
@@ -415,8 +415,7 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     // Play, then load another scene: it opens paused again, not yet played.
     Engine.SetSimulationPaused(false);
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
-    std::string Error;
-    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json", Error));
+    REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 

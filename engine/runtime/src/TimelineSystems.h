@@ -6,6 +6,7 @@
 
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/Result.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
@@ -66,11 +67,10 @@ private:
 // runtime.timeline (Input, right after audio.update): drives every TimelineComponent's performer, camera and light from
 // the audio clock (RuntimeTimeline.cpp). Puts Timelines in TargetWorld as an engine service; Timelines must outlive
 // TargetWorld's use of it.
-[[nodiscard]] bool AddTimelineSystems(
+[[nodiscard]] core::Result<void> AddTimelineSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    TimelinePlayer& Timelines,
-    std::string& OutError
+    TimelinePlayer& Timelines
 );
 
 }  // namespace plana::runtime

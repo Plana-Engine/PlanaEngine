@@ -388,8 +388,8 @@ core::Result<VrmExtractedMetadata> ExtractVrmAndMorphMetadata(const core::Json& 
             ReadVrm0(Vrm, Meta);
         });
     });
-    if (std::string Error; !Gltf.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Gltf.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return Meta;
 }

@@ -82,7 +82,8 @@ struct MotionVariant {
         Item.Read("profile", Out.Profile);
         Item.ReadRaw("fields", Out.Fields);
     });
-    if (!Reader.Finish(OutError)) {
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        OutError = std::move(Read).error().Message;
         return false;
     }
     if (!Parsed.PlayerComponents.IsObject()) {
@@ -153,9 +154,10 @@ struct MotionVariant {
     std::string& OutError
 ) {
     world::World& World = Engine.GetWorld();
-    if (std::string PatchError;
-        !World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, PatchError, core::FieldFlags::LiveTunable)) {
-        OutError = std::format("{}: player_components: {}", Variant.Id, PatchError);
+    if (const core::Result<void> Patched =
+            World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, core::FieldFlags::LiveTunable);
+        !Patched) {
+        OutError = std::format("{}: player_components: {}", Variant.Id, Patched.error().Message);
         return false;
     }
     const auto* GraphPlayer = World.TryGet<anim::AnimationGraphPlayerComponent>(Player);
@@ -171,10 +173,10 @@ struct MotionVariant {
         } else if (Profile.empty() && Patch.Domain == "animation_graph") {
             Profile = GraphPlayer->Profile;
         }
-        core::Json Result;
-        std::string PatchError;
-        if (!Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile, Result, PatchError)) {
-            OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, PatchError);
+        if (const core::Result<core::Json> Patched =
+                Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile);
+            !Patched) {
+            OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, Patched.error().Message);
             return false;
         }
     }

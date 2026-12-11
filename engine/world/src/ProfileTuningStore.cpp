@@ -11,55 +11,50 @@
 
 namespace plana::world {
 
-bool ReadProfileTuningFile(
+core::Result<ProfileTuningFile> ReadProfileTuningFile(
     const core::Json& RootJson,
     const ProfileTuningPolicy& Policy,
-    std::string_view Label,
-    ProfileTuningFile& OutFile,
-    std::string& OutError
+    std::string_view Label
 ) {
     if (!RootJson.IsObject()) {
-        OutError = std::format("{} root must be a JSON object", Label);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} root must be a JSON object", Label));
     }
     ProfileTuningFile File;
     for (const auto& [Key, Value] : RootJson.Members()) {
         if (Key == "schema_version") {
             if (!Value.IsInteger()) {
-                OutError = "schema_version must be an integer";
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, "schema_version must be an integer");
             }
             const i32 Version = Value.AsI32().value_or(0);
             if (Policy.StrictSchemaVersion ? (Version != Policy.SchemaVersion) : (Version < 1)) {
-                OutError = std::format("unsupported {} schema_version {}", Label, Version);
-                return false;
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("unsupported {} schema_version {}", Label, Version)
+                );
             }
         } else if (Key == "default_profile") {
             if (!Value.IsString() || Value.AsString()->empty()) {
-                OutError = "default_profile must be a non-empty string";
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, "default_profile must be a non-empty string");
             }
             File.DefaultProfile = *Value.AsString();
         } else if (Key == "profiles") {
             if (!Value.IsObject()) {
-                OutError = "'profiles' must be a JSON object";
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, "'profiles' must be a JSON object");
             }
             for (const auto& [ProfileName, ProfileFields] : Value.Members()) {
                 File.Profiles.emplace_back(ProfileName, &ProfileFields);
             }
         } else {
-            OutError =
-                std::format("unknown {} key '{}' (a file holds schema_version, default_profile, profiles)", Label, Key);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("unknown {} key '{}' (a file holds schema_version, default_profile, profiles)", Label, Key)
+            );
         }
     }
     if (File.Profiles.empty() && Policy.RequireProfileOnLoad) {
-        OutError = std::format("{} must contain at least one profile", Label);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must contain at least one profile", Label));
     }
-    OutFile = std::move(File);
-    return true;
+    return File;
 }
 
 namespace profile_tuning_detail {

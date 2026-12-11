@@ -12,7 +12,7 @@
 
 **비교 축**: 유지(retained)/즉시(immediate) 모드, 레이아웃 모델, 데이터 바인딩, 애니메이션·트윈, 텍스트·CJK 폰트, 2D-in-3D(월드 공간 UI), 입력·게임패드, ECS 적합성, AI 에이전트 친화성(AI가 고칠 수 있는 선언적 파일, 자동 테스트), 라이선스.
 
-**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP의 타임라인·오디오 클럭, 틱 스냅샷 리와인드, `plana::ui`, ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `engine/render/include/plana/render/OverlayTypes.h`(`OverlayDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world_query`, `render_capture`, `sim_step` 등).
+**Plana 쪽 기준**: `main` e0e48e4의 ROADMAP의 타임라인·오디오 클럭, 틱 스냅샷 리와인드, `plana::ui`, ARCHITECTURE 3.4(`UiSync → UiDrawList`, `UiOverlayPass`), `OverlayDrawList`(지금 `engine/core/include/plana/core/UiDrawList.h`의 `core::UiDrawList`), `plana::platform::InputActionMap`/`InputFrame`, 에이전트 명령(`world_query`, `render_capture`, `sim_step` 등).
 
 **출처 표기**
 - **[문서]**: 공식 문서·README·공식 블로그·발표 보도 원문을 이번에 읽고 확인한 내용.

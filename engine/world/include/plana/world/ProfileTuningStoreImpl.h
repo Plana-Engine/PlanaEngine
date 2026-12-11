@@ -25,16 +25,16 @@ template <typename Traits>
 
 // Patches then validates a staged copy, so `InOutProfile` only changes on success.
 template <typename Traits>
-[[nodiscard]] bool PatchProfile(typename Traits::Params& InOutProfile, const core::Json& Patch, std::string& OutError) {
+[[nodiscard]] core::Result<void> PatchProfile(typename Traits::Params& InOutProfile, const core::Json& Patch) {
     typename Traits::Params Staged = InOutProfile;
-    if (!Traits::Params::DescribeType().PatchFromJson(&Staged, Patch, OutError)) {
-        return false;
+    if (core::Result<void> Written = Traits::Params::DescribeType().PatchFromJson(&Staged, Patch); !Written) {
+        return Written;
     }
-    if (!Traits::Validate(Staged, OutError)) {
-        return false;
+    if (core::Result<void> Valid = Traits::Validate(Staged); !Valid) {
+        return Valid;
     }
     InOutProfile = std::move(Staged);
-    return true;
+    return {};
 }
 
 }  // namespace profile_tuning_detail
@@ -102,11 +102,12 @@ core::Json ProfileTuningStore<Traits>::ToJson() const {
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::FromJson(const core::Json& RootJson, std::string& OutError) {
-    ProfileTuningFile File;
-    if (!ReadProfileTuningFile(RootJson, Traits::Policy, Traits::DomainKey(), File, OutError)) {
-        return false;
+core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJson) {
+    core::Result<ProfileTuningFile> Read = ReadProfileTuningFile(RootJson, Traits::Policy, Traits::DomainKey());
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
     }
+    ProfileTuningFile File = *std::move(Read);
     ProfileTuningStore Staged = *this;
     Staged.Profiles.clear();
     if (Traits::Policy.ResetFallbackOnLoad) {
@@ -117,9 +118,9 @@ bool ProfileTuningStore<Traits>::FromJson(const core::Json& RootJson, std::strin
     }
     for (const auto& [ProfileName, ProfileFields] : File.Profiles) {
         ParamsType Profile = Staged.FallbackProfile;
-        if (!profile_tuning_detail::PatchProfile<Traits>(Profile, *ProfileFields, OutError)) {
-            OutError = std::format("profile '{}': {}", ProfileName, OutError);
-            return false;
+        if (core::Result<void> Patched = profile_tuning_detail::PatchProfile<Traits>(Profile, *ProfileFields);
+            !Patched) {
+            return core::Fail(std::move(Patched).error().WithContext(std::format("profile '{}'", ProfileName)));
         }
         Staged.Profiles[ProfileName] = std::move(Profile);
     }
@@ -131,68 +132,60 @@ bool ProfileTuningStore<Traits>::FromJson(const core::Json& RootJson, std::strin
     }
     Staged.Revision = Revision + 1u;
     *this = std::move(Staged);
-    return true;
+    return {};
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::PatchFromJson(
+core::Result<void> ProfileTuningStore<Traits>::PatchFromJson(
     const core::Json& FieldPatch,
-    std::string& OutError,
     std::string_view ProfileName
 ) {
     const std::string_view Label = Traits::DomainKey();
     if (!FieldPatch.IsObject()) {
-        OutError = std::format("{} patch must be a JSON object of fields", Label);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} patch must be a JSON object of fields", Label));
     }
     const std::string TargetName = ProfileName.empty() ? DefaultProfileName : std::string(ProfileName);
     const auto Target = Profiles.find(TargetName);
     if (Target == Profiles.end()) {
-        OutError = std::format("{} has no profile '{}'", Label, TargetName);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("{} has no profile '{}'", Label, TargetName));
     }
-    if (!profile_tuning_detail::PatchProfile<Traits>(Target->second, FieldPatch, OutError)) {
-        return false;
+    if (core::Result<void> Patched = profile_tuning_detail::PatchProfile<Traits>(Target->second, FieldPatch);
+        !Patched) {
+        return Patched;
     }
     if (TargetName == DefaultProfileName) {
         FallbackProfile = Target->second;
     }
     ++Revision;
-    return true;
+    return {};
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::LoadFromFile(
+core::Result<void> ProfileTuningStore<Traits>::LoadFromFile(
     const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("failed reading '{}'", LogicalOrPhysicalPath));
     }
     std::optional<core::Json> ParsedText = core::Json::Parse(RawText);
     if (!ParsedText.has_value()) {
-        OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", LogicalOrPhysicalPath));
     }
-    const core::Json& Parsed = *ParsedText;
-    return FromJson(Parsed, OutError);
+    return FromJson(*ParsedText);
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::SaveToFile(
+core::Result<void> ProfileTuningStore<Traits>::SaveToFile(
     platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) const {
     const std::string Dump = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing '{}'", LogicalOrPhysicalPath));
     }
-    return true;
+    return {};
 }
 
 template <typename Traits>

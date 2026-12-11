@@ -406,7 +406,7 @@ flowchart TB
     DLL 플러그인은 쓰지 않음
   - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외)
   - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
-  - 2D 그리기 목록은 DevTools와 같은 하나(지금 `render::OverlayDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 그 타입을 렌더 아래 모듈로 옮김.
+  - 2D 그리기 목록은 DevTools와 같은 하나(`core::UiDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 `core`에 둠 (완료)
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
   - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
   - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고, `UiTransition`이 움직임
@@ -418,7 +418,7 @@ flowchart TB
     Headless 테스트는 UI 시계를 직접 정해 애니메이션 중간 프레임 Golden도 결정적으로 비교
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  `OverlayDrawList` 아래로 옮기기 -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.
@@ -757,7 +757,7 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
   4. **시스템 안 데이터 병렬**: 엔티티가 많은 시스템은 `Each` 대상을 청크로 나눠 `JobSystem`에서 병렬 처리합니다.
      청크 결과는 EntityId 순서로 합쳐 결과가 스레드 수와 상관없이 같게 합니다.
   5. **같은 단계 시스템 병렬 실행**: 4 뒤에도 한 단계에 서로 순서가 없는 시스템이 많이 쌓였을 때만 켭니다.
-     먼저 갖출 것: 읽기·쓰기를 구분하는 접근 API와 접근 검사(지금은 건드렸는지만 기록), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록.
+     먼저 갖출 것: 모든 시스템이 읽기·쓰기를 나눠 선언하는 타입 뷰(뷰가 컴파일 단계에서 선언 밖 접근을 막으므로 런타임 접근 검사는 두지 않음), 엔티티 생성·컴포넌트 추가·제거를 정해진 순서로 나중에 적용하는 명령 버퍼(지금은 파괴만), World 리소스 접근 기록.
      순서는 지금처럼 `After`/`Before` 선언으로만 정하고, 접근이 겹치지 않는 시스템만 동시에 돌립니다.
 - **완료 조건 밖 후보: 잡 우선순위와 IO 스레드 (`plana::core`, `plana::asset`)**: 스트리밍의 파일 읽기·압축 해제를 프레임용 워커와 나눕니다.
   블로킹 파일 읽기는 IO 전용 스레드에서, 해제·파싱은 낮은 우선순위 잡으로 돌려 애니메이션·물리 잡을 밀어내지 않게 합니다(Bevy IO·AsyncCompute 풀, UE 태스크 우선순위).

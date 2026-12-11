@@ -5,7 +5,6 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
-#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -24,6 +23,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/SourceConventions.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
@@ -97,12 +97,10 @@ public:
         return Offset >= Bytes.size();
     }
 
-    template <typename T>
+    // Past the end reads as zero; callers check Has() or the section count first.
+    template <core::PodType T>
     [[nodiscard]] T Read() {
-        T Value{};
-        if (Has(sizeof(T))) {
-            std::memcpy(&Value, Bytes.data() + Offset, sizeof(T));
-        }
+        const T Value = core::ReadPod<T>(Bytes, Offset).value_or(T{});
         Offset += sizeof(T);
         return Value;
     }
@@ -116,18 +114,15 @@ public:
 
     template <usize N>
     void ReadBytes(std::array<u8, N>& Out) {
-        if (Has(N)) {
-            std::memcpy(Out.data(), Bytes.data() + Offset, N);
-        }
-        Offset += N;
+        Out = Read<std::array<u8, N>>();
     }
 
     // Fixed-size name field: the bytes before the first NUL.
     [[nodiscard]] std::string ReadName(usize FieldBytes) {
         std::string Name;
         if (Has(FieldBytes)) {
-            const auto* const First = reinterpret_cast<const char*>(Bytes.data() + Offset);
-            Name.assign(First, std::find(First, First + FieldBytes, '\0'));
+            const std::string_view Field = core::AsText(Bytes.subspan(Offset, FieldBytes));
+            Name = Field.substr(0, Field.find('\0'));
         }
         Offset += FieldBytes;
         return Name;
@@ -558,8 +553,8 @@ struct BindModelSource {
             Mmd.ReadArray("morphs", Out.Morphs, ReadRigMorph);
         });
     });
-    if (std::string Error; !Root.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Root.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     if (!Out.HasRig) {
         return core::Fail(
@@ -1108,8 +1103,7 @@ core::Result<VmdCookSummary> CookVmdFile(
     }
     VmdCookOptions Resolved = Options;
     Resolved.ModelPrefix = ResolveModelPrefix(Options.ModelPrefix, ModelPath);
-    const std::span<const u8> VmdBytes(reinterpret_cast<const u8*>(VmdText.data()), VmdText.size());
-    core::Result<BakedVmdMotion> Baked = BakeVmdMotion(VmdBytes, ModelText, Resolved);
+    core::Result<BakedVmdMotion> Baked = BakeVmdMotion(core::TextBytes(VmdText), ModelText, Resolved);
     if (!Baked) {
         return core::Fail(std::move(Baked).error().WithContext(PathToUtf8(VmdPath)));
     }
@@ -1120,8 +1114,7 @@ core::Result<VmdCookSummary> CookVmdFile(
     HashInput += ModelText;
     HashInput += Resolved.ModelPrefix;
     HashInput += std::to_string(Resolved.SampleRateHz);
-    const core::Uuid SourceHash =
-        asset::ComputeContentHash128(std::span(reinterpret_cast<const u8*>(HashInput.data()), HashInput.size()));
+    const core::Uuid SourceHash = asset::ComputeContentHash128(core::TextBytes(HashInput));
     const core::Result<CookedAnimation> Cooked = CookAnimationData(Baked->Clip, SourceHash);
     if (!Cooked) {
         return core::Fail(Cooked.error());

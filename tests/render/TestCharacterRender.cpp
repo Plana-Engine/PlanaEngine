@@ -9,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
@@ -16,6 +17,8 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/render/RenderSettings.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/RhiTypes.h"
@@ -123,10 +126,9 @@ TEST_CASE(
         return static_cast<double>(Hits) / static_cast<double>(Count);
     };
 
-    std::string PatchError;
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -176,7 +178,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -231,17 +233,14 @@ TEST_CASE(
     CHECK(FoundFaceFrame);
 
     // 3. Zero-restart tuning_patch through the registry: outline + rim + see-through off.
-    core::Json PatchResult;
-    std::string PatchError;
     const core::Json ToonPatch{
         {"shading_outline_enabled", false},
         {"shading_see_through_enabled", false},
         {"shading_rim_strength", 0.0},
     };
-    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup", PatchResult, PatchError));
+    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup"));
     const core::Json PostPatch{{"bloom_enabled", false}};
-    REQUIRE(Engine.GetTuningDomainRegistry()
-                .PatchDomain("post_process", PostPatch, "character_closeup", PatchResult, PatchError));
+    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("post_process", PostPatch, "character_closeup"));
     // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
     REQUIRE(ShowcaseCamera.IsValid());
@@ -259,7 +258,7 @@ TEST_CASE(
     // 4. Invalid patches are rejected atomically.
     const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
     const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}};
-    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup", PatchResult, PatchError));
+    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup"));
     CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
@@ -504,17 +503,14 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
 
 TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[render][runtime][tuning][toon]") {
     runtime::ToonTuningStore Toon;
-    std::string Error;
     const u64 Revision0 = Toon.GetRevision();
-    REQUIRE(Toon.PatchFromJson(
-        core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}},
-        Error
-    ));
+    REQUIRE(
+        Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}})
+    );
     CHECK(Toon.GetRevision() > Revision0);
     CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
     REQUIRE(Toon.PatchFromJson(
-        core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}},
-        Error
+        core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}}
     ));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
     CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
@@ -522,17 +518,16 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Revision1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}, Error));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}));
     CHECK_FALSE(Toon.PatchFromJson(
-        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}},
-        Error
+        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}}
     ));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}, Error));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, Error, "x"));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, "x"));
     CHECK(Toon.GetRevision() == Revision1);
     CHECK_FALSE(Toon.HasProfile("x"));
 
@@ -550,7 +545,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     // JSON round trip preserves every profile.
     runtime::ToonTuningStore Reloaded;
-    REQUIRE(Reloaded.FromJson(Toon.ToJson(), Error));
+    REQUIRE(Reloaded.FromJson(Toon.ToJson()));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
     runtime::PostProcessTuningStore Post;
@@ -564,16 +559,15 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
                 {"bloom_mip_count", 4},
                 {"ao_enabled", true},
                 {"ao_radius_m", 0.5}}}}}
-        },
-        Error
+        }
     ));
     // Depth of field is switched by the camera's DepthOfField component, not by a look profile.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"dof_enabled", true}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"dof_enabled", true}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}));
 
     render::RenderPostProcessSettings Applied{};
     Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
@@ -582,7 +576,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
@@ -591,10 +585,10 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     const std::string Cube =
         "# test\nTITLE \"t\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n"
         "0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2\n";
-    u32 LutSize = 0;
-    std::vector<u8> Strip;
-    REQUIRE(runtime::ParseCubeLutToStrip(Cube, LutSize, Strip, Error));
-    CHECK(LutSize == 2u);
+    const core::Result<runtime::CubeLutStrip> Parsed = runtime::ParseCubeLutToStrip(Cube);
+    REQUIRE(Parsed);
+    CHECK(Parsed->Size == 2u);
+    const std::vector<u8>& Strip = Parsed->StripRgba8;
     REQUIRE(Strip.size() == usize{32});
     // Strip layout: X = B * Size + R, Y = G. Texel (R=1, G=0, B=1) lives at x = 3, y = 0.
     CHECK(Strip[3u * 4u + 0u] == 255u);
@@ -605,10 +599,55 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     CHECK(Strip[4u * 4u + 1u] == 255u);
     CHECK(Strip[4u * 4u + 2u] == 0u);
 
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 0\n", LutSize, Strip, Error));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_1D_SIZE 4\n0 0 0\n", LutSize, Strip, Error));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("LUT_3D_SIZE 2\n0 0 zero\n", LutSize, Strip, Error));
-    CHECK_FALSE(runtime::ParseCubeLutToStrip("0 0 0\n", LutSize, Strip, Error));
+    const auto RefusalFor = [](std::string_view Text) {
+        const core::Result<runtime::CubeLutStrip> Refused = runtime::ParseCubeLutToStrip(Text);
+        CHECK_FALSE(Refused.has_value());
+        return Refused.has_value() ? std::string() : Refused.error().Message;
+    };
+    CHECK(RefusalFor("LUT_3D_SIZE 2\n0 0 0\n").find("rows, expected 8") != std::string::npos);
+    CHECK(RefusalFor("LUT_1D_SIZE 4\n0 0 0\n").find("1D") != std::string::npos);
+    CHECK(RefusalFor("LUT_3D_SIZE 2\n0 0 zero\n").find("data row") != std::string::npos);
+    CHECK(RefusalFor("0 0 0\n").find("missing LUT_3D_SIZE") != std::string::npos);
+    CHECK(RefusalFor("LUT_3D_SIZE 65\n").find("LUT_3D_SIZE must be") != std::string::npos);
+    CHECK(RefusalFor("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0\n").find("DOMAIN_MIN") != std::string::npos);
+    const std::string FlatDomain = "LUT_3D_SIZE 2\nDOMAIN_MAX 0 0 0\n" + std::string("0 0 0\n") +
+        "0 0 0\n0 0 0\n0 0 0\n" + "0 0 0\n0 0 0\n0 0 0\n0 0 0\n";
+    CHECK(RefusalFor(FlatDomain).find("greater than DOMAIN_MIN") != std::string::npos);
+}
+
+TEST_CASE(
+    "The LUT cache loads a .cube file and drops the strip when the file is missing or broken",
+    "[render][runtime]"
+) {
+    const test::ScopedTemporaryDirectory Folder("lut_cache");
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    REQUIRE(Vfs.WriteTextAtomic(
+        "engine://looks/identity.cube",
+        "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+    ));
+    REQUIRE(Vfs.WriteTextAtomic("engine://looks/broken.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
+
+    runtime::PostProcessTuningParams Params;
+    Params.ColorGradingEnabled = true;
+    Params.LutPath = "engine://looks/identity.cube";
+    runtime::RenderLookLutCache Cache;
+    render::RenderColorGradingSettings Grading;
+    Cache.Resolve(Vfs, Params, 1, Grading);
+    CHECK(Grading.LutSize == 2u);
+    CHECK(Grading.LutRevision == 1u);
+    REQUIRE(Grading.LutStripRgba8 != nullptr);
+
+    Params.LutPath = "engine://looks/broken.cube";
+    Cache.Resolve(Vfs, Params, 2, Grading);
+    CHECK(Grading.LutSize == 0u);
+    CHECK(Grading.LutStripRgba8 == nullptr);
+    CHECK(Cache.Inspect()["last_error"].AsString()->find("rows, expected 8") != std::string::npos);
+
+    Params.LutPath = "engine://looks/missing.cube";
+    Cache.Resolve(Vfs, Params, 3, Grading);
+    CHECK(Grading.LutStripRgba8 == nullptr);
+    CHECK(*Cache.Inspect()["last_error"].AsString() == "failed reading LUT 'engine://looks/missing.cube'");
 }
 
 TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline state", "[render][rhi][stencil]") {

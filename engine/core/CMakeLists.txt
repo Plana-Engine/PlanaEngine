@@ -12,6 +12,7 @@ add_library(plana_core STATIC
     src/Profiler.cpp
     src/Reflection.cpp
     src/Timer.cpp
+    src/UiDrawList.cpp
     src/Uuid.cpp
 )
 add_library(plana::core ALIAS plana_core)

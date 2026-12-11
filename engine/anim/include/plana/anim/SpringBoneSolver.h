@@ -10,6 +10,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 
@@ -64,11 +65,11 @@ public:
 
     [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
     [[nodiscard]] bool FromJsonText(std::string_view JsonText);
-    [[nodiscard]] bool FromJson(const core::Json& Root, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(const core::Json& Root);
     [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
     // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
-    [[nodiscard]] bool PatchFromJson(const core::Json& Patch, std::string& OutError);
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& Patch);
 
     void ResetDefaults();
     [[nodiscard]] const SpringBoneTuningParams& GetParams() const noexcept {

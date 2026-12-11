@@ -12,6 +12,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
@@ -20,7 +21,6 @@
 namespace plana::world {
 
 class World;
-class WorldAccessRecorder;
 
 // The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
 // Input..Animation run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
@@ -46,7 +46,7 @@ enum class StageClock : u8 {
 struct StageRules {
     StageClock Clock = StageClock::FixedTick;
     // Systems may create and destroy entities and add and remove components (queued through World::GetCommands); the
-    // stage ends with a sync point that applies them. Otherwise the access check reports any such change.
+    // stage ends with a sync point that applies them.
     bool ChangesStructure = true;
 };
 
@@ -182,8 +182,8 @@ struct BasicSystemDescription {
     std::vector<std::string> After{};
     // Systems that must run later. A name in a later stage is already satisfied; an earlier stage is an error.
     std::vector<std::string> Before{};
-    // Components and resources the system reads or writes (world::Access<...>()). Reported by Inspect(), verified by
-    // the access check (SetAccessCheckEnabled), reserved for parallel execution.
+    // Components and resources the system reads or writes (world::Access<...>()). Reported by Inspect(), reserved for
+    // parallel execution.
     SystemAccess Reads{};
     SystemAccess Writes{};
     // Request types the system sends and takes (World::SendRequest / TakeRequests). One system takes each type; in its
@@ -217,7 +217,7 @@ public:
     BasicSystemScheduler& operator=(const BasicSystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    [[nodiscard]] bool AddSystem(DescriptionType Description, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSystem(DescriptionType Description);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "first_person_sample."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
@@ -239,12 +239,12 @@ public:
     // stage's systems), the frame start (RunFrameStartSyncPoint) and each one added here, which sits in such a stage
     // and is ordered like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's
     // PrePhysics systems and physics.sync_from_world. Inspect lists every sync point under "sync_points".
-    [[nodiscard]] bool AddSyncPoint(std::string Name, StageType Stage, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSyncPoint(std::string Name, StageType Stage);
     void RunFrameStartSyncPoint(World& TargetWorld);
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
-    [[nodiscard]] bool Build(std::string& OutError);
+    [[nodiscard]] core::Result<void> Build();
     [[nodiscard]] bool IsBuilt() const noexcept {
         return !Dirty;
     }
@@ -273,26 +273,6 @@ public:
     // Schedule per stage with each system's constraints, access declarations and timings.
     [[nodiscard]] core::Json Inspect() const;
 
-    // Access check: while on, RunStage records every component a system touches through its World
-    // (WorldAccessRecorder) and reports components missing from the system's Reads/Writes, components
-    // added or removed without being in Writes ("Name (write)"), and any component added or removed or
-    // entity created or destroyed in a stage that does not change structure (StageRules). Off by default; Runtime turns
-    // it on in builds with asserts. Violations accumulate until cleared.
-    struct AccessViolation {
-        std::string System;
-        // Sorted entries: undeclared component names, "Name (write)" for a component added or removed
-        // without being in Writes (or in a stage that does not change structure), "entities (create/destroy)" there.
-        std::vector<std::string> Components;
-    };
-    void SetAccessCheckEnabled(bool Enabled) noexcept {
-        AccessCheckEnabled = Enabled;
-    }
-    [[nodiscard]] bool IsAccessCheckEnabled() const noexcept {
-        return AccessCheckEnabled;
-    }
-    [[nodiscard]] std::vector<AccessViolation> GetAccessViolations() const;
-    void ClearAccessViolations() noexcept;
-
     // Called right before (Finished false) and after (Finished true) every system run, so a test can see what each
     // system changes (the write-owner audit). Empty = none.
     using RunObserver = std::function<void(const DescriptionType& System, bool Finished)>;
@@ -303,16 +283,13 @@ public:
 private:
     struct SystemEntry {
         DescriptionType Description;
-        // A sync point (AddSyncPoint): applies queued commands, touches whatever they touch, so the access check skips
-        // it.
+        // A sync point (AddSyncPoint): applies queued commands.
         bool IsSyncPoint = false;
         bool Enabled = true;
         u64 RunCount = 0;
         f64 LastMs = 0.0;
         f64 TotalMs = 0.0;
         f64 MaxMs = 0.0;
-        // Sorted components touched but not declared (access check).
-        std::vector<std::string> UndeclaredAccess;
     };
 
     // Build's request edges (DescriptionType::Takes): sender -> taker within a stage. The error when two systems take
@@ -322,7 +299,6 @@ private:
         std::vector<usize>& InDegree
     ) const;
     [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
-    void RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder);
     [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;
 
     // Registration order; ties in a stage's order fall back to it.
@@ -332,7 +308,6 @@ private:
     std::vector<std::vector<usize>> StageOrder;
     bool Dirty = true;
     bool Running = false;
-    bool AccessCheckEnabled = false;
     std::optional<u64> TieOrderSeed;
     std::string LastBuildError;
     RunObserver Observer;

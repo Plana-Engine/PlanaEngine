@@ -167,7 +167,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
     return Out;
 }
 
-[[nodiscard]] std::optional<AiChatAgentConfig> ParseAgentEntry(const core::Json& Entry, std::string& OutError) {
+[[nodiscard]] core::Result<AiChatAgentConfig> ParseAgentEntry(const core::Json& Entry) {
     AiChatAgentConfig Agent;
     Agent.Id = StringField(Entry, "id");
     Agent.DisplayName = StringField(Entry, "display_name");
@@ -184,8 +184,10 @@ constexpr std::string_view ContextLinePrefix = "[Plana DevTools";
         Agent.PreferredModeIds = StringList(Entry["preferred_mode_ids"]);
     }
     if (Agent.Id.empty() || Agent.Commands.empty()) {
-        OutError = R"(every agent needs an "id" and at least one command in "commands")";
-        return std::nullopt;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            R"(every agent needs an "id" and at least one command in "commands")"
+        );
     }
     if (Agent.DisplayName.empty()) {
         Agent.DisplayName = Agent.Id;
@@ -228,7 +230,7 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
     };
 }
 
-std::vector<AiChatAgentConfig> LoadAiChatAgents(std::string_view AgentsFilePath, std::string& OutError) {
+core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath) {
     std::vector<AiChatAgentConfig> Agents = GetBuiltinAiChatAgents();
     std::ifstream Stream{std::filesystem::path(AgentsFilePath)};
     if (!Stream.is_open()) {
@@ -238,17 +240,15 @@ std::vector<AiChatAgentConfig> LoadAiChatAgents(std::string_view AgentsFilePath,
     Text << Stream.rdbuf();
     const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
     if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
-        OutError = std::format("'{}' needs an \"agents\" array", AgentsFilePath);
-        return Agents;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"agents\" array", AgentsFilePath));
     }
     std::vector<AiChatAgentConfig> Parsed;
     for (const core::Json& Entry : Root["agents"].Elements()) {
-        std::optional<AiChatAgentConfig> Agent = ParseAgentEntry(Entry, OutError);
-        if (!Agent.has_value()) {
-            OutError = std::format("'{}': {}", AgentsFilePath, OutError);
-            return Agents;
+        core::Result<AiChatAgentConfig> Agent = ParseAgentEntry(Entry);
+        if (!Agent) {
+            return core::Fail(std::move(Agent).error().WithContext(std::format("'{}'", AgentsFilePath)));
         }
-        Parsed.push_back(std::move(Agent).value_or(AiChatAgentConfig{}));
+        Parsed.push_back(*std::move(Agent));
     }
     for (AiChatAgentConfig& Agent : Parsed) {
         const auto Existing = std::ranges::find(Agents, Agent.Id, &AiChatAgentConfig::Id);
@@ -736,21 +736,20 @@ AiChatSession::~AiChatSession() {
     }
 }
 
-bool AiChatSession::Start(const AiChatConfig& Config, std::string& OutError) {
+core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
     if (Impl->Running) {
-        return true;
+        return {};
     }
     Impl->Config = Config;
     const std::optional<platform::ProcessLaunchRequest> Command = ResolveAgentCommand(Config.Agent);
     if (!Command.has_value()) {
-        OutError = std::format("{} was not found. {}", Config.Agent.DisplayName, Config.Agent.SetupHint);
-        Impl->Push(AiChatEntryKind::Error, OutError, {}, true);
-        return false;
+        std::string Message = std::format("{} was not found. {}", Config.Agent.DisplayName, Config.Agent.SetupHint);
+        Impl->Push(AiChatEntryKind::Error, Message, {}, true);
+        return core::Fail(core::ErrorCode::NotFound, std::move(Message));
     }
     if (core::Result<void> Started = Impl->Process.Start(*Command, Config.WorkingDirectory); !Started) {
-        OutError = std::move(Started).error().Message;
-        Impl->Push(AiChatEntryKind::Error, OutError, {}, true);
-        return false;
+        Impl->Push(AiChatEntryKind::Error, Started.error().Message, {}, true);
+        return Started;
     }
     Impl->Running = true;
     Impl->Ready = false;
@@ -781,7 +780,7 @@ bool AiChatSession::Start(const AiChatConfig& Config, std::string& OutError) {
          {"clientInfo", {{"name", "plana-devtools"}, {"title", "Plana Engine DevTools"}, {"version", "1"}}}},
         {.Kind = ImplState::PendingKind::Initialize, .ModeId = {}}
     );
-    return true;
+    return {};
 }
 
 void AiChatSession::Stop() {

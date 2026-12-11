@@ -34,10 +34,11 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 
 ### Before a Pull Request
 ```powershell
-# PC: merge origin/main, format, windows-debug build, clang-tidy on changed files, full test suite, then in WSL the Linux
-# build and tests and changed-line coverage (-Mutation adds mutation testing, which CI always runs); PASS/FAIL per step
+# PC: merge origin/main, conflicts with other open PRs, format, windows-debug build, clang-tidy on changed files, the
+# changed modules' tests; PASS/FAIL per step. CI runs the rest; -FullTests (whole suite), -Linux (WSL Linux build,
+# tests, changed-line coverage) and -Mutation bring a CI step forward
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
-# Once per PC: the WSL distro of the Linux steps
+# Once per PC, for -Linux and -Mutation: the WSL distros of the Linux steps
 powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
 ```
 
@@ -125,7 +126,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Open it as a draft only when it is unfinished or must not merge before another pull request (stacked or overlapping), and mark it ready (`gh pr ready <number>`) once it may merge; a draft never merges.
   CI runs the fast jobs on the pull request, and the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
   A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
-  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then format, windows-debug build, clang-tidy on changed files, the full test suite, and in WSL the Linux build and tests with CI's changed-line coverage check); CI runs the rest.
+  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing a pull request (merges `origin/main`, then checks it merges with the other open pull requests, format, windows-debug build, clang-tidy on changed files and the tests of the changed modules); CI runs the rest, including the full suite, the Linux build and changed-line coverage (`-FullTests`, `-Linux` run them on the PC).
   `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
   Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
   A PR fixing a bug an earlier PR introduced adds a `Fixes-regression-from: #N` line to its description (feeds `scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.
@@ -144,7 +145,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   An engine module registers its systems with a stage only (`world::MakeSystem` in its register function), the runtime's stage table (`SystemScheduler::SetEngineOrder`) orders them, and games order theirs against them with `After`/`Before`.
   `Runtime::RegisterFrameHook` (before the ticks, before rendering) is only for tools and tests that observe frames; a test that acts inside a tick adds a system.
   Details: ARCHITECTURE 3.3 (`SystemScheduler`).
-  **Checked:** the view at compile time (undeclared types, writes to `Reads` types, owned components without the owner's `WriteKey`, requests not in `Sends`/`Takes`), `GameSystemRegistrar` (game rules, fixed-tick stages, name prefix), access check in assert builds + all-scenes test.
+  **Checked:** the view at compile time (undeclared types, writes to `Reads` types, owned components without the owner's `WriteKey`, requests not in `Sends`/`Takes`), `GameSystemRegistrar` (game rules, fixed-tick stages, name prefix).
   Engine field writes through `TryGet` pointers: rule `write-owner`.
 - **Engine State Has One Writer** (`write-owner`): What an engine system computes lives only in a `*RuntimeComponent` that names the game component it follows with `using RuntimeOf = ...;` (`CharacterControllerComponent` -> `CharacterControllerRuntimeComponent`; a world-space result is `Global<Name>Component`, `TransformComponent` -> `GlobalTransformComponent`), runtime only, added and removed by its owner module (`MatchRuntimeComponents`).
   It declares `using WriteKey = <Module>WriteKey;`, one key per owner module defined only in that module's `src/` (`AnimationWriteKey`, `PhysicsWriteKey`), and `World` hands out a writable one (`AddOrReplace`, `GetOrAdd`, `TryGet`, `Remove`), or makes a view that writes it, only for that key, so other modules read it and command it with a request (`World::SendRequest`); name-based writes (agent patches, scene loads, DevTools) refuse it.
@@ -158,11 +159,11 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Headless Builds** (`headless-builds`): Every subsystem compiles and passes tests with both `PLANA_HEADLESS_ONLY=ON` and `OFF`.
   **Checked:** CI builds and tests `headless-*` and `windows-*` presets.
-- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values: `core::Result<T>` (`core/Result.h`) when a call can fail for more than one reason, `bool`, `std::optional` or `nullptr` for a lookup with one way to fail (`TryGet`, `Find*`), and older `bool` + `OutError` functions move to `core::Result` module by module.
+- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s; failures are return values: `core::Result<T>` (`core/Result.h`) when a call can fail for more than one reason, `bool`, `std::optional` or `nullptr` for a lookup with one way to fail (`TryGet`, `Find*`), never `bool` with a `std::string& OutError` out-parameter.
   `try`/`catch` only wraps a call that throws by design (the standard library, an external SDK, a destructor's `Shutdown()`, a process entry point) to turn it into that return value or a log line.
   JSON is `core::Json` (`core/Json.h`): readers check the type and never throw; the engine's own formats are read with `core::JsonObjectReader`.
   Details: ARCHITECTURE 3.1.
-  **Checked:** `throw` and `try` outside the per-file allowlist, and nlohmann/json outside `engine/core/src`, in `cmake/CheckArchitecture.cmake`.
+  **Checked:** `throw` and `try` outside the per-file allowlist, `std::string& OutError` parameters, and nlohmann/json outside `engine/core/src`, in `cmake/CheckArchitecture.cmake`.
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; named profiles live only in its JSON under `content/config/`, whose default profile equals the struct defaults (change both in one commit; a new config file joins the audit).

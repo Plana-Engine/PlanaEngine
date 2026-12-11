@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 struct OpusDecoder;
@@ -53,10 +54,6 @@ struct PaudioSource {
 };
 
 // Parses and validates the container, creates the Opus decoder and positions the source at frame 0.
-[[nodiscard]] bool InitializePaudioSource(
-    std::vector<u8> ContainerBytes,
-    PaudioSource& OutSource,
-    std::string& OutError
-);
+[[nodiscard]] core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource);
 
 }  // namespace plana::audio

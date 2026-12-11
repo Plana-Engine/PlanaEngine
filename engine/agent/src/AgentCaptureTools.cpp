@@ -83,11 +83,12 @@ public:
             return {};
         }
         const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
-        std::string PatchError;
-        if (!Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}}, PatchError)) {
+        if (const core::Result<void> Patched =
+                Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}});
+            !Patched) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("visualization_mode: {} (modes: {})", PatchError, ListModeNames())
+                std::format("visualization_mode: {} (modes: {})", Patched.error().Message, ListModeNames())
             );
         }
         Previous = Before;
@@ -143,9 +144,8 @@ constexpr u32 MaxClipWaitFrames = 120;
                 return;
             }
             // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
-            std::string TuningError;
-            if (!Store.PatchFromJson(Metadata["tuning"][Domain], TuningError)) {
-                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, TuningError));
+            if (const core::Result<void> Patched = Store.PatchFromJson(Metadata["tuning"][Domain]); !Patched) {
+                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
             }
         };
         RestoreDomain(std::string{world::EngineTuningParams::DomainKey()}, TargetRuntime.GetEngineTuning());
@@ -219,9 +219,9 @@ constexpr u32 MaxClipWaitFrames = 120;
             Warnings.emplace_back("the loaded scene has no camera; camera not restored");
         } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
             // Not recorded in GetSceneEdits(): a restored view is live state that scene_save never writes.
-            if (std::string Error; !WorldRef.ValidateEntityComponentsJson(Target, CameraJson["components"], Error) ||
-                !WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"], Error)) {
-                return core::Fail(core::ErrorCode::InvalidData, "camera: " + Error);
+            if (core::Result<void> Applied = WorldRef.ApplyEntityComponentsJson(Target, CameraJson["components"]);
+                !Applied) {
+                return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
             }
             CameraRestored = true;
             CameraUuid = WorldRef.GetUuid(Target).ToString();
@@ -422,8 +422,8 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
                 Physical.error().Message + "; pass load_scene=false to restore onto the scene that is already loaded"
             );
         }
-        if (std::string Error; !TargetRuntime.LoadScene(ScenePath, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Loaded = TargetRuntime.LoadScene(ScenePath); !Loaded) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }
         SceneLoaded = true;
     }

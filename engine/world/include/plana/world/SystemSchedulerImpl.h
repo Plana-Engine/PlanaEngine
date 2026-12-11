@@ -34,40 +34,44 @@ namespace detail {
 }  // namespace detail
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::AddSystem(DescriptionType Description, std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType Description) {
     if (Running) {
-        OutError = std::format("cannot add system '{}' while a stage is running", Description.Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("cannot add system '{}' while a stage is running", Description.Name)
+        );
     }
     if (Description.Name.empty()) {
-        OutError = "system name must not be empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "system name must not be empty");
     }
     if (!Description.Run) {
-        OutError = std::format("system '{}' has no Run function", Description.Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("system '{}' has no Run function", Description.Name)
+        );
     }
     if (FindEntry(Description.Name) != nullptr) {
-        OutError = std::format("system '{}' is already registered", Description.Name);
-        return false;
+        return core::Fail(core::ErrorCode::Refused, std::format("system '{}' is already registered", Description.Name));
     }
 
     SystemEntry Entry{};
     Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
-    return true;
+    return {};
 }
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType Stage, std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType Stage) {
     if (!DescribeStage(Stage).ChangesStructure) {
-        OutError = std::format(
-            "sync point '{}' is in the stage {}, which does not change structure (StageRules)",
-            Name,
-            core::EnumName(Stage)
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "sync point '{}' is in the stage {}, which does not change structure (StageRules)",
+                Name,
+                core::EnumName(Stage)
+            )
         );
-        return false;
     }
     DescriptionType Description{
         .Name = std::move(Name),
@@ -76,11 +80,11 @@ bool BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType S
             Context.TargetWorld->ApplyCommands();
         },
     };
-    if (!AddSystem(std::move(Description), OutError)) {
-        return false;
+    if (core::Result<void> Added = AddSystem(std::move(Description)); !Added) {
+        return Added;
     }
     Systems.back().IsSyncPoint = true;
-    return true;
+    return {};
 }
 
 template <typename StageType>
@@ -148,10 +152,9 @@ void BasicSystemScheduler<StageType>::SetEngineOrder(std::vector<std::string> Or
 }
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::Build() {
     if (Running) {
-        OutError = "cannot rebuild the schedule while a stage is running";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "cannot rebuild the schedule while a stage is running");
     }
 
     const usize Count = Systems.size();
@@ -168,12 +171,11 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
     std::vector<std::vector<usize>> Successors(Count);
     std::vector<usize> InDegree(Count, 0);
     auto Fail = [&](std::string Message) {
-        OutError = std::move(Message);
-        LastBuildError = OutError;
+        LastBuildError = Message;
         StageOrder.clear();
         Dirty = true;
         PLANA_LOG_ERROR(World, "System schedule build failed: {}", LastBuildError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
     };
 
     // The engine stage table (SetEngineOrder): a name runs after the one before it in the same stage.
@@ -345,7 +347,7 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
     StageOrder = std::move(NewOrder);
     LastBuildError.clear();
     Dirty = false;
-    return true;
+    return {};
 }
 
 template <typename StageType>
@@ -386,11 +388,9 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
     if (Running) {
         return false;
     }
-    if (Dirty) {
-        std::string Error;
-        if (!Build(Error)) {
-            return false;
-        }
+    // A failed build is logged and kept in LastBuildError (Inspect "build_error").
+    if (Dirty && !Build()) {
+        return false;
     }
 
     struct RunningScope {
@@ -421,13 +421,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         if (!Entry.Enabled) {
             continue;
         }
-        World* const CheckedWorld = (AccessCheckEnabled && !Entry.IsSyncPoint) ? Context.TargetWorld : nullptr;
-        WorldAccessRecorder Recorder;
-        WorldAccessRecorder* PreviousRecorder = nullptr;
-        if (CheckedWorld != nullptr) {
-            PreviousRecorder = CheckedWorld->GetAccessRecorder();
-            CheckedWorld->SetAccessRecorder(&Recorder);
-        }
         SystemTimer.Reset();
         if (Observer) {
             Observer(Entry.Description, false);
@@ -440,10 +433,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
             Observer(Entry.Description, true);
         }
         const f64 ElapsedMs = SystemTimer.ElapsedMs();
-        if (CheckedWorld != nullptr) {
-            CheckedWorld->SetAccessRecorder(PreviousRecorder);
-            RecordUndeclaredAccess(Entry, Recorder);
-        }
         ++Entry.RunCount;
         Entry.LastMs = ElapsedMs;
         Entry.TotalMs += ElapsedMs;
@@ -454,59 +443,6 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         Context.TargetWorld->ApplyCommands();
     }
     return true;
-}
-
-template <typename StageType>
-void BasicSystemScheduler<StageType>::RecordUndeclaredAccess(SystemEntry& Entry, const WorldAccessRecorder& Recorder) {
-    const auto IsDeclared = [&Entry](const std::string& Name) {
-        return Entry.Description.Reads.Contains(Name) || Entry.Description.Writes.Contains(Name);
-    };
-    const auto Report = [&Entry](std::string Item, std::string_view Why) {
-        if (std::ranges::binary_search(Entry.UndeclaredAccess, Item)) {
-            return;
-        }
-        PLANA_LOG_WARN(World, "System '{}': {} {}", Entry.Description.Name, Item, Why);
-        Entry.UndeclaredAccess.insert(std::ranges::upper_bound(Entry.UndeclaredAccess, Item), std::move(Item));
-    };
-    for (std::string& Name : Recorder.GetTouchedNames()) {
-        if (!IsDeclared(Name)) {
-            Report(std::move(Name), "was touched without being declared in Reads/Writes");
-        }
-    }
-    // Adding or removing a component is a write: Reads alone does not cover it.
-    const bool KeepsStructure = !DescribeStage(Entry.Description.Stage).ChangesStructure;
-    for (const std::string& Name : Recorder.GetWrittenNames()) {
-        if (KeepsStructure) {
-            Report(std::format("{} (write)", Name), "was added or removed in a stage that does not change structure");
-        } else if (!Entry.Description.Writes.Contains(Name)) {
-            Report(std::format("{} (write)", Name), "was added or removed without being declared in Writes");
-        }
-    }
-    // Entities are created or destroyed only in stages that change structure (the game World: its fixed-tick stages).
-    if (KeepsStructure && Recorder.HasStructuralChange()) {
-        Report("entities (create/destroy)", "were created or destroyed in a stage that does not change structure");
-    }
-}
-
-template <typename StageType>
-std::vector<typename BasicSystemScheduler<StageType>::AccessViolation> BasicSystemScheduler<
-    StageType>::GetAccessViolations() const {
-    std::vector<AccessViolation> Violations;
-    for (const SystemEntry& Entry : Systems) {
-        if (!Entry.UndeclaredAccess.empty()) {
-            Violations.push_back(
-                AccessViolation{.System = Entry.Description.Name, .Components = Entry.UndeclaredAccess}
-            );
-        }
-    }
-    return Violations;
-}
-
-template <typename StageType>
-void BasicSystemScheduler<StageType>::ClearAccessViolations() noexcept {
-    for (SystemEntry& Entry : Systems) {
-        Entry.UndeclaredAccess.clear();
-    }
 }
 
 template <typename StageType>
@@ -567,7 +503,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                     {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
                     {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
                     {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                    {"undeclared_access", detail::ToJsonArray(Entry.UndeclaredAccess)},
                     {"run_count", Entry.RunCount},
                     {"last_ms", Entry.LastMs},
                     {"avg_ms", Entry.RunCount > 0 ? Entry.TotalMs / static_cast<f64>(Entry.RunCount) : 0.0},
@@ -602,7 +537,6 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         {"sync_points", std::move(SyncPoints)},
         {"build_error", LastBuildError},
         {"system_count", Systems.size()},
-        {"access_check", AccessCheckEnabled},
         {"tie_order_seed", TieOrderSeed.has_value() ? core::Json(*TieOrderSeed) : core::Json(nullptr)},
         {"stages", std::move(Stages)},
     };

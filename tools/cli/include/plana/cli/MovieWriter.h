@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/launch/Launch.h"
 
@@ -91,6 +92,10 @@ private:
 
 // Steps the runtime Options.WarmupFrames + Options.Frames frames and saves the last Options.Frames of them.
 [[nodiscard]] MovieWriteResult WriteMovie(runtime::Runtime& EngineRuntime, const MovieWriteOptions& Options);
+
+// Makes Directory the empty folder a movie is written to, creating it when missing. Refuses a file and a folder that
+// already holds files, so the frames of two runs never mix.
+[[nodiscard]] core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory);
 
 // Writes interleaved float samples (clamped to [-1, 1]) as a 16-bit PCM WAV file.
 [[nodiscard]] bool WriteWavPcm16(

@@ -191,9 +191,8 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     }
     Reader.Read("detail_normal_scale", Next.DetailNormalScale);
 
-    std::string Error;
-    if (!Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     return Next;
 }

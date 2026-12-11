@@ -207,19 +207,19 @@ core::Result<asset::MmdRigData> BuildMmdRigFromGltfExtras(
     // The glTF root and `extras` carry keys of other tools; `extras.mmd` is ours and is read strictly.
     core::JsonObjectReader Gltf(GltfJson, "", core::JsonObjectReader::UnknownKeys::Allow);
     std::optional<MmdSource> Source;
-    std::string MmdError;
-    Gltf.ReadObject("extras", [&Source, &MmdError](core::JsonObjectReader& Extras) {
+    core::Result<void> MmdRead;
+    Gltf.ReadObject("extras", [&Source, &MmdRead](core::JsonObjectReader& Extras) {
         if (const core::Json* Mmd = Extras.Find("mmd")) {
             core::JsonObjectReader Reader(*Mmd, Extras.ChildPath("mmd"));
             ReadMmdSource(Reader, Source.emplace());
-            (void)Reader.Finish(MmdError);
+            MmdRead = Reader.Finish();
         }
     });
-    if (std::string Error; !Gltf.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Gltf.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    if (!MmdError.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(MmdError));
+    if (!MmdRead) {
+        return core::Fail(std::move(MmdRead).error());
     }
     if (!Source) {
         return asset::MmdRigData{};

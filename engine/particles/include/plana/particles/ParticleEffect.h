@@ -11,6 +11,7 @@
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -212,13 +213,11 @@ struct ParticleEffectDescription {
     ) const;
 };
 
-// Parses a `.particle.json` document. On failure OutError names the JSON path of the first problem
+// Parses a `.particle.json` document. A failure (InvalidData) names the JSON path of the first problem
 // (`emitters[1].init[0].type: unknown module 'Spin' (known: ...)`).
-[[nodiscard]] bool ParseParticleEffect(
+[[nodiscard]] core::Result<ParticleEffectDescription> ParseParticleEffect(
     const core::Json& Root,
-    std::string_view Path,
-    ParticleEffectDescription& OutEffect,
-    std::string& OutError
+    std::string_view Path
 );
 
 // Loaded effect files by logical path (`game://particles/muzzle_flash.particle.json`). Files load on first use from
@@ -233,7 +232,7 @@ public:
     [[nodiscard]] std::shared_ptr<const ParticleEffectDescription> Get(std::string_view Path);
     // Replaces (or adds) the effect at Path from a parsed document: hot reload and tests. On failure the previous
     // effect stays.
-    [[nodiscard]] bool FromJson(std::string_view Path, const core::Json& Root, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(std::string_view Path, const core::Json& Root);
     [[nodiscard]] bool Contains(std::string_view Path) const;
     // Paths read from files since the last call (the runtime watches them for hot reload).
     [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths();

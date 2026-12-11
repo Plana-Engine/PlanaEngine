@@ -12,16 +12,16 @@ namespace plana::test {
 // A test's own system on a Runtime's scheduler (a test that acts inside a fixed tick; Runtime::RegisterFrameHook only
 // observes frames). Registered last, it runs after its stage's engine systems unless Description orders it; it is
 // removed when the guard goes out of scope. Name it "test.<what>" and declare what Run touches in Reads/Writes, so the
-// access check of assert builds stays quiet.
+// scheduler orders it against the systems that touch the same data.
 class ScopedTestSystem final {
 public:
     ScopedTestSystem(runtime::Runtime& InEngine, world::SystemDescription Description)
         : Engine(InEngine)
         , Name(Description.Name) {
-        std::string Error;
-        Added = Engine.GetSystemScheduler().AddSystem(std::move(Description), Error);
+        const core::Result<void> Registered = Engine.GetSystemScheduler().AddSystem(std::move(Description));
+        Added = Registered.has_value();
         if (!Added) {
-            FAIL_CHECK("test system '" << Name << "' was not added: " << Error);
+            FAIL_CHECK("test system '" << Name << "' was not added: " << Registered.error().Message);
         }
     }
     ~ScopedTestSystem() {

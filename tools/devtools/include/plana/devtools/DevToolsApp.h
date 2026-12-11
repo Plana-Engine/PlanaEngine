@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/devtools/SceneHandoff.h"
 #include "plana/platform/Process.h"
@@ -70,7 +71,7 @@ struct ShortcutInfo {
 
 // Instance-owned Dear ImGui DevTools session attached to a plana::runtime::Runtime.
 // Strictly isolates <imgui.h>, <imgui_impl_sdl3.h>, and <SDL3/SDL.h> inside DevToolsApp.cpp and
-// renders 100% through plana::render::OverlayDrawList + Bindless Viewport Texture without raw Vk*.
+// renders 100% through core::UiDrawList + Bindless Viewport Texture without raw Vk*.
 class DevToolsSession {
 public:
     DevToolsSession();
@@ -119,18 +120,14 @@ public:
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
     // Loads a scene exactly like picking it from the "Load Scene" menu: on success the save path follows the
     // loaded file and the selection resets; on failure the current scene and save path are kept.
-    [[nodiscard]] bool LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError);
+    [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
 
     // Scene handoff (see SceneHandoff.h): when ScenePath needs a game module this executable lacks, resolves the
     // registered project executable providing it, records the launch request and asks the runtime to quit.
     // The executable's entry point launches TakePendingHandoff() after a full shutdown (agent port and GPU freed).
-    [[nodiscard]] bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError);
+    [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     // Same, for a scene known to need GameModule (another project's game:// scene this process cannot read).
-    [[nodiscard]] bool RequestSceneHandoff(
-        std::string_view ScenePath,
-        std::string_view GameModule,
-        std::string& OutError
-    );
+    [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule);
     [[nodiscard]] std::optional<platform::ProcessLaunchRequest> TakePendingHandoff();
 
     [[nodiscard]] u64 GetBuiltFrames() const noexcept;

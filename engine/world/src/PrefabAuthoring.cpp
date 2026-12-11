@@ -179,12 +179,11 @@ void IndexInstances(
     Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& Prefab) {
         std::shared_ptr<const PrefabTemplate> Template = Source.GetPrefabs().Find(Prefab.Path);
         if (Template == nullptr) {
-            auto Read = std::make_shared<PrefabTemplate>();
-            std::string Error;
-            if (!ReadPrefabFile(Source, Vfs, Prefab.Path, *Read, Error)) {
+            core::Result<PrefabTemplate> Read = ReadPrefabFile(Source, Vfs, Prefab.Path);
+            if (!Read) {
                 return;  // Its edits stay in the scene's set; saving the scene reports nothing new for it.
             }
-            Template = std::move(Read);
+            Template = std::make_shared<const PrefabTemplate>(*std::move(Read));
         }
         ++OutInstanceCounts[Prefab.Path.GetPath()];
         const core::Uuid RootUuid = Source.GetUuid(Root);
@@ -203,10 +202,9 @@ void IndexInstances(
 
 }  // namespace
 
-bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& OutPrefab, std::string& OutError) {
+core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root) {
     if (!Source.IsAlive(Root)) {
-        OutError = "the entity to save as a prefab does not exist";
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "the entity to save as a prefab does not exist");
     }
     const std::vector<EntityId> Entities = Source.CollectWithDescendants(Root);
     const std::set<core::Uuid> InInstances = CollectInstanceEntities(Source);
@@ -214,11 +212,13 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& Out
     for (const EntityId Entity : Entities) {
         const core::Uuid Id = Source.GetUuid(Entity);
         if (InInstances.contains(Id)) {
-            OutError = std::format(
-                "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
-                Id.ToString()
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format(
+                    "entity {} belongs to a prefab instance; prefabs cannot hold other prefabs yet",
+                    Id.ToString()
+                )
             );
-            return false;
         }
         Renamed.emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
     }
@@ -239,12 +239,14 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& Out
         std::string Outside;
         RemapEntityLinks(Kept, Source, Renamed, Outside);
         if (!Outside.empty()) {
-            OutError = std::format(
-                "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
-                Source.GetUuid(Entity).ToString(),
-                Outside
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "entity {} refers to entity {} outside the selection; a prefab can only link inside itself",
+                    Source.GetUuid(Entity).ToString(),
+                    Outside
+                )
             );
-            return false;
         }
         Entries.PushBack(
             core::Json{
@@ -255,14 +257,14 @@ bool BuildPrefabFromEntities(const World& Source, EntityId Root, core::Json& Out
         );
     }
 
-    OutPrefab = core::Json{
+    core::Json Prefab{
         {"schema_version", SceneSerializer::CurrentSchemaVersion},
         {"entities", std::move(Entries)},
     };
     if (!Source.GetRequiredGameModule().empty()) {
-        OutPrefab["required_game_module"] = Source.GetRequiredGameModule();
+        Prefab["required_game_module"] = Source.GetRequiredGameModule();
     }
-    return true;
+    return Prefab;
 }
 
 bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceInfo& OutInfo) {
@@ -294,12 +296,10 @@ bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceIn
     return false;
 }
 
-bool TakePrefabPatchBacks(
+core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
-    SceneEditSet& Edits,
-    std::vector<PrefabPatchBack>& OutPatches,
-    std::string& OutError
+    SceneEditSet& Edits
 ) {
     std::map<core::Uuid, InstanceEntity> Instances;
     std::map<std::string, usize, std::less<>> InstanceCounts;
@@ -336,26 +336,33 @@ bool TakePrefabPatchBacks(
     for (const auto& [Path, ByInstance] : ByFile) {
         std::string Text;
         if (!Vfs.ReadText(Path, Text)) {
-            OutError = std::format("prefab file '{}' cannot be read, so its instance edits cannot be saved", Path);
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("prefab file '{}' cannot be read, so its instance edits cannot be saved", Path)
+            );
         }
         std::optional<core::Json> ParsedFile = core::Json::Parse(Text);
         if (!ParsedFile.has_value() || !ParsedFile->IsObject()) {
-            OutError = std::format("prefab file '{}' is not valid JSON; fix it before saving its instance edits", Path);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("prefab file '{}' is not valid JSON; fix it before saving its instance edits", Path)
+            );
         }
         core::Json& File = *ParsedFile;
         for (const auto& [RootUuid, InstanceEdits] : ByInstance) {
             std::vector<core::Uuid> Missing;
             InstanceEdits.ApplyTo(File, Missing);
             if (!Missing.empty()) {
-                OutError = std::format(
-                    "prefab file '{}' no longer has entity {} edited in instance {}; reload the scene, then edit again",
-                    Path,
-                    Missing.front().ToString(),
-                    RootUuid.ToString()
+                return core::Fail(
+                    core::ErrorCode::NotFound,
+                    std::format(
+                        "prefab file '{}' no longer has entity {} edited in instance {}; reload the scene, then edit "
+                        "again",
+                        Path,
+                        Missing.front().ToString(),
+                        RootUuid.ToString()
+                    )
                 );
-                return false;
             }
             const PrefabTemplate& Template = *TemplateOfRoot.at(RootUuid);
             std::map<std::string, std::string, std::less<>> ToLocal;
@@ -374,11 +381,10 @@ bool TakePrefabPatchBacks(
             }
             EraseDescendants(File, std::move(Deleted));
         }
-        PrefabTemplate Checked;
-        std::string Error;
-        if (!ReadPrefabJson(Source, PrefabPath(Path), File, Checked, Error)) {
-            OutError = std::format("instance edits cannot be saved into prefab '{}': {}", Path, Error);
-            return false;
+        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, PrefabPath(Path), File); !Checked) {
+            return core::Fail(
+                Checked.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
+            );
         }
         Patches.push_back(
             PrefabPatchBack{
@@ -389,8 +395,7 @@ bool TakePrefabPatchBacks(
         );
     }
     Edits = std::move(Remaining);
-    OutPatches = std::move(Patches);
-    return true;
+    return Patches;
 }
 
 }  // namespace plana::world

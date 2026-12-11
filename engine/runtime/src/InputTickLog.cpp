@@ -253,18 +253,16 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
     return Out;
 }
 
-bool InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std::string& OutError) {
+core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec) {
     if (!Ticks.IsArray()) {
-        OutError = "ticks: must be an array";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "ticks: must be an array");
     }
     Reset(0);
     platform::ResolvedInputActions Actions{};
     for (usize Index = 0; Index < Ticks.Size(); ++Index) {
         const core::Json& Entry = Ticks[Index];
-        const auto Fail = [&](std::string_view Key, std::string_view Problem) {
-            OutError = std::format("ticks[{}].{}: {}", Index, Key, Problem);
-            return false;
+        const auto Fail = [Index](std::string_view Key, std::string_view Problem) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("ticks[{}].{}: {}", Index, Key, Problem));
         };
         if (!Entry.IsObject()) {
             return Fail("", "must be an object");
@@ -338,7 +336,7 @@ bool InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSimDeltaSec, std
         StagePending(Actions, SimDeltaSec);
         PushPendingRun(Entry["count"].AsU64().value_or(0));
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::runtime

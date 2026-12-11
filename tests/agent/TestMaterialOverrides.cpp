@@ -2,6 +2,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -33,7 +34,7 @@ using namespace plana;
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+    const bool Ok = plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error);
     INFO(Method << " -> " << Error);
     REQUIRE(Ok);
     return Result;

@@ -101,8 +101,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     CHECK(Saved["required_game_module"] == "third_person_sample");
 
     world::World Loaded;
-    std::string Error;
-    REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved, Error));
+    REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved));
     CHECK(Loaded.GetRequiredGameModule() == "third_person_sample");
 
     // Engine-only scenes keep the header absent so existing scene files do not churn on save.
@@ -113,8 +112,9 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     plana::core::Json Bad = Saved;
     Bad["required_game_module"] = 42;
     world::World Rejected;
-    CHECK_FALSE(world::SceneSerializer::FromJson(Rejected, Bad, Error));
-    CHECK(Error.find("required_game_module") != std::string::npos);
+    const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(Rejected, Bad);
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("required_game_module") != std::string::npos);
 }
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[games][runtime][game_project]") {
@@ -341,11 +341,13 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         );
         // The successor is a game executable: its argument policy must accept exactly these flags.
         const std::vector<std::string_view> Views(Args.begin(), Args.end());
-        const launch::ParseResult Parsed = launch::ParseArgs(Views);
-        REQUIRE(Parsed.Ok);
-        CHECK(Parsed.Options.LaunchDevTools);
-        CHECK(Parsed.Options.SceneFilePath == "game://scenes/third_person_sample.scene.json");
-        CHECK(Parsed.Options.AgentPort == 19777);
+        const plana::core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Views);
+        if (!Parsed) {
+            FAIL(Parsed.error().Message);
+        }
+        CHECK(Parsed->LaunchDevTools);
+        CHECK(Parsed->SceneFilePath == "game://scenes/third_person_sample.scene.json");
+        CHECK(Parsed->AgentPort == 19777);
     }
 
     SECTION("engine-only DevTools hands a game scene off and asks the runtime to quit") {
@@ -377,9 +379,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         devtools::DevToolsSession Session;
         REQUIRE(Session.Initialize(Engine, ToolsConfig));
 
-        std::string Error;
         // Engine-only scenes run here: no handoff.
-        CHECK_FALSE(Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json", Error));
+        const core::Result<void> SameProcess = Session.RequestSceneHandoff("engine://scenes/lookdev_day.scene.json");
+        REQUIRE_FALSE(SameProcess);
+        CHECK(SameProcess.error().Code == core::ErrorCode::Refused);
         CHECK_FALSE(Session.TakePendingHandoff().has_value());
 
         // The third person sample's own scenes are listed for handoff; this engine-only process cannot read them.
@@ -390,7 +393,10 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
         REQUIRE(GameScene != Others.end());
         CHECK(GameScene->Project == "third_person_sample");
 
-        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project, Error));
+        CHECK(
+            Session.RequestSceneHandoff(GameScene->ScenePath, "no_such_game").error().Code == core::ErrorCode::NotFound
+        );
+        REQUIRE(Session.RequestSceneHandoff(GameScene->ScenePath, GameScene->Project));
         const std::optional<platform::ProcessLaunchRequest> Handoff = Session.TakePendingHandoff();
         REQUIRE(Handoff.has_value());
         const platform::ProcessLaunchRequest Request = Handoff.value_or(platform::ProcessLaunchRequest{});
@@ -408,76 +414,3 @@ TEST_CASE("DevTools scene handoff resolves the providing game executable", "[gam
     }
 }
 #endif
-
-TEST_CASE(
-    "Every system declares the components it touches in every shipped scene",
-    "[games][runtime][ecs][scheduler][guardrails]"
-) {
-    using namespace plana;
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    // Scene path and the project whose game module runs it (engine scenes: empty, run without a game module).
-    std::vector<std::pair<std::string, std::string>> ScenePaths;
-    for (const auto& Entry : std::filesystem::directory_iterator(plana::test::GetContentDirectory() / "scenes")) {
-        if (Entry.path().string().ends_with(".scene.json")) {
-            ScenePaths.emplace_back("engine://scenes/" + Entry.path().filename().string(), std::string{});
-        }
-    }
-    // Test-only engine scenes (tests/scenes/), loaded by physical path.
-    for (const auto& Entry : std::filesystem::directory_iterator(PLANA_TEST_SCENE_DIR)) {
-        if (Entry.path().string().ends_with(".scene.json")) {
-            ScenePaths.emplace_back(Entry.path().generic_string(), std::string{});
-        }
-    }
-    for (const std::filesystem::path& Descriptor : FindProjectDescriptors()) {
-        const std::filesystem::path SceneDirectory = Descriptor.parent_path() / "content" / "scenes";
-        if (!std::filesystem::is_directory(SceneDirectory)) {
-            continue;
-        }
-        for (const auto& Entry : std::filesystem::directory_iterator(SceneDirectory)) {
-            if (Entry.path().string().ends_with(".scene.json")) {
-                ScenePaths.emplace_back(
-                    "game://scenes/" + Entry.path().filename().string(),
-                    Descriptor.parent_path().filename().string()
-                );
-            }
-        }
-    }
-    std::ranges::sort(ScenePaths);
-    REQUIRE_FALSE(ScenePaths.empty());
-
-    for (const auto& [ScenePath, Project] : ScenePaths) {
-        // Each game's scenes run with its own module; engine scenes run without one.
-        games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
-        games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
-        gameplay::IGameModule* Module = nullptr;
-        if (Project == ThirdPersonModule.GetName()) {
-            Module = &ThirdPersonModule;
-        } else if (Project == FirstPersonModule.GetName()) {
-            Module = &FirstPersonModule;
-        } else {
-            INFO("game project without a module in this check: " << Project);
-            REQUIRE(Project.empty());
-        }
-        runtime::RuntimeConfig Config = MakeHeadlessSceneConfig("plana-system-access-check");
-        Config.InitialScenePath = ScenePath;
-        Config.GameModule = Module;
-        runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(Config));
-        // On regardless of build type (Runtime turns it on by default only in builds with asserts).
-        Engine.GetSystemScheduler().SetAccessCheckEnabled(true);
-        REQUIRE(Engine.StepFrames(30) == 30);
-
-        std::string Report;
-        for (const auto& Violation : Engine.GetSystemScheduler().GetAccessViolations()) {
-            Report += Violation.System + ":";
-            for (const std::string& Component : Violation.Components) {
-                Report += " " + Component;
-            }
-            Report += "\n";
-        }
-        INFO("Scene " << ScenePath << " - add these components to the system's Reads or Writes:\n" << Report);
-        CHECK(Report.empty());
-        Engine.Shutdown();
-    }
-}
