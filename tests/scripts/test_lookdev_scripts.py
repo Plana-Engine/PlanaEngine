@@ -18,7 +18,6 @@ import tempfile
 import unittest
 import zlib
 
-sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS_DIRECTORY)

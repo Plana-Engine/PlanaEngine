@@ -77,7 +77,8 @@ flowchart TB
 - **벤치마크는 `--no-hot-reload`로 실행**: Headless는 기본으로 매 프레임 감시 파일 전체를 읽어 해시하므로(즉시 재로드에 기대는 테스트용) Input 스테이지 비용이 커집니다.
   벤치마크 스크립트는 감시를 끄고, 폴링 간격은 `RuntimeConfig::HotReloadPollIntervalMs`로 바꿀 수 있습니다.
   CPU 전용 예산 게이트는 CPU 부하가 커지는 M14(공간 음향)·M16(UI)·M28(군중·교통) 시점에 도입합니다.
-- CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하며, Catch2 하드웨어 GPU 예산 테스트(예: `TestCharacterRender`)는 16.67ms 하한만 확인합니다.
+- CI(GitHub Actions)·Lavapipe 환경은 성능 게이트가 아닌 기능·시각 회귀(Golden Image Diff)만 판정하고, 시간(ms)으로 실패하는 테스트는 두지 않습니다(러너마다 속도가 달라 코드가 아니라 서버 때문에 깨짐).
+  시간 예산은 기준 PC의 `scripts/benchmark.ps1`에만 있고, 마일스톤 끝 점검에서 한 번 돌립니다.
 - 기준 하드웨어나 최소 사양 목표가 바뀌면 이 절과 스크립트 기본값을 함께 갱신하고, 이전 마일스톤 벤치마크를 다시 측정합니다.
 
 ---
@@ -345,7 +346,7 @@ flowchart TB
     UI 루트는 `UiSafeArea`(창의 노치·둥근 모서리 + TV 오버스캔) 안에 배치 (완료)
   - 화면 파일 `.ui.json`은 씬 형식 그대로(`schema_version`, `entities`)에 `scene_name` 대신 `screen` 이름을 두고, UI 컴포넌트와 `ChildOf`·`Visibility`만 담음.
     씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
-  - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
+  - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재서 기록하고, `scripts/benchmark.ps1 -Benchmark Ui`가 기준 PC 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
   그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` (완료) -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 (완료: 입력 없이 `ScrollPosition`으로) -> 샘플 화면 -> `UiTransform`·`UiTransition` (완료).
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.

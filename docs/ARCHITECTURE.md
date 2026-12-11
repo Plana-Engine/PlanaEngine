@@ -282,7 +282,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`).
   씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
 - **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
-  에이전트 `tuning_inspect`/`tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
+  에이전트 `subsystem_inspect` `tuning` 결과와 `tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
   프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 광원(방향광·스포트라이트)을 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
@@ -400,7 +400,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   `GameModuleContext`에는 즉시 호출하는 명령 퍼사드를 더하지 않습니다.
 - **엔진 → 게임 메시지**: 이번 틱에 일어난 일(물리 접촉 `physics::CollisionMessage`, 애니메이션 알림 `anim::AnimationNotifyMessage`)은 쓰는 시스템이 `World::WriteMessage`로 남기고, 읽는 시스템은 `Reads<...>`에 메시지 타입을 적고 `ReadMessages`로 읽습니다(Bevy `Message`).
   스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두므로 각 메시지를 일어난 틱에 정확히 한 번 보고, 콜백(옵저버)이 아니라 숨은 호출 순서가 생기지 않습니다.
-  메시지는 요청처럼 반사 가능한 일반 데이터라 에이전트도 이름으로 읽고 넣습니다(`world_read_messages`, `world_write_message`).
+  메시지는 반사 가능한 일반 데이터라 에이전트도 이름으로 읽습니다(`world_read_messages`).
+  메시지는 시스템만 쓰고, 에이전트가 반응을 보려면 `sim_step` 입력으로 진짜 사건을 일으킵니다.
 - **무중단 `Hot Reload` + Fast Restart** `[부분: 씬·Tuning JSON·에셋 매니페스트 Hot Reload M2~M6 · Slang 셰이더 Hot Reload M7 완료 / IGameModule 상태 훅 M17 · Fast Restart·틱 되감기 M21 · UI Hot Reload M16 예정]`: 데이터(`Tuning`·씬·재질 JSON)와 셰이더·UI 변경은 재시작 없이 `Hot Reload`로 반영합니다.
   C++ 변경은 DLL 언로드 대신 Ninja 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart).
   재빌드 없이 처음 상태로 되돌리는 씬 재시작은 틱 스냅샷의 0틱 복원으로 별개입니다.
@@ -446,7 +447,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   요청은 `Runtime` 메인 스레드의 프레임 경계에서 실행합니다.
   IPC 포트는 `RuntimeConfig`로 주입합니다.
 - **도구 이름**: 도구마다 snake_case 이름 하나만 씁니다(MCP 도구 이름 = JSON-RPC 메서드, `.`은 받지 않음).
-  살아 있는 상태를 읽는 도구는 `_inspect`(`entity_inspect`, `subsystem_inspect`, `tuning_inspect`, `material_inspect`, `timeline_inspect`, `replay_inspect`, `perf_inspect`), 저장된 기록을 읽는 도구는 `_read`(`log_read`, `capture_read`), 엔티티 목록 검색은 `world_query`입니다.
+  살아 있는 상태를 읽는 도구는 `_inspect`(`entity_inspect`, `subsystem_inspect`(튜닝·타임라인 포함), `material_inspect`, `replay_inspect`, `perf_inspect`), 저장된 기록을 읽는 도구는 `_read`(`log_read`, `capture_read`), 엔티티 목록 검색은 `world_query`입니다.
+  엔티티를 가리키는 도구는 `uuid`만 받습니다(이름은 `world_query`로 uuid를 찾음).
+  기준 엔티티 공간의 위치·회전을 월드 값으로 바꾸는 것은 읽기 전용 `entity_local_to_world`입니다.
   엔티티 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
 - **AI 직접 플레이 경로** `[완료 M9]`: `sim_step` 한 번이 입력(원시 키 또는 액션·축 이름) → 진행 → 관찰을 닫습니다.
   게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.

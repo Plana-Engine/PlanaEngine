@@ -361,9 +361,8 @@ public static class RealtimeRecorder {
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
         $Perf = Get-Perf $Agent
-        try { $Timeline = Invoke-Agent $Agent "timeline_inspect" @{} } catch {
-            if ("$_" -match 'no Timeline') { $HasTimeline = $false; $Timeline = $null } else { throw }
-        }
+        $Timelines = @((Invoke-Agent $Agent "subsystem_inspect" @{ subsystem = "timeline" }).timelines)
+        if ($Timelines.Count -eq 0) { $HasTimeline = $false; $Timeline = $null } else { $Timeline = $Timelines[0] }
         $TimelineReady = (-not $HasTimeline) -or ($Timeline.clip_ready -and $Timeline.audio_ready)
         if ($Perf.PendingAssets -eq 0 -and $TimelineReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }

@@ -46,8 +46,7 @@ private:
     std::string FirstError;
 };
 
-// The entity named by Params "uuid", or by a "name" exactly one live entity has. NotFound when no live entity matches,
-// InvalidData for a malformed or ambiguous target.
+// The entity named by Params "uuid". NotFound when no live entity has it, InvalidData for a missing or malformed uuid.
 [[nodiscard]] core::Result<world::EntityId> ResolveTargetEntity(world::World& TargetWorld, const core::Json& Params);
 
 // Agent RPC file paths are untrusted: only logical paths inside a VFS mount resolve, never absolute,

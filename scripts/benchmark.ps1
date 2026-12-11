@@ -1,7 +1,8 @@
 param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
-    # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Stage")]
+    # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), Ui (the "[ui][perf]" tests'
+    # CPU frame times), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Stage", "Ui")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
     # Measured frames per scene; 0 uses the benchmark's own count (Stage: 2400 = the whole 40 s timeline).
@@ -171,6 +172,40 @@ $Benchmarks = @(
         }
     }
 )
+
+# Ui gate: plana_tests.exe "[ui][perf]" logs its best CPU times; each budget is the reference PC's best time
+# (2026-12-12) x 1.5 headroom.
+$UiBudgets = @(
+    @{ Name = "1000 nodes, first layout"; Pattern = 'UI perf: first ([\d.]+) ms'; ReferencePcMs = 2.0 },
+    @{ Name = "1000 nodes, nothing changed"; Pattern = 'UI perf: .*unchanged ([\d.]+) ms'; ReferencePcMs = 0.75 },
+    @{ Name = "1000 nodes, panel widths changed"; Pattern = 'UI perf: .*, changed ([\d.]+) ms'; ReferencePcMs = 1.45 },
+    @{ Name = "500 texts, first frame"; Pattern = 'UI text perf: first ([\d.]+) ms'; ReferencePcMs = 3.0 },
+    @{ Name = "500 texts, nothing changed"; Pattern = 'UI text perf: .*unchanged ([\d.]+) ms'; ReferencePcMs = 0.65 },
+    @{ Name = "949 bindings changed"; Pattern = 'UI bind perf: .*, ([\d.]+) ms'; ReferencePcMs = 0.85 },
+    @{ Name = "999-row list scrolled"; Pattern = 'UI scroll perf: .*, ([\d.]+) ms'; ReferencePcMs = 0.65 }
+)
+
+function Invoke-UiBenchmark {
+    $TestsExe = "build/$Preset/bin/plana_tests.exe"
+    Write-Host "[benchmark] Ui: CPU frame times of the [ui][perf] tests..." -ForegroundColor Cyan
+    $Output = (& $TestsExe "[ui][perf]") -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "plana_tests.exe [ui][perf] exited with code $LASTEXITCODE"
+    }
+    foreach ($Budget in $UiBudgets) {
+        $Match = [regex]::Match($Output, $Budget.Pattern)
+        if (-not $Match.Success) {
+            throw "The [ui][perf] tests logged no time for '$($Budget.Name)'"
+        }
+        $Ms = [double]::Parse($Match.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+        $BudgetMs = $Budget.ReferencePcMs * 1.5
+        Write-Host ("  {0}: {1:N2} ms (budget {2:N2} ms)" -f $Budget.Name, $Ms, $BudgetMs) -ForegroundColor Green
+        if ($Ms -gt $BudgetMs) {
+            throw ("UI time {0:N2} ms exceeded the budget {1:N2} ms for '{2}'!" -f $Ms, $BudgetMs, $Budget.Name)
+        }
+    }
+    Write-Host "[benchmark] Ui PASS" -ForegroundColor Green
+}
 
 try {
     $PlanaExe = "build/$Preset/bin/plana.exe"

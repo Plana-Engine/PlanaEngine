@@ -177,20 +177,6 @@ void RenderGraph::PassBuilder::ReadTexture(RenderGraphTextureHandle Texture, rhi
     }
 }
 
-void RenderGraph::PassBuilder::WriteTexture(RenderGraphTextureHandle Texture, rhi::ResourceState WriteState) {
-    PLANA_ASSERT(
-        Texture.IsValid() && Texture.Index < Graph.Textures.size(),
-        "Invalid RenderGraphTextureHandle in WriteTexture"
-    );
-    Graph.Passes[PassIndex].TextureAccesses.push_back(
-        TextureAccess{
-            .Resource = Texture,
-            .State = WriteState,
-            .IsWrite = true,
-        }
-    );
-}
-
 void RenderGraph::PassBuilder::ReadBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState ReadState) {
     PLANA_ASSERT(
         Buffer.IsValid() && Buffer.Index < Graph.Buffers.size(),

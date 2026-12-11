@@ -103,62 +103,24 @@ core::Result<void> AgentParamsReader::Finish() const {
 }
 
 core::Result<world::EntityId> ResolveTargetEntity(world::World& TargetWorld, const core::Json& Params) {
-    if (Params.Contains("uuid") && !Params["uuid"].IsNull()) {
-        if (!Params["uuid"].IsString()) {
-            return core::Fail(core::ErrorCode::InvalidData, "'uuid' must be a string");
-        }
-        core::Uuid ParsedUuid{};
-        if (!core::Uuid::TryParse(*Params["uuid"].AsString(), ParsedUuid)) {
-            return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format");
-        }
-        const world::EntityId Entity = TargetWorld.FindEntityByUuid(ParsedUuid);
-        if (!Entity.IsValid()) {
-            return core::Fail(
-                core::ErrorCode::NotFound,
-                std::format("no alive entity found for uuid '{}'", *Params["uuid"].AsString())
-            );
-        }
-        return Entity;
+    if (!Params.Contains("uuid") || !Params["uuid"].IsString()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'uuid' (a string) names the entity; world_query finds it by name"
+        );
     }
-
-    if (Params.Contains("name") && !Params["name"].IsNull()) {
-        if (!Params["name"].IsString()) {
-            return core::Fail(core::ErrorCode::InvalidData, "'name' must be a string");
-        }
-        const auto& TargetName = *Params["name"].AsString();
-        const world::EntityId Entity = TargetWorld.FindEntityByName(TargetName);
-        if (!Entity.IsValid()) {
-            return core::Fail(
-                core::ErrorCode::NotFound,
-                std::format("no alive entity found with name '{}'", TargetName)
-            );
-        }
-        // Names are not unique: refuse to guess between several entities with the same name.
-        std::vector<std::string> SameName;
-        TargetWorld.Each<world::NameComponent>([&](world::EntityId Other, const world::NameComponent& Name) {
-            if (Name.Name == TargetName) {
-                SameName.push_back(TargetWorld.GetUuid(Other).ToString());
-            }
-        });
-        if (SameName.size() > 1u) {
-            std::string UuidList;
-            for (const std::string& Id : SameName) {
-                UuidList += UuidList.empty() ? Id : ", " + Id;
-            }
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format(
-                    "{} entities are named '{}'; address one by 'uuid': {}",
-                    SameName.size(),
-                    TargetName,
-                    UuidList
-                )
-            );
-        }
-        return Entity;
+    core::Uuid ParsedUuid{};
+    if (!core::Uuid::TryParse(*Params["uuid"].AsString(), ParsedUuid)) {
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format");
     }
-
-    return core::Fail(core::ErrorCode::InvalidData, "must specify target entity via 'uuid' or a unique 'name'");
+    const world::EntityId Entity = TargetWorld.FindEntityByUuid(ParsedUuid);
+    if (!Entity.IsValid()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("no alive entity found for uuid '{}'", *Params["uuid"].AsString())
+        );
+    }
+    return Entity;
 }
 
 core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {

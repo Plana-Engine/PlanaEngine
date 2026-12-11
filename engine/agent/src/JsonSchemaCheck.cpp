@@ -100,14 +100,6 @@ namespace {
     const core::Json& Properties = (PropertiesIt != nullptr && PropertiesIt->IsObject()) ? *PropertiesIt : NoProperties;
     const auto AdditionalIt = Schema.Find("additionalProperties");
 
-    if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
-        for (const core::Json& RequiredKey : RequiredIt->Elements()) {
-            if (const std::string* Key = RequiredKey.AsString(); Key != nullptr && !Value.Contains(*Key)) {
-                return core::Fail(core::ErrorCode::InvalidData, std::format("{} is missing required '{}'", Path, *Key));
-            }
-        }
-    }
-
     for (const auto& [Key, Member] : Value.Members()) {
         const std::string MemberPath = std::format("{}.{}", Path, Key);
         if (const auto PropertyIt = Properties.Find(Key); PropertyIt != nullptr) {
@@ -129,6 +121,15 @@ namespace {
             core::ErrorCode::InvalidData,
             std::format("{} has unknown key '{}' (allowed: {})", Path, Key, ListKeys(Properties))
         );
+    }
+
+    // Unknown keys are checked first: a misspelled or wrong key ('entity_id' for 'uuid') names itself.
+    if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
+        for (const core::Json& RequiredKey : RequiredIt->Elements()) {
+            if (const std::string* Key = RequiredKey.AsString(); Key != nullptr && !Value.Contains(*Key)) {
+                return core::Fail(core::ErrorCode::InvalidData, std::format("{} is missing required '{}'", Path, *Key));
+            }
+        }
     }
     return {};
 }

@@ -20,7 +20,6 @@ import re
 import subprocess
 import sys
 
-sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 STYLE_CHECK = os.path.join(ROOT, "cmake", "CheckStyle.cmake")
 WORD_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")

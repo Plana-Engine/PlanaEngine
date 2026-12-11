@@ -9,7 +9,6 @@ import tempfile
 import unittest
 import zlib
 
-sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import capture_info  # noqa: E402

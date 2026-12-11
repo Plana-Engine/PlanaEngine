@@ -15,7 +15,6 @@ import sys
 import tempfile
 import unittest
 
-sys.dont_write_bytecode = True
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import retarget_humanoid_clips as retarget  # noqa: E402

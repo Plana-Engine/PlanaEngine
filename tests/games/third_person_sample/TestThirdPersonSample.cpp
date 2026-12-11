@@ -147,15 +147,9 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     World.AddOrReplace<games::third_person_sample::CourseRunnerComponent>(Rival);
     REQUIRE(Engine.StepFrames(5) == 5);
 
-    // Moves the player like game code does: the Transform and the physics character together (a Transform left
-    // behind would read as an ECS teleport back on the next physics sync).
-    const auto MovePlayer = [&World, &Engine, Player](const plana::core::WorldPosition64& Position) {
-        const plana::core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
-        auto* Transform = World.TryGet<world::TransformComponent>(Player);
-        REQUIRE(Transform != nullptr);
-        Transform->Position = Position;
-        Transform->Rotation = Upright;
-        Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Upright);
+    // Moves the player like game code does: a TeleportRequest, taken on the next tick.
+    const auto MovePlayer = [&World, Player](const plana::core::WorldPosition64& Position) {
+        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Player), .Position = Position});
     };
 
     // Put only the player on the goal platform (top 2.4 m, centered at z = -12 m).
@@ -218,11 +212,7 @@ TEST_CASE(
         REQUIRE(Result.Contains("result"));
     };
     const auto PlacePlayer = [&](const plana::core::WorldPosition64& Position) {
-        const plana::core::Quat Upright{1.0f, 0.0f, 0.0f, 0.0f};
-        auto* Transform = World.TryGet<world::TransformComponent>(Player);
-        REQUIRE(Transform != nullptr);
-        Transform->Position = Position;
-        Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Upright);
+        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Player), .Position = Position});
         Step(60, 0.0f);
     };
     const auto PlayerState = [&] {

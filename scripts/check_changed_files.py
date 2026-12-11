@@ -26,7 +26,6 @@ import sys
 import venv
 from pathlib import Path
 
-sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIRECTORY = REPO_ROOT / "build" / "check_tools"
 VENV_DIRECTORY = TOOLS_DIRECTORY / "venv"

@@ -7,6 +7,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
+#include "plana/world/World.h"
 
 namespace plana::test {
 
@@ -27,6 +28,11 @@ namespace plana::test {
     }
     OutResult = *std::move(Called);
     return true;
+}
+
+// The uuid of the live entity named Name, as text: how an agent names an entity it found with world_query.
+[[nodiscard]] inline std::string UuidOfNamed(const world::World& SourceWorld, std::string_view Name) {
+    return SourceWorld.GetUuid(SourceWorld.FindEntityByName(Name)).ToString();
 }
 
 }  // namespace plana::test

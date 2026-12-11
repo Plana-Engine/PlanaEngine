@@ -879,7 +879,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
-        World.ClearMessages(plana::world::WaitingMessages::Deliver);
+        World.ClearMessages();
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
         for (const anim::AnimationNotifyMessage& Event : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
@@ -1136,7 +1136,7 @@ TEST_CASE(
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;
         Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
-        World.ClearMessages(plana::world::WaitingMessages::Deliver);
+        World.ClearMessages();
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
 
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);

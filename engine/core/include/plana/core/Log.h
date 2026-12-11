@@ -102,7 +102,6 @@ public:
 
     static u64 AddSink(LogSink Sink);
     static void RemoveSink(u64 SinkId);
-    static void ClearSinks();
 
     static void Log(
         LogLevel Level,

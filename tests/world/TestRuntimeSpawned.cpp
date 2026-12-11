@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "RuntimeWriteKey.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -58,7 +59,7 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     world::World& World = Components.World;
     const world::EntityId Authored = World.Spawn("Authored");
     World.AddOrReplace<world::TransformComponent>(Authored);
-    const world::EntityId Made = World.SpawnAtRuntime("Made", core::Uuid::NewRandom());
+    const world::EntityId Made = World.SpawnAtRuntime(runtime::RuntimeWrite, "Made", core::Uuid::NewRandom());
     World.AddOrReplace<world::TransformComponent>(Made);
     CHECK(World.IsSpawnedAtRuntime(Made));
     CHECK_FALSE(World.IsSpawnedAtRuntime(Authored));

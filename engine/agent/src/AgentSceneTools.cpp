@@ -1,4 +1,4 @@
-// Agent scene tools: scene_load/save/reload/clear, tuning_inspect/patch and material_inspect/patch/reset.
+// Agent scene tools: scene_load/save/reload/clear, tuning_patch and material_inspect/patch/reset.
 
 #include <string>
 #include <string_view>
@@ -118,15 +118,6 @@ core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Par
         {"scene_name", NewName},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
-}
-
-core::Result<core::Json> AgentDispatcher::HandleTuningGet(const core::Json& Params) {
-    AgentParamsReader Reader(Params);
-    const std::string Domain = Reader.ReadString("domain", "all");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain);
 }
 
 core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
