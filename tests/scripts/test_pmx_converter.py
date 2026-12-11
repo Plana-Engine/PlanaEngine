@@ -20,7 +20,6 @@ import types
 import unittest
 import zlib
 
-sys.dont_write_bytecode = True
 SCRIPTS_DIRECTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts")
 sys.path.insert(0, os.path.abspath(SCRIPTS_DIRECTORY))
 import bmp_tga_to_png  # noqa: E402

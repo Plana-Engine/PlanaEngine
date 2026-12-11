@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import sys
 
-sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EXECUTABLE_SUFFIX = ".exe" if os.name == "nt" else ""
 BRIDGE_NAME = "plana_mcp_bridge" + EXECUTABLE_SUFFIX
