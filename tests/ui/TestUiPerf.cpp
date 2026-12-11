@@ -71,16 +71,8 @@ usize BuildThousandNodes(world::World& Entities) {
     return Count;
 }
 
-// Every budget below is the reference PC's best time (Windows Release, 2026-12-12) x CiSlowdown x 1.5 headroom.
-// CiSlowdown is the slowest hosted Windows runner seen against that PC: the queue run of #622 measured first layout
-// 3.74 ms (PC 1.97), frame with nothing changed 1.53 (0.74), changed 2.67 (1.44), 999 rows scrolled 1.82 (0.64), so up
-// to about 2.8x. Losing a cache or redoing the tree every frame costs far more on large UIs, which this still catches.
-// Checked only in optimized builds: Debug and sanitizer builds run many times slower and only log their times.
-constexpr f64 CiSlowdown = 3.0;
-[[nodiscard]] constexpr f64 BudgetMs(f64 ReferencePcMs) {
-    return ReferencePcMs * CiSlowdown * 1.5;
-}
-
+// Times are only logged: scripts/benchmark.ps1 -Benchmark Ui runs these tests in a Release build on the reference PC
+// and holds each logged time to its budget there, since hosted CI runners differ too much in speed.
 f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     const auto Start = std::chrono::steady_clock::now();
     REQUIRE(
@@ -89,13 +81,9 @@ f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
 }
 
-constexpr f64 FirstLayoutBudgetMs = BudgetMs(2.0);
-constexpr f64 UnchangedFrameBudgetMs = BudgetMs(0.75);
-constexpr f64 ChangedFrameBudgetMs = BudgetMs(1.45);
-
 }  // namespace
 
-TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
+TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
     // The first layout of a fresh UI world, best of three worlds.
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
@@ -128,11 +116,6 @@ TEST_CASE("UI frame budget with 1000 nodes", "[ui][perf]") {
         UnchangedMs,
         ChangedMs
     );
-#ifdef NDEBUG
-    CHECK(FirstMs < FirstLayoutBudgetMs);
-    CHECK(UnchangedMs < UnchangedFrameBudgetMs);
-    CHECK(ChangedMs < ChangedFrameBudgetMs);
-#endif
 }
 
 namespace {
@@ -164,13 +147,9 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
     }
 }
 
-// The first frame of 500 new texts, their glyphs already in the atlas, and a frame with nothing changed.
-constexpr f64 FirstTextFrameBudgetMs = BudgetMs(3.0);
-constexpr f64 UnchangedTextFrameBudgetMs = BudgetMs(0.65);
-
 }  // namespace
 
-TEST_CASE("UI frame budget with 500 text nodes", "[ui][perf][text]") {
+TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
     f64 FirstMs = 1.0e9;
     for (u32 Run = 0; Run < 3; ++Run) {
         ui::UiWorld Fresh(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
@@ -192,10 +171,6 @@ TEST_CASE("UI frame budget with 500 text nodes", "[ui][perf][text]") {
         UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
     }
     PLANA_LOG_INFO(Test, "UI text perf: first {:.2f} ms, unchanged {:.2f} ms", FirstMs, UnchangedMs);
-#ifdef NDEBUG
-    CHECK(FirstMs < FirstTextFrameBudgetMs);
-    CHECK(UnchangedMs < UnchangedTextFrameBudgetMs);
-#endif
 }
 
 namespace {
@@ -214,12 +189,9 @@ struct PerformanceHudResource {
     }
 };
 
-// 949 bindings changed.
-constexpr f64 BoundFrameBudgetMs = BudgetMs(0.85);
-
 }  // namespace
 
-TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf][bind]") {
+TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf][bind]") {
     world::World Game;
     Game.RegisterGameResource<PerformanceHudResource>();
     ui::UiWorld Ui;
@@ -253,19 +225,9 @@ TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf]
         REQUIRE(Ui.GetDrawList().Commands.size() == DrawnRowCount);
     }
     PLANA_LOG_INFO(Test, "UI bind perf: {} bindings changed, {:.2f} ms", Bound, BoundMs);
-#ifdef NDEBUG
-    CHECK(BoundMs < BoundFrameBudgetMs);
-#endif
 }
 
-namespace {
-
-// 999 rows scrolled.
-constexpr f64 ScrolledFrameBudgetMs = BudgetMs(0.65);
-
-}  // namespace
-
-TEST_CASE("UI frame budget with a 1000-row list scrolling every frame", "[ui][perf][scroll]") {
+TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][perf][scroll]") {
     ui::UiWorld Ui;
     REQUIRE(ui::RegisterUi(Ui));
     world::World& Entities = Ui.GetWorld();
@@ -305,7 +267,4 @@ TEST_CASE("UI frame budget with a 1000-row list scrolling every frame", "[ui][pe
         REQUIRE(Ui.GetDrawList().Commands.size() <= 22u);
     }
     PLANA_LOG_INFO(Test, "UI scroll perf: 999 rows, {:.2f} ms", ScrolledMs);
-#ifdef NDEBUG
-    CHECK(ScrolledMs < ScrolledFrameBudgetMs);
-#endif
 }
