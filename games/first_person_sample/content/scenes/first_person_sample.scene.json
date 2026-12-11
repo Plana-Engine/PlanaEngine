@@ -70,26 +70,6 @@
       }
     },
     {
-      "name": "Player",
-      "uuid": "31966b58-4f13-5f32-8e94-0ea73260940f",
-      "components": {
-        "CharacterMoveInput": {},
-        "PlayerCharacterControl": {},
-        "CharacterController": {
-          "enabled": true,
-          "tuning_profile": "default"
-        },
-        "Tag": {
-          "tag": "Player"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
       "name": "PlayerCamera",
       "uuid": "05188581-2d6b-521a-b232-5b984a1b528e",
       "components": {
@@ -105,7 +85,7 @@
           "lock_mouse": true,
           "start_pitch_deg": 0.0,
           "start_yaw_deg": 0.0,
-          "target": "31966b58-4f13-5f32-8e94-0ea73260940f",
+          "target": "00000000-0000-0000-0000-000000000000",
           "tuning_profile": "default"
         },
         "Projection": {
@@ -2371,12 +2351,14 @@
       }
     },
     {
-      "name": "PlayerSlot0",
-      "uuid": "9965d42b-5175-5feb-91f0-c08ec2b1af15",
+      "name": "PlayerStart",
+      "uuid": "60e9f145-e7fc-457b-b083-3258043a2ba6",
       "components": {
-        "Player": {
-          "controlled": "31966b58-4f13-5f32-8e94-0ea73260940f",
-          "slot": 0
+        "PlayerStart": {},
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }
