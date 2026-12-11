@@ -10,7 +10,7 @@
 
 namespace plana::world {
 
-// The fixed tick being simulated (stages Input..Animation). Set before each tick's first stage.
+// The fixed tick being simulated (stages Input..StateTransition). Set before each tick's first stage.
 struct FixedTime {
     static constexpr std::string_view ResourceName = "FixedTime";
 
