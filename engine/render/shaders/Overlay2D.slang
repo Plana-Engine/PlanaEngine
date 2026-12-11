@@ -18,6 +18,7 @@ struct OverlayPushConstants {
 
 // core::UiShapeKind
 static const uint ShapeKindRect = 1u;
+static const uint ShapeKindSdfText = 2u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -78,6 +79,15 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
     return Color;
 }
 
+// Glyph coverage from a one-channel signed distance field: one half on the outline, more inside. The field's
+// screen-space slope sets the anti-aliasing width, so edges stay one pixel soft at any size.
+float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
+    const float Width = max(fwidth(Field), 1e-4);
+    float4 Color = Input.Color;
+    Color.a *= saturate((Field - 0.5) / Width + 0.5);
+    return Color;
+}
+
 [shader("fragment")]
 float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     float4 TextureColor = float4(1.0, 1.0, 1.0, 1.0);
@@ -87,6 +97,9 @@ float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     }
     if (Push.ShapeKind == ShapeKindRect) {
         return ShadeRect(Input, TextureColor);
+    }
+    if (Push.ShapeKind == ShapeKindSdfText) {
+        return ShadeSdfText(Input, TextureColor.r);
     }
     return Input.Color * TextureColor;
 }

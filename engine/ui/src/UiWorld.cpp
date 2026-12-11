@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "UiSystems.h"
+#include "UiText.h"
 #include "plana/core/Profiler.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/world/Components.h"
@@ -20,9 +21,13 @@ template class BasicSystemScheduler<ui::UiStage>;
 namespace plana::ui {
 
 struct UiWorld::Impl {
+    explicit Impl(UiWorldConfig Config)
+        : Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels) {}
+
     world::World Entities;
     UiScheduler Systems;
     UiLayoutService Layout;
+    UiTextService Text;
     core::UiDrawList NoDrawList;
     // Components a screen file may hold: the UI's own and the hierarchy and visibility the game World shares.
     std::set<std::string, std::less<>> ScreenComponents;
@@ -64,8 +69,8 @@ core::Result<void> CheckScreenFile(const core::Json& Screen, const std::set<std:
 
 }  // namespace
 
-UiWorld::UiWorld()
-    : Self(std::make_unique<Impl>()) {}
+UiWorld::UiWorld(UiWorldConfig Config)
+    : Self(std::make_unique<Impl>(std::move(Config))) {}
 
 UiWorld::~UiWorld() = default;
 
@@ -143,10 +148,20 @@ const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;
 }
 
+UiGlyphAtlasInfo UiWorld::GetGlyphAtlas() const noexcept {
+    return Self->Text.GetAtlas();
+}
+
+void UiWorld::SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept {
+    Self->Text.SetAtlasTexture(BindlessTextureIndex);
+}
+
 core::Json UiWorld::Inspect() const {
     core::Json Result = core::Json::MakeObject();
     Result["entities"] = static_cast<u64>(Self->Entities.GetAliveEntityCount());
     Result["layout_nodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
+    Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
+    Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         Result["scale_factor"] = Scale->Factor;
     }
@@ -156,6 +171,21 @@ core::Json UiWorld::Inspect() const {
     Result["draw_commands"] = static_cast<u64>(GetDrawList().Commands.size());
     Result["systems"] = Self->Systems.Inspect();
     return Result;
+}
+
+core::Result<UiStringTable> UiStringTable::FromJson(const core::Json& Table) {
+    if (!Table.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a string table is one object of keys and strings");
+    }
+    UiStringTable Out;
+    for (const auto& [Key, Value] : Table.Members()) {
+        const std::string* Text = Value.AsString();
+        if (Text == nullptr) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("string table key '{}': not a string", Key));
+        }
+        Out.Strings.emplace(Key, *Text);
+    }
+    return Out;
 }
 
 core::Result<void> RegisterUi(UiWorld& Ui) {
@@ -170,6 +200,11 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<BackgroundColorComponent>();
     RegisterScreenComponent.operator()<BorderColorComponent>();
     RegisterScreenComponent.operator()<ZIndexComponent>();
+    RegisterScreenComponent.operator()<TextComponent>();
+    RegisterScreenComponent.operator()<TextFontComponent>();
+    RegisterScreenComponent.operator()<TextColorComponent>();
+    RegisterScreenComponent.operator()<TextLayoutComponent>();
+    (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
     (void)Entities.SetResource(UiTime{});
@@ -177,9 +212,14 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiScale{});
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
+    (void)Entities.SetResource(UiStringTable{});
     Entities.SetService(Ui.Self->Layout);
+    Entities.SetService(Ui.Self->Text);
 
     UiScheduler& Systems = Ui.GetSystems();
+    if (core::Result<void> Added = AddTextSystems(Systems); !Added) {
+        return Added;
+    }
     if (core::Result<void> Added = AddLayoutSystems(Systems); !Added) {
         return Added;
     }

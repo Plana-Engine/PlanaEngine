@@ -42,7 +42,7 @@ constexpr const char* PauseMenu = R"({
 core::Json ParseScreen(const char* Text) {
     std::optional<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(*Parsed);
+    return std::move(Parsed).value_or(core::Json());
 }
 
 struct ScreenTestWorld {

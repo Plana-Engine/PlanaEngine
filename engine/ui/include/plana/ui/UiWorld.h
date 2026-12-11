@@ -1,8 +1,12 @@
 #pragma once
 
+#include <functional>
+#include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -106,6 +110,37 @@ struct UiDrawOutput {
     core::UiDrawList DrawList;
 };
 
+// The strings Text keys name: key to string, "{name}" marking where a Text's argument goes.
+struct UiStringTable {
+    static constexpr std::string_view ResourceName = "UiStringTable";
+
+    std::map<std::string, std::string, std::less<>> Strings;
+
+    // Reads a string table file: one JSON object of keys and strings ({"hud.ammo": "탄약 {ammo}"}).
+    [[nodiscard]] static core::Result<UiStringTable> FromJson(const core::Json& Table);
+};
+
+// Reads a content file (engine:// or game://) for the UI: its fonts.
+using UiFileReader = std::function<core::Result<std::vector<u8>>(std::string_view Path)>;
+
+// Given when a UiWorld is made.
+struct UiWorldConfig {
+    // Without one, no font loads and no text draws.
+    UiFileReader ReadFile;
+    // Width and height of the glyph atlas: one-channel signed distance fields of every glyph drawn since it was last
+    // emptied. A full atlas is emptied and every text placed again.
+    u32 GlyphAtlasSizePixels = 2048;
+};
+
+// The glyph atlas image for the renderer: Width x Height bytes, rows top to bottom.
+struct UiGlyphAtlasInfo {
+    u32 WidthPixels = 0;
+    u32 HeightPixels = 0;
+    std::span<const u8> Pixels;
+    // Changes whenever a pixel does.
+    u64 Revision = 0;
+};
+
 // Input of UiWorld::Update: one rendered frame.
 struct UiFrameOptions {
     f64 DeltaSec = 0.0;
@@ -119,7 +154,7 @@ struct UiFrameOptions {
 // the game World, so the two cannot be mixed up. Owned by the runtime (one per Runtime), empty until RegisterUi.
 class UiWorld {
 public:
-    UiWorld();
+    explicit UiWorld(UiWorldConfig Config = {});
     ~UiWorld();
 
     UiWorld(const UiWorld&) = delete;
@@ -144,6 +179,10 @@ public:
     // The draw list of the last Update (empty before the first, or without RegisterUi).
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
 
+    // The glyph atlas to upload when its Revision changed, and the bindless texture the renderer keeps it in.
+    [[nodiscard]] UiGlyphAtlasInfo GetGlyphAtlas() const noexcept;
+    void SetGlyphAtlasTexture(u32 BindlessTextureIndex) noexcept;
+
     // Entity count, resources and the schedule.
     [[nodiscard]] core::Json Inspect() const;
 
@@ -154,8 +193,8 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-// Adds the UI: components, resources, the layout service and the ui.* systems (Bevy `UiPlugin`). Only plana::runtime
-// calls it; a build or run without UI (headless servers) never does.
+// Adds the UI: components, resources, the layout and text services and the ui.* systems (Bevy `UiPlugin`). Only
+// plana::runtime calls it; a build or run without UI (headless servers) never does.
 core::Result<void> RegisterUi(UiWorld& Ui);
 
 }  // namespace plana::ui

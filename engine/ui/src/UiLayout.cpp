@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <limits>
 #include <ranges>
 #include <unordered_map>
 #include <vector>
 
 #include "UiSystems.h"
+#include "UiText.h"
 #include "UiWriteKey.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
@@ -73,8 +76,12 @@ using LayoutWorld = world::SystemWorld<
         UiScale,
         UiSafeArea,
         UiViewport,
-        UiTime>,
-    world::Writes<NodeRuntimeComponent, UiLayoutService>>;
+        UiTime,
+        TextComponent,
+        TextRuntimeComponent,
+        TextFontComponent,
+        TextLayoutComponent>,
+    world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
 
@@ -427,7 +434,10 @@ LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+            // A Text node measures its text and lays out no children.
+            if (!World.Has<TextComponent>(ParentEntity)) {
+                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+            }
         } else {
             Tree.Roots.push_back(Entity);
         }
@@ -466,6 +476,67 @@ void LinkChildren(UiLayoutService& Layout, const LayoutTree& Tree) {
             YGNodeInsertChild(Parent, Wanted[Index], Index);
         }
     }
+}
+
+// Yoga's size of a Text node: its text broken into lines no wider than the width Yoga offers.
+YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, float, YGMeasureMode) {
+    const auto* Item = static_cast<const UiTextService::Entry*>(YGNodeGetContext(Node));
+    if (Item == nullptr || Item->EmPixels <= 0.0f) {
+        return YGSize{.width = 0.0f, .height = 0.0f};
+    }
+    const f32 MaxWidthEm =
+        WidthMode == YGMeasureModeUndefined ? std::numeric_limits<f32>::infinity() : Width / Item->EmPixels;
+    const std::vector<UiTextLine> Lines = BreakTextLines(Item->Shaped, MaxWidthEm, Item->LineBreak);
+    f32 WidestEm = 0.0f;
+    for (const UiTextLine& Line : Lines) {
+        WidestEm = std::max(WidestEm, Line.WidthEm);
+    }
+    // Whole pixels up, so rounding the box never takes the room of the last character.
+    f32 TextWidth = std::ceil(WidestEm * Item->EmPixels);
+    if (WidthMode == YGMeasureModeExactly) {
+        TextWidth = Width;
+    } else if (WidthMode == YGMeasureModeAtMost) {
+        TextWidth = std::min(TextWidth, Width);
+    }
+    return YGSize{.width = TextWidth, .height = std::ceil(static_cast<f32>(Lines.size()) * Item->LineHeightPixels)};
+}
+
+// Shapes every Text's string and gives its Yoga node the measure function (after LinkChildren: a measured node has no
+// children). A changed string, size or line break makes Yoga measure it again.
+void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextService& Text, u64 Frame, f32 Factor) {
+    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
+        YGNodeRef Node = Layout.Find(Entity)->Node;
+        const auto* Resolved = World.TryGet<TextRuntimeComponent>(Entity);
+        if (Resolved == nullptr) {
+            if (YGNodeHasMeasureFunc(Node)) {
+                YGNodeSetMeasureFunc(Node, nullptr);
+                YGNodeSetContext(Node, nullptr);
+            }
+            return;
+        }
+        const auto* Font = World.TryGet<TextFontComponent>(Entity);
+        const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entity);
+        const TextFontComponent DefaultFont{};
+        const TextFontComponent& UsedFont = Font != nullptr ? *Font : DefaultFont;
+        UiTextService::Entry& Item = Text.Shape(Entity, Resolved->String, UsedFont.Font, Frame);
+        const u64 Revision = Item.ShapeRevision;
+        const f32 EmPixels = UsedFont.SizePixels * Factor;
+        const f32 LineHeightPixels = EmPixels * UsedFont.LineHeightFactor;
+        const UiLineBreak LineBreak = TextLayout != nullptr ? TextLayout->LineBreak : UiLineBreak::WordOrCharacter;
+        const bool Changed = YGNodeGetContext(Node) != &Item || !YGNodeHasMeasureFunc(Node) ||
+            Item.MeasuredShapeRevision != Revision || Item.EmPixels != EmPixels ||
+            Item.LineHeightPixels != LineHeightPixels || Item.LineBreak != LineBreak;
+        Item.EmPixels = EmPixels;
+        Item.LineHeightPixels = LineHeightPixels;
+        Item.LineBreak = LineBreak;
+        Item.MeasuredShapeRevision = Revision;
+        if (Changed) {
+            YGNodeSetContext(Node, &Item);
+            YGNodeSetMeasureFunc(Node, &MeasureText);
+            YGNodeMarkDirty(Node);
+        }
+    });
+    Text.Prune(Frame);
 }
 
 bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
@@ -556,6 +627,7 @@ void LayoutSystem(LayoutWorld& World) {
     const LayoutTree Tree = CollectTree(World, Layout, Frame, Scale.Factor);
     Layout.Prune(Frame);
     LinkChildren(Layout, Tree);
+    ApplyTextMeasures(World, Layout, World.GetResource<UiTextService>(), Frame, Scale.Factor);
 
     const core::Vec2 Origin{SafeArea.LeftPixels, SafeArea.TopPixels};
     const f32 AvailableWidth =

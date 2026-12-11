@@ -97,6 +97,9 @@ struct Runtime::Impl {
     std::unique_ptr<render::Renderer> RendererLayer;
     // The game UI (plana::ui), made with the renderer: no graphics, no UI.
     std::unique_ptr<ui::UiWorld> Ui;
+    // The UI glyph atlas texture in the renderer, and the atlas revision it holds.
+    u32 GlyphAtlasTexture = core::UiNoTexture;
+    u64 UploadedGlyphAtlasRevision = 0;
     core::FixedTimestepStepper Stepper;
     core::FramePacer Pacer;
     core::Timer WallTimer;
