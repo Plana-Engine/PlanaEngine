@@ -13,13 +13,18 @@ namespace plana::launch {
 
 namespace {
 
-i32 RunShippingGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene) {
+i32 RunShippingGame(
+    i32 Argc,
+    char** Argv,
+    gameplay::IGameModule& GameModule,
+    const runtime::GameProjectConfig& Project
+) {
 #if defined(PLANA_HEADLESS_ONLY)
     constexpr bool BareRunOpensWindow = false;
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
-    const std::vector<std::string> Args = ComposeArgs(Argc, Argv, DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
     if (!Parsed) {
@@ -34,7 +39,7 @@ i32 RunShippingGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, st
     ApplyLogLevels(*Parsed);
 
     runtime::Runtime EngineRuntime;
-    if (!StartRuntime(EngineRuntime, *Parsed, &GameModule)) {
+    if (!StartRuntime(EngineRuntime, *Parsed, &GameModule, Project)) {
         return 1;
     }
     EngineRuntime.Run();
@@ -44,9 +49,9 @@ i32 RunShippingGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, st
 
 }  // namespace
 
-i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, std::string_view DefaultScene) {
+i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
     try {
-        return RunShippingGame(Argc, Argv, GameModule, DefaultScene);
+        return RunShippingGame(Argc, Argv, GameModule, Project);
     } catch (const std::exception& Ex) {
         std::fprintf(stderr, "[FATAL][Launch] Unhandled exception: %s\n", Ex.what());
         return 1;

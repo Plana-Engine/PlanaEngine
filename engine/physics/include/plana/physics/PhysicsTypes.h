@@ -142,10 +142,11 @@ template <typename SourceType>
     }};
 }
 
+// Set from the game's project settings (runtime::GameProjectConfig) at startup.
 struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
+    // Rigid bodies Jolt allocates up front; the broad phase keeps twice as many body pairs.
     u32 MaxBodies = 16384;
-    u32 MaxBodyPairs = 32768;
     u32 MaxContactConstraints = 16384;
     u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;
     u32 VelocitySteps = 10;

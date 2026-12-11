@@ -74,6 +74,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         {"material_overrides", Self->MaterialOverrides ? Self->MaterialOverrides->size() : 0U},
         {"frame", Self->Stats.FramesExecuted},
         {"sim_tick", Self->Stats.SimTicksExecuted},
+        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"sim_paused", Self->SimulationPaused},
         {"camera", std::move(CameraJson)},
         {"timelines", std::move(Timelines)},

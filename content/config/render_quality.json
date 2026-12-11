@@ -8,21 +8,24 @@
       "local_shadow_max_lights": 2,
       "max_decals": 64,
       "mesh_lod_bias": 0.5,
-      "screen_reflection_quality": "Off"
+      "screen_reflection_quality": "Off",
+      "sun_shadow_map_resolution": 1024
     },
     "Medium": {
       "local_shadow_atlas_resolution": 2048,
       "local_shadow_max_lights": 4,
       "max_decals": 128,
       "mesh_lod_bias": 0.75,
-      "screen_reflection_quality": "Off"
+      "screen_reflection_quality": "Off",
+      "sun_shadow_map_resolution": 1024
     },
     "Ultra": {
       "local_shadow_atlas_resolution": 4096,
       "local_shadow_max_lights": 8,
       "max_decals": 512,
       "mesh_lod_bias": 1.5,
-      "screen_reflection_quality": "High"
+      "screen_reflection_quality": "High",
+      "sun_shadow_map_resolution": 4096
     }
   }
 }

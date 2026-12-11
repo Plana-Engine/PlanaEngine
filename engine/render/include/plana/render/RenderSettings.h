@@ -73,7 +73,8 @@ struct RenderEnvironmentSettings {
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
-    u32 ShadowMapResolution = 1024;
+    // Per-cascade size in texels: the render quality tier's (runtime::RenderQualityTuningParams).
+    u32 ShadowMapResolution = 2048;
     // Screen-space contact shadow ray length of the sun in meters (world::DirectionalLightComponent); 0 = off.
     f32 ContactShadowLengthM = 0.0f;
 };

@@ -501,12 +501,6 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             )
             .Range(1.0, 4.0)
             .Field(
-                "ShadowMapResolution",
-                &DirectionalLightComponent::ShadowMapResolution,
-                core::FieldFlags::Default,
-                "Per-cascade shadow map resolution in pixels"
-            )
-            .Field(
                 "ContactShadowLengthM",
                 &DirectionalLightComponent::ContactShadowLengthM,
                 core::FieldFlags::Default,

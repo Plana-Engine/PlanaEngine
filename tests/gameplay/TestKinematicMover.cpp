@@ -31,7 +31,7 @@ struct MoverRun {
         WorldRef.AddOrReplace<physics::ColliderComponent>(Door);
         // Ten ticks per move at the 60 Hz tick.
         WorldRef.AddOrReplace<gameplay::KinematicMoverComponent>(Door).MoveDurationSec =
-            10.0f * static_cast<f32>(Config.FixedTimestepSec);
+            10.0f * static_cast<f32>(Config.GetFixedTimestepSec());
     }
 
     [[nodiscard]] u64 GetTicks() {

@@ -2,6 +2,7 @@
 // The project descriptor (plana_project.json) is the single source of truth for this executable.
 #include "@PLANA_GP_MODULE_HEADER@"
 #include "plana/platform/CrashHandler.h"
+#include "plana/runtime/GameProjectConfig.h"
 #if defined(PLANA_SHIPPING)
 #include "plana/launch/Launch.h"
 #else
@@ -11,9 +12,18 @@
 int main(int Argc, char** Argv) {
     plana::platform::InstallCrashHandler();
     @PLANA_GP_MODULE_CLASS@ Module;
+    const plana::runtime::GameProjectConfig Project{
+        .DefaultScene = "@PLANA_GP_DEFAULT_SCENE@",
+        .FixedTickHz = @PLANA_GP_FIXED_TICK_HZ@u,
+        .GravityMps2 = static_cast<plana::f32>(@PLANA_GP_GRAVITY_MPS2@),
+        .MaxPhysicsBodies = @PLANA_GP_MAX_PHYSICS_BODIES@u,
+        .MaxContacts = @PLANA_GP_MAX_CONTACTS@u,
+        .UiReferenceWidthPixels = @PLANA_GP_UI_REFERENCE_WIDTH_PIXELS@u,
+        .UiReferenceHeightPixels = @PLANA_GP_UI_REFERENCE_HEIGHT_PIXELS@u,
+    };
 #if defined(PLANA_SHIPPING)
-    return plana::launch::RunGame(Argc, Argv, Module, "@PLANA_GP_DEFAULT_SCENE@");
+    return plana::launch::RunGame(Argc, Argv, Module, Project);
 #else
-    return plana::cli::RunMain(Argc, Argv, &Module, "@PLANA_GP_DEFAULT_SCENE@");
+    return plana::cli::RunMain(Argc, Argv, &Module, Project);
 #endif
 }

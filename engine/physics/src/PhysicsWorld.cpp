@@ -604,7 +604,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     NewSim->JoltSystem.Init(
         Impl->Config.MaxBodies,
         0,
-        Impl->Config.MaxBodyPairs,
+        Impl->Config.MaxBodies * 2u,
         Impl->Config.MaxContactConstraints,
         NewSim->BroadPhaseLayers,
         NewSim->ObjectVsBroadPhaseLayerFilterInstance,
@@ -1175,6 +1175,36 @@ i32 JoltCollisionSteps(f64 StepSec) noexcept {
 
 }  // namespace
 
+namespace {
+
+// Once per simulation state: the world holds 80% of the bodies its project allows, or Jolt dropped work because a
+// cache filled up (the project's max_physics_bodies or max_contacts is too small for this scene).
+void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config, JPH::EPhysicsUpdateError Error) {
+    constexpr u32 WarnPercent = 80;
+    if (!Sim.WarnedBodyCapacity && Sim.JoltSystem.GetNumBodies() * 100u >= Config.MaxBodies * WarnPercent) {
+        Sim.WarnedBodyCapacity = true;
+        PLANA_LOG_WARN(
+            Physics,
+            "{} of {} physics bodies in use; raise max_physics_bodies in plana_project.json before it runs out",
+            Sim.JoltSystem.GetNumBodies(),
+            Config.MaxBodies
+        );
+    }
+    const u32 NewErrors = static_cast<u32>(Error) & ~Sim.WarnedUpdateErrors;
+    if (NewErrors == 0u) {
+        return;
+    }
+    Sim.WarnedUpdateErrors |= NewErrors;
+    PLANA_LOG_WARN(
+        Physics,
+        "Jolt dropped contacts this step (update warning mask 0x{:X}); raise max_contacts or max_physics_bodies in "
+        "plana_project.json",
+        NewErrors
+    );
+}
+
+}  // namespace
+
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
     if (!IsInitialized() || FixedDeltaSec <= 0.0) {
@@ -1197,9 +1227,7 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
         &Sim.JobAdapter
     );
     Sim.JobAdapter.WaitForDispatchedJobs();
-    if (Error != JPH::EPhysicsUpdateError::None) {
-        PLANA_LOG_WARN(Physics, "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));
-    }
+    WarnNearCapacity(Sim, Impl->Config, Error);
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
     for (CollisionMessage& Contact : Sim.LastContacts) {
@@ -1781,6 +1809,8 @@ core::Json PhysicsWorld::Inspect() const {
         {"double_precision", true},
         {"deterministic", Impl->Config.Deterministic},
         {"gravity", {Impl->Config.Gravity.x, Impl->Config.Gravity.y, Impl->Config.Gravity.z}},
+        {"max_bodies", Impl->Config.MaxBodies},
+        {"max_contacts", Impl->Config.MaxContactConstraints},
         {"steps_executed", Sim.StepsExecuted},
         {"last_step_ms", Sim.LastStepDurationMs},
         {"total_bodies", GetTotalBodyCount()},

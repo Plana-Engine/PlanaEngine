@@ -103,7 +103,6 @@ def build_scene(
                     "color": [1.0, 0.96, 0.90],
                     "illuminance_lux": sun_lux,
                     "shadow_cascade_count": 4,
-                    "shadow_map_resolution": 2048,
                     "shadow_max_distance_m": 40.0,
                     "shadow_normal_bias": 0.012,
                 },

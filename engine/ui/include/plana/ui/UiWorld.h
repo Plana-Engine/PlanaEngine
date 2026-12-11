@@ -168,6 +168,14 @@ public:
     // cannot be built (nothing runs).
     [[nodiscard]] bool Update(const UiFrameOptions& Options);
 
+    // Loads a screen file (.ui.json: the scene format with a "screen" name in place of "scene_name", holding only UI
+    // components) into the UI world, replacing what it held. Loading the path loaded last reloads it in place instead:
+    // entities keep their identity by uuid, so what the UI keeps on them (focus, scroll) stays. Path names the file in
+    // messages. On an error the world keeps the screen it had.
+    [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
+    // The path of the screen loaded last; empty before the first.
+    [[nodiscard]] const std::string& GetScreenPath() const noexcept;
+
     // The draw list of the last Update (empty before the first, or without RegisterUi).
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
 

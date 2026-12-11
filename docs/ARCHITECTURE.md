@@ -358,6 +358,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · 게임 흐름 상태 M13 완료 · Stage 2 샘플 게임 2종 진행 중 / 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
   게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
+  게임 전체에 걸친 설정(고정 틱 주기 `fixed_tick_hz`, 중력 `gravity_mps2`, 물리 한도 `max_physics_bodies`·`max_contacts`, UI 기준 해상도)은 모두 필수 항목이고, 생성된 `main()`이 구조체 하나(`runtime::GameProjectConfig`)로 `RuntimeConfig::Project`까지 넘기며 실행 중에는 바뀌지 않습니다.
   게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다.
   게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.
@@ -416,7 +417,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다.
        시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
-       틱 주기는 설정값이고(기본 `core::DefaultFixedTickHz` 60Hz), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
+       틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.

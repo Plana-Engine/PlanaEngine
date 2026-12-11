@@ -5,7 +5,8 @@ Two pull requests that each merge cleanly into main can still conflict with each
 second one. This merges HEAD with the head of every other open pull request (drafts included) in memory
 (`git merge-tree`, no worktree, no build) and reports each pull request whose conflicts touch a file this branch
 changes against origin/main. Conflicts only in files this branch leaves alone are that pull request's own business
-(it conflicts with main) and are not reported.
+(it conflicts with main) and are not reported. A pull request stacked with this branch (scripts/check_pr_stack.py) is
+skipped: the upper one takes in the lower one's later changes when it is rebased onto main.
 
 Usage: python scripts/check_open_pr_conflicts.py
 Exit codes: 0 no conflict, 1 conflicts (listed by pull request and file), 2 skipped (no `gh`, or it failed).
@@ -20,17 +21,34 @@ import sys
 from dataclasses import dataclass
 
 EXIT_SKIPPED = 2
+# GitHub refuses a list with commits past about 49 pull requests; far more than are ever open at once.
+OPEN_PULL_REQUEST_LIMIT = 40
 
 
 @dataclass(frozen=True)
-class OpenPullRequest:
+class PullRequest:
     number: int
     title: str
     branch: str
+    base: str = "main"
+    draft: bool = False
+    commits: tuple[str, ...] = ()
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+
+
+def own_commits(base: str, head: str = "HEAD") -> list[str]:
+    """The commits of `head` that `base` lacks, newest first (a commit comes before its ancestors)."""
+    return git("rev-list", "--topo-order", f"{base}..{head}").stdout.split()
+
+
+def carried_commits(pull_request: PullRequest, own: list[str]) -> list[str]:
+    """The pull request's commits this branch also has beyond main, in the order of `own`: non-empty when one of the
+    two is stacked on the other."""
+    theirs = set(pull_request.commits)
+    return [commit for commit in own if commit in theirs]
 
 
 def changed_files(base: str, head: str) -> set[str]:
@@ -54,9 +72,12 @@ def conflicts_with(pull_request_ref: str, base: str, head: str = "HEAD") -> list
     return [path for path in conflicting_files(head, pull_request_ref) if path in ours]
 
 
-def open_pull_requests() -> list[OpenPullRequest] | None:
+def list_pull_requests(state: str, limit: int) -> list[PullRequest] | None:
+    """The repository's pull requests in `state` (open, merged), newest first; None when `gh` fails. Raises
+    FileNotFoundError without `gh`."""
+    fields = "number,title,headRefName,baseRefName,isDraft,commits"
     result = subprocess.run(
-        ["gh", "pr", "list", "--state", "open", "--limit", "200", "--json", "number,title,headRefName"],
+        ["gh", "pr", "list", "--state", state, "--limit", str(limit), "--json", fields],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -65,19 +86,37 @@ def open_pull_requests() -> list[OpenPullRequest] | None:
     if result.returncode != 0:
         print(f"check_open_pr_conflicts: gh pr list failed: {result.stderr.strip()}")
         return None
-    return [OpenPullRequest(item["number"], item["title"], item["headRefName"]) for item in json.loads(result.stdout)]
+    return [
+        PullRequest(
+            item["number"],
+            item["title"],
+            item["headRefName"],
+            item["baseRefName"],
+            item["isDraft"],
+            tuple(commit["oid"] for commit in item["commits"]),
+        )
+        for item in json.loads(result.stdout)
+    ]
 
 
 def main() -> int:
     try:
-        pull_requests = open_pull_requests()
+        pull_requests = list_pull_requests("open", OPEN_PULL_REQUEST_LIMIT)
     except FileNotFoundError:
         print("check_open_pr_conflicts: SKIP, the GitHub CLI (gh) is not installed")
         return EXIT_SKIPPED
     if pull_requests is None:
         return EXIT_SKIPPED
     current_branch = git("branch", "--show-current").stdout.strip()
-    others = [pull_request for pull_request in pull_requests if pull_request.branch != current_branch]
+    own = own_commits("origin/main")
+    others = []
+    for pull_request in pull_requests:
+        if pull_request.branch == current_branch:
+            continue
+        if carried_commits(pull_request, own):
+            print(f"check_open_pr_conflicts: #{pull_request.number} is stacked with this branch, not checked")
+            continue
+        others.append(pull_request)
     if not others:
         print("check_open_pr_conflicts: no other open pull requests")
         return 0
@@ -101,8 +140,9 @@ def main() -> int:
             git("update-ref", "-d", f"refs/plana-open-pr/{pull_request.number}")
     if failed:
         print(
-            "check_open_pr_conflicts: wait until those pull requests merge, then run this script again (step 1 merges "
-            "origin/main). Never merge another pull request's branch into this one: its changes would arrive twice."
+            "check_open_pr_conflicts: wait until those pull requests merge, then run this script again (the merge step "
+            "takes in origin/main), or stack this branch on one of them (scripts/check_pr_stack.py says how). Never "
+            "merge another pull request's branch into a ready one: its changes would arrive twice."
         )
         return 1
     print(f"check_open_pr_conflicts: merges cleanly with {len(others)} open pull requests")

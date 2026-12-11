@@ -36,6 +36,9 @@ enum class RenderQuality : u8 {
 // and Ultra live only in the file and set every field (test "Every render quality tier sets every budget"), so a new
 // render feature that costs frame time adds its field here and a value for each tier there.
 struct RenderQualityTuningParams {
+    // Sun cascaded shadow map size in texels per cascade (512..8192).
+    i32 SunShadowMapResolution = 2048;
+
     // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
     // atlas (a point light takes six tiles).
     i32 LocalShadowMaxLights = 8;

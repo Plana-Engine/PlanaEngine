@@ -4,7 +4,7 @@
 
 namespace plana::core {
 
-// Fixed simulation ticks per second where nothing sets the rate (RuntimeConfig::FixedTimestepSec): plana.exe without
+// Fixed simulation ticks per second where nothing sets the rate (RuntimeConfig::Project): plana.exe without
 // a game and engine tests. Code that runs inside a tick reads the step from world::FixedTime, never this.
 inline constexpr u32 DefaultFixedTickHz = 60;
 inline constexpr f64 DefaultFixedTickSec = 1.0 / static_cast<f64>(DefaultFixedTickHz);

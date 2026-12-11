@@ -240,9 +240,16 @@ const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "RenderQualityTuningParams",
-            "What one render quality tier spends: local shadows, screen-space reflections, decals and mesh LOD "
-            "distances."
+            "What one render quality tier spends: sun and local shadows, screen-space reflections, decals and mesh "
+            "LOD distances."
         )
+            .Field(
+                "SunShadowMapResolution",
+                &Self::SunShadowMapResolution,
+                core::FieldFlags::Default,
+                "Sun cascaded shadow map size in texels per cascade (512..8192)"
+            )
+            .Range(512.0, 8192.0)
             .Field(
                 "LocalShadowMaxLights",
                 &Self::LocalShadowMaxLights,

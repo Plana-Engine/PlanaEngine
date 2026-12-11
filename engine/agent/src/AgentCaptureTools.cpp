@@ -456,6 +456,8 @@ core::Result<core::Json> AgentDispatcher::HandleCaptureRestore(const core::Json&
     };
     Response["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
     Response["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
+    // Tick numbers and simulated time of the capture only line up with this run at the same tick rate.
+    Response["same_tick_rate"] = Metadata["fixed_tick_hz"].AsU64() == TargetRuntime.GetConfig().Project.FixedTickHz;
     return Response;
 }
 
