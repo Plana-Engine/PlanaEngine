@@ -347,8 +347,14 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         return true;
     }
 
-    if (InConfig.FixedTimestepSec <= 0.0) {
-        PLANA_LOG_ERROR(Runtime, "Invalid FixedTimestepSec: {}", InConfig.FixedTimestepSec);
+    if (InConfig.Project.FixedTickHz < MinFixedTickHz || InConfig.Project.FixedTickHz > MaxFixedTickHz) {
+        PLANA_LOG_ERROR(
+            Runtime,
+            "Fixed tick rate {} Hz is outside {}..{} Hz",
+            InConfig.Project.FixedTickHz,
+            MinFixedTickHz,
+            MaxFixedTickHz
+        );
         return false;
     }
 
@@ -408,7 +414,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->ActiveWorld.Clear();
     Self->ActiveWorld.SetDeterministicSeed(Self->Config.RandomSeed);
 
-    if (!Self->Physics.Initialize(Self->Jobs, &Self->Assets)) {
+    const GameProjectConfig& Project = Self->Config.Project;
+    const physics::PhysicsWorldConfig PhysicsConfig{
+        .Gravity = core::Vec3{0.0f, -Project.GravityMps2, 0.0f},
+        .MaxBodies = Project.MaxPhysicsBodies,
+        .MaxContactConstraints = Project.MaxContacts,
+    };
+    if (!Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig)) {
         return AbortInitialize();
     }
     Rollback.PhysicsUp = true;
@@ -426,8 +438,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         // Time and input exist from the start (replaced before every tick and frame), so systems always find them.
         Self->ActiveWorld.SetResource(
             world::FixedTime{
-                .StepSec = Self->Config.FixedTimestepSec,
-                .DeltaSec = Self->Config.FixedTimestepSec,
+                .StepSec = Self->Config.GetFixedTimestepSec(),
+                .DeltaSec = Self->Config.GetFixedTimestepSec(),
                 .Deterministic = Self->Config.DeterministicClock && (Self->Config.Mode == RuntimeMode::Headless),
             }
         );
@@ -435,7 +447,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->ActiveWorld.SetResource(world::ActiveCamera{});
         Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
-            const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.FixedTimestepSec);
+            const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.GetFixedTimestepSec());
             if (const core::Result<void> Device = Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill);
                 !Device) {
                 PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", Device.error().Message);
@@ -541,6 +553,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
                 return AbortInitialize();
             }
+            if (auto* Scale = CandidateUi->GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
+                Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
+                Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
+            }
             Self->Ui = std::move(CandidateUi);
         } else if (RequireGraphics) {
             PLANA_LOG_ERROR(Runtime, "Required Vulkan 1.3 Renderer failed to initialize");
@@ -550,9 +566,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
 
-    Self->Stepper = core::FixedTimestepStepper(Self->Config.FixedTimestepSec, Self->Config.MaxTicksPerFrame);
+    Self->Stepper = core::FixedTimestepStepper(Self->Config.GetFixedTimestepSec(), Self->Config.MaxTicksPerFrame);
     Self->Stepper.Reset();
-    Self->Pacer = core::FramePacer(Self->Config.FixedTimestepSec);
+    Self->Pacer = core::FramePacer(Self->Config.GetFixedTimestepSec());
     Self->WallTimer.Reset();
     Self->FrameTimer.Reset();
     Self->HotReloadPollTimer.Reset();
@@ -592,7 +608,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window",
         IsGraphicsActive(),
         Self->Jobs.GetWorkerCount(),
-        Self->Config.FixedTimestepSec,
+        Self->Config.GetFixedTimestepSec(),
         Self->Config.RandomSeed
     );
     return true;
@@ -765,8 +781,8 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
         const FrameContext CaptureContext{
             .FrameIndex = Self->Stats.FramesExecuted,
             .SimTick = Self->Stats.SimTicksExecuted,
-            .FixedDeltaSec = Self->Config.FixedTimestepSec,
-            .FrameDeltaSec = Self->Config.FixedTimestepSec,
+            .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
+            .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
             .InterpolationAlpha = 1.0,
             .RandomSeed = Self->Config.RandomSeed,
         };
@@ -788,7 +804,7 @@ core::Json Runtime::BuildTickStatsJson() const {
         {"avg_tick_ms", Self->Stats.AverageTickTimeMs},
         {"max_tick_ms", Self->Stats.MaxTickTimeMs},
         {"timed_ticks", Self->Stats.TimedTicks},
-        {"tick_budget_ms", Self->Config.FixedTimestepSec * 1000.0},
+        {"tick_budget_ms", Self->Config.GetFixedTimestepSec() * 1000.0},
         {"dropped_sim_time_sec", Self->Stats.DroppedSimTimeSec},
         {"frames_with_dropped_sim_time", Self->Stats.FramesWithDroppedSimTime},
     };
@@ -837,7 +853,7 @@ core::Json Runtime::BuildCpuStageTimingsJson() const {
 }
 
 f64 Runtime::GetLongFrameThresholdMs() const noexcept {
-    return Self->Config.FixedTimestepSec * 1500.0;
+    return Self->Config.GetFixedTimestepSec() * 1500.0;
 }
 
 core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu) {
@@ -962,7 +978,8 @@ core::Json Runtime::Inspect() const {
         {"initialized", Self->Initialized},
         {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
         {"graphics_active", IsGraphicsActive()},
-        {"fixed_timestep_sec", Self->Config.FixedTimestepSec},
+        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
+        {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"simulation_paused", Self->SimulationPaused},
         {"play_speed", Self->PlaySpeed},
         {"random_seed", Self->Config.RandomSeed},

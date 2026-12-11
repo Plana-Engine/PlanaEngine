@@ -92,7 +92,6 @@ struct CaptureSceneFixture {
         Config.ContentRootDirectory = (TemporaryRoot / "content").generic_string();
         Config.CaptureDirectory = (TemporaryRoot / "captures").generic_string();
         Config.InitialScenePath = "engine://scenes/capture.scene.json";
-        Config.FixedTimestepSec = 1.0 / 60.0;
         Config.DeterministicClock = true;
         return Engine.Initialize(Config);
     }
@@ -183,6 +182,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         // No game attached: the game name is empty (with a game it is IGameModule::GetName()).
         CHECK(Metadata["game_module"] == "");
         CHECK(Metadata["sim_tick"] == Fixture.Engine.GetStats().SimTicksExecuted);
+        CHECK(Metadata["fixed_tick_hz"] == Fixture.Engine.GetConfig().Project.FixedTickHz);
         REQUIRE(Metadata["camera"].IsObject());
         CHECK(Metadata["camera"]["uuid"] == std::string{CameraUuidText});
         CHECK(Metadata["camera"]["name"] == "ShotCamera");
@@ -216,6 +216,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Restored["camera_uuid"] == std::string{CameraUuidText});
         CHECK(Restored["same_commit"] == true);
         CHECK(Restored["same_config"] == true);
+        CHECK(Restored["same_tick_rate"] == true);
         CHECK(Restored["warnings"].IsEmpty());
 
         const core::WorldPosition64 Position = Fixture.CameraTransform().Position;

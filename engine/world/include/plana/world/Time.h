@@ -17,7 +17,7 @@ struct FixedTime {
 
     // Number of this tick, counted from 0 since the runtime started.
     u64 Tick = 0;
-    // The fixed step, unscaled (RuntimeConfig::FixedTimestepSec).
+    // The fixed step, unscaled (RuntimeConfig::GetFixedTimestepSec).
     f64 StepSec = core::DefaultFixedTickSec;
     // Simulated seconds this tick advances: StepSec * Speed. 0 on a paused tick (systems still run, nothing moves).
     f64 DeltaSec = core::DefaultFixedTickSec;

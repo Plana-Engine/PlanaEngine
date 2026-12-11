@@ -1023,7 +1023,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     render::RenderScene Scene{};
     Scene.FrameIndex = From.Stats.FramesExecuted;
     Scene.SimTick = From.Stats.SimTicksExecuted;
-    Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
+    Scene.DeltaSec = static_cast<f32>(From.Config.GetFixedTimestepSec());
     RenderParams.ApplyTo(Scene.PostProcess);
     QualityParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = From.MaterialOverrides;

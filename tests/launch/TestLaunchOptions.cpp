@@ -165,9 +165,15 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
     CHECK(Default.Options.Render);
-    CHECK(Default.Options.GetFrames() == 900u);
+    CHECK(
+        plana::launch::GetMovieFrames(Default.Options, plana::launch::BuildRuntimeConfig(Default.Options, nullptr)) ==
+        900u
+    );
     CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).EnableFrameReadback);
-    CHECK(Parse({"--write-movie", "clip", "--frames", "120"}).Options.GetFrames() == 120u);
+    const ParseOutcome Short = Parse({"--write-movie", "clip", "--frames", "120"});
+    CHECK(
+        plana::launch::GetMovieFrames(Short.Options, plana::launch::BuildRuntimeConfig(Short.Options, nullptr)) == 120u
+    );
     CHECK_FALSE(Parse({"--window", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--mcp", "--write-movie", "clip"}).Ok);
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frames", "0"}).Ok);
@@ -177,15 +183,24 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     const ParseOutcome HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
     REQUIRE(HighRate.Ok);
     CHECK(HighRate.Options.FrameRateHz == 144u);
-    CHECK(HighRate.Options.GetFrames() == 2160u);
     const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options, nullptr);
+    CHECK(plana::launch::GetMovieFrames(HighRate.Options, HighRateConfig) == 2160u);
     CHECK(HighRateConfig.DeterministicFrameDeltaSec == 1.0 / 144.0);
     CHECK(HighRateConfig.GetDeterministicFrameSec() == 1.0 / 144.0);
     CHECK(
         plana::launch::BuildRuntimeConfig(Default.Options, nullptr).GetDeterministicFrameSec() ==
-        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).FixedTimestepSec
+        plana::launch::BuildRuntimeConfig(Default.Options, nullptr).GetFixedTimestepSec()
     );
     CHECK_FALSE(Parse({"--window", "--frame-rate", "144"}).Ok);
+
+    // A 30 Hz game: 15 s are 450 one-tick frames.
+    const plana::runtime::GameProjectConfig SlowGame{.FixedTickHz = 30u};
+    CHECK(
+        plana::launch::GetMovieFrames(
+            Default.Options,
+            plana::launch::BuildRuntimeConfig(Default.Options, nullptr, SlowGame)
+        ) == 450u
+    );
     CHECK_FALSE(Parse({"--write-movie", "clip", "--frame-rate", "0"}).Ok);
 }
 
@@ -202,6 +217,8 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
              {"--width", "0"},
              {"--seed", "0x"},
              {"--frames", "18446744073709551615", "--warmup-frames", "1"},
+             {"--tick-rate", "5"},
+             {"--tick-rate", "500"},
          }) {
         const ParseOutcome Result = Parse(Args);
         INFO(Args.front());
@@ -211,6 +228,19 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
     CHECK(Parse({"--help", "--not-an-option"}).Options.ShowHelp);
     CHECK(Parse({"--not-an-option"}).Code == plana::core::ErrorCode::NotFound);
     CHECK(Parse({"--frames", "abc"}).Code == plana::core::ErrorCode::InvalidData);
+}
+
+TEST_CASE("--tick-rate replaces the game's fixed_tick_hz", "[launch][tick_rate]") {
+    const plana::runtime::GameProjectConfig Game{.FixedTickHz = 60u};
+    const ParseOutcome Plain = Parse({});
+    REQUIRE(Plain.Ok);
+    CHECK(plana::launch::BuildRuntimeConfig(Plain.Options, nullptr, Game).Project.FixedTickHz == 60u);
+    const ParseOutcome Fast = Parse({"--tick-rate", "120"});
+    REQUIRE(Fast.Ok);
+    const plana::runtime::RuntimeConfig FastConfig = plana::launch::BuildRuntimeConfig(Fast.Options, nullptr, Game);
+    CHECK(FastConfig.Project.FixedTickHz == 120u);
+    CHECK(FastConfig.GetFixedTimestepSec() == 1.0 / 120.0);
+    CHECK(Parse({"--tick-rate", "500"}).Code == plana::core::ErrorCode::InvalidData);
 }
 
 TEST_CASE("Shipping builds refuse development options", "[launch]") {
@@ -261,7 +291,7 @@ TEST_CASE("ComposeArgs: a bare launch opens a maximized window on the default sc
 TEST_CASE("RunGame runs a shipping game headless and refuses development options", "[launch][games]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     plana::games::first_person_sample::FirstPersonSampleModule Module;
-    constexpr std::string_view DefaultScene = "game://scenes/first_person_sample.scene.json";
+    const plana::runtime::GameProjectConfig Project{.DefaultScene = "game://scenes/first_person_sample.scene.json"};
     const std::string ContentRoot = plana::test::GetContentDirectory().string();
     const std::string GameContentRoot =
         (plana::test::GetContentDirectory().parent_path() / "games" / "first_person_sample" / "content").string();
@@ -276,9 +306,9 @@ TEST_CASE("RunGame runs a shipping game headless and refuses development options
         "--game-content-root",
         GameContentRoot,
     };
-    const auto RunGame = [&Module, DefaultScene](std::vector<std::string> Args) {
+    const auto RunGame = [&Module, &Project](std::vector<std::string> Args) {
         std::vector<char*> Argv = MakeArgv(Args);
-        return plana::launch::RunGame(static_cast<plana::i32>(Argv.size()), Argv.data(), Module, DefaultScene);
+        return plana::launch::RunGame(static_cast<plana::i32>(Argv.size()), Argv.data(), Module, Project);
     };
     CHECK(RunGame(Run) == 0);
     CHECK(RunGame({"first_person_sample", "--rpc", "{}"}) == 2);

@@ -15,6 +15,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
+#include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
@@ -106,7 +107,8 @@ struct RuntimeConfig {
     bool EnableGpuValidation = true;
     bool EnableVSync = true;
     platform::WindowDescription Window{};
-    f64 FixedTimestepSec = core::DefaultFixedTickSec;
+    // The game's project-wide settings (plana_project.json); the defaults run plana.exe without a game.
+    GameProjectConfig Project{};
     // Most fixed ticks one frame runs to catch up after a slow frame (Godot max_physics_steps_per_frame, Unity Maximum
     // Allowed Timestep). Time owed beyond it is dropped: the game plays slower than real time instead of falling
     // further behind (RuntimeStats::DroppedSimTimeSec).
@@ -119,14 +121,18 @@ struct RuntimeConfig {
     // costs such as shader compilation, pipeline creation, and first asset uploads.
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
-    // Seconds each frame advances on the deterministic clock; 0 = FixedTimestepSec (one tick per frame, drawn as is).
+    // Seconds each frame advances on the deterministic clock; 0 = the fixed step (one tick per frame, drawn as is).
     // Another value is a virtual display rate (1/144: a 144 Hz screen over slower ticks), so headless tests see frames
     // between ticks and the render interpolation that blends them.
     f64 DeterministicFrameDeltaSec = 0.0;
 
+    // Seconds one fixed tick simulates (Project.FixedTickHz).
+    [[nodiscard]] f64 GetFixedTimestepSec() const noexcept {
+        return Project.GetFixedTimestepSec();
+    }
     // Seconds one frame advances on the deterministic clock (DeterministicFrameDeltaSec, or the fixed step).
     [[nodiscard]] f64 GetDeterministicFrameSec() const noexcept {
-        return DeterministicFrameDeltaSec > 0.0 ? DeterministicFrameDeltaSec : FixedTimestepSec;
+        return DeterministicFrameDeltaSec > 0.0 ? DeterministicFrameDeltaSec : GetFixedTimestepSec();
     }
     // Every rendered frame waits for the GPU and copies its image to the readback buffer, so a caller can save each
     // presented frame (offline movie output) without rendering it a second time. Off: only captures read back.
@@ -210,7 +216,8 @@ struct RuntimeStats {
     u32 LastFrameTicks = 0;
     u32 MaxFrameTicks = 0;
     // CPU wall time of one fixed tick (every stage from Input to Animation), over the ticks of TimedFrames; its budget
-    // is FixedTimestepSec. A tick slower than that cannot keep up, however fast rendering is.
+    // is the fixed step (RuntimeConfig::GetFixedTimestepSec). A tick slower than that cannot keep up, however fast
+    // rendering is.
     f64 LastTickTimeMs = 0.0;
     f64 AverageTickTimeMs = 0.0;
     f64 MaxTickTimeMs = 0.0;

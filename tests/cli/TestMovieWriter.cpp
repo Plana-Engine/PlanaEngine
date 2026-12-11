@@ -139,7 +139,7 @@ TEST_CASE(
     // A constant signal that starts exactly at written frame ToneStartFrame: every sample before it is silent.
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
-    const auto FrameAudio = static_cast<u64>(std::llround(Config.FixedTimestepSec * SampleRate));
+    const auto FrameAudio = static_cast<u64>(std::llround(Config.GetFixedTimestepSec() * SampleRate));
     const core::Result<audio::AudioStreamHandle> ToneOpened =
         Audio.OpenStreamFromPcm(std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f), 2, "movie_test_tone");
     if (!ToneOpened) {

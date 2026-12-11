@@ -122,9 +122,9 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     // audio) run at the device's rate instead of drifting against it.
     f64 FrameDeltaSec = MeasuredDeltaSec;
     if (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended()) {
-        const f64 TickFrames = Self->Config.FixedTimestepSec * static_cast<f64>(core::AudioSampleRateHz);
+        const f64 TickFrames = Self->Config.GetFixedTimestepSec() * static_cast<f64>(core::AudioSampleRateHz);
         const audio::AudioPacerConfig PacerConfig{
-            .TargetBufferedFrames = audio::ComputeTargetBufferedFrames(Self->Config.FixedTimestepSec),
+            .TargetBufferedFrames = audio::ComputeTargetBufferedFrames(Self->Config.GetFixedTimestepSec()),
             .DeadZoneFrames = UsePacer ? static_cast<u32>(TickFrames) : 0u,
         };
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
@@ -160,7 +160,7 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
     FrameContext Context{
         .FrameIndex = Self->Stats.FramesExecuted,
         .SimTick = Self->Stats.SimTicksExecuted,
-        .FixedDeltaSec = Self->Config.FixedTimestepSec,
+        .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
         .FrameDeltaSec = Clock.FrameDeltaSec,
         .InterpolationAlpha = 0.0,
         .RandomSeed = Self->Config.RandomSeed,
@@ -304,12 +304,12 @@ std::optional<f64> Runtime::RunFixedTick(
     const bool TickPaused = Self->SimulationPaused && !SteppingWhilePaused;
     const f64 Speed = TickPaused ? 0.0 : Pace.SlowMotion;
     TickTime Time{
-        .DeltaSec = std::max(0.0, Self->Config.FixedTimestepSec * Speed),
+        .DeltaSec = std::max(0.0, Self->Config.GetFixedTimestepSec() * Speed),
         .Speed = Speed,
     };
     Context.SimTick = Self->Stats.SimTicksExecuted;
     Context.Input.Tick = Context.SimTick;
-    Context.Input.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec);
+    Context.Input.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec());
 
     Stages.Restart();
     platform::ResolvedInputActions TickInput = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
@@ -359,7 +359,7 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
             Input.LookDelta = core::Vec2{0.0f, 0.0f};
         }
         if (Self->FreeCameraEnabled) {
-            ApplyFreeCameraInput(Input, Self->Config.FixedTimestepSec);
+            ApplyFreeCameraInput(Input, Self->Config.GetFixedTimestepSec());
         }
     } else {
         Input.LookDelta = core::Vec2{0.0f, 0.0f};
@@ -372,7 +372,7 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
     if (Pace.Replaying) {
         InOutTime.ReplayCatchingUp = IsReplayCatchingUp();
         ReadReplayTick(TickInput, InOutTime.DeltaSec);
-        InOutTime.Speed = InOutTime.DeltaSec / Self->Config.FixedTimestepSec;
+        InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
     RecordTickInput(TickInput, InOutTime.DeltaSec);
     return TickInput;
@@ -396,7 +396,7 @@ void Runtime::PublishTickResources(
     Self->ActiveWorld.SetResource(
         world::FixedTime{
             .Tick = Tick,
-            .StepSec = Self->Config.FixedTimestepSec,
+            .StepSec = Self->Config.GetFixedTimestepSec(),
             .DeltaSec = Time.DeltaSec,
             .Speed = Time.Speed,
             .RealTime = std::abs(Time.Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 &&
@@ -476,7 +476,7 @@ void Runtime::UpdatePendingRigLook(const platform::InputFrame& Input, f64 Interp
     }
     platform::InputFrame LookInput = Input;
     LookInput.LookDelta = Self->Latch.RigLookDelta;
-    LookInput.DeltaSec = static_cast<f32>(Self->Config.FixedTimestepSec * InterpolationAlpha);
+    LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);
     LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
     Self->PendingRigLook = Self->InputActions.ResolveLookDelta(LookInput);
 }

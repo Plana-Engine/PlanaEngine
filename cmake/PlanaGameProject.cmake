@@ -27,6 +27,15 @@ function(_plana_game_project_get OUT_VAR JSON_TEXT DESCRIPTOR KEY)
     set(${OUT_VAR} "${_value}" PARENT_SCOPE)
 endfunction()
 
+# Reads a required whole-number key of the descriptor within [MIN, MAX].
+function(_plana_game_project_get_integer OUT_VAR JSON_TEXT DESCRIPTOR KEY MIN MAX)
+    _plana_game_project_get(_value "${JSON_TEXT}" "${DESCRIPTOR}" ${KEY})
+    if(NOT _value MATCHES "^[0-9]+$" OR _value LESS MIN OR _value GREATER MAX)
+        message(FATAL_ERROR "${DESCRIPTOR}: '${KEY}' must be a whole number from ${MIN} to ${MAX}, got '${_value}'")
+    endif()
+    set(${OUT_VAR} "${_value}" PARENT_SCOPE)
+endfunction()
+
 # Encodes a CMake string as a JSON string literal (quotes included).
 function(_plana_json_quote OUT_VAR VALUE)
     string(REPLACE "\\" "\\\\" _escaped "${VALUE}")
@@ -181,6 +190,21 @@ function(plana_add_game_project)
     foreach(_key IN LISTS _keys)
         _plana_game_project_get(_${_key} "${_json}" "${_descriptor_rel}" ${_key})
     endforeach()
+    # Project-wide settings (runtime::GameProjectConfig), all required so no game runs on a value it never chose.
+    # A new item: read it here, set its PLANA_GP_ variable below and add its line to GameMain.cpp.in.
+    _plana_game_project_get_integer(_fixed_tick_hz "${_json}" "${_descriptor_rel}" fixed_tick_hz 10 240)
+    _plana_game_project_get(_gravity_mps2 "${_json}" "${_descriptor_rel}" gravity_mps2)
+    if(NOT _gravity_mps2 MATCHES "^[0-9]+(\\.[0-9]+)?$")
+        message(FATAL_ERROR
+            "${_descriptor_rel}: 'gravity_mps2' must be a number of m/s^2 pulling down (9.81 on Earth), got "
+            "'${_gravity_mps2}'")
+    endif()
+    _plana_game_project_get_integer(_max_physics_bodies "${_json}" "${_descriptor_rel}" max_physics_bodies 1 1048576)
+    _plana_game_project_get_integer(_max_contacts "${_json}" "${_descriptor_rel}" max_contacts 1 1048576)
+    _plana_game_project_get_integer(
+        _ui_reference_width_pixels "${_json}" "${_descriptor_rel}" ui_reference_width_pixels 1 16384)
+    _plana_game_project_get_integer(
+        _ui_reference_height_pixels "${_json}" "${_descriptor_rel}" ui_reference_height_pixels 1 16384)
     string(JSON _description ERROR_VARIABLE _desc_err GET "${_json}" description)
     if(_desc_err)
         set(_description "")
@@ -215,6 +239,12 @@ function(plana_add_game_project)
     set(PLANA_GP_MODULE_HEADER "${_module_header}")
     set(PLANA_GP_MODULE_CLASS "${_module_class}")
     set(PLANA_GP_DEFAULT_SCENE "${_default_scene}")
+    set(PLANA_GP_FIXED_TICK_HZ "${_fixed_tick_hz}")
+    set(PLANA_GP_GRAVITY_MPS2 "${_gravity_mps2}")
+    set(PLANA_GP_MAX_PHYSICS_BODIES "${_max_physics_bodies}")
+    set(PLANA_GP_MAX_CONTACTS "${_max_contacts}")
+    set(PLANA_GP_UI_REFERENCE_WIDTH_PIXELS "${_ui_reference_width_pixels}")
+    set(PLANA_GP_UI_REFERENCE_HEIGHT_PIXELS "${_ui_reference_height_pixels}")
     set(_main "${CMAKE_CURRENT_BINARY_DIR}/generated/${_name}_GameMain.cpp")
     configure_file("${_PLANA_GAME_MAIN_TEMPLATE}" "${_main}" @ONLY)
 

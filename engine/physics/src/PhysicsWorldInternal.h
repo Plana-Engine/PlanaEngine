@@ -371,6 +371,9 @@ struct JoltSimulationState {
     f64 LastStepDurationMs = 0.0;
     f64 LastFixedDeltaSec = core::DefaultFixedTickSec;
     u64 StepsExecuted = 0;
+    // WarnNearCapacity has logged the body count / these Jolt update errors.
+    bool WarnedBodyCapacity = false;
+    u32 WarnedUpdateErrors = 0;
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;
     [[nodiscard]] JPH::BodyID FindBodyId(world::EntityId Entity) const noexcept;

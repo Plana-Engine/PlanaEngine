@@ -7,7 +7,6 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -273,6 +272,30 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         },
     },
     LaunchFlag{
+        .Name = "--tick-rate",
+        .ValueName = "<HZ>",
+        .Help = "Fixed simulation ticks per second instead of the game's fixed_tick_hz (10..240)",
+        .Group = FramesAndDeterminism,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            if (core::Result<void> Read = ReadPositiveNumber("--tick-rate", Value, Options.TickRateHz); !Read) {
+                return Read;
+            }
+            if (Options.TickRateHz < runtime::MinFixedTickHz || Options.TickRateHz > runtime::MaxFixedTickHz) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "--tick-rate {} is outside {}..{}",
+                        Options.TickRateHz,
+                        runtime::MinFixedTickHz,
+                        runtime::MaxFixedTickHz
+                    )
+                );
+            }
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--seed",
         .ValueName = "<U64>",
         .Help = "Seed of the deterministic simulation (decimal or 0x hex)",
@@ -509,21 +532,18 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
                 "--write-movie runs headless; drop --window, --devtools and --mcp"
             );
         }
-        if (!Options.Frames.has_value()) {
-            const f64 MovieRateHz = Options.FrameRateHz > 0u ? static_cast<f64>(Options.FrameRateHz)
-                                                             : static_cast<f64>(core::DefaultFixedTickHz);
-            Options.Frames = static_cast<u64>(std::llround(DefaultMovieDurationSec * MovieRateHz));
-        }
-        if (*Options.Frames == 0) {
+        // Without --frames the movie runs DefaultMovieDurationSec at its frame rate (GetMovieFrames), known once the
+        // game's tick rate is.
+        if (Options.Frames == 0u) {
             return core::Fail(core::ErrorCode::Refused, "--write-movie needs --frames of at least 1");
         }
     }
-    if (!Options.Frames.has_value()) {
+    if (!Options.Frames.has_value() && Options.MovieDirectory.empty()) {
         const bool RunsRequests =
             Options.RunMcpStdio || !Options.InlineRpcCommands.empty() || !Options.RpcFilePath.empty();
         Options.Frames = (Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests) ? 1u : 0u;
     }
-    if (*Options.Frames > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
+    if (Options.GetFrames() > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
         return core::Fail(core::ErrorCode::Refused, "--frames plus --warmup-frames overflows the frame counter");
     }
     return {};
@@ -652,8 +672,16 @@ void ApplyLogLevels(const LaunchOptions& Options) {
     }
 }
 
-runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, gameplay::IGameModule* GameModule) {
+runtime::RuntimeConfig BuildRuntimeConfig(
+    const LaunchOptions& Options,
+    gameplay::IGameModule* GameModule,
+    const runtime::GameProjectConfig& Project
+) {
     runtime::RuntimeConfig Config{};
+    Config.Project = Project;
+    if (Options.TickRateHz > 0u) {
+        Config.Project.FixedTickHz = Options.TickRateHz;
+    }
     Config.InstanceName = Options.InstanceName;
     Config.Mode = Options.Mode;
     Config.Graphics = Options.Render ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Auto;
@@ -680,8 +708,20 @@ runtime::RuntimeConfig BuildRuntimeConfig(const LaunchOptions& Options, gameplay
     return Config;
 }
 
-bool StartRuntime(runtime::Runtime& EngineRuntime, const LaunchOptions& Options, gameplay::IGameModule* GameModule) {
-    if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule))) {
+u64 GetMovieFrames(const LaunchOptions& Options, const runtime::RuntimeConfig& Config) noexcept {
+    if (Options.Frames.has_value()) {
+        return *Options.Frames;
+    }
+    return static_cast<u64>(std::llround(DefaultMovieDurationSec / Config.GetDeterministicFrameSec()));
+}
+
+bool StartRuntime(
+    runtime::Runtime& EngineRuntime,
+    const LaunchOptions& Options,
+    gameplay::IGameModule* GameModule,
+    const runtime::GameProjectConfig& Project
+) {
+    if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project))) {
         PLANA_LOG_ERROR(Launch, "Failed to initialize the runtime");
         return false;
     }

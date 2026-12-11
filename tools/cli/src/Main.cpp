@@ -3,5 +3,5 @@
 
 int main(int Argc, char** Argv) {
     plana::platform::InstallCrashHandler();
-    return plana::cli::RunMain(Argc, Argv, nullptr, "");
+    return plana::cli::RunMain(Argc, Argv, nullptr, plana::runtime::GameProjectConfig{});
 }

@@ -1010,7 +1010,6 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     Config.Graphics = plana::runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = TemporaryContent.generic_string();
     Config.InitialScenePath = "engine://scenes/edits.scene.json";
-    Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     REQUIRE(Engine.Initialize(Config));
 
@@ -1339,7 +1338,6 @@ struct AgentSceneFixture {
         Config.Graphics = plana::runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         Config.InitialScenePath = "engine://scenes/agent.scene.json";
-        Config.FixedTimestepSec = 1.0 / 60.0;
         Config.DeterministicClock = true;
         return Engine.Initialize(Config);
     }
