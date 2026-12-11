@@ -2,6 +2,36 @@
 
 namespace plana::render {
 
+void Renderer::ImplState::MergeUiDrawLayers() {
+    core::UiDrawList& Merged = Overlay.PendingOverlay;
+    Merged.Clear();
+    for (usize Layer = 0; Layer < Overlay.PendingLayers.size(); ++Layer) {
+        core::UiDrawList& Source = Overlay.PendingLayers[Layer];
+        Overlay.PendingDisplaySizes[Layer] =
+            core::Vec2{static_cast<f32>(Source.DisplayWidth), static_cast<f32>(Source.DisplayHeight)};
+        if (Source.IsEmpty()) {
+            Source.Clear();
+            if (Layer == static_cast<usize>(UiDrawLayer::Game)) {
+                Overlay.PendingGameCommandCount = 0;
+            }
+            continue;
+        }
+        const auto VertexBase = static_cast<i32>(Merged.Vertices.size());
+        const auto IndexBase = static_cast<u32>(Merged.Indices.size());
+        Merged.Vertices.insert(Merged.Vertices.end(), Source.Vertices.begin(), Source.Vertices.end());
+        Merged.Indices.insert(Merged.Indices.end(), Source.Indices.begin(), Source.Indices.end());
+        for (core::UiDrawCommand Command : Source.Commands) {
+            Command.FirstIndex += IndexBase;
+            Command.VertexOffset += VertexBase;
+            Merged.Commands.push_back(Command);
+        }
+        if (Layer == static_cast<usize>(UiDrawLayer::Game)) {
+            Overlay.PendingGameCommandCount = Merged.Commands.size();
+        }
+        Source.Clear();
+    }
+}
+
 bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
     u32& DepthLineVertexCount = F.DepthLineVertexCount;
     u32& OverlayLineVertexCount = F.OverlayLineVertexCount;
@@ -31,7 +61,8 @@ bool Renderer::ImplState::PrepareDebugLinesAndOverlay(FrameState& F) {
         OverlayLineVertexCount = static_cast<u32>(OverlayVertices.size());
     }
 
-    // 3. Ensure 2D Overlay dynamic buffer capacity BEFORE BeginFrame
+    // 3. Both 2D draw lists in one (game first) and the overlay buffer capacity, BEFORE BeginFrame
+    MergeUiDrawLayers();
     HasOverlay = !Overlay.PendingOverlay.IsEmpty();
     if (HasOverlay) {
         if (!EnsureOverlayBufferCapacity(
@@ -259,10 +290,15 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
     const u32 OutH = TargetHeight;
     const bool ClearBg = ViewportCompositionMode;
     const u64 UploadedOverlayIndexCount = Overlay.PendingOverlay.Indices.size();
-    Overlay.ActiveOverlayDisplayW = Overlay.PendingOverlay.DisplayWidth;
-    Overlay.ActiveOverlayDisplayH = Overlay.PendingOverlay.DisplayHeight;
+    Overlay.ActiveDisplaySizes = Overlay.PendingDisplaySizes;
+    Overlay.ActiveGameCommandCount = Overlay.PendingGameCommandCount;
     Overlay.ActiveOverlayCommands = std::move(Overlay.PendingOverlay.Commands);
     Overlay.PendingOverlay.Clear();
+    const std::span<const core::UiDrawCommand> AllCommands = Overlay.ActiveOverlayCommands;
+    const std::span<const core::UiDrawCommand> GameCommands = AllCommands.first(Overlay.ActiveGameCommandCount);
+    const std::span<const core::UiDrawCommand> ToolsCommands = AllCommands.subspan(Overlay.ActiveGameCommandCount);
+    const core::Vec2 GameDisplay = Overlay.ActiveDisplaySizes[static_cast<usize>(UiDrawLayer::Game)];
+    const core::Vec2 ToolsDisplay = Overlay.ActiveDisplaySizes[static_cast<usize>(UiDrawLayer::Tools)];
 
     RenderGraphBufferHandle RenderGraphOverlayVb{};
     RenderGraphBufferHandle RenderGraphOverlayIb{};
@@ -271,6 +307,35 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             Graph.ImportBuffer("OverlayVB", ActiveOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
         RenderGraphOverlayIb =
             Graph.ImportBuffer("OverlayIB", ActiveOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
+    }
+
+    // In viewport composition mode the game UI belongs to the game image, the DevTools viewport texture.
+    const bool GameOnViewport = ViewportCompositionMode && !GameCommands.empty();
+    if (GameOnViewport) {
+        const u32 ViewW = ViewportWidth;
+        const u32 ViewH = ViewportHeight;
+        Graph.AddPass(
+            "GameUi2DPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
+                Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
+                Builder.WriteColor(RenderGraphViewportColor, false, core::Vec4{0.0f});
+            },
+            [this,
+             ViewW,
+             ViewH,
+             GameCommands,
+             GameDisplay,
+             ActiveOverlayVb,
+             ActiveOverlayIb,
+             UploadedOverlayIndexCount](rhi::CommandList& PassCommand) {
+                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.BindGraphicsPipeline(Pipelines.OverlayPipeline);
+                PassCommand.BindVertexBuffer(ActiveOverlayVb);
+                PassCommand.BindIndexBufferU32(ActiveOverlayIb);
+                DrawUiCommands(PassCommand, GameCommands, GameDisplay, ViewW, ViewH, UploadedOverlayIndexCount);
+            }
+        );
     }
 
     Graph.AddPass(
@@ -288,9 +353,18 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
                 Builder.MarkSideEffect();
             }
         },
-        [this, OutW, OutH, HasOverlay, ActiveOverlayVb, ActiveOverlayIb, UploadedOverlayIndexCount](
-            rhi::CommandList& PassCommand
-        ) {
+        [this,
+         OutW,
+         OutH,
+         HasOverlay,
+         GameOnViewport,
+         GameCommands,
+         ToolsCommands,
+         GameDisplay,
+         ToolsDisplay,
+         ActiveOverlayVb,
+         ActiveOverlayIb,
+         UploadedOverlayIndexCount](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(OutW, OutH, false);
             if (!HasOverlay) {
                 return;
@@ -299,65 +373,75 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             PassCommand.BindGraphicsPipeline(Pipelines.OverlayPipeline);
             PassCommand.BindVertexBuffer(ActiveOverlayVb);
             PassCommand.BindIndexBufferU32(ActiveOverlayIb);
-
-            const f32 DisplayWidth = static_cast<f32>(
-                std::max(1u, Overlay.ActiveOverlayDisplayW > 0 ? Overlay.ActiveOverlayDisplayW : OutW)
-            );
-            const f32 DisplayHeight = static_cast<f32>(
-                std::max(1u, Overlay.ActiveOverlayDisplayH > 0 ? Overlay.ActiveOverlayDisplayH : OutH)
-            );
-
-            OverlayPushConstants Push{};
-            Push.Scale = core::Vec2{2.0f / DisplayWidth, 2.0f / DisplayHeight};
-            Push.Translate = core::Vec2{-1.0f, -1.0f};
-
-            for (const core::UiDrawCommand& CommandItem : Overlay.ActiveOverlayCommands) {
-                if (CommandItem.IndexCount == 0 || CommandItem.Scissor.Width == 0 || CommandItem.Scissor.Height == 0) {
-                    continue;
-                }
-                if (static_cast<u64>(CommandItem.FirstIndex) + CommandItem.IndexCount > UploadedOverlayIndexCount) {
-                    continue;
-                }
-                const i64 X0 = std::clamp<i64>(CommandItem.Scissor.X, 0, static_cast<i64>(OutW));
-                const i64 Y0 = std::clamp<i64>(CommandItem.Scissor.Y, 0, static_cast<i64>(OutH));
-                const i64 X1 = std::clamp<i64>(
-                    static_cast<i64>(CommandItem.Scissor.X) + CommandItem.Scissor.Width,
-                    0,
-                    static_cast<i64>(OutW)
-                );
-                const i64 Y1 = std::clamp<i64>(
-                    static_cast<i64>(CommandItem.Scissor.Y) + CommandItem.Scissor.Height,
-                    0,
-                    static_cast<i64>(OutH)
-                );
-                if (X1 <= X0 || Y1 <= Y0) {
-                    continue;
-                }
-
-                PassCommand.SetScissorRect(
-                    static_cast<i32>(X0),
-                    static_cast<i32>(Y0),
-                    static_cast<u32>(X1 - X0),
-                    static_cast<u32>(Y1 - Y0)
-                );
-                Push.BindlessTextureIndex = (CommandItem.BindlessTextureIndex == core::UiNoTexture)
-                    ? AssetCache.GetDefaultWhiteBindlessIndex()
-                    : CommandItem.BindlessTextureIndex;
-                Push.ShapeKind = static_cast<u32>(CommandItem.Kind);
-                Push.RectMin = CommandItem.Rect.Min;
-                Push.RectSize = CommandItem.Rect.Size;
-                Push.CornerRadii = CommandItem.Rect.CornerRadii;
-                Push.BorderWidth = CommandItem.Rect.BorderWidth;
-                Push.BorderColorRgba8 = CommandItem.Rect.BorderColorRgba8;
-                Push.GradientDirection = CommandItem.Rect.GradientDirection;
-                Push.GradientEndColorRgba8 = CommandItem.Rect.GradientEndColorRgba8;
-                PassCommand.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexed(CommandItem.IndexCount, 1, CommandItem.FirstIndex, CommandItem.VertexOffset, 0);
-                ++LastStats.DrawCalls;
-                ++LastStats.OverlayDrawCalls;
+            if (!GameOnViewport) {
+                DrawUiCommands(PassCommand, GameCommands, GameDisplay, OutW, OutH, UploadedOverlayIndexCount);
             }
+            DrawUiCommands(PassCommand, ToolsCommands, ToolsDisplay, OutW, OutH, UploadedOverlayIndexCount);
         }
     );
+}
+
+void Renderer::ImplState::DrawUiCommands(
+    rhi::CommandList& PassCommand,
+    std::span<const core::UiDrawCommand> Commands,
+    core::Vec2 DisplaySize,
+    u32 OutW,
+    u32 OutH,
+    u64 UploadedIndexCount
+) {
+    // A list without a display size is in the target's pixels.
+    const f32 DisplayWidth = DisplaySize.x > 0.0f ? DisplaySize.x : static_cast<f32>(std::max(1u, OutW));
+    const f32 DisplayHeight = DisplaySize.y > 0.0f ? DisplaySize.y : static_cast<f32>(std::max(1u, OutH));
+
+    OverlayPushConstants Push{};
+    Push.Scale = core::Vec2{2.0f / DisplayWidth, 2.0f / DisplayHeight};
+    Push.Translate = core::Vec2{-1.0f, -1.0f};
+
+    for (const core::UiDrawCommand& CommandItem : Commands) {
+        if (CommandItem.IndexCount == 0 || CommandItem.Scissor.Width == 0 || CommandItem.Scissor.Height == 0) {
+            continue;
+        }
+        if (static_cast<u64>(CommandItem.FirstIndex) + CommandItem.IndexCount > UploadedIndexCount) {
+            continue;
+        }
+        const i64 X0 = std::clamp<i64>(CommandItem.Scissor.X, 0, static_cast<i64>(OutW));
+        const i64 Y0 = std::clamp<i64>(CommandItem.Scissor.Y, 0, static_cast<i64>(OutH));
+        const i64 X1 = std::clamp<i64>(
+            static_cast<i64>(CommandItem.Scissor.X) + CommandItem.Scissor.Width,
+            0,
+            static_cast<i64>(OutW)
+        );
+        const i64 Y1 = std::clamp<i64>(
+            static_cast<i64>(CommandItem.Scissor.Y) + CommandItem.Scissor.Height,
+            0,
+            static_cast<i64>(OutH)
+        );
+        if (X1 <= X0 || Y1 <= Y0) {
+            continue;
+        }
+
+        PassCommand.SetScissorRect(
+            static_cast<i32>(X0),
+            static_cast<i32>(Y0),
+            static_cast<u32>(X1 - X0),
+            static_cast<u32>(Y1 - Y0)
+        );
+        Push.BindlessTextureIndex = (CommandItem.BindlessTextureIndex == core::UiNoTexture)
+            ? AssetCache.GetDefaultWhiteBindlessIndex()
+            : CommandItem.BindlessTextureIndex;
+        Push.ShapeKind = static_cast<u32>(CommandItem.Kind);
+        Push.RectMin = CommandItem.Rect.Min;
+        Push.RectSize = CommandItem.Rect.Size;
+        Push.CornerRadii = CommandItem.Rect.CornerRadii;
+        Push.BorderWidth = CommandItem.Rect.BorderWidth;
+        Push.BorderColorRgba8 = CommandItem.Rect.BorderColorRgba8;
+        Push.GradientDirection = CommandItem.Rect.GradientDirection;
+        Push.GradientEndColorRgba8 = CommandItem.Rect.GradientEndColorRgba8;
+        PassCommand.PushConstants(Pipelines.OverlayPipeline, &Push, sizeof(Push), 0);
+        PassCommand.DrawIndexed(CommandItem.IndexCount, 1, CommandItem.FirstIndex, CommandItem.VertexOffset, 0);
+        ++LastStats.DrawCalls;
+        ++LastStats.OverlayDrawCalls;
+    }
 }
 
 }  // namespace plana::render

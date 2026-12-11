@@ -63,6 +63,7 @@ target_link_libraries(plana_tests_objects
         plana::physics
         plana::anim
         plana::audio
+        plana::ui
         plana::gameplay
         plana::runtime
         plana::launch
