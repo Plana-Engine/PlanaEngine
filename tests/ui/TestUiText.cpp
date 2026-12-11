@@ -108,9 +108,9 @@ f32 RightmostGlyph(const ui::TextRuntimeComponent& Text) {
 TEST_CASE("Text args read and write as an object of strings, numbers and booleans", "[ui][text]") {
     const std::optional<core::Json> Parsed = core::Json::Parse(R"({"ammo": 12, "name": "레아", "ready": true})");
     REQUIRE(Parsed);
-    ui::UiTextArgs Args;
-    std::string Error;
-    REQUIRE(core::FieldCodec<ui::UiTextArgs>::FromJson(*Parsed, Args, Error));
+    core::Result<ui::UiTextArgs> Read = core::FieldCodec<ui::UiTextArgs>::FromJson(*Parsed);
+    REQUIRE(Read);
+    const ui::UiTextArgs& Args = *Read;
     REQUIRE(Args.Values.size() == 3u);
     CHECK(Args.Values[0].first == "ammo");
     CHECK(ui::UiTextArgs::FormatValue(*Args.Find("ammo")) == "12");
@@ -121,8 +121,8 @@ TEST_CASE("Text args read and write as an object of strings, numbers and boolean
 
     const std::optional<core::Json> Nested = core::Json::Parse(R"({"list": [1, 2]})");
     REQUIRE(Nested);
-    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(*Nested, Args, Error));
-    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text"), Args, Error));
+    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(*Nested));
+    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
 
     // Text has no field for the words themselves: only a key and its arguments.
     const core::TypeDescriptor& Text = ui::TextComponent::DescribeType();

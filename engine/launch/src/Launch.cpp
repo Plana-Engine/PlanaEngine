@@ -21,20 +21,20 @@ i32 RunShippingGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, st
 #endif
     const std::vector<std::string> Args = ComposeArgs(Argc, Argv, DefaultScene, BareRunOpensWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
-    const ParseResult Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
-    if (!Parsed.Ok) {
-        PLANA_LOG_ERROR(Launch, "{}", Parsed.ErrorMessage);
+    const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
+    if (!Parsed) {
+        PLANA_LOG_ERROR(Launch, "{}", Parsed.error().Message);
         std::cerr << GetUsageText(LaunchBuild::Shipping);
         return 2;
     }
-    if (Parsed.Options.ShowHelp) {
+    if (Parsed->ShowHelp) {
         std::cout << GetUsageText(LaunchBuild::Shipping);
         return 0;
     }
-    ApplyLogLevels(Parsed.Options);
+    ApplyLogLevels(*Parsed);
 
     runtime::Runtime EngineRuntime;
-    if (!StartRuntime(EngineRuntime, Parsed.Options, &GameModule)) {
+    if (!StartRuntime(EngineRuntime, *Parsed, &GameModule)) {
         return 1;
     }
     EngineRuntime.Run();

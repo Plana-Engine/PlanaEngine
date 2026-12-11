@@ -4,6 +4,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -50,7 +51,7 @@ private:
     std::unordered_map<u64, Entry> Entries;
 };
 
-[[nodiscard]] bool AddLayoutSystems(UiScheduler& Systems, std::string& OutError);
-[[nodiscard]] bool AddStackSystems(UiScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
+[[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui

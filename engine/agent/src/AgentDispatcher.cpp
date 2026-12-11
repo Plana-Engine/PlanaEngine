@@ -66,27 +66,24 @@ core::Json AgentDispatcher::ExecuteRequest(const core::Json& Request) {
     }
 
     ++RequestsHandled;
-    core::Json Result;
     i32 ErrorCode = 0;
-    std::string ErrorMessage;
-    bool Ok = false;
+    core::Result<core::Json> Result = core::Fail(core::ErrorCode::Internal, "tool call did not run");
     try {
-        Ok = InvokeMethod(*Request["method"].AsString(), Params, Result, ErrorCode, ErrorMessage);
+        Result = InvokeMethod(*Request["method"].AsString(), Params, &ErrorCode);
     } catch (const std::exception& Ex) {
-        Ok = false;
         ErrorCode = RpcExecutionError;
-        ErrorMessage = std::format("internal dispatch exception: {}", Ex.what());
+        Result = core::Fail(core::ErrorCode::Internal, std::format("internal dispatch exception: {}", Ex.what()));
     }
 
     if (!HasId) {
         return core::Json{};
     }
 
-    if (!Ok) {
+    if (!Result) {
         ++ErrorsReturned;
-        return MakeErrorResponse(IdValue, ErrorCode, ErrorMessage);
+        return MakeErrorResponse(IdValue, ErrorCode, Result.error().Message);
     }
-    return MakeSuccessResponse(IdValue, std::move(Result));
+    return MakeSuccessResponse(IdValue, *std::move(Result));
 }
 
 std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
@@ -116,44 +113,51 @@ std::string AgentDispatcher::ExecuteRequestText(std::string_view RawJsonText) {
     return Response.IsNull() ? std::string{} : core::ToCompactJsonText(Response);
 }
 
-bool AgentDispatcher::InvokeMethod(
+core::Result<core::Json> AgentDispatcher::InvokeMethod(
     std::string_view Method,
     const core::Json& Params,
-    core::Json& OutResult,
-    i32& OutErrorCode,
-    std::string& OutErrorMessage
+    i32* OutRpcErrorCode
 ) {
-    OutErrorCode = RpcInvalidParams;
+    const auto Refuse = [OutRpcErrorCode](i32 RpcCode, core::ErrorCode Code, std::string Message) {
+        if (OutRpcErrorCode != nullptr) {
+            *OutRpcErrorCode = RpcCode;
+        }
+        return core::Fail(Code, std::move(Message));
+    };
     // Every handler reads Params as an object; ExecuteRequest and the MCP bridge pass {} when params are absent.
     if (!Params.IsObject()) {
-        OutErrorMessage = std::format("{} params must be a JSON object", Method);
-        return false;
+        return Refuse(
+            RpcInvalidParams,
+            core::ErrorCode::InvalidData,
+            std::format("{} params must be a JSON object", Method)
+        );
     }
     const AgentToolSpecification* Tool = FindTool(Method);
     if (Tool == nullptr) {
-        OutErrorCode = RpcMethodNotFound;
-        OutErrorMessage = std::format("Unknown tool '{}'", Method);
+        std::string Message = std::format("Unknown tool '{}'", Method);
         if (Method.find('.') != std::string_view::npos) {
-            OutErrorMessage += "; tool names use '_', never '.' (tools/list has them all)";
+            Message += "; tool names use '_', never '.' (tools/list has them all)";
         }
-        return false;
+        return Refuse(RpcMethodNotFound, core::ErrorCode::NotFound, std::move(Message));
     }
-    if (!CheckJsonAgainstSchema(Params, Tool->InputSchema, "params", OutErrorMessage)) {
-        OutErrorMessage = std::format("{}: {}", Method, OutErrorMessage);
-        return false;
+    if (core::Result<void> Checked = CheckJsonAgainstSchema(Params, Tool->InputSchema, "params"); !Checked) {
+        return Refuse(
+            RpcInvalidParams,
+            core::ErrorCode::InvalidData,
+            std::format("{}: {}", Method, Checked.error().Message)
+        );
     }
 
     core::Result<core::Json> Result = RunTool(Method, Params);
     if (!Result) {
         // render_capture and engine_rebuild_restart fail while running, the other tools on what their params ask.
-        OutErrorCode = (Method == "render_capture" || Method == "engine_rebuild_restart") ? RpcExecutionError
-            : (Result.error().Code == core::ErrorCode::Internal)                          ? RpcMethodNotFound
-                                                                                          : RpcInvalidParams;
-        OutErrorMessage = std::move(Result).error().Message;
-        return false;
+        const i32 RpcCode = (Method == "render_capture" || Method == "engine_rebuild_restart") ? RpcExecutionError
+            : (Result.error().Code == core::ErrorCode::Internal)                               ? RpcMethodNotFound
+                                                                                               : RpcInvalidParams;
+        const core::ErrorCode Code = Result.error().Code;
+        return Refuse(RpcCode, Code, std::move(Result).error().Message);
     }
-    OutResult = std::move(Result).value();
-    return true;
+    return Result;
 }
 
 core::Result<core::Json> AgentDispatcher::RunTool(std::string_view Method, const core::Json& Params) {
@@ -189,6 +193,12 @@ core::Result<core::Json> AgentDispatcher::RunTool(std::string_view Method, const
     }
     if (Method == "world_send_request") {
         return HandleWorldSendRequest(Params);
+    }
+    if (Method == "world_read_messages") {
+        return HandleWorldReadMessages(Params);
+    }
+    if (Method == "world_write_message") {
+        return HandleWorldWriteMessage(Params);
     }
     if (Method == "sim_set_speed") {
         return HandleSimSetSpeed(Params);

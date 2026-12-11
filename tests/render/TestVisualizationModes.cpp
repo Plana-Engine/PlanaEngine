@@ -7,6 +7,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
@@ -68,11 +69,10 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
     }
 
     runtime::RenderTuningStore Tuning;
-    std::string Error;
-    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}, Error));
+    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}));
     CHECK(Tuning.GetParams().VisualizationMode == render::VisualizationMode::Wireframe);
     CHECK(Tuning.ToJson()["render"]["visualization_mode"] == "Wireframe");
-    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}, Error));
+    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}));
 }
 
 TEST_CASE(
@@ -105,13 +105,12 @@ TEST_CASE(
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));
     REQUIRE(Lit.IsValid());
 
-    std::string PatchError;
     for (const core::EnumEntry& Option : VisualizationField().EnumOptions) {
         if (Option.Name == "Lit") {
             continue;
         }
         INFO("visualization_mode " << Option.Name);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}));
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -147,18 +146,21 @@ TEST_CASE(
     }
 
     // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
     agent::AgentDispatcher Dispatcher(Engine);
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    REQUIRE(Dispatcher.InvokeMethod(
-        "render_capture",
-        {{"output_path", "captures/wireframe.png"}, {"visualization_mode", "Wireframe"}},
-        Result,
-        ErrorCode,
-        Error
-    ));
+    REQUIRE(
+        plana::test::InvokeTool(
+            Dispatcher,
+            "render_capture",
+            {{"output_path", "captures/wireframe.png"}, {"visualization_mode", "Wireframe"}},
+            Result,
+            ErrorCode,
+            Error
+        )
+    );
     CHECK(Result["visualization_mode"] == "Wireframe");
     CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);
     std::string MetadataText;
@@ -166,8 +168,14 @@ TEST_CASE(
     CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
 
     CHECK_FALSE(
-        Dispatcher
-            .InvokeMethod("render_capture", {{"visualization_mode", "ShaderComplexity"}}, Result, ErrorCode, Error)
+        plana::test::InvokeTool(
+            Dispatcher,
+            "render_capture",
+            {{"visualization_mode", "ShaderComplexity"}},
+            Result,
+            ErrorCode,
+            Error
+        )
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
     CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);

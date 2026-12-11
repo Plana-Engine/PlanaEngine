@@ -170,17 +170,29 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     endif()
     set(CMAKE_CXX_CLANG_TIDY "${PLANA_CLANG_TIDY_EXE};${_plana_tidy_args}")
     unset(_plana_tidy_args)
-    # CI sets PLANA_CLANG_TIDY_CACHE_DIR so files whose inputs did not change skip clang-tidy
-    # (scripts/clang_tidy_cache.py). Local builds leave it unset and always run clang-tidy.
-    if(NOT "$ENV{PLANA_CLANG_TIDY_CACHE_DIR}" STREQUAL "")
-        find_package(Python3 COMPONENTS Interpreter)
-        if(Python3_Interpreter_FOUND)
-            list(PREPEND CMAKE_CXX_CLANG_TIDY "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/clang_tidy_cache.py")
-            message(STATUS "clang-tidy results are cached in $ENV{PLANA_CLANG_TIDY_CACHE_DIR}")
+    # Files whose inputs did not change skip clang-tidy (scripts/clang_tidy_cache.py), which takes most of a build's
+    # time. CI names its cache in PLANA_CLANG_TIDY_CACHE_DIR; other builds share one per-user cache, which serves every
+    # git worktree. Deleting that folder empties it.
+    set(_plana_tidy_cache_dir "$ENV{PLANA_CLANG_TIDY_CACHE_DIR}")
+    if(_plana_tidy_cache_dir STREQUAL "" AND "$ENV{CI}" STREQUAL "")
+        if(WIN32)
+            set(_plana_tidy_cache_dir "$ENV{LOCALAPPDATA}/PlanaEngine/clang-tidy-cache")
         else()
-            message(WARNING "PLANA_CLANG_TIDY_CACHE_DIR is set but Python 3 was not found; clang-tidy runs uncached.")
+            set(_plana_tidy_cache_dir "$ENV{HOME}/.cache/plana/clang-tidy-cache")
         endif()
     endif()
+    if(NOT _plana_tidy_cache_dir STREQUAL "")
+        find_package(Python3 COMPONENTS Interpreter)
+        if(Python3_Interpreter_FOUND)
+            list(PREPEND CMAKE_CXX_CLANG_TIDY
+                "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/clang_tidy_cache.py"
+                "--cache-dir=${_plana_tidy_cache_dir}")
+            message(STATUS "clang-tidy results are cached in ${_plana_tidy_cache_dir}")
+        else()
+            message(WARNING "Python 3 was not found; clang-tidy runs uncached.")
+        endif()
+    endif()
+    unset(_plana_tidy_cache_dir)
 endif()
 if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND NOT PLANA_CLANG_TIDY_EXE)
     message(WARNING

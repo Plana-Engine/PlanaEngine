@@ -27,8 +27,8 @@ CustomChecks:
         Level: Warning
   # custom-game-nondeterministic-call (AGENTS.md rule `multiplayer-ready`): game code (games/<name>/src and include, not the tests of a
   # game) gets no clock, threads, files, processes, environment or unseeded random numbers. Matched on the called function or constructed type, so a
-  # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use GameWorld::GetFixedTime() for time and
-  # GameWorld::MakeTickRandom for random numbers.
+  # spelling (using namespace std, an alias, a transitive include) cannot hide it. Use the world::FixedTime resource for time and
+  # the view's MakeTickRandom for random numbers.
   - Name: game-nondeterministic-call
     Query: |
       match expr(
@@ -50,7 +50,7 @@ CustomChecks:
       )
     Diagnostic:
       - BindName: Bad
-        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; use GameWorld::GetFixedTime() and GameWorld::MakeTickRandom (AGENTS.md rule `multiplayer-ready`)"
+        Message: "game code may not use the clock, threads, files, processes, environment or unseeded random numbers; read the world::FixedTime resource and the view's MakeTickRandom (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
   # custom-game-global-state (AGENTS.md rule `multiplayer-ready`): game state lives in components and Tuning, never in a mutable
   # global, namespace-scope, static member or function-local static variable, which save, rewind and network sync

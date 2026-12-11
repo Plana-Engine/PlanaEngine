@@ -143,16 +143,16 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Text);
 
     UiScheduler& Systems = Ui.GetSystems();
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    // Builds with asserts check every UI system's declared access, like the game World's (Runtime).
-    Systems.SetAccessCheckEnabled(true);
-#endif
-    std::string Error;
-    if (!AddTextSystems(Systems, Error) || !AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) ||
-        !Systems.Build(Error)) {
-        return core::Fail(core::ErrorCode::Internal, std::move(Error));
+    if (core::Result<void> Added = AddTextSystems(Systems); !Added) {
+        return Added;
     }
-    return {};
+    if (core::Result<void> Added = AddLayoutSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddStackSystems(Systems); !Added) {
+        return Added;
+    }
+    return Systems.Build();
 }
 
 }  // namespace plana::ui

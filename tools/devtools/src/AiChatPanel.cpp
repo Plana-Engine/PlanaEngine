@@ -223,10 +223,13 @@ void AiChatPanel::LoadAgents() {
         return;
     }
     AgentsLoaded = true;
-    std::string Error;
-    Agents = agent::LoadAiChatAgents((StateDirectory / "agents.json").string(), Error);
-    if (!Error.empty()) {
-        Chat.AddNote(agent::AiChatEntryKind::Error, Error);
+    core::Result<std::vector<agent::AiChatAgentConfig>> Loaded =
+        agent::LoadAiChatAgents((StateDirectory / "agents.json").string());
+    if (Loaded) {
+        Agents = *std::move(Loaded);
+    } else {
+        Chat.AddNote(agent::AiChatEntryKind::Error, Loaded.error().Message);
+        Agents = agent::GetBuiltinAiChatAgents();
     }
     const SavedChat Saved = ReadSavedChat(StateDirectory);
     SavedSessionId = Saved.SessionId;
@@ -279,9 +282,8 @@ bool AiChatPanel::StartChat() {
     Config.McpServers = {agent::MakeEngineMcpServer(PlanaExecutable.string(), IpcServer->GetBoundPort())};
     Config.ResumeSessionId = SavedSessionId;
     Config.Instructions = std::string(ChatInstructions);
-    std::string Error;
-    if (!Chat.Start(Config, Error)) {
-        PLANA_LOG_ERROR(DevTools, "AI chat: {}", Error);
+    if (const core::Result<void> Started = Chat.Start(Config); !Started) {
+        PLANA_LOG_ERROR(DevTools, "AI chat: {}", Started.error().Message);
         return false;
     }
     PLANA_LOG_INFO(
@@ -347,19 +349,18 @@ void AiChatPanel::BeginUndoTurn() {
     if (RepositoryRoot.empty()) {
         return;
     }
-    agent::AiChatCodeCheckpoint Checkpoint;
-    std::string Error;
     const std::filesystem::path Storage =
         GetUndoDirectory(StateDirectory) / std::format("turn_{}", NextCheckpointNumber++);
-    if (agent::BeginAiChatCodeCheckpoint(
-            platform::PathToUtf8(RepositoryRoot),
-            platform::PathToUtf8(Storage),
-            Checkpoint,
-            Error
-        )) {
-        OpenCodeCheckpoint = std::move(Checkpoint);
+    core::Result<agent::AiChatCodeCheckpoint> Checkpoint =
+        agent::BeginAiChatCodeCheckpoint(platform::PathToUtf8(RepositoryRoot), platform::PathToUtf8(Storage));
+    if (Checkpoint) {
+        OpenCodeCheckpoint = *std::move(Checkpoint);
     } else {
-        PLANA_LOG_WARN(DevTools, "AI chat: file changes of this reply cannot be undone ({})", Error);
+        PLANA_LOG_WARN(
+            DevTools,
+            "AI chat: file changes of this reply cannot be undone ({})",
+            Checkpoint.error().Message
+        );
     }
 }
 
@@ -368,13 +369,16 @@ void AiChatPanel::EndUndoTurn() {
     UndoTurn Turn;
     Turn.HasWorldEdits = UndoJournal.EndTurn();
     if (OpenCodeCheckpoint.has_value()) {
-        std::string Error;
-        if (agent::FinishAiChatCodeCheckpoint(*OpenCodeCheckpoint, Error) &&
-            (!OpenCodeCheckpoint->Changed.empty() || OpenCodeCheckpoint->HeadMoved)) {
+        const core::Result<void> Finished = agent::FinishAiChatCodeCheckpoint(*OpenCodeCheckpoint);
+        if (Finished && (!OpenCodeCheckpoint->Changed.empty() || OpenCodeCheckpoint->HeadMoved)) {
             Turn.Code = std::move(OpenCodeCheckpoint);
         } else {
-            if (!Error.empty()) {
-                PLANA_LOG_WARN(DevTools, "AI chat: file changes of this reply cannot be undone ({})", Error);
+            if (!Finished) {
+                PLANA_LOG_WARN(
+                    DevTools,
+                    "AI chat: file changes of this reply cannot be undone ({})",
+                    Finished.error().Message
+                );
             }
             std::error_code FileError;
             std::filesystem::remove_all(platform::Utf8ToPath(OpenCodeCheckpoint->StorageDirectory), FileError);
@@ -402,13 +406,10 @@ void AiChatPanel::SaveCodeCheckpoints() {
             Checkpoints.push_back(*Turn.Code);
         }
     }
-    std::string Error;
-    if (!agent::WriteAiChatCodeCheckpoints(
-            platform::PathToUtf8(GetUndoDirectory(StateDirectory)),
-            Checkpoints,
-            Error
-        )) {
-        PLANA_LOG_WARN(DevTools, "AI chat: {}", Error);
+    if (const core::Result<void> Written =
+            agent::WriteAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)), Checkpoints);
+        !Written) {
+        PLANA_LOG_WARN(DevTools, "AI chat: {}", Written.error().Message);
     }
 }
 
@@ -587,12 +588,14 @@ void AiChatPanel::StartRebuildRestart() {
         return;
     }
 
-    std::string Error;
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
     const platform::ProcessLaunchRequest Script =
         agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
-    if (!agent::WriteAiChatRestartPlan(PlanPath, Plan, Error)) {
-        Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild and restart failed to start: {}", Error));
+    if (const core::Result<void> Written = agent::WriteAiChatRestartPlan(PlanPath, Plan); !Written) {
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            std::format("Rebuild and restart failed to start: {}", Written.error().Message)
+        );
         return;
     }
     if (const core::Result<void> Launched = platform::LaunchDetachedProcess(Script); !Launched) {

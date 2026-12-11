@@ -75,6 +75,26 @@ struct WavContents {
 
 }  // namespace
 
+TEST_CASE("A movie folder must be new or empty", "[cli][movie]") {
+    const test::ScopedTemporaryDirectory Parent("plana_movie_folder_test");
+    const std::filesystem::path Fresh = Parent.Path / "fresh" / "clip";
+    REQUIRE(cli::PrepareMovieDirectory(Fresh));
+    CHECK(std::filesystem::is_directory(Fresh));
+    // An existing empty folder is fine.
+    CHECK(cli::PrepareMovieDirectory(Fresh));
+
+    std::ofstream(Fresh / "frame_000000.png") << "x";
+    const core::Result<void> Used = cli::PrepareMovieDirectory(Fresh);
+    REQUIRE_FALSE(Used);
+    CHECK(Used.error().Code == core::ErrorCode::Refused);
+    CHECK(Used.error().Message.find("already holds files") != std::string::npos);
+
+    const core::Result<void> File = cli::PrepareMovieDirectory(Fresh / "frame_000000.png");
+    REQUIRE_FALSE(File);
+    CHECK(File.error().Code == core::ErrorCode::Refused);
+    CHECK(File.error().Message.find("is a file, not a folder") != std::string::npos);
+}
+
 TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli][movie][audio]") {
     const test::ScopedTemporaryDirectory Directory("plana_wav_test");
     const std::filesystem::path FilePath = Directory.Path / "tone.wav";
@@ -120,14 +140,12 @@ TEST_CASE(
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.FixedTimestepSec * SampleRate));
-    std::string StreamError;
-    const audio::AudioStreamHandle Tone = Audio.OpenStreamFromPcm(
-        std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f),
-        2,
-        "movie_test_tone",
-        StreamError
-    );
-    REQUIRE(StreamError.empty());
+    const core::Result<audio::AudioStreamHandle> ToneOpened =
+        Audio.OpenStreamFromPcm(std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f), 2, "movie_test_tone");
+    if (!ToneOpened) {
+        FAIL(ToneOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Tone = *ToneOpened;
     REQUIRE(Audio.Play(Tone, (WarmupFrames + ToneStartFrame) * FrameAudio));
 
     const test::ScopedTemporaryDirectory Parent("plana_movie_test");

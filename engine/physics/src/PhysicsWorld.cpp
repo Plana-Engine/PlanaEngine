@@ -431,20 +431,20 @@ std::vector<CollisionMessage> WorldContactListener::DrainSortedEvents() {
     }
 
     std::ranges::sort(Drained, [](const CollisionMessage& Lhs, const CollisionMessage& Rhs) {
-        if (Lhs.EntityA != Rhs.EntityA) {
-            return Lhs.EntityA < Rhs.EntityA;
+        if (Lhs.EntityA.Entity != Rhs.EntityA.Entity) {
+            return Lhs.EntityA.Entity < Rhs.EntityA.Entity;
         }
-        if (Lhs.EntityB != Rhs.EntityB) {
-            return Lhs.EntityB < Rhs.EntityB;
+        if (Lhs.EntityB.Entity != Rhs.EntityB.Entity) {
+            return Lhs.EntityB.Entity < Rhs.EntityB.Entity;
         }
         if (Lhs.IsTriggerOverlap != Rhs.IsTriggerOverlap) {
             return Lhs.IsTriggerOverlap < Rhs.IsTriggerOverlap;
         }
-        if (Lhs.NormalImpulse != Rhs.NormalImpulse) {
-            return Lhs.NormalImpulse > Rhs.NormalImpulse;
+        if (Lhs.NormalImpulseNs != Rhs.NormalImpulseNs) {
+            return Lhs.NormalImpulseNs > Rhs.NormalImpulseNs;
         }
-        if (Lhs.RelativeSpeed != Rhs.RelativeSpeed) {
-            return Lhs.RelativeSpeed > Rhs.RelativeSpeed;
+        if (Lhs.RelativeSpeedMps != Rhs.RelativeSpeedMps) {
+            return Lhs.RelativeSpeedMps > Rhs.RelativeSpeedMps;
         }
         if (Lhs.SurfaceA != Rhs.SurfaceA) {
             return Lhs.SurfaceA < Rhs.SurfaceA;
@@ -508,12 +508,13 @@ void WorldContactListener::OnContactAdded(
     }
 
     CollisionMessage Event{
-        .EntityA = EntityA,
-        .EntityB = EntityB,
+        // The Uuids are filled where the step writes the messages (the listener runs on Jolt's threads).
+        .EntityA = world::EntityRef{.Id = {}, .Entity = EntityA},
+        .EntityB = world::EntityRef{.Id = {}, .Entity = EntityB},
         .ContactPoint = FromJoltRVec3(ContactPosition),
         .WorldNormal = Normal,
-        .NormalImpulse = EstimatedImpulse,
-        .RelativeSpeed = glm::length(RelativeVelocity),
+        .NormalImpulseNs = EstimatedImpulse,
+        .RelativeSpeedMps = glm::length(RelativeVelocity),
         .SurfaceA = SurfA,
         .SurfaceB = SurfB,
         .IsTriggerOverlap = IsSensor,
@@ -579,6 +580,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
     TargetWorld.RegisterRequest<SetVelocityRequest>();
+    TargetWorld.RegisterMessage<CollisionMessage>();
 }
 
 void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
@@ -1184,7 +1186,9 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     }
 
     Sim.LastContacts = Sim.ContactCollector.DrainSortedEvents();
-    for (const CollisionMessage& Contact : Sim.LastContacts) {
+    for (CollisionMessage& Contact : Sim.LastContacts) {
+        Contact.EntityA.Id = TargetWorld.GetUuid(Contact.EntityA.Entity);
+        Contact.EntityB.Id = TargetWorld.GetUuid(Contact.EntityB.Entity);
         TargetWorld.WriteMessage(Contact);
     }
     Sim.LastStepDurationMs = StepTimer.ElapsedMs();

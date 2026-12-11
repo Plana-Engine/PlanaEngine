@@ -740,23 +740,16 @@ void TextLayoutSystem(TextLayoutWorld& World) {
 
 }  // namespace
 
-bool AddTextSystems(UiScheduler& Systems, std::string& OutError) {
-    return Systems.AddSystem(
-               world::MakeSystem<UiStage>(
-                   {.Name = "ui.text_resolve", .Stage = UiStage::Prepare},
-                   &TextResolveSystem,
-                   UiWrite
-               ),
-               OutError
-           ) &&
-        Systems.AddSystem(
-            world::MakeSystem<UiStage>(
-                {.Name = "ui.text_layout", .Stage = UiStage::PostLayout},
-                &TextLayoutSystem,
-                UiWrite
-            ),
-            OutError
+core::Result<void> AddTextSystems(UiScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem<UiStage>({.Name = "ui.text_resolve", .Stage = UiStage::Prepare}, &TextResolveSystem, UiWrite)
         );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem<UiStage>({.Name = "ui.text_layout", .Stage = UiStage::PostLayout}, &TextLayoutSystem, UiWrite)
+    );
 }
 
 }  // namespace plana::ui

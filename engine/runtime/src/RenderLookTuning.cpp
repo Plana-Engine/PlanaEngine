@@ -119,37 +119,18 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
-            .Field(
-                "MeshLodBias",
-                &Self::MeshLodBias,
+            .EnumField(
+                "Quality",
+                &Self::Quality,
                 core::FieldFlags::Default,
-                "Distance multiplier for automatic mesh LOD0..LOD3 selection"
+                "Render quality tier: the render_quality profile (Low, Medium, High, Ultra) whose shadow, reflection "
+                "and mesh LOD budgets this frame uses"
             )
             .Field(
                 "ForceMeshLod",
                 &Self::ForceMeshLod,
                 core::FieldFlags::Default,
                 "Force mesh LOD level [0..3], or -1 for automatic distance selection"
-            )
-            .Field(
-                "LocalShadowMaxLights",
-                &Self::LocalShadowMaxLights,
-                core::FieldFlags::Default,
-                "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
-            )
-            .Field(
-                "LocalShadowAtlasResolution",
-                &Self::LocalShadowAtlasResolution,
-                core::FieldFlags::Default,
-                "Square spot light shadow atlas size in texels (512..8192)"
-            )
-            .EnumField(
-                "ScreenReflectionQuality",
-                &Self::ScreenReflectionQuality,
-                core::FieldFlags::Default,
-                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
-                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
-                "ray misses, reflection probes and the sky IBL stay"
             )
             .Field(
                 "ScreenReflectionMaxRoughness",
@@ -248,13 +229,54 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
-    Settings.ScreenReflections = render::RenderScreenReflectionSettings{
-        .Quality = ScreenReflectionQuality,
-        .MaxRoughness = ScreenReflectionMaxRoughness,
-        .MaxDistanceM = ScreenReflectionMaxDistanceM,
-        .ThicknessM = ScreenReflectionThicknessM,
-    };
+    Settings.ScreenReflections.MaxRoughness = ScreenReflectionMaxRoughness;
+    Settings.ScreenReflections.MaxDistanceM = ScreenReflectionMaxDistanceM;
+    Settings.ScreenReflections.ThicknessM = ScreenReflectionThicknessM;
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
+}
+
+const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
+    using Self = RenderQualityTuningParams;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "RenderQualityTuningParams",
+            "What one render quality tier spends: local shadows, screen-space reflections and mesh LOD distances."
+        )
+            .Field(
+                "LocalShadowMaxLights",
+                &Self::LocalShadowMaxLights,
+                core::FieldFlags::Default,
+                "Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)"
+            )
+            .Range(0.0, 8.0)
+            .Field(
+                "LocalShadowAtlasResolution",
+                &Self::LocalShadowAtlasResolution,
+                core::FieldFlags::Default,
+                "Square local light shadow atlas size in texels (512..8192)"
+            )
+            .Range(512.0, 8192.0)
+            .EnumField(
+                "ScreenReflectionQuality",
+                &Self::ScreenReflectionQuality,
+                core::FieldFlags::Default,
+                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
+                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
+                "ray misses, reflection probes and the sky IBL stay"
+            )
+            .Field(
+                "MeshLodBias",
+                &Self::MeshLodBias,
+                core::FieldFlags::Default,
+                "Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)"
+            )
+            .Range(0.1, 10.0)
+            .Build();
+    return Descriptor;
+}
+
+void RenderQualityTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+    Settings.ScreenReflections.Quality = ScreenReflectionQuality;
 }
 
 const core::TypeDescriptor& ToonTuningParams::DescribeType() {
@@ -394,18 +416,19 @@ const core::TypeDescriptor& ToonTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool ToonTuningParams::Validate(const ToonTuningParams& Params, std::string& OutError) {
+core::Result<void> ToonTuningParams::Validate(const ToonTuningParams& Params) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     const render::ToonShadingParams& Shade = Params.Shading;
     if (Shade.IndirectMaxValueRatio < Shade.IndirectMinValueRatio) {
-        OutError = "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio"
+        );
     }
     if (Shade.OutlineFadeEndM <= Shade.OutlineFadeStartM) {
-        OutError = "toon OutlineFadeEndM must be beyond OutlineFadeStartM";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "toon OutlineFadeEndM must be beyond OutlineFadeStartM");
     }
-    return true;
+    return {};
 }
 
 render::RenderToonSettings ToonTuningParams::ToRenderSettings(u64 Revision) const {
@@ -486,14 +509,13 @@ const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool PostProcessTuningParams::Validate(const PostProcessTuningParams& Params, std::string& OutError) {
+core::Result<void> PostProcessTuningParams::Validate(const PostProcessTuningParams& Params) {
     // Single-field bounds are the .Range / .AtLeast / .AtMost declarations above; only relations between fields are
     // here.
     if (Params.MidHighlightPivot <= Params.ShadowMidPivot) {
-        OutError = "post_process MidHighlightPivot must be above ShadowMidPivot";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "post_process MidHighlightPivot must be above ShadowMidPivot");
     }
-    return true;
+    return {};
 }
 
 void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
@@ -583,11 +605,10 @@ const core::TypeDescriptor& EnvironmentTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params, std::string& OutError) {
+core::Result<void> EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params) {
     // Every bound is a single-field .Range declaration above; no relations between fields to check.
     (void)Params;
-    (void)OutError;
-    return true;
+    return {};
 }
 
 void EnvironmentTuningParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {
@@ -615,15 +636,7 @@ void EnvironmentTuningParams::ApplyTo(render::RenderVolumetricSettings& Settings
 // .cube 3D LUT
 // ------------------------------------------------------------------------------------------------
 
-bool ParseCubeLutToStrip(
-    std::string_view CubeText,
-    u32& OutSize,
-    std::vector<u8>& OutStripRgba8,
-    std::string& OutError
-) {
-    OutSize = 0;
-    OutStripRgba8.clear();
-
+core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
     u32 Size = 0;
     core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
     core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
@@ -648,15 +661,13 @@ bool ParseCubeLutToStrip(
             continue;
         }
         if (StartsWith("LUT_1D_SIZE")) {
-            OutError = "1D .cube LUTs are not supported (LUT_3D_SIZE required)";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "1D .cube LUTs are not supported (LUT_3D_SIZE required)");
         }
         if (StartsWith("LUT_3D_SIZE")) {
             f32 Parsed = 0.0f;
             if (ParseFloats(TrimAscii(Line.substr(11)), &Parsed, 1u) != 1u || Parsed < 2.0f || Parsed > 64.0f ||
                 Parsed != std::floor(Parsed)) {
-                OutError = "LUT_3D_SIZE must be an integer within [2, 64]";
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, "LUT_3D_SIZE must be an integer within [2, 64]");
             }
             Size = static_cast<u32>(Parsed);
             Entries.reserve(static_cast<usize>(Size) * Size * Size);
@@ -665,8 +676,7 @@ bool ParseCubeLutToStrip(
         if (StartsWith("DOMAIN_MIN") || StartsWith("DOMAIN_MAX")) {
             std::array<f32, 3> Values{};
             if (ParseFloats(TrimAscii(Line.substr(10)), Values.data(), 3u) != 3u) {
-                OutError = "DOMAIN_MIN / DOMAIN_MAX require three numbers";
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MIN / DOMAIN_MAX require three numbers");
             }
             (StartsWith("DOMAIN_MIN") ? DomainMin : DomainMax) = core::Vec3{Values[0], Values[1], Values[2]};
             continue;
@@ -677,28 +687,29 @@ bool ParseCubeLutToStrip(
 
         std::array<f32, 3> Rgb{};
         if (ParseFloats(Line, Rgb.data(), 3u) != 3u) {
-            OutError = "malformed .cube LUT data row (expected three numbers)";
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, "malformed .cube LUT data row (expected three numbers)");
         }
         Entries.emplace_back(Rgb[0], Rgb[1], Rgb[2]);
     }
 
     if (Size < 2u) {
-        OutError = "missing LUT_3D_SIZE";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "missing LUT_3D_SIZE");
     }
     const usize Expected = static_cast<usize>(Size) * Size * Size;
     if (Entries.size() != Expected) {
-        OutError = std::format(".cube LUT has {} rows, expected {}", Entries.size(), Expected);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".cube LUT has {} rows, expected {}", Entries.size(), Expected)
+        );
     }
     const core::Vec3 Range = DomainMax - DomainMin;
     if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
-        OutError = "DOMAIN_MAX must be greater than DOMAIN_MIN";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
     }
 
     // .cube data order: R varies fastest, then G, then B. Strip layout: X = B * Size + R, Y = G.
+    CubeLutStrip Lut{.Size = Size};
+    std::vector<u8>& OutStripRgba8 = Lut.StripRgba8;
     OutStripRgba8.assign(Expected * 4ULL, 255u);
     const auto ToByte = [](f32 Value) {
         return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
@@ -716,8 +727,7 @@ bool ParseCubeLutToStrip(
             }
         }
     }
-    OutSize = Size;
-    return true;
+    return Lut;
 }
 
 void RenderLookLutCache::Resolve(
@@ -738,17 +748,15 @@ void RenderLookLutCache::Resolve(
         LastError.clear();
 
         std::string CubeText;
-        u32 ParsedSize = 0;
-        std::vector<u8> ParsedStrip;
         if (!Vfs.ReadText(LoadedPath, CubeText)) {
             LastError = std::format("failed reading LUT '{}'", LoadedPath);
-        } else if (ParseCubeLutToStrip(CubeText, ParsedSize, ParsedStrip, LastError)) {
+        } else if (core::Result<CubeLutStrip> Parsed = ParseCubeLutToStrip(CubeText); !Parsed) {
+            LastError = std::move(Parsed).error().Message;
+        } else if (Strip == nullptr || Parsed->Size != LutSize || *Strip != Parsed->StripRgba8) {
             // Keep the previous shared strip (and revision) when the bytes did not change.
-            if (Strip == nullptr || ParsedSize != LutSize || *Strip != ParsedStrip) {
-                Strip = std::make_shared<const std::vector<u8>>(std::move(ParsedStrip));
-                LutSize = ParsedSize;
-                ++LutRevision;
-            }
+            Strip = std::make_shared<const std::vector<u8>>(std::move(Parsed->StripRgba8));
+            LutSize = Parsed->Size;
+            ++LutRevision;
         }
         if (!LastError.empty()) {
             Strip.reset();
@@ -778,3 +786,4 @@ template class plana::world::ProfileTuningStore<
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;
 template class plana::world::TuningStore<plana::runtime::RenderTuningParams>;
+template class plana::world::ProfileTuningStore<plana::runtime::RenderQualityTuningTraits>;

@@ -93,8 +93,7 @@ struct DragLimits {
 [[nodiscard]] bool DrawListFieldAsJsonText(
     const core::FieldDescriptor& Field,
     void* RawInstance,
-    const core::Json& CurrentValue,
-    std::string& OutWriteError
+    const core::Json& CurrentValue
 ) {
     const std::string Text = core::ToCompactJsonText(CurrentValue);
     std::array<char, 1024> Buffer{};
@@ -104,15 +103,14 @@ struct DragLimits {
         return false;
     }
     const std::optional<core::Json> Parsed = core::Json::Parse(Buffer.data());
-    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed, OutWriteError);
+    return Parsed.has_value() && Field.WriteJson(RawInstance, *Parsed).has_value();
 }
 
 // An enum field as a combo of its enumerator names. True when it changed.
 [[nodiscard]] bool DrawEnumFieldCombo(
     const core::FieldDescriptor& Field,
     void* RawInstance,
-    const core::Json& CurrentValue,
-    std::string& OutWriteError
+    const core::Json& CurrentValue
 ) {
     const std::string* const NamePtr = CurrentValue.AsString();
     const std::string CurrentName = NamePtr != nullptr ? *NamePtr : "";
@@ -121,7 +119,7 @@ struct DragLimits {
         for (const core::EnumEntry& Option : Field.EnumOptions) {
             const bool Selected = (Option.Name == CurrentName);
             if (ImGui::Selectable(Option.Name.c_str(), Selected)) {
-                Edited |= Field.WriteJson(RawInstance, Option.Name, OutWriteError);
+                Edited |= Field.WriteJson(RawInstance, Option.Name).has_value();
             }
             if (Selected) {
                 ImGui::SetItemDefaultFocus();
@@ -144,13 +142,12 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
         const core::Json CurrentValue = Field.ReadJson(RawInstance);
-        std::string WriteError;
 
         switch (Field.Kind) {
             case core::FieldKind::Bool: {
                 bool Value = CurrentValue.IsBool() ? CurrentValue.AsBool().value_or(false) : false;
                 if (ImGui::Checkbox(Field.CppName.c_str(), &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -166,7 +163,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         static_cast<i32>(std::max(Limits.Min, static_cast<f32>(INT_MIN))),
                         static_cast<i32>(std::min(Limits.Max, static_cast<f32>(INT_MAX)))
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue), WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, static_cast<i64>(IntValue)).has_value();
                 }
                 break;
             }
@@ -174,7 +171,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
             case core::FieldKind::UInt64: {
                 u64 Value = CurrentValue.IsInteger() ? CurrentValue.AsU64().value_or(0) : 0ULL;
                 if (ImGui::InputScalar(Field.CppName.c_str(), ImGuiDataType_U64, &Value)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -182,14 +179,14 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 f32 Value = CurrentValue.IsNumber() ? CurrentValue.AsF32().value_or(0.0f) : 0.0f;
                 const DragLimits Limits = GetDragLimits(Field, 0.02f);
                 if (ImGui::DragFloat(Field.CppName.c_str(), &Value, Limits.Speed, Limits.Min, Limits.Max, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
             case core::FieldKind::Float64: {
                 f64 Value = CurrentValue.IsNumber() ? CurrentValue.AsF64().value_or(0.0) : 0.0;
                 if (ImGui::InputDouble(Field.CppName.c_str(), &Value, 0.05, 0.5, "%.4f")) {
-                    AnyEdited |= Field.WriteJson(RawInstance, Value, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, Value).has_value();
                 }
                 break;
             }
@@ -205,7 +202,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         Buffer.size(),
                         ImGuiInputTextFlags_EnterReturnsTrue
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data()), WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, std::string(Buffer.data())).has_value();
                 }
                 break;
             }
@@ -217,7 +214,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 }
                 const DragLimits Limits = GetDragLimits(Field, 0.05f);
                 if (ImGui::DragFloat2(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max)) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1]}).has_value();
                 }
                 break;
             }
@@ -235,7 +232,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     ? ImGui::ColorEdit3(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat3(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2]}).has_value();
                 }
                 break;
             }
@@ -253,11 +250,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                     ? ImGui::ColorEdit4(Field.CppName.c_str(), Vector.data())
                     : ImGui::DragFloat4(Field.CppName.c_str(), Vector.data(), Limits.Speed, Limits.Min, Limits.Max);
                 if (Changed) {
-                    AnyEdited |= Field.WriteJson(
-                        RawInstance,
-                        core::Json{Vector[0], Vector[1], Vector[2], Vector[3]},
-                        WriteError
-                    );
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Vector[0], Vector[1], Vector[2], Vector[3]})
+                                     .has_value();
                 }
                 break;
             }
@@ -275,11 +269,8 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 if (ImGui::DragFloat3(Label.c_str(), RawEuler.data(), 0.5f)) {
                     const core::Quat Updated =
                         glm::quat(glm::radians(core::Vec3{RawEuler[0], RawEuler[1], RawEuler[2]}));
-                    AnyEdited |= Field.WriteJson(
-                        RawInstance,
-                        core::Json{Updated.w, Updated.x, Updated.y, Updated.z},
-                        WriteError
-                    );
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Updated.w, Updated.x, Updated.y, Updated.z})
+                                     .has_value();
                 }
                 break;
             }
@@ -299,16 +290,16 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                         nullptr,
                         "%.3f"
                     )) {
-                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}, WriteError);
+                    AnyEdited |= Field.WriteJson(RawInstance, core::Json{Coords[0], Coords[1], Coords[2]}).has_value();
                 }
                 break;
             }
             case core::FieldKind::Array:
             case core::FieldKind::Object:
-                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue, WriteError);
+                AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue);
                 break;
             case core::FieldKind::Enum:
-                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue, WriteError);
+                AnyEdited |= DrawEnumFieldCombo(Field, RawInstance, CurrentValue);
                 break;
         }
 
@@ -459,65 +450,71 @@ struct DevToolsSession::ImplState {
                                      : std::filesystem::path("projects.json");
     }
 
-    // Parsed project registry; std::nullopt (with OutError) when it cannot be read or is not JSON.
-    [[nodiscard]] std::optional<core::Json> ReadProjectRegistry(std::string& OutError) const {
+    // Parsed project registry; NotFound when it cannot be read, InvalidData when it is not JSON.
+    [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
         std::ifstream Stream(RegistryPath, std::ios::binary);
         if (!Stream.is_open()) {
-            OutError = std::format("project registry '{}' not found", RegistryPath.string());
-            return std::nullopt;
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("project registry '{}' not found", RegistryPath.string())
+            );
         }
         const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-        return core::Json::Parse(Text, &OutError);
+        std::string ParseError;
+        std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+        if (!Parsed.has_value()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(ParseError));
+        }
+        return *std::move(Parsed);
     }
 
     // Scenes in other registered game projects' own content roots (this executable's project excluded).
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const {
-        std::string Ignored;
-        return ListRegisteredGameScenes(ReadProjectRegistry(Ignored).value_or(core::Json()), GetActiveGameName());
+        return ListRegisteredGameScenes(ReadProjectRegistry().value_or(core::Json()), GetActiveGameName());
     }
 
-    // Executable path of the registered project providing GameModule; empty (with OutError) when none.
-    [[nodiscard]] std::filesystem::path FindHandoffExecutable(
-        std::string_view GameModule,
-        std::string& OutError
-    ) const {
+    // Executable path of the registered project providing GameModule.
+    [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const {
         const std::filesystem::path RegistryPath = ResolveProjectRegistryPath();
-        const std::optional<core::Json> Registry = ReadProjectRegistry(OutError);
-        if (!Registry.has_value()) {
-            return {};
+        core::Result<core::Json> Registry = ReadProjectRegistry();
+        if (!Registry) {
+            return core::Fail(std::move(Registry).error());
         }
         const std::string Executable = FindProjectExecutable(*Registry, GameModule);
         if (Executable.empty()) {
-            OutError = std::format("no registered game project provides game module '{}'", GameModule);
-            return {};
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("no registered game project provides game module '{}'", GameModule)
+            );
         }
         std::filesystem::path ExePath = RegistryPath.parent_path() / Executable;
         if (!std::filesystem::exists(ExePath)) {
-            OutError = std::format("'{}' is not built yet", ExePath.string());
-            return {};
+            return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not built yet", ExePath.string()));
         }
         return ExePath;
     }
 
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
-        return RequestSceneHandoff(ScenePath, ReadSceneRequiredModule(ScenePath), OutError);
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath) {
+        return RequestSceneHandoff(ScenePath, ReadSceneRequiredModule(ScenePath));
     }
 
-    bool RequestSceneHandoff(std::string_view ScenePath, std::string_view Module, std::string& OutError) {
+    core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module) {
         if (RuntimePtr == nullptr) {
-            OutError = "DevTools session is not attached to a Runtime";
-            return false;
+            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
         }
         if (Module.empty() || Module == GetActiveGameName()) {
-            OutError = std::format("'{}' runs in this executable; no handoff needed", ScenePath);
-            return false;
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("'{}' runs in this executable; no handoff needed", ScenePath)
+            );
         }
-        const std::filesystem::path ExePath = FindHandoffExecutable(Module, OutError);
-        if (ExePath.empty()) {
-            StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, OutError);
-            return false;
+        core::Result<std::filesystem::path> Found = FindHandoffExecutable(Module);
+        if (!Found) {
+            StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, Found.error().Message);
+            return core::Fail(std::move(Found).error());
         }
+        const std::filesystem::path& ExePath = *Found;
         PendingHandoff = platform::ProcessLaunchRequest{
             .ExecutablePath = ExePath.string(),
             .Arguments = BuildSceneHandoffArguments(RuntimePtr->GetConfig(), ScenePath),
@@ -531,7 +528,7 @@ struct DevToolsSession::ImplState {
         );
         StatusBanner = std::format("Reopening in {}...", ExePath.filename().string());
         RuntimePtr->GetPlatform().RequestQuit();
-        return true;
+        return {};
     }
 
     // Picking a scene: same-project scenes load in place; scenes needing another game module ask first.
@@ -543,8 +540,7 @@ struct DevToolsSession::ImplState {
             OpenHandoffPopup = true;
             return;
         }
-        std::string Error;
-        (void)LoadSceneAndResetSelection(ScenePath, Error);
+        (void)LoadSceneAndResetSelection(ScenePath);
     }
 
     // Shift+F5 / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
@@ -564,8 +560,7 @@ struct DevToolsSession::ImplState {
     void ReopenSceneStopped() {
         const std::string Path = RuntimePtr->GetLoadedScenePath();
         if (!Path.empty()) {
-            std::string Error;
-            (void)LoadSceneAndResetSelection(Path, Error);
+            (void)LoadSceneAndResetSelection(Path);
         }
         RuntimePtr->SetSimulationPaused(true);
         PlayedSinceOpen = false;
@@ -614,13 +609,12 @@ struct DevToolsSession::ImplState {
         }
         ImGui::Text("'%s'", HandoffCandidateScene.c_str());
         ImGui::Text("needs game module '%s', which this executable does not provide.", HandoffCandidateModule.c_str());
-        std::string LookupError;
-        const std::filesystem::path ExePath = FindHandoffExecutable(HandoffCandidateModule, LookupError);
+        const core::Result<std::filesystem::path> ExePath = FindHandoffExecutable(HandoffCandidateModule);
         ImGui::Spacing();
-        if (ExePath.empty()) {
-            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", LookupError.c_str());
+        if (!ExePath) {
+            ImGui::TextColored(ImVec4{1.0f, 0.45f, 0.35f, 1.0f}, "Cannot reopen: %s", ExePath.error().Message.c_str());
         } else {
-            const std::string ExeName = ExePath.filename().string();
+            const std::string ExeName = ExePath->filename().string();
             ImGui::Text("DevTools will close and reopen in %s on this scene.", ExeName.c_str());
             if (!DirtyTuningDomains.empty()) {
                 ImGui::TextColored(
@@ -632,8 +626,7 @@ struct DevToolsSession::ImplState {
             ImGui::TextDisabled("Unsaved scene edits are not carried over.");
             ImGui::Spacing();
             if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
-                std::string Error;
-                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule, Error);
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -670,20 +663,18 @@ struct DevToolsSession::ImplState {
         return Scenes;
     }
 
-    bool LoadSceneAndResetSelection(std::string_view Path, std::string& OutError) {
+    core::Result<void> LoadSceneAndResetSelection(std::string_view Path) {
         if (RuntimePtr == nullptr) {
-            OutError = "DevTools session is not attached to a Runtime";
-            return false;
+            return core::Fail(core::ErrorCode::Refused, "DevTools session is not attached to a Runtime");
         }
         const std::string PathCopy(Path);
         if (PathCopy.empty()) {
-            OutError = "Scene path is empty";
-            StatusBanner = std::format("Load failed: {}", OutError);
-            return false;
+            StatusBanner = "Load failed: Scene path is empty";
+            return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
         }
-        if (!RuntimePtr->LoadScene(PathCopy, OutError)) {
-            StatusBanner = std::format("Load failed: {}", OutError);
-            return false;
+        if (core::Result<void> Loaded = RuntimePtr->LoadScene(PathCopy); !Loaded) {
+            StatusBanner = std::format("Load failed: {}", Loaded.error().Message);
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }
         PauseIfEditorStart();
         SetScenePathText(PathCopy);
@@ -697,7 +688,7 @@ struct DevToolsSession::ImplState {
                 RuntimePtr->GetWorld().GetRequiredGameModule()
             );
         }
-        return true;
+        return {};
     }
 
     // Records the reflected fields the user just changed, with their values right now, in the same change set the
@@ -731,17 +722,17 @@ struct DevToolsSession::ImplState {
 
     // Writes the loaded scene file with the recorded changes (a copy of it for Save As to another path). Nothing is
     // written when the loaded file has no changes.
-    bool SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText, std::string& OutError) {
+    [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText) {
         OutSceneWritten = false;
         const std::string Path(ScenePathBuffer.data());
         const bool SameFile =
             !Path.empty() && Path == RuntimePtr->GetLoadedScenePath() && RuntimePtr->GetVfs().Exists(Path);
         if (SameFile && RuntimePtr->GetSceneEdits().IsEmpty()) {
-            return true;
+            return {};
         }
         std::vector<world::PrefabPatchBack> Prefabs;
-        if (!RuntimePtr->SaveScene(Path, OutError, nullptr, &Prefabs)) {
-            return false;
+        if (core::Result<void> Saved = RuntimePtr->SaveScene(Path, nullptr, &Prefabs); !Saved) {
+            return Saved;
         }
         for (const world::PrefabPatchBack& Patch : Prefabs) {
             OutPrefabText += std::format(
@@ -752,7 +743,7 @@ struct DevToolsSession::ImplState {
             );
         }
         OutSceneWritten = true;
-        return true;
+        return {};
     }
 
     // Ctrl+- / Ctrl+= (Simulation > Slower / Faster): steps the play speed through PlaySpeedSteps.
@@ -805,14 +796,14 @@ struct DevToolsSession::ImplState {
         if (RuntimePtr == nullptr) {
             return false;
         }
-        std::string Error;
         bool SceneWritten = false;
         std::string PrefabText;
-        if (!SaveSceneOrEdits(SceneWritten, PrefabText, Error)) {
-            StatusBanner = std::format("Save failed: {}", Error);
+        if (const core::Result<void> Saved = SaveSceneOrEdits(SceneWritten, PrefabText); !Saved) {
+            StatusBanner = std::format("Save failed: {}", Saved.error().Message);
             return false;
         }
 
+        std::string TuningWarning;
         u32 SavedTuningCount = 0;
         for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
             if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
@@ -820,24 +811,28 @@ struct DevToolsSession::ImplState {
             }
             std::string TuningError;
             bool SavedOk = false;
-            if (Entry.Name == "engine") {
-                SavedOk = RuntimePtr->SaveTuning(Entry.ConfigPath, TuningError);
-            } else if (Entry.SaveToFileFunction) {
-                SavedOk = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, TuningError);
+            if (Entry.Name == "engine" || Entry.SaveToFileFunction) {
+                core::Result<void> Saved = Entry.Name == "engine"
+                    ? RuntimePtr->SaveTuning(Entry.ConfigPath)
+                    : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+                SavedOk = Saved.has_value();
+                if (!Saved) {
+                    TuningError = std::move(Saved).error().Message;
+                }
             }
             if (SavedOk) {
                 DirtyTuningDomains.erase(Entry.Name);
                 ++SavedTuningCount;
-            } else if (Error.empty()) {
-                Error = std::format("{} ({})", Entry.Name, TuningError);
+            } else if (TuningWarning.empty()) {
+                TuningWarning = std::format("{} ({})", Entry.Name, TuningError);
             }
         }
 
         ++SavedOperationsCount;
         const std::string SceneText = SceneWritten ? std::format("Saved '{}'{}", ScenePathBuffer.data(), PrefabText)
                                                    : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
-        if (!Error.empty()) {
-            StatusBanner = std::format("{} (tuning warning: {})", SceneText, Error);
+        if (!TuningWarning.empty()) {
+            StatusBanner = std::format("{} (tuning warning: {})", SceneText, TuningWarning);
         } else if (SavedTuningCount > 0) {
             StatusBanner = std::format("{} + {} tuning file(s)", SceneText, SavedTuningCount);
         } else {
@@ -1673,10 +1668,11 @@ struct DevToolsSession::ImplState {
                 if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFunction)) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
-                        std::string Error;
-                        const bool SavedOk = (Entry.Name == "engine")
-                            ? RuntimePtr->SaveTuning(Entry.ConfigPath, Error)
-                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath, Error);
+                        core::Result<void> Saved = Entry.Name == "engine"
+                            ? RuntimePtr->SaveTuning(Entry.ConfigPath)
+                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+                        const bool SavedOk = Saved.has_value();
+                        const std::string Error = SavedOk ? std::string() : std::move(Saved).error().Message;
                         if (SavedOk) {
                             DirtyTuningDomains.erase(Entry.Name);
                             StatusBanner = std::format("Saved {}", Entry.ConfigPath);
@@ -2152,28 +2148,22 @@ std::vector<std::string> DevToolsSession::ListLoadableScenes() const {
     return Impl ? Impl->ListLoadableScenes() : std::vector<std::string>{};
 }
 
-bool DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string& OutError) {
+core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath) {
     if (!Impl) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath, OutError);
+    return Impl->RequestSceneHandoff(ScenePath);
 }
 
 std::vector<GameProjectScene> DevToolsSession::ListOtherProjectScenes() const {
     return Impl ? Impl->ListOtherProjectScenes() : std::vector<GameProjectScene>{};
 }
 
-bool DevToolsSession::RequestSceneHandoff(
-    std::string_view ScenePath,
-    std::string_view GameModule,
-    std::string& OutError
-) {
+core::Result<void> DevToolsSession::RequestSceneHandoff(std::string_view ScenePath, std::string_view GameModule) {
     if (!Impl) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath, GameModule, OutError);
+    return Impl->RequestSceneHandoff(ScenePath, GameModule);
 }
 
 std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandoff() {
@@ -2183,12 +2173,11 @@ std::optional<platform::ProcessLaunchRequest> DevToolsSession::TakePendingHandof
     return std::exchange(Impl->PendingHandoff, std::nullopt);
 }
 
-bool DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath, std::string& OutError) {
+core::Result<void> DevToolsSession::LoadScene(std::string_view LogicalOrPhysicalPath) {
     if (!Impl || !Impl->Initialized) {
-        OutError = "DevTools session is not initialized";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "DevTools session is not initialized");
     }
-    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath, OutError);
+    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
 }
 
 void DevToolsSession::InjectSaveShortcutInput() noexcept {

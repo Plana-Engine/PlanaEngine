@@ -62,15 +62,13 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         return Sum / static_cast<double>(PixelCount * 3u);
     };
 
-    std::string PatchError;
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
         plana::core::Json{
             {"tone_mapper", "Aces"},
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", false},
             {"visualization_mode", "Lit"},
-        },
-        PatchError
+        }
     ));
     plana::render::ImageRgba8 ImageNone{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNone, true));
@@ -78,14 +76,14 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     const double MeanNone = ComputeMeanRgb(ImageNone, OpaqueNone);
     REQUIRE(OpaqueNone);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Fxaa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Fxaa"}}));
     plana::render::ImageRgba8 ImageFxaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageFxaa, true));
     bool OpaqueFxaa = false;
     const double MeanFxaa = ComputeMeanRgb(ImageFxaa, OpaqueFxaa);
     REQUIRE(OpaqueFxaa);
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Taa"}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"anti_aliasing", "Taa"}}));
     REQUIRE(Engine.StepFrames(3) == 3);
     plana::render::ImageRgba8 ImageTaa{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageTaa, true));
@@ -101,8 +99,7 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         plana::core::Json{
             {"tone_mapper", "Agx"},
             {"visualization_mode", "WorldNormal"},
-        },
-        PatchError
+        }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
@@ -112,21 +109,20 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
             {"anti_aliasing", "None"},
             {"auto_exposure_enabled", true},
             {"visualization_mode", "Lit"},
-        },
-        PatchError
+        }
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
     // Every tone mapper renders an opaque frame whose mid-tones stay near Neutral's; Tony McMapface loads its
     // LUT next to the shaders (it would otherwise fall back to Neutral and match it exactly).
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"auto_exposure_enabled", false}}, PatchError));
+    REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"auto_exposure_enabled", false}}));
     plana::render::ImageRgba8 ImageNeutral{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(ImageNeutral, true));
     bool OpaqueNeutral = false;
     const double MeanNeutral = ComputeMeanRgb(ImageNeutral, OpaqueNeutral);
     REQUIRE(OpaqueNeutral);
     for (const char* Mapper : {"Aces", "Agx", "AgxPunchy", "Gt", "Gt7", "TonyMcMapface"}) {
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"tone_mapper", Mapper}}, PatchError));
+        REQUIRE(Engine.GetRenderTuning().PatchFromJson(plana::core::Json{{"tone_mapper", Mapper}}));
         plana::render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         bool Opaque = false;
@@ -169,9 +165,11 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     const plana::u32 Packed = 256u | (128u << 9u) | (64u << 18u) | (16u << 27u);
     Put(148 + TexelRgb9e5 * 4, Packed);
 
-    plana::render::DecodedLut3D Lut;
-    std::string Error;
-    REQUIRE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
+    plana::core::Result<plana::render::DecodedLut3D> Decoded = plana::render::DecodeRgb9e5DdsLut(Dds);
+    if (!Decoded) {
+        FAIL(Decoded.error().Message);
+    }
+    const plana::render::DecodedLut3D Lut = *std::move(Decoded);
     REQUIRE(Lut.Size == Size);
     const std::size_t Source = TexelRgb9e5 * 3;
     REQUIRE(Lut.Rgb[Source + 0] == Catch::Approx(1.0f));
@@ -186,8 +184,22 @@ TEST_CASE("Tone map LUT: R9G9B9E5 DDS volume decodes to the strip ToneMap.slang 
     REQUIRE(Strip[3 * 4 + 2] == 0x3400u);
     REQUIRE(Strip[3 * 4 + 3] == 0x3C00u);
 
+    const auto ExpectError = [](const std::vector<plana::u8>& Bytes, std::string_view Message) {
+        const plana::core::Result<plana::render::DecodedLut3D> Failed = plana::render::DecodeRgb9e5DdsLut(Bytes);
+        REQUIRE_FALSE(Failed);
+        CHECK(Failed.error().Code == plana::core::ErrorCode::InvalidData);
+        CHECK(Failed.error().Message == Message);
+    };
+    ExpectError(std::vector<plana::u8>(Dds.begin(), Dds.end() - 1), "DDS LUT data is truncated");
+    std::vector<plana::u8> Flat = Dds;
+    Flat[24] = 1;  // depth 1
+    ExpectError(Flat, "DDS LUT must be cubic with size 2..128 (got 2x2x1)");
+    std::vector<plana::u8> Texture2D = Dds;
+    Texture2D[132] = 3;
+    ExpectError(Texture2D, "DDS must be a R9G9B9E5 3D texture (format 67, dimension 3)");
     Dds[84] = 0;  // no DX10 header
-    REQUIRE_FALSE(plana::render::DecodeRgb9e5DdsLut(Dds, Lut, Error));
+    ExpectError(Dds, "DDS has no DX10 header");
+    ExpectError({}, "not a DDS file");
 }
 
 TEST_CASE("Dielectric specular follows the glTF IOR and specular extensions", "[render][pbr]") {

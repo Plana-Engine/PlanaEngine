@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -34,18 +35,13 @@ public:
 
     [[nodiscard]] bool IsConnected() const noexcept;
 
-    [[nodiscard]] bool SendRawRequest(
-        std::string_view RequestJsonLine,
-        std::string& OutResponseJson,
-        std::string& OutError
-    );
+    // Sends one JSON-RPC line and returns the response line (empty for a notification, which gets none). Not
+    // connected is Refused, a send or receive that fails IoFailed (the connection is closed then).
+    [[nodiscard]] core::Result<std::string> SendRawRequest(std::string_view RequestJsonLine);
 
-    [[nodiscard]] bool Call(
-        std::string_view Method,
-        const core::Json& Params,
-        core::Json& OutResponse,
-        std::string& OutError
-    );
+    // Calls Method and returns the parsed JSON-RPC response (its "result" or "error"); an unparseable one is
+    // InvalidData.
+    [[nodiscard]] core::Result<core::Json> Call(std::string_view Method, const core::Json& Params);
 
 private:
     struct ImplState;

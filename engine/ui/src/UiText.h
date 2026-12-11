@@ -125,6 +125,6 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-[[nodiscard]] bool AddTextSystems(UiScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddTextSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui

@@ -15,6 +15,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 
@@ -24,17 +25,14 @@ namespace {
 
 constexpr std::chrono::seconds GitTimeout{30};
 
-// Runs git in the repository and waits for it. OutLines gets its stdout lines.
-[[nodiscard]] bool RunGit(
+// Runs git in the repository, waits for it and returns its stdout lines.
+[[nodiscard]] core::Result<std::vector<std::string>> RunGit(
     std::string_view RepositoryRoot,
-    std::vector<std::string> Arguments,
-    std::vector<std::string>& OutLines,
-    std::string& OutError
+    std::vector<std::string> Arguments
 ) {
     const std::string Git = platform::FindExecutableOnPath("git");
     if (Git.empty()) {
-        OutError = "git is not on PATH";
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "git is not on PATH");
     }
     Arguments.insert(Arguments.begin(), {"-c", "core.quotepath=off"});
     platform::ChildProcess Process;
@@ -43,9 +41,9 @@ constexpr std::chrono::seconds GitTimeout{30};
             RepositoryRoot
         );
         !Started) {
-        OutError = std::move(Started).error().Message;
-        return false;
+        return core::Fail(std::move(Started).error());
     }
+    std::vector<std::string> OutLines;
     std::vector<std::string> ErrorLines;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
     std::optional<i32> ExitCode;
@@ -62,8 +60,7 @@ constexpr std::chrono::seconds GitTimeout{30};
         }
         if (std::chrono::steady_clock::now() > Deadline) {
             Process.Terminate();
-            OutError = "git did not finish in time";
-            return false;
+            return core::Fail(core::ErrorCode::Cancelled, "git did not finish in time");
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -71,16 +68,17 @@ constexpr std::chrono::seconds GitTimeout{30};
         OutLines.push_back(std::move(Line));
     }
     if (*ExitCode != 0) {
-        OutError = std::format("git {} failed", Arguments.size() > 2u ? Arguments[2] : std::string());
+        // Arguments[2] is the git command after the leading "-c core.quotepath=off".
+        std::string Message = std::format("git {} failed", Arguments[2]);
         for (const std::string& Line : Process.TakeErrorLines()) {
             ErrorLines.push_back(Line);
         }
         if (!ErrorLines.empty()) {
-            OutError += ": " + ErrorLines.front();
+            Message += ": " + ErrorLines.front();
         }
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
     }
-    return true;
+    return OutLines;
 }
 
 // Undoes git's C-style quoting of a path ("a\"b" -> a"b, \t, \n, \\ and \ooo octal bytes).
@@ -116,36 +114,28 @@ constexpr std::chrono::seconds GitTimeout{30};
 }
 
 // `git status` entries: repository-relative path -> two-letter status ("??", " M", "A ", ...).
-[[nodiscard]] bool ReadStatus(
-    std::string_view RepositoryRoot,
-    std::map<std::string, std::string>& OutStatus,
-    std::string& OutError
-) {
-    std::vector<std::string> Lines;
-    if (!RunGit(
-            RepositoryRoot,
-            {"status", "--porcelain=v1", "--untracked-files=all", "--no-renames"},
-            Lines,
-            OutError
-        )) {
-        return false;
+[[nodiscard]] core::Result<std::map<std::string, std::string>> ReadStatus(std::string_view RepositoryRoot) {
+    core::Result<std::vector<std::string>> Lines =
+        RunGit(RepositoryRoot, {"status", "--porcelain=v1", "--untracked-files=all", "--no-renames"});
+    if (!Lines) {
+        return core::Fail(std::move(Lines).error());
     }
-    for (const std::string& Line : Lines) {
+    std::map<std::string, std::string> OutStatus;
+    for (const std::string& Line : *Lines) {
         if (Line.size() < 4u) {
             continue;
         }
         OutStatus[UnquoteGitPath(std::string_view(Line).substr(3u))] = Line.substr(0u, 2u);
     }
-    return true;
+    return OutStatus;
 }
 
 [[nodiscard]] std::string ReadHead(std::string_view RepositoryRoot) {
-    std::vector<std::string> Lines;
-    std::string Ignored;
-    if (!RunGit(RepositoryRoot, {"rev-parse", "HEAD"}, Lines, Ignored) || Lines.empty()) {
+    const core::Result<std::vector<std::string>> Lines = RunGit(RepositoryRoot, {"rev-parse", "HEAD"});
+    if (!Lines || Lines->empty()) {
         return {};  // a repository without commits yet
     }
-    return Lines.front();
+    return Lines->front();
 }
 
 [[nodiscard]] std::filesystem::path PhysicalPath(std::string_view RepositoryRoot, std::string_view RelativePath) {
@@ -209,30 +199,30 @@ bool IsRebuildFile(std::string_view RepositoryRelativePath) {
         Extension == ".ixx" || Extension == ".cmake";
 }
 
-bool BeginAiChatCodeCheckpoint(
+core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
     std::string_view RepositoryRoot,
-    std::string_view StorageDirectory,
-    AiChatCodeCheckpoint& OutCheckpoint,
-    std::string& OutError
+    std::string_view StorageDirectory
 ) {
-    OutCheckpoint = AiChatCodeCheckpoint{};
+    AiChatCodeCheckpoint OutCheckpoint{};
     OutCheckpoint.RepositoryRoot = std::string(RepositoryRoot);
     OutCheckpoint.StorageDirectory = std::string(StorageDirectory);
     OutCheckpoint.HeadBefore = ReadHead(RepositoryRoot);
 
-    std::map<std::string, std::string> Status;
-    if (!ReadStatus(RepositoryRoot, Status, OutError)) {
-        return false;
+    core::Result<std::map<std::string, std::string>> Status = ReadStatus(RepositoryRoot);
+    if (!Status) {
+        return core::Fail(std::move(Status).error());
     }
     std::error_code FileError;
     const std::filesystem::path Storage = platform::Utf8ToPath(OutCheckpoint.StorageDirectory);
     std::filesystem::remove_all(Storage, FileError);
     std::filesystem::create_directories(Storage, FileError);
     if (FileError) {
-        OutError = std::format("cannot create '{}': {}", OutCheckpoint.StorageDirectory, FileError.message());
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot create '{}': {}", OutCheckpoint.StorageDirectory, FileError.message())
+        );
     }
-    for (const auto& [Path, Code] : Status) {
+    for (const auto& [Path, Code] : *Status) {
         (void)Code;
         const std::filesystem::path Physical = PhysicalPath(RepositoryRoot, Path);
         AiChatCodeCheckpoint::DirtyFile File{.Path = Path};
@@ -246,25 +236,28 @@ bool BeginAiChatCodeCheckpoint(
                     std::filesystem::copy_options::overwrite_existing,
                     FileError
                 )) {
-                OutError = std::format("cannot keep a copy of '{}': {}", Path, FileError.message());
-                return false;
+                return core::Fail(
+                    core::ErrorCode::IoFailed,
+                    std::format("cannot keep a copy of '{}': {}", Path, FileError.message())
+                );
             }
         }
         OutCheckpoint.DirtyBefore.push_back(std::move(File));
     }
-    return true;
+    return OutCheckpoint;
 }
 
-bool FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint, std::string& OutError) {
+core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) {
     Checkpoint.Changed.clear();
     Checkpoint.HeadMoved = ReadHead(Checkpoint.RepositoryRoot) != Checkpoint.HeadBefore;
     if (Checkpoint.HeadMoved) {
-        return true;
+        return {};
     }
-    std::map<std::string, std::string> StatusAfter;
-    if (!ReadStatus(Checkpoint.RepositoryRoot, StatusAfter, OutError)) {
-        return false;
+    core::Result<std::map<std::string, std::string>> ReadAfter = ReadStatus(Checkpoint.RepositoryRoot);
+    if (!ReadAfter) {
+        return core::Fail(std::move(ReadAfter).error());
     }
+    std::map<std::string, std::string>& StatusAfter = *ReadAfter;
 
     std::set<std::string> Candidates;
     for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
@@ -291,7 +284,7 @@ bool FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint, std::string& O
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
-    return true;
+    return {};
 }
 
 AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkpoint) {
@@ -313,13 +306,12 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
         bool Done = false;
         switch (File.Origin) {
             case AiChatFileOrigin::Committed: {
-                std::vector<std::string> Ignored;
-                Done = RunGit(
-                    Checkpoint.RepositoryRoot,
-                    {"restore", "--source=HEAD", "--worktree", "--", File.Path},
-                    Ignored,
-                    Error
-                );
+                const core::Result<std::vector<std::string>> Restored =
+                    RunGit(Checkpoint.RepositoryRoot, {"restore", "--source=HEAD", "--worktree", "--", File.Path});
+                Done = Restored.has_value();
+                if (!Restored) {
+                    Error = Restored.error().Message;
+                }
                 break;
             }
             case AiChatFileOrigin::Saved: {
@@ -403,10 +395,9 @@ std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Dir
     return Checkpoints;
 }
 
-bool WriteAiChatCodeCheckpoints(
+core::Result<void> WriteAiChatCodeCheckpoints(
     std::string_view Directory,
-    const std::vector<AiChatCodeCheckpoint>& Checkpoints,
-    std::string& OutError
+    const std::vector<AiChatCodeCheckpoint>& Checkpoints
 ) {
     core::Json List = core::Json::MakeArray();
     for (const AiChatCodeCheckpoint& Checkpoint : Checkpoints) {
@@ -434,11 +425,10 @@ bool WriteAiChatCodeCheckpoints(
     std::filesystem::create_directories(Root, FileError);
     std::ofstream Stream(Root / "checkpoints.json", std::ios::binary | std::ios::trunc);
     if (!Stream.is_open()) {
-        OutError = std::format("cannot write checkpoints.json in '{}'", Directory);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write checkpoints.json in '{}'", Directory));
     }
     Stream << core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}});
-    return true;
+    return {};
 }
 
 }  // namespace plana::agent

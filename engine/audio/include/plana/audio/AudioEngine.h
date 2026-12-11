@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::audio {
@@ -52,7 +53,7 @@ public:
     AudioEngine(AudioEngine&&) = delete;
     AudioEngine& operator=(AudioEngine&&) = delete;
 
-    [[nodiscard]] bool Initialize(const AudioEngineConfig& Config, std::string& OutError);
+    [[nodiscard]] core::Result<void> Initialize(const AudioEngineConfig& Config);
     // Closes every stream. Safe to call when not initialized.
     void Shutdown();
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -61,17 +62,15 @@ public:
     // Opens an encoded stream held in memory: a cooked .paudio container (Raw Opus, the runtime format) or a WAV,
     // FLAC or MP3 file. It decodes on the thread that calls ReadFrames and is converted to the engine's rate and
     // channel count. Streams start paused at frame 0.
-    [[nodiscard]] AudioStreamHandle OpenStreamFromMemory(
+    [[nodiscard]] core::Result<AudioStreamHandle> OpenStreamFromMemory(
         std::vector<u8> EncodedBytes,
-        std::string_view DebugName,
-        std::string& OutError
+        std::string_view DebugName
     );
     // Opens interleaved float PCM that is already at the engine's sample rate (generated tones, tests).
-    [[nodiscard]] AudioStreamHandle OpenStreamFromPcm(
+    [[nodiscard]] core::Result<AudioStreamHandle> OpenStreamFromPcm(
         std::vector<f32> InterleavedSamples,
         u32 Channels,
-        std::string_view DebugName,
-        std::string& OutError
+        std::string_view DebugName
     );
     void CloseStream(AudioStreamHandle Stream);
 
@@ -119,7 +118,7 @@ public:
     // Opens the default playback device at the engine's rate and channel count, resets the output ring to
     // RingFrames capacity, and queues PrefillFrames of silence so playback starts at the pacer's target latency.
     // Fails in PLANA_HEADLESS_ONLY builds and on machines without a sound card.
-    [[nodiscard]] bool StartDevice(u32 RingFrames, u32 PrefillFrames, std::string& OutError);
+    [[nodiscard]] core::Result<void> StartDevice(u32 RingFrames, u32 PrefillFrames);
     void StopDevice();
     [[nodiscard]] bool IsDeviceRunning() const noexcept;
 

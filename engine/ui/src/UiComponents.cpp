@@ -20,16 +20,14 @@ Json FieldCodec<ui::UiLength>::ToJson(const ui::UiLength& Value) {
     return std::string("auto");
 }
 
-bool FieldCodec<ui::UiLength>::FromJson(const Json& Value, ui::UiLength& OutValue, std::string& OutError) {
+Result<ui::UiLength> FieldCodec<ui::UiLength>::FromJson(const Json& Value) {
     constexpr std::string_view Expected = R"(expected "auto", a length in pixels ("12px") or a percentage ("50%"))";
     const std::string* Text = Value.AsString();
     if (Text == nullptr) {
-        OutError = std::string(Expected);
-        return false;
+        return Fail(ErrorCode::InvalidData, std::string(Expected));
     }
     if (*Text == "auto") {
-        OutValue = ui::UiLength::Auto();
-        return true;
+        return ui::UiLength::Auto();
     }
     std::string_view Number = *Text;
     ui::UiLength::Unit ParsedUnit = ui::UiLength::Unit::Auto;
@@ -40,17 +38,14 @@ bool FieldCodec<ui::UiLength>::FromJson(const Json& Value, ui::UiLength& OutValu
         ParsedUnit = ui::UiLength::Unit::Percent;
         Number.remove_suffix(1);
     } else {
-        OutError = std::format("{}, got \"{}\"", Expected, *Text);
-        return false;
+        return Fail(ErrorCode::InvalidData, std::format("{}, got \"{}\"", Expected, *Text));
     }
     f32 Parsed = 0.0f;
     const auto [End, Error] = std::from_chars(Number.data(), Number.data() + Number.size(), Parsed);
     if (Number.empty() || Error != std::errc{} || End != Number.data() + Number.size() || !std::isfinite(Parsed)) {
-        OutError = std::format("{}, got \"{}\"", Expected, *Text);
-        return false;
+        return Fail(ErrorCode::InvalidData, std::format("{}, got \"{}\"", Expected, *Text));
     }
-    OutValue = ui::UiLength{.Kind = ParsedUnit, .Value = Parsed};
-    return true;
+    return ui::UiLength{.Kind = ParsedUnit, .Value = Parsed};
 }
 
 Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
@@ -61,21 +56,18 @@ Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
     return Out;
 }
 
-bool FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value, ui::UiTextArgs& OutValue, std::string& OutError) {
+Result<ui::UiTextArgs> FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
-        OutError = R"(expected an object of named values, such as {"ammo": 12})";
-        return false;
+        return Fail(ErrorCode::InvalidData, R"(expected an object of named values, such as {"ammo": 12})");
     }
     ui::UiTextArgs Parsed;
     for (const auto& [Name, Argument] : Value.Members()) {
         if (!Argument.IsString() && !Argument.IsNumber() && !Argument.IsBool()) {
-            OutError = std::format("argument '{}': expected a string, number or boolean", Name);
-            return false;
+            return Fail(ErrorCode::InvalidData, std::format("argument '{}': expected a string, number or boolean", Name));
         }
         Parsed.Set(Name, Argument);
     }
-    OutValue = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 }  // namespace plana::core

@@ -10,6 +10,7 @@
 
 #include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
+#include "TestResult.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -160,12 +161,10 @@ TEST_CASE("MakeSystem declares the view's access and runs the free function", "[
     world::World Target;
     CounterService Counter;
     Target.SetService(Counter);
-    std::string Error;
-    REQUIRE(Scheduler.AddSystem(
-        world::MakeSystem({.Name = "test.count", .Stage = world::SystemStage::Input}, &CountCall),
-        Error
-    ));
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(
+        Scheduler.AddSystem(world::MakeSystem({.Name = "test.count", .Stage = world::SystemStage::Input}, &CountCall))
+    );
+    REQUIRE(Scheduler.Build());
     const core::Json Systems = Scheduler.Inspect();
     const core::Json& Entry = Systems["stages"]["Input"][0];
     CHECK(Entry["reads"][0] == "Name");
@@ -185,7 +184,7 @@ TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs
         Description.Run = [&Log, Name](world::SystemContext& /*Context*/) {
             Log.push_back(Name);
         };
-        const bool Added = Scheduler.AddSystem(std::move(Description), Error);
+        const bool Added = Scheduler.AddSystem(std::move(Description)).has_value();
         REQUIRE(Added);
     };
     Add("engine.c", world::SystemStage::Input);
@@ -194,7 +193,7 @@ TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs
     Add("engine.late", world::SystemStage::PrePhysics);
 
     Scheduler.SetEngineOrder({"engine.a", "engine.b", "engine.c", "engine.late"});
-    REQUIRE(Scheduler.Build(Error));
+    REQUIRE(Scheduler.Build());
     CHECK(
         Scheduler.GetStageOrder(world::SystemStage::Input) ==
         std::vector<std::string>{"engine.a", "engine.b", "engine.c"}
@@ -203,10 +202,10 @@ TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs
 
     const plana::test::ScopedConsoleSilence Silence;
     Scheduler.SetEngineOrder({"engine.a", "engine.missing"});
-    CHECK_FALSE(Scheduler.Build(Error));
+    Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("engine.missing") != std::string::npos);
     Scheduler.SetEngineOrder({"engine.late", "engine.a"});
-    CHECK_FALSE(Scheduler.Build(Error));
+    Error = plana::test::FailureMessage(Scheduler.Build());
     CHECK(Error.find("later stage") != std::string::npos);
 }
 

@@ -145,7 +145,7 @@ if(INHERITANCE_ERRORS)
 endif()
 
 # Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not include the engine's timer, job, file,
-# process or platform headers or use core::Timer; time comes from GameWorld::GetFixedTime(). Game code logs only
+# process or platform headers or use core::Timer; time comes from the world::FixedTime resource. Game code logs only
 # through plana/gameplay/GameLog.h, so its lines always carry the Game log category. Standard-library clock, thread,
 # file and random calls are checked by clang-tidy custom-game-nondeterministic-call (cmake/ClangTidyCustomChecks.yaml).
 file(GLOB_RECURSE GAME_CODE_FILES
@@ -178,7 +178,7 @@ if(GAME_CODE_ERRORS)
     string(JOIN "\n" GAME_CODE_TEXT ${GAME_CODE_ERRORS})
     message(FATAL_ERROR
         "Game code uses an engine timer, job, file, process or platform header, core::Timer or an engine log macro "
-        "(AGENTS.md rule `multiplayer-ready`; use GameWorld::GetFixedTime() for time and PLANA_GAME_LOG_* from "
+        "(AGENTS.md rule `multiplayer-ready`; read the world::FixedTime resource for time and PLANA_GAME_LOG_* from "
         "plana/gameplay/GameLog.h for logging):\n${GAME_CODE_TEXT}")
 endif()
 
@@ -425,7 +425,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     endif()
     string(REGEX REPLACE "//[^\n]*" "" CODE_TEXT "${CODE_TEXT}")
     if(CODE_TEXT MATCHES "(^|[^A-Za-z0-9_])throw([^A-Za-z0-9_]|$)")
-        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: `throw` (return bool + OutError, nullptr or std::optional)")
+        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: `throw` (return core::Result, nullptr or std::optional)")
     endif()
     string(REGEX MATCHALL "(^|[^A-Za-z0-9_])try[ \t\n]*\{" TRY_MATCHES "${CODE_TEXT}")
     list(LENGTH TRY_MATCHES TRY_COUNT)
@@ -449,6 +449,28 @@ if(EXCEPTION_ERRORS)
         "as return values; wrap a throwing third-party or standard call in `try` only if it cannot be avoided, and then "
         "add the file to "
         "EXCEPTION_TRY_ALLOWLIST in cmake/CheckArchitecture.cmake with the reason:\n${EXCEPTION_TEXT}")
+endif()
+
+# AGENTS.md rule `exception-boundary`: a call that can fail for more than one reason returns core::Result<T>
+# (plana/core/Result.h), never bool with a `std::string& OutError` out-parameter. Tests are not checked.
+set(OUT_ERROR_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(REL_PATH MATCHES "^tests/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" OUT_ERROR_LINES REGEX "std::string&[ \t]*Out[A-Za-z]*Error")
+    foreach(BAD_LINE IN LISTS OUT_ERROR_LINES)
+        string(STRIP "${BAD_LINE}" BAD_LINE)
+        list(APPEND OUT_ERROR_ERRORS "  - ${REL_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(OUT_ERROR_ERRORS)
+    string(JOIN "\n" OUT_ERROR_TEXT ${OUT_ERROR_ERRORS})
+    message(FATAL_ERROR
+        "A failing call returns core::Result<T> (plana/core/Result.h): return core::Fail(core::ErrorCode::..., Message) "
+        "instead of bool with a `std::string& OutError` out-parameter (AGENTS.md rule `exception-boundary`):\n"
+        "${OUT_ERROR_TEXT}")
 endif()
 
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a
@@ -683,9 +705,9 @@ endif()
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
 # with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
-# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest, Resource = game
-# resource). Synonyms of these suffixes are not used, and only components, tuning Params, requests and game resources
-# are reflected.
+# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest, Message = event
+# written with World::WriteMessage, Resource = game resource). Synonyms of these suffixes are not used, and only
+# components, tuning Params, requests, messages and game resources are reflected.
 set(TYPE_SUFFIX_ERRORS "")
 set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
@@ -706,10 +728,11 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
         # `Self` is the alias the profiled look tuning types (ToonTuningParams, ...) use for themselves.
-        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Resource)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource)$"
+           AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
-                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request and game *Resource types are reflected")
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request, *Message and game *Resource types are reflected")
         endif()
     endforeach()
 endforeach()

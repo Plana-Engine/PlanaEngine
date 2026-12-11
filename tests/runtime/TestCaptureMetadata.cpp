@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestTemporaryPath.h"
@@ -110,7 +111,7 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, c
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+    const bool Ok = plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error);
     INFO(Method << " -> " << Error);
     REQUIRE(Ok);
     return Result;
@@ -190,6 +191,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
         CHECK(Metadata["tuning"]["engine"].Contains("camera_move_speed"));
+        CHECK(Metadata["tuning"]["render"]["quality"] == "High");
+        CHECK(Metadata["tuning"]["render_quality"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
@@ -231,8 +234,14 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         i32 ErrorCode = 0;
         std::string Error;
         CHECK_FALSE(
-            Dispatcher
-                .InvokeMethod("capture_restore", {{"path", "captures/restore_test.png"}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "capture_restore",
+                {{"path", "captures/restore_test.png"}},
+                Result,
+                ErrorCode,
+                Error
+            )
         );
         CHECK(Error.find("plana_capture") != std::string::npos);
     }
@@ -279,13 +288,16 @@ TEST_CASE(
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    CHECK_FALSE(Dispatcher.InvokeMethod(
-        "capture_restore",
-        {{"path", "captures/fallback_test.png"}, {"load_scene", false}},
-        Result,
-        ErrorCode,
-        Error
-    ));
+    CHECK_FALSE(
+        plana::test::InvokeTool(
+            Dispatcher,
+            "capture_restore",
+            {{"path", "captures/fallback_test.png"}, {"load_scene", false}},
+            Result,
+            ErrorCode,
+            Error
+        )
+    );
     CHECK(Error.find("not supported") != std::string::npos);
 }
 

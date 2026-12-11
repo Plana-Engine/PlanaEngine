@@ -9,6 +9,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -28,12 +29,12 @@ struct TuningDomainEntry {
     bool HasProfiles = false;
 
     std::function<core::Json()> InspectFunction;
-    std::function<bool(const core::Json&, std::string&)> FromJsonFunction;
+    std::function<core::Result<void>(const core::Json&)> FromJsonFunction;
     // Patches fields of the domain's parameters: a JSON object of fields, never the file format. The profile name is
     // empty for the default profile (and always empty for a domain without profiles).
-    std::function<bool(const core::Json&, std::string_view, std::string&)> PatchFromJsonFunction;
-    std::function<bool(const platform::VirtualFileSystem&, std::string_view, std::string&)> LoadFromFileFunction;
-    std::function<bool(platform::VirtualFileSystem&, std::string_view, std::string&)> SaveToFileFunction;
+    std::function<core::Result<void>(const core::Json&, std::string_view)> PatchFromJsonFunction;
+    std::function<core::Result<void>(const platform::VirtualFileSystem&, std::string_view)> LoadFromFileFunction;
+    std::function<core::Result<void>(platform::VirtualFileSystem&, std::string_view)> SaveToFileFunction;
     std::function<u64()> GetRevisionFunction;
     // Required: puts the domain back to its code defaults. Runtime calls it for every core domain before loading the
     // config files, so a missing or invalid file never leaves values from an earlier run. RegisterDomain aborts
@@ -65,15 +66,14 @@ public:
         return Entries;
     }
 
-    [[nodiscard]] bool InspectDomain(std::string_view Name, core::Json& OutResult, std::string& OutError) const;
+    // "all" inspects every domain.
+    [[nodiscard]] core::Result<core::Json> InspectDomain(std::string_view Name) const;
     [[nodiscard]] core::Json InspectAll() const;
-    // ProfileName empty = the default profile.
-    [[nodiscard]] bool PatchDomain(
+    // ProfileName empty = the default profile. The domain's Inspect() after the patch.
+    [[nodiscard]] core::Result<core::Json> PatchDomain(
         std::string_view Name,
         const core::Json& FieldPatch,
-        std::string_view ProfileName,
-        core::Json& OutResult,
-        std::string& OutError
+        std::string_view ProfileName
     ) const;
 
 private:
@@ -90,22 +90,19 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.FromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
-        return Store.FromJson(Root, OutError);
+    Entry.FromJsonFunction = [&Store](const core::Json& Root) {
+        return Store.FromJson(Root);
     };
     Entry.HasProfiles = true;
-    Entry.PatchFromJsonFunction =
-        [&Store](const core::Json& FieldPatch, std::string_view ProfileName, std::string& OutError) {
-            return Store.PatchFromJson(FieldPatch, OutError, ProfileName);
-        };
-    Entry.LoadFromFileFunction =
-        [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
-            return Store.LoadFromFile(Vfs, Path, OutError);
-        };
-    Entry.SaveToFileFunction =
-        [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
-            return Store.SaveToFile(Vfs, Path, OutError);
-        };
+    Entry.PatchFromJsonFunction = [&Store](const core::Json& FieldPatch, std::string_view ProfileName) {
+        return Store.PatchFromJson(FieldPatch, ProfileName);
+    };
+    Entry.LoadFromFileFunction = [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path) {
+        return Store.LoadFromFile(Vfs, Path);
+    };
+    Entry.SaveToFileFunction = [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path) {
+        return Store.SaveToFile(Vfs, Path);
+    };
     Entry.ResetToDefaultsFunction = [&Store]() {
         Store.ResetDefaults();
     };
@@ -151,21 +148,18 @@ void RegisterTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
     Entry.InspectFunction = [&Store]() {
         return Store.Inspect();
     };
-    Entry.FromJsonFunction = [&Store](const core::Json& Root, std::string& OutError) {
-        return Store.FromJson(Root, OutError);
+    Entry.FromJsonFunction = [&Store](const core::Json& Root) {
+        return Store.FromJson(Root);
     };
-    Entry.PatchFromJsonFunction =
-        [&Store](const core::Json& FieldPatch, std::string_view /*ProfileName*/, std::string& OutError) {
-            return Store.PatchFromJson(FieldPatch, OutError);
-        };
-    Entry.LoadFromFileFunction =
-        [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
-            return Store.LoadFromFile(Vfs, Path, OutError);
-        };
-    Entry.SaveToFileFunction =
-        [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path, std::string& OutError) {
-            return Store.SaveToFile(Vfs, Path, OutError);
-        };
+    Entry.PatchFromJsonFunction = [&Store](const core::Json& FieldPatch, std::string_view /*ProfileName*/) {
+        return Store.PatchFromJson(FieldPatch);
+    };
+    Entry.LoadFromFileFunction = [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path) {
+        return Store.LoadFromFile(Vfs, Path);
+    };
+    Entry.SaveToFileFunction = [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path) {
+        return Store.SaveToFile(Vfs, Path);
+    };
     Entry.ResetToDefaultsFunction = [&Store]() {
         Store.ResetDefaults();
     };

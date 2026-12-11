@@ -642,10 +642,9 @@ void LayoutSystem(LayoutWorld& World) {
 
 }  // namespace
 
-bool AddLayoutSystems(UiScheduler& Systems, std::string& OutError) {
+core::Result<void> AddLayoutSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
-        world::MakeSystem<UiStage>({.Name = "ui.layout", .Stage = UiStage::Layout}, &LayoutSystem, UiWrite),
-        OutError
+        world::MakeSystem<UiStage>({.Name = "ui.layout", .Stage = UiStage::Layout}, &LayoutSystem, UiWrite)
     );
 }
 

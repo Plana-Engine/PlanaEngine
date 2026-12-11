@@ -142,12 +142,7 @@ bool FieldDescriptor::SupportsRange() const noexcept {
     return KindSupportsRange(Kind, ElementKind);
 }
 
-bool FieldDescriptor::CheckLimits(
-    std::optional<f64> Min,
-    std::optional<f64> Max,
-    const Json& Value,
-    std::string& OutError
-) {
+Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<f64> Max, const Json& Value) {
     const auto Describe = [&Min, &Max]() {
         if (Min.has_value() && Max.has_value()) {
             return std::format("allowed range is {} to {}", *Min, *Max);
@@ -157,25 +152,27 @@ bool FieldDescriptor::CheckLimits(
         }
         return std::format("allowed values are {} or less", *Max);
     };
-    const auto CheckOne = [&](const Json& Item) {
+    const auto CheckOne = [&](const Json& Item) -> Result<void> {
         const std::optional<f64> Number = Item.AsF64();
         if (!Number) {
-            return true;  // the field codec reports the wrong type or a non-finite number
+            return {};  // the field codec reports the wrong type or a non-finite number
         }
         if ((Min.has_value() && !(*Number >= *Min)) || (Max.has_value() && !(*Number <= *Max))) {
-            OutError = std::format("value {} is out of range: {}", ToCompactJsonText(Item), Describe());
-            return false;
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format("value {} is out of range: {}", ToCompactJsonText(Item), Describe())
+            );
         }
-        return true;
+        return {};
     };
     if (Value.IsArray()) {
         // A vector's numbers, a list's values, or a list of vectors.
         for (const Json& Item : Value.Elements()) {
-            if (Item.IsArray() ? !CheckLimits(Min, Max, Item, OutError) : !CheckOne(Item)) {
-                return false;
+            if (Result<void> Within = Item.IsArray() ? CheckLimits(Min, Max, Item) : CheckOne(Item); !Within) {
+                return Within;
             }
         }
-        return true;
+        return {};
     }
     return CheckOne(Value);
 }
@@ -264,19 +261,12 @@ Json TypeDescriptor::ToJson(const void* Instance, FieldFlags RequiredFlag) const
     return Result;
 }
 
-bool TypeDescriptor::PatchFromJson(
-    void* Instance,
-    const Json& PatchJson,
-    std::string& OutError,
-    FieldFlags RequiredFlag
-) const {
+Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson, FieldFlags RequiredFlag) const {
     if (Instance == nullptr) {
-        OutError = std::format("{}: null target instance", Name);
-        return false;
+        return Fail(ErrorCode::Internal, std::format("{}: null target instance", Name));
     }
     if (!PatchJson.IsObject()) {
-        OutError = std::format("{}: expected JSON object", Name);
-        return false;
+        return Fail(ErrorCode::InvalidData, std::format("{}: expected JSON object", Name));
     }
 
     struct ResolvedFieldWrite {
@@ -290,18 +280,22 @@ bool TypeDescriptor::PatchFromJson(
     for (const auto& [Key, Value] : PatchJson.Members()) {
         const FieldDescriptor* Field = FindField(Key);
         if (Field == nullptr) {
-            OutError = std::format("{}: unknown field '{}'", Name, Key);
-            return false;
+            return Fail(ErrorCode::InvalidData, std::format("{}: unknown field '{}'", Name, Key));
         }
         if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field->Flags, RequiredFlag)) {
             if (RequiredFlag == FieldFlags::LiveTunable) {
-                OutError = std::format("{}.{}: field is read-only telemetry and cannot be patched directly", Name, Key);
-            } else if (RequiredFlag == FieldFlags::Serializable) {
-                OutError = std::format("{}.{}: transient runtime field is not serializable", Name, Key);
-            } else {
-                OutError = std::format("{}.{}: field is not mutable in this context", Name, Key);
+                return Fail(
+                    ErrorCode::Refused,
+                    std::format("{}.{}: field is read-only telemetry and cannot be patched directly", Name, Key)
+                );
             }
-            return false;
+            if (RequiredFlag == FieldFlags::Serializable) {
+                return Fail(
+                    ErrorCode::Refused,
+                    std::format("{}.{}: transient runtime field is not serializable", Name, Key)
+                );
+            }
+            return Fail(ErrorCode::Refused, std::format("{}.{}: field is not mutable in this context", Name, Key));
         }
         Writes.push_back(
             ResolvedFieldWrite{
@@ -312,11 +306,11 @@ bool TypeDescriptor::PatchFromJson(
         );
     }
 
+    Result<void> Written;
     const auto ApplyWrites = [&](void* TargetInstance) -> bool {
         for (const ResolvedFieldWrite& Item : Writes) {
-            std::string FieldError;
-            if (!Item.Field->WriteJson(TargetInstance, *Item.Value, FieldError)) {
-                OutError = std::format("{}.{}: {}", Name, Item.Key, FieldError);
+            if (Result<void> Field = Item.Field->WriteJson(TargetInstance, *Item.Value); !Field) {
+                Written = Fail(std::move(Field).error().WithContext(std::format("{}.{}", Name, Item.Key)));
                 return false;
             }
         }
@@ -324,9 +318,11 @@ bool TypeDescriptor::PatchFromJson(
     };
 
     if (RunTransactional) {
-        return RunTransactional(Instance, ApplyWrites);
+        (void)RunTransactional(Instance, ApplyWrites);
+    } else {
+        (void)ApplyWrites(Instance);
     }
-    return ApplyWrites(Instance);
+    return Written;
 }
 
 Json TypeDescriptor::BuildJsonSchema() const {

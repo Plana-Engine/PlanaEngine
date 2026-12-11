@@ -135,10 +135,9 @@ void StackSystem(StackWorld& World) {
 
 }  // namespace
 
-bool AddStackSystems(UiScheduler& Systems, std::string& OutError) {
+core::Result<void> AddStackSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
-        world::MakeSystem<UiStage>({.Name = "ui.stack", .Stage = UiStage::Stack}, &StackSystem, UiWrite),
-        OutError
+        world::MakeSystem<UiStage>({.Name = "ui.stack", .Stage = UiStage::Stack}, &StackSystem, UiWrite)
     );
 }
 

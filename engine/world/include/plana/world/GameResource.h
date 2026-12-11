@@ -20,8 +20,8 @@ class World;
 //       u32 Count = 0;
 //       static const core::TypeDescriptor& DescribeType();  // TypeBuilder<CollectedKeysResource>("CollectedKeys", ...)
 //   };
-//   void MyGameModule::OnRegisterComponents(world::World& Target) {
-//   Target.RegisterGameResource<CollectedKeysResource>(); }
+//   void MyGameModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
+//   Components.RegisterGameResource<CollectedKeysResource>(); }
 // ResourceName and the reflected type name are the same string (RegisterGameResource asserts it).
 template <typename ResourceType>
 concept GameResource = std::is_class_v<ResourceType> && std::default_initializable<ResourceType> &&

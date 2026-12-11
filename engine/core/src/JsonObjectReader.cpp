@@ -111,9 +111,8 @@ const Json* JsonObjectReader::TakeArray(std::string_view Key) {
 }
 
 void JsonObjectReader::Absorb(JsonObjectReader& Child) {
-    std::string ChildError;
-    if (!Child.Finish(ChildError) && Error.empty()) {
-        Error = std::move(ChildError);
+    if (Result<void> Read = Child.Finish(); !Read && Error.empty()) {
+        Error = std::move(Read).error().Message;
     }
 }
 
@@ -319,7 +318,7 @@ void JsonObjectReader::Read(std::string_view Key, Vec4& InOutValue) {
     }
 }
 
-bool JsonObjectReader::Finish(std::string& OutError) {
+Result<void> JsonObjectReader::Finish() {
     if (Error.empty() && Object.IsObject() && Unknown == UnknownKeys::Reject) {
         for (const auto& [Key, Unused] : Object.Members()) {
             if (std::ranges::find(ReadKeys, Key) == ReadKeys.end()) {
@@ -333,10 +332,10 @@ bool JsonObjectReader::Finish(std::string& OutError) {
         }
     }
     if (Error.empty()) {
-        return true;
+        return {};
     }
-    OutError = Error;
-    return false;
+    // Qualified: the member Fail(Key, Message) would hide core::Fail.
+    return core::Fail(ErrorCode::InvalidData, Error);
 }
 
 }  // namespace plana::core

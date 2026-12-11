@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleEffect.h"
@@ -199,11 +200,10 @@ private:
 //   particles.step (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
 //   particles.frame (RenderSync): ParticleSimulation::AdvanceFrame with the rendered frame's game time.
 // Puts Particles in TargetWorld as an engine service; Particles must outlive TargetWorld's use of it.
-[[nodiscard]] bool AddParticleSystems(
+[[nodiscard]] core::Result<void> AddParticleSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    ParticleSimulation& Particles,
-    std::string& OutError
+    ParticleSimulation& Particles
 );
 
 }  // namespace plana::particles

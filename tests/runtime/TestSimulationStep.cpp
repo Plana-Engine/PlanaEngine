@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "PlayerInputGameModule.h"
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
@@ -251,7 +252,9 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     core::Json Result;
     plana::i32 ErrorCode = 0;
     std::string Error;
-    REQUIRE(Dispatcher.InvokeMethod("sim_step", core::Json{{"frames", SteppedTicks}}, Result, ErrorCode, Error));
+    REQUIRE(
+        plana::test::InvokeTool(Dispatcher, "sim_step", core::Json{{"frames", SteppedTicks}}, Result, ErrorCode, Error)
+    );
     CHECK(Error.empty());
     CHECK(Result["simulation_paused"] == true);
     CHECK(Result["paused_ticks_stepped"] == SteppedTicks);

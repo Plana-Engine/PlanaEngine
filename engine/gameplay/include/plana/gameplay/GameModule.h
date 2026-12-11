@@ -11,11 +11,13 @@
 #include <vector>
 
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Random.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -138,7 +140,7 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
     static_assert(
         ((!world::NamedResource<WriteTypes> || world::GameResource<WriteTypes>) && ...),
         "Writes<> lists an engine World resource; a game writes only its own game resources "
-        "(plana/world/GameResource.h, registered with World::RegisterGameResource)"
+        "(plana/world/GameResource.h, registered with GameComponentRegistrar::RegisterGameResource)"
     );
     static_assert(
         ((!world::EngineService<ReadTypes> || GameService<ReadTypes>) && ...) &&
@@ -166,6 +168,14 @@ template <typename ReadList, typename WriteList, typename SendList>
 inline constexpr bool IsGameWorld<world::SystemWorld<ReadList, WriteList, SendList, world::Takes<>>> =
     std::is_same_v<GameWorld<ReadList, WriteList, SendList>, world::SystemWorld<ReadList, WriteList, SendList>>;
 
+// Name and order of a system that runs once when the game enters or leaves a state (GameSystemRegistrar::AddOnEnter /
+// AddOnExit). Its stage is always StateTransition; After/Before order it among the other systems of that stage.
+struct StateSystemPlacement {
+    std::string Name{};
+    std::vector<std::string> After{};
+    std::vector<std::string> Before{};
+};
+
 // What IGameModule::OnRegisterSystems gets instead of the SystemScheduler: it can only add systems, only in
 // fixed-tick stages and only under the module's own name prefix. Engine systems cannot be removed, disabled or
 // replaced from game code. A body runs only on ticks that advance time, with the World of that tick:
@@ -173,12 +183,86 @@ inline constexpr bool IsGameWorld<world::SystemWorld<ReadList, WriteList, SendLi
 //   void RecordFinishedRunners(GoalWorld& World);
 //   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
 //       RecordFinishedRunners);
+// A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
+// the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage; these run on paused ticks
+// too, so a state an agent changes while paused is entered fully).
 class GameSystemRegistrar {
 public:
-    GameSystemRegistrar(world::SystemScheduler& InSystems, std::string InNamePrefix);
+    // States is the game's GameStateResource, or nullptr for a game without one.
+    GameSystemRegistrar(
+        world::SystemScheduler& InSystems,
+        std::string InNamePrefix,
+        const GameStateResource* InStates = nullptr
+    );
 
     template <typename GameWorldType>
     [[nodiscard]] core::Result<void> Add(world::SystemPlacement Placement, std::function<void(GameWorldType&)> Run) {
+        return AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, std::move(Run));
+    }
+
+    // Runs the system only on ticks the game spends in State.
+    template <typename GameWorldType, typename StateEnum>
+        requires std::is_enum_v<StateEnum>
+    [[nodiscard]] core::Result<void> AddInState(
+        StateEnum State,
+        world::SystemPlacement Placement,
+        std::function<void(GameWorldType&)> Run
+    ) {
+        return AddChecked<GameWorldType>(
+            std::move(Placement),
+            RunCondition{.When = RunWhen::InState, .State = std::string(core::EnumName(State))},
+            std::move(Run)
+        );
+    }
+
+    // Runs the system once, on the tick the game enters State (the first tick enters the initial state).
+    template <typename GameWorldType, typename StateEnum>
+        requires std::is_enum_v<StateEnum>
+    [[nodiscard]] core::Result<void> AddOnEnter(
+        StateEnum State,
+        StateSystemPlacement Placement,
+        std::function<void(GameWorldType&)> Run
+    ) {
+        return AddChecked<GameWorldType>(
+            ToStateTransition(std::move(Placement), RunWhen::OnEnter),
+            RunCondition{.When = RunWhen::OnEnter, .State = std::string(core::EnumName(State))},
+            std::move(Run)
+        );
+    }
+
+    // Runs the system once, on the tick the game leaves State, before the state's DespawnOnExit entities go.
+    template <typename GameWorldType, typename StateEnum>
+        requires std::is_enum_v<StateEnum>
+    [[nodiscard]] core::Result<void> AddOnExit(
+        StateEnum State,
+        StateSystemPlacement Placement,
+        std::function<void(GameWorldType&)> Run
+    ) {
+        return AddChecked<GameWorldType>(
+            ToStateTransition(std::move(Placement), RunWhen::OnExit),
+            RunCondition{.When = RunWhen::OnExit, .State = std::string(core::EnumName(State))},
+            std::move(Run)
+        );
+    }
+
+private:
+    enum class RunWhen : u8 {
+        Always,
+        InState,
+        OnEnter,
+        OnExit,
+    };
+    struct RunCondition {
+        RunWhen When = RunWhen::Always;
+        std::string State{};
+    };
+
+    template <typename GameWorldType>
+    [[nodiscard]] core::Result<void> AddChecked(
+        world::SystemPlacement Placement,
+        RunCondition Condition,
+        std::function<void(GameWorldType&)> Run
+    ) {
         static_assert(
             IsGameWorld<GameWorldType>,
             "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
@@ -191,6 +275,7 @@ public:
         }
         return AddErased(
             std::move(Placement),
+            std::move(Condition),
             GameWorldType::ReadAccess(),
             GameWorldType::WriteAccess(),
             GameWorldType::SendAccess(),
@@ -201,10 +286,12 @@ public:
         );
     }
 
-private:
+    [[nodiscard]] static world::SystemPlacement ToStateTransition(StateSystemPlacement Placement, RunWhen When);
+
     using ErasedRun = std::function<void(world::World&)>;
     [[nodiscard]] core::Result<void> AddErased(
         world::SystemPlacement Placement,
+        RunCondition Condition,
         const world::SystemAccess& ReadNames,
         world::SystemAccess WriteNames,
         world::SystemAccess SendNames,
@@ -213,8 +300,42 @@ private:
 
     world::SystemScheduler* Systems = nullptr;
     std::string NamePrefix;  // "<project_name>." that every system name must start with.
+    const GameStateResource* States = nullptr;
 };
 
+// What IGameModule::OnRegisterComponents may do to the World: register the game's components and game resources,
+// and its game state. The game reaches the World's entities and resources only from its systems, through
+// gameplay::GameWorld.
+class GameComponentRegistrar final {
+public:
+    explicit GameComponentRegistrar(world::World& InTarget) noexcept
+        : Target(InTarget) {}
+
+    template <world::ReflectableComponent ComponentType>
+    void RegisterComponent() {
+        (void)Target.RegisterComponent<ComponentType>();
+    }
+    template <world::GameResource ResourceType>
+    void RegisterGameResource() {
+        Target.RegisterGameResource<ResourceType>();
+    }
+    // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
+    // A game has one state enum; registering a second is a bug.
+    template <typename StateEnum>
+        requires std::is_enum_v<StateEnum>
+    void RegisterGameState(StateEnum Initial) {
+        std::vector<std::string> Names;
+        Names.reserve(core::EnumValues<StateEnum>.size());
+        for (const StateEnum Value : core::EnumValues<StateEnum>) {
+            Names.emplace_back(core::EnumName(Value));
+        }
+        const core::Result<void> Set = SetGameStates(Target, std::move(Names), std::string(core::EnumName(Initial)));
+        PLANA_VERIFY(Set.has_value(), "RegisterGameState: {}", Set.has_value() ? "" : Set.error().Message);
+    }
+
+private:
+    world::World& Target;
+};
 // Engine systems run in the runtime's stage table (subsystem_inspect "systems", engine_order). A game system orders
 // against them by name (After/Before); without constraints it runs after the stage's engine systems.
 
@@ -230,8 +351,8 @@ public:
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
     // Called during Runtime::Initialize before initial scene deserialization.
-    virtual void OnRegisterComponents(world::World& TargetWorld) {
-        (void)TargetWorld;
+    virtual void OnRegisterComponents(GameComponentRegistrar& Components) {
+        (void)Components;
     }
 
     // Called once after core engine subsystems and TuningDomainRegistry are initialized.

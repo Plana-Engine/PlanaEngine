@@ -84,13 +84,12 @@ public:
     // Parses raw UTF-8 JSON text (single request or batch array) and returns serialized response.
     [[nodiscard]] std::string ExecuteRequestText(std::string_view RawJsonText);
 
-    // Dispatches a single method + params object directly, returning Ok/Result or ErrorMessage.
-    [[nodiscard]] bool InvokeMethod(
+    // Runs one tool on its params object. On failure OutRpcErrorCode (when given) receives the JSON-RPC code of the
+    // error response: -32601 for an unknown tool, -32000 for a capture or restart failing while it runs, -32602 else.
+    [[nodiscard]] core::Result<core::Json> InvokeMethod(
         std::string_view Method,
         const core::Json& Params,
-        core::Json& OutResult,
-        i32& OutErrorCode,
-        std::string& OutErrorMessage
+        i32* OutRpcErrorCode = nullptr
     );
 
     // Journal that records this dispatcher's world changes for undo (the DevTools AI chat's); null records nothing.
@@ -140,6 +139,8 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldWriteMessage(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);

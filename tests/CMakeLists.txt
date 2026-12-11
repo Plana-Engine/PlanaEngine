@@ -17,11 +17,13 @@ add_library(plana_tests_objects OBJECT
     core/TestAxisConvention.cpp
     core/TestCoreFoundation.cpp
     core/TestCoreReflection.cpp
+    core/TestFieldCodecErrors.cpp
     core/TestFramePacer.cpp
     core/TestGroundMotion.cpp
     core/TestJobSystem.cpp
     core/TestJsonObjectReader.cpp
     core/TestJson.cpp
+    core/TestByteIo.cpp
     core/TestResult.cpp
     core/TestSharedHelpers.cpp
     core/TestUnitSuffixes.cpp
@@ -63,20 +65,27 @@ add_library(plana_tests_objects OBJECT
     world/TestPrefabScene.cpp
     world/TestPrefabListing.cpp
     world/TestProfileTuningStore.cpp
+    world/TestSceneSerializer.cpp
     world/TestSystemScheduler.cpp
     world/TestSystemWorld.cpp
     world/TestTransformHierarchy.cpp
+    world/TestComponentJsonEdits.cpp
     world/TestVisibility.cpp
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterMoveInput.cpp
     physics/TestCharacterPhysics.cpp
+    physics/TestContactSides.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
     physics/TestKinematicBody.cpp
     physics/TestRagdoll.cpp
+    physics/TestSurfaceMaterialFiles.cpp
     gameplay/TestCameraRig.cpp
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
+    gameplay/TestGameState.cpp
+    gameplay/TestInteraction.cpp
+    gameplay/TestKinematicMover.cpp
     anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
@@ -85,6 +94,7 @@ add_library(plana_tests_objects OBJECT
     anim/TestSpringBone.cpp
     anim/TestSkinnedMeshRuntime.cpp
     anim/TestTurnAround.cpp
+    anim/TestTuningStoreErrors.cpp
     audio/TestAudioEngine.cpp
     audio/TestAudioPacing.cpp
     audio/TestPaudio.cpp
@@ -95,8 +105,10 @@ add_library(plana_tests_objects OBJECT
     runtime/TestMeshComponents.cpp
     runtime/TestRenderInterpolation.cpp
     runtime/TestRuntimeAndCli.cpp
+    runtime/TestRuntimeSceneFiles.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
+    runtime/TestEngineSystemRegistration.cpp
     runtime/TestTickBudget.cpp
     runtime/TestTimeline.cpp
     runtime/TestTwoRuntimes.cpp
@@ -207,8 +219,9 @@ endif()
 
 # CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
 # so other processes cannot stall their measured frames.
-catch_discover_tests(plana_tests TEST_SPEC "~[perf]")
-catch_discover_tests(plana_tests TEST_SPEC "[perf]" PROPERTIES RUN_SERIAL TRUE)
+# Each test's Catch2 tags are its CTest labels (scripts/pre_pr_check.ps1 runs the changed modules' tests by label).
+catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
+catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 
 add_test(
     NAME plana_cli_headless_10_frames

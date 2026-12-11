@@ -1,24 +1,28 @@
 #include <catch2/catch_test_macros.hpp>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestJsonText.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 
 namespace {
 
 [[nodiscard]] std::string PatchError(plana::platform::InputActionMap& Map, std::string_view Text) {
-    std::string Error;
     const plana::u64 Revision = Map.GetRevision();
-    if (Map.PatchFromJson(plana::core::Json::Parse(Text).value_or(plana::core::Json()), Error)) {
+    const plana::core::Result<void> Patched =
+        Map.PatchFromJson(plana::core::Json::Parse(Text).value_or(plana::core::Json()));
+    if (Patched) {
         return "<accepted>";
     }
     CHECK(Map.GetRevision() == Revision);
-    return Error;
+    return Patched.error().Message;
 }
 
 }  // namespace
@@ -28,9 +32,7 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
     using platform::KeyCode;
 
     platform::InputActionMap Map;
-    std::string Error;
-    REQUIRE(Map.PatchFromJson(
-        plana::test::ParseJsonText(R"({
+    REQUIRE(Map.PatchFromJson(plana::test::ParseJsonText(R"({
             "schema_version": 3,
             "default_context": "Walk",
             "contexts": {"Walk": {
@@ -40,9 +42,7 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
                 "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"],
                                   "use_signed_axis_curve": true, "min_value": -2.0, "max_value": 2.0}}
             }}
-        })"),
-        Error
-    ));
+        })")));
     CHECK(Map.GetActiveContext() == "Walk");
     const platform::InputContextBindings* Walk = Map.FindContext("Walk");
     REQUIRE(Walk != nullptr);
@@ -62,8 +62,7 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
     SECTION("a patch keeps what it does not name and null removes the move binding") {
         REQUIRE(Map.PatchFromJson(
             plana::test::ParseJsonText(R"({"default_context": null, "contexts": {"Walk": {"move": null,
-                "actions": {"crouch": ["KeyC"]}}}})"),
-            Error
+                "actions": {"crouch": ["KeyC"]}}}})")
         ));
         const platform::InputContextBindings* Patched = Map.FindContext("Walk");
         REQUIRE(Patched != nullptr);
@@ -128,4 +127,56 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
         CHECK(Unchanged->Actions.at("jump").size() == 2u);
         CHECK_FALSE(Map.HasContext("Run"));
     }
+}
+
+TEST_CASE("InputActionMap binding files save, load and refuse what they cannot read", "[input]") {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Folder("input_binding_files");
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+
+    platform::InputActionMap Map;
+    REQUIRE(Map.PatchFromJson(test::ParseJsonText(R"({"contexts": {"Walk": {"actions": {"jump": ["Space"]}}}})")));
+    REQUIRE(Map.SaveToFile(Vfs, "engine://config/bindings.json"));
+    platform::InputActionMap Loaded;
+    REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/bindings.json"));
+    CHECK(Loaded.HasContext("Walk"));
+
+    const core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "engine://config/missing.json");
+    REQUIRE_FALSE(Missing);
+    CHECK(Missing.error().Code == core::ErrorCode::NotFound);
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{ not json"));
+    const core::Result<void> Broken = Loaded.LoadFromFile(Vfs, "engine://config/broken.json");
+    REQUIRE_FALSE(Broken);
+    CHECK(Broken.error().Code == core::ErrorCode::InvalidData);
+    const core::Result<void> NotObject = Loaded.FromJson(core::Json::MakeArray());
+    REQUIRE_FALSE(NotObject);
+    CHECK(NotObject.error().Code == core::ErrorCode::InvalidData);
+}
+
+TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce", "[input][agent]") {
+    using namespace plana;
+    platform::InputActionMap Map;
+    REQUIRE(Map.PatchFromJson(test::ParseJsonText(R"({"contexts": {"Walk": {"axes": {
+        "zoom": {"positive_keys": ["Equals"], "min_value": -1.0, "max_value": 1.0},
+        "turn": {"positive_keys": ["KeyD"], "negative_keys": ["KeyA"]}}}}})")));
+
+    platform::InputFrame Frame{};
+    const core::Result<std::string> NotFinite =
+        Map.ApplyAxisToFrame("zoom", std::numeric_limits<f32>::quiet_NaN(), Frame);
+    REQUIRE_FALSE(NotFinite);
+    CHECK(NotFinite.error().Code == core::ErrorCode::InvalidData);
+
+    // zoom has no key for negative values.
+    const core::Result<std::string> NoKey = Map.ApplyAxisToFrame("zoom", -0.5f, Frame);
+    REQUIRE_FALSE(NoKey);
+    CHECK(NoKey.error().Code == core::ErrorCode::Unsupported);
+    CHECK(NoKey.error().Message.find("no binding") != std::string::npos);
+
+    // Zero presses nothing; a negative value presses the negative key.
+    const core::Result<std::string> Zero = Map.ApplyAxisToFrame("turn", 0.0f, Frame);
+    REQUIRE(Zero);
+    CHECK(*Zero == "Walk");
+    REQUIRE(Map.ApplyAxisToFrame("turn", -1.0f, Frame));
+    CHECK(Frame.IsKeyDown(platform::KeyCode::KeyA));
 }

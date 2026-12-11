@@ -81,13 +81,13 @@ void CheckBox(const ui::NodeRuntimeComponent& Placed, f32 X, f32 Y, f32 Width, f
 }
 
 std::string ReadLength(const char* Text, std::optional<ui::UiLength>& Out) {
-    ui::UiLength Value{};
-    std::string Error;
     Out.reset();
-    if (core::FieldCodec<ui::UiLength>::FromJson(core::Json(std::string(Text)), Value, Error)) {
-        Out = Value;
+    core::Result<ui::UiLength> Value = core::FieldCodec<ui::UiLength>::FromJson(core::Json(std::string(Text)));
+    if (!Value) {
+        return Value.error().Message;
     }
-    return Error;
+    Out = *Value;
+    return {};
 }
 
 }  // namespace
@@ -107,9 +107,7 @@ TEST_CASE("UiLength reads and writes auto, pixels and percentages as strings onl
         CHECK_FALSE(ReadLength(Bad, Value).empty());
         CHECK_FALSE(Value.has_value());
     }
-    ui::UiLength Number{};
-    std::string Error;
-    CHECK_FALSE(core::FieldCodec<ui::UiLength>::FromJson(core::Json(12), Number, Error));
+    CHECK_FALSE(core::FieldCodec<ui::UiLength>::FromJson(core::Json(12)));
 
     CHECK(*core::FieldCodec<ui::UiLength>::ToJson(ui::UiLength::Auto()).AsString() == "auto");
     CHECK(*core::FieldCodec<ui::UiLength>::ToJson(ui::UiLength::Px(12.5f)).AsString() == "12.5px");
@@ -118,14 +116,13 @@ TEST_CASE("UiLength reads and writes auto, pixels and percentages as strings onl
 
 TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength strings", "[ui]") {
     ui::NodeComponent Node{};
-    std::string Error;
     core::Json Patch = core::Json::MakeObject();
     Patch["width"] = std::string("25%");
     Patch["padding_left"] = std::string("8px");
     Patch["border_top_pixels"] = 2.0;
     Patch["flex_direction"] = std::string("Column");
     Patch["flex_grow_factor"] = 1.0;
-    REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch, Error));
+    REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch));
     CHECK(Node.Width == ui::UiLength::Percent(25.0f));
     CHECK(Node.Padding.Left == ui::UiLength::Px(8.0f));
     CHECK(Node.Border.TopPixels == 2.0f);
@@ -134,7 +131,7 @@ TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength 
 
     core::Json Negative = core::Json::MakeObject();
     Negative["flex_grow_factor"] = -1.0;
-    CHECK_FALSE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Negative, Error));
+    CHECK_FALSE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Negative));
 }
 
 TEST_CASE("UI layout: a padded column with a fixed child and a growing child", "[ui]") {

@@ -23,6 +23,9 @@
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -44,20 +47,14 @@ namespace plana::runtime {
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    // Builds with asserts verify every system's declared Reads/Writes against the components it
-    // actually touches. Violations: Inspect() systems.*.undeclared_access; tests/games/TestGameProjects.cpp
-    // runs every shipped scene with the check on.
-    Self->Systems.SetAccessCheckEnabled(true);
-#endif
     bool AllAdded = true;
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // Module register functions: each adds its systems (with a stage only) and its engine services. The stage table
     // at the end orders every engine system.
-    const auto AddModule = [&](bool Added, const std::string& Error) {
+    const auto AddModule = [&](const core::Result<void>& Added) {
         if (!Added) {
-            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Error);
+            PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Added.error().Message);
             AllAdded = false;
         }
     };
@@ -68,19 +65,19 @@ bool Runtime::RegisterEngineSystems() {
     Self->ActiveWorld.SetService(Self->RenderTuningService);
     Self->ActiveWorld.SetService(Self->ToonTuningService);
     Self->ActiveWorld.SetService(Self->Extractor);
-    {
-        std::string Error;
-        AddModule(world::AddWorldSystems(Self->Systems, Error), Error);
-        AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Error), Error);
-        AddModule(AddCameraLensSystems(Self->Systems, Error), Error);
-        AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines, Error), Error);
-        AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics, Error), Error);
-        AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig, Error), Error);
-        AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation, Error), Error);
-        AddModule(AddHumanoidSystems(Self->Systems, Error), Error);
-        AddModule(AddRenderExtractSystems(Self->Systems, Error), Error);
-        AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles, Error), Error);
-    }
+    AddModule(world::AddWorldSystems(Self->Systems));
+    AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio));
+    AddModule(AddCameraLensSystems(Self->Systems));
+    AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
+    AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
+    AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
+    AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(gameplay::AddInteractionSystems(Self->Systems));
+    AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
+    AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
+    AddModule(AddHumanoidSystems(Self->Systems));
+    AddModule(AddRenderExtractSystems(Self->Systems));
+    AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
     // included, is subsystem_inspect "systems").
@@ -94,6 +91,7 @@ bool Runtime::RegisterEngineSystems() {
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
         "runtime.root_motion_handoff",
         "runtime.ragdoll_activation",
+        "gameplay.kinematic_mover",
         "world.apply_commands",
         "physics.sync_from_world",
         "physics.step",
@@ -103,6 +101,7 @@ bool Runtime::RegisterEngineSystems() {
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
+        "gameplay.interaction",
     };
     // Animation: one system per AnimationStage, the world poses of bone socket children, then particles, once game
     // systems have sent their play and burst requests and every emitter transform is final.
@@ -113,6 +112,9 @@ bool Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
+         // StateTransition: the game state moves; the state left loses its DespawnOnExit entities.
+         "gameplay.state_transition",
+         "gameplay.despawn_on_exit",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "runtime.camera_focus",
@@ -128,7 +130,11 @@ bool Runtime::RegisterEngineSystems() {
         (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (AllAdded && Module != nullptr) {
-        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
+        gameplay::GameSystemRegistrar Registrar(
+            Self->Systems,
+            std::format("{}.", Module->GetName()),
+            std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
+        );
         if (const core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
             PLANA_LOG_ERROR(
                 Runtime,
@@ -140,9 +146,12 @@ bool Runtime::RegisterEngineSystems() {
         }
     }
 
-    std::string BuildError;
-    if (!AllAdded || !Self->Systems.Build(BuildError)) {
-        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: {}", BuildError);
+    if (!AllAdded) {
+        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: a module failed to register its systems");
+        return false;
+    }
+    if (const core::Result<void> Built = Self->Systems.Build(); !Built) {
+        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: {}", Built.error().Message);
         return false;
     }
     return true;

@@ -1,9 +1,10 @@
 #include "plana/render/ToneMapLut.h"
 
 #include <cmath>
-#include <cstring>
 #include <format>
+#include <vector>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
 
 namespace plana::render {
@@ -17,55 +18,55 @@ constexpr u32 DdsDimensionTexture3D = 4u;  // D3D10_RESOURCE_DIMENSION_TEXTURE3D
 constexpr usize DdsHeaderBytes = 4 + 124;
 constexpr usize Dx10HeaderBytes = 20;
 
-u32 ReadU32(std::span<const u8> Bytes, usize Offset) {
-    u32 Value = 0;
-    std::memcpy(&Value, Bytes.data() + Offset, sizeof(Value));
-    return Value;
-}
-
 }  // namespace
 
-bool DecodeRgb9e5DdsLut(std::span<const u8> Bytes, DecodedLut3D& OutLut, std::string& OutError) {
-    OutLut = {};
-    if (Bytes.size() < DdsHeaderBytes + Dx10HeaderBytes || ReadU32(Bytes, 0) != DdsMagic) {
-        OutError = "not a DDS file";
-        return false;
+core::Result<DecodedLut3D> DecodeRgb9e5DdsLut(std::span<const u8> Bytes) {
+    // A header field past the end of a short file reads as 0, which no check below accepts.
+    const auto ReadU32 = [Bytes](usize Offset) {
+        return core::ReadPod<u32>(Bytes, Offset).value_or(0u);
+    };
+    if (ReadU32(0) != DdsMagic) {
+        return core::Fail(core::ErrorCode::InvalidData, "not a DDS file");
     }
-    const u32 Height = ReadU32(Bytes, 12);
-    const u32 Width = ReadU32(Bytes, 16);
-    const u32 Depth = ReadU32(Bytes, 24);
-    const u32 FourCc = ReadU32(Bytes, 84);
+    const u32 Height = ReadU32(12);
+    const u32 Width = ReadU32(16);
+    const u32 Depth = ReadU32(24);
+    const u32 FourCc = ReadU32(84);
     if (FourCc != Dx10FourCc) {
-        OutError = "DDS has no DX10 header";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "DDS has no DX10 header");
     }
-    const u32 DxgiFormat = ReadU32(Bytes, DdsHeaderBytes);
-    const u32 Dimension = ReadU32(Bytes, DdsHeaderBytes + 4);
+    const u32 DxgiFormat = ReadU32(DdsHeaderBytes);
+    const u32 Dimension = ReadU32(DdsHeaderBytes + 4);
     if (DxgiFormat != DxgiRgb9e5 || Dimension != DdsDimensionTexture3D) {
-        OutError = std::format("DDS must be a R9G9B9E5 3D texture (format {}, dimension {})", DxgiFormat, Dimension);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("DDS must be a R9G9B9E5 3D texture (format {}, dimension {})", DxgiFormat, Dimension)
+        );
     }
     if (Width < 2u || Width > 128u || Height != Width || Depth != Width) {
-        OutError = std::format("DDS LUT must be cubic with size 2..128 (got {}x{}x{})", Width, Height, Depth);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("DDS LUT must be cubic with size 2..128 (got {}x{}x{})", Width, Height, Depth)
+        );
     }
     const usize TexelCount = static_cast<usize>(Width) * Width * Width;
     const usize DataOffset = DdsHeaderBytes + Dx10HeaderBytes;
-    if (Bytes.size() < DataOffset + TexelCount * 4u) {
-        OutError = "DDS LUT data is truncated";
-        return false;
+    std::vector<u32> PackedTexels;
+    if (!core::ReadPodArray(Bytes, DataOffset, TexelCount, PackedTexels)) {
+        return core::Fail(core::ErrorCode::InvalidData, "DDS LUT data is truncated");
     }
+    DecodedLut3D OutLut;
     OutLut.Size = Width;
     OutLut.Rgb.resize(TexelCount * 3u);
     for (usize Index = 0; Index < TexelCount; ++Index) {
-        const u32 Packed = ReadU32(Bytes, DataOffset + Index * 4u);
+        const u32 Packed = PackedTexels[Index];
         const i32 Exponent = static_cast<i32>(Packed >> 27u) - 15 - 9;
         const f32 Scale = std::ldexp(1.0f, Exponent);
         OutLut.Rgb[Index * 3u + 0u] = static_cast<f32>(Packed & 0x1FFu) * Scale;
         OutLut.Rgb[Index * 3u + 1u] = static_cast<f32>((Packed >> 9u) & 0x1FFu) * Scale;
         OutLut.Rgb[Index * 3u + 2u] = static_cast<f32>((Packed >> 18u) & 0x1FFu) * Scale;
     }
-    return true;
+    return OutLut;
 }
 
 std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut) {

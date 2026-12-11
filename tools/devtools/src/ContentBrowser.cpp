@@ -98,10 +98,9 @@ void ContentBrowserPanel::Refresh() {
     world::World& WorldRef = RuntimePtr->GetWorld();
     for (const world::PrefabPath& Prefab : Prefabs) {
         Thumbnail Entry;
-        std::string Error;
-        if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab, Error)) {
+        if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab)) {
             const std::string Logical =
-                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), Template->ContentHash);
+                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), (*Template)->ContentHash);
             Entry.ImagePath = RuntimePtr->GetVfs().ResolveMountedWritePath(Logical);
         }
         if (Entry.ImagePath.empty()) {

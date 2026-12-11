@@ -9,6 +9,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/render/RenderSettings.h"
 #include "plana/runtime/RenderLookTuningForward.h"
@@ -21,9 +22,58 @@ class VirtualFileSystem;
 
 namespace plana::runtime {
 
+// Render quality tiers a person picks in the "render" domain (RenderTuningParams::Quality); each names a profile of
+// the "render_quality" domain (RenderQualityTuningParams) with the same spelling.
+enum class RenderQuality : u8 {
+    Low,
+    Medium,
+    High,
+    Ultra,
+};
+
+// What one render quality tier spends ("render_quality" tuning domain, `content/config/render_quality.json`): every
+// render setting that trades frame time or memory for image quality. High is the code's default profile; Low, Medium
+// and Ultra live only in the file and set every field (test "Every render quality tier sets every budget"), so a new
+// render feature that costs frame time adds its field here and a value for each tier there.
+struct RenderQualityTuningParams {
+    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
+    // atlas (a point light takes six tiles).
+    i32 LocalShadowMaxLights = 8;
+    i32 LocalShadowAtlasResolution = 2048;
+
+    // Screen-space reflections of Lit PBR surfaces (render::RenderScreenReflectionSettings documents each value).
+    // They run only with RenderTuningParams::AntiAliasing = Taa.
+    render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
+
+    // Distance multiplier for automatic mesh LOD selection (> 1 keeps finer LODs further out).
+    f32 MeshLodBias = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return "render_quality";
+    }
+
+    // Fills the tier's fields of the frame's post-process settings.
+    void ApplyTo(render::RenderPostProcessSettings& Settings) const;
+};
+
+struct RenderQualityTuningTraits {
+    using Params = RenderQualityTuningParams;
+    static constexpr world::ProfileTuningPolicy Policy{
+        .ResetFallbackOnLoad = true,
+        .DefaultProfile = "High",
+    };
+    [[nodiscard]] static std::string_view DomainKey() noexcept {
+        return Params::DomainKey();
+    }
+    [[nodiscard]] static core::Result<void> Validate(const Params& /*Candidate*/) {
+        return {};
+    }
+};
+
 // Engine-wide render settings every scene shares ("render" tuning domain, `content/config/render.json`): tone
-// mapping, anti-aliasing, auto exposure, culling, mesh LOD, the local shadow budget and the viewport debug views. The
-// scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
+// mapping, anti-aliasing, auto exposure, culling, the quality tier, mesh LOD overrides and the viewport debug views.
+// The scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
 // "environment"); the camera's own exposure and lens are components on the camera entity. RenderSync copies all of
 // them into render::RenderScene each frame.
 struct RenderTuningParams {
@@ -40,17 +90,13 @@ struct RenderTuningParams {
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
 
-    f32 MeshLodBias = 1.0f;
+    // The "render_quality" profile this frame uses.
+    RenderQuality Quality = RenderQuality::High;
+
     i32 ForceMeshLod = -1;
 
-    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
-    // atlas (a point light takes six tiles).
-    i32 LocalShadowMaxLights = 8;
-    i32 LocalShadowAtlasResolution = 2048;
-
-    // Screen-space reflections of Lit PBR surfaces (render::RenderScreenReflectionSettings documents each value).
-    // They run only with AntiAliasing = Taa.
-    render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
+    // How screen-space reflections look (render::RenderScreenReflectionSettings documents each value); how much they
+    // cost is RenderQualityTuningParams::ScreenReflectionQuality.
     f32 ScreenReflectionMaxRoughness = 0.5f;
     f32 ScreenReflectionMaxDistanceM = 30.0f;
     f32 ScreenReflectionThicknessM = 0.15f;
@@ -105,7 +151,7 @@ struct ToonTuningParams {
     render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const ToonTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const ToonTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "toon";
     }
@@ -163,7 +209,7 @@ struct PostProcessTuningParams {
     u32 AoStepsPerSlice = 4;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const PostProcessTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const PostProcessTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "post_process";
     }
@@ -196,7 +242,7 @@ struct EnvironmentTuningParams {
     render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Analytic;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static bool Validate(const EnvironmentTuningParams& Params, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const EnvironmentTuningParams& Params);
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "environment";
     }
@@ -218,8 +264,8 @@ struct ProfiledLookTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return ParamsType::DomainKey();
     }
-    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError) {
-        return ParamsType::Validate(Candidate, OutError);
+    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate) {
+        return ParamsType::Validate(Candidate);
     }
 };
 
@@ -227,13 +273,13 @@ struct ProfiledLookTraits {
 // RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
-// unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice).
-[[nodiscard]] bool ParseCubeLutToStrip(
-    std::string_view CubeText,
-    u32& OutSize,
-    std::vector<u8>& OutStripRgba8,
-    std::string& OutError
-);
+// unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice). Text that is no
+// such LUT is InvalidData.
+struct CubeLutStrip {
+    u32 Size = 0;
+    std::vector<u8> StripRgba8;
+};
+[[nodiscard]] core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText);
 
 // Resolves PostProcessTuningParams::LutPath into a shared LUT strip, re-reading the `.cube` file
 // whenever the path or the owning tuning revision changes (zero-restart LUT hot reload).
