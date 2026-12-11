@@ -146,9 +146,15 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(GreenOnTop.g > GreenOnTop.r);
 
     // The render quality tier's decal budget: none drawn at 0, both again at the default.
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"max_decals", 0}}, "High"));
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
+        core::Json{{"max_decals", 0}},
+        runtime::RenderQualityProfileName(runtime::RenderQuality::High)
+    ));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"max_decals", 256}}, "High"));
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
+        core::Json{{"max_decals", 256}},
+        runtime::RenderQualityProfileName(runtime::RenderQuality::High)
+    ));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
     CHECK(SimWorld.Despawn(Green));
 
