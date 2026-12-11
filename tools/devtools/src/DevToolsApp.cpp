@@ -1456,8 +1456,9 @@ struct DevToolsSession::ImplState {
     // Immersive mode's one window: the game view over the whole window, under any popup or the Shortcuts window.
     void DrawImmersiveViewWindow() {
         const ImGuiViewport* MainVp = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(MainVp->Pos);
-        ImGui::SetNextWindowSize(MainVp->Size);
+        // With no menu bar the work area is the whole window.
+        ImGui::SetNextWindowPos(MainVp->WorkPos);
+        ImGui::SetNextWindowSize(MainVp->WorkSize);
         ImGui::SetNextWindowViewport(MainVp->ID);
         constexpr ImGuiWindowFlags Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
