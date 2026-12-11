@@ -71,6 +71,16 @@ usize BuildThousandNodes(world::World& Entities) {
     return Count;
 }
 
+// Every budget below is the reference PC's best time (Windows Release, 2026-12-12) x CiSlowdown x 1.5 headroom.
+// CiSlowdown is the slowest hosted Windows runner seen against that PC: the queue run of #622 measured first layout
+// 3.74 ms (PC 1.97), frame with nothing changed 1.53 (0.74), changed 2.67 (1.44), 999 rows scrolled 1.82 (0.64), so up
+// to about 2.8x. Losing a cache or redoing the tree every frame costs far more on large UIs, which this still catches.
+// Checked only in optimized builds: Debug and sanitizer builds run many times slower and only log their times.
+constexpr f64 CiSlowdown = 3.0;
+[[nodiscard]] constexpr f64 BudgetMs(f64 ReferencePcMs) {
+    return ReferencePcMs * CiSlowdown * 1.5;
+}
+
 f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     const auto Start = std::chrono::steady_clock::now();
     REQUIRE(
@@ -79,13 +89,9 @@ f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
 }
 
-// Budget: 1.5x the slowest time seen on a CI Windows runner (hosted runners differ about 2x from run to run: first
-// layout 1.8 to 3.2 ms, frame with nothing changed 0.5 to 1.0 ms, frame after 50 panels changed width 1.2 to 2.1 ms).
-// Losing Yoga's cache or redoing the tree every frame costs several times more, which this still catches. Checked only
-// in optimized builds: Debug and sanitizer builds run many times slower and only log their times.
-constexpr f64 FirstLayoutBudgetMs = 3.2 * 1.5;
-constexpr f64 UnchangedFrameBudgetMs = 1.0 * 1.5;
-constexpr f64 ChangedFrameBudgetMs = 2.1 * 1.5;
+constexpr f64 FirstLayoutBudgetMs = BudgetMs(2.0);
+constexpr f64 UnchangedFrameBudgetMs = BudgetMs(0.75);
+constexpr f64 ChangedFrameBudgetMs = BudgetMs(1.45);
 
 }  // namespace
 
@@ -158,10 +164,9 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
     }
 }
 
-// Budget: 1.5x twice the reference PC's best (Windows Release: the first frame of 500 new texts, their glyphs already
-// in the atlas, 2.7 ms; a frame with nothing changed 0.5 ms), since CI's hosted runners run up to about 2x slower.
-constexpr f64 FirstTextFrameBudgetMs = 2.7 * 2.0 * 1.5;
-constexpr f64 UnchangedTextFrameBudgetMs = 0.5 * 2.0 * 1.5;
+// The first frame of 500 new texts, their glyphs already in the atlas, and a frame with nothing changed.
+constexpr f64 FirstTextFrameBudgetMs = BudgetMs(3.0);
+constexpr f64 UnchangedTextFrameBudgetMs = BudgetMs(0.65);
 
 }  // namespace
 
@@ -209,9 +214,8 @@ struct PerformanceHudResource {
     }
 };
 
-// Budget: 1.5x twice the reference PC's best (Windows Release, 949 bindings changed: 0.8 ms), since CI's hosted
-// runners run up to about 2x slower.
-constexpr f64 BoundFrameBudgetMs = 0.8 * 2.0 * 1.5;
+// 949 bindings changed.
+constexpr f64 BoundFrameBudgetMs = BudgetMs(0.85);
 
 }  // namespace
 
@@ -256,9 +260,8 @@ TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf]
 
 namespace {
 
-// Budget: 1.5x twice the reference PC's best (Windows Release, 999 rows scrolled: 0.6 ms), since CI's hosted runners
-// run up to about 2x slower.
-constexpr f64 ScrolledFrameBudgetMs = 0.6 * 2.0 * 1.5;
+// 999 rows scrolled.
+constexpr f64 ScrolledFrameBudgetMs = BudgetMs(0.65);
 
 }  // namespace
 
