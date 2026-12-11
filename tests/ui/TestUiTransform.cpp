@@ -267,7 +267,7 @@ TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui]
             "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}})"
     );
     REQUIRE(Components.has_value());
-    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, *Components));
+    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, Components.value_or(core::Json())));
     const auto* Transform = Test.Entities().TryGet<ui::UiTransformComponent>(Node);
     REQUIRE(Transform != nullptr);
     CHECK(Transform->TranslationPixels == core::Vec2{4.0f, 5.0f});

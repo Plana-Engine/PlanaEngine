@@ -92,9 +92,9 @@ def screen_text_keys(path):
     return found
 
 
-def check_project(name, tables, default_language, searched_directories, own_keys=None):
-    """(errors, notes) of one project: the engine or a game. Only own_keys (default: every key) can be unused: a game
-    does not report the engine's keys."""
+def check_project(name, tables, default_language, searched_directories, root, own_keys=None):
+    """(errors, notes) of one project: the engine or a game, paths named relative to root. Only own_keys (default:
+    every key) can be unused: a game does not report the engine's keys."""
     errors = []
     notes = []
     default_table = tables.get(default_language)
@@ -123,7 +123,7 @@ def check_project(name, tables, default_language, searched_directories, own_keys
                 named.add(key)
                 if key not in default_table:
                     errors.append(
-                        f"{os.path.relpath(path, ROOT)}: entity '{entity}' shows key '{key}', which the default "
+                        f"{os.path.relpath(path, root)}: entity '{entity}' shows key '{key}', which the default "
                         f"language '{default_language}' has no string for"
                     )
         try:
@@ -149,7 +149,7 @@ def check_repository(root=ROOT):
     engine_content = os.path.join(root, "content")
     engine_tables, errors = load_tables(engine_content)
     engine_errors, notes = check_project(
-        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")]
+        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")], root
     )
     errors += engine_errors
     games_directory = os.path.join(root, "games")
@@ -164,6 +164,7 @@ def check_repository(root=ROOT):
             merge_tables(engine_tables, game_tables),
             read_game_language(project_directory, engine_language),
             [project_directory],
+            root,
             own_keys=set(game_tables.get(read_game_language(project_directory, engine_language), {})),
         )
         errors += game_errors
