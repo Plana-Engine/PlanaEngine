@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
@@ -39,26 +40,26 @@ void AppendKeysRow(
 }
 
 void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputActionMap& Inputs) {
-    for (const std::string& ContextName : Inputs.ListContextNames()) {
+    for (const core::StringId ContextName : Inputs.ListContextNames()) {
         const platform::InputContextBindings* Bindings = Inputs.FindContext(ContextName);
         if (Bindings == nullptr) {
             continue;
         }
-        const std::string Group = "Input: " + ContextName;
+        const std::string Group = std::format("Input: {}", ContextName.GetText());
         if (Bindings->Move.has_value()) {
             AppendKeysRow(Out, Group, Bindings->Move->Forward, "move forward");
             AppendKeysRow(Out, Group, Bindings->Move->Backward, "move backward");
             AppendKeysRow(Out, Group, Bindings->Move->Left, "move left");
             AppendKeysRow(Out, Group, Bindings->Move->Right, "move right");
         }
-        std::vector<std::string> ActionNames;
+        std::vector<core::StringId> ActionNames;
         ActionNames.reserve(Bindings->Actions.size());
         for (const auto& [Name, _] : Bindings->Actions) {
             ActionNames.push_back(Name);
         }
-        std::ranges::sort(ActionNames);
-        for (const std::string& Name : ActionNames) {
-            AppendKeysRow(Out, Group, Bindings->Actions.at(Name), Name);
+        std::ranges::sort(ActionNames, {}, &core::StringId::GetText);
+        for (const core::StringId Name : ActionNames) {
+            AppendKeysRow(Out, Group, Bindings->Actions.at(Name), std::string(Name.GetText()));
         }
     }
 }

@@ -169,7 +169,7 @@ struct MotionVariant {
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
         std::string Profile = Patch.Profile;
         if (Profile.empty() && Patch.Domain == "character") {
-            Profile = Character->TuningProfile;
+            Profile = Character->TuningProfile.GetText();
         } else if (Profile.empty() && Patch.Domain == "animation_graph") {
             Profile = GraphPlayer->Profile;
         }

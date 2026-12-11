@@ -107,29 +107,33 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             if (InObject.Contains("actions") && !InObject["actions"].IsNull()) {
                 for (const auto& ActionName : InObject["actions"].Elements()) {
                     const auto& NameRef = *ActionName.AsString();
-                    core::Result<std::string> Context = Actions.ApplyActionToFrame(NameRef, Frame);
+                    core::Result<core::StringId> Context =
+                        Actions.ApplyActionToFrame(core::StringId::FromText(NameRef), Frame);
                     if (!Context) {
                         return core::Fail(
                             core::ErrorCode::NotFound,
                             std::format("inputs.actions: {}", Context.error().Message)
                         );
                     }
-                    ActionContexts[NameRef] = std::move(*Context);
+                    ActionContexts[NameRef] = Context->GetText();
                 }
             }
             if (InObject.Contains("axes") && !InObject["axes"].IsNull()) {
                 for (const auto& AxisItem : InObject["axes"].Members()) {
                     const std::string& AxisName = AxisItem.first;
                     const core::Json& AxisValue = AxisItem.second;
-                    core::Result<std::string> Context =
-                        Actions.ApplyAxisToFrame(AxisName, AxisValue.AsF32().value_or(0.0f), Frame);
+                    core::Result<core::StringId> Context = Actions.ApplyAxisToFrame(
+                        core::StringId::FromText(AxisName),
+                        AxisValue.AsF32().value_or(0.0f),
+                        Frame
+                    );
                     if (!Context) {
                         return core::Fail(
                             core::ErrorCode::NotFound,
                             std::format("inputs.axes: {}", Context.error().Message)
                         );
                     }
-                    AxisContexts[AxisName] = std::move(*Context);
+                    AxisContexts[AxisName] = Context->GetText();
                 }
             }
             const u32 RepeatCount = InputReader.ReadU32("repeat", 1u);

@@ -18,6 +18,8 @@
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 
+using plana::operator""_id;
+
 namespace {
 
 using namespace plana;
@@ -108,31 +110,31 @@ TEST_CASE(
 
     const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(State != nullptr);
-    CHECK(State->States == std::vector<std::string>{"Menu", "Playing", "GameOver"});
-    CHECK(State->Current.empty());
+    CHECK(State->States == std::vector<core::StringId>{"Menu"_id, "Playing"_id, "GameOver"_id});
+    CHECK(State->Current.IsEmpty());
 
     // Something that exists only in the menu, and something that stays.
     const world::EntityId MenuCamera = LiveWorld.Spawn("MenuCamera");
-    LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(MenuCamera).State = "Menu";
+    LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(MenuCamera).State = "Menu"_id;
     const world::EntityId Level = LiveWorld.Spawn("Level");
-    LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(Level).State = "GameOver";
+    LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(Level).State = "GameOver"_id;
 
     // The first tick enters the initial state.
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "Menu");
-    CHECK(State->Entered == "Menu");
-    CHECK(State->Exited.empty());
+    CHECK(State->Current == "Menu"_id);
+    CHECK(State->Entered == "Menu"_id);
+    CHECK(State->Exited.IsEmpty());
     CHECK(Module.MenuEntered == 1);
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Entered.empty());
+    CHECK(State->Entered.IsEmpty());
     CHECK(Module.MenuEntered == 1);
     CHECK(Module.PlayingTicks == 0);
 
     // Leaving the menu: its OnExit system still sees its entities, then they go; the other state's stay.
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "Playing");
-    CHECK(State->Exited == "Menu");
+    CHECK(State->Current == "Playing"_id);
+    CHECK(State->Exited == "Menu"_id);
     CHECK(Module.MenuExited == 1);
     CHECK(Module.MenuEntitiesSeenOnExit == 2);
     CHECK_FALSE(LiveWorld.IsAlive(MenuCamera));
@@ -145,15 +147,15 @@ TEST_CASE(
     // An unknown state is refused; the same state changes nothing; of two requests in one tick the last wins.
     REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "Playing");
+    CHECK(State->Current == "Playing"_id);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Exited.empty());
+    CHECK(State->Exited.IsEmpty());
     CHECK(Module.PlayingTicks == 3);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Menu));
     REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "GameOver"}}));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "GameOver");
+    CHECK(State->Current == "GameOver"_id);
     CHECK(Module.GameOverEntered == 1);
     CHECK(Module.MenuEntered == 1);
 
@@ -168,11 +170,14 @@ TEST_CASE(
 
 TEST_CASE("Game state registration and state systems refuse what cannot work", "[gameplay][guardrails]") {
     world::World TargetWorld;
-    CHECK(gameplay::SetGameStates(TargetWorld, {}, "Menu").error().Code == core::ErrorCode::InvalidData);
-    CHECK(gameplay::SetGameStates(TargetWorld, {"Menu", "Menu"}, "Menu").error().Code == core::ErrorCode::InvalidData);
-    CHECK(gameplay::SetGameStates(TargetWorld, {"Menu"}, "Playing").error().Code == core::ErrorCode::InvalidData);
-    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Menu", "Playing", "GameOver"}, "Menu"));
-    CHECK(gameplay::SetGameStates(TargetWorld, {"Menu"}, "Menu").error().Code == core::ErrorCode::Refused);
+    CHECK(gameplay::SetGameStates(TargetWorld, {}, "Menu"_id).error().Code == core::ErrorCode::InvalidData);
+    CHECK(
+        gameplay::SetGameStates(TargetWorld, {"Menu"_id, "Menu"_id}, "Menu"_id).error().Code ==
+        core::ErrorCode::InvalidData
+    );
+    CHECK(gameplay::SetGameStates(TargetWorld, {"Menu"_id}, "Playing"_id).error().Code == core::ErrorCode::InvalidData);
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Menu"_id, "Playing"_id, "GameOver"_id}, "Menu"_id));
+    CHECK(gameplay::SetGameStates(TargetWorld, {"Menu"_id}, "Menu"_id).error().Code == core::ErrorCode::Refused);
 
     const auto Run = [](StateWorld&) {};
     world::SystemScheduler Systems;
@@ -221,7 +226,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "Playing");
+    CHECK(State->Current == "Playing"_id);
 
     // Restart into GameOver: what the tick left in the world goes with the reload, the state stays until the next tick.
     const auto CountWarnings = [&](u64 After) {
@@ -237,32 +242,32 @@ TEST_CASE(
     CHECK(CountWarnings(SingleStart) == 0);
     CHECK_FALSE(LiveWorld.IsAlive(Spill));
     CHECK(Engine.GetLoadedScenePath() == ScenePath);
-    CHECK(State->Current == "Playing");
+    CHECK(State->Current == "Playing"_id);
     CHECK(Module.GameOverEntered == 0);
     REQUIRE(Engine.StepFrame());
-    CHECK(State->Current == "GameOver");
+    CHECK(State->Current == "GameOver"_id);
     CHECK(Module.GameOverEntered == 1);
 
     // A scene that does not load leaves the world as it is.
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
     LiveWorld.SendRequest(
-        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"}
+        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"_id}
     );
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrame());
     CHECK(LiveWorld.IsAlive(Kept));
-    CHECK(State->Current == "GameOver");
+    CHECK(State->Current == "GameOver"_id);
     CHECK(Engine.GetLoadedScenePath() == ScenePath);
 
     // Two requests in one tick: the last one wins, with a warning.
     const u64 DoubleStart = Engine.GetLogHistory().GetLastSequence();
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json"});
-    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Menu"});
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Menu"_id});
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrame());
     CHECK(CountWarnings(DoubleStart) == 1);
     CHECK_FALSE(LiveWorld.IsAlive(Kept));
-    CHECK(State->Current == "Menu");
+    CHECK(State->Current == "Menu"_id);
 
     // Without a loaded scene there is nothing to load again.
     Engine.ClearWorldScene();

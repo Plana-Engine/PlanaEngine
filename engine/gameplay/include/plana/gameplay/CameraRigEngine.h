@@ -109,7 +109,7 @@ struct ThirdPersonCameraComponent {
     // PivotOverride are ignored by spring-arm wall probes.
     world::EntityRef PivotOverride{};
 
-    std::string TuningProfile = "default";
+    core::StringId TuningProfile = world::DefaultTuningProfile;
     // Window mode: lock the mouse while this rig is active so look needs no held button (switching to another window
     // unlocks it, a click in the view locks it again). Off = look by dragging with the right mouse button.
     bool LockMouse = false;
@@ -138,7 +138,7 @@ struct ThirdPersonCameraRuntimeComponent {
     bool WallOccluded = false;
 
     // Profile switching blends from the parameters in use when TuningProfile changed.
-    std::string ActiveBlendTargetProfile;
+    core::StringId ActiveBlendTargetProfile;
     CameraTuningParams BlendStartParams{};
     bool HasInitializedBlend = false;
 
@@ -154,7 +154,7 @@ struct FirstPersonCameraComponent {
     bool Enabled = true;
     // The character the camera rides on (saved as its Uuid).
     world::EntityRef Target{};
-    std::string TuningProfile = "default";
+    core::StringId TuningProfile = world::DefaultTuningProfile;
     // Same as ThirdPersonCamera.LockMouse; first-person look is usually played with the mouse locked.
     bool LockMouse = true;
     // Eye position relative to the target's Transform position (the character's feet), in world axes.

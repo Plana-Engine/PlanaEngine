@@ -32,9 +32,9 @@ using namespace plana;
     return plana::test::MakeGpuSceneConfig("plana-volumetrics", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json");
 }
 
-void SetFogProfile(runtime::Runtime& Engine, const std::string& Profile) {
+void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
     Engine.GetWorld().Each<world::EnvironmentComponent>([&](world::EntityId, world::EnvironmentComponent& Environment) {
-        Environment.FogProfile = Profile;
+        Environment.FogProfile = core::StringId::FromText(Profile);
     });
 }
 
@@ -153,8 +153,8 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"_id));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze"_id));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -215,8 +215,8 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AutoExposureEnabled = false;
     });
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_show"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"_id));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_show"_id));
 
     const auto Capture = [&](const std::string& Profile) {
         SetFogProfile(Engine, Profile);
@@ -425,7 +425,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
     const double ClearBeam = Measure(Clear).Beam;
 
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"_id));
     SetFogProfile(Engine, "stage_haze_beams_analytic");
     const auto CaptureBeam = [&](bool CastShadows) {
         World.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
@@ -493,7 +493,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
 
     // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
     // the haze appears.
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"));
+    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"_id));
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     SetFogProfile(Engine, "stage_haze_beams_analytic");
@@ -537,7 +537,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     }};
     double RaymarchGain = 0.0;
     for (const MethodCase& Case : Cases) {
-        REQUIRE(Engine.GetEnvironmentTuning().HasProfile(Case.Profile));
+        REQUIRE(Engine.GetEnvironmentTuning().HasProfile(core::StringId::FromText(Case.Profile)));
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];

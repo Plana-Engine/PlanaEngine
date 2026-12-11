@@ -715,7 +715,7 @@ TEST_CASE(
         REQUIRE(ActorEntity.IsValid());
         CHECK(
             Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->TuningProfile ==
-            "default"
+            plana::world::DefaultTuningProfile
         );
 
         // Saved .scene.json must omit transient command/telemetry fields, and FromJson must
@@ -933,8 +933,8 @@ void CheckProfiledTuningFile(const plana::platform::VirtualFileSystem& Vfs, cons
     const StoreType CodeStore;
     const plana::core::Json CodeJson = CodeStore.ToJson();
     const plana::core::Json FileJson = FileStore.ToJson();
-    const std::string& DefaultName = CodeStore.GetDefaultProfileName();
-    CHECK(FileStore.GetDefaultProfileName() == DefaultName);
+    CHECK(FileStore.GetDefaultProfileName() == CodeStore.GetDefaultProfileName());
+    const std::string DefaultName{CodeStore.GetDefaultProfileName().GetText()};
     REQUIRE(FileJson["profiles"].Contains(DefaultName));
     CheckSameTuningValues(CodeJson["profiles"][DefaultName], FileJson["profiles"][DefaultName]);
 }
@@ -1136,7 +1136,7 @@ TEST_CASE("Every render quality tier sets every budget", "[runtime][render][tuni
     // High is the code's defaults; every other tier lists every field, so a new budget field cannot silently take
     // High's value on Low.
     const plana::runtime::RenderQualityTuningStore CodeStore;
-    const std::string& CodeTier = CodeStore.GetDefaultProfileName();
+    const std::string CodeTier{CodeStore.GetDefaultProfileName().GetText()};
     for (const plana::runtime::RenderQuality Tier : plana::core::EnumValues<plana::runtime::RenderQuality>) {
         const std::string TierName{plana::core::EnumName(Tier)};
         INFO("render_quality tier " << TierName);

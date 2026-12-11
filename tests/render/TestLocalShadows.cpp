@@ -212,7 +212,10 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     });
 
     // A tier without shadowed local lights draws no tile.
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"local_shadow_max_lights", 0}}, "Low"));
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
+        core::Json{{"local_shadow_max_lights", 0}},
+        runtime::RenderQualityProfileName(runtime::RenderQuality::Low)
+    ));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     CHECK(TargetRenderer->GetDevice().GetValidationStats().ErrorCount == 0u);

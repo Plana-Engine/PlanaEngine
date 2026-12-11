@@ -66,7 +66,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
     Engine.GetWorld().Each<world::EnvironmentComponent>([](world::EntityId, world::EnvironmentComponent& Environment) {
-        Environment.FogProfile.clear();
+        Environment.FogProfile = {};
     });
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);

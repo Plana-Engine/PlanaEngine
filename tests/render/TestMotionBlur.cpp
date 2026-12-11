@@ -109,10 +109,10 @@ TEST_CASE("Post-process profiles validate and apply motion blur settings", "[ren
                 {"motion_blur_sample_count", 16}}}}}
         }
     ));
-    CHECK_FALSE(Post.GetProfile("default").MotionBlurEnabled);
+    CHECK_FALSE(Post.GetProfile("default"_id).MotionBlurEnabled);
 
     render::RenderPostProcessSettings Applied{};
-    Post.GetProfile("chase").ApplyTo(Applied);
+    Post.GetProfile("chase"_id).ApplyTo(Applied);
     CHECK(Applied.MotionBlur.Enabled);
     CHECK(Applied.MotionBlur.ShutterFraction == 0.25f);
     CHECK(Applied.MotionBlur.MaxBlurRadiusPixels == 32.0f);

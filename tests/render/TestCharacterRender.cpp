@@ -205,9 +205,9 @@ TEST_CASE(
     // 1. Shipped config profiles were loaded and selected by EnvironmentComponent.
     CHECK(Engine.GetTuningDomainRegistry().HasDomain("toon"));
     CHECK(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
-    CHECK(Engine.GetToonTuning().HasProfile("closeup"));
-    CHECK(Engine.GetToonTuning().HasProfile("daylight"));
-    CHECK(Engine.GetPostProcessTuning().HasProfile("character_closeup"));
+    CHECK(Engine.GetToonTuning().HasProfile("closeup"_id));
+    CHECK(Engine.GetToonTuning().HasProfile("daylight"_id));
+    CHECK(Engine.GetPostProcessTuning().HasProfile("character_closeup"_id));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
@@ -508,13 +508,13 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
         Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}})
     );
     CHECK(Toon.GetRevision() > Revision0);
-    CHECK(Toon.GetProfile("").Shading.RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.GetProfile({}).Shading.RimStrength == Catch::Approx(0.9f));
     REQUIRE(Toon.PatchFromJson(
         core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}}
     ));
-    CHECK(Toon.GetProfile("").Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
-    CHECK(Toon.GetProfile("").Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
-    CHECK(Toon.GetProfile("missing_profile").Shading.RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.GetProfile({}).Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
+    CHECK(Toon.GetProfile({}).Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
+    CHECK(Toon.GetProfile("missing_profile"_id).Shading.RimStrength == Catch::Approx(0.9f));
 
     // Rejected patch leaves the store untouched (range validation + unknown keys).
     const u64 Revision1 = Toon.GetRevision();
@@ -527,20 +527,20 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
         core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}}
     ));
     CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, "x"));
+    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, "x"_id));
     CHECK(Toon.GetRevision() == Revision1);
-    CHECK_FALSE(Toon.HasProfile("x"));
+    CHECK_FALSE(Toon.HasProfile("x"_id));
 
     // Ramp rows map onto the 8 part-role atlas rows.
-    const render::RenderToonSettings Settings = Toon.GetProfile("").ToRenderSettings(Toon.GetRevision());
+    const render::RenderToonSettings Settings = Toon.GetProfile({}).ToRenderSettings(Toon.GetRevision());
     CHECK(Settings.RampRevision == Toon.GetRevision());
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].ShadowTint.x ==
-        Catch::Approx(Toon.GetProfile("").RampSkin.ShadowTint.x)
+        Catch::Approx(Toon.GetProfile({}).RampSkin.ShadowTint.x)
     );
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThreshold ==
-        Catch::Approx(Toon.GetProfile("").RampHair.ShadowThreshold)
+        Catch::Approx(Toon.GetProfile({}).RampHair.ShadowThreshold)
     );
 
     // JSON round trip preserves every profile.
@@ -571,7 +571,7 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
 
     render::RenderPostProcessSettings Applied{};
     Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
-    Post.GetProfile("cine").ApplyTo(Applied);
+    Post.GetProfile("cine"_id).ApplyTo(Applied);
     CHECK(Applied.ExposureCompensationEv == Catch::Approx(0.75f));
     CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));

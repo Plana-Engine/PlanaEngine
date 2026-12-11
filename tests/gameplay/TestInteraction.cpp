@@ -15,6 +15,8 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
+using plana::operator""_id;
+
 namespace {
 
 using namespace plana;
@@ -62,8 +64,8 @@ struct InteractionScene {
 
     void PressInteract() {
         platform::ResolvedInputActions Pressed{};
-        Pressed.ActionPressed["interact"] = true;
-        Pressed.ActionDown["interact"] = true;
+        Pressed.ActionPressed["interact"_id] = true;
+        Pressed.ActionDown["interact"_id] = true;
         REQUIRE(Engine.SubmitPlayerInput(1u, Pressed));
     }
 

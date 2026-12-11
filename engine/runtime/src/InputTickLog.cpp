@@ -6,7 +6,9 @@
 #include <array>
 #include <bit>
 #include <format>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Json.h"
 
@@ -52,8 +54,6 @@ namespace {
     return true;
 }
 
-constexpr std::string_view DefaultContextName = "Default";
-
 // Compares bits instead of adding +0, which compilers may fold away when they ignore signed zeros.
 [[nodiscard]] f32 WithoutNegativeZero(f32 Value) noexcept {
     return std::bit_cast<u32>(Value) == 0x80000000u ? 0.0f : Value;
@@ -74,22 +74,11 @@ void InputTickLog::ClearNegativeZeros(platform::ResolvedInputActions& Actions) n
 }
 
 void InputTickLog::Reset(u64 MaxTicks) {
-    Names.clear();
-    NameIndices.clear();
     Runs.clear();
     NameList.clear();
     AxisList.clear();
     TickCount = 0;
     MaxTickCount = MaxTicks;
-    (void)InternName(std::string(DefaultContextName));
-}
-
-u32 InputTickLog::InternName(const std::string& Name) {
-    const auto [It, Inserted] = NameIndices.try_emplace(Name, static_cast<u32>(Names.size()));
-    if (Inserted) {
-        Names.push_back(Name);
-    }
-    return It->second;
 }
 
 void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
@@ -97,27 +86,27 @@ void InputTickLog::StagePending(const platform::ResolvedInputActions& Actions, f
     PendingRun.SimDeltaSec = SimDeltaSec;
     PendingRun.MoveVector = WithoutNegativeZero(Actions.MoveVector);
     PendingRun.LookDelta = WithoutNegativeZero(Actions.LookDelta);
-    PendingRun.Context = InternName(Actions.ActiveContext);
+    PendingRun.Context = Actions.ActiveContext;
     PendingRun.UiOverlayActive = Actions.UiOverlayActive;
     PendingDown.clear();
     PendingPressed.clear();
     PendingAxes.clear();
     for (const auto& [Name, Down] : Actions.ActionDown) {
         if (Down) {
-            PendingDown.push_back(InternName(Name));
+            PendingDown.push_back(Name);
         }
     }
     for (const auto& [Name, Pressed] : Actions.ActionPressed) {
         if (Pressed) {
-            PendingPressed.push_back(InternName(Name));
+            PendingPressed.push_back(Name);
         }
     }
     for (const auto& [Name, Value] : Actions.Axes) {
-        PendingAxes.emplace_back(InternName(Name), WithoutNegativeZero(Value));
+        PendingAxes.emplace_back(Name, WithoutNegativeZero(Value));
     }
     std::ranges::sort(PendingDown);
     std::ranges::sort(PendingPressed);
-    std::ranges::sort(PendingAxes, {}, &std::pair<u32, f32>::first);
+    std::ranges::sort(PendingAxes, {}, &std::pair<core::StringId, f32>::first);
 }
 
 bool InputTickLog::PendingEqualsLastRun() const {
@@ -136,7 +125,7 @@ bool InputTickLog::PendingEqualsLastRun() const {
         return false;
     }
     for (usize Index = 0; Index < PendingAxes.size(); ++Index) {
-        const std::pair<u32, f32>& Stored = AxisList[Last.FirstAxis + Index];
+        const std::pair<core::StringId, f32>& Stored = AxisList[Last.FirstAxis + Index];
         if (Stored.first != PendingAxes[Index].first || !SameBits(Stored.second, PendingAxes[Index].second)) {
             return false;
         }
@@ -165,9 +154,6 @@ bool InputTickLog::Append(const platform::ResolvedInputActions& Actions, f64 Sim
     if (IsFull()) {
         return false;
     }
-    if (Names.empty()) {
-        Reset(MaxTickCount);
-    }
     StagePending(Actions, SimDeltaSec);
     if (PendingEqualsLastRun()) {
         ++Runs.back().Count;
@@ -184,7 +170,7 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
     OutActions.ActionPressed.clear();
     OutActions.Axes.clear();
     if (Found == Runs.begin() || Index >= TickCount) {
-        OutActions.ActiveContext = std::string(DefaultContextName);
+        OutActions.ActiveContext = platform::DefaultInputContext;
         OutActions.UiOverlayActive = false;
         OutActions.MoveVector = core::Vec2{0.0f, 0.0f};
         OutActions.LookDelta = core::Vec2{0.0f, 0.0f};
@@ -192,19 +178,19 @@ void InputTickLog::ReadTick(u64 Index, platform::ResolvedInputActions& OutAction
         return;
     }
     const Run& Source = *(Found - 1);
-    OutActions.ActiveContext = Names[Source.Context];
+    OutActions.ActiveContext = Source.Context;
     OutActions.UiOverlayActive = Source.UiOverlayActive;
     OutActions.MoveVector = Source.MoveVector;
     OutActions.LookDelta = Source.LookDelta;
     for (u32 Offset = 0; Offset < Source.DownCount; ++Offset) {
-        OutActions.ActionDown[Names[NameList[Source.FirstDown + Offset]]] = true;
+        OutActions.ActionDown[NameList[Source.FirstDown + Offset]] = true;
     }
     for (u32 Offset = 0; Offset < Source.PressedCount; ++Offset) {
-        OutActions.ActionPressed[Names[NameList[Source.FirstPressed + Offset]]] = true;
+        OutActions.ActionPressed[NameList[Source.FirstPressed + Offset]] = true;
     }
     for (u32 Offset = 0; Offset < Source.AxisCount; ++Offset) {
-        const std::pair<u32, f32>& Axis = AxisList[Source.FirstAxis + Offset];
-        OutActions.Axes[Names[Axis.first]] = Axis.second;
+        const std::pair<core::StringId, f32>& Axis = AxisList[Source.FirstAxis + Offset];
+        OutActions.Axes[Axis.first] = Axis.second;
     }
     OutSimDeltaSec = Source.SimDeltaSec;
 }
@@ -216,8 +202,8 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         if (!SameBits(Source.SimDeltaSec, DefaultSimDeltaSec)) {
             Entry["sim_delta_sec"] = Source.SimDeltaSec;
         }
-        if (Names[Source.Context] != DefaultContextName) {
-            Entry["context"] = Names[Source.Context];
+        if (Source.Context != platform::DefaultInputContext) {
+            Entry["context"] = Source.Context.GetText();
         }
         if (Source.UiOverlayActive) {
             Entry["ui_overlay"] = true;
@@ -234,7 +220,7 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
             }
             core::Json List = core::Json::MakeArray();
             for (u32 Offset = 0; Offset < Count; ++Offset) {
-                List.PushBack(Names[NameList[First + Offset]]);
+                List.PushBack(NameList[First + Offset].GetText());
             }
             Entry[Key] = std::move(List);
         };
@@ -243,8 +229,8 @@ core::Json InputTickLog::ToJson(f64 DefaultSimDeltaSec) const {
         if (Source.AxisCount != 0) {
             core::Json Axes = core::Json::MakeObject();
             for (u32 Offset = 0; Offset < Source.AxisCount; ++Offset) {
-                const std::pair<u32, f32>& Axis = AxisList[Source.FirstAxis + Offset];
-                Axes[Names[Axis.first]] = Axis.second;
+                const std::pair<core::StringId, f32>& Axis = AxisList[Source.FirstAxis + Offset];
+                Axes[Axis.first.GetText()] = Axis.second;
             }
             Entry["axes"] = std::move(Axes);
         }
@@ -284,7 +270,8 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
             return Fail("count", "must be a whole number of ticks, at least 1");
         }
         Actions = platform::ResolvedInputActions{};
-        Actions.ActiveContext = Entry.StringOr("context", DefaultContextName);
+        Actions.ActiveContext =
+            core::StringId::FromText(Entry.StringOr("context", platform::DefaultInputContext.GetText()));
         f64 SimDeltaSec = DefaultSimDeltaSec;
         if (Entry.Contains("sim_delta_sec")) {
             if (!Entry["sim_delta_sec"].IsNumber() || Entry["sim_delta_sec"].AsF64().value_or(0.0) < 0.0) {
@@ -310,7 +297,7 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
                 return Fail("down", "must be an array of action names");
             }
             for (const std::string& Name : NameScratch) {
-                Actions.ActionDown[Name] = true;
+                Actions.ActionDown[core::StringId::FromText(Name)] = true;
             }
         }
         NameScratch.clear();
@@ -319,7 +306,7 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
                 return Fail("pressed", "must be an array of action names");
             }
             for (const std::string& Name : NameScratch) {
-                Actions.ActionPressed[Name] = true;
+                Actions.ActionPressed[core::StringId::FromText(Name)] = true;
             }
         }
         if (Entry.Contains("axes")) {
@@ -330,7 +317,7 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
                 if (!Value.IsNumber()) {
                     return Fail("axes", std::format("'{}' must be a number", Name));
                 }
-                Actions.Axes[Name] = Value.AsF32().value_or(0.0f);
+                Actions.Axes[core::StringId::FromText(Name)] = Value.AsF32().value_or(0.0f);
             }
         }
         StagePending(Actions, SimDeltaSec);
