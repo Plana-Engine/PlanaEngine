@@ -183,10 +183,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     Engine.Shutdown();
 }
 
-TEST_CASE(
-    "Crowd skinning picks distance mesh/animation LOD (56 simultaneous humanoids)",
-    "[render][humanoid]"
-) {
+TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous humanoids)", "[render][humanoid]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;

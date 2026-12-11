@@ -76,7 +76,11 @@ public:
     void PlacePlayer(const core::WorldPosition64& Position, f32 YawDeg) {
         const core::Quat Facing = glm::angleAxis(glm::radians(YawDeg), core::Vec3{0.0f, 1.0f, 0.0f});
         Engine.GetWorld().SendRequest(
-            physics::TeleportRequest{.Target = Engine.GetWorld().MakeRef(Player), .Position = Position, .Rotation = Facing}
+            physics::TeleportRequest{
+                .Target = Engine.GetWorld().MakeRef(Player),
+                .Position = Position,
+                .Rotation = Facing
+            }
         );
     }
 
