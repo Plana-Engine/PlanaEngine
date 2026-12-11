@@ -1,6 +1,5 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <optional>
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
@@ -33,22 +32,24 @@ TEST_CASE("SidesOf gives each entity of a contact its own side, the normal point
     SimWorld.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
     SimWorld.AddOrReplace<physics::ColliderComponent>(Crate);
 
-    std::optional<physics::CollisionMessage> Landing;
+    physics::CollisionMessage Landing{};
+    bool Landed = false;
     constexpr f64 DeltaSec = 1.0 / 60.0;
-    for (i32 Tick = 0; Tick < 120 && !Landing.has_value(); ++Tick) {
+    for (i32 Tick = 0; Tick < 120 && !Landed; ++Tick) {
         SimWorld.ClearMessages();
         test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
         test::StepPhysics(Physics, SimWorld, DeltaSec);
         test::SyncPhysicsToWorld(Physics, SimWorld);
         for (const physics::CollisionMessage& Contact : SimWorld.ReadMessages<physics::CollisionMessage>()) {
             Landing = Contact;
+            Landed = true;
         }
     }
-    REQUIRE(Landing.has_value());
+    REQUIRE(Landed);
 
     i32 CrateSides = 0;
     i32 FloorSides = 0;
-    for (const physics::ContactSide& Side : physics::SidesOf(SimWorld, *Landing)) {
+    for (const physics::ContactSide& Side : physics::SidesOf(SimWorld, Landing)) {
         if (Side.Mine == Crate) {
             ++CrateSides;
             CHECK(Side.Other == Floor);
