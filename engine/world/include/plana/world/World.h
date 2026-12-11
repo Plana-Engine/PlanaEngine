@@ -53,10 +53,6 @@ public:
             PendingDespawns.push_back(Entity);
         }
     }
-    // True when Despawn(Entity) is queued for the next sync point (not when only an ancestor's is).
-    [[nodiscard]] bool IsDespawnQueued(EntityId Entity) const noexcept {
-        return std::ranges::find(PendingDespawns, Entity) != PendingDespawns.end();
-    }
     // Puts Value on Entity (replacing the one it holds) or takes ComponentType off it at the next sync point, after the
     // queued prefab spawns and before the despawns. All of an entity's queued edits apply together and must keep the
     // component rules (World::FindComponentRuleErrors: Requires, ConflictsWith); otherwise none applies, which is

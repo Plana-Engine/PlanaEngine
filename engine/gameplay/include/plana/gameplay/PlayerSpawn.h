@@ -58,8 +58,8 @@ using PlayerStartWorld =
 
 // The first free PlayerStart in entity order: free while no player's character (a Player's Controlled) stands within
 // PlayerStartOccupiedRadiusM of it. A scene without a PlayerStart, or with every one taken, is a scene or game bug:
-// the error is logged and fails an assert in builds with asserts, and there is no fallback place. A character
-// whose despawn is queued (Commands::Despawn) no longer takes a start, so a respawn may reuse the start it stood on.
+// the error is logged and fails an assert in builds with asserts, and there is no fallback place. A despawned
+// character frees its start once the despawn is applied (the next sync point), not in the tick that despawns it.
 [[nodiscard]] core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World);
 
 // gameplay.end_player_joins (Input stage): empties JoinedPlayers after the game's AddOnPlayerJoined systems.

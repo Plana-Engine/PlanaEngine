@@ -57,9 +57,6 @@ public:
     void Despawn(EntityId Entity) {
         Target->Despawn(Entity);
     }
-    [[nodiscard]] bool IsDespawnQueued(EntityId Entity) const noexcept {
-        return Target->IsDespawnQueued(Entity);
-    }
     template <ReflectableComponent ComponentType>
         requires(std::is_same_v<ComponentType, WriteTypes> || ...)
     void Insert(EntityId Entity, ComponentType Value) {

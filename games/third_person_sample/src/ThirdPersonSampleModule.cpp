@@ -51,9 +51,10 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
 
 // Spawns a PlayerMannequin at a free PlayerStart, puts Player in control of it and points the scene's camera that
-// followed Previous (or nobody) at it; nothing when there is no free start (FindPlayerStart reports it).
+// followed Previous (or nobody, an unset Previous) at it; nothing when there is no free start (FindPlayerStart
+// reports it).
 template <typename GameWorldType>
-void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& Player, world::EntityId Previous) {
+void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
     const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
         return;
@@ -61,7 +62,7 @@ void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& P
     gameplay::ThirdPersonCameraComponent* Camera = nullptr;
     WorldRef.template Each<gameplay::ThirdPersonCameraComponent>([&](world::EntityId /*Entity*/,
                                                                      gameplay::ThirdPersonCameraComponent& Rig) {
-        if (Camera == nullptr && WorldRef.Resolve(Rig.Target) == Previous) {
+        if (Camera == nullptr && Rig.Target.Id == Previous.Id) {
             Camera = &Rig;
         }
     });
@@ -79,25 +80,40 @@ void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& P
 
 // A joining player gets a PlayerMannequin at a free PlayerStart, and the camera that follows nobody yet follows it.
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    SpawnMannequinAtStart(WorldRef, Player, world::EntityId{});
+    SpawnMannequinAtStart(WorldRef, Player, world::EntityRef{});
 }
 
-using FallRespawnWorld = gameplay::GameWorld<
-    world::Reads<FallRespawnComponent, gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
+using FallDespawnWorld = gameplay::GameWorld<
+    world::Reads<FallRespawnComponent, world::TransformComponent, gameplay::PlayerComponent>,
+    world::Writes<FallRespawnPendingComponent>>;
 
-// A player whose character fell below its FallRespawn height gets a new one at a PlayerStart.
-void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
-    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*PlayerEntity*/, gameplay::PlayerComponent& Player) {
+// A player's character below its FallRespawn height is despawned, and the player is marked for a new one.
+void DespawnFallenCharacters(FallDespawnWorld& WorldRef) {
+    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId PlayerEntity,
+                                                 const gameplay::PlayerComponent& Player) {
         const world::EntityId Character = WorldRef.Resolve(Player.Controlled);
         const auto* const Fall = WorldRef.TryGet<FallRespawnComponent>(Character);
         const auto* const Transform = WorldRef.TryGet<world::TransformComponent>(Character);
         if (Fall != nullptr && Transform != nullptr && Transform->Position.Y < Fall->MinHeightM) {
-            // The old character goes (it takes no start from now on), and a new one starts at a PlayerStart.
             WorldRef.GetCommands().Despawn(Character);
-            SpawnMannequinAtStart(WorldRef, Player, Character);
+            WorldRef.GetCommands().Insert(PlayerEntity, FallRespawnPendingComponent{.Fallen = Player.Controlled});
         }
     });
+}
+
+using FallRespawnWorld = gameplay::GameWorld<
+    world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
+    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent, FallRespawnPendingComponent>>;
+
+// A later stage than the despawn, so the fallen character is gone: the marked player gets a new character at a
+// PlayerStart, like a joining one.
+void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
+    WorldRef.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
+        [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& Pending) {
+            SpawnMannequinAtStart(WorldRef, Player, Pending.Fallen);
+            WorldRef.GetCommands().template Remove<FallRespawnPendingComponent>(PlayerEntity);
+        }
+    );
 }
 
 }  // namespace
@@ -110,6 +126,17 @@ const core::TypeDescriptor& FallRespawnComponent::DescribeType() {
             "PlayerStart."
         )
             .Field("MinHeightM", &FallRespawnComponent::MinHeightM)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FallRespawnPendingComponent>(
+            "FallRespawnPending",
+            "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."
+        )
+            .Field("Fallen", &FallRespawnPendingComponent::Fallen, core::FieldFlags::Inspectable)
             .Build();
     return Descriptor;
 }
@@ -144,6 +171,7 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
     Components.RegisterComponent<CourseGoalComponent>();
     Components.RegisterComponent<CourseRunnerComponent>();
     Components.RegisterComponent<FallRespawnComponent>();
+    Components.RegisterComponent<FallRespawnPendingComponent>();
 }
 
 core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
@@ -153,7 +181,15 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         !Added) {
         return Added;
     }
-    // PrePhysics: a fallen character is replaced before physics places the new one.
+    // Input: a fallen character is despawned; the Input stage's sync point removes it.
+    world::SystemPlacement FallDespawn{};
+    FallDespawn.Name = "third_person_sample.fall_despawn";
+    FallDespawn.Stage = world::SystemStage::Input;
+    if (core::Result<void> Added = Systems.Add<FallDespawnWorld>(std::move(FallDespawn), DespawnFallenCharacters);
+        !Added) {
+        return Added;
+    }
+    // PrePhysics: the player gets its new character before physics places it.
     world::SystemPlacement Fall{};
     Fall.Name = "third_person_sample.fall_respawn";
     Fall.Stage = world::SystemStage::PrePhysics;
