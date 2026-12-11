@@ -10,6 +10,7 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
@@ -765,7 +766,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
         // [x, z] in the character frame: forward is -Z.
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};

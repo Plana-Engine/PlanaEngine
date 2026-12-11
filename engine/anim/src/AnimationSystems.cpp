@@ -25,6 +25,7 @@ using PrepareSystemWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,
@@ -52,9 +53,7 @@ using PrepareSystemWorld = world::SystemWorld<
     world::Takes<
         AnimationExternalDriveRequest,
         AnimationActionRequest,
-        AnimationUpperBodyActionRequest,
-        AnimationPostureRequest,
-        AnimationMovementRequest>>;
+        AnimationUpperBodyActionRequest>>;
 
 // The viewer (the active camera) and the engine profile's LOD distances, then AnimationEngine::Prepare. The last tick's
 // root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its own.
@@ -94,6 +93,7 @@ using StageSystemWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,
@@ -126,6 +126,7 @@ using FinishSystemWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,

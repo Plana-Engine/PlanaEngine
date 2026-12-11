@@ -25,8 +25,6 @@ struct TickRequests {
     std::map<world::EntityId, AnimationExternalDriveRequest> Drives;
     std::map<world::EntityId, std::string> Actions;
     std::map<world::EntityId, AnimationUpperBodyActionRequest> UpperBodyActions;
-    std::map<world::EntityId, LocomotionAnimationState> Postures;
-    std::map<world::EntityId, AnimationMovementRequest> Movements;
 };
 
 TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
@@ -45,14 +43,6 @@ TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
         const world::EntityId Key = TargetWorld.Resolve(Action.Target);
         Out.UpperBodyActions.insert_or_assign(Key, std::move(Action));
     }
-    // Physics posture and movement of this tick, the last one per entity.
-    for (const AnimationPostureRequest& Posture : TargetWorld.TakeRequests<AnimationPostureRequest>()) {
-        Out.Postures.insert_or_assign(TargetWorld.Resolve(Posture.Target), Posture.Posture);
-    }
-    for (const AnimationMovementRequest& Movement : TargetWorld.TakeRequests<AnimationMovementRequest>()) {
-        const world::EntityId Key = TargetWorld.Resolve(Movement.Target);
-        Out.Movements.insert_or_assign(Key, Movement);
-    }
     return Out;
 }
 
@@ -62,20 +52,11 @@ bool ApplyTickRequests(
     world::EntityId Entity,
     const AnimatorComponent* Animator,
     const AnimationGraphPlayerComponent* GraphPlayer,
+    LocomotionAnimationState Posture,
     bool Advancing,
     AnimatorRuntimeComponent& Run,
     SpringBoneRuntimeComponent* SpringRun
 ) {
-    if (const auto Posture = Requests.Postures.find(Entity); Posture != Requests.Postures.end()) {
-        Run.LocomotionState = Posture->second;
-    }
-    if (const auto Movement = Requests.Movements.find(Entity); Movement != Requests.Movements.end()) {
-        Run.LocalMoveVelocityMps = Movement->second.LocalMoveVelocityMps;
-        Run.LocomotionSpeedMps = Movement->second.LocomotionSpeedMps;
-        Run.LocalMoveInput = Movement->second.LocalMoveInput;
-        Run.LocalMoveLimits = Movement->second.LocalMoveLimits;
-        Run.Crouching = Movement->second.Crouching;
-    }
     // External clock drive: an advancing step plays it only when one was sent this tick, so a removed driver
     // releases the Animator on the next tick. Zero-dt refreshes keep the last tick's drive instead of falling back
     // to the Animator's clip for one frame.
@@ -105,7 +86,7 @@ bool ApplyTickRequests(
             Run.UpperBodyTimeSec = 0.0f;
             Run.ActiveUpperBodyAction.clear();
         }
-        ResolveTargetState(*Animator, GraphPlayer, Run);
+        ResolveTargetState(*Animator, GraphPlayer, Posture, Run);
     }
     return ExternalDrive;
 }
@@ -666,6 +647,7 @@ struct AnimationEngine::ImplState {
         Item.GraphPlayer = GraphPlayer;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
         Item.FootRun = TargetWorld.TryGet<FootPlacementRuntimeComponent>(Entity);
+        Item.Input = &LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity));
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
@@ -770,6 +752,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<AnimationGraphPlayerComponent>();
     TargetWorld.RegisterComponent<FootPlacementComponent>();
     TargetWorld.RegisterComponent<FootPlacementRuntimeComponent>();
+    TargetWorld.RegisterComponent<LocomotionInputRuntimeComponent>();
     TargetWorld.RegisterComponent<FootLockComponent>();
     TargetWorld.RegisterComponent<LocomotionLeanComponent>();
     TargetWorld.RegisterComponent<StrideWarpingComponent>();
@@ -785,8 +768,6 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
-    TargetWorld.RegisterRequest<AnimationPostureRequest>();
-    TargetWorld.RegisterRequest<AnimationMovementRequest>();
     TargetWorld.RegisterRequest<AnimationRagdollPoseRequest>();
     TargetWorld.RegisterMessage<AnimationNotifyMessage>();
 }
@@ -968,8 +949,10 @@ void AnimationEngine::Prepare(
         }
         AnimatorRuntimeComponent& Run = *CarriedPtr;
         auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(Entity);
+        const LocomotionAnimationState Posture =
+            LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity)).Posture;
         const bool ExternalDrive =
-            ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Advancing, Run, SpringRun);
+            ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Posture, Advancing, Run, SpringRun);
         SkinnedMeshRuntimeComponent& MeshRun = *TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(Entity);
 
         // Zero-copy LeaderPose followers reuse their leader's evaluated pose when the skeletons are content-hash
@@ -1081,6 +1064,7 @@ void AnimationEngine::Prepare(
         Item.ExternalDrive = ExternalDrive;
         Item.FootComponent = TargetWorld.TryGet<FootPlacementComponent>(Entity);
         Item.FootRun = TargetWorld.TryGet<FootPlacementRuntimeComponent>(Entity);
+        Item.Input = &LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity));
         Item.FootLock = TargetWorld.TryGet<FootLockComponent>(Entity);
         Item.Lean = TargetWorld.TryGet<LocomotionLeanComponent>(Entity);
         Item.StrideWarping = TargetWorld.TryGet<StrideWarpingComponent>(Entity);
@@ -1293,7 +1277,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     Run.BasePoses.clear();
     Run.ActiveState = LocomotionAnimationState::Ragdoll;
     Run.StateInitialized = true;
-    Run.LocomotionState = LocomotionAnimationState::Ragdoll;
     Run.TargetState = LocomotionAnimationState::Ragdoll;
     Run.TargetCustomStateName.clear();
     Run.ActionStateName.clear();

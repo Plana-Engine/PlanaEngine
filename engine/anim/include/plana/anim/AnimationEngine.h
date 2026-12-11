@@ -98,6 +98,7 @@ using AnimationStageWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,
@@ -124,6 +125,7 @@ using AnimationPrepareWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,
@@ -146,9 +148,7 @@ using AnimationPrepareWorld = world::SystemWorld<
     world::Takes<
         AnimationExternalDriveRequest,
         AnimationActionRequest,
-        AnimationUpperBodyActionRequest,
-        AnimationPostureRequest,
-        AnimationMovementRequest>>;
+        AnimationUpperBodyActionRequest>>;
 // anim.finish: also the bone sockets it places and the notifies it writes.
 using AnimationFinishWorld = world::SystemWorld<
     world::Reads<
@@ -160,6 +160,7 @@ using AnimationFinishWorld = world::SystemWorld<
         AnimationGraphPlayerComponent,
         FootPlacementComponent,
         FootPlacementRuntimeComponent,
+        LocomotionInputRuntimeComponent,
         FootLockComponent,
         LocomotionLeanComponent,
         StrideWarpingComponent,

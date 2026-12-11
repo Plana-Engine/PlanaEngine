@@ -190,7 +190,7 @@ void EvaluateAnimatedPose(
                     .Source = {},
                     .EventName = "StateFinished:" + FinishedName,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Run.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
                 }
             );
             // Only a one-shot action follows on_finish (the next tick plays what it leads to); a state the Animator

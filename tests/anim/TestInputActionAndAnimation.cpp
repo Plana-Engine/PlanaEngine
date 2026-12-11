@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -334,14 +335,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
-    World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps = 0.0f;
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps = 0.0f;
 
     AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
     const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const plana::core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
-    World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Player).LocomotionSpeedMps =
+    World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
     AnimationEngine.Step(World, Assets, Jobs, 0.25f, true);
     const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);

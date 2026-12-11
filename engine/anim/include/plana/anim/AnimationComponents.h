@@ -133,33 +133,6 @@ struct AnimationExternalDriveRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Target's body posture this tick as physics decides it (ragdoll, getting up, airborne), sent by
-// runtime.humanoid_post_physics. Grounded lets the Animator's CustomStateName and actions decide what plays. Taken by
-// anim.prepare; the last posture sent holds until the next one.
-struct AnimationPostureRequest {
-    world::EntityRef Target{};
-    LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Target's character movement this tick in the entity's local frame (x right, y forward), sent by
-// runtime.humanoid_post_physics from its CharacterController; blend spaces, foot locking and stride matching follow
-// it. Taken by anim.prepare; the last movement sent holds until the next one.
-struct AnimationMovementRequest {
-    world::EntityRef Target{};
-    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
-    f32 LocomotionSpeedMps = 0.0f;
-    // Move input turned into the local frame (length up to 1).
-    core::Vec2 LocalMoveInput{0.0f, 0.0f};
-    // The character's ground move rules (C++ only; not reflected).
-    core::GroundMoveLimits LocalMoveLimits{};
-    // Its mover crouches (CrouchPoseComponent poses it).
-    bool Crouching = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
 // Where Target's active ragdoll put its limbs after this tick's physics step, sent by runtime.humanoid_post_physics:
 // the skeleton takes these world poses instead of an animated pose. Taken by anim.ragdoll_pose right after.
 struct AnimationRagdollPoseRequest {
@@ -204,6 +177,33 @@ struct FootPlacementRuntimeComponent {
     core::Vec3 RightFootTargetModel{0.0f, 0.0f, 0.0f};
     core::Vec3 LeftFootNormalModel{0.0f, 1.0f, 0.0f};
     core::Vec3 RightFootNormalModel{0.0f, 1.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// How the character's physics leaves it this tick, for its animation: the posture (ragdoll, getting up, airborne),
+// whether its feet stand on the ground, and its movement in the entity's local frame. runtime.humanoid_post_physics
+// decides them once from the CharacterController and Ragdoll and is the only writer (AGENTS.md rule `write-owner`);
+// the next tick's anim.prepare and the foot probe read them. The values hold until the next write: an entity nothing
+// moves stands Grounded, still, on its feet.
+struct LocomotionInputRuntimeComponent {
+    using WriteKey = runtime::RuntimeWriteKey;
+    using RuntimeOf = AnimatorComponent;
+
+    // Grounded lets the Animator's CustomStateName and actions decide what plays.
+    LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;
+    // The feet stand on the ground (foot placement may plant them): not in a ragdoll, not moved by game code, and on
+    // the ground or stepping down stairs.
+    bool OnGround = true;
+    // Planar speed, character-local velocity [x, z] driving the 2D blend space (core::Axis: forward -Z, right +X),
+    // the direction it is asked to go (length 0 = no input, up to 1) and the ground rules its mover follows (zero
+    // when nothing moves it by them; motion matching steps them forward to predict the path; C++ only).
+    f32 LocomotionSpeedMps = 0.0f;
+    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
+    core::Vec2 LocalMoveInput{0.0f, 0.0f};
+    core::GroundMoveLimits LocalMoveLimits{};
+    // Its mover crouches (CrouchPoseComponent poses it).
+    bool Crouching = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

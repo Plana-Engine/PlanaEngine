@@ -61,8 +61,8 @@ using HumanoidPostPhysicsWorld = world::SystemWorld<
         world::FixedTime,
         physics::PhysicsWorld,
         RenderTuningService>,
-    world::Writes<anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
-    world::Sends<anim::AnimationMovementRequest, anim::AnimationPostureRequest, anim::AnimationRagdollPoseRequest>>;
+    world::Writes<anim::LocomotionInputRuntimeComponent, anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
+    world::Sends<anim::AnimationRagdollPoseRequest>>;
 
 [[nodiscard]] std::string LookupExpectedSkeletonForMesh(
     const asset::AssetManager& Assets,
@@ -116,108 +116,104 @@ bool LooksGrounded(
     return Physics.RaycastClosest(Ray).Hit;
 }
 
-// Posture and movement this tick sends to the animation, per entity (foot placement reads them before anim.prepare
-// applies them).
-struct CharacterMotion {
+// The body posture the animation plays and whether the feet stand on the ground (foot placement may plant them),
+// decided once per tick from the CharacterController (null without one) and the Ragdoll.
+struct BodyPosture {
     anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
-    f32 LocomotionSpeedMps = 0.0f;
+    bool OnGround = true;
 };
-using CharacterMotions = std::map<world::EntityId, CharacterMotion>;
 
-[[nodiscard]] anim::LocomotionAnimationState RagdollPosture(const physics::RagdollRuntimeComponent& RagdollRun) {
-    if (RagdollRun.IsPhysicsActive()) {
-        return anim::LocomotionAnimationState::Ragdoll;
+[[nodiscard]] BodyPosture DecideBodyPosture(
+    const HumanoidPostPhysicsWorld& ActiveWorld,
+    const physics::PhysicsWorld& Physics,
+    world::EntityId Entity,
+    const world::TransformComponent& Transform,
+    const physics::CharacterControllerRuntimeComponent* CharacterRun
+) {
+    const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
+    const auto CharacterIn = [&](physics::CharacterMovementState State) {
+        return CharacterRun != nullptr && CharacterRun->State == State;
+    };
+    if (CharacterIn(physics::CharacterMovementState::Ragdoll) ||
+        (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
+        return BodyPosture{.Posture = anim::LocomotionAnimationState::Ragdoll, .OnGround = false};
     }
-    if (RagdollRun.IsRecovering()) {
-        return (RagdollRun.State == physics::RagdollState::RecoveringFront) ? anim::LocomotionAnimationState::GetUpFront
-                                                                            : anim::LocomotionAnimationState::GetUpBack;
+    if (CharacterIn(physics::CharacterMovementState::RecoveringFromRagdoll) ||
+        (RagdollRun != nullptr && RagdollRun->IsRecovering())) {
+        const bool Front = RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::RecoveringFront;
+        return BodyPosture{
+            .Posture = Front ? anim::LocomotionAnimationState::GetUpFront : anim::LocomotionAnimationState::GetUpBack,
+            .OnGround = false,
+        };
     }
-    return anim::LocomotionAnimationState::Grounded;
+    if (CharacterRun == nullptr) {
+        return BodyPosture{};
+    }
+    // Moved by game code: the Animator's CustomStateName and actions decide what plays, and nothing plants the feet.
+    if (ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) ||
+        CharacterIn(physics::CharacterMovementState::ExternalControl)) {
+        return BodyPosture{.Posture = anim::LocomotionAnimationState::Grounded, .OnGround = false};
+    }
+    const bool OnGround = LooksGrounded(Physics, Entity, Transform, *CharacterRun);
+    // The push-off before a delayed jump plays as part of the jump clip.
+    const bool Airborne = CharacterRun->JumpTakeoffTimerSec > 0.0f || !OnGround;
+    return BodyPosture{
+        .Posture = Airborne ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded,
+        .OnGround = OnGround,
+    };
 }
 
-// Sends CharacterController movement and posture to the animation (AnimationMovementRequest, AnimationPostureRequest),
-// and the ragdoll posture of NPCs without a CharacterController.
-[[nodiscard]] CharacterMotions SendCharacterMotion(
-    HumanoidPostPhysicsWorld& ActiveWorld,
-    const physics::PhysicsWorld& Physics
-) {
-    CharacterMotions Sent;
+// Writes each animated character's LocomotionInputRuntimeComponent: its CharacterController's movement and posture,
+// and the ragdoll posture of NPCs without a CharacterController. Values hold while nothing writes them.
+void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
+    ActiveWorld.MatchRuntimeComponents<anim::LocomotionInputRuntimeComponent>();
     ActiveWorld.Each<
         world::TransformComponent,
         physics::CharacterControllerComponent,
         physics::CharacterControllerRuntimeComponent,
-        anim::AnimatorComponent>([&](world::EntityId Entity,
-                                     const world::TransformComponent& Transform,
-                                     const physics::CharacterControllerComponent& Character,
-                                     const physics::CharacterControllerRuntimeComponent& CharacterRun,
-                                     const anim::AnimatorComponent& /*Animator*/) {
+        anim::LocomotionInputRuntimeComponent>([&](world::EntityId Entity,
+                                                   const world::TransformComponent& Transform,
+                                                   const physics::CharacterControllerComponent& Character,
+                                                   const physics::CharacterControllerRuntimeComponent& CharacterRun,
+                                                   anim::LocomotionInputRuntimeComponent& Input) {
         if (!Character.Enabled) {
             return;
         }
-        anim::AnimationMovementRequest Movement{.Target = ActiveWorld.MakeRef(Entity)};
         const core::Vec3 LocalVelocity =
             glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
-        Movement.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
-        Movement.LocomotionSpeedMps =
-            std::min(CharacterRun.HorizontalSpeedMps, glm::length(Movement.LocalMoveVelocityMps));
+        Input.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
+        Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityMps));
         // No CharacterMoveInput: no intent, so LocalMoveInput stays zero.
+        Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
         if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
             const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
             const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
                 core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
             const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
-            Movement.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+            Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
         }
-        Movement.LocalMoveLimits =
+        Input.LocalMoveLimits =
             physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
-        Movement.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
-
-        const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
-        anim::LocomotionAnimationState Posture = anim::LocomotionAnimationState::Grounded;
-        if (CharacterRun.State == physics::CharacterMovementState::Ragdoll ||
-            (RagdollRun != nullptr && RagdollRun->IsPhysicsActive())) {
-            Posture = anim::LocomotionAnimationState::Ragdoll;
-        } else if (
-            CharacterRun.State == physics::CharacterMovementState::RecoveringFromRagdoll ||
-            (RagdollRun != nullptr && RagdollRun->IsRecovering())
-        ) {
-            Posture = (RagdollRun != nullptr && RagdollRun->State == physics::RagdollState::RecoveringFront)
-                ? anim::LocomotionAnimationState::GetUpFront
-                : anim::LocomotionAnimationState::GetUpBack;
-        } else if (
-            !ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) &&
-            CharacterRun.State != physics::CharacterMovementState::ExternalControl &&
-            // The push-off before a delayed jump plays as part of the jump clip.
-            (CharacterRun.JumpTakeoffTimerSec > 0.0f || !LooksGrounded(Physics, Entity, Transform, CharacterRun))
-        ) {
-            Posture = anim::LocomotionAnimationState::Jumping;
-        }
-        // Otherwise on the ground, or moved by game code (ExternalControl): the Animator's CustomStateName
-        // and actions decide what plays.
-        Sent[Entity] = CharacterMotion{.Posture = Posture, .LocomotionSpeedMps = Movement.LocomotionSpeedMps};
-        ActiveWorld.SendRequest(Movement);
-        ActiveWorld.SendRequest(
-            anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
-        );
+        Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
+        const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, &CharacterRun);
+        Input.Posture = Body.Posture;
+        Input.OnGround = Body.OnGround;
     });
 
     // Ragdoll posture of NPCs without a CharacterController.
-    ActiveWorld.Each<physics::RagdollRuntimeComponent>([&](world::EntityId Entity,
-                                                           const physics::RagdollRuntimeComponent& RagdollRun) {
-        if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
-            return;
+    ActiveWorld.Each<world::TransformComponent, physics::RagdollRuntimeComponent, anim::LocomotionInputRuntimeComponent>(
+        [&](world::EntityId Entity,
+            const world::TransformComponent& Transform,
+            const physics::RagdollRuntimeComponent& /*RagdollRun*/,
+            anim::LocomotionInputRuntimeComponent& Input) {
+            if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
+                return;
+            }
+            const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, nullptr);
+            Input.Posture = Body.Posture;
+            Input.OnGround = Body.OnGround;
         }
-        const anim::LocomotionAnimationState Posture = RagdollPosture(RagdollRun);
-        const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
-        Sent[Entity] = CharacterMotion{
-            .Posture = Posture,
-            .LocomotionSpeedMps = Run != nullptr ? Run->LocomotionSpeedMps : 0.0f,
-        };
-        ActiveWorld.SendRequest(
-            anim::AnimationPostureRequest{.Target = ActiveWorld.MakeRef(Entity), .Posture = Posture}
-        );
-    });
-    return Sent;
+    );
 }
 
 // Sends where each active ragdoll put its limbs to the animation (anim.ragdoll_pose poses the skeleton with them).
@@ -264,7 +260,6 @@ void SendRagdollPoses(HumanoidPostPhysicsWorld& ActiveWorld, const physics::Phys
 void SolveFootPlacement(
     HumanoidPostPhysicsWorld& ActiveWorld,
     const physics::PhysicsWorld& Physics,
-    const CharacterMotions& Motions,
     f32 StepDeltaSec,
     bool DrawHumanoidDebug
 ) {
@@ -292,28 +287,11 @@ void SolveFootPlacement(
             if (!(StepDeltaSec > 0.0f)) {
                 return;
             }
-            const auto* CharacterRun = ActiveWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
-            const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
-            const bool InRagdoll =
-                (RagdollRun != nullptr && (RagdollRun->IsPhysicsActive() || RagdollRun->IsRecovering())) ||
-                (CharacterRun != nullptr &&
-                 (CharacterRun->State == physics::CharacterMovementState::Ragdoll ||
-                  CharacterRun->State == physics::CharacterMovementState::RecoveringFromRagdoll));
-
-            const bool ExternallyControlled = ActiveWorld.Has<physics::CharacterExternalControlComponent>(Entity) ||
-                (CharacterRun != nullptr && CharacterRun->State == physics::CharacterMovementState::ExternalControl);
-            // This tick's posture and speed (sent to anim.prepare, which has not applied them yet).
-            const auto Motion = Motions.find(Entity);
-            const anim::LocomotionAnimationState Posture =
-                Motion != Motions.end() ? Motion->second.Posture : Run->LocomotionState;
-            const f32 LocomotionSpeedMps =
-                Motion != Motions.end() ? Motion->second.LocomotionSpeedMps : Run->LocomotionSpeedMps;
-            const f32 MaxIkSpeed = Foot.MaxSpeedMps;
-            const bool GroundedEligible = Foot.Enabled && !InRagdoll &&
-                ((CharacterRun != nullptr)
-                     ? (LooksGrounded(Physics, Entity, Transform, *CharacterRun) && !ExternallyControlled)
-                     : (Posture == anim::LocomotionAnimationState::Grounded)) &&
-                LocomotionSpeedMps < MaxIkSpeed;
+            // Planted only on the ground (as runtime decided this tick) and below the foot IK's top speed.
+            const anim::LocomotionInputRuntimeComponent* Input =
+                ActiveWorld.TryGet<anim::LocomotionInputRuntimeComponent>(Entity);
+            const bool GroundedEligible =
+                Foot.Enabled && Input != nullptr && Input->OnGround && Input->LocomotionSpeedMps < Foot.MaxSpeedMps;
 
             if (GroundedEligible) {
                 const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
@@ -376,9 +354,7 @@ void SolveFootPlacement(
                 const bool HitR = ProbeFoot(RightFootXz, RightDeltaY, RightNormal);
                 // A foot on a stair also stands on the tread under its toes, and a swinging foot rises before it
                 // reaches the edge of the next tread.
-                const core::Vec3 TravelMps = (CharacterRun != nullptr)
-                    ? glm::inverse(Transform.Rotation) * (CharacterRun->VelocityMps - CharacterRun->BlockedVelocityMps)
-                    : core::Vec3{0.0f};
+                const core::Vec3 TravelMps{Input->LocalMoveVelocityMps.x, 0.0f, Input->LocalMoveVelocityMps.y};
                 const auto RaiseToToes = [&](const core::Vec3& FootModelXz,
                                              const core::Vec3& PreviousFootModel,
                                              const core::Vec3& Normal,
@@ -547,12 +523,11 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
-    const CharacterMotions Motions = SendCharacterMotion(ActiveWorld, Physics);
+    WriteLocomotionInput(ActiveWorld, Physics);
     SendRagdollPoses(ActiveWorld, Physics);
     SolveFootPlacement(
         ActiveWorld,
         Physics,
-        Motions,
         static_cast<f32>(ActiveWorld.GetResource<world::FixedTime>().DeltaSec),
         ActiveWorld.GetResource<RenderTuningService>().Store->GetParams().DrawHumanoidSkeleton
     );

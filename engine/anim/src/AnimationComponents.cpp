@@ -299,6 +299,48 @@ const core::TypeDescriptor& FootPlacementRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LocomotionInputRuntimeComponent>(
+            "LocomotionInputRuntime",
+            "Posture and movement the character's physics leaves it in, for its animation (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .EnumField("Posture", &LocomotionInputRuntimeComponent::Posture, core::FieldFlags::Inspectable, "Posture")
+            .Field(
+                "OnGround",
+                &LocomotionInputRuntimeComponent::OnGround,
+                core::FieldFlags::Inspectable,
+                "The feet stand on the ground"
+            )
+            .Field(
+                "LocomotionSpeedMps",
+                &LocomotionInputRuntimeComponent::LocomotionSpeedMps,
+                core::FieldFlags::Inspectable,
+                "Ground speed"
+            )
+            .Field(
+                "LocalMoveVelocityMps",
+                &LocomotionInputRuntimeComponent::LocalMoveVelocityMps,
+                core::FieldFlags::Inspectable,
+                "Local velocity (x right, y forward)"
+            )
+            .Field(
+                "LocalMoveInput",
+                &LocomotionInputRuntimeComponent::LocalMoveInput,
+                core::FieldFlags::Inspectable,
+                "Local move input"
+            )
+            .Field(
+                "Crouching",
+                &LocomotionInputRuntimeComponent::Crouching,
+                core::FieldFlags::Inspectable,
+                "The mover crouches"
+            )
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("LookAtIk", "Head / neck / chest look-at IK toward a world point")
@@ -480,7 +522,6 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             "motion"
         )
             .MarkRuntimeOnly()
-            .EnumField("LocomotionState", &AnimatorRuntimeComponent::LocomotionState, TelemetryFlags)
             .Field("ActionStateName", &AnimatorRuntimeComponent::ActionStateName, TelemetryFlags)
             .EnumField("TargetState", &AnimatorRuntimeComponent::TargetState, TelemetryFlags)
             .Field("TargetCustomStateName", &AnimatorRuntimeComponent::TargetCustomStateName, TelemetryFlags)
@@ -491,10 +532,6 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("CurrentTimeSec", &AnimatorRuntimeComponent::CurrentTimeSec, TelemetryFlags)
             .Field("NormalizedPhase", &AnimatorRuntimeComponent::NormalizedPhase, TelemetryFlags)
             .Field("UpperBodyTimeSec", &AnimatorRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
-            .Field("LocomotionSpeedMps", &AnimatorRuntimeComponent::LocomotionSpeedMps, TelemetryFlags)
-            .Field("LocalMoveVelocityMps", &AnimatorRuntimeComponent::LocalMoveVelocityMps, TelemetryFlags)
-            .Field("LocalMoveInput", &AnimatorRuntimeComponent::LocalMoveInput, TelemetryFlags)
-            .Field("Crouching", &AnimatorRuntimeComponent::Crouching, TelemetryFlags)
             .Field("BlinkTimerSec", &AnimatorRuntimeComponent::BlinkTimerSec, TelemetryFlags)
             .Field("ExternalDriveApplied", &AnimatorRuntimeComponent::ExternalDriveApplied, TelemetryFlags)
             .Field("ExternalClipPath", &AnimatorRuntimeComponent::ExternalClipPath, TelemetryFlags)
@@ -551,13 +588,13 @@ const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
 void ResolveTargetState(
     const AnimatorComponent& Animator,
     const AnimationGraphPlayerComponent* GraphPlayer,
+    LocomotionAnimationState Posture,
     AnimatorRuntimeComponent& Run
 ) {
-    if (Run.LocomotionState != LocomotionAnimationState::Grounded &&
-        Run.LocomotionState != LocomotionAnimationState::CustomState) {
+    if (Posture != LocomotionAnimationState::Grounded && Posture != LocomotionAnimationState::CustomState) {
         Run.ActionStateName.clear();
         Run.ActionRestart = false;
-        Run.TargetState = Run.LocomotionState;
+        Run.TargetState = Posture;
         Run.TargetCustomStateName.clear();
     } else if (!Run.ActionStateName.empty()) {
         Run.TargetState = LocomotionAnimationState::CustomState;
@@ -628,18 +665,6 @@ const core::TypeDescriptor& AnimationExternalDriveRequest::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& AnimationPostureRequest::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<AnimationPostureRequest>(
-            "AnimationPostureRequest",
-            "Body posture this tick as physics decides it (ragdoll, getting up, airborne)"
-        )
-            .Field("Target", &AnimationPostureRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
-            .EnumField("Posture", &AnimationPostureRequest::Posture, core::FieldFlags::Default, "Posture")
-            .Build();
-    return Description;
-}
-
 const core::TypeDescriptor& AnimationRagdollPoseRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationRagdollPoseRequest>(
@@ -647,36 +672,6 @@ const core::TypeDescriptor& AnimationRagdollPoseRequest::DescribeType() {
             "Limb world poses of an active ragdoll after this tick's physics step"
         )
             .Field("Target", &AnimationRagdollPoseRequest::Target, core::FieldFlags::Default, "Entity with a Ragdoll")
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& AnimationMovementRequest::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<AnimationMovementRequest>(
-            "AnimationMovementRequest",
-            "Character movement this tick in the entity's local frame"
-        )
-            .Field("Target", &AnimationMovementRequest::Target, core::FieldFlags::Default, "Entity with an Animator")
-            .Field(
-                "LocalMoveVelocityMps",
-                &AnimationMovementRequest::LocalMoveVelocityMps,
-                core::FieldFlags::Default,
-                "Local velocity (x right, y forward)"
-            )
-            .Field(
-                "LocomotionSpeedMps",
-                &AnimationMovementRequest::LocomotionSpeedMps,
-                core::FieldFlags::Default,
-                "Ground speed"
-            )
-            .Field(
-                "LocalMoveInput",
-                &AnimationMovementRequest::LocalMoveInput,
-                core::FieldFlags::Default,
-                "Local move input"
-            )
-            .Field("Crouching", &AnimationMovementRequest::Crouching, core::FieldFlags::Default, "The mover crouches")
             .Build();
     return Description;
 }
