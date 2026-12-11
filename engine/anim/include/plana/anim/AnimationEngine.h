@@ -145,10 +145,7 @@ using AnimationPrepareWorld = world::SystemWorld<
         SpringBoneRuntimeComponent,
         world::BoneSocketRuntimeComponent>,
     world::Sends<>,
-    world::Takes<
-        AnimationExternalDriveRequest,
-        AnimationActionRequest,
-        AnimationUpperBodyActionRequest>>;
+    world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 // anim.finish: also the bone sockets it places and the notifies it writes.
 using AnimationFinishWorld = world::SystemWorld<
     world::Reads<

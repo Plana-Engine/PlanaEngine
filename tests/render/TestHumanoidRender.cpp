@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
-#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/Json.h"

@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
-#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"

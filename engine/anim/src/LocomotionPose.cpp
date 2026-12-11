@@ -815,7 +815,8 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Input.LocomotionSpeedMps > 0.02f) {
         return core::YawForwardXz(0.0f) * Input.LocomotionSpeedMps;
     }
-    return glm::length(Input.LocalMoveInput) > 0.05f ? core::YawForwardXz(0.0f) * glm::length(VelocityMps) : VelocityMps;
+    return glm::length(Input.LocalMoveInput) > 0.05f ? core::YawForwardXz(0.0f) * glm::length(VelocityMps)
+                                                     : VelocityMps;
 }
 
 }  // namespace

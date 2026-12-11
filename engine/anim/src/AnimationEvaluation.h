@@ -188,7 +188,8 @@ struct EvaluationWorkItem {
     const FootPlacementComponent* FootComponent = nullptr;
     // What the runtime foot probe solved last; null until it ran (then foot placement is off this tick).
     const FootPlacementRuntimeComponent* FootRun = nullptr;
-    // How the character's physics leaves it (posture, movement); LocomotionInputOr's default until runtime first wrote it.
+    // How the character's physics leaves it (posture, movement); LocomotionInputOr's default until runtime first wrote
+    // it.
     const LocomotionInputRuntimeComponent* Input = nullptr;
     const FootLockComponent* FootLock = nullptr;
     const LocomotionLeanComponent* Lean = nullptr;

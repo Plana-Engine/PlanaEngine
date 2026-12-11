@@ -32,9 +32,8 @@ struct AnimatorRuntimeComponent {
     // again from the beginning.
     std::string ActionStateName;
     bool ActionRestart = false;
-    // The state anim.state plays this tick, resolved from the posture (LocomotionInputRuntimeComponent), ActionStateName
-    // and the Animator's
-    // CustomStateName (TargetCustomStateName is set only for CustomState).
+    // The state anim.state plays this tick, resolved from the posture (LocomotionInputRuntimeComponent),
+    // ActionStateName and the Animator's CustomStateName (TargetCustomStateName is set only for CustomState).
     LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
     std::string TargetCustomStateName;
     // The one-shot upper-body layer playing (AnimationUpperBodyActionRequest), empty when none, and the upper-body

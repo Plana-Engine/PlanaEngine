@@ -201,19 +201,20 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
     });
 
     // Ragdoll posture of NPCs without a CharacterController.
-    ActiveWorld.Each<world::TransformComponent, physics::RagdollRuntimeComponent, anim::LocomotionInputRuntimeComponent>(
-        [&](world::EntityId Entity,
-            const world::TransformComponent& Transform,
-            const physics::RagdollRuntimeComponent& /*RagdollRun*/,
-            anim::LocomotionInputRuntimeComponent& Input) {
-            if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
-                return;
+    ActiveWorld
+        .Each<world::TransformComponent, physics::RagdollRuntimeComponent, anim::LocomotionInputRuntimeComponent>(
+            [&](world::EntityId Entity,
+                const world::TransformComponent& Transform,
+                const physics::RagdollRuntimeComponent& /*RagdollRun*/,
+                anim::LocomotionInputRuntimeComponent& Input) {
+                if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
+                    return;
+                }
+                const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, nullptr);
+                Input.Posture = Body.Posture;
+                Input.OnGround = Body.OnGround;
             }
-            const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, nullptr);
-            Input.Posture = Body.Posture;
-            Input.OnGround = Body.OnGround;
-        }
-    );
+        );
 }
 
 // Sends where each active ragdoll put its limbs to the animation (anim.ragdoll_pose poses the skeleton with them).

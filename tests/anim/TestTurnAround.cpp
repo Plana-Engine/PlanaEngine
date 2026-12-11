@@ -6,8 +6,8 @@
 #include <string>
 
 #include "AnimationWriteKey.h"
-#include "TestConsoleSilence.h"
 #include "RuntimeWriteKey.h"
+#include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationGraph.h"
@@ -195,7 +195,8 @@ TEST_CASE(
     // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
     Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
-    Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Crouched.Entity).Crouching = true;
+    Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Crouched.Entity).Crouching =
+        true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         Crouched.Step(1.6f);
     }

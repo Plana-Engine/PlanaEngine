@@ -50,10 +50,7 @@ using PrepareSystemWorld = world::SystemWorld<
         AnimationEngine,
         asset::AssetManager>,
     world::Sends<>,
-    world::Takes<
-        AnimationExternalDriveRequest,
-        AnimationActionRequest,
-        AnimationUpperBodyActionRequest>>;
+    world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
 // The viewer (the active camera) and the engine profile's LOD distances, then AnimationEngine::Prepare. The last tick's
 // root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its own.
