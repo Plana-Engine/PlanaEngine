@@ -2110,7 +2110,7 @@ TEST_CASE("AgentIpcClient refuses requests before it is connected", "[agent][ipc
 }
 
 TEST_CASE(
-    "--connect-running finds the newest running engine, skips files crashed engines left and finds it again",
+    "An agent started apart finds the newest running engine, skips files crashed engines left and finds it again",
     "[agent][ipc][mcp]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
