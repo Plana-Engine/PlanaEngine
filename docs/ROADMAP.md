@@ -395,9 +395,9 @@ flowchart TB
   UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
   없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
   `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
-- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`/`ComputedNode`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
+- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
   시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
-  Bevy와 다른 점은 별도 UI 월드, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
+  Bevy와 다른 점은 별도 UI 월드, 배치 결과 `ComputedNode` 대신 엔진 상태 규칙의 `NodeRuntime`, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
   - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
     이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
@@ -416,13 +416,16 @@ flowchart TB
   - `UiTransition`: 호버·누름 상태 변화와 화면 열기·닫기 페이드·슬라이드를 UI 시계로 진행.
     Headless 테스트는 UI 시계를 직접 정해 애니메이션 중간 프레임 Golden도 결정적으로 비교
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
+  - 해상도 대응: 길이는 1920×1080 기준 픽셀이고 `UiScale`이 화면에 맞춰 가로·세로 중 작은 비율 × 사용자 UI 크기로 늘이며, 남는 축은 퍼센트·flex가 채움.
+    UI 루트는 `UiSafeArea`(창의 노치·둥근 모서리 + TV 오버스캔) 안에 배치 (완료)
+  - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.
 - **완료 조건 밖 후보**
-  - 여러 기기 대응: 해상도·DPI 배율 단위, 화면 비율별 앵커, 안전 영역(노치·TV 오버스캔), 터치 입력과 최소 터치 크기
+  - 여러 기기 대응: DPI 배율, 터치 입력과 최소 터치 크기
   - 게임패드 마무리: 마지막으로 쓴 입력 장치에 맞춘 버튼 안내 아이콘 바꾸기와 진동(럼블).
     게임패드 버튼·스틱·데드존 입력과 연결·해제는 이미 있습니다(`content/config/input_actions.json`).
   - 디자이너가 만드는 키프레임 UI 클립(`UiAnimation`)

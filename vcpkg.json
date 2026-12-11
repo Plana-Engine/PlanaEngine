@@ -33,7 +33,8 @@
     "volk",
     "vulkan-headers",
     "vulkan-memory-allocator",
-    "vulkan-validationlayers"
+    "vulkan-validationlayers",
+    "yoga"
   ],
   "features": {
     "cooker": {
