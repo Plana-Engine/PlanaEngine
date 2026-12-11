@@ -10,6 +10,7 @@
 #include <span>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "CameraLensSystems.h"
@@ -75,6 +76,9 @@ struct RenderExtractContext {
     u64 LatestTick = 0;
     // RenderExtractor::ReportedUnskinnedModels.
     std::unordered_set<std::string>& ReportedUnskinnedModels;
+    // The active camera and where it is drawn, when that is not its blend between ticks (a rig's look turned ahead of
+    // the ticks). Its ChildOf descendants hang on it as drawn (ResolveDrawTransform).
+    std::optional<std::pair<world::EntityId, world::GlobalTransformComponent>> DrawnCamera{};
 };
 
 // The MaterialOverride of Entity, or the defaults (the mesh's own material, untinted) without one.
@@ -109,11 +113,11 @@ f64 FrameInterpolationAlpha(const RenderExtractWorld& ActiveWorld) {
     return Time != nullptr ? Time->InterpolationAlpha : 1.0;
 }
 
-// The pose Entity is drawn at: its GlobalTransform blended from where it was when the latest tick started
-// (GlobalTransformRuntimeComponent) by InterpolationAlpha, so a screen faster than the tick rate moves evenly.
-// The tick pose as is when the frame shows the latest tick, when the entity has no record from right before that tick
-// (spawned by it, restored world), or when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
-world::GlobalTransformComponent ResolveDrawTransform(
+// Entity's GlobalTransform blended from where it was when the latest tick started (GlobalTransformRuntimeComponent) by
+// InterpolationAlpha, so a screen faster than the tick rate moves evenly. The tick pose as is when the frame shows the
+// latest tick, when the entity has no record from right before that tick (spawned by it, restored world), or when it
+// jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
+world::GlobalTransformComponent BlendBetweenTicks(
     const RenderExtractContext& Context,
     world::EntityId Entity,
     const world::GlobalTransformComponent& Current
@@ -135,6 +139,44 @@ world::GlobalTransformComponent ResolveDrawTransform(
     Drawn.Position = Previous->Position.Translated(Current.Position.OffsetFrom(Previous->Position) * Alpha);
     Drawn.Rotation = core::SlerpShortest(Previous->Rotation, Current.Rotation, static_cast<f32>(Alpha));
     Drawn.Scale = glm::mix(Previous->Scale, Current.Scale, static_cast<f32>(Alpha));
+    return Drawn;
+}
+
+// The pose Entity is drawn at: its blend between ticks (BlendBetweenTicks), hung on its ChildOf parent as the parent is
+// drawn. A child keeps the pose it has relative to its parent, so whatever draws a parent away from its own blend (the
+// active camera's look, turned ahead of the ticks) carries every descendant with it.
+world::GlobalTransformComponent ResolveDrawTransform(
+    const RenderExtractContext& Context,
+    world::EntityId Entity,
+    const world::GlobalTransformComponent& Current,
+    u32 Depth = 0u
+) {
+    if (!Context.DrawnCamera.has_value()) {
+        return BlendBetweenTicks(Context, Entity, Current);
+    }
+    if (Entity == Context.DrawnCamera->first) {
+        return Context.DrawnCamera->second;
+    }
+    const world::GlobalTransformComponent Blended = BlendBetweenTicks(Context, Entity, Current);
+    const auto* ChildOf = Context.ActiveWorld.TryGet<world::ChildOfComponent>(Entity);
+    if (ChildOf == nullptr || Depth >= world::World::MaxTransformParentDepth) {
+        return Blended;
+    }
+    const world::EntityId Parent = Context.ActiveWorld.Resolve(ChildOf->Parent);
+    const auto* ParentTick = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Parent);
+    if (ParentTick == nullptr || Parent == Entity) {
+        return Blended;
+    }
+    const world::GlobalTransformComponent ParentDrawn = ResolveDrawTransform(Context, Parent, *ParentTick, Depth + 1u);
+    const world::GlobalTransformComponent ParentBlended = BlendBetweenTicks(Context, Parent, *ParentTick);
+    if (ParentDrawn.Position == ParentBlended.Position && ParentDrawn.Rotation == ParentBlended.Rotation) {
+        return Blended;
+    }
+    const core::Quat ToParent = glm::inverse(ParentBlended.Rotation);
+    const core::Vec3 Offset = ToParent * core::Vec3{Blended.Position.OffsetFrom(ParentBlended.Position)};
+    world::GlobalTransformComponent Drawn = Blended;
+    Drawn.Position = ParentDrawn.Position.Translated(ParentDrawn.Rotation * Offset);
+    Drawn.Rotation = glm::normalize(ParentDrawn.Rotation * ToParent * Blended.Rotation);
     return Drawn;
 }
 
@@ -1083,6 +1125,11 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
                                                 *CameraTickTransform
             )
                                                 .value_or(DrawnCameraTransform.Rotation);
+        }
+        if (const world::GlobalTransformComponent Blended =
+                ResolveDrawTransform(Context, CameraEntity, *CameraTickTransform);
+            DrawnCameraTransform.Position != Blended.Position || DrawnCameraTransform.Rotation != Blended.Rotation) {
+            Context.DrawnCamera.emplace(CameraEntity, DrawnCameraTransform);
         }
         const world::GlobalTransformComponent* const CameraTransform = &DrawnCameraTransform;
         const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);

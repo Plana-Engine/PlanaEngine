@@ -222,6 +222,12 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Player);
+    // A held item on the camera (ChildOf): drawn where the turned view puts it, never a tick behind.
+    const core::Vec3 HeldOffset{0.2f, -0.2f, -0.5f};
+    const world::EntityId Held = World.Spawn("HeldItem");
+    World.AddOrReplace<world::TransformComponent>(Held).Position = core::WorldPosition64{0.2, -0.2, -0.5};
+    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
+    World.AddOrReplace<world::ChildOfComponent>(Held).Parent = World.MakeRef(Camera);
     // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
@@ -262,6 +268,14 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
             Drawn.Camera.Forward,
             ForwardOf(Look.YawDeg - core::Degrees{PendingX * Sensitivity}, Look.PitchDeg)
         );
+        const render::RenderObject* HeldObject = FindObject(Drawn, Held);
+        REQUIRE(HeldObject != nullptr);
+        const core::Vec3 Right = glm::normalize(glm::cross(Drawn.Camera.Forward, Drawn.Camera.Up));
+        CheckForward(
+            core::Vec3{HeldObject->WorldPosition.OffsetFrom(Drawn.Camera.WorldOrigin)},
+            Right * HeldOffset.x + Drawn.Camera.Up * HeldOffset.y - Drawn.Camera.Forward * HeldOffset.z
+        );
+        CheckForward(HeldObject->Rotation * core::Axis::Forward, Drawn.Camera.Forward);
         // Without the per-frame extraction (captures) the camera shows the tick's look.
         const render::RenderScene Captured = Engine.BuildWorldRenderScene({});
         CheckForward(Captured.Camera.Forward, ForwardOf(Look.YawDeg, Look.PitchDeg));
