@@ -77,6 +77,22 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions"
     PlatformLayer.Shutdown();
 }
 
+TEST_CASE("Platform Headless has no window to show full screen", "[runtime][platform]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::platform::Platform PlatformLayer;
+    plana::platform::PlatformConfig Config{};
+    Config.Mode = plana::platform::PlatformMode::Headless;
+    REQUIRE(PlatformLayer.Initialize(Config));
+
+    PlatformLayer.SetFullScreenKeyEnabled(false);
+    REQUIRE_FALSE(PlatformLayer.SetWindowFullScreen(true));
+    REQUIRE_FALSE(PlatformLayer.IsWindowFullScreen());
+    PlatformLayer.SetFullScreenKeyEnabled(true);
+
+    PlatformLayer.Shutdown();
+}
+
 TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;

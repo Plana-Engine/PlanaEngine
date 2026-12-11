@@ -238,6 +238,7 @@ struct Platform::ImplState {
     bool QuitRequested = false;
     bool ScreenshotKeyPressed = false;
     bool MouseLocked = false;
+    bool FullScreenKeyEnabled = true;
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
@@ -519,16 +520,16 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
-                    // Engine window keys (DevTools Shortcuts window "Window" rows): F12 / PrintScreen screenshot, F11
-                    // full screen. Games never bind function keys (InputActionMap rejects them).
+                    // Engine window keys: F12 / PrintScreen screenshot (DevTools Shortcuts window "Window" row), F11
+                    // full screen unless DevTools took it (SetFullScreenKeyEnabled). Games never bind function keys
+                    // (InputActionMap rejects them).
                     if (Down && !Event.key.repeat &&
                         (Event.key.scancode == SDL_SCANCODE_PRINTSCREEN || Event.key.scancode == SDL_SCANCODE_F12)) {
                         Impl->ScreenshotKeyPressed = true;
                     }
                     if (Down && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_F11 &&
-                        Impl->SdlWindow != nullptr) {
-                        const bool FullScreen = (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
-                        (void)SDL_SetWindowFullscreen(Impl->SdlWindow, !FullScreen);
+                        Impl->FullScreenKeyEnabled) {
+                        (void)SetWindowFullScreen(!IsWindowFullScreen());
                     }
                     const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
                     if (MappedKey != KeyCode::Count) {
@@ -781,6 +782,31 @@ bool Platform::SetMouseLocked(bool Locked) noexcept {
 
 bool Platform::IsMouseLocked() const noexcept {
     return Impl && Impl->MouseLocked;
+}
+
+bool Platform::SetWindowFullScreen(bool FullScreen) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->SdlWindow != nullptr) {
+        return SDL_SetWindowFullscreen(Impl->SdlWindow, FullScreen);
+    }
+#endif
+    (void)FullScreen;
+    return false;
+}
+
+bool Platform::IsWindowFullScreen() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->SdlWindow != nullptr) {
+        return (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
+    }
+#endif
+    return false;
+}
+
+void Platform::SetFullScreenKeyEnabled(bool Enabled) noexcept {
+    if (Impl) {
+        Impl->FullScreenKeyEnabled = Enabled;
+    }
 }
 
 void Platform::RequestQuit() noexcept {

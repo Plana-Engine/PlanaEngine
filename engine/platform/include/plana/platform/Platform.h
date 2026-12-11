@@ -88,6 +88,14 @@ public:
     [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
 
+    // Window mode: shows the window full screen (borderless, on its display) or puts it back. False when there is no
+    // window or the OS refuses.
+    [[nodiscard]] bool SetWindowFullScreen(bool FullScreen) noexcept;
+    [[nodiscard]] bool IsWindowFullScreen() const noexcept;
+    // F11 toggles full screen in the window itself (games, plain windows) until a tool takes the key: DevTools turns
+    // this off while it runs, as its key table gives F11 to Immersive mode (DevToolsCommand::ToggleImmersive).
+    void SetFullScreenKeyEnabled(bool Enabled) noexcept;
+
     // True once for each F12 or PrintScreen key press since the last call (window mode). The CLI turns it into a
     // screenshot (tools/cli ScreenshotKey). Kept apart from InputFrame keys: Windows sends PrintScreen down and up in
     // one poll.
