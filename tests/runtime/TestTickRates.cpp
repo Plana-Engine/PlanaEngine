@@ -52,9 +52,9 @@ TEST_CASE("Simulated seconds give the same results at 30, 60 and 120 ticks a sec
         Engine.ClearWorldScene("empty");
 
         // One frame is one tick of 1 / TickHz s on the deterministic clock.
-        const u64 TwoSecondsTicks = 2ULL * TickHz;
-        REQUIRE(Engine.StepFrames(TwoSecondsTicks) == TwoSecondsTicks);
-        CHECK(Engine.GetStats().SimTicksExecuted == TwoSecondsTicks);
+        const u64 TwoSecTicks = 2ULL * TickHz;
+        REQUIRE(Engine.StepFrames(TwoSecTicks) == TwoSecTicks);
+        CHECK(Engine.GetStats().SimTicksExecuted == TwoSecTicks);
         const auto* const Time = Engine.GetWorld().TryGetResource<world::FixedTime>();
         REQUIRE(Time != nullptr);
         CHECK(Time->StepSec == 1.0 / static_cast<f64>(TickHz));
