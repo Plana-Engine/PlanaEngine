@@ -363,3 +363,41 @@ TEST_CASE(
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
 }
+
+TEST_CASE(
+    "Third Person Sample: a character that falls on the only PlayerStart is replaced on that start in the same tick",
+    "[third_person_sample][game_project][player]"
+) {
+    using namespace plana;
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+    REQUIRE(Player != nullptr);
+    const world::EntityId Joined = World.Resolve(Player->Controlled);
+    REQUIRE(Joined.IsValid());
+    REQUIRE(Engine.StepFrames(5) == 5u);
+    const core::WorldPosition64 StandingPosition = World.TryGet<world::TransformComponent>(Joined)->Position;
+
+    // The character counts as fallen where it stands, right on the scene's only start: the despawn system removes it
+    // at the Input stage's sync point, so the respawn system of a later stage finds that start free.
+    World.TryGet<games::third_person_sample::FallRespawnComponent>(Joined)->MinHeightM = 100.0;
+    REQUIRE(Engine.StepFrames(1) == 1u);
+
+    CHECK_FALSE(World.IsAlive(Joined));
+    const world::EntityId Respawned = World.Resolve(Player->Controlled);
+    REQUIRE(Respawned.IsValid());
+    CHECK(World.TryGet<world::TransformComponent>(Respawned)->Position.DistanceTo(StandingPosition) < 0.5);
+    CHECK(
+        World.TryGet<games::third_person_sample::FallRespawnPendingComponent>(World.FindEntityByName("PlayerSlot0")) ==
+        nullptr
+    );
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}

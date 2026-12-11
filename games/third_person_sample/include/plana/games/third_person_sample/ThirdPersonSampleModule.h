@@ -39,6 +39,15 @@ struct FallRespawnComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// On a Player whose character fell and was despawned: third_person_sample.fall_respawn gives it a new character in a
+// later stage of the same tick and removes this. Fallen is the despawned character, so the camera that followed it
+// follows the new one.
+struct FallRespawnPendingComponent {
+    world::EntityRef Fallen{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Third-person sample: a player character walks, runs and jumps around an obstacle course behind a spring-arm camera.
 // Movement, camera and animation are engine features (CharacterController, ThirdPersonCamera, Animator); this module
 // spawns each joining player's PlayerMannequin at a PlayerStart (again after a fall), adds the course goal rule (goal

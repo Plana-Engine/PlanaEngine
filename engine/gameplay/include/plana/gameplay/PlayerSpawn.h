@@ -1,9 +1,9 @@
 #pragma once
 
 // Where players come from (like Unreal's PlayerStart). A scene holds no Player: when a scene is ready the engine joins
-// this machine's player (slot 0, JoinPlayer), and a game gives the joined player a character in a system it adds with
-// GameSystemRegistrar::AddOnPlayerJoined. Spawning is the one prefab spawn every game uses, and control is the game
-// writing Player.Controlled:
+// this machine's player (slot 0; only the engine joins players), and a game gives the joined player a character in a
+// system it adds with GameSystemRegistrar::AddOnPlayerJoined. Spawning is the one prefab spawn every game uses, and
+// control is the game writing Player.Controlled:
 //   using SpawnPlayersWorld = GameWorld<
 //       world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
 //       world::Writes<gameplay::PlayerComponent>>;
@@ -29,10 +29,6 @@
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
-
-namespace plana::world {
-class World;
-}
 
 namespace plana::gameplay {
 
@@ -62,15 +58,9 @@ using PlayerStartWorld =
 
 // The first free PlayerStart in entity order: free while no player's character (a Player's Controlled) stands within
 // PlayerStartOccupiedRadiusM of it. A scene without a PlayerStart, or with every one taken, is a scene or game bug:
-// the error is logged and fails an assert in builds with asserts, and there is no fallback place. To respawn a
-// character, clear its player's Controlled first so the old one no longer takes a start.
+// the error is logged and fails an assert in builds with asserts, and there is no fallback place. A despawned
+// character frees its start once the despawn is applied (the next sync point), not in the tick that despawns it.
 [[nodiscard]] core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World);
-
-// Joins the player of Slot: makes its Player entity (named PlayerSlot<Slot>, with a Uuid that the slot names, so
-// every run and replay makes the same one; marked spawned at runtime), controlling nothing yet, and lists it in
-// JoinedPlayers. A slot that already has a Player is not joined again. The runtime joins slot 0 whenever a scene
-// finishes loading.
-world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot);
 
 // gameplay.end_player_joins (Input stage): empties JoinedPlayers after the game's AddOnPlayerJoined systems.
 [[nodiscard]] core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems);
