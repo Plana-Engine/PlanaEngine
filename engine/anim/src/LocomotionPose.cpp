@@ -690,8 +690,7 @@ AirPoseSample SampleAirPose(
 ) noexcept {
     return {
         .Weight = std::clamp(SinceAirStartSec / AirBlendSec, 0.0f, 1.0f),
-        .ClipShare =
-            std::clamp((AirRiseSpeedMps - VerticalSpeedMps) / (AirRiseSpeedMps + AirFallSpeedMps), 0.0f, 1.0f),
+        .ClipShare = std::clamp((AirRiseSpeedMps - VerticalSpeedMps) / (AirRiseSpeedMps + AirFallSpeedMps), 0.0f, 1.0f),
     };
 }
 

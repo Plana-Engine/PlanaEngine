@@ -31,8 +31,7 @@ using Catch::Approx;
 // Ends the path with a step of LengthM at YawDeg from the facing.
 void SetLastStep(MotionTrajectoryQuery& Trajectory, f32 YawDeg, f32 LengthM) {
     const usize Last = Trajectory.PositionsM.size() - 1;
-    Trajectory.PositionsM[Last] =
-        Trajectory.PositionsM[Last - 1] + core::YawForwardXz(glm::radians(YawDeg)) * LengthM;
+    Trajectory.PositionsM[Last] = Trajectory.PositionsM[Last - 1] + core::YawForwardXz(glm::radians(YawDeg)) * LengthM;
 }
 
 }  // namespace
@@ -63,7 +62,10 @@ TEST_CASE("The landing clip plays at full weight and fades out over its end", "[
     CHECK_FALSE(LandPoseWeight(1.5f, 1.0f, 0.2f).has_value());
 }
 
-TEST_CASE("A path turns once its last step or a predicted facing leaves the facing by the angle", "[anim][motion_matching]") {
+TEST_CASE(
+    "A path turns once its last step or a predicted facing leaves the facing by the angle",
+    "[anim][motion_matching]"
+) {
     MotionTrajectoryQuery Trajectory = StraightPath();
     CHECK_FALSE(TrajectoryTurns(Trajectory, 90.0f));
     // Facing ahead counts at 0 degrees: the angle itself is a turn.

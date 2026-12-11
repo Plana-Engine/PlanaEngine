@@ -52,9 +52,9 @@ using Bone = asset::HumanoidBoneId;
 using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
-// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on the
-// ground; a contact shorter than MinContactTicks is a touch, not a step. How fast it moves along the ground does not
-// decide it: a planted foot dragged faster than the run is the largest slide there is, not a swing.
+// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on
+// the ground; a contact shorter than MinContactTicks is a touch, not a step. How fast it moves along the ground does
+// not decide it: a planted foot dragged faster than the run is the largest slide there is, not a swing.
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
 constexpr i32 MinContactTicks = 3;
@@ -939,8 +939,8 @@ void SkipUnlessMotionMatchingQualityAsked() {
     }
 }
 
-// Measures a committed variant and prints every number with its worst moment. Nothing is compared: naturalness is judged
-// by video, and the numbers of two runs are compared by a person (scripts/motion_variants.py).
+// Measures a committed variant and prints every number with its worst moment. Nothing is compared: naturalness is
+// judged by video, and the numbers of two runs are compared by a person (scripts/motion_variants.py).
 void MeasureCommittedVariant(std::string_view VariantId) {
     const test::MotionVariant Variant = ReadCommittedVariant(VariantId);
     const MotionResults Results = MeasureAll(Variant);

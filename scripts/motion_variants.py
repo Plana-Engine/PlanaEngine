@@ -12,9 +12,9 @@ largest body snap at half speed, and a graph of the timeline (foot heights, spee
 the video; tapping the graph seeks there. `page` writes <folder>/page/index.html with each variant's MP4 beside it: a
 Korean, phone-sized page with one card per variant, labelled <batch><n> (A1, A2, ...) in file name order so a person can
 name the ones that look natural, its tuning changes, the numbers that got worse or better than the batch's first
-variant (or the --baseline metrics file) and the worst moment of each. Standard library only; `run` needs a windows-debug
-(or other) build of plana_tests and ffmpeg on PATH. "Play all" at the top starts every video together from the first
-one's time.
+variant (or the --baseline metrics file) and the worst moment of each. Standard library only; `run` needs a
+windows-debug (or other) build of plana_tests and ffmpeg on PATH. "Play all" at the top starts every video together
+from the first one's time.
 """
 
 import argparse
@@ -390,7 +390,8 @@ def main(argv=None):
     parser.add_argument("folder", help="batch folder with up to 10 <id>.variant.json files")
     parser.add_argument("--batch", default="A", help="label prefix of this batch's variants (default A)")
     parser.add_argument(
-        "--baseline", help="metrics file the page compares with (default: the first variant's results/<id>.metrics.json)"
+        "--baseline",
+        help="metrics file the page compares with (default: the first variant's results/<id>.metrics.json)",
     )
     parser.add_argument(
         "--tests",
