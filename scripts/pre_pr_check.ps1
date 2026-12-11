@@ -3,32 +3,35 @@
     Check before opening or pushing a pull request on a PC (AGENTS.md rule `workflow`). Run it from the worktree of the
     change:
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -FullTests   # the whole suite in step 6
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 7 and 8 too
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 9 too
-    By default it checks only what breaks fast on a PC (steps 1 to 6, step 6 on the changed modules); CI runs every
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -FullTests   # the whole suite in step 7
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 8 and 9 too
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 10 too
+    By default it checks only what breaks fast on a PC (steps 1 to 7, step 7 on the changed modules); CI runs every
     step on every pull request, so the switches only bring a CI result forward.
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
     step fails:
-      1. merge   git fetch origin main, then merge origin/main into the current branch (stops on a conflict)
-      2. open-prs  merge HEAD with every other open pull request in memory (git merge-tree) and fail on a conflict in
+      1. stack   the branch's stacked pull requests: base main, no commits of an already merged pull request (rebase
+                 first, the command is printed), upper pull requests of a stack are drafts (scripts/check_pr_stack.py,
+                 which also lists the stacking steps; SKIP without gh)
+      2. merge   git fetch origin main, then merge origin/main into the current branch (stops on a conflict)
+      3. open-prs  merge HEAD with every other open pull request in memory (git merge-tree) and fail on a conflict in
                  a file this branch changes (scripts/check_open_pr_conflicts.py; SKIP without gh)
-      3. format  clang-format / canonical JSON / one-sentence-per-line Markdown / ruff on the files changed vs origin/main
-      4. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
-      5. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
+      4. format  clang-format / canonical JSON / one-sentence-per-line Markdown / ruff on the files changed vs origin/main
+      5. build   windows-debug (scripts/build.ps1 -SkipTests; clang-tidy runs on every compiled file)
+      6. tidy    clang-tidy (CI's pinned version, project config and custom checks) on the changed C++ files, read
                  from the windows-debug compile_commands.json; headers included
-      6. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
+      7. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
                  tests/runtime ...; the whole suite when a changed file is outside engine/, tools/ and tests/<module>/
                  or with -FullTests); skipped tests are listed by name
-      7. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
+      8. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
                    Lavapipe, which renders the golden images CI compares
-      8. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
+      9. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/changed_line_coverage.sh, CI's Linux headless-debug build job)
-      9. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
+     10. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
                    request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
-    Steps 3 and 5 are scripts/check_changed_files.py; steps 7 to 9 are scripts/wsl_checks.sh, which checks the
+    Steps 4 and 6 are scripts/check_changed_files.py; steps 8 to 10 are scripts/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/setup_wsl_checks.ps1.
     CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
@@ -102,7 +105,16 @@ function Write-Summary {
 
 Push-Location $RepoRoot
 try {
-    # 1. Merge the latest main, so the checks below see what the merge queue will build.
+    # 1. The stacked pull requests, before the merge: a branch still carrying a merged pull request's commits must be
+    # rebased first, or merging origin/main conflicts.
+    Write-Host "pre_pr_check: --- stack ---"
+    $Timer = [Diagnostics.Stopwatch]::StartNew()
+    python -B scripts/check_pr_stack.py | Out-Host
+    $Status = switch ($LASTEXITCODE) { 0 { "PASS" } 2 { "SKIP" } default { "FAIL" } }
+    Add-StepResult "stack" $Status $Timer.Elapsed $(if ($Status -eq "SKIP") { "gh unavailable" } else { "" })
+    if ($Status -eq "FAIL") { exit (Write-Summary) }
+
+    # 2. Merge the latest main, so the checks below see what the merge queue will build.
     $Merged = Invoke-Step "merge" {
         git fetch origin main
         if ($LASTEXITCODE -ne 0) { return }
@@ -113,23 +125,23 @@ try {
     }
     if (-not $Merged) { exit (Write-Summary) }
 
-    # 2. The other open pull requests: a conflict between two of them drops one from the merge queue.
+    # 3. The other open pull requests: a conflict between two of them drops one from the merge queue.
     Write-Host "pre_pr_check: --- open-prs ---"
     $Timer = [Diagnostics.Stopwatch]::StartNew()
     python -B scripts/check_open_pr_conflicts.py | Out-Host
     $Status = switch ($LASTEXITCODE) { 0 { "PASS" } 2 { "SKIP" } default { "FAIL" } }
     Add-StepResult "open-prs" $Status $Timer.Elapsed $(if ($Status -eq "SKIP") { "gh unavailable" } else { "" })
 
-    # 3. Formatting of the changed files.
+    # 4. Formatting of the changed files.
     $null = Invoke-Step "format" { python -B scripts/check_changed_files.py --step format }
 
-    # 4. Build (configure included); clang-tidy runs as each file compiles.
+    # 5. Build (configure included); clang-tidy runs as each file compiles.
     $Built = Invoke-Step "build" { & (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset -SkipTests }
 
-    # 5. clang-tidy on the changed files with CI's pinned version (headers and files the build did not recompile).
+    # 6. clang-tidy on the changed files with CI's pinned version (headers and files the build did not recompile).
     $null = Invoke-Step "tidy" { python -B scripts/check_changed_files.py --step tidy --build-directory $BuildDirectory }
 
-    # 6. The changed modules' tests, or the full suite with the CI's parallelism; skipped tests are listed so a skip is
+    # 7. The changed modules' tests, or the full suite with the CI's parallelism; skipped tests are listed so a skip is
     # never silent.
     $Modules = if ($FullTests) { @() } else { @(Get-ChangedModules) }
     if ($Built) {
