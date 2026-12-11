@@ -1,4 +1,5 @@
-// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch and world_send_request.
+// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch, world_send_request,
+// world_read_messages and world_write_message.
 
 #include <array>
 #include <format>
@@ -229,6 +230,11 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
             RequestSchemas[Description->Name] = Description->BuildJsonSchema();
         }
         Response["request_schemas"] = std::move(RequestSchemas);
+        core::Json MessageSchemas = core::Json::MakeObject();
+        for (const core::TypeDescriptor* Description : WorldRef.GetMessageTypes()) {
+            MessageSchemas[Description->Name] = Description->BuildJsonSchema();
+        }
+        Response["message_schemas"] = std::move(MessageSchemas);
     }
 
     return Response;
@@ -557,6 +563,48 @@ core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Jso
         return core::Fail(core::ErrorCode::InvalidData, std::format("{} (request types: {})", Error, Known));
     }
     return core::Json{{"sent", true}, {"type", TypeName}};
+}
+
+namespace {
+
+// "<Error> (message types: A, B)", so an agent that misspelled a type sees the right names.
+core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Failure) {
+    std::string Known;
+    for (const core::TypeDescriptor* Description : WorldRef.GetMessageTypes()) {
+        Known += Known.empty() ? Description->Name : ", " + Description->Name;
+    }
+    Failure.Message = std::format("{} (message types: {})", Failure.Message, Known);
+    return Failure;
+}
+
+}  // namespace
+
+core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const core::Json& Params) {
+    const world::World& WorldRef = TargetRuntime.GetWorld();
+    AgentParamsReader Reader(Params);
+    const std::string TypeName = Reader.ReadString("type");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    core::Result<core::Json> Messages = WorldRef.ReadMessagesJson(TypeName);
+    if (!Messages) {
+        return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Messages).error()));
+    }
+    return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
+}
+
+core::Result<core::Json> AgentDispatcher::HandleWorldWriteMessage(const core::Json& Params) {
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    AgentParamsReader Reader(Params);
+    const std::string TypeName = Reader.ReadString("type");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
+    if (core::Result<void> Written = WorldRef.WriteMessageJson(TypeName, Fields); !Written) {
+        return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Written).error()));
+    }
+    return core::Json{{"written", true}, {"type", TypeName}};
 }
 
 }  // namespace plana::agent

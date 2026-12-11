@@ -239,21 +239,49 @@ core::Result<void> World::SendRequestJson(std::string_view TypeName, const core:
     return Found->second->PushJson(Fields);
 }
 
-std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
+namespace {
+
+// Descriptors of the queues of one kind, sorted by name.
+template <typename QueueMap>
+[[nodiscard]] std::vector<const core::TypeDescriptor*> SortedDescriptors(const QueueMap& QueuesByName) {
     std::vector<const core::TypeDescriptor*> Types;
-    Types.reserve(RequestQueuesByName.size());
-    for (const auto& [Name, Queue] : RequestQueuesByName) {
+    Types.reserve(QueuesByName.size());
+    for (const auto& [Name, Queue] : QueuesByName) {
         Types.push_back(Queue->Descriptor);
     }
     std::ranges::sort(Types, {}, &core::TypeDescriptor::Name);
     return Types;
 }
 
+}  // namespace
+
+std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
+    return SortedDescriptors(RequestQueuesByName);
+}
+
+core::Result<core::Json> World::ReadMessagesJson(std::string_view TypeName) const {
+    const auto Found = MessageQueuesByName.find(std::string(TypeName));
+    if (Found == MessageQueuesByName.end()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown message type '{}'", TypeName));
+    }
+    return Found->second->EntriesJson();
+}
+
+core::Result<void> World::WriteMessageJson(std::string_view TypeName, const core::Json& Fields) {
+    const auto Found = MessageQueuesByName.find(std::string(TypeName));
+    if (Found == MessageQueuesByName.end()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown message type '{}'", TypeName));
+    }
+    return Found->second->PushJson(Fields);
+}
+
+std::vector<const core::TypeDescriptor*> World::GetMessageTypes() const {
+    return SortedDescriptors(MessageQueuesByName);
+}
+
 void World::ClearMessages() noexcept {
-    for (auto& [Type, Queue] : EventQueues) {
-        if (!Queue->IsRequestQueue()) {
-            Queue->Clear();
-        }
+    for (const auto& [Name, Queue] : MessageQueuesByName) {
+        Queue->StartMessageTick();
     }
 }
 
