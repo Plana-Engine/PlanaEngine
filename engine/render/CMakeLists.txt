@@ -1,4 +1,5 @@
 add_library(plana_render STATIC
+    src/DecalPlan.cpp
     src/GoldenImage.cpp
     src/GpuAssetCache.cpp
     src/LightClusters.cpp
@@ -11,6 +12,7 @@ add_library(plana_render STATIC
     src/RenderGraph.cpp
     src/Renderer.cpp
     src/RendererCulling.cpp
+    src/RendererDecals.cpp
     src/RendererDebugOverlay.cpp
     src/RendererFrame.cpp
     src/RendererInitialize.cpp

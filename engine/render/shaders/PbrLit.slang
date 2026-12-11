@@ -29,6 +29,7 @@ static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply p
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
 #include "FogVolume.slang"
@@ -39,6 +40,7 @@ static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply p
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
 #include "LocalLighting.slang"
+#include "Decals.slang"
 #include "ReflectionProbes.slang"
 #include "ToonShading.slang"
 
@@ -536,6 +538,18 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
     float Roughness = SampleRoughness(Material, Input.Uv0);
     float Metallic = saturate(OrmSample.b * Material.PbrFactors.x);
 
+    // Decals replace the base color and move the roughness where they cover (derivatives taken before any branch).
+    float3 PositionDx = ddx(Input.CameraRelativePosition);
+    float3 PositionDy = ddy(Input.CameraRelativePosition);
+    float3 SurfaceBaseColor = BaseColor.rgb;
+    DecalBlend Decals = NoDecals();
+    if (Globals.DecalCount > 0u) {
+        Decals = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, PositionDx,
+                                PositionDy);
+        BaseColor.rgb = lerp(BaseColor.rgb, Decals.Color, Decals.Coverage);
+        Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
+    }
+
     float3 Emissive =
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
         Material.EmissiveAndNormalScale.xyz;
@@ -575,6 +589,10 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =
             BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].Sample(AlbedoUv).rgb;
+        // Under a decal the shade color keeps the material's shade-to-base ratio, so the decal darkens in shadow
+        // the way the material does.
+        float3 ShadeRatio = saturate(Surface.ShadeTextureColor / max(SurfaceBaseColor, float3(1e-3, 1e-3, 1e-3)));
+        Surface.ShadeTextureColor = lerp(Surface.ShadeTextureColor, Decals.Color * ShadeRatio, Decals.Coverage);
         if (NeutralMaterial) {
             Surface.ShadeTextureColor = BaseColor.rgb;
         }
@@ -879,7 +897,16 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
     if (Material.ClearcoatParams.x > 0.0) {
         return float4(Frame.GeomN, Material.ClearcoatParams.y);
     }
-    return float4(N, SampleRoughness(Material, Input.Uv0));
+    float Roughness = SampleRoughness(Material, Input.Uv0);
+    // The same decal roughness as the Lit pass, so reflections trace for the surface it shades.
+    float3 PositionDx = ddx(Input.CameraRelativePosition);
+    float3 PositionDy = ddy(Input.CameraRelativePosition);
+    if (Globals.DecalCount > 0u) {
+        DecalBlend Decals = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Frame.GeomN,
+                                           PositionDx, PositionDy);
+        Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
+    }
+    return float4(N, Roughness);
 }
 
 // CharacterOutlinePass (inverted hull): albedo darkened by the outline tint, lit by the same

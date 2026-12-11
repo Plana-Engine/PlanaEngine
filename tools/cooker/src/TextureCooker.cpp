@@ -1,27 +1,6 @@
 #include "plana/cooker/TextureCooker.h"
 
-#if defined(_MSC_VER)
-#pragma warning(push, 0)
-#elif defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wall"
-#pragma clang diagnostic ignored "-Wextra"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wall"
-#pragma GCC diagnostic ignored "-Wextra"
-#endif
-
-#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
-
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#elif defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 
 #include <algorithm>
 #include <bit>
@@ -32,6 +11,7 @@
 #include <memory>
 
 #include "CookerFiles.h"
+#include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
 
@@ -532,9 +512,31 @@ core::Result<CookedTexture> CookTextureFromBytes(
     return CookDecodedTexture(*Decoded, Semantic, SourceHash, GenerateMipmaps);
 }
 
+namespace {
+
+// An IES light profile becomes its linear lookup texture without mips; any other image an sRGB color texture.
+core::Result<CookedTexture> CookImageSource(
+    std::span<const u8> Source,
+    std::string_view Extension,
+    bool GenerateMipmaps
+) {
+    const core::Uuid SourceHash = asset::ComputeContentHash128(Source);
+    if (ToLowerAscii(Extension) != ".ies") {
+        return CookTextureFromBytes(Source, TextureSemantic::BaseColorSrgb, SourceHash, GenerateMipmaps);
+    }
+    const std::string_view Text{reinterpret_cast<const char*>(Source.data()), Source.size()};
+    const core::Result<IesProfile> Profile = ParseIesProfile(Text);
+    if (!Profile) {
+        return core::Fail(Profile.error());
+    }
+    return CookDecodedTexture(BakeIesProfileImage(*Profile), TextureSemantic::LinearData, SourceHash, false);
+}
+
+}  // namespace
+
 bool IsImageSourceExtension(std::string_view Extension) {
     const std::string Lower = ToLowerAscii(Extension);
-    return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga";
+    return Lower == ".png" || Lower == ".jpg" || Lower == ".jpeg" || Lower == ".tga" || Lower == ".ies";
 }
 
 core::Result<ImageCookSummary> CookImageFile(
@@ -557,12 +559,7 @@ core::Result<ImageCookSummary> CookImageFile(
         }
         Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
     }
-    const core::Result<CookedTexture> Cooked = CookTextureFromBytes(
-        Source,
-        TextureSemantic::BaseColorSrgb,
-        asset::ComputeContentHash128(Source),
-        GenerateMipmaps
-    );
+    const core::Result<CookedTexture> Cooked = CookImageSource(Source, PathToUtf8(InPath.extension()), GenerateMipmaps);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

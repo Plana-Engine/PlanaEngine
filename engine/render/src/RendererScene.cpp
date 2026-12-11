@@ -673,8 +673,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.RunScreenReflections ? Targets.ScreenReflectionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
     OrderTransparentRuns(F);
-    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
-        !PrepareParticles(Camera, RingSlot)) {
+    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
+        !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
     // After PrepareParticles, which decides whether the mesh particle instances get filled in this frame.
@@ -788,13 +788,16 @@ core::Vec4 Renderer::ImplState::MakeCookieRightAndTexture(const RenderLocalLight
     const core::Vec3 Across = Light.Right - Direction * glm::dot(Light.Right, Direction);
     const f32 LengthSquared = glm::dot(Across, Across);
     const core::Vec3 Right = (LengthSquared > 1e-8f) ? Across / std::sqrt(LengthSquared) : core::Axis::Right;
+    return core::Vec4{Right, ResolveLightTextureSlot(Light.CookieTexturePath)};
+}
+
+f32 Renderer::ImplState::ResolveLightTextureSlot(const std::string& TexturePath) {
     u32 Texture = rhi::Device::InvalidBindlessIndex;
-    if (!Light.CookieTexturePath.empty() && Assets != nullptr) {
-        Texture = AssetCache.ResolveTexture(*Assets, Light.CookieTexturePath, true);
+    if (!TexturePath.empty() && Assets != nullptr) {
+        Texture = AssetCache.ResolveTexture(*Assets, TexturePath, true);
     }
-    // Index + 1 as a float (exact below 2^24 slots), so 0 means no cookie.
-    const f32 TextureSlot = Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
-    return core::Vec4{Right, TextureSlot};
+    // Index + 1 as a float (exact below 2^24 slots), so 0 means none.
+    return Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
 }
 
 void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
@@ -867,6 +870,8 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
                     },
                 .CookieRightAndTexture =
                     IsSpot ? MakeCookieRightAndTexture(Light, Direction) : core::Vec4{1.0f, 0.0f, 0.0f, 0.0f},
+                .IesProfile =
+                    core::Vec4{IsSpot ? ResolveLightTextureSlot(Light.IesProfilePath) : 0.0f, 0.0f, 0.0f, 0.0f},
             }
         );
         LightClusterSphere Sphere{.ViewCenter = Position, .Radius = Range};

@@ -422,6 +422,30 @@ struct SpotLightComponent {
     // Cooked texture key of a light cookie (gobo) projected along the cone, its square fitted around the outer cone
     // with the image's top toward the entity's local +Y; its color multiplies the light. Empty = no cookie.
     std::string CookieTexturePath;
+    // Cooked key of an IES light profile (a photometric .ies file, cooked to a lookup texture) shaping how bright the
+    // light is in each direction: vertical angle 0 along the cone axis, horizontal angle 0 toward local +X. The
+    // profile's brightest direction gets the full intensity. Empty = none.
+    std::string IesProfilePath;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Projected decal: a texture laid onto the surfaces inside a box around the entity (SizeM along local +X, +Y and Z),
+// projected along local -Z with the image's top toward local +Y. Where its alpha covers, the texture's color times
+// Color replaces the surface's base color (scaled by Opacity), and RoughnessBlend moves the surface's roughness toward
+// Roughness (wet or polished patches). Surfaces turned away from the projection fade out between FadeStartAngleDeg
+// and FadeEndAngleDeg. A higher SortOrder lies on top; equal orders keep entity order.
+struct DecalComponent {
+    bool Enabled = true;
+    std::string BaseColorTexturePath;
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Opacity = 1.0f;
+    f32 Roughness = 0.5f;
+    f32 RoughnessBlend = 0.0f;
+    core::Vec3 SizeM{1.0f, 1.0f, 0.5f};
+    core::Degrees FadeStartAngleDeg{60.0f};
+    core::Degrees FadeEndAngleDeg{80.0f};
+    i32 SortOrder = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

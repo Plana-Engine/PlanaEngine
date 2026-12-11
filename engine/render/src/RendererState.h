@@ -793,6 +793,17 @@ struct Renderer::ImplState {
     };
     LightClusterState LightClusters{};
 
+    // Projected decals of this frame (DecalPlan.h order), binned into the local light cluster grid.
+    struct DecalState {
+        LightClusterResult ClusterScratch{};
+        std::vector<GpuDecal> CpuDecals;
+        std::vector<LightClusterSphere> CpuSpheres;
+        RingStorageBuffer<FrameRingSlots> DecalRing;
+        RingStorageBuffer<FrameRingSlots> ClusterGridRing;
+        RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+    };
+    DecalState Decals{};
+
     // Volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring, spot beams.
     struct VolumetricFogState {
         std::array<rhi::BufferHandle, 2> FogScatter{};
@@ -1011,6 +1022,8 @@ struct Renderer::ImplState {
     // Builds the camera-relative light list and its clusters for this frame and fills the Globals light block.
     // No local lights: LocalLightCount stays 0 and nothing is uploaded.
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    // After PrepareLocalLights (same cluster grid): uploads this frame's decals and sets the Globals decal block.
+    [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
     void ReadParticleLiveCounts(u32 RingSlot);
@@ -1024,6 +1037,9 @@ struct Renderer::ImplState {
     // GpuLocalLight::CookieRightAndTexture of a spot light: its right axis made orthogonal to Direction and its
     // cookie's bindless index + 1 (loaded on first use; 0 without a cookie or while it cannot load).
     [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
+    // Bindless index + 1 of a light's cookie or IES profile texture (loaded on first use; 0 when the path is empty or
+    // the texture cannot load).
+    [[nodiscard]] f32 ResolveLightTextureSlot(const std::string& TexturePath);
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 

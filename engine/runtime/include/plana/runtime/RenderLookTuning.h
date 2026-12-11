@@ -48,6 +48,9 @@ struct RenderQualityTuningParams {
     // They run only with RenderTuningParams::AntiAliasing = Taa.
     render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
 
+    // Decals drawn per frame, the nearest to the camera first (0..4096).
+    i32 MaxDecals = 256;
+
     // Distance multiplier for automatic mesh LOD selection (> 1 keeps finer LODs further out).
     f32 MeshLodBias = 1.0f;
 

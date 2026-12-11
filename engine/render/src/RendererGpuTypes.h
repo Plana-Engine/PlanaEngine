@@ -173,8 +173,14 @@ struct GpuSceneGlobals {
     u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
     u32 FogReserved0 = 0;
     u32 FogReserved1 = 0;
+
+    // Clustered decals block (16 bytes): binned into the local light cluster grid. DecalCount == 0 skips decals.
+    u32 DecalBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 DecalClusterGridBindless = rhi::Device::InvalidBindlessIndex;
+    u32 DecalClusterIndexBindless = rhi::Device::InvalidBindlessIndex;
+    u32 DecalCount = 0;
 };
-static_assert(sizeof(GpuSceneGlobals) == 1136, "GpuSceneGlobals must be 1136 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1152, "GpuSceneGlobals must be 1152 bytes");
 
 // Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
 struct GpuReflectionProbe {
@@ -202,7 +208,7 @@ static_assert(
     "ReflectionProbeCapturePushConstants must be 80 bytes"
 );
 
-// Matches `GpuLocalLight` in `PbrCommon.slang` (80 bytes). Positions are camera-relative.
+// Matches `GpuLocalLight` in `PbrCommon.slang` (96 bytes). Positions are camera-relative.
 struct GpuLocalLight {
     core::Vec4 PositionAndRange{0.0f, 0.0f, 0.0f, 1.0f};
     // rgb = Color * Intensity, w = type (0 point, 1 spot).
@@ -214,8 +220,29 @@ struct GpuLocalLight {
     core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
     // xyz = unit spot right (the cookie's +U axis), w = cookie bindless texture index + 1 (0 = no cookie).
     core::Vec4 CookieRightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
+    // x = IES profile bindless texture index + 1 (0 = no profile), yzw unused.
+    core::Vec4 IesProfile{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuLocalLight) == 80, "GpuLocalLight must be 80 bytes");
+static_assert(sizeof(GpuLocalLight) == 96, "GpuLocalLight must be 96 bytes");
+
+// Matches `GpuDecal` in `PbrCommon.slang` (96 bytes): one projected decal box, camera-relative. A point P lies in the
+// box when dot(P - Center, axis) is within [-1, 1] for each scaled axis.
+struct GpuDecal {
+    // xyz = local +X / half width, w = base color bindless texture index + 1 (0 = none: the decal covers its whole
+    // box).
+    core::Vec4 RightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
+    // xyz = local +Y / half height.
+    core::Vec4 Up{0.0f, 1.0f, 0.0f, 0.0f};
+    // xyz = projection direction (local -Z) / half depth.
+    core::Vec4 Forward{0.0f, 0.0f, -1.0f, 0.0f};
+    // xyz = box center.
+    core::Vec4 Center{0.0f, 0.0f, 0.0f, 0.0f};
+    // rgb = tint, a = opacity.
+    core::Vec4 ColorAndOpacity{1.0f, 1.0f, 1.0f, 1.0f};
+    // x = target roughness, y = roughness blend, z = cos(fade start angle), w = cos(fade end angle).
+    core::Vec4 Params{0.5f, 0.0f, 0.5f, 0.17f};
+};
+static_assert(sizeof(GpuDecal) == 96, "GpuDecal must be 96 bytes");
 
 // Matches `GpuLocalShadow` in `PbrCommon.slang` (80 bytes): one spot light shadow atlas tile.
 struct GpuLocalShadow {

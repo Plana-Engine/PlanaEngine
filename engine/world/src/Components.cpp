@@ -612,6 +612,83 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& DecalComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DecalComponent>(
+            "Decal",
+            "Texture projected along the entity's forward (local -Z) onto the surfaces inside a box"
+        )
+            .Requires<TransformComponent>()
+            .Field("Enabled", &DecalComponent::Enabled, core::FieldFlags::Default, "Decal is drawn")
+            .Field(
+                "BaseColorTexturePath",
+                &DecalComponent::BaseColorTexturePath,
+                core::FieldFlags::Default,
+                "Cooked texture key whose color replaces the surface's base color where its alpha covers, image top "
+                "toward local +Y, e.g. engine://decals/painted_arrow"
+            )
+            .Field("Color", &DecalComponent::Color, core::FieldFlags::Default, "RGB tint multiplying the texture")
+            .AtLeast(0.0)
+            .Field(
+                "Opacity",
+                &DecalComponent::Opacity,
+                core::FieldFlags::Default,
+                "How much of the texture's coverage replaces the surface (0 = invisible)"
+            )
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field(
+                "Roughness",
+                &DecalComponent::Roughness,
+                core::FieldFlags::Default,
+                "Roughness the covered surface moves toward by RoughnessBlend"
+            )
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field(
+                "RoughnessBlend",
+                &DecalComponent::RoughnessBlend,
+                core::FieldFlags::Default,
+                "How far the covered surface's roughness moves toward Roughness (0 = keeps its own)"
+            )
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field(
+                "SizeM",
+                &DecalComponent::SizeM,
+                core::FieldFlags::Default,
+                "Box size in meters: width (local X), height (local Y) and projection depth (local Z), centered "
+                "on the entity"
+            )
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field(
+                "FadeStartAngleDeg",
+                &DecalComponent::FadeStartAngleDeg,
+                core::FieldFlags::Default,
+                "Angle in degrees between a surface's normal and the way back toward the decal where the decal "
+                "starts to fade"
+            )
+            .Range(0.0, 90.0)
+            .Step(1.0)
+            .Field(
+                "FadeEndAngleDeg",
+                &DecalComponent::FadeEndAngleDeg,
+                core::FieldFlags::Default,
+                "Angle in degrees past which surfaces get none of the decal"
+            )
+            .Range(0.0, 90.0)
+            .Step(1.0)
+            .Field(
+                "SortOrder",
+                &DecalComponent::SortOrder,
+                core::FieldFlags::Default,
+                "Decals with a higher order lie on top of overlapping ones"
+            )
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's forward (local -Z)")
@@ -679,6 +756,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Cooked texture key of a light cookie projected along the cone (fitted around the outer cone, top "
                 "toward the light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight "
                 "(empty = none)"
+            )
+            .Field(
+                "IesProfilePath",
+                &SpotLightComponent::IesProfilePath,
+                core::FieldFlags::Default,
+                "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
+                "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
             )
             .Build();
     return Description;

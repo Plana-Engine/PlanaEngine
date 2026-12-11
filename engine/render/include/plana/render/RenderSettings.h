@@ -311,6 +311,11 @@ struct RenderLocalLightSettings {
     u32 ShadowAtlasResolution = 2048;
 };
 
+struct RenderDecalSettings {
+    // Decals drawn per frame, the nearest to the camera first (DecalPlan.h).
+    u32 MaxDecals = 256;
+};
+
 // How spot beams (spot lights with VolumetricScale > 0 picked for beams) are drawn. Analytic is the default;
 // Raymarch is its quality reference.
 enum class SpotBeamMethod : u8 {

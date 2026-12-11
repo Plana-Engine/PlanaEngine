@@ -43,6 +43,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<DecalComponent>();
     RegisterComponent<TimelineComponent>();
     RegisterComponent<TimelineRuntimeComponent>();
     RegisterComponent<ReflectionProbeComponent>();

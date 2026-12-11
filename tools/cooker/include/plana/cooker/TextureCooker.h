@@ -60,7 +60,7 @@ struct CookedTexture {
     bool GenerateMipmaps = true
 );
 
-// A standalone image (particle textures): .png, .jpg, .jpeg or .tga.
+// A standalone image (particle textures, light cookies): .png, .jpg, .jpeg or .tga, or an IES light profile (.ies).
 [[nodiscard]] bool IsImageSourceExtension(std::string_view Extension);
 
 struct ImageCookSummary {
@@ -72,7 +72,8 @@ struct ImageCookSummary {
     u32 Height = 0;
 };
 
-// Cooks one sRGB color image (with mips unless GenerateMipmaps is off) into OutputCookedDirectory under LogicalKey
+// Cooks one sRGB color image (with mips unless GenerateMipmaps is off), or the linear lookup texture of an IES light
+// profile (BakeIesProfileImage, no mips), into OutputCookedDirectory under LogicalKey
 // (default "engine://textures/<file stem>") and lists it in that folder's asset_manifest.json.
 [[nodiscard]] core::Result<ImageCookSummary> CookImageFile(
     std::string_view InputPhysicalPath,
