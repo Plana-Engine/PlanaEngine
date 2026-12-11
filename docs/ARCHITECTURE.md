@@ -363,6 +363,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **게임 흐름 상태**: 게임은 상태 enum 하나(메뉴·플레이·게임 오버)를 `GameComponentRegistrar::RegisterGameState`로 등록하고, 엔진이 현재 상태를 `gameplay::GameStateResource` 리소스에 둡니다(Bevy `States`).
   상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
+  씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
   컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").

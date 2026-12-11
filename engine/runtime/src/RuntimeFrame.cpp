@@ -359,6 +359,7 @@ std::optional<f64> Runtime::RunFixedTick(
         return std::nullopt;
     }
     DropUntakenRequests(Context.SimTick);
+    ApplyPendingSceneLoad();
 
     Context.Input.ClearKeyTransitions();
     ++Self->Stats.SimTicksExecuted;

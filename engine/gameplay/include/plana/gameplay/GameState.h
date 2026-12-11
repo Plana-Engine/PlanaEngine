@@ -74,6 +74,17 @@ template <typename StateEnum>
     return GameStateChangeRequest{.Next = std::string(core::EnumName(Next))};
 }
 
+// Loads Path, or loads the scene the game is in again when Path is empty (a restart), once the tick ends; the game
+// state survives the load, and NextState (a state name; empty keeps the state) is entered on the tick after it, with
+// its OnExit and OnEnter systems. Taken by runtime.scene_load; the last one of a tick wins.
+//   Restart: WorldRef.SendRequest(SceneLoadRequest{.NextState = "Playing"})
+struct SceneLoadRequest {
+    std::string Path;
+    std::string NextState;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Despawns the entity, with its children, when the game leaves State (Bevy's DespawnOnExit): what exists only in one
 // state, such as the menu's camera or a round's pickups.
 struct DespawnOnExitComponent {
@@ -82,7 +93,7 @@ struct DespawnOnExitComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Registers DespawnOnExitComponent and GameStateChangeRequest (Runtime::Initialize).
+// Registers DespawnOnExitComponent, GameStateChangeRequest and SceneLoadRequest (Runtime::Initialize).
 void RegisterGameStateTypes(world::World& TargetWorld);
 
 // Puts the GameStateResource of a game whose states are StateNames into TargetWorld, starting in Initial on the first
