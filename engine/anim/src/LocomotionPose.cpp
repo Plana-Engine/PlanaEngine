@@ -408,6 +408,26 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
             Gait.Phase = WantedMotionPhase(Trajectory);
             Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
         }
+        std::vector<u8>& Excluded = WorkerScratch().ExcludedMotionSources;
+        Excluded.clear();
+        if (!Settings.TurnClips.empty()) {
+            const core::Vec2 Last =
+                Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
+            // Turning: the predicted facing or the last travel direction is at least TurnClipMinDeg away from the
+            // character's facing now (core::YawForwardXz(0) in the trajectory's frame).
+            const f32 MinCos = std::cos(glm::radians(Settings.TurnClipMinDeg));
+            const core::Vec2 Facing = core::YawForwardXz(0.0f);
+            bool Turning = glm::length(Last) > 1e-4f && glm::dot(Last, Facing) <= MinCos * glm::length(Last);
+            for (const core::Vec2& Direction : Trajectory.Directions) {
+                Turning = Turning || glm::dot(Direction, Facing) <= MinCos * glm::length(Direction);
+            }
+            Excluded.assign(Settings.Clips.size(), 0);
+            for (usize Source = 0; !Turning && Source < Settings.Clips.size(); ++Source) {
+                Excluded[Source] =
+                    std::ranges::find(Settings.TurnClips, Settings.Clips[Source]) != Settings.TurnClips.end() ? 1 : 0;
+            }
+            Gait.ExcludedSources = Excluded;
+        }
         const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
             ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame), Gait)
             : std::numeric_limits<f32>::infinity();
@@ -440,6 +460,30 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
 }
 
 namespace {
+
+// Blends the Jumping state's landing clip, at its time and weight this tick, over Poses (Sample: scratch for the clip's
+// pose). False once no landing plays.
+bool OverlayLandPose(
+    const EvaluationWorkItem& Item,
+    std::vector<JointLocalTransform>& Poses,
+    std::vector<JointLocalTransform>& Sample
+) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    if (Run.LandingTimeSec < 0.0f || Run.ActiveState != LocomotionAnimationState::Grounded) {
+        return false;
+    }
+    const ResolvedClipRef& Clip =
+        Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
+        ? Item.MovingLandClips[static_cast<usize>(Run.LandingMovingClip)]
+        : Item.LandClip;
+    if (!Clip.Clip || Run.LandingTimeSec >= Clip.Clip->DurationSec) {
+        return false;
+    }
+    const f32 Weight = std::clamp((Clip.Clip->DurationSec - Run.LandingTimeSec) / Item.LandBlendOutSec, 0.0f, 1.0f);
+    SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Sample, WorkerScratch(), nullptr);
+    BlendLocalPoses(Poses, Sample, Weight, Poses);
+    return true;
+}
 
 // Grounded pose by motion matching: plays the frame anim.motion_matching chose; a jump it decided this tick fades
 // over from the clip it left (inertialization).
@@ -491,6 +535,10 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch.PoseA,
             Scratch
         );
+        // During a landing the pose shown holds the landing clip, which plays on over the new frame too: the
+        // transition starts from the destination with the landing clip over it, or the landing would count twice.
+        OverlayLandPose(Item, Scratch.PoseD, Scratch.PoseB);
+        OverlayLandPose(Item, Scratch.PoseA, Scratch.PoseB);
         BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization, Scratch.PoseA);
         Motion.OwnsTransition = true;
     }
@@ -656,6 +704,46 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
 }
 
 }  // namespace
+
+// The Jumping state's air pose (AnimationStateClipDescription::AirClipPath) blended over the state clip's pose: the
+// air clip is sampled by how fast the character rises or falls, so the rise, apex and fall fit any jump height.
+void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
+    if (Run.ActiveState != LocomotionAnimationState::Jumping || !Item.AirStateClip.Clip ||
+        Run.StateLocalTimeSec <= Item.AirStartSec || !Motion.HasPreviousEntity || SafeDeltaSec <= 0.0f) {
+        return;
+    }
+    const f32 VerticalSpeedMps =
+        static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / SafeDeltaSec;
+    const f32 Share = std::clamp(
+        (Item.AirRiseSpeedMps - VerticalSpeedMps) / (Item.AirRiseSpeedMps + Item.AirFallSpeedMps),
+        0.0f,
+        1.0f
+    );
+    const f32 Weight = std::clamp((Run.StateLocalTimeSec - Item.AirStartSec) / Item.AirBlendSec, 0.0f, 1.0f);
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    SampleResolvedClip(
+        *Item.Skeleton,
+        Item.AirStateClip,
+        Share * Item.AirStateClip.Clip->DurationSec,
+        false,
+        Scratch.PoseA,
+        Scratch,
+        nullptr
+    );
+    BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, Weight, Scratch.PoseB);
+    Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
+}
+
+void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    if (!OverlayLandPose(Item, Item.MeshRun->LocalPoses, WorkerScratch().PoseA)) {
+        Run.LandingTimeSec = -1.0f;
+        return;
+    }
+    Run.LandingTimeSec += SafeDeltaSec;
+}
 
 // On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
 f32 StateStartSec(const EvaluationWorkItem& Item) {
@@ -1121,6 +1209,7 @@ void SampleAnimationGraphPose(
         if (Item.ActiveStateExtractsRootMotion) {
             ExtractRootThisTick = true;
         }
+        BlendAirPose(Item, SafeDeltaSec);
         RootMotionClipRef = Item.ActiveStateClip;
         RootPreviousEvaluationTime = PreviousStateTime;
         RootCurrentEvaluationTime = Run.StateLocalTimeSec;

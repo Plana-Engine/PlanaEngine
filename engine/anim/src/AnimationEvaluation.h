@@ -216,6 +216,19 @@ struct EvaluationWorkItem {
     std::vector<ResolvedClipRef> MovingStateClips;
     f32 MovingStateSpeedMps = 0.0f;
     f32 FallStartSec = 0.0f;
+    // Air pose of the Jumping state (AnimationStateClipDescription::AirClipPath): the clip shown, sampled by vertical
+    // speed; MovingAirClips pairs with MovingStateClips.
+    ResolvedClipRef AirStateClip{};
+    std::vector<ResolvedClipRef> MovingAirClips;
+    f32 AirStartSec = 0.0f;
+    f32 AirBlendSec = 0.1f;
+    f32 AirRiseSpeedMps = 5.0f;
+    f32 AirFallSpeedMps = 6.0f;
+    // Landing clips of the Jumping state (AnimationStateClipDescription::LandClipPath), resolved in every state.
+    ResolvedClipRef LandClip{};
+    std::vector<ResolvedClipRef> MovingLandClips;
+    f32 LandContactSec = 0.0f;
+    f32 LandBlendOutSec = 0.2f;
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
@@ -335,6 +348,12 @@ f32 ExtractHipsYawFromPose(
 
 // On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
 f32 StateStartSec(const EvaluationWorkItem& Item);
+
+// Blends the Jumping state's air pose over the state clip's pose (AnimationStateClipDescription::AirClipPath).
+void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+
+// Plays the Jumping state's landing clip over the Grounded pose after touchdown (AnimationStateClipDescription).
+void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
 // On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec);

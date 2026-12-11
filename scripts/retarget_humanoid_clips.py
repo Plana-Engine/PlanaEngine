@@ -20,6 +20,8 @@ How the source is read:
   engine's -Z forward).
 - Loops: a looping clip is cut from a long take at the two most similar frames about one gait cycle apart, its
   root drift is removed (in place), and the seam residual is spread over the clip so it loops exactly.
+- Jump phases: "hold_hips_height_from_sec" (takeoff) and "hips_height_line" (air) take out the hips rise, which the
+  character controller's jump arc already makes.
 - Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
   takes, so turns and strides exist both ways).
 
@@ -1327,6 +1329,18 @@ def build_clip(motion: HumanoidMotion, clip_source: dict, mannequin: Mannequin) 
                 "rotations": {bone: [round(c, 5) for c in locals_[k][bone]] for bone in HUMANOID_ORDER},
             }
         )
+    # Jump phases: the character controller's own arc lifts the character, so the take's hips rise would add to it.
+    # A takeoff keeps its push-off dip up to hold_hips_height_from_sec and then holds that height; an air clip's hips
+    # height runs straight from its first frame's to its last frame's.
+    hold_from = clip_source.get("hold_hips_height_from_sec")
+    if hold_from is not None:
+        held = frames_out[round(hold_from * motion.fps)]["hips"][1]
+        for frame in frames_out[round(hold_from * motion.fps) :]:
+            frame["hips"][1] = held
+    if clip_source.get("hips_height_line", False) and len(frames_out) > 1:
+        first, last = frames_out[0]["hips"][1], frames_out[-1]["hips"][1]
+        for k, frame in enumerate(frames_out):
+            frame["hips"][1] = round(first + (last - first) * k / (len(frames_out) - 1), 5)
     return {
         "name": clip_source["name"],
         "source": clip_source["source_label"],

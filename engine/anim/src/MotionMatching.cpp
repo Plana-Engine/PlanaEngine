@@ -829,6 +829,10 @@ MotionSearchResult SearchMotionDatabase(
         if (Gait.MinRemainingSec > 0.0f && Database.FrameRemainingSec[Frame] < Gait.MinRemainingSec) {
             continue;
         }
+        if (!Gait.ExcludedSources.empty() &&
+            Gait.ExcludedSources[Database.Clips[static_cast<usize>(Candidate.ClipIndex)].SourceIndex] != 0) {
+            continue;
+        }
         // Stop summing once this frame cannot win (the result is the same; most frames end early).
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
         f32 Cost = GaitCost(Database, Frame, Gait);

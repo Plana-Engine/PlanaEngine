@@ -120,6 +120,8 @@ struct AnimationWorkerScratch {
     std::vector<f32> BoneMask;
     std::vector<f32> BlendWeights;
     std::vector<u8> VisitState;
+    // Motion matching search: source clips not eligible this search (MotionGaitQuery::ExcludedSources).
+    std::vector<u8> ExcludedMotionSources;
 };
 
 }  // namespace plana::anim

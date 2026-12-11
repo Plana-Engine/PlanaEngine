@@ -235,6 +235,8 @@ struct MotionGaitQuery {
     // a take's own start or stop instead of a walking frame that happens to fit the trajectory.
     std::optional<MotionPhase> Phase;
     f32 PhaseMismatchCost = 0.0f;
+    // Per source clip (MotionDatabaseClip::SourceIndex), empty = none: 1 = its frames are never picked.
+    std::span<const u8> ExcludedSources;
 };
 
 // Phase the character is in from its predicted path (speed over its first and last segments), or none while it

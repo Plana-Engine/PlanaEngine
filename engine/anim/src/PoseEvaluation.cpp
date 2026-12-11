@@ -160,6 +160,7 @@ void EvaluateAnimatedPose(
             RootLooping,
             CheckStateOnFinish
         );
+        BlendLandPose(Item, SafeDeltaSec);
     } else {
         // No animation graph loaded: hold the bind pose (the missing profile is reported when resolving clips).
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
@@ -294,6 +295,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
             MatchPhaseToShownPose(Item, SafeDeltaSec);
         }
+        Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandContactSec : -1.0f;
+        Run.LandingMovingClip = Run.StateMovingClip;
         const f32 StartSec = StateStartSec(Item);
         Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, SafeDeltaSec);
         Run.ActiveState = Run.TargetState;
@@ -304,6 +307,9 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
     if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
         Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(Run.StateMovingClip)];
+        if (std::cmp_less(Run.StateMovingClip, Item.MovingAirClips.size())) {
+            Item.AirStateClip = Item.MovingAirClips[static_cast<usize>(Run.StateMovingClip)];
+        }
     }
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
         // Physics drives the pose: nothing to fade into; the get-up transition starts from the ragdoll pose.

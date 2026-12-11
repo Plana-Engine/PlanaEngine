@@ -21,6 +21,8 @@ core::Json SerializeMotionMatching(const MotionMatchingDescription& Description)
     }
     return core::Json{
         {"clips", Description.Clips},
+        {"turn_clips", Description.TurnClips},
+        {"turn_clip_min_deg", Description.TurnClipMinDeg},
         {"variants", Variants},
         {"search_interval_sec", Description.SearchIntervalSec},
         {"min_cost_improvement", Description.MinCostImprovement},
@@ -61,6 +63,12 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
     core::JsonObjectReader Reader(Object, Path);
     MotionMatchingDescription Parsed{};
     Reader.Read("clips", Parsed.Clips);
+    Reader.Read("turn_clips", Parsed.TurnClips);
+    if (!std::ranges::all_of(Parsed.TurnClips, [&](const std::string& Clip) {
+            return std::ranges::find(Parsed.Clips, Clip) != Parsed.Clips.end();
+        })) {
+        Reader.Fail("turn_clips", "every clip must also be in clips");
+    }
     if (const core::Json* Variants = Reader.Find("variants")) {
         if (!Variants->IsArray()) {
             Reader.Fail("variants", "must be an array");
@@ -88,7 +96,7 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
     Reader.Read("gait_from_speed", Parsed.GaitFromSpeed);
     Reader.Read("gait_flight_also_runs", Parsed.GaitFlightAlsoRuns);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 28> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 29> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"upper_body_jump_half_life_sec", &Parsed.UpperBodyJumpHalfLifeSec},
@@ -108,6 +116,7 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
         {"gait_mismatch_cost", &Parsed.GaitMismatchCost},
         {"phase_mismatch_cost", &Parsed.PhaseMismatchCost},
         {"min_remaining_sec", &Parsed.MinRemainingSec},
+        {"turn_clip_min_deg", &Parsed.TurnClipMinDeg},
         {"steady_gait_hold_sec", &Parsed.SteadyGaitHoldSec},
         {"steady_gait_turn_deg", &Parsed.SteadyGaitTurnDeg},
         {"steady_gait_root_offset_m", &Parsed.SteadyGaitRootOffsetM},
@@ -210,6 +219,24 @@ core::Json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
         if (Description.FallStartSec > 0.0f) {
             Entry["fall_start_sec"] = Description.FallStartSec;
         }
+        if (!Description.AirClipPath.empty()) {
+            Entry["air_clip"] = Description.AirClipPath;
+            if (!Description.MovingAirClips.empty()) {
+                Entry["moving_air_clips"] = Description.MovingAirClips;
+            }
+            Entry["air_start_sec"] = Description.AirStartSec;
+            Entry["air_blend_sec"] = Description.AirBlendSec;
+            Entry["air_rise_speed_mps"] = Description.AirRiseSpeedMps;
+            Entry["air_fall_speed_mps"] = Description.AirFallSpeedMps;
+        }
+        if (!Description.LandClipPath.empty()) {
+            Entry["land_clip"] = Description.LandClipPath;
+            if (!Description.MovingLandClips.empty()) {
+                Entry["moving_land_clips"] = Description.MovingLandClips;
+            }
+            Entry["land_contact_sec"] = Description.LandContactSec;
+            Entry["land_blend_out_sec"] = Description.LandBlendOutSec;
+        }
         StatesObject[StateKey] = std::move(Entry);
     }
 
@@ -308,6 +335,40 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         if (Description.FallStartSec < 0.0f) {
             Reader.Fail("fall_start_sec", "must be >= 0");
         }
+        Reader.Read("air_clip", Description.AirClipPath);
+        Reader.Read("moving_air_clips", Description.MovingAirClips);
+        Reader.Read("air_start_sec", Description.AirStartSec);
+        Reader.Read("air_blend_sec", Description.AirBlendSec);
+        Reader.Read("air_rise_speed_mps", Description.AirRiseSpeedMps);
+        Reader.Read("air_fall_speed_mps", Description.AirFallSpeedMps);
+        Reader.Read("land_clip", Description.LandClipPath);
+        Reader.Read("moving_land_clips", Description.MovingLandClips);
+        Reader.Read("land_contact_sec", Description.LandContactSec);
+        Reader.Read("land_blend_out_sec", Description.LandBlendOutSec);
+        if (Description.LandContactSec < 0.0f) {
+            Reader.Fail("land_contact_sec", "must be >= 0");
+        }
+        if (Description.LandBlendOutSec <= 0.0f) {
+            Reader.Fail("land_blend_out_sec", "must be > 0");
+        }
+        if (!Description.MovingLandClips.empty() &&
+            (Description.LandClipPath.empty() ||
+             Description.MovingLandClips.size() != Description.MovingClips.size())) {
+            Reader.Fail("moving_land_clips", "needs land_clip and one entry for each of moving_clips");
+        }
+        if (Description.AirStartSec < 0.0f) {
+            Reader.Fail("air_start_sec", "must be >= 0");
+        }
+        if (Description.AirBlendSec <= 0.0f) {
+            Reader.Fail("air_blend_sec", "must be > 0");
+        }
+        if (Description.AirRiseSpeedMps <= 0.0f || Description.AirFallSpeedMps <= 0.0f) {
+            Reader.Fail("air_rise_speed_mps", "air_rise_speed_mps and air_fall_speed_mps must be > 0");
+        }
+        if (!Description.MovingAirClips.empty() &&
+            (Description.AirClipPath.empty() || Description.MovingAirClips.size() != Description.MovingClips.size())) {
+            Reader.Fail("moving_air_clips", "needs air_clip and one entry for each of moving_clips");
+        }
         // A clip key without its content root never loads, and the state would quietly play no clip.
         const auto HasContentRoot = [](const std::string& ClipPath) {
             return ClipPath.starts_with("engine://") || ClipPath.starts_with("game://");
@@ -317,6 +378,18 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         }
         if (!std::ranges::all_of(Description.MovingClips, HasContentRoot)) {
             Reader.Fail("moving_clips", "every clip must start with engine:// or game://");
+        }
+        if (!Description.LandClipPath.empty() && !HasContentRoot(Description.LandClipPath)) {
+            Reader.Fail("land_clip", "must start with engine:// or game://");
+        }
+        if (!std::ranges::all_of(Description.MovingLandClips, HasContentRoot)) {
+            Reader.Fail("moving_land_clips", "every clip must start with engine:// or game://");
+        }
+        if (!Description.AirClipPath.empty() && !HasContentRoot(Description.AirClipPath)) {
+            Reader.Fail("air_clip", "must start with engine:// or game://");
+        }
+        if (!std::ranges::all_of(Description.MovingAirClips, HasContentRoot)) {
+            Reader.Fail("moving_air_clips", "every clip must start with engine:// or game://");
         }
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
