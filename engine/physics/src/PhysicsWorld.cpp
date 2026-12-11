@@ -1831,7 +1831,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         CharacterIt != Sim.CharactersByEntity.end() && CharacterIt->second != nullptr) {
         const TrackedCharacterRecord& CharacterRecord = *CharacterIt->second;
         Out["character"] = {
-            {"profile", CharacterRecord.ProfileName},
+            {"profile", CharacterRecord.ProfileName.GetText()},
             {"state", core::EnumName(CharacterRecord.CachedState)},
             {"grounded", CharacterRecord.CachedGrounded},
             {"applied_crouch_shape", CharacterRecord.AppliedCrouchShape},
@@ -1853,7 +1853,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         }
         Out["ragdoll"] = {
             {"active_physics", RagdollRecord.RagdollInstance != nullptr},
-            {"profile", RagdollRecord.ProfileName},
+            {"profile", RagdollRecord.ProfileName.GetText()},
             {"group_id", RagdollRecord.GroupId},
             {"limbs", std::move(LimbsArray)},
         };
@@ -1861,7 +1861,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         Out["ragdoll"] = {
             {"active_physics", false},
-            {"profile", Ragdoll->TuningProfile},
+            {"profile", Ragdoll->TuningProfile.GetText()},
             {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
             {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
         };

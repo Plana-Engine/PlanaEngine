@@ -8,6 +8,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -15,6 +16,9 @@ class VirtualFileSystem;
 }
 
 namespace plana::world {
+
+// The name of the one profile a domain's code defines, unless its policy names another.
+inline constexpr core::StringId DefaultTuningProfile = "default"_id;
 
 // Per-domain knobs of a ProfileTuningStore. The defaults are the strict contract (one schema
 // version, a load must define at least one profile).
@@ -33,7 +37,7 @@ struct ProfileTuningPolicy {
     // The one profile the code defines: default-constructed parameters under this name. Every other profile
     // exists only in the domain's JSON file, so no tuning value lives in both C++ and JSON (AGENTS.md rule
     // `tuning-single-source`).
-    std::string_view DefaultProfile = "default";
+    core::StringId DefaultProfile = DefaultTuningProfile;
 };
 
 // A profile tuning file split into its parts: the default profile name (empty when the file names none) and each
@@ -81,14 +85,15 @@ public:
 
     void ResetDefaults();
 
-    // Returns the named profile, else the default profile, else the fallback parameters.
-    [[nodiscard]] const ParamsType& GetProfile(std::string_view ProfileName) const;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const;
-    [[nodiscard]] const std::string& GetDefaultProfileName() const noexcept {
+    // Returns the named profile, else the default profile, else the fallback parameters. The empty id is the default
+    // profile.
+    [[nodiscard]] const ParamsType& GetProfile(core::StringId ProfileName) const;
+    [[nodiscard]] bool HasProfile(core::StringId ProfileName) const;
+    [[nodiscard]] core::StringId GetDefaultProfileName() const noexcept {
         return DefaultProfileName;
     }
 
-    void SetProfile(std::string ProfileName, const ParamsType& Params);
+    void SetProfile(core::StringId ProfileName, const ParamsType& Params);
 
     // Bumped by every successful mutation; consumers cache derived state against it.
     [[nodiscard]] u64 GetRevision() const noexcept {
@@ -101,7 +106,7 @@ public:
     [[nodiscard]] core::Result<void> FromJson(const core::Json& RootJson);
     // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
     // only fields of the profile struct. On failure the store is left untouched.
-    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch, std::string_view ProfileName = {});
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch, core::StringId ProfileName = {});
 
     [[nodiscard]] core::Result<void> LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
@@ -115,8 +120,8 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    std::string DefaultProfileName;
-    std::unordered_map<std::string, ParamsType> Profiles;
+    core::StringId DefaultProfileName;
+    std::unordered_map<core::StringId, ParamsType, core::StringIdHasher> Profiles;
     ParamsType FallbackProfile{};
     u64 Revision = 1;
 };

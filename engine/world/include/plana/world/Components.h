@@ -7,6 +7,7 @@
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
@@ -269,9 +270,9 @@ struct EnvironmentComponent {
     f32 SkyLuminanceNits = 28000.0f;
     // Named look profiles resolved by the runtime "toon" / "post_process" / "environment" tuning domains
     // (empty = each domain's default profile).
-    std::string ToonProfile;
-    std::string PostProcessProfile;
-    std::string FogProfile;
+    core::StringId ToonProfile;
+    core::StringId PostProcessProfile;
+    core::StringId FogProfile;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

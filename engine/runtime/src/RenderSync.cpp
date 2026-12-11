@@ -1018,7 +1018,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     const RenderExtractor::Sources& From = Extractor.GetSources();
     const RenderTuningParams& RenderParams = From.RenderTuning.GetParams();
     const RenderQualityTuningParams& QualityParams =
-        From.RenderQualityTuning.GetProfile(core::EnumName(RenderParams.Quality));
+        From.RenderQualityTuning.GetProfile(RenderQualityProfileName(RenderParams.Quality));
 
     render::RenderScene Scene{};
     Scene.FrameIndex = From.Stats.FramesExecuted;
@@ -1130,9 +1130,9 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
-    std::string ToonProfileName;
-    std::string PostProcessProfileName;
-    std::string FogProfileName;
+    core::StringId ToonProfileName;
+    core::StringId PostProcessProfileName;
+    core::StringId FogProfileName;
     Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
                                                               const world::EnvironmentComponent& Environment) {
         if (!FoundEnvironment) {

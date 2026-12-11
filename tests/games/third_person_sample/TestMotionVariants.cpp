@@ -113,7 +113,9 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
     CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Profile == "hybrid_o3de");
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
-    CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de");
+    CHECK(
+        World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de"_id
+    );
     const core::Result<core::Json> Character = Session.Engine.GetTuningDomainRegistry().InspectDomain("character");
     REQUIRE(Character);
     CHECK((*Character)["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);

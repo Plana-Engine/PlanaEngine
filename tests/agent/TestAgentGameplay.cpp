@@ -71,7 +71,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     });
     REQUIRE(GoodCharacterPatch.Contains("result"));
     CHECK(
-        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value ==
+        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default"_id).MaxSlopeAngleDeg.Value ==
         Catch::Approx(46.0f)
     );
 
@@ -107,7 +107,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         CHECK(Accepted.Contains("result"));
     }
     CHECK(
-        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default").MaxSlopeAngleDeg.Value ==
+        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default"_id).MaxSlopeAngleDeg.Value ==
         Catch::Approx(46.0f)
     );
 

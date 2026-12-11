@@ -450,7 +450,7 @@ bool PhysicsWorld::ActivateRagdoll(
     JoltSimulationState& Sim = *Impl->Sim;
     DestroyTrackedRagdoll(Sim, Entity);
 
-    const std::string ProfileName = (Ragdoll != nullptr) ? Ragdoll->TuningProfile : "default";
+    const core::StringId ProfileName = (Ragdoll != nullptr) ? Ragdoll->TuningProfile : world::DefaultTuningProfile;
     const RagdollTuningParams& Tuning = Impl->RagdollTuning.GetProfile(ProfileName);
     const core::WorldPosition64 EntityOrigin = Transform->Position;
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
@@ -1124,7 +1124,7 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* O
         }
         Array.PushBack({
             {"entity_index", Record.Entity.Index},
-            {"profile", Record.ProfileName},
+            {"profile", Record.ProfileName.GetText()},
             {"group_id", Record.GroupId},
             {"state", StateString},
             {"active_timer_sec", ActiveSec},

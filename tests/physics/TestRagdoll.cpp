@@ -103,11 +103,11 @@ TEST_CASE(
     world::World& W = Engine.GetWorld();
     physics::PhysicsWorld& Physics = Engine.GetPhysicsWorld();
 
-    physics::RagdollTuningParams QuickRecover = Physics.GetRagdollTuning().GetProfile("default");
+    physics::RagdollTuningParams QuickRecover = Physics.GetRagdollTuning().GetProfile("default"_id);
     QuickRecover.MinActiveDurationSec = 0.30f;
     QuickRecover.SettleRequiredDurationSec = 0.25f;
     QuickRecover.GetUpDurationSec = 0.35f;
-    Physics.GetRagdollTuning().SetProfile("quick_recover", QuickRecover);
+    Physics.GetRagdollTuning().SetProfile("quick_recover"_id, QuickRecover);
 
     const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
     const world::EntityId Bravo = W.FindEntityByName("Mannequin");
@@ -131,7 +131,7 @@ TEST_CASE(
         const auto* Transform = W.TryGet<world::TransformComponent>(Entity);
         REQUIRE(Ragdoll != nullptr);
         REQUIRE(Transform != nullptr);
-        Ragdoll->TuningProfile = "quick_recover";
+        Ragdoll->TuningProfile = "quick_recover"_id;
         Ragdoll->AutoRecoverWhenSettled = true;
 
         // Case A: Forward push (-Z) from upright facing -Z -> must land prone (RecoveringFront)
@@ -321,12 +321,12 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(HeroRagdoll != nullptr);
     HeroRagdoll->AutoRecoverWhenSettled = true;
     {
-        physics::RagdollTuningParams FastTestProfile = Physics.GetRagdollTuning().GetProfile("default");
+        physics::RagdollTuningParams FastTestProfile = Physics.GetRagdollTuning().GetProfile("default"_id);
         FastTestProfile.MinActiveDurationSec = 0.35f;
         FastTestProfile.SettleRequiredDurationSec = 0.30f;
         FastTestProfile.GetUpDurationSec = 0.45f;
-        Physics.GetRagdollTuning().SetProfile("fast_test", FastTestProfile);
-        HeroRagdoll->TuningProfile = "fast_test";
+        Physics.GetRagdollTuning().SetProfile("fast_test"_id, FastTestProfile);
+        HeroRagdoll->TuningProfile = "fast_test"_id;
     }
 
     WorldRef.SendRequest(
@@ -382,7 +382,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     // 3. Verify mid-ragdoll live RagdollTuning patch, Enabled=false recovery, and RemoveComponent
     // Jolt body cleanup (zero leaked ragdoll bodies)!
-    HeroRagdoll->TuningProfile = "default";
+    HeroRagdoll->TuningProfile = "default"_id;
     WorldRef.SendRequest(
         physics::RagdollActivateRequest{
             .Target = WorldRef.MakeRef(Hero),
@@ -445,17 +445,17 @@ TEST_CASE(
         REQUIRE(OutEngine.Initialize(Config));
 
         physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysicsWorld().GetRagdollTuning();
-        physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default");
+        physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default"_id);
         DeterministicHeroProfile.MinActiveDurationSec = 0.45f;
         DeterministicHeroProfile.SettleRequiredDurationSec = 0.35f;
         DeterministicHeroProfile.GetUpDurationSec = 0.55f;
-        RagdollStore.SetProfile("det_hero", DeterministicHeroProfile);
+        RagdollStore.SetProfile("det_hero"_id, DeterministicHeroProfile);
 
-        physics::RagdollTuningParams DeterministicBravoProfile = RagdollStore.GetProfile("default");
+        physics::RagdollTuningParams DeterministicBravoProfile = RagdollStore.GetProfile("default"_id);
         DeterministicBravoProfile.MinActiveDurationSec = 0.55f;
         DeterministicBravoProfile.SettleRequiredDurationSec = 0.40f;
         DeterministicBravoProfile.GetUpDurationSec = 0.60f;
-        RagdollStore.SetProfile("det_bravo", DeterministicBravoProfile);
+        RagdollStore.SetProfile("det_bravo"_id, DeterministicBravoProfile);
 
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
@@ -472,7 +472,7 @@ TEST_CASE(
             if (Tick == 220u) {
                 // Trigger simultaneous Jolt Ragdolls with asymmetric impulses on Hero & Bravo!
                 auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
-                HeroRagdoll->TuningProfile = "det_hero";
+                HeroRagdoll->TuningProfile = "det_hero"_id;
                 W.SendRequest(
                     physics::RagdollActivateRequest{
                         .Target = W.MakeRef(Hero),
@@ -481,7 +481,7 @@ TEST_CASE(
                 );
 
                 auto* BravoRagdoll = W.TryGet<physics::RagdollComponent>(Bravo);
-                BravoRagdoll->TuningProfile = "det_bravo";
+                BravoRagdoll->TuningProfile = "det_bravo"_id;
                 W.SendRequest(
                     physics::RagdollActivateRequest{
                         .Target = W.MakeRef(Bravo),

@@ -12,6 +12,8 @@
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/EngineTuningStore.h"
 
+using plana::operator""_id;
+
 // world::ProfileTuningStore is exercised through its real instantiations so each policy knob is
 // covered by a domain that relies on it.
 
@@ -21,12 +23,12 @@ using plana::core::Json;
 TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[world][tuning]") {
     plana::physics::CharacterTuningStore Store;
     const plana::u64 InitialRevision = Store.GetRevision();
-    const float DefaultRadius = Store.GetProfile("").CapsuleRadiusM;
+    const float DefaultRadius = Store.GetProfile({}).CapsuleRadiusM;
 
     SECTION("a field patch edits the default profile") {
         REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.5}}));
-        CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(0.5f));
-        CHECK(Store.GetProfile("no_such_profile").CapsuleRadiusM == Approx(0.5f));
+        CHECK(Store.GetProfile("default"_id).CapsuleRadiusM == Approx(0.5f));
+        CHECK(Store.GetProfile("no_such_profile"_id).CapsuleRadiusM == Approx(0.5f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
     }
 
@@ -36,10 +38,10 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
             {"profiles", {{"default", Json::MakeObject()}, {"heavy", {{"character_mass_kg", 120.0}}}}},
         };
         REQUIRE(Store.FromJson(Root));
-        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "heavy"));
-        CHECK(Store.GetProfile("heavy").CapsuleRadiusM == Approx(0.4f));
-        CHECK(Store.GetProfile("default").CapsuleRadiusM == Approx(DefaultRadius));
-        const plana::core::Result<void> Light = Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "light");
+        REQUIRE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "heavy"_id));
+        CHECK(Store.GetProfile("heavy"_id).CapsuleRadiusM == Approx(0.4f));
+        CHECK(Store.GetProfile("default"_id).CapsuleRadiusM == Approx(DefaultRadius));
+        const plana::core::Result<void> Light = Store.PatchFromJson(Json{{"capsule_radius_m", 0.4}}, "light"_id);
         REQUIRE_FALSE(Light);
         CHECK(Light.error().Code == plana::core::ErrorCode::NotFound);
         CHECK(Light.error().Message.find("no profile 'light'") != std::string::npos);
@@ -48,7 +50,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
     SECTION("a constraint violation leaves the store untouched") {
         const plana::u64 Revision = Store.GetRevision();
         REQUIRE_FALSE(Store.PatchFromJson(Json{{"capsule_radius_m", 0.0}}));
-        CHECK(Store.GetProfile("").CapsuleRadiusM == Approx(DefaultRadius));
+        CHECK(Store.GetProfile({}).CapsuleRadiusM == Approx(DefaultRadius));
         CHECK(Store.GetRevision() == Revision);
     }
 
@@ -76,7 +78,7 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         const plana::core::Result<void> Refused = Store.FromJson(Broken);
         REQUIRE_FALSE(Refused);
         CHECK(Refused.error().Message.find("profile 'broken'") != std::string::npos);
-        CHECK_FALSE(Store.HasProfile("heavy"));
+        CHECK_FALSE(Store.HasProfile("heavy"_id));
         CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}, {"profilez", Json::MakeObject()}}));
         CHECK_FALSE(Store.FromJson(Json{{"schema_version", 2}, {"profiles", {{"default", Json::MakeObject()}}}}));
         CHECK_FALSE(Store.FromJson(Json{{"capsule_radius_m", 0.5}}));
@@ -90,14 +92,14 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
             {"profiles", {{"runner", {{"capsule_radius_m", 0.4}, {"jump_velocity_mps", 9.0}}}}},
         };
         REQUIRE(Store.FromJson(Root));
-        CHECK(Store.GetDefaultProfileName() == "runner");
-        CHECK_FALSE(Store.HasProfile("default"));
-        CHECK(Store.GetProfile("").JumpVelocityMps == Approx(9.0f));
+        CHECK(Store.GetDefaultProfileName() == "runner"_id);
+        CHECK_FALSE(Store.HasProfile("default"_id));
+        CHECK(Store.GetProfile({}).JumpVelocityMps == Approx(9.0f));
         CHECK(Store.GetRevision() == InitialRevision + 1u);
 
         const plana::u64 LoadedRevision = Store.GetRevision();
         CHECK_FALSE(Store.FromJson(Json{{"schema_version", 1}}));
-        CHECK(Store.HasProfile("runner"));
+        CHECK(Store.HasProfile("runner"_id));
         CHECK(Store.GetRevision() == LoadedRevision);
     }
 
@@ -119,20 +121,20 @@ TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward sche
 
     CHECK(Store.ToJson().Find("schema_version")->AsI32() == 2);
     REQUIRE(Store.FromJson(Json{{"schema_version", 7}}));
-    CHECK(Store.HasProfile("default"));
+    CHECK(Store.HasProfile("default"_id));
     CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}));
     CHECK_FALSE(Store.PatchFromJson(Json{{"arm_length_m", 0.0}}));
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
     plana::runtime::ToonTuningStore Store;
-    const float DefaultThreshold = Store.GetProfile("").RampDefault.ShadowThreshold;
+    const float DefaultThreshold = Store.GetProfile({}).RampDefault.ShadowThreshold;
 
     REQUIRE(Store.FromJson(Json{{"profiles", {{"default", {{"ramp_default_shadow_threshold", 0.25}}}}}}));
-    CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(0.25f));
+    CHECK(Store.GetProfile({}).RampDefault.ShadowThreshold == Approx(0.25f));
 
     REQUIRE(Store.FromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}));
-    CHECK(Store.GetProfile("").RampDefault.ShadowThreshold == Approx(DefaultThreshold));
+    CHECK(Store.GetProfile({}).RampDefault.ShadowThreshold == Approx(DefaultThreshold));
 }
 
 TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {

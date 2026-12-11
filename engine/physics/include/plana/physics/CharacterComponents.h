@@ -98,7 +98,7 @@ struct PhysicsWriteKey;
 // produces is CharacterControllerRuntimeComponent.
 struct CharacterControllerComponent {
     bool Enabled = true;
-    std::string TuningProfile = "default";
+    core::StringId TuningProfile = world::DefaultTuningProfile;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
