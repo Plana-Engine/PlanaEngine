@@ -1174,6 +1174,24 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
+    // Renderer::Initialize steps (RendererInitialize.cpp).
+    void CreateSharedSamplers();
+    [[nodiscard]] bool CreateIblTextures();
+    [[nodiscard]] bool CreateFrameRingBuffers();
+    [[nodiscard]] bool CreateAutoExposureBuffers();
+    [[nodiscard]] bool CompileShadersAndPipelines(const std::string& ShaderSearchDirectory);
+
+    // Renderer::RenderFrame steps (RendererFrame.cpp).
+    void ResizeSwapchainTargetsIfNeeded();
+    void ResizeViewportTargetsIfNeeded();
+    // Ring slot, view size and the camera of this frame.
+    void SetUpFrameView(FrameState& F);
+    // Resets the frame stats and the graph, then imports the frame's persistent targets and buffers.
+    void BeginFrameGraph(FrameState& F);
+    void AddFramePasses(FrameState& F);
+    // Keeps each imported target's last state for the next frame's import.
+    void StoreFinalResourceStates(const FrameState& F);
+
     // Uploads assets / IBL / LUTs and builds the CPU instance list, sorted transparent draws and the prepass /
     // // screen-occlusion decisions (uses ImmediateSubmit, so it runs before BeginFrame).
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);
