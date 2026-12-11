@@ -234,7 +234,29 @@ void Runtime::PollHotReloadIfDue() {
     );
 }
 
+void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
+    // The person's keys and mouse fly the viewer camera and never reach the game; injected input (AI agent, tests)
+    // flies it too and still reaches the game.
+    UpdateMouseLock(Input);
+    (void)UpdateActiveCamera();
+    if (!Clock.Deterministic && Self->FreeCameraEnabled) {
+        ApplyFreeCameraInput(Input, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
+    }
+    Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
+    Self->RightMouseLooking = false;
+    if (!Input.Injected) {
+        Input.ClearControls();
+        Self->Latch.Reset();
+        return;
+    }
+    Self->Latch.Accumulate(Input, Self->FreeCameraEnabled && Self->Config.Mode == RuntimeMode::Headless);
+}
+
 void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
+    if (Self->ViewerCamera.Enabled) {
+        LatchViewerFrameInput(Input, Clock);
+        return;
+    }
     // Injected input (AI agent, tests) is never suppressed: suppression only stops what the person types and clicks
     // from reaching the game while DevTools has the input.
     const bool InputSuppressed = Self->SimulationInputSuppressed && !Input.Injected;

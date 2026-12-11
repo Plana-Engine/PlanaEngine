@@ -35,6 +35,19 @@
 
 namespace plana::runtime {
 
+// The viewer camera (Runtime::SetViewerCameraEnabled): a free-fly view the runtime keeps apart from the world, so the
+// scene file, the simulation, its hash and replays never see it. Runtime::Impl owns it.
+struct ViewerCameraState {
+    bool Enabled = false;
+    // Pose taken from the drawn active camera since the scene opened. runtime.render_extract places it on the first
+    // frame it is drawn; opening another scene clears it, reopening the same one (DevTools Stop) keeps it.
+    bool Placed = false;
+    std::string ScenePath;
+    world::TransformComponent Pose;
+    // Bumped each time it is placed, so the jump is a camera cut (render::RenderScene::CameraCutKey).
+    u32 CutSerial = 0;
+};
+
 // The render extraction's engine service (plana/world/EngineService.h): what it reads that is not world state (the
 // runtime's look stores, config, frame count, the renderer it hands the scene to) and the caches it keeps between
 // frames (TAA motion history, color LUTs, models already reported). Runtime::Impl owns it; the references point into
@@ -57,6 +70,8 @@ public:
         // Runtime::SetMaterialOverrides; replaced, never mutated in place.
         const std::shared_ptr<const render::MaterialOverrideMap>& MaterialOverrides;
         const bool& FreeCameraEnabled;
+        // Placed (and only placed) by the extraction; flown by Runtime::ApplyFreeCameraInput.
+        ViewerCameraState& ViewerCamera;
         // Look input the next tick will take (Runtime::Impl::PendingRigLook): the camera drawn between ticks turns by
         // it.
         const core::Vec2& PendingRigLook;

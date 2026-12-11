@@ -44,6 +44,32 @@ u64 MakeCameraCutKey(world::EntityId Entity, u32 CutSerial) noexcept {
     return Key != 0ULL ? Key : 1ULL;
 }
 
+// Draws the frame from the viewer camera (Runtime::SetViewerCameraEnabled) with the active camera's projection and
+// exposure but no depth of field, whose focus belongs to the game camera's view. The first frame after a scene opens
+// places it where the active camera is drawn (DrawnGameCamera; without one, where the scene's default view is).
+void DrawFromViewerCamera(
+    render::RenderScene& Scene,
+    ViewerCameraState& Viewer,
+    const std::optional<world::GlobalTransformComponent>& DrawnGameCamera
+) {
+    if (!Viewer.Placed) {
+        Viewer.Pose = world::TransformComponent{};
+        Viewer.Pose.Position = Scene.Camera.WorldOrigin;
+        if (DrawnGameCamera.has_value()) {
+            Viewer.Pose.Position = DrawnGameCamera->Position;
+            Viewer.Pose.Rotation = DrawnGameCamera->Rotation;
+        }
+        Viewer.Placed = true;
+        ++Viewer.CutSerial;
+    }
+    // No entity has the invalid id, so the viewer's cut key never equals a camera entity's.
+    Scene.CameraCutKey = MakeCameraCutKey(world::EntityId{}, Viewer.CutSerial);
+    Scene.Camera.WorldOrigin = Viewer.Pose.Position;
+    Scene.Camera.Forward = Viewer.Pose.GetForward();
+    Scene.Camera.Up = Viewer.Pose.GetUp();
+    Scene.PostProcess.DepthOfField.Enabled = false;
+}
+
 // The world -> render converter below has no `default:`, so -Wswitch fails the build when the world enum gains a
 // value without a render mapping. The return after each switch only covers out-of-range values.
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
@@ -1127,6 +1153,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
+    std::optional<world::GlobalTransformComponent> DrawnGameCamera;
     const auto* CameraTickTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (CameraTickTransform != nullptr && Camera != nullptr) {
@@ -1164,6 +1191,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
             DrawnCameraTransform.Position != Blended.Position || DrawnCameraTransform.Rotation != Blended.Rotation) {
             Context.DrawnCamera.emplace(CameraEntity, DrawnCameraTransform);
         }
+        DrawnGameCamera = DrawnCameraTransform;
         const world::GlobalTransformComponent* const CameraTransform = &DrawnCameraTransform;
         const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
         const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
@@ -1203,6 +1231,9 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
             CameraExposure != nullptr) {
             Scene.PostProcess.CameraExposureEv100 = CameraExposure->Ev100;
         }
+    }
+    if (From.ViewerCamera.Enabled) {
+        DrawFromViewerCamera(Scene, From.ViewerCamera, DrawnGameCamera);
     }
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 

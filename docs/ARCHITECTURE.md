@@ -298,6 +298,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   손에 든 무기처럼 본을 따라가는 엔티티도 따로 따라가기 시스템 없이 `ChildOf` + `BoneSocket`(소켓 이름) 하나로 붙어, 계층 규칙이 하나로 유지됩니다.
 - **카메라 (`Camera` / `ActiveCamera`)**: Bevy처럼 `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터 `CutSerial`)만 갖고, 렌즈는 같은 엔티티의 `Projection`(화각·클립 면), `Exposure`(EV100), `DepthOfField`(초점)에 나뉘어 있으며 없으면 기본값입니다.
   자유 비행 카메라는 `FreeFlyCamera` 컴포넌트로 표시합니다.
+  편집기 시점인 뷰어 카메라는 엔티티가 아니라 `Runtime`이 따로 가진 자세라(`Runtime::SetViewerCameraEnabled`) 씬 파일·시뮬레이션·리플레이에 나타나지 않습니다.
+  DevTools는 재생 중이 아닐 때 이것을 켜며, 켜져 있으면 화면은 활성 카메라의 `Projection`·`Exposure`로 이 시점에서 그려지고(피사계 심도 없음) 자유 비행 키는 이것만 움직이며 사람의 입력은 게임에 가지 않습니다.
   화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`).
   카메라를 고르는 곳은 여기 하나이고, 렌더 추출·애니메이션 LOD·자유 카메라·캡처는 이 리소스만 읽습니다.
 - **광원 물리 단위 (Physical Light Units)** `[완료]`: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다.
