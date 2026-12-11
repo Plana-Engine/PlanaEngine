@@ -296,8 +296,8 @@ flowchart TB
   UI용 스케줄러를 따로 두지 않고, 엔진 시스템 통일에서 단계 목록과 시계를 받도록 일반화한 `SystemScheduler`를 씁니다.
 - **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
   게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
-  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Args` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
-  길이가 바뀌는 목록은 `UiList`(`from`, 항목마다 찍어 내는 템플릿 `.ui.json`인 `template`)로 그립니다.
+  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.args.<이름>`, `Text.key`, `Text.style`, `Panel.style`, `Visibility.value`, `from`은 `InteractionPrompt.text`처럼 리소스 이름과 필드의 JSON 키)이고, 매 프레임 리플렉션으로 값을 복사합니다.
+  길이가 바뀌는 목록은 `UiList`(`from`은 배열 필드, `template`은 항목마다 찍어 내는 루트 하나짜리 `.ui.json`)로 그리고, 템플릿 안의 바인딩은 `item`(항목 전체)이나 `item.<키>`(객체 항목의 멤버)를 읽습니다.
   UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
   없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
   `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
@@ -342,7 +342,7 @@ flowchart TB
     씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
   - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` (완료) -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.

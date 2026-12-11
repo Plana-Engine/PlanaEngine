@@ -11,6 +11,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
+#include "plana/world/EntityRef.h"
 
 // Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, ZIndex, Text,
 // TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and TextLayoutInfo under the engine's rule for
@@ -273,6 +274,71 @@ struct TextRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where a bound value comes from (UiBind, UiList): a reflected field of a game resource, written
+// "InteractionPrompt.text" (the resource's name, then the field's JSON key), or, inside a UiList template, the list
+// item: "item" for the whole item, "item.name" for a member of an object item.
+struct UiBindSource {
+    core::StringId Resource;
+    // A JSON key; empty for a whole list item.
+    std::string Field;
+
+    bool operator==(const UiBindSource&) const = default;
+};
+
+// The Resource of a source that names the list item.
+inline constexpr core::StringId UiListItemSource = "item"_id;
+
+// What a binding writes on its own entity.
+enum class UiBindTarget : u8 {
+    // One value of Text.Args ("Text.args.<name>"): a string, number or boolean.
+    TextArg,
+    // "Text.key" and "Text.style": a string.
+    TextKey,
+    TextStyle,
+    // "Panel.style": a string.
+    PanelStyle,
+    // "Visibility.value": a boolean, true shows (Inherited) and false hides.
+    Visibility,
+};
+
+// One copy from the game to the UI, written {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.
+struct UiBinding {
+    UiBindTarget To = UiBindTarget::TextArg;
+    // The argument name of a TextArg target.
+    std::string ArgName;
+    UiBindSource From;
+
+    bool operator==(const UiBinding&) const = default;
+};
+
+// Copies game values into this entity's UI fields every frame (ui.bind), so game code never touches UI entities.
+// Loading a screen checks that every source exists and fits its target.
+struct UiBindComponent {
+    std::vector<UiBinding> Bindings;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A list as long as a game array: one copy of Template (a .ui.json file with one root entity) for each item of From,
+// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name").
+struct UiListComponent {
+    UiBindSource From;
+    std::string Template;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The items a UiList made, in item order. Runtime only: the UI world's list step writes it.
+struct UiListRuntimeComponent {
+    using RuntimeOf = UiListComponent;
+    using WriteKey = UiWriteKey;
+
+    std::vector<world::EntityRef> Items;
+    u32 ItemCount = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 }  // namespace plana::ui
 
 namespace plana::core {
@@ -283,6 +349,24 @@ struct FieldCodec<ui::UiLength> {
 
     [[nodiscard]] static Json ToJson(const ui::UiLength& Value);
     [[nodiscard]] static Result<ui::UiLength> FromJson(const Json& Value);
+};
+
+// "Resource.field", or "item" / "item.field".
+template <>
+struct FieldCodec<ui::UiBindSource> {
+    static constexpr FieldKind Kind = FieldKind::String;
+
+    [[nodiscard]] static Json ToJson(const ui::UiBindSource& Value);
+    [[nodiscard]] static Result<ui::UiBindSource> FromJson(const Json& Value);
+};
+
+// {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.
+template <>
+struct FieldCodec<ui::UiBinding> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const ui::UiBinding& Value);
+    [[nodiscard]] static Result<ui::UiBinding> FromJson(const Json& Value);
 };
 
 template <>

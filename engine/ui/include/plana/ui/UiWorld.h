@@ -232,6 +232,10 @@ public:
     // Reads the style files (UiStyleFiles) into UiStyles, after RegisterUi and on hot reload. Refused, keeping the
     // styles it had, when a file is broken or the loaded screen names a style the files no longer have.
     [[nodiscard]] core::Result<void> LoadStyles();
+
+    // The game World that UiBind and UiList read, never write; the runtime gives its own. Set it before loading a
+    // screen with bindings: loading checks every source against the game's resources.
+    void SetGameWorld(const world::World* Game) noexcept;
     // Shows Language (a code such as "ko" or "en-us"): loads engine://loc/<Language>.json and
     // game://loc/<Language>.json (the game's string wins for a key both have), and the default language's as the
     // fallback. Every text resolves and is shaped again on the next Update. The default language needs at least one of

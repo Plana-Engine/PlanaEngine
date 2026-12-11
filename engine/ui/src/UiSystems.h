@@ -4,11 +4,14 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Entity.h"
+#include "plana/world/World.h"
 
 // Yoga keeps its nodes behind this opaque pointer; only UiLayout.cpp includes <yoga/Yoga.h>.
 using YGNodeRef = struct YGNode*;
@@ -51,6 +54,37 @@ private:
     std::unordered_map<u64, Entry> Entries;
 };
 
+// The game World the UI reads (UiBind, UiList): set by UiWorld::SetGameWorld; null without one.
+struct UiGameWorld {
+    static constexpr std::string_view ResourceName = "UiGameWorld";
+
+    const world::World* Game = nullptr;
+};
+
+// What a UiList template's "item" sources read: the kind of the list's array elements.
+struct UiListItemKind {
+    core::FieldKind ElementKind = core::FieldKind::Object;
+};
+
+// Each UiList template file's checked JSON, by path.
+using UiListTemplates = std::unordered_map<std::string, core::Json>;
+
+// The kind of the elements of a list source: an array field of a game resource.
+[[nodiscard]] core::Result<core::FieldKind> FindListElementKind(const world::World* Game, const UiBindSource& Source);
+// That every binding of an entity's components (a screen file's JSON) has a target component on the entity and a
+// source that exists and fits it; Item is the list's item kind inside a template, null elsewhere.
+[[nodiscard]] core::Result<void> CheckEntityBindings(
+    const core::Json& Components,
+    const world::World* Game,
+    const UiListItemKind* Item
+);
+// Makes and removes list items so each UiList has one template copy per item of its array. Run by UiWorld::Update
+// before the stages: spawning from a template file is a structural change no system view can queue.
+void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game);
+// One copy of a template's entities, its root a child of Parent; the root, or an invalid id for an empty template.
+[[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
+
+[[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
 

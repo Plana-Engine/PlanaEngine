@@ -570,6 +570,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
+            CandidateUi->SetGameWorld(&Self->ActiveWorld);
             if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
                 PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
             }

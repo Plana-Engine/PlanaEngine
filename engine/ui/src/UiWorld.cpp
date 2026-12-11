@@ -90,6 +90,9 @@ struct UiWorld::Impl {
     std::set<std::string, std::less<>> ScreenComponents;
     std::string ScreenPath;
     core::Json ScreenJson;
+    const world::World* Game = nullptr;
+    // The UiList templates the loaded screen names.
+    UiListTemplates Templates;
 };
 
 namespace {
@@ -198,6 +201,78 @@ core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
     return Styles;
 }
 
+core::Result<core::Json> ReadTemplate(const UiFileReader& ReadFile, std::string_view Path) {
+    if (!ReadFile) {
+        return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
+    }
+    const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
+    if (!Bytes) {
+        return core::Fail(Bytes.error().Code, std::format("template '{}': {}", Path, Bytes.error().Message));
+    }
+    std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
+    if (!Parsed.has_value()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}': invalid JSON", Path));
+    }
+    return std::move(*Parsed);
+}
+
+// Checks the bindings of a screen's entities and reads and checks every UiList template it names.
+core::Result<UiListTemplates> ReadListTemplates(
+    const core::Json& Screen,
+    const world::World* Game,
+    const UiFileReader& ReadFile,
+    const std::set<std::string, std::less<>>& Allowed,
+    const UiStyles& Styles
+) {
+    UiListTemplates Templates;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        const core::Json& Components = Entity["components"];
+        if (core::Result<void> Bound = CheckEntityBindings(Components, Game, nullptr); !Bound) {
+            return core::Fail(std::move(Bound).error());
+        }
+        if (!Components.Contains(UiListComponent::DescribeType().Name)) {
+            continue;
+        }
+        const core::Json& List = Components[UiListComponent::DescribeType().Name];
+        core::Result<UiBindSource> From = core::FieldCodec<UiBindSource>::FromJson(List["from"]);
+        if (!From) {
+            return core::Fail(From.error().Code, std::format("UiList: {}", From.error().Message));
+        }
+        core::Result<core::FieldKind> ElementKind = FindListElementKind(Game, *From);
+        if (!ElementKind) {
+            return core::Fail(ElementKind.error().Code, std::format("UiList: {}", ElementKind.error().Message));
+        }
+        const std::string* Path = List["template"].AsString();
+        if (Path == nullptr || Path->empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, "UiList names its item file: \"template\"");
+        }
+        core::Result<core::Json> Template = ReadTemplate(ReadFile, *Path);
+        if (!Template) {
+            return core::Fail(std::move(Template).error());
+        }
+        const UiListItemKind Item{.ElementKind = *ElementKind};
+        usize Roots = 0;
+        for (const core::Json& TemplateEntity : (*Template)["entities"].Elements()) {
+            const core::Json& TemplateComponents = TemplateEntity["components"];
+            Roots += TemplateComponents.Contains(world::ChildOfComponent::DescribeType().Name) ? 0u : 1u;
+            if (TemplateComponents.Contains(UiListComponent::DescribeType().Name)) {
+                return core::Fail(core::ErrorCode::Unsupported, std::format("template '{}': lists do not nest", *Path));
+            }
+            if (core::Result<void> Bound = CheckEntityBindings(TemplateComponents, Game, &Item); !Bound) {
+                return core::Fail(Bound.error().Code, std::format("template '{}': {}", *Path, Bound.error().Message));
+            }
+        }
+        if (Roots != 1) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}' needs exactly one root", *Path));
+        }
+        if (core::Result<void> Checked = CheckScreenFile(*Template, Allowed, Styles); !Checked) {
+            return core::Fail(Checked.error().Code, std::format("template '{}': {}", *Path, Checked.error().Message));
+        }
+        Templates.insert_or_assign(*Path, std::move(*Template));
+    }
+    return Templates;
+}
+
 }  // namespace
 
 UiWorld::UiWorld(UiWorldConfig Config)
@@ -238,6 +313,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
         Scale->Factor = std::min(FitWidth, FitHeight) * Scale->UserScale;
     }
 
+    SyncListItems(Entities, Self->Templates, Self->Game);
     Self->Systems.RunFrameStartSyncPoint(Entities);
     for (const UiStage Stage : world::StagesOf<UiStage>) {
         world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = Stage};
@@ -256,6 +332,11 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents, *Styles); !Checked) {
         return core::Fail(Checked.error().Code, std::format("screen '{}': {}", Path, Checked.error().Message));
     }
+    core::Result<UiListTemplates> Templates =
+        ReadListTemplates(Screen, Self->Game, Self->ReadFile, Self->ScreenComponents, *Styles);
+    if (!Templates) {
+        return core::Fail(Templates.error().Code, std::format("screen '{}': {}", Path, Templates.error().Message));
+    }
     // The scene loader reads the screen's name as the world's scene name.
     core::Json AsScene = Screen;
     AsScene["scene_name"] = Screen["screen"];
@@ -268,7 +349,15 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     }
     Self->ScreenPath = std::string(Path);
     Self->ScreenJson = std::move(AsScene);
+    Self->Templates = std::move(*Templates);
     return {};
+}
+
+void UiWorld::SetGameWorld(const world::World* Game) noexcept {
+    Self->Game = Game;
+    if (auto* Linked = Self->Entities.TryGetResource<UiGameWorld>(); Linked != nullptr) {
+        Linked->Game = Game;
+    }
 }
 
 const std::string& UiWorld::GetScreenPath() const noexcept {
@@ -293,6 +382,14 @@ core::Result<void> UiWorld::LoadStyles() {
                 Checked.error().Code,
                 std::format("screen '{}' with the new styles: {}", Self->ScreenPath, Checked.error().Message)
             );
+        }
+        for (const auto& [TemplatePath, Template] : Self->Templates) {
+            if (core::Result<void> Checked = CheckScreenStyles(Template, *Loaded); !Checked) {
+                return core::Fail(
+                    Checked.error().Code,
+                    std::format("template '{}' with the new styles: {}", TemplatePath, Checked.error().Message)
+                );
+            }
         }
     }
     *Current = std::move(*Loaded);
@@ -427,6 +524,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
     RegisterScreenComponent.operator()<TextLayoutComponent>();
+    RegisterScreenComponent.operator()<UiBindComponent>();
+    RegisterScreenComponent.operator()<UiListComponent>();
+    (void)Entities.RegisterComponent<UiListRuntimeComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
@@ -437,6 +537,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiDrawOutput{});
     (void)Entities.SetResource(UiStringTable{});
     (void)Entities.SetResource(UiStyles{});
+    (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
     );
@@ -444,6 +545,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Text);
 
     UiScheduler& Systems = Ui.GetSystems();
+    if (core::Result<void> Added = AddBindSystems(Systems); !Added) {
+        return Added;
+    }
     if (core::Result<void> Added = AddTextSystems(Systems); !Added) {
         return Added;
     }

@@ -1,10 +1,13 @@
 #include "plana/ui/UiComponents.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace plana::core {
 
@@ -46,6 +49,99 @@ Result<ui::UiLength> FieldCodec<ui::UiLength>::FromJson(const Json& Value) {
         return Fail(ErrorCode::InvalidData, std::format("{}, got \"{}\"", Expected, *Text));
     }
     return ui::UiLength{.Kind = ParsedUnit, .Value = Parsed};
+}
+
+Json FieldCodec<ui::UiBindSource>::ToJson(const ui::UiBindSource& Value) {
+    if (Value.Field.empty()) {
+        return std::string(Value.Resource.GetText());
+    }
+    return std::format("{}.{}", Value.Resource.GetText(), Value.Field);
+}
+
+Result<ui::UiBindSource> FieldCodec<ui::UiBindSource>::FromJson(const Json& Value) {
+    const std::string* Text = Value.AsString();
+    if (Text == nullptr) {
+        return Fail(ErrorCode::InvalidData, R"(expected a source such as "InteractionPrompt.text" or "item.name")");
+    }
+    const usize Dot = Text->find('.');
+    ui::UiBindSource Parsed{
+        .Resource = StringId::FromText(std::string_view(*Text).substr(0, Dot)),
+        .Field = Dot == std::string::npos ? std::string() : Text->substr(Dot + 1),
+    };
+    const bool Item = Parsed.Resource == ui::UiListItemSource;
+    if (Parsed.Resource.IsEmpty() || (Dot != std::string::npos && Parsed.Field.empty()) ||
+        Parsed.Field.find('.') != std::string::npos || (!Item && Parsed.Field.empty())) {
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format(R"('{}' is not a source: "Resource.field", "item" or "item.field")", *Text)
+        );
+    }
+    return Parsed;
+}
+
+namespace {
+
+struct BindTargetName {
+    ui::UiBindTarget Target;
+    std::string_view Name;
+};
+
+// Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
+constexpr std::array<BindTargetName, 4> NamedTargets = {{
+    {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
+    {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
+    {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
+    {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
+}};
+constexpr std::string_view TextArgPrefix = "Text.args.";
+
+}  // namespace
+
+Json FieldCodec<ui::UiBinding>::ToJson(const ui::UiBinding& Value) {
+    std::string To;
+    if (Value.To == ui::UiBindTarget::TextArg) {
+        To = std::format("{}{}", TextArgPrefix, Value.ArgName);
+    } else {
+        for (const BindTargetName& Named : NamedTargets) {
+            if (Named.Target == Value.To) {
+                To = std::string(Named.Name);
+            }
+        }
+    }
+    Json Out = Json::MakeObject();
+    Out["to"] = To;
+    Out["from"] = FieldCodec<ui::UiBindSource>::ToJson(Value.From);
+    return Out;
+}
+
+Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
+    const std::string* To = Value["to"].AsString();
+    if (!Value.IsObject() || Value.Size() != 2 || To == nullptr || !Value.Contains("from")) {
+        return Fail(ErrorCode::InvalidData, R"(expected {"to": "Text.args.ammo", "from": "PlayerAmmo.current"})");
+    }
+    ui::UiBinding Parsed;
+    if (To->starts_with(TextArgPrefix) && To->size() > TextArgPrefix.size()) {
+        Parsed.To = ui::UiBindTarget::TextArg;
+        Parsed.ArgName = To->substr(TextArgPrefix.size());
+    } else {
+        const auto Named = std::ranges::find(NamedTargets, std::string_view(*To), &BindTargetName::Name);
+        if (Named == NamedTargets.end()) {
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format(
+                    "'{}' is not a target: Text.args.<name>, Text.key, Text.style, Panel.style or Visibility.value",
+                    *To
+                )
+            );
+        }
+        Parsed.To = Named->Target;
+    }
+    Result<ui::UiBindSource> From = FieldCodec<ui::UiBindSource>::FromJson(Value["from"]);
+    if (!From) {
+        return Fail(std::move(From).error());
+    }
+    Parsed.From = std::move(*From);
+    return Parsed;
 }
 
 Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
@@ -172,6 +268,34 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
                 "Corner radii: top-left, top-right, bottom-right, bottom-left"
             )
             .AtLeast(0.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiBindComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiBindComponent>("UiBind", "Copies game resource fields into this entity's UI fields")
+            .Requires<NodeComponent>()
+            .Field("Bindings", &UiBindComponent::Bindings, core::FieldFlags::Default, "{to, from} pairs")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiListComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiListComponent>("UiList", "One copy of a template as children for each item of a game array")
+            .Requires<NodeComponent>()
+            .Field("From", &UiListComponent::From, core::FieldFlags::Default, "Array field, such as Inventory.items")
+            .Field("Template", &UiListComponent::Template, core::FieldFlags::Default, "Item .ui.json file")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiListRuntimeComponent>("UiListRuntime", "The items a UiList made")
+            .MarkRuntimeOnly()
+            .Field("ItemCount", &UiListRuntimeComponent::ItemCount, core::FieldFlags::Inspectable)
             .Build();
     return Description;
 }
