@@ -192,6 +192,13 @@ TEST_CASE(
             REQUIRE(Description.Contains(Key));
             CHECK(Description[Key].IsNumber());
         }
+        REQUIRE(Description["languages"].IsArray());
+        CHECK(Description["languages"].Size() > 0u);
+        bool DefaultListed = false;
+        for (const plana::core::Json& Language : Description["languages"].Elements()) {
+            DefaultListed = DefaultListed || Language == Description["default_language"];
+        }
+        CHECK(DefaultListed);
 
         // The default scene exists and, when it declares a required game module, names this project's.
         // default_scene carries an explicit content-root prefix: engine:// is the root content/ folder, game://

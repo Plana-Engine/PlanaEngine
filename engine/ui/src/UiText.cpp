@@ -10,7 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <limits>
+#include <set>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -127,6 +130,7 @@ struct UiTextService::Impl {
     std::vector<LoadedFont> Fonts;
     hb_buffer_t* Buffer = nullptr;
     std::unordered_map<u64, Entry> Entries;
+    std::set<std::pair<std::string, core::StringId>, std::less<>> ReportedKeys;
 
     u32 AtlasSize = 0;
     std::vector<u8> AtlasPixels;
@@ -486,6 +490,10 @@ void UiTextService::SetAtlasTexture(u32 BindlessTextureIndex) noexcept {
     Self->AtlasTexture = BindlessTextureIndex;
 }
 
+bool UiTextService::ReportOnce(std::string_view Scope, core::StringId Name) {
+    return Self->ReportedKeys.emplace(std::string(Scope), Name).second;
+}
+
 usize UiTextService::GetFontCount() const noexcept {
     return Self->Fonts.size();
 }
@@ -563,18 +571,46 @@ std::vector<UiTextLine> BreakTextLines(const UiShapedText& Text, f32 MaxWidthEm,
 
 namespace {
 
-using TextResolveWorld =
-    world::SystemWorld<world::Reads<TextComponent, UiStringTable>, world::Writes<TextRuntimeComponent>>;
+using TextResolveWorld = world::SystemWorld<
+    world::Reads<TextComponent, UiStringTable, UiLocale>,
+    world::Writes<TextRuntimeComponent, UiTextService>>;
 
-// Key's string with each "{name}" of Args replaced by its value; the key itself when the table has no entry.
-void ResolveString(const TextComponent& Text, const UiStringTable& Table, std::string& Out) {
-    Out.clear();
-    const auto Found = Table.Strings.find(Text.Key);
-    if (Found == Table.Strings.end()) {
-        Out = Text.Key;
-        return;
+// Key's string in the shown language, else in the default language (a warning, once per language and key), else
+// nullptr (an error, once per key: every key needs a string in the default language). Quiet before any language is set.
+const std::string* FindKeyString(
+    core::StringId Key,
+    const UiStringTable& Table,
+    const UiLocale& Locale,
+    UiTextService& Service
+) {
+    if (const auto Found = Table.Strings.find(Key); Found != Table.Strings.end()) {
+        return &Found->second;
     }
-    const std::string_view Pattern = Found->second;
+    if (const auto Found = Table.FallbackStrings.find(Key); Found != Table.FallbackStrings.end()) {
+        if (Service.ReportOnce(Locale.Language, Key)) {
+            PLANA_LOG_WARN(
+                Ui,
+                "Text key '{}' has no '{}' string; showing the default language's ('{}')",
+                Key.GetText(),
+                Locale.Language,
+                Locale.DefaultLanguage
+            );
+        }
+        return &Found->second;
+    }
+    if (!Locale.Language.empty() && Service.ReportOnce(Locale.DefaultLanguage, Key)) {
+        PLANA_LOG_ERROR(
+            Ui,
+            "Text key '{}' has no string in the default language '{}'; add it to its loc table",
+            Key.GetText(),
+            Locale.DefaultLanguage
+        );
+    }
+    return nullptr;
+}
+
+// Pattern with each "{name}" of Args replaced by its value.
+void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::string& Out) {
     usize Offset = 0;
     while (Offset < Pattern.size()) {
         const usize Open = Pattern.find('{', Offset);
@@ -585,7 +621,7 @@ void ResolveString(const TextComponent& Text, const UiStringTable& Table, std::s
         }
         Out.append(Pattern.substr(Offset, Open - Offset));
         const std::string_view Name = Pattern.substr(Open + 1, Close - Open - 1);
-        if (const core::Json* Value = Text.Args.Find(Name); Value != nullptr) {
+        if (const core::Json* Value = Args.Find(Name); Value != nullptr) {
             Out.append(UiTextArgs::FormatValue(*Value));
         } else {
             Out.append(Pattern.substr(Open, Close - Open + 1));
@@ -594,17 +630,37 @@ void ResolveString(const TextComponent& Text, const UiStringTable& Table, std::s
     }
 }
 
+// Pseudo-localization: Text between [ ] and padded with '~' to 40% more characters than it had.
+void PseudoLocalize(std::string& Text) {
+    const auto Characters = static_cast<usize>(std::ranges::count_if(Text, [](char Byte) {
+        return (static_cast<u8>(Byte) & 0xC0u) != 0x80u;
+    }));
+    const usize Target = (Characters * 14 + 9) / 10;
+    const usize Padding = Target > Characters + 2 ? Target - Characters - 2 : 0;
+    Text = std::format("[{}{}]", Text, std::string(Padding, '~'));
+}
+
 void TextResolveSystem(TextResolveWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_resolve");
     World.MatchRuntimeComponents<TextRuntimeComponent>();
     const UiStringTable& Table = World.GetResource<UiStringTable>();
+    const UiLocale& Locale = World.GetResource<UiLocale>();
+    UiTextService& Service = World.GetResource<UiTextService>();
     std::string Resolved;
     World.Each<TextComponent>([&](world::EntityId Entity, const TextComponent& Text) {
         auto* Runtime = World.TryGet<TextRuntimeComponent>(Entity);
         if (Runtime == nullptr) {
             return;
         }
-        ResolveString(Text, Table, Resolved);
+        Resolved.clear();
+        if (const std::string* Pattern = FindKeyString(Text.Key, Table, Locale, Service); Pattern != nullptr) {
+            SubstituteArgs(*Pattern, Text.Args, Resolved);
+        } else {
+            Resolved = Text.Key.GetText();
+        }
+        if (Locale.PseudoLocalized) {
+            PseudoLocalize(Resolved);
+        }
         if (Runtime->String != Resolved) {
             Runtime->String = Resolved;
         }

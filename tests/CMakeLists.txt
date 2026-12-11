@@ -105,6 +105,12 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME plana_${SCRIPT_NAME}_test COMMAND "${Python3_EXECUTABLE}" -B "${SCRIPT_PATH}")
         set_tests_properties(plana_${SCRIPT_NAME}_test PROPERTIES ENVIRONMENT "PYTHONIOENCODING=cp949;PYTHONUTF8=0")
     endforeach()
+    # UI string tables (scripts/check_localization.py): every key a screen shows and every other language's key is in
+    # the default language.
+    add_test(
+        NAME plana_localization_check
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/scripts/check_localization.py" --quiet
+    )
 else()
     message(WARNING "Python 3 not found; the tests/scripts/test_*.py tests are not registered.")
 endif()

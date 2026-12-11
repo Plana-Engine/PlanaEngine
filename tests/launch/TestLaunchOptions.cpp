@@ -94,6 +94,9 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "240",
         "--scene",
         "engine://scenes/default_sandbox.scene.json",
+        "--language",
+        "en",
+        "--pseudo-localize",
     });
     REQUIRE(Parsed.Ok);
     CHECK(Parsed.Options.GetFrames() == 10u);
@@ -116,6 +119,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.RandomSeed == 0xABCDu);
     CHECK(Config.Window.Width == 320u);
     CHECK(Config.InitialScenePath == "engine://scenes/default_sandbox.scene.json");
+    CHECK(Config.UiLanguage == "en");
+    CHECK(Config.UiPseudoLocalized);
     CHECK_FALSE(Config.EnableAgentIpc);
     CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
 

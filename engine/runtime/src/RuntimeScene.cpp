@@ -403,6 +403,16 @@ u32 Runtime::PollHotReload() {
                 );
             }
         } else if (
+            Self->Ui != nullptr && std::ranges::find(ui::UiStyleFiles, Event.LogicalPath) != ui::UiStyleFiles.end()
+        ) {
+            if (const core::Result<void> Styles = Self->Ui->LoadStyles(); Styles) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded UI styles '{}' (rev={})", Event.LogicalPath, Event.Revision);
+            } else {
+                PLANA_LOG_WARN(Runtime, "UI style reload kept the old styles: {}", Styles.error().Message);
+            }
+        } else if (
             Self->Ui != nullptr && !Self->WatchedUiScreenLogicalPath.empty() &&
             Event.LogicalPath == Self->WatchedUiScreenLogicalPath
         ) {

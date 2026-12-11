@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
@@ -52,6 +53,21 @@ struct UiRect {
     // the side it points to (+X right, +Y down). A zero direction fills with the fill color alone.
     Vec2 GradientDirection{0.0f, 0.0f};
     u32 GradientEndColorRgba8 = 0;
+    // Turn about the rectangle's center, clockwise on screen (+Y down).
+    Radians Rotation{};
+};
+
+// Moves the vertices of a shape drawn where layout put it to where a UI transform shows it:
+// Apply(P) = To + Rotate(Scale * (P - From)), From the point it turns and scales about, To where that point ends up.
+// The default leaves every point where it is.
+struct UiDrawTransform {
+    Vec2 From{0.0f, 0.0f};
+    Vec2 To{0.0f, 0.0f};
+    Vec2 Scale{1.0f, 1.0f};
+    // Clockwise on screen (+Y down).
+    Radians Rotation{};
+
+    [[nodiscard]] Vec2 Apply(Vec2 Point) const noexcept;
 };
 
 // Scissor rectangle in display pixels.
@@ -89,6 +105,8 @@ struct UiSdfTextDrawOptions {
     u32 ColorRgba8 = 0xFFFFFFFFu;
     // The glyph atlas.
     u32 BindlessTextureIndex = UiNoTexture;
+    // Applied to every glyph corner after Offset.
+    UiDrawTransform Transform{};
     // Clips the glyphs; none clips to the display.
     std::optional<UiScissor> Scissor;
 };
@@ -102,6 +120,24 @@ struct UiRectDrawOptions {
     Vec2 UvMin{0.0f, 0.0f};
     Vec2 UvMax{1.0f, 1.0f};
     // Clips the rectangle; none clips to the display.
+    std::optional<UiScissor> Scissor;
+};
+
+// Input of UiDrawList::AddNineSlice: an image stretched over Rect with its four corners kept at their size, its edges
+// stretched along one axis and its middle along both (9-slice).
+struct UiNineSliceDrawOptions {
+    // Display pixels.
+    Vec2 Min{0.0f, 0.0f};
+    Vec2 Size{0.0f, 0.0f};
+    // How far the corners reach into the image, in image pixels: left, top, right, bottom.
+    Vec4 SliceImagePixels{0.0f};
+    Vec2 ImageSizePixels{1.0f, 1.0f};
+    // Display pixels per image pixel for the corners and edges (the UI scale); corners shrink to fit a smaller Rect.
+    f32 Scale = 1.0f;
+    u32 ColorRgba8 = 0xFFFFFFFFu;
+    u32 BindlessTextureIndex = UiNoTexture;
+    // Applied to every vertex.
+    UiDrawTransform Transform{};
     std::optional<UiScissor> Scissor;
 };
 
@@ -122,8 +158,10 @@ struct UiDrawList {
         Commands.clear();
     }
 
-    // Appends one Rect command: a quad of four vertices and six indices covering Options.Rect.
+    // Appends one Rect command: a quad of four vertices and six indices covering Options.Rect, turned by its Rotation.
     void AddRect(const UiRectDrawOptions& Options);
+    // Appends one Triangles command of nine quads (nothing for an empty Size).
+    void AddNineSlice(const UiNineSliceDrawOptions& Options);
     // Appends one SdfText command drawing every quad of Options (nothing when there are none).
     void AddSdfText(const UiSdfTextDrawOptions& Options);
 };

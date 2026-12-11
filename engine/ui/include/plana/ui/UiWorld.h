@@ -1,18 +1,21 @@
 #pragma once
 
 #include <functional>
-#include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
+#include "plana/ui/UiStyle.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::world {
@@ -110,26 +113,89 @@ struct UiDrawOutput {
     core::UiDrawList DrawList;
 };
 
-// The strings Text keys name: key to string, "{name}" marking where a Text's argument goes.
+// The strings Text keys name: key to string, "{name}" marking where a Text's argument goes. Set by
+// UiWorld::SetLanguage from the language's string table files.
+// Strings by key.
+using UiStrings = std::unordered_map<core::StringId, std::string, core::StringIdHasher>;
+
 struct UiStringTable {
     static constexpr std::string_view ResourceName = "UiStringTable";
 
-    std::map<std::string, std::string, std::less<>> Strings;
+    // The shown language's strings.
+    UiStrings Strings;
+    // The default language's, for a key the shown language lacks; empty when the default language is shown.
+    UiStrings FallbackStrings;
 
     // Reads a string table file: one JSON object of keys and strings ({"hud.ammo": "탄약 {ammo}"}).
     [[nodiscard]] static core::Result<UiStringTable> FromJson(const core::Json& Table);
 };
 
-// Reads a content file (engine:// or game://) for the UI: its fonts.
+// The language the UI shows (UiWorld::SetLanguage), the one every key needs a string in, and whether strings are
+// pseudo-localized: 40% longer and between [ ], to find text that would not fit a longer language.
+struct UiLocale {
+    static constexpr std::string_view ResourceName = "UiLocale";
+
+    std::string Language;
+    std::string DefaultLanguage;
+    bool PseudoLocalized = false;
+};
+
+// Reads a content file (engine:// or game://) for the UI: its fonts and string tables. A file that does not exist is
+// ErrorCode::NotFound.
 using UiFileReader = std::function<core::Result<std::vector<u8>>(std::string_view Path)>;
+
+// An image the renderer holds for the UI: its bindless texture and its size in image pixels.
+struct UiImageInfo {
+    u32 BindlessTextureIndex = core::UiNoTexture;
+    core::Vec2 SizePixels{0.0f, 0.0f};
+};
+
+// Finds the UI image at a cooked texture key: nullopt while it is not ready or when it cannot load (the resolver logs
+// why). Asked again each frame until it answers.
+using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
+
+// The language engine:// string tables are written in. plana.exe, which has no game project, shows it.
+inline constexpr std::string_view EngineContentLanguage = "ko";
+
+// Where the language the UI starts in came from (PickStartLanguage).
+enum class UiLanguageSource : u8 {
+    // The player's saved setting, or the --language a run was given.
+    Chosen,
+    // The OS's preferred UI languages.
+    Os,
+    // The project's default language: nothing above named a language the project supports.
+    Default,
+};
+
+struct UiStartLanguageOptions {
+    std::string_view Chosen;
+    // Most wanted first, such as "ko-kr" (platform::Platform::GetPreferredLanguages).
+    std::span<const std::string> OsLanguages;
+    std::span<const std::string> SupportedLanguages;
+    std::string_view DefaultLanguage;
+};
+
+struct UiStartLanguage {
+    std::string Language;
+    UiLanguageSource Source = UiLanguageSource::Default;
+};
+
+// The language the UI starts in: Chosen if the project supports it, else the first OS language it supports (an OS
+// language matches its own code or its language part: "ko-kr" -> "ko"), else the default language.
+[[nodiscard]] UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options);
 
 // Given when a UiWorld is made.
 struct UiWorldConfig {
     // Without one, no font loads and no text draws.
     UiFileReader ReadFile;
+    // Without one, no image draws (ImageNode, panel style images).
+    UiImageResolver ResolveImage;
     // Width and height of the glyph atlas: one-channel signed distance fields of every glyph drawn since it was last
     // emptied. A full atlas is emptied and every text placed again.
     u32 GlyphAtlasSizePixels = 2048;
+    // The project's default language (a language code such as "ko"): every key needs a string in its tables, and
+    // other languages fall back to it. Empty: no string table loads and every text shows its key.
+    std::string DefaultLanguage;
 };
 
 // The glyph atlas image for the renderer: Width x Height bytes, rows top to bottom.
@@ -175,6 +241,21 @@ public:
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     // The path of the screen loaded last; empty before the first.
     [[nodiscard]] const std::string& GetScreenPath() const noexcept;
+
+    // Reads the style files (UiStyleFiles) into UiStyles, after RegisterUi and on hot reload. Refused, keeping the
+    // styles it had, when a file is broken or the loaded screen names a style the files no longer have.
+    [[nodiscard]] core::Result<void> LoadStyles();
+
+    // The game World that UiBind and UiList read, never write; the runtime gives its own. Set it before loading a
+    // screen with bindings: loading checks every source against the game's resources.
+    void SetGameWorld(const world::World* Game) noexcept;
+    // Shows Language (a code such as "ko" or "en-us"): loads engine://loc/<Language>.json and
+    // game://loc/<Language>.json (the game's string wins for a key both have), and the default language's as the
+    // fallback. Every text resolves and is shaped again on the next Update. The default language needs at least one of
+    // its two files; another language's keys missing there fall back with a warning. On an error the shown language
+    // stays.
+    [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    void SetPseudoLocalized(bool PseudoLocalized);
 
     // The draw list of the last Update (empty before the first, or without RegisterUi).
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;

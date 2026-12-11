@@ -341,7 +341,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
     화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
     외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType SDF + HarfBuzz 셰이핑)만 라이브러리를 씁니다.
-    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일에서 옵니다.
+    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일(콘텐츠 루트의 `loc/<언어>.json`)에서 옵니다.
+    프로젝트의 기본 언어에 모든 키가 있어야 하고, 다른 언어는 없는 키를 기본 언어로 대체합니다.
+    색·글꼴·크기는 노드에 두지 않고 `ui/styles.json`의 이름 붙은 스타일로만 고르며(`engine://`가 기본, `game://`가 이름으로 덮어씀), 화면이 없는 이름을 쓰면 불러오기 오류입니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
     `ui::UiWorld`는 런타임이 렌더러와 함께 만들고(그래픽이 없으면 없음) `ui::RegisterUi`로 컴포넌트·리소스·시스템을 받으며, 자기 `world::World`와 `UiStage` 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)의 스케줄러를 렌더 프레임마다 실시간 UI 시계로 돌립니다.
@@ -349,6 +351,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     UI 그리기 목록은 렌더러의 게임 층으로 가고 DevTools는 도구 층에 그려, DevTools 뷰포트 모드에서는 게임 UI가 뷰포트 그림 위에 합성됩니다.
     UI는 게임 `World`를 직접 바꾸지 않고, 버튼의 `UiActionRequest`가 다음 틱에 게임으로 들어갑니다.
     게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
+    UI 이미지(`ImageNode`, 패널 스타일 이미지)는 구운 텍스처 키로 이름만 들고, 런타임이 `UiWorldConfig::ResolveImage`에 이어 준 `Renderer::ResolveUiImage`가 텍스처를 올려 무바인딩 번호를 돌려주므로 `plana::ui`는 렌더러를 모릅니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
     DevTools(ImGui)와 같은 그리기 목록 타입 `core::UiDrawList`(순수 데이터라 `core`에 있어 UI 모듈이 `render`를 링크하지 않음)를 써서 2D 그리기 경로가 하나입니다.
     명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형, 글리프 아틀라스의 SDF 글자)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.
@@ -358,7 +361,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · 게임 흐름 상태 M13 완료 · Stage 2 샘플 게임 2종 진행 중 / 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
   게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
-  게임 전체에 걸친 설정(고정 틱 주기 `fixed_tick_hz`, 중력 `gravity_mps2`, 물리 한도 `max_physics_bodies`·`max_contacts`, UI 기준 해상도)은 모두 필수 항목이고, 생성된 `main()`이 구조체 하나(`runtime::GameProjectConfig`)로 `RuntimeConfig::Project`까지 넘기며 실행 중에는 바뀌지 않습니다.
+  게임 전체에 걸친 설정(고정 틱 주기 `fixed_tick_hz`, 중력 `gravity_mps2`, 물리 한도 `max_physics_bodies`·`max_contacts`, UI 기준 해상도, 지원 언어 `languages`와 그 안의 기본 언어 `default_language`)은 모두 필수 항목이고, 생성된 `main()`이 구조체 하나(`runtime::GameProjectConfig`)로 `RuntimeConfig::Project`까지 넘기며 실행 중에는 바뀌지 않습니다.
   게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다.
   게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.

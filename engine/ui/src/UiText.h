@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiComponents.h"
@@ -116,6 +117,10 @@ public:
     [[nodiscard]] UiGlyphAtlasInfo GetAtlas() const noexcept;
     [[nodiscard]] u32 GetAtlasTexture() const noexcept;
     void SetAtlasTexture(u32 BindlessTextureIndex) noexcept;
+
+    // True the first time Name is reported in Scope (a language for a missing key, "text style" for a missing style),
+    // so each is logged once.
+    [[nodiscard]] bool ReportOnce(std::string_view Scope, core::StringId Name);
 
     [[nodiscard]] usize GetFontCount() const noexcept;
     [[nodiscard]] usize GetAtlasGlyphCount() const noexcept;

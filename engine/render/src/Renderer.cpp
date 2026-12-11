@@ -169,6 +169,7 @@ void Renderer::Shutdown() {
     Impl->Overlay.OverlayIndexBuffers = {};
     Impl->Overlay.DebugLineBuffers = {};
     Impl->Overlay.UiTextures.clear();
+    Impl->Overlay.UiImages.clear();
     Impl->FrameBuffers.InstanceCapacity = 0;
     Impl->FrameBuffers.BonePaletteCapacity = 0;
     Impl->FrameBuffers.ActiveMorphCapacity = 0;
@@ -275,6 +276,69 @@ bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pix
         }
     }
     return false;
+}
+
+std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view CookedTextureKey) {
+    if (!Impl || Impl->Assets == nullptr) {
+        return std::nullopt;
+    }
+    auto Found = Impl->Overlay.UiImages.find(CookedTextureKey);
+    if (Found == Impl->Overlay.UiImages.end()) {
+        Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), ImplState::OverlayState::UiImage{}).first;
+    }
+    ImplState::OverlayState::UiImage& Entry = Found->second;
+    if (Entry.Info.has_value() || Entry.Failed) {
+        return Entry.Info;
+    }
+    const auto Fail = [&](std::string_view Reason) -> std::optional<UiImageTextureInfo> {
+        Entry.Failed = true;
+        PLANA_LOG_WARN(Render, "UI image '{}' does not draw: {}", CookedTextureKey, Reason);
+        return std::nullopt;
+    };
+    // UI images are small and few, so the first frame that shows one waits for it.
+    if (!Entry.Lease.IsValid()) {
+        Entry.Lease = Impl->Assets->LoadTextureSync(Found->first);
+    }
+    const asset::TextureAssetPtr Cpu = Impl->Assets->GetTexture(Entry.Lease);
+    if (!Cpu) {
+        return Fail("no cooked texture has this key");
+    }
+    const auto Top = std::ranges::find_if(Cpu->Mips, [](const asset::TextureMipPayload& Mip) {
+        return Mip.MipLevel == 0 && Mip.ArrayLayer == 0;
+    });
+    const bool Rgba8 = Cpu->Header.PixelFormat == asset::CookedPixelFormat::RGBA8Unorm ||
+        Cpu->Header.PixelFormat == asset::CookedPixelFormat::RGBA8Srgb;
+    if (!Rgba8 || Cpu->Header.IsCubemap != 0 || Top == Cpu->Mips.end()) {
+        return Fail("a UI image is a 2D RGBA8 texture");
+    }
+    rhi::Device& Device = Impl->RhiDevice;
+    // Sampled as stored: the overlay blends colors as written, like the vertex colors it draws.
+    const rhi::TextureHandle Texture = Device.CreateTexture(
+        rhi::TextureDescription{
+            .Width = Top->Width,
+            .Height = Top->Height,
+            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = Found->first,
+        }
+    );
+    if (!Texture.IsValid() ||
+        !Device.UploadTextureData(Texture, Top->Pixels.data(), Top->Pixels.size(), rhi::ResourceState::ShaderRead)) {
+        if (Texture.IsValid()) {
+            Device.DestroyTexture(Texture);
+        }
+        return Fail("the GPU refused the texture");
+    }
+    const u32 BindlessIndex = Device.RegisterBindlessTexture(Texture, Impl->LinearClampSampler);
+    Impl->Overlay.UiTextures.push_back(
+        {.Texture = Texture, .BindlessIndex = BindlessIndex, .SizeBytes = Top->Pixels.size()}
+    );
+    Entry.Info = UiImageTextureInfo{
+        .BindlessTextureIndex = BindlessIndex,
+        .WidthPixels = Top->Width,
+        .HeightPixels = Top->Height
+    };
+    return Entry.Info;
 }
 
 void Renderer::SetViewportCompositionMode(bool Enabled) noexcept {

@@ -867,6 +867,14 @@ struct Renderer::ImplState {
             usize SizeBytes = 0;
         };
         std::vector<UiTexture> UiTextures;
+        // Images of the game UI (ResolveUiImage), by cooked texture key; their textures are in UiTextures.
+        struct UiImage {
+            asset::TextureLease Lease{};
+            std::optional<UiImageTextureInfo> Info;
+            // Set once loading failed for good (logged once).
+            bool Failed = false;
+        };
+        std::map<std::string, UiImage, std::less<>> UiImages;
     };
     OverlayState Overlay{};
 
