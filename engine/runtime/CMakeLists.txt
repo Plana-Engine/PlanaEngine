@@ -3,6 +3,7 @@ add_library(plana_runtime STATIC
     src/CameraLensSystems.cpp
     src/HumanoidRuntimeBridge.cpp
     src/InputTickLog.cpp
+    src/PlayerJoin.cpp
     src/RenderLookTuning.cpp
     src/RenderSync.cpp
     src/Runtime.cpp

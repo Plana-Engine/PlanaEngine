@@ -93,9 +93,8 @@ void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
         const auto* const Fall = WorldRef.TryGet<FallRespawnComponent>(Character);
         const auto* const Transform = WorldRef.TryGet<world::TransformComponent>(Character);
         if (Fall != nullptr && Transform != nullptr && Transform->Position.Y < Fall->MinHeightM) {
-            // The old character goes, so it no longer takes a start, and a new one starts at a PlayerStart.
+            // The old character goes, and a new one starts at a PlayerStart (the fallen one stands on none).
             WorldRef.GetCommands().Despawn(Character);
-            Player.Controlled = {};
             SpawnMannequinAtStart(WorldRef, Player, Character);
         }
     });

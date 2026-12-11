@@ -78,36 +78,6 @@ core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
     return Found;
 }
 
-world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
-    PLANA_VERIFY(Slot < MaxPlayerSlots, "JoinPlayer: slot {} is below MaxPlayerSlots", Slot);
-    world::EntityId Existing{};
-    TargetWorld.Each<PlayerComponent>([&](world::EntityId Entity, const PlayerComponent& Player) {
-        if (!Existing.IsValid() && Player.Slot == Slot) {
-            Existing = Entity;
-        }
-    });
-    if (Existing.IsValid()) {
-        return Existing;
-    }
-    // The slot names the Player's Uuid, so every run, replay and peer gives a slot's Player the same one.
-    const world::EntityId Entity = TargetWorld.SpawnAtRuntime(
-        std::format("PlayerSlot{}", Slot),
-        core::Uuid::FromName(std::format("plana://player_slot/{}", Slot))
-    );
-    PLANA_VERIFY(Entity.IsValid(), "JoinPlayer: another entity holds player slot {}'s Uuid", Slot);
-    if (!Entity.IsValid()) {
-        return Entity;
-    }
-    TargetWorld.AddOrReplace<PlayerComponent>(Entity) = PlayerComponent{.Slot = Slot};
-    auto* Joined = TargetWorld.TryGetResource<JoinedPlayers>();
-    if (Joined == nullptr) {
-        TargetWorld.SetResource(JoinedPlayers{});
-        Joined = TargetWorld.TryGetResource<JoinedPlayers>();
-    }
-    Joined->Players.push_back(TargetWorld.MakeRef(Entity));
-    return Entity;
-}
-
 core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
         world::MakeSystem({.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input}, &EndPlayerJoins)
