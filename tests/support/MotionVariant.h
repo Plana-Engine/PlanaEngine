@@ -2,8 +2,8 @@
 
 // One locomotion variant of the Third Person Sample player for the motion quality test (TestMotionQuality.cpp): which
 // fields of the player's components it changes (profiles, transition half-life) and which tuning fields it patches,
-// read from a <id>.variant.json file. The committed setups live in tests/games/third_person_sample/motion_variants/
-// next to their <id>.baseline.json; experiments live anywhere else (scratch/variants/<date>/) and run with
+// read from a <id>.variant.json file. The committed setups live in tests/games/third_person_sample/motion_variants/;
+// experiments live anywhere else (scratch/variants/<date>/) and run with
 // PLANA_MOTION_VARIANTS_DIR.
 //
 //   {

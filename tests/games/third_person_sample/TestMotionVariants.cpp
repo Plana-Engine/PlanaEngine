@@ -1,5 +1,5 @@
-// Locomotion variant files (tests/support/MotionVariant.h): every committed variant reads and has a baseline, a bad
-// file names its mistake, and a variant's profiles and tuning patches reach the running sample.
+// Locomotion variant files (tests/support/MotionVariant.h): every committed variant reads, a bad file names its
+// mistake, and a variant's profiles and tuning patches reach the running sample.
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -28,7 +28,7 @@ using namespace plana;
 }  // namespace
 
 TEST_CASE(
-    "Third Person Sample: every committed motion variant reads and has a baseline",
+    "Third Person Sample: every committed motion variant reads",
     "[game_project][third_person_sample][motion_variants]"
 ) {
     const std::vector<std::filesystem::path> Paths = test::ListMotionVariantFiles(PLANA_TEST_MOTION_VARIANT_DIR);
@@ -41,7 +41,6 @@ TEST_CASE(
             return;
         }
         CHECK_FALSE(Variant->Title.empty());
-        CHECK(std::filesystem::exists(Path.parent_path() / (Variant->Id + ".baseline.json")));
     }
 }
 

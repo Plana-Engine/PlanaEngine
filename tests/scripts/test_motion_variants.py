@@ -134,6 +134,20 @@ class MotionVariantsTest(unittest.TestCase):
         self.assertIn("최대 튐 0.5cm", page)
         self.assertIn('id="play-all"', page)
 
+    def test_page_compares_with_the_first_variant_by_default(self):
+        results = os.path.join(self.folder, "results")
+        os.makedirs(results)
+        for variant_id, slide in (("a_base", 2.0), ("b_try", 9.0)):
+            write_json(os.path.join(self.folder, f"{variant_id}.variant.json"), {"title": variant_id})
+            write_json(
+                os.path.join(results, f"{variant_id}.metrics.json"),
+                {"metrics": {"walk.foot_slide_max_step_cm": slide}, "worst_moments": {}},
+            )
+        with open(motion_variants.build_page(self.folder, "D"), encoding="utf-8") as handle:
+            page = handle.read()
+        self.assertIn("기준: a_base.metrics.json", page)
+        self.assertEqual(page.count("나빠짐 1"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
