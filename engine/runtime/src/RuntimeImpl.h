@@ -11,6 +11,7 @@
 
 #include "LookTuningServices.h"
 #include "RenderExtract.h"
+#include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -167,6 +168,8 @@ struct Runtime::Impl {
 
     // runtime.timeline's clips and music streams (TimelineSystems.h).
     TimelinePlayer Timelines{Vfs, Config};
+    // The scene load the running tick asked for (SceneLoadSystems.h).
+    PendingSceneLoad SceneLoad;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.

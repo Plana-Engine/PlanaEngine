@@ -7,8 +7,10 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "HumanoidRuntimeBridge.h"
@@ -19,6 +21,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -75,6 +78,26 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     }
     CheckSceneGameModuleRequirement();
     return {};
+}
+
+void Runtime::ApplyPendingSceneLoad() {
+    std::optional<gameplay::SceneLoadRequest> Request = std::exchange(Self->SceneLoad.Request, std::nullopt);
+    if (!Request.has_value()) {
+        return;
+    }
+    // A copy: LoadScene replaces the loaded path it would otherwise read from.
+    const std::string Path = Request->Path.empty() ? GetLoadedScenePath() : Request->Path;
+    if (Path.empty()) {
+        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest refused: it names no scene and none is loaded");
+        return;
+    }
+    if (const core::Result<void> Loaded = LoadScene(Path); !Loaded) {
+        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
+        return;
+    }
+    if (!Request->NextState.empty()) {
+        Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = std::move(Request->NextState)});
+    }
 }
 
 void Runtime::CheckSceneGameModuleRequirement() {

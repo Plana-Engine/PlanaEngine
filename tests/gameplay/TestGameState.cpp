@@ -197,3 +197,59 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
         Run
     ));
 }
+
+TEST_CASE(
+    "A SceneLoadRequest loads the scene again once the tick ends; the state survives and NextState follows",
+    "[gameplay][runtime]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-scene-load", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+    const std::string ScenePath = Engine.GetLoadedScenePath();
+    REQUIRE_FALSE(ScenePath.empty());
+
+    // The first tick enters Menu; the request moves the game on in the next.
+    REQUIRE(Engine.StepFrame());
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing");
+
+    // Restart into GameOver: what the tick left in the world goes with the reload, the state stays until the next tick.
+    const world::EntityId Spill = LiveWorld.Spawn("Spill");
+    REQUIRE(LiveWorld.SendRequestJson("SceneLoadRequest", {{"next_state", "GameOver"}}));
+    REQUIRE(Engine.StepFrame());
+    CHECK_FALSE(LiveWorld.IsAlive(Spill));
+    CHECK(Engine.GetLoadedScenePath() == ScenePath);
+    CHECK(State->Current == "Playing");
+    CHECK(Module.GameOverEntered == 0);
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "GameOver");
+    CHECK(Module.GameOverEntered == 1);
+
+    // A scene that does not load leaves the world as it is.
+    const world::EntityId Kept = LiveWorld.Spawn("Kept");
+    LiveWorld.SendRequest(
+        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"}
+    );
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.StepFrame());
+    CHECK(LiveWorld.IsAlive(Kept));
+    CHECK(State->Current == "GameOver");
+    CHECK(Engine.GetLoadedScenePath() == ScenePath);
+
+    // Without a loaded scene there is nothing to load again.
+    Engine.ClearWorldScene();
+    const world::EntityId Lone = LiveWorld.Spawn("Lone");
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{});
+    REQUIRE(Engine.StepFrame());
+    CHECK(LiveWorld.IsAlive(Lone));
+
+    Engine.Shutdown();
+}
