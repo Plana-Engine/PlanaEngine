@@ -188,16 +188,10 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.
 - **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다.
   분류는 고정 목록 `core::LogCategory`에서 로그를 찍는 파일이 속한 모듈로 고르고(`cmake/CheckArchitecture.cmake`가 검사), 분류별 최소 심각도는 실행 중 `log_set_level`로 바꿉니다.
-- **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값으로 알립니다.
-  실패 이유가 둘 이상인 호출은 `core::Result<T>`(`core/Result.h`)를 돌려주고, 실패 종류(`core::ErrorCode`)와 사람이 읽는 문장을 담은 `core::Error`가 호출마다 맥락을 앞에 붙이며(`WithContext`) 맨 위 로그까지 올라갑니다.
-  실패하는 길이 하나뿐인 조회(`TryGet`, `Find*`)는 `bool`, `std::optional`, `nullptr`를 씁니다.
-  `bool`과 `std::string& OutError` 출력 인자로 실패를 알리는 함수는 두지 않습니다(`cmake/CheckArchitecture.cmake`가 검사).
-  `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
-  잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
-  JSON 값은 `core::Json`(`core/Json.h`)입니다: 읽기는 타입을 먼저 확인하고(`Find`, `As*`, `StringOr`) 예외를 던지지 않으며, 엔진 고유 형식은 `core::JsonObjectReader`로 읽습니다.
-  파싱은 `core::Json::Parse`, 텍스트 쓰기는 `core::ToCompactJsonText`/`core::ToCanonicalJsonText`로 합니다.
-  nlohmann/json은 `engine/core/src` 안에서만 쓰며, 다른 곳의 include는 `cmake/CheckArchitecture.cmake`가 막습니다.
-  허용 파일과 개수는 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 단일 원본입니다.
+- **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고 실패를 반환값으로 알립니다(규칙은 AGENTS.md).
+  예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없기 때문입니다.
+  `core::Result<T>`의 `core::Error`는 실패 종류(`core::ErrorCode`)와 문장을 담고, 호출마다 맥락을 앞에 붙여(`WithContext`) 맨 위 로그까지 올라가므로 로그 한 줄로 실패 위치를 압니다.
+  `try` 허용 파일은 `cmake/CheckArchitecture.cmake`의 `EXCEPTION_TRY_ALLOWLIST`가 원본입니다.
 - **수학 계층**: `GLM` 기반의 SIMD 친화적 `float32` 벡터/행렬 타입 별칭 + 오픈월드 좌표용 `double` (`WorldPosition64`) 타입 분리.
 
 ### 3.2 `plana::rhi` & `plana::render` (그래픽스)
@@ -404,8 +398,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   - **모듈 등록 함수 (확정)** `[예정]`: 한 모듈 안에서 끝나는 엔진 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
-    지금 등록 함수가 있는 것은 `plana::physics`(`AddPhysicsSystems`), `plana::world`(`AddWorldSystems`, `AddParticleSystems`), `plana::anim`(`AddAnimationSystems`), `plana::gameplay`(`AddCameraRigSystems`), 오디오·카메라 렌즈·타임라인·휴머노이드·렌더 추출(모듈 둘 이상을 이으므로 `plana::runtime` 안)이고, 모듈은 시스템의 단계만 정하며 순서는 `plana::runtime`의 단계 표가 정합니다.
-    카메라 리그·플레이어 캐릭터 조작을 게임이 고르게 하는 일은 그것이 필요 없는 게임이 생길 때 합니다.
+    모듈은 시스템의 단계만 정하고 순서는 `plana::runtime`의 단계 표가 정하므로, 순서를 보려면 표 하나만 읽으면 됩니다.
 - **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
@@ -460,10 +453,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     명령 등록부 하나에서 MCP 도구 목록과 DevTools 명령 검색창이 함께 나오고, Inspector는 리플렉션에서 자동으로 그려 컴포넌트마다 패널을 손으로 만들지 않습니다(Blender 오퍼레이터, Godot Inspector 방식).
     C++·새 시스템 작성과 노드 그래프를 처음부터 짜는 일은 대칭 대상이 아니고 AI(텍스트) 몫입니다.
     그래프 안의 값 조정은 사람도 합니다.
-  - **사람과 AI가 함께 고칠 때**: 되돌리기 기록은 하나이며 사람과 AI의 변경이 시간 순서로 쌓이고 AI 답변 하나가 한 칸입니다.
-    변경 목록·Inspector에 출처(사람/AI)를 표시하고 AI가 바꾼 엔티티는 뷰포트에서 잠시 강조합니다.
-    사람이 잡고 있는(드래그·기즈모 조작 중) 엔티티를 AI 명령이 바꾸려 하면 그 명령은 실패로 AI에게 돌아갑니다.
-    사람이 고른 엔티티는 AI도 읽을 수 있어 "이거"로 가리킬 수 있습니다.
+  - **사람과 AI가 함께 고칠 때**: 되돌리기 기록이 하나라 누가 고쳤든 시간 역순으로 되돌리고, 사람이 잡고 있는 엔티티를 AI가 바꾸면 그 명령이 실패해 서로의 작업을 덮지 않습니다(ROADMAP M21).
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector(컴포넌트 추가·제거 포함), `Tuning` 슬라이더, 진단, 뷰포트 피킹·다중 선택·트랜스폼 기즈모, 복제·삭제, Content Browser(프리팹 끌어다 놓기), 되돌리기·다시 하기까지입니다.
     에셋 하나를 미리보기 장면에 띄우는 공용 에셋 에디터(M22 후보, 프리팹 먼저)는 이 상한선 안이고, 그 위에 붙는 곡선·그라디언트·애니메이션 이벤트 타임라인도 공용 위젯으로만 둡니다.
     종류마다 따로 만든 프리뷰 패널, 지형·스플라인·노드 그래프 편집·시퀀서 같은 저작 UI는 두지 않고, 하위 엔진 모듈은 도구 이름을 참조하지 않습니다.
