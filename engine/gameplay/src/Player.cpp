@@ -1,5 +1,6 @@
 #include "plana/gameplay/Player.h"
 
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -8,8 +9,10 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PlayerComponent>(
             "Player",
-            "One person playing: their input slot and the entity they steer now (outlives that entity)."
+            "One person playing: their input slot and the entity they steer now (outlives that entity). The engine "
+            "makes it when the player joins (runtime only)."
         )
+            .MarkRuntimeOnly()
             .MarkRootOnly()
             .Field(
                 "Slot",
@@ -30,6 +33,7 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
 
 void RegisterPlayerComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PlayerComponent>();
+    TargetWorld.RegisterComponent<PlayerStartComponent>();
 }
 
 }  // namespace plana::gameplay

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "TestPaths.h"
+#include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -73,6 +74,7 @@ public:
         plana::core::Logger::SetConsoleEnabled(false);
         Initialized = Engine.Initialize(MakeSampleConfig(Module));
         if (Initialized) {
+            plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);
         }
     }
@@ -211,7 +213,7 @@ TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_per
     REQUIRE(Gun.IsValid());
     auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
     REQUIRE(GunParent != nullptr);
-    GunParent->Parent = World.MakeRef(World.FindEntityByName("Player"));
+    GunParent->Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
 
     const core::Json Shot =
         Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}, {"observe", {{"game", true}}}});
@@ -267,7 +269,7 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
 
     const world::EntityId Camera = World.FindEntityByName("PlayerCamera");
-    const world::EntityId Player = World.FindEntityByName("Player");
+    const world::EntityId Player = World.FindEntityByName("FirstPersonCharacter");
     REQUIRE(Camera.IsValid());
     REQUIRE(Player.IsValid());
 

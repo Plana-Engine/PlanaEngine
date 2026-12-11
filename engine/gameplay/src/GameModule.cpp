@@ -1,6 +1,7 @@
 #include "plana/gameplay/GameModule.h"
 
 #include <format>
+#include <functional>
 #include <utility>
 
 #include "plana/core/EnumNames.h"
@@ -38,7 +39,7 @@ GameSystemRegistrar::GameSystemRegistrar(
     , NamePrefix(std::move(InNamePrefix))
     , States(InStates) {}
 
-world::SystemPlacement GameSystemRegistrar::ToStateTransition(StateSystemPlacement Placement, RunWhen When) {
+world::SystemPlacement GameSystemRegistrar::ToStateTransition(EventSystemPlacement Placement, RunWhen When) {
     world::SystemPlacement Result{
         .Name = std::move(Placement.Name),
         .Stage = world::SystemStage::StateTransition,
@@ -54,6 +55,34 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(StateSystemPlaceme
         Result.After.emplace_back("gameplay.despawn_on_exit");
     }
     return Result;
+}
+
+world::SystemPlacement GameSystemRegistrar::ToPlayerJoined(EventSystemPlacement Placement) {
+    world::SystemPlacement Result{
+        .Name = std::move(Placement.Name),
+        .Stage = world::SystemStage::Input,
+        .After = std::move(Placement.After),
+        .Before = std::move(Placement.Before),
+    };
+    // gameplay.end_player_joins empties JoinedPlayers; it is the first engine system of the stage, so the joined
+    // systems run before the game's other Input systems too.
+    Result.Before.emplace_back("gameplay.end_player_joins");
+    return Result;
+}
+
+void GameSystemRegistrar::ForEachJoinedPlayer(
+    world::World& Target,
+    const std::function<void(PlayerComponent&)>& Function
+) {
+    const auto* const Joined = std::as_const(Target).TryGetResource<JoinedPlayers>();
+    if (Joined == nullptr) {
+        return;
+    }
+    for (const world::EntityRef& PlayerRef : Joined->Players) {
+        if (auto* const Player = Target.TryGet<PlayerComponent>(Target.Resolve(PlayerRef))) {
+            Function(*Player);
+        }
+    }
 }
 
 // NOLINTNEXTLINE(readability-function-size): one check per placement rule, then the wrapped body.
@@ -84,6 +113,9 @@ core::Result<void> GameSystemRegistrar::AddErased(
         );
     }
     const bool StateHook = Condition.When == RunWhen::OnEnter || Condition.When == RunWhen::OnExit;
+    // Event systems run on paused ticks too (see GameSystemRegistrar).
+    const bool RunsWhenPaused = StateHook || Condition.When == RunWhen::OnPlayerJoined;
+    const bool InGameState = Condition.When == RunWhen::InState || StateHook;
     if (Placement.Stage == world::SystemStage::StateTransition && !StateHook) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -94,7 +126,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
             )
         );
     }
-    if (Condition.When != RunWhen::Always && (States == nullptr || !States->Has(Condition.State))) {
+    if (InGameState && (States == nullptr || !States->Has(Condition.State))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -117,24 +149,25 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
-    EngineDescription.Run = [Body = std::move(Run), Condition, StateHook](world::SystemContext& RunContext) {
-        const world::World& Target = *RunContext.TargetWorld;
-        const auto* const Time = Target.TryGetResource<world::FixedTime>();
-        if (Time == nullptr || (Time->IsPaused() && !StateHook)) {
-            return;
-        }
-        if (Condition.When != RunWhen::Always) {
-            const auto* const State = Target.TryGetResource<GameStateResource>();
-            const core::StringId* const Compared = (State == nullptr) ? nullptr
-                : (Condition.When == RunWhen::InState)                ? &State->Current
-                : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
-                                                                      : &State->Exited;
-            if (Compared == nullptr || *Compared != Condition.State) {
+    EngineDescription.Run =
+        [Body = std::move(Run), Condition, RunsWhenPaused, InGameState](world::SystemContext& RunContext) {
+            const world::World& Target = *RunContext.TargetWorld;
+            const auto* const Time = Target.TryGetResource<world::FixedTime>();
+            if (Time == nullptr || (Time->IsPaused() && !RunsWhenPaused)) {
                 return;
             }
-        }
-        Body(*RunContext.TargetWorld);
-    };
+            if (InGameState) {
+                const auto* const State = Target.TryGetResource<GameStateResource>();
+                const core::StringId* const Compared = (State == nullptr) ? nullptr
+                    : (Condition.When == RunWhen::InState)                ? &State->Current
+                    : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
+                                                                          : &State->Exited;
+                if (Compared == nullptr || *Compared != Condition.State) {
+                    return;
+                }
+            }
+            Body(*RunContext.TargetWorld);
+        };
     return Systems->AddSystem(std::move(EngineDescription));
 }
 core::Json IGameModule::Inspect(const world::World& SourceWorld) const {

@@ -22,6 +22,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -54,7 +55,6 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
     Self->Particles.Clear();
-    Self->InputActions.SetActiveContext(platform::DefaultInputContext);
     Self->SceneEdits.Clear();
     Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
@@ -73,10 +73,8 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
             (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameContext = MakeGameContext();
-        Self->Config.GameModule->OnSceneLoaded(GameContext);
-    }
+    // The scene is ready: this machine's player joins (the game's AddOnPlayerJoined systems run at the next tick).
+    (void)gameplay::JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return {};
 }
@@ -233,7 +231,6 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
     Self->Particles.Clear();
-    Self->InputActions.SetActiveContext(platform::DefaultInputContext);
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;

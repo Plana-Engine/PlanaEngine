@@ -11,6 +11,7 @@
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -24,6 +25,36 @@ namespace plana::games::first_person_sample {
 namespace {
 
 constexpr core::StringId FireAction = "primary_action"_id;
+
+using SpawnPlayersWorld = gameplay::GameWorld<
+    world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
+    world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>>;
+
+// A joining player gets a FirstPersonCharacter at a free PlayerStart, and the scene's camera that rides on nobody yet
+// rides on it.
+void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
+    const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
+    if (!Start) {
+        return;
+    }
+    gameplay::FirstPersonCameraComponent* Camera = nullptr;
+    WorldRef.Each<gameplay::FirstPersonCameraComponent>([&](world::EntityId /*Entity*/,
+                                                            gameplay::FirstPersonCameraComponent& Rig) {
+        if (Camera == nullptr && !WorldRef.Resolve(Rig.Target).IsValid()) {
+            Camera = &Rig;
+        }
+    });
+    const auto& Place = *WorldRef.TryGet<world::TransformComponent>(*Start);
+    const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
+        prefabs::FirstPersonCharacter(),
+        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
+    );
+    // The player and its camera always take the new character together.
+    Player.Controlled = Character;
+    if (Camera != nullptr) {
+        Camera->Target = Character;
+    }
+}
 
 using FireWorld = gameplay::GameWorld<
     world::Reads<
@@ -234,6 +265,13 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 }
 
 core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
+    // A joining player gets a character first, before the Input systems steer it.
+    if (core::Result<void> Added =
+            Systems.AddOnPlayerJoined<SpawnPlayersWorld>({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
+        !Added) {
+        return Added;
+    }
+
     // Input: the player's keyboard and pad drive the player character.
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "first_person_sample.player_character_input";

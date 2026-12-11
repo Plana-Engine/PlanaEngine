@@ -32,9 +32,17 @@ struct CourseRunnerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A player's character that falls below MinHeightM (off the course) starts again at a PlayerStart.
+struct FallRespawnComponent {
+    f64 MinHeightM = -20.0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Third-person sample: a player character walks, runs and jumps around an obstacle course behind a spring-arm camera.
 // Movement, camera and animation are engine features (CharacterController, ThirdPersonCamera, Animator); this module
-// only adds the course goal rule (goal trigger volumes and per-runner results) and reports runner state to agents.
+// spawns each joining player's PlayerMannequin at a PlayerStart (again after a fall), adds the course goal rule (goal
+// trigger volumes and per-runner results) and reports runner state to agents.
 class ThirdPersonSampleModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {

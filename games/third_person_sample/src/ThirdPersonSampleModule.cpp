@@ -5,8 +5,11 @@
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/PlayerSpawn.h"
+#include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
@@ -43,7 +46,74 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
     }
 }
 
+using SpawnPlayersWorld = gameplay::GameWorld<
+    world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
+    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
+
+// Spawns a PlayerMannequin at a free PlayerStart, puts Player in control of it and points the scene's camera that
+// followed Previous (or nobody) at it; nothing when there is no free start (FindPlayerStart reports it).
+template <typename GameWorldType>
+void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& Player, world::EntityId Previous) {
+    const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
+    if (!Start) {
+        return;
+    }
+    gameplay::ThirdPersonCameraComponent* Camera = nullptr;
+    WorldRef.template Each<gameplay::ThirdPersonCameraComponent>([&](world::EntityId /*Entity*/,
+                                                                     gameplay::ThirdPersonCameraComponent& Rig) {
+        if (Camera == nullptr && WorldRef.Resolve(Rig.Target) == Previous) {
+            Camera = &Rig;
+        }
+    });
+    const auto& Place = *WorldRef.template TryGet<world::TransformComponent>(*Start);
+    const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
+        prefabs::PlayerMannequin(),
+        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
+    );
+    // The player and its camera always take the new character together.
+    Player.Controlled = Character;
+    if (Camera != nullptr) {
+        Camera->Target = Character;
+    }
+}
+
+// A joining player gets a PlayerMannequin at a free PlayerStart, and the camera that follows nobody yet follows it.
+void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
+    SpawnMannequinAtStart(WorldRef, Player, world::EntityId{});
+}
+
+using FallRespawnWorld = gameplay::GameWorld<
+    world::Reads<FallRespawnComponent, gameplay::PlayerStartComponent, world::TransformComponent>,
+    world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
+
+// A player whose character fell below its FallRespawn height gets a new one at a PlayerStart.
+void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
+    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*PlayerEntity*/, gameplay::PlayerComponent& Player) {
+        const world::EntityId Character = WorldRef.Resolve(Player.Controlled);
+        const auto* const Fall = WorldRef.TryGet<FallRespawnComponent>(Character);
+        const auto* const Transform = WorldRef.TryGet<world::TransformComponent>(Character);
+        if (Fall != nullptr && Transform != nullptr && Transform->Position.Y < Fall->MinHeightM) {
+            // The old character goes, so it no longer takes a start, and a new one starts at a PlayerStart.
+            WorldRef.GetCommands().Despawn(Character);
+            Player.Controlled = {};
+            SpawnMannequinAtStart(WorldRef, Player, Character);
+        }
+    });
+}
+
 }  // namespace
+
+const core::TypeDescriptor& FallRespawnComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FallRespawnComponent>(
+            "FallRespawn",
+            "Third-person sample: a player's character below MinHeightM (off the course) starts again at a "
+            "PlayerStart."
+        )
+            .Field("MinHeightM", &FallRespawnComponent::MinHeightM)
+            .Build();
+    return Descriptor;
+}
 
 const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -74,9 +144,24 @@ const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
 void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<CourseGoalComponent>();
     Components.RegisterComponent<CourseRunnerComponent>();
+    Components.RegisterComponent<FallRespawnComponent>();
 }
 
 core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
+    // A joining player gets a character first, before the Input systems steer it.
+    if (core::Result<void> Added =
+            Systems.AddOnPlayerJoined<SpawnPlayersWorld>({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
+        !Added) {
+        return Added;
+    }
+    // PrePhysics: a fallen character is replaced before physics places the new one.
+    world::SystemPlacement Fall{};
+    Fall.Name = "third_person_sample.fall_respawn";
+    Fall.Stage = world::SystemStage::PrePhysics;
+    if (core::Result<void> Added = Systems.Add<FallRespawnWorld>(std::move(Fall), RespawnFallenPlayers); !Added) {
+        return Added;
+    }
+
     // Input: the player's keyboard and pad drive the player character.
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "third_person_sample.player_character_input";
@@ -114,7 +199,7 @@ core::Json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const 
                 (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
             Runners.PushBack({
                 {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-                {"player_controlled", WorldRef.TryGet<gameplay::PlayerCharacterControlComponent>(Entity) != nullptr},
+                {"player_controlled", gameplay::FindControllingPlayer(WorldRef, Entity).IsValid()},
                 {"position", gameplay::WorldPositionToJson(Transform.Position)},
                 {"movement_state", core::EnumName(Movement.State)},
                 {"grounded", Movement.IsGrounded},
