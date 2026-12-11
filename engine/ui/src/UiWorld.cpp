@@ -94,8 +94,58 @@ struct UiWorld::Impl {
 
 namespace {
 
-// A screen file's header and that every component of every entity is one a screen may hold.
-core::Result<void> CheckScreenFile(const core::Json& Screen, const std::set<std::string, std::less<>>& Allowed) {
+// That the style a screen component names (its "style" field) exists in Styles.
+core::Result<void> CheckStyleName(
+    const core::Json& Fields,
+    std::string_view Component,
+    std::string_view Kind,
+    const auto& Find
+) {
+    const std::string* Name = Fields["style"].AsString();
+    if (Name == nullptr || Name->empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(R"('{}' names a {} style: "style": "<name>" (ui/styles.json))", Component, Kind)
+        );
+    }
+    if (!Find(core::StringId::FromText(*Name))) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' names {} style '{}', which ui/styles.json does not have", Component, Kind, *Name)
+        );
+    }
+    return {};
+}
+
+// That every style a screen's components name exists.
+core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles) {
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        for (const auto& [Component, Fields] : Entity["components"].Members()) {
+            core::Result<void> Named;
+            if (Component == TextComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "text", [&](core::StringId Name) {
+                    return Styles.FindText(Name) != nullptr;
+                });
+            } else if (Component == PanelComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "panel", [&](core::StringId Name) {
+                    return Styles.FindPanel(Name) != nullptr;
+                });
+            }
+            if (!Named) {
+                return Named;
+            }
+        }
+    }
+    return {};
+}
+
+// A screen file's header, that every component of every entity is one a screen may hold, and that every style it
+// names exists.
+core::Result<void> CheckScreenFile(
+    const core::Json& Screen,
+    const std::set<std::string, std::less<>>& Allowed,
+    const UiStyles& Styles
+) {
     if (!Screen.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "a screen file is one JSON object");
     }
@@ -121,7 +171,31 @@ core::Result<void> CheckScreenFile(const core::Json& Screen, const std::set<std:
             }
         }
     }
-    return {};
+    return CheckScreenStyles(Screen, Styles);
+}
+
+// Reads every style file that exists; the engine's must.
+core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
+    std::vector<core::Json> Files;
+    for (const std::string_view Path : UiStyleFiles) {
+        const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
+        if (!Bytes) {
+            if (Bytes.error().Code == core::ErrorCode::NotFound && Path != UiStyleFiles.front()) {
+                continue;
+            }
+            return core::Fail(Bytes.error().Code, std::format("style file '{}': {}", Path, Bytes.error().Message));
+        }
+        std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
+        if (!Parsed.has_value()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("style file '{}': invalid JSON", Path));
+        }
+        Files.push_back(std::move(*Parsed));
+    }
+    core::Result<UiStyles> Styles = UiStyles::FromJson(Files);
+    if (!Styles) {
+        return core::Fail(Styles.error().Code, std::format("style files: {}", Styles.error().Message));
+    }
+    return Styles;
 }
 
 }  // namespace
@@ -178,7 +252,8 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     if (Self->ScreenComponents.empty()) {
         return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
     }
-    if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents); !Checked) {
+    const auto* Styles = Self->Entities.TryGetResource<UiStyles>();
+    if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents, *Styles); !Checked) {
         return core::Fail(Checked.error().Code, std::format("screen '{}': {}", Path, Checked.error().Message));
     }
     // The scene loader reads the screen's name as the world's scene name.
@@ -198,6 +273,30 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
 
 const std::string& UiWorld::GetScreenPath() const noexcept {
     return Self->ScreenPath;
+}
+
+core::Result<void> UiWorld::LoadStyles() {
+    auto* Current = Self->Entities.TryGetResource<UiStyles>();
+    if (Current == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
+    }
+    if (!Self->ReadFile) {
+        return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
+    }
+    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile);
+    if (!Loaded) {
+        return core::Fail(std::move(Loaded).error());
+    }
+    if (!Self->ScreenPath.empty()) {
+        if (core::Result<void> Checked = CheckScreenStyles(Self->ScreenJson, *Loaded); !Checked) {
+            return core::Fail(
+                Checked.error().Code,
+                std::format("screen '{}' with the new styles: {}", Self->ScreenPath, Checked.error().Message)
+            );
+        }
+    }
+    *Current = std::move(*Loaded);
+    return {};
 }
 
 UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
@@ -287,6 +386,11 @@ core::Json UiWorld::Inspect() const {
         Result["default_language"] = Locale->DefaultLanguage;
         Result["pseudo_localized"] = Locale->PseudoLocalized;
     }
+    if (const UiStyles* Styles = Self->Entities.TryGetResource<UiStyles>(); Styles != nullptr) {
+        Result["text_styles"] = static_cast<u64>(Styles->TextStyles.size());
+        Result["panel_styles"] = static_cast<u64>(Styles->PanelStyles.size());
+        Result["button_styles"] = static_cast<u64>(Styles->ButtonStyles.size());
+    }
     if (const UiTime* Time = Self->Entities.TryGetResource<UiTime>(); Time != nullptr) {
         Result["frame"] = Time->Frame;
     }
@@ -319,12 +423,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     };
     RegisterScreenComponent.operator()<NodeComponent>();
     (void)Entities.RegisterComponent<NodeRuntimeComponent>();
-    RegisterScreenComponent.operator()<BackgroundColorComponent>();
-    RegisterScreenComponent.operator()<BorderColorComponent>();
+    RegisterScreenComponent.operator()<PanelComponent>();
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
-    RegisterScreenComponent.operator()<TextFontComponent>();
-    RegisterScreenComponent.operator()<TextColorComponent>();
     RegisterScreenComponent.operator()<TextLayoutComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
@@ -335,6 +436,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
     (void)Entities.SetResource(UiStringTable{});
+    (void)Entities.SetResource(UiStyles{});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
     );

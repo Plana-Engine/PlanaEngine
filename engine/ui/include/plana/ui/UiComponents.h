@@ -12,10 +12,11 @@
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 
-// Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, BackgroundColor,
-// BorderColor, ZIndex, Text, TextFont, TextColor, TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and
-// TextLayoutInfo under the engine's rule for computed state (AGENTS.md rule `write-owner`). Lengths are reference
-// pixels (UiScale: 1920x1080 by default) unless a name says otherwise.
+// Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, ZIndex, Text,
+// TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and TextLayoutInfo under the engine's rule for
+// computed state (AGENTS.md rule `write-owner`). Unlike Bevy, colors, fonts and sizes come from named styles
+// (UiStyle.h): Text.Style and Panel. Lengths are reference pixels (UiScale: 1920x1080 by default) unless a name says
+// otherwise.
 
 namespace plana::ui {
 
@@ -188,16 +189,10 @@ struct NodeRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Fill of a Node's box inside its border (Bevy `BackgroundColor`): sRGB and alpha, 0..1, as in CSS.
-struct BackgroundColorComponent {
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Color of a Node's border (Bevy `BorderColor`): sRGB and alpha, 0..1. Widths are Node.Border.
-struct BorderColorComponent {
-    core::Vec4 Color{0.0f, 0.0f, 0.0f, 1.0f};
+// The look of a Node's box: a panel style (UiStyles::PanelStyles) gives its fill and border color. Border widths are
+// Node.Border.
+struct PanelComponent {
+    core::StringId Style;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -231,25 +226,8 @@ struct UiTextArgs {
 struct TextComponent {
     core::StringId Key;
     UiTextArgs Args{};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// The font of a Text (Bevy `TextFont`). Glyphs the font lacks come from the engine's default font.
-struct TextFontComponent {
-    // A font file (OpenType or TrueType) under engine:// or game://.
-    std::string Font = "engine://fonts/pretendard/Pretendard-Regular.otf";
-    // Em size in reference pixels (UiScale applies).
-    f32 SizePixels = 32.0f;
-    // Distance between baselines, in ems.
-    f32 LineHeightFactor = 1.25f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Color of a Text's glyphs (Bevy `TextColor`): sRGB and alpha, 0..1.
-struct TextColorComponent {
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+    // A text style (UiStyles::TextStyles): font, size and color.
+    core::StringId Style;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

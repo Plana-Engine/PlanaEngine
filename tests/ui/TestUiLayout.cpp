@@ -5,6 +5,7 @@
 #include <string>
 
 #include "TestRuntimeConfig.h"
+#include "TestUiFiles.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -233,15 +234,15 @@ TEST_CASE("UI draw list: shown nodes with a color, in ZIndex order, hidden and u
     Box.BorderRadiusPixels = core::Vec4{8.0f};
     const world::EntityId Upper = Test.Spawn(Box, Root);
     const world::EntityId Lower = Test.Spawn(Box, Root);
-    Entities.AddOrReplace<ui::BackgroundColorComponent>(
-        Upper,
-        ui::BackgroundColorComponent{.Color = {1.0f, 0.0f, 0.0f, 1.0f}}
+    const core::StringId RedBlue = test::AddPanelStyle(
+        Test.Ui,
+        "red_blue",
+        core::Vec4{1.0f, 0.0f, 0.0f, 1.0f},
+        core::Vec4{0.0f, 0.0f, 1.0f, 1.0f}
     );
-    Entities.AddOrReplace<ui::BorderColorComponent>(Upper, ui::BorderColorComponent{.Color = {0.0f, 0.0f, 1.0f, 1.0f}});
-    Entities.AddOrReplace<ui::BackgroundColorComponent>(
-        Lower,
-        ui::BackgroundColorComponent{.Color = {0.0f, 1.0f, 0.0f, 0.5f}}
-    );
+    const core::StringId Green = test::AddPanelStyle(Test.Ui, "green", core::Vec4{0.0f, 1.0f, 0.0f, 0.5f});
+    Entities.AddOrReplace<ui::PanelComponent>(Upper, ui::PanelComponent{.Style = RedBlue});
+    Entities.AddOrReplace<ui::PanelComponent>(Lower, ui::PanelComponent{.Style = Green});
     // Higher ZIndex draws later although it comes first in child order.
     Entities.AddOrReplace<ui::ZIndexComponent>(Upper, ui::ZIndexComponent{.Value = 1});
 
@@ -296,8 +297,9 @@ TEST_CASE("UI visibility: a Visible child of a hidden parent still draws, Displa
         Shows,
         world::VisibilityComponent{.Value = world::Visibility::Visible}
     );
-    Entities.AddOrReplace<ui::BackgroundColorComponent>(Shows, ui::BackgroundColorComponent{});
-    Entities.AddOrReplace<ui::BackgroundColorComponent>(Inherits, ui::BackgroundColorComponent{});
+    const core::StringId White = test::AddPanelStyle(Test.Ui, "white", core::Vec4{1.0f});
+    Entities.AddOrReplace<ui::PanelComponent>(Shows, ui::PanelComponent{.Style = White});
+    Entities.AddOrReplace<ui::PanelComponent>(Inherits, ui::PanelComponent{.Style = White});
 
     Test.Update(1920, 1080);
     CHECK_FALSE(Test.Placed(Parent).Shown);
@@ -356,7 +358,7 @@ TEST_CASE("UI components need a Node", "[ui]") {
     UiTestWorld Test;
     world::World& Entities = Test.Entities();
     const world::EntityId Loose = Entities.Spawn();
-    Entities.AddOrReplace<ui::BackgroundColorComponent>(Loose, ui::BackgroundColorComponent{});
+    Entities.AddOrReplace<ui::PanelComponent>(Loose, ui::PanelComponent{});
     CHECK_FALSE(Entities.FindComponentRuleErrors(Loose).empty());
     Entities.AddOrReplace<ui::NodeComponent>(Loose, ui::NodeComponent{});
     CHECK(Entities.FindComponentRuleErrors(Loose).empty());

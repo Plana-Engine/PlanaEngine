@@ -1,0 +1,82 @@
+{
+  "button_styles": {
+    "button": {
+      "disabled": {
+        "panel": "button_disabled",
+        "text": "button_disabled"
+      },
+      "hovered": {
+        "panel": "button_hovered",
+        "text": "button"
+      },
+      "normal": {
+        "panel": "button",
+        "text": "button"
+      },
+      "pressed": {
+        "panel": "button_pressed",
+        "text": "button"
+      }
+    }
+  },
+  "palette": {
+    "accent": [0.35, 0.6, 1.0, 1.0],
+    "accent_pressed": [0.25, 0.45, 0.8, 1.0],
+    "panel": [0.08, 0.09, 0.11, 0.92],
+    "panel_border": [0.3, 0.32, 0.36, 1.0],
+    "surface": [0.16, 0.17, 0.2, 1.0],
+    "surface_hovered": [0.22, 0.23, 0.27, 1.0],
+    "text": [0.95, 0.95, 0.97, 1.0],
+    "text_muted": [0.6, 0.62, 0.66, 1.0]
+  },
+  "panel_styles": {
+    "button": {
+      "background_color": "surface",
+      "border_color": "panel_border"
+    },
+    "button_disabled": {
+      "background_color": "panel",
+      "border_color": "panel_border"
+    },
+    "button_hovered": {
+      "background_color": "surface_hovered",
+      "border_color": "accent"
+    },
+    "button_pressed": {
+      "background_color": "accent_pressed",
+      "border_color": "accent"
+    },
+    "panel": {
+      "background_color": "panel",
+      "border_color": "panel_border"
+    }
+  },
+  "text_styles": {
+    "body": {
+      "color": "text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 32
+    },
+    "button": {
+      "color": "text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 32
+    },
+    "button_disabled": {
+      "color": "text_muted",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 32
+    },
+    "caption": {
+      "color": "text_muted",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "size_pixels": 24
+    },
+    "title": {
+      "color": "text",
+      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
+      "line_height_factor": 1.2,
+      "size_pixels": 48
+    }
+  }
+}

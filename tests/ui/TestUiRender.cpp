@@ -3,6 +3,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
+#include "TestUiFiles.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -31,7 +33,13 @@ struct HudBuilder {
     world::World& Entities;
     std::vector<ColoredNode> Colored;
 
-    world::EntityId Add(const ui::NodeComponent& Node, world::EntityId Parent, std::optional<core::Vec4> Color) {
+    // Color and Border fill and outline the node through a panel style of its own.
+    world::EntityId Add(
+        const ui::NodeComponent& Node,
+        world::EntityId Parent,
+        std::optional<core::Vec4> Color,
+        std::optional<core::Vec4> Border = std::nullopt
+    ) {
         const world::EntityId Entity = Entities.Spawn();
         Entities.AddOrReplace<ui::NodeComponent>(Entity, Node);
         if (Parent.IsValid()) {
@@ -40,8 +48,15 @@ struct HudBuilder {
                 world::ChildOfComponent{.Parent = Entities.MakeRef(Parent)}
             );
         }
+        if (Color || Border) {
+            const core::StringId Style = core::StringId::FromText(std::format("hud_{}", Entity.Pack64()));
+            Entities.TryGetResource<ui::UiStyles>()->PanelStyles.insert_or_assign(
+                Style,
+                ui::UiPanelStyle{.BackgroundColor = Color, .BorderColor = Border}
+            );
+            Entities.AddOrReplace<ui::PanelComponent>(Entity, ui::PanelComponent{.Style = Style});
+        }
         if (Color) {
-            Entities.AddOrReplace<ui::BackgroundColorComponent>(Entity, ui::BackgroundColorComponent{.Color = *Color});
             Colored.push_back({.Entity = Entity, .Color = *Color});
         }
         return Entity;
@@ -86,11 +101,7 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     Main.FlexGrowFactor = 1.0f;
     Main.Border = {.LeftPixels = 16.0f, .RightPixels = 16.0f, .TopPixels = 16.0f, .BottomPixels = 16.0f};
     Main.BorderRadiusPixels = core::Vec4{32.0f};
-    const world::EntityId MainPanel = Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f});
-    Entities.AddOrReplace<ui::BorderColorComponent>(
-        MainPanel,
-        ui::BorderColorComponent{.Color = {0.9f, 0.9f, 0.9f, 1.0f}}
-    );
+    (void)Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f}, core::Vec4{0.9f, 0.9f, 0.9f, 1.0f});
 
     ui::NodeComponent Buttons{};
     Buttons.Height = ui::UiLength::Px(160.0f);
@@ -223,10 +234,13 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
     const auto AddText = [&](const char* Key, f32 SizePixels, ui::UiJustifyText Justify, core::Vec4 Color) {
         ui::NodeComponent Node{};
         const world::EntityId Entity = Builder.Add(Node, Screen, std::nullopt);
-        Entities.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = core::StringId::FromText(Key)});
-        Entities.AddOrReplace<ui::TextFontComponent>(Entity, ui::TextFontComponent{.SizePixels = SizePixels});
+        const core::StringId Style =
+            test::AddTextStyle(*Ui, Key, ui::UiTextStyle{.SizePixels = SizePixels, .Color = Color});
+        Entities.AddOrReplace<ui::TextComponent>(
+            Entity,
+            ui::TextComponent{.Key = core::StringId::FromText(Key), .Style = Style}
+        );
         Entities.AddOrReplace<ui::TextLayoutComponent>(Entity, ui::TextLayoutComponent{.Justify = Justify});
-        Entities.AddOrReplace<ui::TextColorComponent>(Entity, ui::TextColorComponent{.Color = Color});
         return Entity;
     };
     (void)AddText("hud.title", 120.0f, ui::UiJustifyText::Center, {1.0f, 1.0f, 1.0f, 1.0f});

@@ -13,6 +13,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "UiWriteKey.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemWorld.h"
@@ -79,8 +80,8 @@ using LayoutWorld = world::SystemWorld<
         UiTime,
         TextComponent,
         TextRuntimeComponent,
-        TextFontComponent,
-        TextLayoutComponent>,
+        TextLayoutComponent,
+        UiStyles>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
@@ -514,10 +515,21 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
             }
             return;
         }
-        const auto* Font = World.TryGet<TextFontComponent>(Entity);
+        const TextComponent* Source = World.TryGet<TextComponent>(Entity);
+        const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
+        if (Style == nullptr) {
+            // Screen files cannot name a missing style; this is a code or agent edit, so the text is not shown.
+            if (Source != nullptr && Text.ReportOnce("text style", Source->Style)) {
+                PLANA_LOG_ERROR(Ui, "Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
+            }
+            if (YGNodeHasMeasureFunc(Node)) {
+                YGNodeSetMeasureFunc(Node, nullptr);
+                YGNodeSetContext(Node, nullptr);
+            }
+            return;
+        }
         const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entity);
-        const TextFontComponent DefaultFont{};
-        const TextFontComponent& UsedFont = Font != nullptr ? *Font : DefaultFont;
+        const UiTextStyle& UsedFont = *Style;
         UiTextService::Entry& Item = Text.Shape(Entity, Resolved->String, UsedFont.Font, Frame);
         const u64 Revision = Item.ShapeRevision;
         const f32 EmPixels = UsedFont.SizePixels * Factor;

@@ -197,22 +197,11 @@ const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& BackgroundColorComponent::DescribeType() {
+const core::TypeDescriptor& PanelComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<BackgroundColorComponent>("BackgroundColor", "Fill of a Node inside its border")
+        core::TypeBuilder<PanelComponent>("Panel", "Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
-            .Field("Color", &BackgroundColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
-            .Range(0.0, 1.0)
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& BorderColorComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<BorderColorComponent>("BorderColor", "Color of a Node's border (widths: Node.Border)")
-            .Requires<NodeComponent>()
-            .Field("Color", &BorderColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
-            .Range(0.0, 1.0)
+            .Field("Style", &PanelComponent::Style, core::FieldFlags::Default, "Panel style name (ui/styles.json)")
             .Build();
     return Description;
 }
@@ -232,34 +221,7 @@ const core::TypeDescriptor& TextComponent::DescribeType() {
             .Requires<NodeComponent>()
             .Field("Key", &TextComponent::Key, core::FieldFlags::Default, "String table key, such as hud.ammo")
             .Field("Args", &TextComponent::Args, core::FieldFlags::Default, "Values of the string's {name} places")
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& TextFontComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextFontComponent>("TextFont", "Font and size of a Text")
-            .Requires<TextComponent>()
-            .Field("Font", &TextFontComponent::Font, core::FieldFlags::Default, "Font file under engine:// or game://")
-            .Field("SizePixels", &TextFontComponent::SizePixels, core::FieldFlags::Default, "Em size")
-            .AtLeast(1.0)
-            .Field(
-                "LineHeightFactor",
-                &TextFontComponent::LineHeightFactor,
-                core::FieldFlags::Default,
-                "Distance between baselines, in ems"
-            )
-            .AtLeast(0.5)
-            .Build();
-    return Description;
-}
-
-const core::TypeDescriptor& TextColorComponent::DescribeType() {
-    static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextColorComponent>("TextColor", "Color of a Text's glyphs")
-            .Requires<TextComponent>()
-            .Field("Color", &TextColorComponent::Color, core::FieldFlags::Default, "sRGB and alpha, 0..1")
-            .Range(0.0, 1.0)
+            .Field("Style", &TextComponent::Style, core::FieldFlags::Default, "Text style name (ui/styles.json)")
             .Build();
     return Description;
 }

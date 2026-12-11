@@ -1,0 +1,97 @@
+#pragma once
+
+// Named looks for UI nodes, like CommonUI styles: a screen names a style (Text.Style, Panel.Style) and never holds a
+// color, font or size itself, so a game restyles every screen from one file. Style files are
+// engine://ui/styles.json, the engine's default set, then game://ui/styles.json, whose styles and colors replace the
+// engine's of the same name:
+//
+//   {
+//     "palette": {"text_primary": [0.95, 0.95, 0.97, 1.0], "panel_dark": [0.08, 0.09, 0.11, 0.9]},
+//     "text_styles": {"body": {"font": "engine://fonts/pretendard/Pretendard-Regular.otf", "size_pixels": 32,
+//                              "line_height_factor": 1.25, "color": "text_primary"}},
+//     "panel_styles": {"dark": {"background_color": "panel_dark", "border_color": "accent"}},
+//     "button_styles": {"primary": {"normal": {"panel": "dark", "text": "body"}, "hovered": ..., "pressed": ...,
+//                                   "disabled": ...}}
+//   }
+//
+// Colors are sRGB and alpha, 0..1, and a style names them from the palette only. Changing a node's look at runtime
+// means switching its style name.
+
+#include <array>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Result.h"
+#include "plana/core/StringId.h"
+#include "plana/core/Types.h"
+
+namespace plana::ui {
+
+// The style files, read in this order; a later file's palette colors and styles replace an earlier one's of the same
+// name. The engine's must exist, the game's may not.
+inline constexpr std::array<std::string_view, 2> UiStyleFiles = {"engine://ui/styles.json", "game://ui/styles.json"};
+
+// The look of a Text's glyphs.
+struct UiTextStyle {
+    // A font file (OpenType or TrueType) under engine:// or game://. Glyphs it lacks come from the engine's default
+    // font.
+    std::string Font = "engine://fonts/pretendard/Pretendard-Regular.otf";
+    // Em size in reference pixels (UiScale applies).
+    f32 SizePixels = 32.0f;
+    // Distance between baselines, in ems.
+    f32 LineHeightFactor = 1.25f;
+    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
+// The look of a Node's box: its fill and its border (widths: Node.Border). Either may be left out.
+struct UiPanelStyle {
+    std::optional<core::Vec4> BackgroundColor;
+    std::optional<core::Vec4> BorderColor;
+};
+
+enum class UiButtonState : u8 {
+    Normal,
+    Hovered,
+    Pressed,
+    Disabled,
+};
+
+// The panel and text style a button shows in each state.
+struct UiButtonStyle {
+    struct Look {
+        core::StringId Panel;
+        core::StringId Text;
+    };
+
+    // By UiButtonState.
+    std::array<Look, 4> States{};
+
+    [[nodiscard]] const Look& Get(UiButtonState State) const noexcept {
+        return States[static_cast<usize>(State)];
+    }
+};
+
+// Every style the UI can show, by name (UiWorld::LoadStyles).
+struct UiStyles {
+    static constexpr std::string_view ResourceName = "UiStyles";
+
+    std::unordered_map<core::StringId, core::Vec4, core::StringIdHasher> Palette;
+    std::unordered_map<core::StringId, UiTextStyle, core::StringIdHasher> TextStyles;
+    std::unordered_map<core::StringId, UiPanelStyle, core::StringIdHasher> PanelStyles;
+    std::unordered_map<core::StringId, UiButtonStyle, core::StringIdHasher> ButtonStyles;
+
+    [[nodiscard]] const UiTextStyle* FindText(core::StringId Name) const;
+    [[nodiscard]] const UiPanelStyle* FindPanel(core::StringId Name) const;
+    [[nodiscard]] const UiButtonStyle* FindButton(core::StringId Name) const;
+
+    // Reads style files (UiStyleFiles order). Unknown keys, a color not in the palette and a button naming a panel or
+    // text style that does not exist are errors.
+    [[nodiscard]] static core::Result<UiStyles> FromJson(std::span<const core::Json> Files);
+};
+
+}  // namespace plana::ui

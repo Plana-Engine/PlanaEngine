@@ -19,6 +19,10 @@ constexpr u32 RowsPerPanel = 19;
 
 // 1000 nodes: a root, 50 panels in a wrapping row, 19 colored rows in each (minus one to land on 1000).
 usize BuildThousandNodes(world::World& Entities) {
+    Entities.TryGetResource<ui::UiStyles>()->PanelStyles.insert_or_assign(
+        "gray"_id,
+        ui::UiPanelStyle{.BackgroundColor = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f}}
+    );
     ui::NodeComponent RootNode{};
     RootNode.Width = ui::UiLength::Percent(100.0f);
     RootNode.Height = ui::UiLength::Percent(100.0f);
@@ -54,10 +58,7 @@ usize BuildThousandNodes(world::World& Entities) {
                 RowEntity,
                 world::ChildOfComponent{.Parent = Entities.MakeRef(PanelEntity)}
             );
-            Entities.AddOrReplace<ui::BackgroundColorComponent>(
-                RowEntity,
-                ui::BackgroundColorComponent{.Color = {0.5f, 0.5f, 0.5f, 1.0f}}
-            );
+            Entities.AddOrReplace<ui::PanelComponent>(RowEntity, ui::PanelComponent{.Style = "gray"_id});
             ++Count;
         }
     }
@@ -130,6 +131,7 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
     ui::UiStringTable Table;
     Table.Strings["item"_id] = "아이템 {index} x {count}";
     Entities.SetResource(std::move(Table));
+    const core::StringId Style = test::AddTextStyle(Ui, "item", ui::UiTextStyle{.SizePixels = 18.0f});
     ui::NodeComponent RootNode{};
     RootNode.Width = ui::UiLength::Percent(100.0f);
     RootNode.Height = ui::UiLength::Percent(100.0f);
@@ -143,11 +145,10 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
             Label,
             world::ChildOfComponent{.Parent = Entities.MakeRef(Root)}
         );
-        ui::TextComponent Text{.Key = "item"_id};
+        ui::TextComponent Text{.Key = "item"_id, .Style = Style};
         Text.Args.Set("index", core::Json(Index));
         Text.Args.Set("count", core::Json(Index % 7u));
         Entities.AddOrReplace<ui::TextComponent>(Label, std::move(Text));
-        Entities.AddOrReplace<ui::TextFontComponent>(Label, ui::TextFontComponent{.SizePixels = 18.0f});
     }
 }
 

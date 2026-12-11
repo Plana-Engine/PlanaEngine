@@ -61,6 +61,7 @@ struct LocaleTestWorld {
               .DefaultLanguage = std::move(DefaultLanguage),
           }) {
         REQUIRE(ui::RegisterUi(Ui));
+        REQUIRE(Ui.LoadStyles());
         ui::NodeComponent RootNode{};
         RootNode.Width = ui::UiLength::Percent(100.0f);
         RootNode.Height = ui::UiLength::Percent(100.0f);
@@ -77,7 +78,7 @@ struct LocaleTestWorld {
         Target.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Target.MakeRef(Root)});
         Target.AddOrReplace<ui::TextComponent>(
             Entity,
-            ui::TextComponent{.Key = core::StringId::FromText(Key), .Args = std::move(Args)}
+            ui::TextComponent{.Key = core::StringId::FromText(Key), .Args = std::move(Args), .Style = "body"_id}
         );
         return Entity;
     }

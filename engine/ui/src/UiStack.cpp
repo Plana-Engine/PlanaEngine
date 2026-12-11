@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -20,12 +21,11 @@ using StackWorld = world::SystemWorld<
     world::Reads<
         NodeComponent,
         world::ChildOfComponent,
-        BackgroundColorComponent,
-        BorderColorComponent,
+        PanelComponent,
         ZIndexComponent,
         TextComponent,
         TextRuntimeComponent,
-        TextColorComponent,
+        UiStyles,
         UiViewport,
         UiTextService>,
     world::Writes<NodeRuntimeComponent, UiDrawOutput>>;
@@ -70,13 +70,17 @@ StackTree CollectStackTree(StackWorld& World) {
 }
 
 void DrawNode(StackWorld& World, world::EntityId Entity, const NodeRuntimeComponent& Placed, core::UiDrawList& Out) {
-    const auto* Background = World.TryGet<BackgroundColorComponent>(Entity);
-    const auto* BorderColor = World.TryGet<BorderColorComponent>(Entity);
+    const UiStyles& Styles = World.GetResource<UiStyles>();
+    const auto* Panel = World.TryGet<PanelComponent>(Entity);
+    // A missing style draws nothing: screen files cannot name one.
+    const UiPanelStyle* PanelStyle = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr;
+    const std::optional<core::Vec4> Background = PanelStyle != nullptr ? PanelStyle->BackgroundColor : std::nullopt;
+    const std::optional<core::Vec4> BorderColor = PanelStyle != nullptr ? PanelStyle->BorderColor : std::nullopt;
     // One border width for the whole box: the shader draws an even border, so the widest side sets it.
-    const f32 BorderWidth = BorderColor != nullptr
+    const f32 BorderWidth = BorderColor.has_value()
         ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w})
         : 0.0f;
-    if (Background != nullptr || BorderWidth > 0.0f) {
+    if (Background.has_value() || BorderWidth > 0.0f) {
         Out.AddRect(
             core::UiRectDrawOptions{
                 .Rect =
@@ -84,13 +88,15 @@ void DrawNode(StackWorld& World, world::EntityId Entity, const NodeRuntimeCompon
                      .Size = Placed.SizePixels,
                      .CornerRadii = Placed.BorderRadiusPixels,
                      .BorderWidth = BorderWidth,
-                     .BorderColorRgba8 = BorderColor != nullptr ? PackColor(BorderColor->Color) : 0u},
-                .FillColorRgba8 = Background != nullptr ? PackColor(Background->Color) : 0u,
+                     .BorderColorRgba8 = BorderColor.has_value() ? PackColor(*BorderColor) : 0u},
+                .FillColorRgba8 = Background.has_value() ? PackColor(*Background) : 0u,
             }
         );
     }
-    if (const auto* Text = World.TryGet<TextRuntimeComponent>(Entity); Text != nullptr && !Text->Glyphs.empty()) {
-        const auto* Color = World.TryGet<TextColorComponent>(Entity);
+    const auto* Text = World.TryGet<TextRuntimeComponent>(Entity);
+    const auto* Source = World.TryGet<TextComponent>(Entity);
+    const UiTextStyle* TextStyle = Source != nullptr ? Styles.FindText(Source->Style) : nullptr;
+    if (Text != nullptr && !Text->Glyphs.empty() && TextStyle != nullptr) {
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,
@@ -99,7 +105,7 @@ void DrawNode(StackWorld& World, world::EntityId Entity, const NodeRuntimeCompon
                         Placed.BorderPixels.x + Placed.PaddingPixels.x,
                         Placed.BorderPixels.y + Placed.PaddingPixels.y,
                     },
-                .ColorRgba8 = PackColor(Color != nullptr ? Color->Color : TextColorComponent{}.Color),
+                .ColorRgba8 = PackColor(TextStyle->Color),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
             }
         );

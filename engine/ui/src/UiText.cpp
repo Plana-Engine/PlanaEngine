@@ -490,8 +490,8 @@ void UiTextService::SetAtlasTexture(u32 BindlessTextureIndex) noexcept {
     Self->AtlasTexture = BindlessTextureIndex;
 }
 
-bool UiTextService::ReportOnce(std::string_view Language, core::StringId Key) {
-    return Self->ReportedKeys.emplace(std::string(Language), Key).second;
+bool UiTextService::ReportOnce(std::string_view Scope, core::StringId Name) {
+    return Self->ReportedKeys.emplace(std::string(Scope), Name).second;
 }
 
 usize UiTextService::GetFontCount() const noexcept {

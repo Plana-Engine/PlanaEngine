@@ -14,6 +14,7 @@
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
+#include "plana/ui/UiStyle.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::world {
@@ -227,6 +228,10 @@ public:
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     // The path of the screen loaded last; empty before the first.
     [[nodiscard]] const std::string& GetScreenPath() const noexcept;
+
+    // Reads the style files (UiStyleFiles) into UiStyles, after RegisterUi and on hot reload. Refused, keeping the
+    // styles it had, when a file is broken or the loaded screen names a style the files no longer have.
+    [[nodiscard]] core::Result<void> LoadStyles();
     // Shows Language (a code such as "ko" or "en-us"): loads engine://loc/<Language>.json and
     // game://loc/<Language>.json (the game's string wins for a key both have), and the default language's as the
     // fallback. Every text resolves and is shaped again on the next Update. The default language needs at least one of

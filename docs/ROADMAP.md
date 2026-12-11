@@ -301,9 +301,16 @@ flowchart TB
   UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
   없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
   `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
-- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
+- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`, `Text`/`TextLayout`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
   시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
-  Bevy와 다른 점은 별도 UI 월드, 배치 결과 `ComputedNode` 대신 엔진 상태 규칙의 `NodeRuntime`, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
+  Bevy와 다른 점은 별도 UI 월드, 색·글꼴·크기를 노드에 두지 않고 스타일 이름으로 고르는 것(`Text.Style`, `Panel`), 배치 결과 `ComputedNode` 대신 엔진 상태 규칙의 `NodeRuntime`, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
+- **스타일 (확정)**: 화면은 모양을 스타일 이름으로만 고르고(CommonUI처럼), 색·글꼴·글자 크기·테두리 색을 노드에 직접 두는 필드는 없습니다.
+  `ui/styles.json`에 이름 붙은 색상표(`palette`), 글자 스타일(`text_styles`: 글꼴·크기·줄 간격·색), 패널 스타일(`panel_styles`: 채움·테두리 색), 버튼 스타일(`button_styles`: 보통·호버·누름·비활성마다 패널과 글자 스타일)을 두고, 스타일은 색을 색상표 이름으로만 씁니다.
+  `engine://ui/styles.json`이 기본 묶음이고 `game://ui/styles.json`이 같은 이름을 덮어쓰며, 둘 다 `Hot Reload`됩니다.
+  화면이 없는 스타일 이름을 쓰면 불러오기 오류이고, 화면이 쓰는 스타일을 지운 스타일 파일은 거부되어 이전 스타일이 남습니다.
+  배치(크기·여백·테두리 두께·둥근 모서리)는 노드마다 둡니다.
+  실행 중 모양을 바꾸려면 스타일 이름을 바꿉니다.
+  `PanelStyle`은 이미지·9-slice와, 스크롤 스타일은 스크롤과 함께 늘립니다 (완료: 색상표, 글자·패널·버튼 스타일)
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
   - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
     이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
@@ -335,7 +342,7 @@ flowchart TB
     씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
   - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.

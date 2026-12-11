@@ -570,6 +570,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
+            if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
+                PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
+            }
             // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
             const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
             const std::array<std::string, 1> SupportedLanguages = {std::string(ui::EngineContentLanguage)};
@@ -591,6 +594,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 );
             }
             CandidateUi->SetPseudoLocalized(Self->Config.UiPseudoLocalized);
+            if (Self->Config.EnableHotReload) {
+                for (const std::string_view StylePath : ui::UiStyleFiles) {
+                    if (const std::string Physical = Self->Vfs.ResolveReadPath(StylePath); !Physical.empty()) {
+                        (void)Self->Watcher.WatchFile(StylePath, Physical);
+                    }
+                }
+            }
             const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
             Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
             CandidateUi->SetGlyphAtlasTexture(Self->GlyphAtlasTexture);

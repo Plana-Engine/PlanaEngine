@@ -118,8 +118,9 @@ public:
     [[nodiscard]] u32 GetAtlasTexture() const noexcept;
     void SetAtlasTexture(u32 BindlessTextureIndex) noexcept;
 
-    // True the first time a missing key is reported for Language, so each is logged once.
-    [[nodiscard]] bool ReportOnce(std::string_view Language, core::StringId Key);
+    // True the first time Name is reported in Scope (a language for a missing key, "text style" for a missing style),
+    // so each is logged once.
+    [[nodiscard]] bool ReportOnce(std::string_view Scope, core::StringId Name);
 
     [[nodiscard]] usize GetFontCount() const noexcept;
     [[nodiscard]] usize GetAtlasGlyphCount() const noexcept;
