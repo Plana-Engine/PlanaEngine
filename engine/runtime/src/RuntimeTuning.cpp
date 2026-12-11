@@ -27,6 +27,7 @@ void Runtime::RegisterCoreTuningDomains() {
 
     world::RegisterTuningDomain(Self->TuningRegistry, Self->EngineTuning);
     world::RegisterTuningDomain(Self->TuningRegistry, Self->RenderTuning);
+    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->RenderQualityTuning);
 
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());

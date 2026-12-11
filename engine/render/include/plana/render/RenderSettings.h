@@ -2,7 +2,8 @@
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
 // local light and volumetric fog settings). The runtime fills them from the tuning domains each frame: engine-wide
-// render settings ("render", runtime::RenderTuningParams) and the scene's look profiles ("post_process", "toon",
+// render settings ("render", runtime::RenderTuningParams), the quality tier's budgets ("render_quality",
+// runtime::RenderQualityTuningParams) and the scene's look profiles ("post_process", "toon",
 // "environment"). Nothing else writes them.
 
 #include <array>
@@ -158,10 +159,11 @@ enum class ScreenReflectionQuality : u8 {
     High = 3,
 };
 
-// Screen-space reflections of Lit PBR surfaces ("render" tuning domain). A ray from each pixel walks the prepass
-// depth; where it hits, the reflected color comes from last frame's TAA output, elsewhere the reflection probes and
-// the sky IBL stay. Needs TAA: it reads the TAA history and relies on TAA to average its per-frame noise, so
-// without TAA no reflection pass runs. Toon and Unlit surfaces never take screen-space reflections.
+// Screen-space reflections of Lit PBR surfaces (quality from the "render_quality" tier, the rest from "render"). A ray
+// from each pixel walks the prepass depth; where it hits, the reflected color comes from last frame's TAA output,
+// elsewhere the reflection probes and the sky IBL stay. Needs TAA: it reads the TAA history and relies on TAA to
+// average its per-frame noise, so without TAA no reflection pass runs. Toon and Unlit surfaces never take screen-space
+// reflections.
 struct RenderScreenReflectionSettings {
     ScreenReflectionQuality Quality = ScreenReflectionQuality::Off;
     // Surfaces rougher than this keep only probe / IBL reflections; the last quarter of the range fades out.
@@ -300,7 +302,7 @@ struct RenderToonSettings {
     f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 
-// Local light settings ("render" tuning domain).
+// Local light settings ("render_quality" tuning domain).
 struct RenderLocalLightSettings {
     // CastShadows spot and point lights that get shadow atlas tiles, by priority (0 = no local shadows). A point
     // light takes six tiles; at most interop::LocalShadowViewCount tiles fit in one frame.

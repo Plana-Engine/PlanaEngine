@@ -1,7 +1,6 @@
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <span>
 #include <utility>
@@ -160,20 +159,17 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
         if (Contact.IsTriggerOverlap) {
             continue;
         }
-        const std::array<std::pair<world::EntityId, world::EntityId>, 2> BallOtherPairs{{
-            {Contact.EntityA, Contact.EntityB},
-            {Contact.EntityB, Contact.EntityA},
-        }};
-        for (const auto& [BallEntity, OtherEntity] : BallOtherPairs) {
+        for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
+            const world::EntityId BallEntity = Side.Mine;
+            const world::EntityId OtherEntity = Side.Other;
             auto* Projectile = WorldRef.TryGet<ProjectileComponent>(BallEntity);
             if (Projectile == nullptr || Projectile->FirstHit.IsSet() || !OtherEntity.IsValid() ||
                 !WorldRef.IsAlive(OtherEntity)) {
                 continue;
             }
             Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
-            // The contact normal points from EntityA to EntityB: the debris flies back out of the other body.
-            const core::Vec3 AwayFromSurface =
-                (BallEntity == Contact.EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
+            // The debris flies back out of the other body.
+            const core::Vec3 AwayFromSurface = -Side.NormalToOther;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
                 WorldRef.SendRequest(

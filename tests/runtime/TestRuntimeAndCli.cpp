@@ -160,13 +160,14 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     std::vector<std::string> Recorded;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
-    const std::array<SystemStage, 8> AllStages = {
+    const std::array<SystemStage, 9> AllStages = {
         SystemStage::Input,
         SystemStage::PrePhysics,
         SystemStage::Physics,
         SystemStage::TransformSync,
         SystemStage::PostPhysics,
         SystemStage::Animation,
+        SystemStage::StateTransition,
         SystemStage::RenderSync,
         SystemStage::Render,
     };
@@ -223,6 +224,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         "TransformSync",
         "PostPhysics",
         "Animation",
+        "StateTransition",
         "BeforeRender",
     };
     REQUIRE(Recorded.size() == 10 * FrameOrder.size());
@@ -553,6 +555,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "runtime.ragdoll_activation",
+            "gameplay.kinematic_mover",
             "world.apply_commands",
             "physics.sync_from_world",
         }
@@ -567,6 +570,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction",
         }
     );
     CHECK(
@@ -583,6 +587,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "particles.step"
         }
+    );
+    CHECK(
+        Systems.GetStageOrder(SystemStage::StateTransition) ==
+        Names{"gameplay.state_transition", "gameplay.despawn_on_exit"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==
@@ -645,7 +653,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
-            "world.sync_camera_transforms"
+            "world.sync_camera_transforms",
+            "gameplay.interaction"
         }
     );
     CHECK(EngineRuntime.StepFrame());

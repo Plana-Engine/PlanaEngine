@@ -681,4 +681,25 @@ const core::TypeDescriptor& AnimationMovementRequest::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& AnimationNotifyMessage::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<AnimationNotifyMessage>("AnimationNotifyMessage", "A clip notify that fired this tick")
+            .Field("Source", &AnimationNotifyMessage::Source, core::FieldFlags::Default, "Animated entity")
+            .Field("EventName", &AnimationNotifyMessage::EventName, core::FieldFlags::Default, "Notify name")
+            .Field(
+                "NormalizedPhase",
+                &AnimationNotifyMessage::NormalizedPhase,
+                core::FieldFlags::Default,
+                "Locomotion phase [0..1] when it fired"
+            )
+            .Field(
+                "LocomotionSpeedMps",
+                &AnimationNotifyMessage::LocomotionSpeedMps,
+                core::FieldFlags::Default,
+                "Planar speed when it fired"
+            )
+            .Build();
+    return Description;
+}
+
 }  // namespace plana::anim

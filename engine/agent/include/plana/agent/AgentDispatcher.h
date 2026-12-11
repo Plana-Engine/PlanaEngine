@@ -139,6 +139,8 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleWorldWriteMessage(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);

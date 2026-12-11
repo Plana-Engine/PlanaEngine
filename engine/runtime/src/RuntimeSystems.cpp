@@ -23,6 +23,9 @@
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -68,6 +71,9 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
+    AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(gameplay::AddInteractionSystems(Self->Systems));
+    AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
     AddModule(AddRenderExtractSystems(Self->Systems));
@@ -85,6 +91,7 @@ bool Runtime::RegisterEngineSystems() {
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
         "runtime.root_motion_handoff",
         "runtime.ragdoll_activation",
+        "gameplay.kinematic_mover",
         "world.apply_commands",
         "physics.sync_from_world",
         "physics.step",
@@ -94,6 +101,7 @@ bool Runtime::RegisterEngineSystems() {
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
+        "gameplay.interaction",
     };
     // Animation: one system per AnimationStage, the world poses of bone socket children, then particles, once game
     // systems have sent their play and burst requests and every emitter transform is final.
@@ -104,6 +112,9 @@ bool Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
+         // StateTransition: the game state moves; the state left loses its DespawnOnExit entities.
+         "gameplay.state_transition",
+         "gameplay.despawn_on_exit",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "runtime.camera_focus",
@@ -119,7 +130,11 @@ bool Runtime::RegisterEngineSystems() {
         (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (AllAdded && Module != nullptr) {
-        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
+        gameplay::GameSystemRegistrar Registrar(
+            Self->Systems,
+            std::format("{}.", Module->GetName()),
+            std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
+        );
         if (const core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
             PLANA_LOG_ERROR(
                 Runtime,

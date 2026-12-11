@@ -119,37 +119,18 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
-            .Field(
-                "MeshLodBias",
-                &Self::MeshLodBias,
+            .EnumField(
+                "Quality",
+                &Self::Quality,
                 core::FieldFlags::Default,
-                "Distance multiplier for automatic mesh LOD0..LOD3 selection"
+                "Render quality tier: the render_quality profile (Low, Medium, High, Ultra) whose shadow, reflection "
+                "and mesh LOD budgets this frame uses"
             )
             .Field(
                 "ForceMeshLod",
                 &Self::ForceMeshLod,
                 core::FieldFlags::Default,
                 "Force mesh LOD level [0..3], or -1 for automatic distance selection"
-            )
-            .Field(
-                "LocalShadowMaxLights",
-                &Self::LocalShadowMaxLights,
-                core::FieldFlags::Default,
-                "Most CastShadows spot lights that get a shadow atlas tile per frame (0..8)"
-            )
-            .Field(
-                "LocalShadowAtlasResolution",
-                &Self::LocalShadowAtlasResolution,
-                core::FieldFlags::Default,
-                "Square spot light shadow atlas size in texels (512..8192)"
-            )
-            .EnumField(
-                "ScreenReflectionQuality",
-                &Self::ScreenReflectionQuality,
-                core::FieldFlags::Default,
-                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
-                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
-                "ray misses, reflection probes and the sky IBL stay"
             )
             .Field(
                 "ScreenReflectionMaxRoughness",
@@ -248,13 +229,54 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
-    Settings.ScreenReflections = render::RenderScreenReflectionSettings{
-        .Quality = ScreenReflectionQuality,
-        .MaxRoughness = ScreenReflectionMaxRoughness,
-        .MaxDistanceM = ScreenReflectionMaxDistanceM,
-        .ThicknessM = ScreenReflectionThicknessM,
-    };
+    Settings.ScreenReflections.MaxRoughness = ScreenReflectionMaxRoughness;
+    Settings.ScreenReflections.MaxDistanceM = ScreenReflectionMaxDistanceM;
+    Settings.ScreenReflections.ThicknessM = ScreenReflectionThicknessM;
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
+}
+
+const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
+    using Self = RenderQualityTuningParams;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>(
+            "RenderQualityTuningParams",
+            "What one render quality tier spends: local shadows, screen-space reflections and mesh LOD distances."
+        )
+            .Field(
+                "LocalShadowMaxLights",
+                &Self::LocalShadowMaxLights,
+                core::FieldFlags::Default,
+                "Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)"
+            )
+            .Range(0.0, 8.0)
+            .Field(
+                "LocalShadowAtlasResolution",
+                &Self::LocalShadowAtlasResolution,
+                core::FieldFlags::Default,
+                "Square local light shadow atlas size in texels (512..8192)"
+            )
+            .Range(512.0, 8192.0)
+            .EnumField(
+                "ScreenReflectionQuality",
+                &Self::ScreenReflectionQuality,
+                core::FieldFlags::Default,
+                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
+                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
+                "ray misses, reflection probes and the sky IBL stay"
+            )
+            .Field(
+                "MeshLodBias",
+                &Self::MeshLodBias,
+                core::FieldFlags::Default,
+                "Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)"
+            )
+            .Range(0.1, 10.0)
+            .Build();
+    return Descriptor;
+}
+
+void RenderQualityTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+    Settings.ScreenReflections.Quality = ScreenReflectionQuality;
 }
 
 const core::TypeDescriptor& ToonTuningParams::DescribeType() {
@@ -764,3 +786,4 @@ template class plana::world::ProfileTuningStore<
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;
 template class plana::world::TuningStore<plana::runtime::RenderTuningParams>;
+template class plana::world::ProfileTuningStore<plana::runtime::RenderQualityTuningTraits>;

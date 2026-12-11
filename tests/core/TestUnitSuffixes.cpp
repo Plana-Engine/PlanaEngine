@@ -88,7 +88,7 @@ constexpr auto LegacyFieldsWithoutUnit = std::to_array<std::string_view>({
     "EngineTuning.CameraMoveSpeed",
     "EngineTuning.CameraLookSensitivity",
     "RenderTuningParams.ExposureAdaptationSpeed",
-    "RenderTuningParams.MeshLodBias",
+    "RenderQualityTuningParams.MeshLodBias",
     "RigidBody.LinearDamping",
     "RigidBody.AngularDamping",
     "Collider.HalfExtents",
@@ -192,6 +192,8 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
             Types.push_back(Domain.ProfileTypeDescriptor);
         }
     }
+    const std::vector<const core::TypeDescriptor*> MessageTypes = Engine.GetWorld().GetMessageTypes();
+    Types.insert(Types.end(), MessageTypes.begin(), MessageTypes.end());
     Types.push_back(&physics::SurfaceMaterialParams::DescribeType());
     Types.push_back(&platform::GamepadCurveParams::DescribeType());
 

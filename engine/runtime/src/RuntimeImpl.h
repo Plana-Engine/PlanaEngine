@@ -33,6 +33,7 @@
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
@@ -75,6 +76,7 @@ struct Runtime::Impl {
     world::SystemScheduler Systems;
     RenderTuningStore RenderTuning;
     runtime::RenderTuningService RenderTuningService{.Store = &RenderTuning};
+    RenderQualityTuningStore RenderQualityTuning;
     ToonTuningStore ToonTuning;
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
@@ -91,6 +93,8 @@ struct Runtime::Impl {
     world::SceneEditSet SceneEdits;
 
     std::unique_ptr<render::Renderer> RendererLayer;
+    // The game UI (plana::ui), made with the renderer: no graphics, no UI.
+    std::unique_ptr<ui::UiWorld> Ui;
     core::FixedTimestepStepper Stepper;
     core::FramePacer Pacer;
     core::Timer WallTimer;
@@ -148,6 +152,7 @@ struct Runtime::Impl {
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
         .RenderTuning = RenderTuning,
+        .RenderQualityTuning = RenderQualityTuning,
         .ToonTuning = ToonTuning,
         .PostProcessTuning = PostProcessTuning,
         .EnvironmentTuning = EnvironmentTuning,

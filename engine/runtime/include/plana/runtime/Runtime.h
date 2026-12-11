@@ -65,6 +65,10 @@ namespace plana::anim {
 class AnimationEngine;
 }  // namespace plana::anim
 
+namespace plana::ui {
+class UiWorld;
+}  // namespace plana::ui
+
 namespace plana::runtime {
 
 enum class RuntimeMode : u8 {
@@ -396,6 +400,8 @@ public:
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] RenderTuningStore& GetRenderTuning() noexcept;
     [[nodiscard]] const RenderTuningStore& GetRenderTuning() const noexcept;
+    [[nodiscard]] RenderQualityTuningStore& GetRenderQualityTuning() noexcept;
+    [[nodiscard]] const RenderQualityTuningStore& GetRenderQualityTuning() const noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
@@ -406,6 +412,8 @@ public:
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
+    // The game UI's world, drawn on every rendered frame; nullptr without graphics (headless servers have no UI).
+    [[nodiscard]] ui::UiWorld* GetUi() noexcept;
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
@@ -415,7 +423,8 @@ public:
     [[nodiscard]] core::Json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
-    // times and "engine" / "render" Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
+    // times, "engine" / "render" Tuning and the "render_quality" profile in use. Format and limits: ARCHITECTURE 3.6
+    // (Capture Metadata).
     [[nodiscard]] core::Json BuildCaptureMetadata();
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until
@@ -470,6 +479,8 @@ private:
     void RegisterCoreTuningDomains();
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] bool RegisterEngineSystems();
+    // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.
+    void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.

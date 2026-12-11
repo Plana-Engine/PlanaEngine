@@ -449,7 +449,7 @@
         "hips_velocity_weight": 1.0,
         "max_root_offset_m": 0.6,
         "max_root_yaw_offset_deg": 150.0,
-        "min_cost_improvement": 4.0,
+        "min_cost_improvement": 6.0,
         "min_remaining_sec": 0.3,
         "phase_mismatch_cost": 3.0,
         "predict_from_intent": true,
@@ -459,7 +459,7 @@
         "run_speed_mps": 2.0,
         "search_interval_sec": 0.2,
         "torso_lead_ratio": 0.0,
-        "trajectory_direction_weight": 1.5,
+        "trajectory_direction_weight": 2.0,
         "trajectory_position_weight": 1.0,
         "turn_half_life_sec": 0.3,
         "upper_body_jump_half_life_sec": 0.25,
@@ -468,14 +468,6 @@
           {
             "speed_scale": 1.0,
             "time_scale": 1.0
-          },
-          {
-            "speed_scale": 0.87,
-            "time_scale": 0.87
-          },
-          {
-            "speed_scale": 1.15,
-            "time_scale": 1.1
           }
         ]
       },

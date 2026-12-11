@@ -514,13 +514,21 @@ public:
     // --- Messages ---
     // Things that happened this fixed tick, for any number of later systems (plana/world/Message.h). The writing
     // system declares the type in Writes, readers in Reads; the scheduler runs readers after writers.
-    template <NamedMessage MessageType>
+
+    // Makes the type readable and writable by name (agents); the writing module calls it where it registers its
+    // components.
+    template <ReflectableMessage MessageType>
+    void RegisterMessage() {
+        (void)GetEventQueue<MessageType>();
+    }
+
+    template <ReflectableMessage MessageType>
     void WriteMessage(MessageType Message) {
         GetEventQueue<MessageType>().Entries.push_back(std::move(Message));
     }
 
     // Messages of this type written so far this tick, in the order written.
-    template <NamedMessage MessageType>
+    template <ReflectableMessage MessageType>
     [[nodiscard]] std::span<const MessageType> ReadMessages() const {
         const auto Found = EventQueues.find(std::type_index(typeid(MessageType)));
         if (Found == EventQueues.end()) {
@@ -529,7 +537,20 @@ public:
         return static_cast<const EventQueue<MessageType>&>(*Found->second).Entries;
     }
 
-    // Starts a fixed tick: drops every message of the previous tick.
+    // The messages of a registered type, as ReadMessages gives them, each as its reflected JSON fields (agents read
+    // the messages of the last tick between frames). NotFound for an unknown type name.
+    [[nodiscard]] core::Result<core::Json> ReadMessagesJson(std::string_view TypeName) const;
+
+    // Writes a registered message type from its reflected JSON fields (agents). Written outside a tick, it waits for
+    // the next one and reaches every reader of that tick. NotFound for an unknown type name, InvalidData for a field
+    // the type rejects.
+    [[nodiscard]] core::Result<void> WriteMessageJson(std::string_view TypeName, const core::Json& Fields);
+
+    // Descriptors of every registered message type, sorted by name.
+    [[nodiscard]] std::vector<const core::TypeDescriptor*> GetMessageTypes() const;
+
+    // Starts a fixed tick: drops every message of the previous tick; the messages written by name since then
+    // (WriteMessageJson) become this tick's first.
     void ClearMessages() noexcept;
 
     [[nodiscard]] bool IsIterating() const noexcept {
@@ -818,34 +839,41 @@ private:
     std::vector<GameResourceSlot> GameResources;
 
     // One queue per request or message type: what systems send and take (requests) or write and read (messages).
-    // A request queue also has the type's descriptor, so agents send it by name, and counts what waited a whole tick.
+    // Every queue has its type's descriptor, so agents send requests and read and write messages by name; a request
+    // queue counts what waited a whole tick, a message queue keeps what was written by name until the next tick.
     struct IEventQueue {
-        explicit IEventQueue(const core::TypeDescriptor* InDescriptor) noexcept
-            : Descriptor(InDescriptor) {}
+        IEventQueue(const core::TypeDescriptor& InDescriptor, bool InIsMessage) noexcept
+            : Descriptor(&InDescriptor)
+            , IsMessage(InIsMessage) {}
         virtual ~IEventQueue() = default;
         [[nodiscard]] virtual usize Size() const noexcept = 0;
+        // Drops every entry, and the messages waiting for the next tick.
         virtual void Clear() noexcept = 0;
         // Removes the oldest Count entries.
         virtual void DropOldest(usize Count) noexcept = 0;
+        // A request joins the queue; a message waits for the next tick (StartMessageTick).
         [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
-        [[nodiscard]] bool IsRequestQueue() const noexcept {
-            return Descriptor != nullptr;
-        }
-        // The request type's descriptor; nullptr for a message type.
+        [[nodiscard]] virtual core::Json EntriesJson() const = 0;
+        // Message queues: drops the previous tick's messages; the waiting ones become this tick's first.
+        virtual void StartMessageTick() noexcept = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
+        bool IsMessage = false;
         // Requests (at the front) that were already pending at the last tick end.
         usize CarriedCount = 0;
     };
     template <typename EventType>
     struct EventQueue final : IEventQueue {
         EventQueue()
-            : IEventQueue(DescriptorOf()) {}
+            : IEventQueue(EventType::DescribeType(), ReflectableMessage<EventType>) {}
         std::vector<EventType> Entries;
+        // Messages written by name (agents) for the next tick.
+        std::vector<EventType> Waiting;
         [[nodiscard]] usize Size() const noexcept override {
             return Entries.size();
         }
         void Clear() noexcept override {
             Entries.clear();
+            Waiting.clear();
             CarriedCount = 0;
         }
         void DropOldest(usize Count) noexcept override {
@@ -855,26 +883,22 @@ private:
             );
         }
         [[nodiscard]] core::Result<void> PushJson(const core::Json& Fields) override {
-            if constexpr (ReflectableRequest<EventType>) {
-                EventType Request{};
-                if (core::Result<void> Written = Descriptor->PatchFromJson(&Request, Fields); !Written) {
-                    return Written;
-                }
-                Entries.push_back(std::move(Request));
-                return {};
-            } else {
-                (void)Fields;
-                return core::Fail(core::ErrorCode::Refused, "messages are not sent by name");
+            EventType Event{};
+            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields); !Written) {
+                return Written;
             }
+            (IsMessage ? Waiting : Entries).push_back(std::move(Event));
+            return {};
         }
-
-    private:
-        [[nodiscard]] static const core::TypeDescriptor* DescriptorOf() noexcept {
-            if constexpr (ReflectableRequest<EventType>) {
-                return &EventType::DescribeType();
-            } else {
-                return nullptr;
+        [[nodiscard]] core::Json EntriesJson() const override {
+            core::Json Array = core::Json::MakeArray();
+            for (const EventType& Event : Entries) {
+                Array.PushBack(Descriptor->ToJson(&Event));
             }
+            return Array;
+        }
+        void StartMessageTick() noexcept override {
+            Entries = std::exchange(Waiting, {});
         }
     };
     template <typename EventType>
@@ -882,19 +906,19 @@ private:
         std::unique_ptr<IEventQueue>& Queue = EventQueues[std::type_index(typeid(EventType))];
         if (Queue == nullptr) {
             Queue = std::make_unique<EventQueue<EventType>>();
-            if (Queue->IsRequestQueue()) {
-                PLANA_ASSERT(
-                    !RequestQueuesByName.contains(Queue->Descriptor->Name),
-                    "Duplicate request descriptor name registered under a different C++ type"
-                );
-                RequestQueuesByName.emplace(Queue->Descriptor->Name, Queue.get());
-            }
+            auto& ByName = Queue->IsMessage ? MessageQueuesByName : RequestQueuesByName;
+            PLANA_ASSERT(
+                !ByName.contains(Queue->Descriptor->Name),
+                "Duplicate request or message descriptor name registered under a different C++ type"
+            );
+            ByName.emplace(Queue->Descriptor->Name, Queue.get());
         }
         return static_cast<EventQueue<EventType>&>(*Queue);
     }
     // See SendRequest and WriteMessage.
     std::unordered_map<std::type_index, std::unique_ptr<IEventQueue>> EventQueues;
     std::unordered_map<std::string, IEventQueue*> RequestQueuesByName;
+    std::unordered_map<std::string, IEventQueue*> MessageQueuesByName;
 
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
