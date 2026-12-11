@@ -215,8 +215,20 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     const auto WithStartModule = [](core::Json Init) {
         return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray({std::move(Init)}));
     };
-    CHECK(ParseError(WithStartModule({{"type", "Spin"}}))
-              .starts_with("emitters[0].init[0].type: unknown init module 'Spin'"));
+    CHECK(
+        ParseError(WithStartModule({{"type", "Spin"}})) ==
+        "emitters[0].init[0].type: unknown init module 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
+        "Color, Rotation)"
+    );
+    CHECK(
+        ParseError(OneEmitterEffect(
+            core::Json::MakeObject(),
+            core::Json::MakeArray(),
+            core::Json::MakeArray({{{"type", "Size"}}})
+        )) ==
+        "emitters[0].update[0].type: unknown update module 'Size' (known: Acceleration, Drag, SizeOverLife, "
+        "ColorOverLife, DepthCollision)"
+    );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0].color"));
     CHECK(ParseError(WithStartModule({{"type", "Size"}})).find("missing \"m\"") != std::string::npos);
