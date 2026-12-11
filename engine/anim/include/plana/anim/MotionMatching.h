@@ -161,8 +161,8 @@ struct MotionTrajectoryQuery {
     std::array<core::Vec2, MotionTrajectoryPastTimesSec.size()> PastDirections{};
 };
 
-// Recent path of the shown character root (world [x, z] and facing yaw), one sample per 1/60 s at most, enough
-// to read MotionTrajectoryPastTimesSec back.
+// Recent path of the shown character root (world [x, z] and facing yaw), at most SampleRateHz samples a second
+// whatever the tick rate, enough to read MotionTrajectoryPastTimesSec back.
 struct MotionRootHistory {
     struct Sample {
         core::Vec2 PositionM{0.0f, 0.0f};
@@ -170,14 +170,15 @@ struct MotionRootHistory {
         f32 TimeSec = 0.0f;
     };
     static constexpr usize Capacity = 64;
+    static constexpr f32 SampleRateHz = 60.0f;
     std::array<Sample, Capacity> Samples{};
     usize Count = 0;
     usize Newest = 0;
     f32 NowSec = 0.0f;
 };
 
-// Advances the history clock by DeltaSec and records the root there (kept when the newest sample is under
-// 1/60 s old, so any frame rate covers the same time span).
+// Advances the history clock by DeltaSec and records the root there (moves the newest sample instead when it is
+// under 1 / SampleRateHz old, so any tick or frame rate covers the same time span).
 void RecordMotionRootHistory(
     MotionRootHistory& History,
     const core::Vec2& PositionM,

@@ -74,7 +74,7 @@
 
 ### 3.1 A안에서 빌려올 기능 (우선순위 순)
 
-현재 솔버에 이미 있는 것: VRM 체인, 구/캡슐 콜라이더, 관성 클램프, 텔레포트 리셋(`TeleportResetDistanceM`), 결정적 바람, MMD 조인트 한계에서 온 최대 각도 원뿔.
+현재 솔버에 이미 있는 것: VRM 체인, 구/캡슐 콜라이더, 관성 클램프, 텔레포트 리셋(`TeleportResetSpeedMps`), 결정적 바람, MMD 조인트 한계에서 온 최대 각도 원뿔.
 
 1. **체인 사이 거리 제약** (KawaiiPhysics BoneConstraint, Magica BoneCloth의 가로 연결) — 치마가 다리 사이로 갈라지거나 뚫리는 문제에 가장 효과가 큼.
    PMX에서는 같은 층 강체를 잇는 가로 조인트에서 자동 생성 가능.

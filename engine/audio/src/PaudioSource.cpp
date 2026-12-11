@@ -8,6 +8,7 @@
 
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/EngineRates.h"
 
 namespace plana::audio {
 
@@ -109,7 +110,7 @@ ma_result GetFormat(
     const PaudioSource& Source = AsSource(DataSource);
     *Format = ma_format_f32;
     *Channels = Source.Channels;
-    *SampleRate = asset::PaudioSampleRate;
+    *SampleRate = core::AudioSampleRateHz;
     ma_channel_map_init_standard(ma_standard_channel_map_default, ChannelMap, ChannelMapCap, Source.Channels);
     return MA_SUCCESS;
 }
@@ -166,7 +167,7 @@ core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, Paudio
     }
     const asset::AudioHeaderBinaryDescription& AudioHeader = *ReadHeader;
     if (AudioHeader.EncodingKind != static_cast<u8>(asset::AudioEncodingKind::RawOpus) ||
-        AudioHeader.SampleRateHz != asset::PaudioSampleRate ||
+        AudioHeader.SampleRateHz != core::AudioSampleRateHz ||
         (AudioHeader.ChannelCount != 1u && AudioHeader.ChannelCount != 2u) || PacketChunk->Param0 == 0u ||
         PacketChunk->Param0 > 5760u) {
         return core::Fail(
@@ -213,13 +214,13 @@ core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, Paudio
     OutSource.Channels = AudioHeader.ChannelCount;
     OutSource.FramesPerPacket = PacketChunk->Param0;
     OutSource.PreSkip = AudioHeader.PreSkipSamples;
-    OutSource.PreRollFrames = AudioHeader.PreRollMs * (asset::PaudioSampleRate / 1000u);
+    OutSource.PreRollFrames = AudioHeader.PreRollMs * (core::AudioSampleRateHz / 1000u);
     OutSource.TotalFrames = AudioHeader.TotalFrames;
     OutSource.Pending.assign(static_cast<usize>(OutSource.FramesPerPacket) * OutSource.Channels, 0.0f);
 
     i32 OpusError = OPUS_OK;
     OutSource.Decoder = opus_decoder_create(
-        static_cast<opus_int32>(asset::PaudioSampleRate),
+        static_cast<opus_int32>(core::AudioSampleRateHz),
         static_cast<i32>(OutSource.Channels),
         &OpusError
     );

@@ -580,7 +580,9 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 ) {
-    constexpr f32 StepSec = 1.0f / 60.0f;
+    // Integration resolution of the prediction, fixed so the path is the same whatever the tick rate.
+    constexpr f32 PredictionRateHz = 60.0f;
+    constexpr f32 StepSec = 1.0f / PredictionRateHz;
     MotionTrajectoryQuery Query;
     const f32 IntentLength = glm::length(Intent);
     const bool HasInput = IntentLength > 0.1f;
@@ -667,7 +669,7 @@ void RecordMotionRootHistory(
     f32 YawRad,
     f32 DeltaSec
 ) noexcept {
-    constexpr f32 SpacingSec = 1.0f / 60.0f;
+    constexpr f32 SpacingSec = 1.0f / MotionRootHistory::SampleRateHz;
     History.NowSec += std::max(0.0f, DeltaSec);
     if (History.Count > 1) {
         // Too soon after the sample before the newest: move the newest one instead of adding one.

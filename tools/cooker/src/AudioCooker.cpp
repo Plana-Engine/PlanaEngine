@@ -15,6 +15,7 @@
 #include "StbVorbisBackend.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 
 namespace plana::cooker {
@@ -35,7 +36,7 @@ namespace {
         Channels,
         OutChannels,
         SampleRate,
-        asset::PaudioSampleRate
+        core::AudioSampleRateHz
     );
     ma_data_converter Converter{};
     if (ma_data_converter_init(&Config, nullptr, &Converter) != MA_SUCCESS) {
@@ -78,7 +79,7 @@ namespace {
     (void)ma_decoder_uninit(&Probe);
 
     const u32 OutChannels = TargetChannels(SourceChannels);
-    const ma_decoder_config Config = ma_decoder_config_init(ma_format_f32, OutChannels, asset::PaudioSampleRate);
+    const ma_decoder_config Config = ma_decoder_config_init(ma_format_f32, OutChannels, core::AudioSampleRateHz);
     ma_decoder Decoder{};
     if (ma_decoder_init_memory(EncodedBytes.data(), EncodedBytes.size(), &Config, &Decoder) != MA_SUCCESS) {
         return core::Fail(core::ErrorCode::InvalidData, "audio decoder setup failed");
@@ -155,7 +156,7 @@ core::Result<CookedAudio> CookAudioData(
     const auto Channels = static_cast<i32>(Audio.Channels);
     i32 OpusError = OPUS_OK;
     const std::unique_ptr<OpusEncoder, OpusEncoderDeleter> Encoder(opus_encoder_create(
-        static_cast<opus_int32>(asset::PaudioSampleRate),
+        static_cast<opus_int32>(core::AudioSampleRateHz),
         Channels,
         OPUS_APPLICATION_AUDIO,
         &OpusError
@@ -233,7 +234,7 @@ core::Result<CookedAudio> CookAudioData(
     }
 
     const asset::AudioHeaderBinaryDescription Header{
-        .SampleRateHz = asset::PaudioSampleRate,
+        .SampleRateHz = core::AudioSampleRateHz,
         .ChannelCount = static_cast<u16>(Audio.Channels),
         .EncodingKind = static_cast<u8>(asset::AudioEncodingKind::RawOpus),
         .IsStreaming = 1u,

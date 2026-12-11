@@ -15,6 +15,7 @@
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -121,8 +122,11 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     // audio) run at the device's rate instead of drifting against it.
     f64 FrameDeltaSec = MeasuredDeltaSec;
     if (Self->Audio.IsDeviceRunning() && !Self->Audio.IsOutputSuspended()) {
-        const f64 TickFrames = Self->Config.FixedTimestepSec * static_cast<f64>(audio::DefaultSampleRate);
-        const audio::AudioPacerConfig PacerConfig{.DeadZoneFrames = UsePacer ? static_cast<u32>(TickFrames) : 0u};
+        const f64 TickFrames = Self->Config.FixedTimestepSec * static_cast<f64>(core::AudioSampleRateHz);
+        const audio::AudioPacerConfig PacerConfig{
+            .TargetBufferedFrames = audio::ComputeTargetBufferedFrames(Self->Config.FixedTimestepSec),
+            .DeadZoneFrames = UsePacer ? static_cast<u32>(TickFrames) : 0u,
+        };
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
     if (Deterministic) {

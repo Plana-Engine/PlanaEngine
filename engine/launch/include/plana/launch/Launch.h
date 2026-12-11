@@ -34,8 +34,8 @@ struct LogLevelOverride {
     core::LogLevel Level = core::LogLevel::Info;
 };
 
-// Frames written by --write-movie when --frames is not given: 15 s at the 60 Hz tick.
-inline constexpr u64 DefaultMovieFrames = 900;
+// Length of a --write-movie run when --frames is not given (frames = this times the movie's frame rate).
+inline constexpr f64 DefaultMovieDurationSec = 15.0;
 
 // Parsed options. Each field is set by one option of the table; the comment names it.
 struct LaunchOptions {
@@ -54,7 +54,7 @@ struct LaunchOptions {
     bool EnableHotReload = true;  // --no-hot-reload
 
     // --frames: measured frames, 0 = run until closed. Unset: 1 headless, 0 in a window or with --mcp/--rpc/--rpc-file,
-    // DefaultMovieFrames with --write-movie.
+    // DefaultMovieDurationSec of frames with --write-movie.
     std::optional<u64> Frames;
     u64 WarmupFrames = 0;  // --warmup-frames
     u32 FrameRateHz = 0;  // --frame-rate; 0 = the fixed tick rate (one tick per frame)

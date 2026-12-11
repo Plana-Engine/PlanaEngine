@@ -29,7 +29,7 @@ f64 Timer::ElapsedMs() const noexcept {
 }
 
 FixedTimestepStepper::FixedTimestepStepper(f64 InStepSec, u32 InMaxTicksPerFrame) noexcept
-    : StepSec(InStepSec > 0.0 ? InStepSec : (1.0 / 60.0))
+    : StepSec(InStepSec > 0.0 ? InStepSec : DefaultFixedTickSec)
     , MaxTicksPerFrame(std::max(1u, InMaxTicksPerFrame)) {}
 
 void FixedTimestepStepper::Reset() noexcept {

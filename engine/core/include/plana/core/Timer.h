@@ -2,6 +2,7 @@
 
 #include <chrono>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -32,7 +33,7 @@ struct FixedStepResult {
 
 class FixedTimestepStepper {
 public:
-    explicit FixedTimestepStepper(f64 InStepSec = 1.0 / 60.0, u32 InMaxTicksPerFrame = 8) noexcept;
+    explicit FixedTimestepStepper(f64 InStepSec = DefaultFixedTickSec, u32 InMaxTicksPerFrame = 8) noexcept;
 
     void Reset() noexcept;
 
@@ -43,7 +44,7 @@ public:
     }
 
 private:
-    f64 StepSec = 1.0 / 60.0;
+    f64 StepSec = DefaultFixedTickSec;
     f64 AccumulatorSec = 0.0;
     u64 TotalTicks = 0;
     u32 MaxTicksPerFrame = 8;

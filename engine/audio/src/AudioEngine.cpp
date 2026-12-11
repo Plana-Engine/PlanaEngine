@@ -14,6 +14,7 @@
 #include "OutputRing.h"
 #include "PaudioSource.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 
 // AudioEngine reads and writes miniaudio's private ma_sound fields processingCacheFramesRemaining and seekTarget
@@ -211,13 +212,13 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromMemory(
     NewStream->Name = std::string(DebugName);
     if (IsAssetContainer(EncodedBytes)) {
         // .paudio is always 48 kHz and plays without resampling, so it needs an engine at that rate.
-        if (Self->Config.SampleRate != asset::PaudioSampleRate) {
+        if (Self->Config.SampleRate != core::AudioSampleRateHz) {
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(
                     "audio stream '{}': .paudio is {} Hz but the audio engine runs at {} Hz",
                     DebugName,
-                    asset::PaudioSampleRate,
+                    core::AudioSampleRateHz,
                     Self->Config.SampleRate
                 )
             );

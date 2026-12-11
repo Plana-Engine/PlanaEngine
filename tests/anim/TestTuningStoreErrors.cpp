@@ -111,8 +111,8 @@ TEST_CASE("Spring bone tuning refuses bad values and names the key", "[anim][spr
         ContainsSubstring("'multipliers.stiffness' must be a number")
     );
     CHECK_THAT(
-        SpringBoneRefusal(Json{{"inertia", {{"clamp_angle_deg", true}}}}),
-        ContainsSubstring("'inertia.clamp_angle_deg' must be a number")
+        SpringBoneRefusal(Json{{"inertia", {{"clamp_turn_rate_deg_per_sec", true}}}}),
+        ContainsSubstring("'inertia.clamp_turn_rate_deg_per_sec' must be a number")
     );
     CHECK_THAT(
         SpringBoneRefusal(Json{{"wind", {{"strength", "gale"}}}}),
