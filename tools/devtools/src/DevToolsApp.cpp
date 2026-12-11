@@ -191,6 +191,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 break;
             }
             case core::FieldKind::String:
+            case core::FieldKind::StringId:
             case core::FieldKind::Uuid: {
                 std::string Text = CurrentValue.IsString() ? *CurrentValue.AsString() : "";
                 std::array<char, 256> Buffer{};

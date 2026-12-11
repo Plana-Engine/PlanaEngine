@@ -27,6 +27,7 @@ namespace {
             Schema["type"] = "number";
             break;
         case FieldKind::String:
+        case FieldKind::StringId:
             Schema["type"] = "string";
             break;
         case FieldKind::Uuid:
@@ -94,6 +95,7 @@ namespace {
             return true;
         case FieldKind::Bool:
         case FieldKind::String:
+        case FieldKind::StringId:
         case FieldKind::Quaternion:
         case FieldKind::WorldPosition64:
         case FieldKind::Uuid:
