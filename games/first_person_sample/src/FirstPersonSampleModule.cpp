@@ -174,8 +174,7 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
             }
             Projectile->FirstHit = WorldRef.MakeRef(OtherEntity);
             // The contact normal points from EntityA to EntityB: the debris flies back out of the other body.
-            const core::Vec3 AwayFromSurface =
-                (BallEntity == EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
+            const core::Vec3 AwayFromSurface = (BallEntity == EntityA) ? -Contact.WorldNormal : Contact.WorldNormal;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
                 WorldRef.SendRequest(

@@ -843,7 +843,8 @@ private:
     // queue counts what waited a whole tick, a message queue keeps what was written by name until the next tick.
     struct IEventQueue {
         IEventQueue(const core::TypeDescriptor& InDescriptor, bool InIsMessage) noexcept
-            : Descriptor(&InDescriptor), IsMessage(InIsMessage) {}
+            : Descriptor(&InDescriptor)
+            , IsMessage(InIsMessage) {}
         virtual ~IEventQueue() = default;
         [[nodiscard]] virtual usize Size() const noexcept = 0;
         // Drops every entry, and the messages waiting for the next tick.

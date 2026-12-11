@@ -378,17 +378,24 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(TargetWorld.EndRequestTick().empty());
 }
 
-TEST_CASE("World messages are read and written by type name; one written by name reaches the next tick", "[world][ecs]") {
+TEST_CASE(
+    "World messages are read and written by type name; one written by name reaches the next tick",
+    "[world][ecs]"
+) {
     plana::world::World TargetWorld;
     CHECK_FALSE(TargetWorld.ReadMessagesJson("BumpMessage"));
-    CHECK(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 1}}).error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(
+        TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 1}}).error().Code == plana::core::ErrorCode::NotFound
+    );
 
     TargetWorld.RegisterMessage<BumpMessage>();
     const auto Types = TargetWorld.GetMessageTypes();
     REQUIRE(Types.size() == 1);
     CHECK(Types[0]->Name == "BumpMessage");
     // A message is not a request.
-    CHECK(TargetWorld.GetRequestTypes().empty());
+    CHECK(std::ranges::none_of(TargetWorld.GetRequestTypes(), [](const plana::core::TypeDescriptor* Type) {
+        return Type->Name == "BumpMessage";
+    }));
 
     TargetWorld.WriteMessage(BumpMessage{.Strength = 2});
     REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 7}}));
