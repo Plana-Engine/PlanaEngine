@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -17,15 +18,49 @@
 #include "plana/core/Assert.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/Player.h"
+#include "plana/render/GpuAssetCache.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Time.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
+
+namespace {
+
+void CollectAssetPaths(const core::Json& Value, std::vector<std::string>& OutPaths) {
+    if (const std::string* Text = Value.AsString()) {
+        if (Text->starts_with("engine://") || Text->starts_with("game://")) {
+            OutPaths.push_back(*Text);
+        }
+    }
+    for (const core::Json& Element : Value.Elements()) {
+        CollectAssetPaths(Element, OutPaths);
+    }
+    for (const auto& [Key, Member] : Value.Members()) {
+        CollectAssetPaths(Member, OutPaths);
+    }
+}
+
+// Every content path a component of a live entity names (a hidden mesh, an emitter's texture), so a scene load keeps
+// what the scene holds even when its first frame does not draw it.
+std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld) {
+    std::vector<std::string> Paths;
+    for (const world::EntityId Entity : SourceWorld.GetAliveEntitiesSorted()) {
+        CollectAssetPaths(SourceWorld.SerializeEntity(Entity), Paths);
+    }
+    std::ranges::sort(Paths);
+    const auto [First, Last] = std::ranges::unique(Paths);
+    Paths.erase(First, Last);
+    return Paths;
+}
+
+}  // namespace
 
 // How far this frame moves the clock.
 struct Runtime::FrameClock {
@@ -496,7 +531,12 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
+        const bool ReleaseUnusedAssets = std::exchange(Self->ReleaseAssetsAfterNextFrame, false);
         if (IsGraphicsActive()) {
+            render::GpuAssetCache& Cache = Self->RendererLayer->GetGpuAssetCache();
+            if (ReleaseUnusedAssets) {
+                Cache.MarkAllUnused();
+            }
             if (!Self->RendererLayer->RenderFrame(false)) {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
                 return false;
@@ -507,6 +547,12 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 Counts.push_back(particles::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
             }
             Self->Particles.SetLiveParticleCounts(Counts);
+            if (ReleaseUnusedAssets) {
+                (void)Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
+            }
+        }
+        if (ReleaseUnusedAssets) {
+            (void)Self->Assets.CollectUnreferenced();
         }
     }
     Stages.Lap(world::SystemStage::Render);
