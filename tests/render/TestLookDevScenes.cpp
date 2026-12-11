@@ -192,8 +192,8 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
 
     Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.AntiAliasing = render::AntiAliasingMode::Taa;
-        Params.ScreenReflectionQuality = render::ScreenReflectionQuality::High;
     });
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"screen_reflection_quality", "High"}}));
     MakeShotActive("Shot_Floor");
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     CHECK(Engine.GetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);

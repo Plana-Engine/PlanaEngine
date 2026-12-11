@@ -965,11 +965,13 @@ TEST_CASE(
                            << First.SteadyFootSkateMps << " m/s"
     );
     CHECK(First.Active);
-    // 17 takes and their mirrors at 30 fps, searched at two playback speeds.
-    CHECK(First.DatabaseFrames > 100000u);
+    // The O3DE and CMU takes and their mirrors at 30 fps, played only at their captured speed.
+    CHECK(First.DatabaseFrames > 80000u);
     CHECK(First.JumpCount >= 2u);
     CHECK(First.JumpCount <= 50u);
-    CHECK(First.SteadyFootSkateMps < 0.5f);
+    // Raw clips at one playback speed rarely move exactly at the capsule's speed, and no stride warping makes up the
+    // difference here, so the feet slide more than with the faster and slower playback copies.
+    CHECK(First.SteadyFootSkateMps < 0.65f);
     REQUIRE(First.FinalModel.size() == Second.FinalModel.size());
     for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
         CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);

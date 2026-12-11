@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Shortcuts.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/RenderLookTuning.h"
@@ -135,6 +136,18 @@ void ShowFlagItem(runtime::RenderTuningStore& Tuning, const char* Label, bool ru
     }
 }
 
+void DrawQualityItems(runtime::RenderTuningStore& Tuning) {
+    const runtime::RenderQuality Current = Tuning.GetParams().Quality;
+    for (const runtime::RenderQuality Tier : core::EnumValues<runtime::RenderQuality>) {
+        const std::string Label{core::EnumName(Tier)};
+        if (ImGui::MenuItem(Label.c_str(), nullptr, Current == Tier) && Current != Tier) {
+            Tuning.EditParams([Tier](runtime::RenderTuningParams& Params) {
+                Params.Quality = Tier;
+            });
+        }
+    }
+}
+
 }  // namespace
 
 void DrawViewMenu(runtime::RenderTuningStore& Tuning) {
@@ -143,6 +156,10 @@ void DrawViewMenu(runtime::RenderTuningStore& Tuning) {
     }
     if (ImGui::BeginMenu("Visualization Mode")) {
         DrawVisualizationModeItems(Tuning);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Quality")) {
+        DrawQualityItems(Tuning);
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Show")) {
