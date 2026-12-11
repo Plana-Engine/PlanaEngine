@@ -22,6 +22,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/rhi/Device.h"
@@ -39,6 +40,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
+    gameplay::RegisterInteractionTypes(TargetWorld);
 }
 
 Runtime::Runtime()
