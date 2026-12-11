@@ -20,6 +20,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/Player.h"
+#include "plana/render/GpuAssetCache.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Time.h"
@@ -491,7 +492,12 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");
+        const bool ReleaseUnusedAssets = std::exchange(Self->ReleaseAssetsAfterNextFrame, false);
         if (IsGraphicsActive()) {
+            render::GpuAssetCache& Cache = Self->RendererLayer->GetGpuAssetCache();
+            if (ReleaseUnusedAssets) {
+                Cache.MarkAllUnused();
+            }
             if (!Self->RendererLayer->RenderFrame(false)) {
                 PLANA_LOG_ERROR(Runtime, "Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
                 return false;
@@ -502,6 +508,12 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 Counts.push_back(particles::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
             }
             Self->Particles.SetLiveParticleCounts(Counts);
+            if (ReleaseUnusedAssets) {
+                (void)Cache.ReleaseUnused();
+            }
+        }
+        if (ReleaseUnusedAssets) {
+            (void)Self->Assets.CollectUnreferenced();
         }
     }
     Stages.Lap(world::SystemStage::Render);

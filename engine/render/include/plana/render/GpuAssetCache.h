@@ -138,6 +138,14 @@ public:
     // were unloaded.
     u32 EvictUnreferenced(const asset::AssetManager& Assets);
 
+    // Starts a use scan: what the Resolve* calls touch from here on counts as used. A new scene marks before its first
+    // frame and releases after it, so the meshes, materials and textures only the old scene drew leave VRAM.
+    void MarkAllUnused();
+    // Frees every mesh, material and texture no Resolve* call touched since MarkAllUnused, and releases its asset
+    // lease (AssetManager::CollectUnreferenced then drops the CPU copy). Something drawn later loads again. Returns
+    // how many were freed.
+    u32 ReleaseUnused();
+
     [[nodiscard]] rhi::BufferHandle GetVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;

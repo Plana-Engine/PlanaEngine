@@ -106,6 +106,7 @@ add_library(plana_tests_objects OBJECT
     runtime/TestRenderInterpolation.cpp
     runtime/TestRuntimeAndCli.cpp
     runtime/TestRuntimeSceneFiles.cpp
+    runtime/TestSceneAssetRelease.cpp
     runtime/TestSimulationStep.cpp
     runtime/TestSystemOrderShuffle.cpp
     runtime/TestEngineSystemRegistration.cpp
