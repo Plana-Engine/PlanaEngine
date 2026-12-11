@@ -54,13 +54,11 @@ using Bone = asset::HumanoidBoneId;
 using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
-// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps and along
-// the ground slower than ContactPlanarMps, is on the ground; a contact shorter than MinContactTicks is a touch, not a
-// step. Captured walks swing the foot past the other a centimeter or two above the floor at 3 to 5 m/s: that is a
-// swing, not a slide.
+// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on the
+// ground; a contact shorter than MinContactTicks is a touch, not a step. How fast it moves along the ground does not
+// decide it: a planted foot dragged faster than the run is the largest slide there is, not a swing.
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
-constexpr f64 ContactPlanarMps = 2.5;
 constexpr i32 MinContactTicks = 3;
 // A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
 constexpr f64 MinKneeBendM = 0.02;
@@ -398,8 +396,7 @@ private:
     }
 
     // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
-    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps
-    // (and along the ground slower than ContactPlanarMps);
+    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps;
     // each tick of contact slides by the smaller of the ankle's and the ball's ground travel (a heel or toe pivot is
     // not a slide); a step is a contact of at least MinContactTicks ticks, and its slide is the sum over its ticks.
     void AddFeet(const BodyFrame& Body) {
@@ -416,9 +413,7 @@ private:
             const LegPoints& Previous = PreviousLegs[Side];
             const f64 BallVerticalMps = std::abs(Leg.Toes.y - Previous.Toes.y) / TickSec;
             const f64 BallAboveRestM = Leg.ToesAboveGroundM - Rest.ToesM[Side];
-            const f64 BallPlanarMps = glm::length(Flat(Leg.Toes - Previous.Toes)) / TickSec;
-            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps ||
-                BallPlanarMps >= ContactPlanarMps) {
+            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps) {
                 EndContact(Side);
                 continue;
             }
