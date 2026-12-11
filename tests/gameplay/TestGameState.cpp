@@ -198,7 +198,10 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
     ));
 }
 
-TEST_CASE("A SceneLoadRequest loads the scene again once the tick ends; the state survives and NextState follows", "[gameplay][runtime]") {
+TEST_CASE(
+    "A SceneLoadRequest loads the scene again once the tick ends; the state survives and NextState follows",
+    "[gameplay][runtime]"
+) {
     const test::ScopedConsoleSilence ConsoleSilence;
     FlowGameModule Module;
     runtime::RuntimeConfig Config =
@@ -212,8 +215,9 @@ TEST_CASE("A SceneLoadRequest loads the scene again once the tick ends; the stat
     const std::string ScenePath = Engine.GetLoadedScenePath();
     REQUIRE_FALSE(ScenePath.empty());
 
-    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    // The first tick enters Menu; the request moves the game on in the next.
     REQUIRE(Engine.StepFrame());
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing");
 
@@ -231,7 +235,9 @@ TEST_CASE("A SceneLoadRequest loads the scene again once the tick ends; the stat
 
     // A scene that does not load leaves the world as it is.
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
-    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"});
+    LiveWorld.SendRequest(
+        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"}
+    );
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrame());
     CHECK(LiveWorld.IsAlive(Kept));

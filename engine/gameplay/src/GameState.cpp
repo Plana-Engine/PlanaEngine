@@ -60,7 +60,10 @@ const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
 
 const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SceneLoadRequest>("SceneLoadRequest", "Loads a scene, or the current one again, once the tick ends")
+        core::TypeBuilder<SceneLoadRequest>(
+            "SceneLoadRequest",
+            "Loads a scene, or the current one again, once the tick ends"
+        )
             .Field(
                 "Path",
                 &SceneLoadRequest::Path,
