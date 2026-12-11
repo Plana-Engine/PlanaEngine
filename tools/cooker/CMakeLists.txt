@@ -27,6 +27,7 @@ add_library(plana_cooker_lib STATIC
     src/HumanoidAutoMapper.cpp
     src/IesProfile.cpp
     src/SpringBoneCooker.cpp
+    src/StbImageUsage.cpp
     src/TextureCooker.cpp
     src/VmdCooker.cpp
 )
