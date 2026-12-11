@@ -434,24 +434,6 @@ struct FieldCodec<Uuid> {
     }
 };
 
-// Written as its text; reading records the text (StringId::FromText). "" is the empty id.
-template <>
-struct FieldCodec<StringId> {
-    static constexpr FieldKind Kind = FieldKind::String;
-
-    [[nodiscard]] static Json ToJson(const StringId& Value) {
-        return std::string(Value.GetText());
-    }
-
-    [[nodiscard]] static Result<StringId> FromJson(const Json& Value) {
-        const std::string* Text = Value.AsString();
-        if (Text == nullptr) {
-            return Fail(ErrorCode::InvalidData, "expected name string");
-        }
-        return StringId::FromText(*Text);
-    }
-};
-
 // The JSON key of a reflected field, derived from its C++ name so the two can never disagree: snake_case of the
 // member name, with a nested member path "Outer.Inner" flattened to "outer_inner" ("ChassisMassKg" ->
 // "chassis_mass_kg", "RampSkin.ShadowTint" -> "ramp_skin_shadow_tint").

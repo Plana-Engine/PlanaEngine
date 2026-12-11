@@ -70,6 +70,7 @@ bool IsScalarKind(core::FieldKind Kind) {
         case core::FieldKind::Float32:
         case core::FieldKind::Float64:
         case core::FieldKind::String:
+        case core::FieldKind::StringId:
         case core::FieldKind::Enum:
             return true;
         case core::FieldKind::Vector2:
@@ -97,7 +98,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::TextStyle:
         case UiBindTarget::PanelStyle:
         case UiBindTarget::Image:
-            return Kind == core::FieldKind::String;
+            return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
             return Kind == core::FieldKind::Bool;
     }

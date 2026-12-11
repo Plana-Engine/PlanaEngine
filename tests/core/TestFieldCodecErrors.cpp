@@ -9,7 +9,6 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
-#include "plana/core/StringId.h"
 #include "plana/core/Uuid.h"
 
 namespace {
@@ -173,14 +172,4 @@ TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection
         "MoveOnlyProbe.value: expected 32-bit signed integer"
     );
     CHECK(Probe.Value == 9);
-}
-
-TEST_CASE("A name field reads and writes its text", "[core][reflection]") {
-    using plana::core::StringId;
-    const plana::core::Result<StringId> Read = FieldCodec<StringId>::FromJson(Json("hud.ammo"));
-    REQUIRE(Read);
-    CHECK(*Read == StringId::FromText("hud.ammo"));
-    CHECK(FieldCodec<StringId>::ToJson(*Read) == Json("hud.ammo"));
-    CHECK(FieldCodec<StringId>::FromJson(Json("")).value_or(StringId::FromText("x")).IsEmpty());
-    CHECK(FailureMessage(FieldCodec<StringId>::FromJson(Json(3))) == "expected name string");
 }
