@@ -105,6 +105,22 @@ struct UiRectDrawOptions {
     std::optional<UiScissor> Scissor;
 };
 
+// Input of UiDrawList::AddNineSlice: an image stretched over Rect with its four corners kept at their size, its edges
+// stretched along one axis and its middle along both (9-slice).
+struct UiNineSliceDrawOptions {
+    // Display pixels.
+    Vec2 Min{0.0f, 0.0f};
+    Vec2 Size{0.0f, 0.0f};
+    // How far the corners reach into the image, in image pixels: left, top, right, bottom.
+    Vec4 SliceImagePixels{0.0f};
+    Vec2 ImageSizePixels{1.0f, 1.0f};
+    // Display pixels per image pixel for the corners and edges (the UI scale); corners shrink to fit a smaller Rect.
+    f32 Scale = 1.0f;
+    u32 ColorRgba8 = 0xFFFFFFFFu;
+    u32 BindlessTextureIndex = UiNoTexture;
+    std::optional<UiScissor> Scissor;
+};
+
 struct UiDrawList {
     u32 DisplayWidth = 0;
     u32 DisplayHeight = 0;
@@ -124,6 +140,8 @@ struct UiDrawList {
 
     // Appends one Rect command: a quad of four vertices and six indices covering Options.Rect.
     void AddRect(const UiRectDrawOptions& Options);
+    // Appends one Triangles command of nine quads (nothing for an empty Size).
+    void AddNineSlice(const UiNineSliceDrawOptions& Options);
     // Appends one SdfText command drawing every quad of Options (nothing when there are none).
     void AddSdfText(const UiSdfTextDrawOptions& Options);
 };

@@ -254,9 +254,11 @@ TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][b
     Test.Update();
     CHECK(Test.ItemKeys() == std::vector<std::string>{"axe"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == ScreenEntities + 2u);
-    CHECK(Test.Ui.GetWorld().Resolve(
-              Test.Ui.GetWorld().TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid))->Items.front()
-          ) == First);
+    CHECK(
+        Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld()
+                                       .TryGet<ui::UiListRuntimeComponent>(Test.Find(BindTestWorld::InventoryUuid))
+                                       ->Items.front()) == First
+    );
 
     Test.Hud().Items.clear();
     Test.Update();

@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -52,6 +53,26 @@ public:
 private:
     YGConfigRef Config = nullptr;
     std::unordered_map<u64, Entry> Entries;
+};
+
+// The UI's images by cooked texture key, as the renderer answered (UiWorldConfig::ResolveImage). A cache only: what is
+// not in it is asked for again.
+class UiImageService {
+public:
+    static constexpr std::string_view ServiceName = "UiImages";
+
+    explicit UiImageService(UiImageResolver InResolve)
+        : Resolve(std::move(InResolve)) {}
+
+    // The image at Path, or null while the renderer has none for it.
+    [[nodiscard]] const UiImageInfo* Find(const std::string& Path);
+    [[nodiscard]] usize GetImageCount() const noexcept {
+        return Images.size();
+    }
+
+private:
+    UiImageResolver Resolve;
+    std::unordered_map<std::string, UiImageInfo> Images;
 };
 
 // The game World the UI reads (UiBind, UiList): set by UiWorld::SetGameWorld; null without one.

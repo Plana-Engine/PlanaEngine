@@ -87,10 +87,11 @@ struct BindTargetName {
 };
 
 // Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
-constexpr std::array<BindTargetName, 4> NamedTargets = {{
+constexpr std::array<BindTargetName, 5> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
+    {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
     {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
@@ -129,7 +130,8 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
             return Fail(
                 ErrorCode::InvalidData,
                 std::format(
-                    "'{}' is not a target: Text.args.<name>, Text.key, Text.style, Panel.style or Visibility.value",
+                    "'{}' is not a target: Text.args.<name>, Text.key, Text.style, Panel.style, ImageNode.image or "
+                    "Visibility.value",
                     *To
                 )
             );
@@ -268,6 +270,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
                 "Corner radii: top-left, top-right, bottom-right, bottom-left"
             )
             .AtLeast(0.0)
+            .EnumField("OverflowX", &NodeComponent::OverflowX)
+            .EnumField("OverflowY", &NodeComponent::OverflowY)
             .Build();
     return Description;
 }
@@ -317,6 +321,10 @@ const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
             )
             .Field("Shown", &NodeRuntimeComponent::Shown, Shown, "Drawn: displayed and visible up the parent chain")
             .Field("StackIndex", &NodeRuntimeComponent::StackIndex, Shown, "Draw order, 0 first")
+            .Field("ClipMinPixels", &NodeRuntimeComponent::ClipMinPixels, Shown, "Top-left of the drawn area")
+            .Field("ClipMaxPixels", &NodeRuntimeComponent::ClipMaxPixels, Shown, "Bottom-right of the drawn area")
+            .Field("ContentSizePixels", &NodeRuntimeComponent::ContentSizePixels, Shown, "Extent of the children")
+            .Field("ScrollOffsetPixels", &NodeRuntimeComponent::ScrollOffsetPixels, Shown, "Applied scroll")
             .Build();
     return Description;
 }
@@ -326,6 +334,29 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
         core::TypeBuilder<PanelComponent>("Panel", "Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
             .Field("Style", &PanelComponent::Style, core::FieldFlags::Default, "Panel style name (ui/styles.json)")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ScrollPositionComponent>("ScrollPosition", "How far a scrolling Node moved its children")
+            .Requires<NodeComponent>()
+            .Field(
+                "OffsetPixels",
+                &ScrollPositionComponent::OffsetPixels,
+                core::FieldFlags::Default,
+                "Right and down, in reference pixels"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ImageNodeComponent>("ImageNode", "An image stretched over the Node's box")
+            .Requires<NodeComponent>()
+            .Field("Image", &ImageNodeComponent::Image, core::FieldFlags::Default, "Cooked texture key")
             .Build();
     return Description;
 }

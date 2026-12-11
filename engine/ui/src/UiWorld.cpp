@@ -76,7 +76,8 @@ struct UiWorld::Impl {
     explicit Impl(UiWorldConfig Config)
         : ReadFile(Config.ReadFile)
         , DefaultLanguage(std::move(Config.DefaultLanguage))
-        , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels) {}
+        , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels)
+        , Images(std::move(Config.ResolveImage)) {}
 
     UiFileReader ReadFile;
     std::string DefaultLanguage;
@@ -85,6 +86,7 @@ struct UiWorld::Impl {
     UiScheduler Systems;
     UiLayoutService Layout;
     UiTextService Text;
+    UiImageService Images;
     core::UiDrawList NoDrawList;
     // Components a screen file may hold: the UI's own and the hierarchy and visibility the game World shares.
     std::set<std::string, std::less<>> ScreenComponents;
@@ -475,6 +477,7 @@ core::Json UiWorld::Inspect() const {
     Result["layout_nodes"] = static_cast<u64>(Self->Layout.GetNodeCount());
     Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
     Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
+    Result["images"] = static_cast<u64>(Self->Images.GetImageCount());
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         Result["scale_factor"] = Scale->Factor;
     }
@@ -522,6 +525,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.RegisterComponent<NodeRuntimeComponent>();
     RegisterScreenComponent.operator()<PanelComponent>();
     RegisterScreenComponent.operator()<ZIndexComponent>();
+    RegisterScreenComponent.operator()<ScrollPositionComponent>();
+    RegisterScreenComponent.operator()<ImageNodeComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
     RegisterScreenComponent.operator()<TextLayoutComponent>();
     RegisterScreenComponent.operator()<UiBindComponent>();
@@ -543,6 +548,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     );
     Entities.SetService(Ui.Self->Layout);
     Entities.SetService(Ui.Self->Text);
+    Entities.SetService(Ui.Self->Images);
 
     UiScheduler& Systems = Ui.GetSystems();
     if (core::Result<void> Added = AddBindSystems(Systems); !Added) {

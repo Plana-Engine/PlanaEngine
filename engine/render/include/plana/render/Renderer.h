@@ -1,8 +1,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -105,6 +107,13 @@ struct RendererConfig {
 
 // The two 2D draw lists of a frame. Game: the game UI, drawn on the game image (the window, or the DevTools viewport
 // texture in viewport composition mode), in that image's pixels. Tools: DevTools, drawn last over the whole window.
+// A game UI image the renderer holds (Renderer::ResolveUiImage).
+struct UiImageTextureInfo {
+    u32 BindlessTextureIndex = core::UiNoTexture;
+    u32 WidthPixels = 0;
+    u32 HeightPixels = 0;
+};
+
 enum class UiDrawLayer : u8 {
     Game,
     Tools,
@@ -141,6 +150,9 @@ public:
     [[nodiscard]] u32 CreateUiTexture(u32 Width, u32 Height);
     // Replaces every pixel (Width x Height bytes, rows top to bottom) of a texture CreateUiTexture made.
     [[nodiscard]] bool UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels);
+    // The game UI's image at a cooked texture key (a 2D RGBA8 texture), loaded and uploaded on first use and kept until
+    // the renderer shuts down; nullopt when it cannot load (logged once).
+    [[nodiscard]] std::optional<UiImageTextureInfo> ResolveUiImage(std::string_view CookedTextureKey);
 
     // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
     // texture (GetViewportBindlessTextureIndex) while the UI draw list renders the full DevTools UI.

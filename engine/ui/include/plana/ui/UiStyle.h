@@ -52,6 +52,12 @@ struct UiTextStyle {
 struct UiPanelStyle {
     std::optional<core::Vec4> BackgroundColor;
     std::optional<core::Vec4> BorderColor;
+    // An image drawn over the fill as a 9-slice (a cooked texture key; empty draws none): corners SlicePixels wide
+    // (left, top, right, bottom, in image pixels, scaled with the UI) keep their size, edges and middle stretch. Zero
+    // slices stretch the whole image. Tinted by ImageColor.
+    std::string Image;
+    core::Vec4 SlicePixels{0.0f};
+    core::Vec4 ImageColor{1.0f};
 };
 
 enum class UiButtonState : u8 {

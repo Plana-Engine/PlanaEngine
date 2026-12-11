@@ -559,6 +559,17 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                     }
                     return Bytes;
                 },
+                .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
+                    const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);
+                    if (!Image) {
+                        return std::nullopt;
+                    }
+                    return ui::UiImageInfo{
+                        .BindlessTextureIndex = Image->BindlessTextureIndex,
+                        .SizePixels =
+                            core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+                    };
+                },
                 .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
                 .DefaultLanguage = std::string(ui::EngineContentLanguage),
             });

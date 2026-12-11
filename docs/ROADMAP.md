@@ -310,7 +310,7 @@ flowchart TB
   화면이 없는 스타일 이름을 쓰면 불러오기 오류이고, 화면이 쓰는 스타일을 지운 스타일 파일은 거부되어 이전 스타일이 남습니다.
   배치(크기·여백·테두리 두께·둥근 모서리)는 노드마다 둡니다.
   실행 중 모양을 바꾸려면 스타일 이름을 바꿉니다.
-  `PanelStyle`은 이미지·9-slice와, 스크롤 스타일은 스크롤과 함께 늘립니다 (완료: 색상표, 글자·패널·버튼 스타일)
+  패널 스타일은 9-slice 이미지(`image`, 이미지 픽셀 단위 `slice_pixels`, `image_color`)도 그리고, 스크롤 막대 스타일은 스크롤 입력과 함께 늘립니다 (완료: 색상표, 글자·패널·버튼 스타일, 패널 이미지)
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
   - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
     이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
@@ -342,7 +342,7 @@ flowchart TB
     씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
   - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` (완료) -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` (완료) -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 (완료: 입력 없이 `ScrollPosition`으로) -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.

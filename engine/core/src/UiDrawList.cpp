@@ -1,5 +1,8 @@
 #include "plana/core/UiDrawList.h"
 
+#include <algorithm>
+#include <array>
+
 namespace plana::core {
 
 void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
@@ -36,6 +39,77 @@ void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
             .BindlessTextureIndex = Options.BindlessTextureIndex,
             .Kind = UiShapeKind::Rect,
             .Rect = Options.Rect,
+        }
+    );
+}
+
+void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
+    if (Options.Size.x <= 0.0f || Options.Size.y <= 0.0f || Options.ImageSizePixels.x <= 0.0f ||
+        Options.ImageSizePixels.y <= 0.0f) {
+        return;
+    }
+    // Corner sizes in display pixels; when two corners do not fit side by side, both shrink by the same factor.
+    Vec4 Corners = Options.SliceImagePixels * Options.Scale;
+    const f32 FitX = Corners.x + Corners.z > Options.Size.x ? Options.Size.x / (Corners.x + Corners.z) : 1.0f;
+    const f32 FitY = Corners.y + Corners.w > Options.Size.y ? Options.Size.y / (Corners.y + Corners.w) : 1.0f;
+    Corners.x *= FitX;
+    Corners.z *= FitX;
+    Corners.y *= FitY;
+    Corners.w *= FitY;
+    const std::array<f32, 4> Xs = {
+        Options.Min.x,
+        Options.Min.x + Corners.x,
+        Options.Min.x + Options.Size.x - Corners.z,
+        Options.Min.x + Options.Size.x,
+    };
+    const std::array<f32, 4> Ys = {
+        Options.Min.y,
+        Options.Min.y + Corners.y,
+        Options.Min.y + Options.Size.y - Corners.w,
+        Options.Min.y + Options.Size.y,
+    };
+    const Vec4 Slice = Options.SliceImagePixels;
+    const std::array<f32, 4> Us = {
+        0.0f,
+        std::clamp(Slice.x / Options.ImageSizePixels.x, 0.0f, 1.0f),
+        std::clamp(1.0f - (Slice.z / Options.ImageSizePixels.x), 0.0f, 1.0f),
+        1.0f,
+    };
+    const std::array<f32, 4> Vs = {
+        0.0f,
+        std::clamp(Slice.y / Options.ImageSizePixels.y, 0.0f, 1.0f),
+        std::clamp(1.0f - (Slice.w / Options.ImageSizePixels.y), 0.0f, 1.0f),
+        1.0f,
+    };
+
+    const auto FirstVertex = static_cast<i32>(Vertices.size());
+    const auto FirstIndex = static_cast<u32>(Indices.size());
+    // A 4x4 grid of vertices, row by row.
+    for (usize Row = 0; Row < 4; ++Row) {
+        for (usize Column = 0; Column < 4; ++Column) {
+            Vertices.push_back(
+                UiVertex{
+                    .Position = Vec2{Xs[Column], Ys[Row]},
+                    .Uv = Vec2{Us[Column], Vs[Row]},
+                    .ColorRgba8 = Options.ColorRgba8,
+                }
+            );
+        }
+    }
+    for (u32 Row = 0; Row < 3; ++Row) {
+        for (u32 Column = 0; Column < 3; ++Column) {
+            const u32 TopLeft = (Row * 4u) + Column;
+            Indices.insert(Indices.end(), {TopLeft, TopLeft + 1u, TopLeft + 5u, TopLeft, TopLeft + 5u, TopLeft + 4u});
+        }
+    }
+    Commands.push_back(
+        UiDrawCommand{
+            .FirstIndex = FirstIndex,
+            .IndexCount = 54u,
+            .VertexOffset = FirstVertex,
+            .Scissor = Options.Scissor.value_or(UiScissor{.Width = DisplayWidth, .Height = DisplayHeight}),
+            .BindlessTextureIndex = Options.BindlessTextureIndex,
+            .Kind = UiShapeKind::Triangles,
         }
     );
 }

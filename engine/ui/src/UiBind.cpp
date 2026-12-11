@@ -96,6 +96,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::TextKey:
         case UiBindTarget::TextStyle:
         case UiBindTarget::PanelStyle:
+        case UiBindTarget::Image:
             return Kind == core::FieldKind::String;
         case UiBindTarget::Visibility:
             return Kind == core::FieldKind::Bool;
@@ -111,6 +112,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return TextComponent::DescribeType().Name;
         case UiBindTarget::PanelStyle:
             return PanelComponent::DescribeType().Name;
+        case UiBindTarget::Image:
+            return ImageNodeComponent::DescribeType().Name;
         case UiBindTarget::Visibility:
             return world::VisibilityComponent::DescribeType().Name;
     }
@@ -121,7 +124,7 @@ std::string_view TargetComponent(UiBindTarget Target) {
 
 using BindWorld = world::SystemWorld<
     world::Reads<UiBindComponent, world::ChildOfComponent, UiListComponent, UiListRuntimeComponent, UiGameWorld>,
-    world::Writes<TextComponent, PanelComponent, world::VisibilityComponent>>;
+    world::Writes<TextComponent, PanelComponent, ImageNodeComponent, world::VisibilityComponent>>;
 
 // The list item Entity was made for (itself or an ancestor is an item of a UiList), or nullopt.
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
@@ -176,7 +179,8 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
         case UiBindTarget::TextArg:
             if (auto* Text = World.TryGet<TextComponent>(Entity);
                 Text != nullptr && (Value.IsString() || Value.IsNumber() || Value.IsBool())) {
-                if (const core::Json* Current = Text->Args.Find(Binding.ArgName); Current == nullptr || !(*Current == Value)) {
+                if (const core::Json* Current = Text->Args.Find(Binding.ArgName);
+                    Current == nullptr || !(*Current == Value)) {
                     Text->Args.Set(Binding.ArgName, Value);
                 }
             }
@@ -193,11 +197,18 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 Panel->Style = core::StringId::FromText(*Value.AsString());
             }
             return;
+        case UiBindTarget::Image:
+            if (auto* Image = World.TryGet<ImageNodeComponent>(Entity); Image != nullptr && Value.IsString()) {
+                if (Image->Image != *Value.AsString()) {
+                    Image->Image = *Value.AsString();
+                }
+            }
+            return;
         case UiBindTarget::Visibility:
             if (auto* Visibility = World.TryGet<world::VisibilityComponent>(Entity);
                 Visibility != nullptr && Value.IsBool()) {
-                Visibility->Value = Value.AsBool().value_or(true) ? world::Visibility::Inherited
-                                                                   : world::Visibility::Hidden;
+                Visibility->Value =
+                    Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden;
             }
             return;
     }
@@ -334,7 +345,9 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         return;
     }
     std::vector<world::EntityId> Lists;
-    Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent&) { Lists.push_back(Entity); });
+    Ui.Each<UiListComponent>([&](world::EntityId Entity, const UiListComponent&) {
+        Lists.push_back(Entity);
+    });
     for (const world::EntityId List : Lists) {
         const UiListComponent Source = *Ui.TryGet<UiListComponent>(List);
         const auto Template = Templates.find(Source.Template);
@@ -345,7 +358,9 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         UiListRuntimeComponent Items = Ui.TryGet<UiListRuntimeComponent>(List) != nullptr
             ? *Ui.TryGet<UiListRuntimeComponent>(List)
             : UiListRuntimeComponent{};
-        std::erase_if(Items.Items, [&](const world::EntityRef& Item) { return !Ui.Resolve(Item).IsValid(); });
+        std::erase_if(Items.Items, [&](const world::EntityRef& Item) {
+            return !Ui.Resolve(Item).IsValid();
+        });
         while (Items.Items.size() > Array->Size()) {
             (void)Ui.Despawn(Ui.Resolve(Items.Items.back()));
             Items.Items.pop_back();

@@ -351,6 +351,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     UI 그리기 목록은 렌더러의 게임 층으로 가고 DevTools는 도구 층에 그려, DevTools 뷰포트 모드에서는 게임 UI가 뷰포트 그림 위에 합성됩니다.
     UI는 게임 `World`를 직접 바꾸지 않고, 버튼의 `UiActionRequest`가 다음 틱에 게임으로 들어갑니다.
     게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
+    UI 이미지(`ImageNode`, 패널 스타일 이미지)는 구운 텍스처 키로 이름만 들고, 런타임이 `UiWorldConfig::ResolveImage`에 이어 준 `Renderer::ResolveUiImage`가 텍스처를 올려 무바인딩 번호를 돌려주므로 `plana::ui`는 렌더러를 모릅니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
     DevTools(ImGui)와 같은 그리기 목록 타입 `core::UiDrawList`(순수 데이터라 `core`에 있어 UI 모듈이 `render`를 링크하지 않음)를 써서 2D 그리기 경로가 하나입니다.
     명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형, 글리프 아틀라스의 SDF 글자)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -6,12 +7,15 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestUiFiles.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -261,6 +265,138 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
     test::CheckGoldenImage(
         "ui_text_mixed.png",
         Frame,
+        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
+    Engine.Shutdown();
+}
+
+namespace {
+
+// A square RGBA8 texture registered under Key, its pixels from Paint(x, y).
+asset::TextureLease RegisterImage(runtime::Runtime& Engine, std::string_view Key, u32 Size, auto&& Paint) {
+    asset::TextureAssetData Data;
+    Data.LogicalPath = std::string(Key);
+    Data.Header.Width = Size;
+    Data.Header.Height = Size;
+    Data.Header.PixelFormat = asset::CookedPixelFormat::RGBA8Srgb;
+    asset::TextureMipPayload Top{.Width = Size, .Height = Size};
+    for (u32 Y = 0; Y < Size; ++Y) {
+        for (u32 X = 0; X < Size; ++X) {
+            const std::array<u8, 4> Pixel = Paint(X, Y);
+            Top.Pixels.insert(Top.Pixels.end(), Pixel.begin(), Pixel.end());
+        }
+    }
+    Data.Mips.push_back(std::move(Top));
+    return Engine.GetAssetManager().RegisterMemoryTexture(Key, std::move(Data));
+}
+
+}  // namespace
+
+TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list", "[ui][render][golden][image]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-image", "", 480, 270);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI image golden");
+    }
+    test::TurnOffAntiAliasingForGolden(Engine);
+    // A 64x64 frame: a white rim, a gold band 24 pixels deep with a notch at each corner, a clear middle.
+    const asset::TextureLease Frame = RegisterImage(Engine, "game://ui/frame.png", 64u, [](u32 X, u32 Y) {
+        const u32 Edge = std::min({X, Y, 63u - X, 63u - Y});
+        const bool Notch = std::max(std::min(X, 63u - X), std::min(Y, 63u - Y)) < 12u;
+        if (Edge < 4u || Notch) {
+            return std::array<u8, 4>{255, 255, 255, 255};
+        }
+        return Edge < 24u ? std::array<u8, 4>{230, 170, 40, 255} : std::array<u8, 4>{0, 0, 0, 0};
+    });
+    // A 16x16 checker icon.
+    const asset::TextureLease Icon = RegisterImage(Engine, "game://ui/icon.png", 16u, [](u32 X, u32 Y) {
+        return ((X / 4u) + (Y / 4u)) % 2u == 0u ? std::array<u8, 4>{40, 200, 220, 255}
+                                                : std::array<u8, 4>{20, 40, 90, 255};
+    });
+    ui::UiWorld* Ui = Engine.GetUi();
+    REQUIRE(Ui != nullptr);
+    world::World& Entities = Ui->GetWorld();
+    auto& Panels = Entities.TryGetResource<ui::UiStyles>()->PanelStyles;
+    Panels.insert_or_assign(
+        "framed"_id,
+        ui::UiPanelStyle{
+            .BackgroundColor = core::Vec4{0.12f, 0.1f, 0.2f, 1.0f},
+            .Image = "game://ui/frame.png",
+            .SlicePixels = core::Vec4{24.0f},
+        }
+    );
+
+    HudBuilder Builder{.Entities = Entities, .Colored = {}};
+    ui::NodeComponent Root{};
+    Root.Width = ui::UiLength::Percent(100.0f);
+    Root.Height = ui::UiLength::Percent(100.0f);
+    Root.Padding = AllEdges(80.0f);
+    Root.ColumnGap = ui::UiLength::Px(80.0f);
+    Root.AlignItems = ui::UiAlignItems::FlexStart;
+    const world::EntityId Screen = Builder.Add(Root, {}, core::Vec4{0.05f, 0.06f, 0.08f, 1.0f});
+    const auto AddFramed = [&](f32 Width, f32 Height) {
+        ui::NodeComponent Node{};
+        Node.Width = ui::UiLength::Px(Width);
+        Node.Height = ui::UiLength::Px(Height);
+        Node.FlexShrinkFactor = 0.0f;
+        const world::EntityId Entity = Builder.Add(Node, Screen, std::nullopt);
+        Entities.AddOrReplace<ui::PanelComponent>(Entity, ui::PanelComponent{.Style = "framed"_id});
+        return Entity;
+    };
+    (void)AddFramed(240.0f, 240.0f);
+    (void)AddFramed(520.0f, 240.0f);
+    (void)AddFramed(240.0f, 720.0f);
+
+    // 12 rows of 120 in a 720-high list scrolled by 90: row 0 shows its last 30 pixels.
+    ui::NodeComponent ListNode{};
+    ListNode.Width = ui::UiLength::Px(480.0f);
+    ListNode.Height = ui::UiLength::Px(720.0f);
+    ListNode.FlexDirection = ui::UiFlexDirection::Column;
+    ListNode.OverflowY = ui::UiOverflow::Scroll;
+    ListNode.FlexShrinkFactor = 0.0f;
+    const world::EntityId List = Builder.Add(ListNode, Screen, std::nullopt);
+    Entities.AddOrReplace<ui::ScrollPositionComponent>(
+        List,
+        ui::ScrollPositionComponent{.OffsetPixels = core::Vec2{0.0f, 90.0f}}
+    );
+    const std::array<core::Vec4, 2> RowColors = {
+        core::Vec4{0.75f, 0.25f, 0.3f, 1.0f},
+        core::Vec4{0.25f, 0.55f, 0.35f, 1.0f},
+    };
+    world::EntityId FirstRow{};
+    for (u32 Row = 0; Row < 12; ++Row) {
+        ui::NodeComponent RowNode{};
+        RowNode.Height = ui::UiLength::Px(120.0f);
+        RowNode.FlexShrinkFactor = 0.0f;
+        RowNode.Padding = AllEdges(12.0f);
+        const world::EntityId RowEntity = Builder.Add(RowNode, List, RowColors[Row % 2u]);
+        FirstRow = Row == 0 ? RowEntity : FirstRow;
+        ui::NodeComponent IconNode{};
+        IconNode.Width = ui::UiLength::Px(96.0f);
+        const world::EntityId IconEntity = Builder.Add(IconNode, RowEntity, std::nullopt);
+        Entities.AddOrReplace<ui::ImageNodeComponent>(
+            IconEntity,
+            ui::ImageNodeComponent{.Image = "game://ui/icon.png"}
+        );
+    }
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+    render::ImageRgba8 Captured{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+    const auto* ListBox = Entities.TryGet<ui::NodeRuntimeComponent>(List);
+    REQUIRE(ListBox != nullptr);
+    const auto ListX = static_cast<u32>(ListBox->PositionPixels.x + 80.0f);
+    const auto ListTop = static_cast<u32>(ListBox->PositionPixels.y);
+    // Inside the list's top edge row 0 shows; just above it, where row 0 scrolled to, the screen background does.
+    CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop + 2u), RowColors[0]));
+    CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
+    CHECK(Entities.TryGet<ui::NodeRuntimeComponent>(FirstRow)->PositionPixels.y < ListBox->PositionPixels.y);
+    CHECK(Ui->Inspect()["images"] == core::Json(2u));
+    (void)test::SaveTestImage("ui_image_slices", Captured);
+    test::CheckGoldenImage(
+        "ui_image_slices.png",
+        Captured,
         Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
     );
     Engine.Shutdown();

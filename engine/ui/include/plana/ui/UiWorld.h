@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -143,6 +144,16 @@ struct UiLocale {
 // ErrorCode::NotFound.
 using UiFileReader = std::function<core::Result<std::vector<u8>>(std::string_view Path)>;
 
+// An image the renderer holds for the UI: its bindless texture and its size in image pixels.
+struct UiImageInfo {
+    u32 BindlessTextureIndex = core::UiNoTexture;
+    core::Vec2 SizePixels{0.0f, 0.0f};
+};
+
+// Finds the UI image at a cooked texture key: nullopt while it is not ready or when it cannot load (the resolver logs
+// why). Asked again each frame until it answers.
+using UiImageResolver = std::function<std::optional<UiImageInfo>(std::string_view Path)>;
+
 // The language engine:// string tables are written in. plana.exe, which has no game project, shows it.
 inline constexpr std::string_view EngineContentLanguage = "ko";
 
@@ -177,6 +188,8 @@ struct UiStartLanguage {
 struct UiWorldConfig {
     // Without one, no font loads and no text draws.
     UiFileReader ReadFile;
+    // Without one, no image draws (ImageNode, panel style images).
+    UiImageResolver ResolveImage;
     // Width and height of the glyph atlas: one-channel signed distance fields of every glyph drawn since it was last
     // emptied. A full atlas is emptied and every text placed again.
     u32 GlyphAtlasSizePixels = 2048;

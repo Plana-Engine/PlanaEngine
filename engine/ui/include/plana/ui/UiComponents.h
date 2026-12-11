@@ -89,6 +89,15 @@ enum class UiFlexDirection : u8 {
     ColumnReverse,
 };
 
+// What a Node does with children that reach past its box, along one axis (Bevy `OverflowAxis`).
+enum class UiOverflow : u8 {
+    Visible,
+    // Children draw only inside the Node's padding box.
+    Clip,
+    // Clipped, and moved by the Node's ScrollPosition.
+    Scroll,
+};
+
 enum class UiFlexWrap : u8 {
     NoWrap,
     Wrap,
@@ -163,6 +172,8 @@ struct NodeComponent {
     UiLength ColumnGap = UiLength::Px(0.0f);
     // Corner radii: top-left, top-right, bottom-right, bottom-left.
     core::Vec4 BorderRadiusPixels{0.0f};
+    UiOverflow OverflowX = UiOverflow::Visible;
+    UiOverflow OverflowY = UiOverflow::Visible;
 
     bool operator==(const NodeComponent&) const noexcept = default;
 
@@ -184,6 +195,14 @@ struct NodeRuntimeComponent {
     core::Vec4 BorderRadiusPixels{0.0f};
     // Drawn: Display Flex and Visibility shown along the whole parent chain.
     bool Shown = true;
+    // The area this Node draws in: the display, cut by the padding box of every clipping ancestor (Overflow Clip or
+    // Scroll). Min and Max corners; empty (Max not above Min) draws nothing.
+    core::Vec2 ClipMinPixels{0.0f, 0.0f};
+    core::Vec2 ClipMaxPixels{0.0f, 0.0f};
+    // The extent of the children (from the padding box's top-left), and how far a Scroll Node moved them: its
+    // ScrollPosition, kept between zero and how far the children reach past the box.
+    core::Vec2 ContentSizePixels{0.0f, 0.0f};
+    core::Vec2 ScrollOffsetPixels{0.0f, 0.0f};
     // Draw order among every shown node (0 first, drawn under the rest).
     u32 StackIndex = 0;
 
@@ -194,6 +213,23 @@ struct NodeRuntimeComponent {
 // Node.Border.
 struct PanelComponent {
     core::StringId Style;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// How far a Node with Overflow Scroll has scrolled its children (Bevy `ScrollPosition`), in reference pixels from the
+// top-left. Layout keeps the applied offset inside the children's extent (NodeRuntime.ScrollOffsetPixels) and leaves
+// this value as set.
+struct ScrollPositionComponent {
+    core::Vec2 OffsetPixels{0.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// An image stretched over the Node's box (Bevy `ImageNode`): content, such as an item icon. The look of boxes (frames,
+// 9-slice) comes from panel styles instead. Image is a cooked texture key ("game://ui/icons/sword.png").
+struct ImageNodeComponent {
+    std::string Image;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -297,6 +333,8 @@ enum class UiBindTarget : u8 {
     TextStyle,
     // "Panel.style": a string.
     PanelStyle,
+    // "ImageNode.image": a string.
+    Image,
     // "Visibility.value": a boolean, true shows (Inherited) and false hides.
     Visibility,
 };

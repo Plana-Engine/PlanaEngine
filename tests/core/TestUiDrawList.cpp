@@ -68,3 +68,55 @@ TEST_CASE("UiDrawList::AddRect appends one Rect quad clipped to the display by d
     List.Clear();
     CHECK(List.IsEmpty());
 }
+
+TEST_CASE("UiDrawList::AddNineSlice keeps the corners at their size and stretches the rest", "[core][ui]") {
+    core::UiDrawList List{};
+    List.DisplayWidth = 320;
+    List.DisplayHeight = 240;
+    // A 32x32 image with 8-pixel corners over a 100x50 box at scale 2: corners 16 display pixels.
+    List.AddNineSlice(
+        core::UiNineSliceDrawOptions{
+            .Min = core::Vec2{10.0f, 20.0f},
+            .Size = core::Vec2{100.0f, 50.0f},
+            .SliceImagePixels = core::Vec4{8.0f, 8.0f, 8.0f, 8.0f},
+            .ImageSizePixels = core::Vec2{32.0f, 32.0f},
+            .Scale = 2.0f,
+            .BindlessTextureIndex = 5u,
+        }
+    );
+    REQUIRE(List.Commands.size() == 1u);
+    CHECK(List.Commands[0].Kind == core::UiShapeKind::Triangles);
+    CHECK(List.Commands[0].IndexCount == 54u);
+    CHECK(List.Commands[0].BindlessTextureIndex == 5u);
+    CHECK(List.Commands[0].Scissor.Width == 320u);
+    REQUIRE(List.Vertices.size() == 16u);
+    // Row 1, column 1: the inner corner of the top-left slice.
+    CHECK(List.Vertices[5].Position == core::Vec2{26.0f, 36.0f});
+    CHECK(List.Vertices[5].Uv == core::Vec2{0.25f, 0.25f});
+    // Row 2, column 2: the inner corner of the bottom-right slice.
+    CHECK(List.Vertices[10].Position == core::Vec2{94.0f, 54.0f});
+    CHECK(List.Vertices[10].Uv == core::Vec2{0.75f, 0.75f});
+    CHECK(List.Vertices[15].Position == core::Vec2{110.0f, 70.0f});
+}
+
+TEST_CASE("UiDrawList::AddNineSlice shrinks corners that do not fit", "[core][ui]") {
+    core::UiDrawList List{};
+    // 20-pixel corners on each side of a 30-pixel-wide box: both shrink to 15.
+    List.AddNineSlice(
+        core::UiNineSliceDrawOptions{
+            .Size = core::Vec2{30.0f, 100.0f},
+            .SliceImagePixels = core::Vec4{20.0f, 10.0f, 20.0f, 10.0f},
+            .ImageSizePixels = core::Vec2{64.0f, 64.0f},
+        }
+    );
+    REQUIRE(List.Vertices.size() == 16u);
+    CHECK(List.Vertices[1].Position.x == 15.0f);
+    CHECK(List.Vertices[2].Position.x == 15.0f);
+    CHECK(List.Vertices[0].Position.y == 0.0f);
+    CHECK(List.Vertices[4].Position.y == 10.0f);
+    CHECK(List.Vertices[8].Position.y == 90.0f);
+
+    List.AddNineSlice(core::UiNineSliceDrawOptions{.Size = core::Vec2{0.0f, 10.0f}});
+    List.AddNineSlice(core::UiNineSliceDrawOptions{.Size = core::Vec2{10.0f, 10.0f}, .ImageSizePixels = {}});
+    CHECK(List.Commands.size() == 1u);
+}

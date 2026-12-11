@@ -116,9 +116,27 @@ core::Result<void> ReadPanelStyles(const core::Json& Section, UiStyles& Styles) 
         UiPanelStyle Style;
         ReadColor(Reader, "background_color", Styles, Style.BackgroundColor);
         ReadColor(Reader, "border_color", Styles, Style.BorderColor);
+        Reader.Read("image", Style.Image);
+        Reader.Read("slice_pixels", Style.SlicePixels);
+        std::optional<core::Vec4> ImageColor;
+        ReadColor(Reader, "image_color", Styles, ImageColor);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
         }
+        if (Style.SlicePixels.x < 0.0f || Style.SlicePixels.y < 0.0f || Style.SlicePixels.z < 0.0f ||
+            Style.SlicePixels.w < 0.0f) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("panel_styles.{}: slice_pixels are [left, top, right, bottom], none below 0", Name)
+            );
+        }
+        if (Style.Image.empty() && (Reader.Has("slice_pixels") || ImageColor.has_value())) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("panel_styles.{}: slice_pixels and image_color go with an image", Name)
+            );
+        }
+        Style.ImageColor = ImageColor.value_or(Style.ImageColor);
         Styles.PanelStyles.insert_or_assign(core::StringId::FromText(Name), Style);
     }
     return {};
