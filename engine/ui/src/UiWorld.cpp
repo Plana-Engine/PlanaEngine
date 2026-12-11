@@ -104,11 +104,13 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Layout);
 
     UiScheduler& Systems = Ui.GetSystems();
-    std::string Error;
-    if (!AddLayoutSystems(Systems, Error) || !AddStackSystems(Systems, Error) || !Systems.Build(Error)) {
-        return core::Fail(core::ErrorCode::Internal, std::move(Error));
+    if (core::Result<void> Added = AddLayoutSystems(Systems); !Added) {
+        return Added;
     }
-    return {};
+    if (core::Result<void> Added = AddStackSystems(Systems); !Added) {
+        return Added;
+    }
+    return Systems.Build();
 }
 
 }  // namespace plana::ui
