@@ -26,7 +26,7 @@
           "lock_mouse": true,
           "start_pitch_deg": 15.0,
           "start_yaw_deg": 0.0,
-          "target": "4519d8fb-3943-5830-aed9-3a59072f0f97",
+          "target": "00000000-0000-0000-0000-000000000000",
           "tuning_profile": "default"
         },
         "Transform": {
@@ -99,20 +99,6 @@
           "position": [0.0, 0.0, -10.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [80.0, 1.0, 80.0]
-        }
-      }
-    },
-    {
-      "name": "PlayerMannequin",
-      "uuid": "4519d8fb-3943-5830-aed9-3a59072f0f97",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/player_mannequin.prefab.json"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -1503,12 +1489,14 @@
       }
     },
     {
-      "name": "PlayerSlot0",
-      "uuid": "77f01ce3-03ff-59e1-ac68-dba3deefd8c0",
+      "name": "PlayerStart",
+      "uuid": "2fbc6f7f-8157-421a-86ae-2ac41353484e",
       "components": {
-        "Player": {
-          "controlled": "4519d8fb-3943-5830-aed9-3a59072f0f97",
-          "slot": 0
+        "PlayerStart": {},
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TestPaths.h"
+#include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -14,9 +15,12 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/Player.h"
 #include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -62,6 +66,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
     agent::AgentDispatcher Dispatcher(Engine);
 
     const auto Call = [&Dispatcher](const char* Method, const plana::core::Json& Params) {
@@ -130,6 +135,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
     world::World& World = Engine.GetWorld();
 
     // A second runner (not player-controlled) waits at the start next to the player.
@@ -187,6 +193,7 @@ TEST_CASE(
     games::third_person_sample::ThirdPersonSampleModule Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
     agent::AgentDispatcher Dispatcher(Engine);
     world::World& World = Engine.GetWorld();
     const world::EntityId Player = World.FindEntityByName("PlayerMannequin");
@@ -305,6 +312,53 @@ TEST_CASE(
     CHECK(PlayerPosition().Y > 2.1);
     Step(1, 1.0f);
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "Third Person Sample: a fallen player gets a new character at the start, and its camera follows the new one",
+    "[third_person_sample][game_project][player]"
+) {
+    using namespace plana;
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+    REQUIRE(Player != nullptr);
+    const world::EntityId Camera = World.FindEntityByName("PlayerCamera");
+    REQUIRE(Camera.IsValid());
+    const world::EntityId Joined = World.Resolve(Player->Controlled);
+    REQUIRE(Joined.IsValid());
+    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->Target) == Joined);
+    const core::WorldPosition64 StartPosition = World.TryGet<world::TransformComponent>(Joined)->Position;
+    REQUIRE(Engine.StepFrames(5) == 5u);
+
+    // Below the course's kill height: the next ticks replace the character with a new one at the PlayerStart.
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Joined),
+            .Position = core::WorldPosition64{StartPosition.X, -30.0, StartPosition.Z},
+        }
+    );
+    const u32 CameraSerial = World.TryGet<world::TransformComponent>(Camera)->TeleportSerial;
+    REQUIRE(Engine.StepFrames(3) == 3u);
+
+    CHECK_FALSE(World.IsAlive(Joined));
+    const world::EntityId Respawned = World.Resolve(Player->Controlled);
+    REQUIRE(Respawned.IsValid());
+    CHECK(Respawned != Joined);
+    CHECK(World.TryGet<world::TransformComponent>(Respawned)->Position.DistanceTo(StartPosition) < 0.5);
+    // The player and its camera took the same new character, and the camera jumped to it.
+    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->Target) == Respawned);
+    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->Followed) == Respawned);
+    CHECK(World.TryGet<world::TransformComponent>(Camera)->TeleportSerial > CameraSerial);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
