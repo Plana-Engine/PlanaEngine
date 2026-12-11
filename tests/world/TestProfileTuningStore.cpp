@@ -2,11 +2,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
+#include "TestTemporaryPath.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/SurfaceType.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/EngineTuningStore.h"
 
@@ -54,6 +56,17 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         CHECK_FALSE(Store.PatchFromJson(Json{{"profiles", {{"default", {{"capsule_radius_m", 0.5}}}}}}));
         CHECK_FALSE(Store.PatchFromJson(Json{{"schema_version", 1}}));
         CHECK(Store.GetRevision() == InitialRevision);
+    }
+
+    SECTION("save writes through a mount and refuses a path that names none") {
+        const plana::test::ScopedTemporaryDirectory Folder("profile_tuning_files");
+        plana::platform::VirtualFileSystem Vfs;
+        REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+        REQUIRE(Store.SaveToFile(Vfs, "engine://config/character.json"));
+        REQUIRE(Store.LoadFromFile(Vfs, "engine://config/character.json"));
+        const plana::core::Result<void> Unmounted = Store.SaveToFile(Vfs, "character.json");
+        REQUIRE_FALSE(Unmounted);
+        CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
     }
 
     SECTION("load names the broken profile, rejects unknown keys and foreign schema versions") {

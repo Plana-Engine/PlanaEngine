@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -347,6 +348,12 @@ TEST_CASE(
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test.json"));
     CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test"));
     CHECK(Vfs.ResolveWritePath("plana_bare_write_test.json").empty());
+    // Reads that find nothing under a bare path fail the same way for every read call.
+    std::vector<plana::u8> Bytes;
+    CHECK_FALSE(Vfs.ReadBytes("plana_bare_write_test.json", Bytes));
+    std::array<plana::u8, 4> Range{};
+    plana::usize BytesRead = 0;
+    CHECK_FALSE(Vfs.ReadRange("plana_bare_write_test.json", 0, Range.size(), Range, BytesRead));
     // An alias that is not mounted, or mounted read-only, has no writable location either.
     RequireRefused("nowhere://plana_bare_write_test.json", "no writable location");
 
