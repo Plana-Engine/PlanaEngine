@@ -7,6 +7,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
@@ -150,13 +151,16 @@ TEST_CASE(
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    REQUIRE(Dispatcher.InvokeMethod(
-        "render_capture",
-        {{"output_path", "captures/wireframe.png"}, {"visualization_mode", "Wireframe"}},
-        Result,
-        ErrorCode,
-        Error
-    ));
+    REQUIRE(
+        plana::test::InvokeTool(
+            Dispatcher,
+            "render_capture",
+            {{"output_path", "captures/wireframe.png"}, {"visualization_mode", "Wireframe"}},
+            Result,
+            ErrorCode,
+            Error
+        )
+    );
     CHECK(Result["visualization_mode"] == "Wireframe");
     CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);
     std::string MetadataText;
@@ -164,8 +168,14 @@ TEST_CASE(
     CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
 
     CHECK_FALSE(
-        Dispatcher
-            .InvokeMethod("render_capture", {{"visualization_mode", "ShaderComplexity"}}, Result, ErrorCode, Error)
+        plana::test::InvokeTool(
+            Dispatcher,
+            "render_capture",
+            {{"visualization_mode", "ShaderComplexity"}},
+            Result,
+            ErrorCode,
+            Error
+        )
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
     CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);

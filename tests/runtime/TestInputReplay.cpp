@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestResult.h"
@@ -80,7 +81,7 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, c
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    const bool Ok = Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error);
+    const bool Ok = plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error);
     INFO(Method << " " << core::ToCompactJsonText(Params) << " -> " << Error);
     REQUIRE(Ok);
     return Result;
@@ -92,7 +93,7 @@ std::string InvokeError(agent::AgentDispatcher& Dispatcher, std::string_view Met
     i32 ErrorCode = 0;
     std::string Error;
     INFO(Method << " " << core::ToCompactJsonText(Params));
-    CHECK_FALSE(Dispatcher.InvokeMethod(Method, Params, Result, ErrorCode, Error));
+    CHECK_FALSE(plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error));
     return Error;
 }
 
