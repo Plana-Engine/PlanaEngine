@@ -29,7 +29,9 @@ import sys
 import time
 from pathlib import Path
 
-import run_test_cases_separately
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+import run_test_cases_separately  # noqa: E402
 
 MIN_SCORE_PERCENT = 60
 MIN_TIMEOUT_SEC = 30.0

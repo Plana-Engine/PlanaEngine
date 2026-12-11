@@ -1,6 +1,6 @@
 {
   "asset": {
-    "generator": "scripts/generate_stage_timeline_scene.py",
+    "generator": "PlanaEngine",
     "version": "2.0"
   },
   "extras": {

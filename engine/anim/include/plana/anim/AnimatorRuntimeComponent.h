@@ -67,6 +67,10 @@ struct AnimatorRuntimeComponent {
     f32 StateLocalTimeSec = 0.0f;
     // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
     i32 StateMovingClip = -1;
+    // Landing clip playing since touchdown: its time, and which (-1 = the standing one, else MovingLandClips index);
+    // LandingTimeSec < 0 = none.
+    f32 LandingTimeSec = -1.0f;
+    i32 LandingMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
     // The pose frozen when the active state last changed (the start of the transition).

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "HumanoidRuntimeBridge.h"
+#include "PlayerJoin.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
@@ -74,7 +75,7 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
         }
     }
     // The scene is ready: this machine's player joins (the game's AddOnPlayerJoined systems run at the next tick).
-    (void)gameplay::JoinPlayer(Self->ActiveWorld, 0);
+    (void)JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return {};
 }

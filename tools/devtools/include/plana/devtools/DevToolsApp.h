@@ -105,11 +105,16 @@ public:
     [[nodiscard]] bool IsViewportFocused() const noexcept;
     // Presses Esc for the next frame, as a person would to take the input back from the game.
     void InjectReleaseViewportFocusKey() noexcept;
+    // Immersive mode (F11, Unreal's term): the game view fills the window, which goes full screen, and the menu bar
+    // and every DevTools panel hide; F11 again brings them back and restores the window. Starts off.
+    [[nodiscard]] bool IsImmersive() const noexcept;
+    // Presses F11 for the next frame, as a person would to enter or leave Immersive mode.
+    void InjectImmersiveKey() noexcept;
     // False while the game holds the mouse locked (Platform::IsMouseLocked): DevTools windows then get no hover or
     // clicks from the hidden pointer. Read after a frame has run.
     [[nodiscard]] bool IsUiMouseEnabled() const noexcept;
     // The rows the Shortcuts window shows: DevTools and View keys from the tables that dispatch them, engine window
-    // keys, and the runtime's current input bindings.
+    // keys (F11 is DevTools' own while it runs), and the runtime's current input bindings.
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;
 
     // Scene files offered by the "Scene > Load Scene" menu: every `*.scene.json` under `engine://scenes/` and (when

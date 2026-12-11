@@ -16,6 +16,7 @@ A generator that builds asset keys some other way (variables, f-strings) is not 
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import sys
@@ -25,7 +26,47 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_json import to_canonical_text  # noqa: E402
-from sample_scene_parts import ZERO_UUID, facing_rotation  # noqa: E402
+
+ZERO_UUID = "00000000-0000-0000-0000-000000000000"
+
+
+def normalize(v):
+    length = math.sqrt(sum(c * c for c in v))
+    return [c / length for c in v]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def facing_rotation(forward):
+    """Quaternion [w, x, y, z] turning the engine's forward (-Z) onto forward without roll (core::RotationFacing):
+    up stays as close to +Y as it can, and straight up or down -Z takes its place."""
+    back = [-c for c in normalize(forward)]
+    up_hint = [0.0, 0.0, -1.0] if abs(back[1]) > 0.9999 else [0.0, 1.0, 0.0]
+    right = normalize(_cross(up_hint, back))
+    up = _cross(back, right)
+    # Columns right, up, back; Shepperd's method picks the largest diagonal term for precision.
+    m00, m10, m20 = right
+    m01, m11, m21 = up
+    m02, m12, m22 = back
+    trace = m00 + m11 + m22
+    if trace > 0.0:
+        s = 2.0 * math.sqrt(trace + 1.0)
+        quaternion = [0.25 * s, (m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s]
+    elif m00 > m11 and m00 > m22:
+        s = 2.0 * math.sqrt(1.0 + m00 - m11 - m22)
+        quaternion = [(m21 - m12) / s, 0.25 * s, (m01 + m10) / s, (m02 + m20) / s]
+    elif m11 > m22:
+        s = 2.0 * math.sqrt(1.0 + m11 - m00 - m22)
+        quaternion = [(m02 - m20) / s, (m01 + m10) / s, 0.25 * s, (m12 + m21) / s]
+    else:
+        s = 2.0 * math.sqrt(1.0 + m22 - m00 - m11)
+        quaternion = [(m10 - m01) / s, (m02 + m20) / s, (m12 + m21) / s, 0.25 * s]
+    if quaternion[0] < 0.0:
+        quaternion = [-c for c in quaternion]
+    return [round(c, 7) + 0.0 for c in normalize(quaternion)]
+
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"

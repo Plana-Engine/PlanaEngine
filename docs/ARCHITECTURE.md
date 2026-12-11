@@ -459,7 +459,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
 - **DevTools 통합 경계 & Scope Cap (`plana::devtools`)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더·Content Browser 완료 / 에디터 명령 층 M21 · 플레이·편집 모드·피킹·3D 기즈모·사람 편집 UI M22 예정]`: DevTools는 실행 중인 게임 위에서 보고 고치는 도구이고, 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 편집하는 곳입니다.
-  대규모 저작은 에이전트·절차 생성기·Blender(에셋만, 씬은 만들지 않음)가 맡습니다.
+  대규모 저작은 에이전트(씬 JSON을 직접 고치거나 편집 명령으로)와 Blender(에셋만, 씬은 만들지 않음)가 맡고, 씬을 만드는 스크립트는 두지 않습니다.
   `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠지고, `core::UiDrawList`로 렌더 그래프에 그립니다.
   - **에디터 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-editor-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다.
     대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다.
@@ -545,11 +545,10 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
 # Reproduction info inside any engine PNG (PrtScr in a window, render_capture, --capture); the agent tool capture_restore puts that view back (ARCHITECTURE 3.6, Capture Metadata)
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
-# Motion quality numbers of the Third Person Sample player (foot slide, sink/float, jerk, response times, joint directions) for each committed locomotion variant in tests/games/third_person_sample/motion_variants/ (<id>.variant.json: player component fields such as profiles, tuning patches) vs its <id>.baseline.json; every scenario starts its animation over and the flat ones are the mean of three start times; CI adds the table to the job summary. Re-record only for an intended motion change, and say why in the commit
+# Motion quality numbers of the Third Person Sample player (foot slide, sink/float, jerk, response times, joint directions) for each committed locomotion variant in tests/games/third_person_sample/motion_variants/ (<id>.variant.json: player component fields such as profiles, tuning patches); every scenario starts its animation over and the flat ones are the mean of three start times; printed and added to the CI job summary, never compared (motion is judged by video)
 .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"
-$env:PLANA_UPDATE_MOTION_BASELINE = 1; .\build\windows-debug\bin\plana_tests.exe "[motion_quality]"; Remove-Item Env:PLANA_UPDATE_MOTION_BASELINE
 
-# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie with buttons that play its worst foot slide, jerk and body snap at half speed and a graph of foot heights, speed and clip switches that follows the video, the numbers worse or better than the baseline and their worst moments; `page` rebuilds only the page
+# Locomotion variant batch (up to 10 <id>.variant.json in a scratch folder; format: tests/support/MotionVariant.h): measure, record a review movie each, encode, and write <folder>/page/index.html with each variant labelled <batch><n> (A1, A2, ...), its movie with buttons that play its worst foot slide, jerk and body snap at half speed and a graph of foot heights, speed and clip switches that follows the video, the numbers worse or better than the batch's first variant (or --baseline <metrics.json>) and their worst moments; `page` rebuilds only the page
 python scripts/motion_variants.py run scratch/variants/<date> --batch A
 python scripts/motion_variants.py page scratch/variants/<date> --batch A
 

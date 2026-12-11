@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import sys
 
-from check_open_pr_conflicts import (
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+from check_open_pr_conflicts import (  # noqa: E402
     EXIT_SKIPPED,
     OPEN_PULL_REQUEST_LIMIT,
     PullRequest,

@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -226,6 +227,23 @@ struct EvaluationWorkItem {
     std::vector<ResolvedClipRef> MovingStateClips;
     f32 MovingStateSpeedMps = 0.0f;
     f32 FallStartSec = 0.0f;
+    // Air pose of the Jumping state (AnimationStateClipDescription::AirClipPath): the clip shown, sampled by vertical
+    // speed; MovingAirClips pairs with MovingStateClips.
+    ResolvedClipRef AirStateClip{};
+    std::vector<ResolvedClipRef> MovingAirClips;
+    f32 AirStartSec = 0.0f;
+    f32 AirBlendSec = 0.1f;
+    f32 AirRiseSpeedMps = 5.0f;
+    f32 AirFallSpeedMps = 6.0f;
+    // Landing clips of the Jumping state (AnimationStateClipDescription::LandClipPath), resolved in every state.
+    ResolvedClipRef LandClip{};
+    std::vector<ResolvedClipRef> MovingLandClips;
+    f32 LandContactSec = 0.0f;
+    f32 LandBlendOutSec = 0.2f;
+    // A clip switch decided while sampling the pose (a motion matching jump; its poses in AnimationWorkerScratch's
+    // Transition*): BlendStateTransition begins it once the pose below the transition, layers included, is complete,
+    // the one place every transition starts from.
+    bool PendingClipTransition = false;
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
@@ -345,6 +363,50 @@ f32 ExtractHipsYawFromPose(
 
 // On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
 f32 StateStartSec(const EvaluationWorkItem& Item);
+
+// Pose one tick back from Shown: Shown moved by a clip's own step from Before to Now, backwards (Shown is where the
+// clip at Now puts it; OutPrevious where the clip at Before would have).
+void StepPoseBack(
+    std::span<const JointLocalTransform> Now,
+    std::span<const JointLocalTransform> Before,
+    std::span<const JointLocalTransform> Shown,
+    std::vector<JointLocalTransform>& OutPrevious
+);
+
+// Blends the active state's air pose over the state clip's pose (AnimationStateClipDescription::AirClipPath).
+void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+
+// The air pose of a state AirStartSec in: Weight fades in over AirBlendSec; ClipShare (0 = start of the air clip, 1 =
+// its end) runs from rising at AirRiseSpeedMps to falling at AirFallSpeedMps.
+struct AirPoseSample {
+    f32 Weight = 0.0f;
+    f32 ClipShare = 0.0f;
+};
+[[nodiscard]] AirPoseSample SampleAirPose(
+    f32 SinceAirStartSec,
+    f32 AirBlendSec,
+    f32 VerticalSpeedMps,
+    f32 AirRiseSpeedMps,
+    f32 AirFallSpeedMps
+) noexcept;
+
+// Weight of the landing clip LandingTimeSec into it (fading out over its last LandBlendOutSec); none before the
+// landing (a negative time) or once it has faded out.
+[[nodiscard]] std::optional<f32> LandPoseWeight(f32 LandingTimeSec, f32 ClipDurationSec, f32 LandBlendOutSec) noexcept;
+
+// Per clip of Clips (MotionGaitQuery::ExcludedSources): 1 when it is one of ExcludedClips.
+void ExcludeTurnClips(
+    std::span<const std::string> Clips,
+    std::span<const std::string> ExcludedClips,
+    std::vector<u8>& OutExcluded
+);
+
+// Whether the predicted path turns MinTurnDeg or more away from the facing now (core::YawForwardXz(0) in the
+// trajectory's frame): its last travel direction or one of its predicted facings.
+[[nodiscard]] bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) noexcept;
+
+// Plays the Jumping state's landing clip over the Grounded pose after touchdown (AnimationStateClipDescription).
+void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
 
 // On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec);

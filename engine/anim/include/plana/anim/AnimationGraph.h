@@ -51,6 +51,23 @@ struct AnimationStateClipDescription {
     f32 MovingSpeedMps = 1.0f;
     // Where the clips start when the character is already falling (walked off a ledge) instead of taking off.
     f32 FallStartSec = 0.0f;
+    // Air pose: from AirStartSec in the state the pose blends (over AirBlendSec) into AirClipPath sampled by the
+    // character's vertical speed, not by time: rising at AirRiseSpeedMps or faster shows its first frame, falling at
+    // AirFallSpeedMps or faster its last. Any jump height then shows the same rise, apex and fall. Empty = the state
+    // clip plays on. MovingAirClips, when set, has one air clip for each of MovingClips, used with it.
+    std::string AirClipPath;
+    std::vector<std::string> MovingAirClips;
+    f32 AirStartSec = 0.0f;
+    f32 AirBlendSec = 0.1f;
+    f32 AirRiseSpeedMps = 5.0f;
+    f32 AirFallSpeedMps = 6.0f;
+    // Landing (Jumping state only): on touchdown LandClipPath plays from LandContactSec (its frame of foot contact)
+    // over the Grounded pose, fading out over its last LandBlendOutSec. Empty = Grounded takes over at once.
+    // MovingLandClips, when set, has one landing clip for each of MovingClips, used with it.
+    std::string LandClipPath;
+    std::vector<std::string> MovingLandClips;
+    f32 LandContactSec = 0.0f;
+    f32 LandBlendOutSec = 0.2f;
 };
 
 struct AnimationUpperLayerDescription {
@@ -113,6 +130,11 @@ struct MotionMatchingDescription {
     // Starting, stopping and standing (MotionPhase, from the predicted path) prefer a take's frames of that phase:
     // another phase costs this much more (0 = off).
     f32 PhaseMismatchCost = 0.0f;
+    // Clips searched only while the character turns by TurnClipMinDeg or more (the predicted facing or the last
+    // travel direction against its facing now), so a turn take that fills a gap of the main data never stands in for
+    // its straight walking or running. Each is also listed in Clips.
+    std::vector<std::string> TurnClips;
+    f32 TurnClipMinDeg = 90.0f;
     // Hybrid (off = motion matching plays all of Grounded): once the predicted path has held a steady gait for
     // SteadyGaitHoldSec (no start or stop ahead, facing and travel turning less than SteadyGaitTurnDeg, the shown
     // root within SteadyGaitRootOffsetM of the capsule), the profile's 2D blend space plays; motion matching plays the
