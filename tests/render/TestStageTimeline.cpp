@@ -24,7 +24,7 @@
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
-// The stage timeline showcase (scripts/generate_stage_timeline_scene.py): the night stage of TestStageLighting.cpp
+// The stage timeline showcase: the night stage of TestStageLighting.cpp
 // driven by a cooked procedural VMD (camera shots with cuts, moon light keys) and a procedural test tone on the
 // audio clock.
 

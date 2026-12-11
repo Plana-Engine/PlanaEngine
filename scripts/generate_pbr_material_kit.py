@@ -6,7 +6,7 @@ Output (deterministic, re-runnable):
   content/models/pbr_material_kit/pbr_material_kit.cook.json   (detail normal on the wet floor)
   content/models/pbr_material_kit/tile_detail_normal.png       (tiling 4 x 4 tile normal map)
 
-The props of the lookdev_materials scene (scripts/generate_lookdev_scenes.py, docs/LOOKDEV.md), which checks the
+The props of the lookdev_materials scene (docs/LOOKDEV.md), which checks the
 Lit PBR features the background uses. Origin = center of the wet floor slab, rows run along X. Like every glTF
 model the kit faces +Z (camera side +Z, back wall at -Z); the cooker turns it to face the engine's -Z:
   - metal row     5 iron spheres, roughness 0.1 / 0.3 / 0.5 / 0.7 / 0.9: multiple-scattering energy compensation
