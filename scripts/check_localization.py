@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checks the UI string tables (loc/<language>.json) of the engine content and of every game. Run by CTest
-`plana_loc_check`; standard library only.
+`plana_localization_check`; standard library only.
 
-    python3 -B scripts/check_loc.py            # the engine content and every games/<name>/
-    python3 -B scripts/check_loc.py --quiet    # errors only
+    python3 -B scripts/check_localization.py            # the engine content and every games/<name>/
+    python3 -B scripts/check_localization.py --quiet    # errors only
 
 A game's strings are the engine's tables with the game's over them, as the UI loads them (ui::UiWorld::SetLanguage).
 Errors (exit 1):
@@ -36,17 +36,17 @@ def read_engine_language(header_path=UI_WORLD_HEADER):
     return match.group(1)
 
 
-def load_tables(content_dir):
-    """{language: {key: string}} of content_dir/loc/*.json; a broken table is an error string instead."""
+def load_tables(content_directory):
+    """{language: {key: string}} of content_directory/loc/*.json; a broken table is an error string instead."""
     tables = {}
     errors = []
-    loc_dir = os.path.join(content_dir, "loc")
-    if not os.path.isdir(loc_dir):
+    localization_directory = os.path.join(content_directory, "loc")
+    if not os.path.isdir(localization_directory):
         return tables, errors
-    for file_name in sorted(os.listdir(loc_dir)):
+    for file_name in sorted(os.listdir(localization_directory)):
         if not file_name.endswith(".json"):
             continue
-        path = os.path.join(loc_dir, file_name)
+        path = os.path.join(localization_directory, file_name)
         try:
             with open(path, encoding="utf-8") as table_file:
                 table = json.load(table_file)
@@ -100,14 +100,18 @@ def check_project(name, tables, default_language, searched_directories, own_keys
     default_table = tables.get(default_language)
     if default_table is None:
         if tables:
-            errors.append(f"{name}: no string table in the default language '{default_language}' (loc/{default_language}.json)")
+            errors.append(
+                f"{name}: no string table in the default language '{default_language}' (loc/{default_language}.json)"
+            )
         default_table = {}
 
     for language, table in sorted(tables.items()):
         if language == default_language:
             continue
         for key in sorted(set(table) - set(default_table)):
-            errors.append(f"{name}: '{key}' is in loc/{language}.json but not in the default language '{default_language}'")
+            errors.append(
+                f"{name}: '{key}' is in loc/{language}.json but not in the default language '{default_language}'"
+            )
         missing = sorted(set(default_table) - set(table))
         if missing:
             notes.append(f"{name}: {len(missing)} key(s) not translated to '{language}' yet: {', '.join(missing)}")
@@ -134,8 +138,8 @@ def check_project(name, tables, default_language, searched_directories, own_keys
     return errors, notes
 
 
-def read_game_language(project_dir, engine_language):
-    with open(os.path.join(project_dir, "plana_project.json"), encoding="utf-8") as descriptor:
+def read_game_language(project_directory, engine_language):
+    with open(os.path.join(project_directory, "plana_project.json"), encoding="utf-8") as descriptor:
         return json.load(descriptor).get("default_language", engine_language)
 
 
@@ -148,19 +152,19 @@ def check_repository(root=ROOT):
         "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")]
     )
     errors += engine_errors
-    games_dir = os.path.join(root, "games")
-    for game in sorted(os.listdir(games_dir)) if os.path.isdir(games_dir) else []:
-        project_dir = os.path.join(games_dir, game)
-        if not os.path.isfile(os.path.join(project_dir, "plana_project.json")):
+    games_directory = os.path.join(root, "games")
+    for game in sorted(os.listdir(games_directory)) if os.path.isdir(games_directory) else []:
+        project_directory = os.path.join(games_directory, game)
+        if not os.path.isfile(os.path.join(project_directory, "plana_project.json")):
             continue
-        game_tables, table_errors = load_tables(os.path.join(project_dir, "content"))
+        game_tables, table_errors = load_tables(os.path.join(project_directory, "content"))
         errors += table_errors
         game_errors, game_notes = check_project(
             game,
             merge_tables(engine_tables, game_tables),
-            read_game_language(project_dir, engine_language),
-            [project_dir],
-            own_keys=set(game_tables.get(read_game_language(project_dir, engine_language), {})),
+            read_game_language(project_directory, engine_language),
+            [project_directory],
+            own_keys=set(game_tables.get(read_game_language(project_directory, engine_language), {})),
         )
         errors += game_errors
         notes += game_notes
@@ -178,9 +182,9 @@ def main(argv=None):
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:
-        print(f"check_loc: {len(errors)} error(s)", file=sys.stderr)
+        print(f"check_localization: {len(errors)} error(s)", file=sys.stderr)
         return 1
-    print("check_loc: string tables OK")
+    print("check_localization: string tables OK")
     return 0
 
 
