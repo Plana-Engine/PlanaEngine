@@ -742,7 +742,11 @@ void TextLayoutSystem(TextLayoutWorld& World) {
 
 core::Result<void> AddTextSystems(UiScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem<UiStage>({.Name = "ui.text_resolve", .Stage = UiStage::Prepare}, &TextResolveSystem, UiWrite)
+            world::MakeSystem<UiStage>(
+                {.Name = "ui.text_resolve", .Stage = UiStage::Prepare},
+                &TextResolveSystem,
+                UiWrite
+            )
         );
         !Added) {
         return Added;

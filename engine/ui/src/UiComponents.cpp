@@ -63,7 +63,10 @@ Result<ui::UiTextArgs> FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value) {
     ui::UiTextArgs Parsed;
     for (const auto& [Name, Argument] : Value.Members()) {
         if (!Argument.IsString() && !Argument.IsNumber() && !Argument.IsBool()) {
-            return Fail(ErrorCode::InvalidData, std::format("argument '{}': expected a string, number or boolean", Name));
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format("argument '{}': expected a string, number or boolean", Name)
+            );
         }
         Parsed.Set(Name, Argument);
     }
