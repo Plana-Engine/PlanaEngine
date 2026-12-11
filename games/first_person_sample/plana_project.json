@@ -1,10 +1,12 @@
 {
+  "default_language": "ko",
   "default_scene": "game://scenes/first_person_sample.scene.json",
   "description": "1인칭 시점으로 돌아다니며 공을 쏴서 쌓인 블럭을 물리로 무너뜨립니다.",
   "display_name": "1인칭 샘플",
   "executable": "plana_first_person_sample",
   "fixed_tick_hz": 60,
   "gravity_mps2": 9.81,
+  "languages": ["ko"],
   "max_contacts": 10240,
   "max_physics_bodies": 65536,
   "module_class": "plana::games::first_person_sample::FirstPersonSampleModule",

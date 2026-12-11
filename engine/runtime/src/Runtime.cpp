@@ -571,7 +571,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                     };
                 },
                 .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
-                .DefaultLanguage = std::string(ui::EngineContentLanguage),
+                .DefaultLanguage = Self->Config.Project.DefaultLanguage,
             });
             if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
                 PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
@@ -587,13 +587,12 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             }
             // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
             const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
-            const std::array<std::string, 1> SupportedLanguages = {std::string(ui::EngineContentLanguage)};
             const ui::UiStartLanguage Start = ui::PickStartLanguage(
                 ui::UiStartLanguageOptions{
                     .Chosen = Self->Config.UiLanguage,
                     .OsLanguages = OsLanguages,
-                    .SupportedLanguages = SupportedLanguages,
-                    .DefaultLanguage = ui::EngineContentLanguage,
+                    .SupportedLanguages = Self->Config.Project.Languages,
+                    .DefaultLanguage = Self->Config.Project.DefaultLanguage,
                 }
             );
             PLANA_LOG_INFO(Runtime, "UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));

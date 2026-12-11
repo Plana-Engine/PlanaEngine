@@ -9,8 +9,12 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestGpu.h"
+#include "TestRuntimeConfig.h"
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
+#include "plana/runtime/GameProjectConfig.h"
+#include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -252,4 +256,29 @@ TEST_CASE("The start language is the chosen one, else the OS's, else the default
     CHECK(Fallback.Language == "ko");
     CHECK(Fallback.Source == ui::UiLanguageSource::Default);
     CHECK(Pick("", {}).Source == ui::UiLanguageSource::Default);
+}
+
+TEST_CASE("The engine's default project languages are its own content language", "[ui][locale]") {
+    const runtime::GameProjectConfig Project{};
+    CHECK(Project.DefaultLanguage == ui::EngineContentLanguage);
+    REQUIRE(Project.Languages.size() == 1u);
+    CHECK(Project.Languages.front() == ui::EngineContentLanguage);
+}
+
+TEST_CASE("The runtime starts the UI in a project language, never one the game lacks", "[ui][locale][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-languages", "", 64, 64);
+    // A language the project does not list falls back to its default.
+    Config.UiLanguage = "fr";
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI start language check");
+    }
+    ui::UiWorld* Ui = Engine.GetUi();
+    REQUIRE(Ui != nullptr);
+    const auto* Locale = Ui->GetWorld().TryGetResource<ui::UiLocale>();
+    REQUIRE(Locale != nullptr);
+    CHECK(Locale->Language == Config.Project.DefaultLanguage);
+    CHECK(Locale->DefaultLanguage == Config.Project.DefaultLanguage);
+    Engine.Shutdown();
 }

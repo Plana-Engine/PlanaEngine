@@ -361,7 +361,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · 게임 흐름 상태 M13 완료 · Stage 2 샘플 게임 2종 진행 중 / 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
   게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
-  게임 전체에 걸친 설정(고정 틱 주기 `fixed_tick_hz`, 중력 `gravity_mps2`, 물리 한도 `max_physics_bodies`·`max_contacts`, UI 기준 해상도)은 모두 필수 항목이고, 생성된 `main()`이 구조체 하나(`runtime::GameProjectConfig`)로 `RuntimeConfig::Project`까지 넘기며 실행 중에는 바뀌지 않습니다.
+  게임 전체에 걸친 설정(고정 틱 주기 `fixed_tick_hz`, 중력 `gravity_mps2`, 물리 한도 `max_physics_bodies`·`max_contacts`, UI 기준 해상도, 지원 언어 `languages`와 그 안의 기본 언어 `default_language`)은 모두 필수 항목이고, 생성된 `main()`이 구조체 하나(`runtime::GameProjectConfig`)로 `RuntimeConfig::Project`까지 넘기며 실행 중에는 바뀌지 않습니다.
   게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다.
   게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.

@@ -320,6 +320,7 @@ flowchart TB
   - `Text`는 문자열 표 키(`Key`)와 `{이름}` 자리에 들어갈 인수(`Args`)만 담고 글자 자체를 담는 필드가 없어, 플레이어가 읽는 모든 문자열이 번역 대상임 (완료)
   - 현지화: 언어마다 `engine://loc/<언어>.json`과 `game://loc/<언어>.json` 문자열 표(같은 키는 게임 것이 이김)를 읽고, 실행 중 언어를 바꾸면(`UiWorld::SetLanguage`, `--language`) 모든 `Text`를 다시 셰이핑함.
     기본 언어에 없는 키는 오류(키를 그대로 보임), 다른 언어에 없는 키는 기본 언어로 대체하고 키마다 경고 한 번.
+    게임은 `plana_project.json`에 지원 언어 `languages`와 그중 기본 언어 `default_language`를 반드시 적고, 시작 언어는 플레이어가 고른 언어, OS 언어(지원 목록에 있는 첫 언어, 언어 부분만 맞아도 됨), 기본 언어 순서로 고름.
     의사 현지화(`--pseudo-localize`)는 모든 문자열을 40% 늘려 `[ ]`로 감싸고, `scripts/check_localization.py`(CTest `plana_localization_check`)가 기본 언어에 없는 화면 키와 다른 언어의 키를 오류로, 덜 번역된 키와 안 쓰는 키를 목록으로 냄 (완료)
   - 기본 글꼴은 Pretendard(OFL 1.1, `content/fonts/pretendard/`)이고, 글꼴에 없는 글리프는 기본 글꼴에서 가져옴.
     줄바꿈은 공백과 한글·한자 글자 사이(`WordOrCharacter`), 아무 글자 사이, 줄바꿈 문자에서만 중 고르고, 정렬은 왼쪽·가운데·오른쪽 (완료)
