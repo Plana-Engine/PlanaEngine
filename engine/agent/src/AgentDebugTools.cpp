@@ -33,12 +33,10 @@ std::optional<core::LogCategory> ReadOptionalLogCategory(AgentParamsReader& Read
 
 // Params[Key] as a position, origin when missing; the tool schema already checked its shape.
 core::WorldPosition64 ReadSchemaCheckedPosition(const core::Json& Params, std::string_view Key) {
-    core::WorldPosition64 Position{};
-    if (Params.Contains(Key)) {
-        std::string Unused;
-        (void)core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key], Position, Unused);
+    if (!Params.Contains(Key)) {
+        return core::WorldPosition64{};
     }
-    return Position;
+    return core::FieldCodec<core::WorldPosition64>::FromJson(Params[Key]).value_or(core::WorldPosition64{});
 }
 
 // {"Core": "info", ...}: each category's current minimum level.
@@ -147,35 +145,35 @@ core::Result<core::Json> AgentDispatcher::HandleDebugDraw(const core::Json& Para
 
     core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
     if (Params.Contains("color")) {
-        std::string Error;
-        if (!core::FieldCodec<core::Vec4>::FromJson(Params["color"], Color, Error)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("color: {}", Error));
+        core::Result<core::Vec4> Parsed = core::FieldCodec<core::Vec4>::FromJson(Params["color"]);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error().WithContext("color"));
         }
+        Color = *Parsed;
     }
 
     world::DebugDrawBuffer& Debug = TargetRuntime.GetWorld().GetDebugDraw();
     if (Kind == "clear") {
         Debug.Clear();
     } else if (Kind == "line") {
-        core::WorldPosition64 Start{};
-        core::WorldPosition64 End{};
-        std::string Error;
-        if (!Params.Contains("start") || !Params.Contains("end") ||
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["start"], Start, Error) ||
-            !core::FieldCodec<core::WorldPosition64>::FromJson(Params["end"], End, Error)) {
+        const core::Result<core::WorldPosition64> Start = core::FieldCodec<core::WorldPosition64>::FromJson(
+            Params.Contains("start") ? Params["start"] : core::Json()
+        );
+        const core::Result<core::WorldPosition64> End =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Params.Contains("end") ? Params["end"] : core::Json());
+        if (!Start || !End) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
             );
         }
-        Debug.AddLine(Start, End, Color, DepthTest, Duration);
+        Debug.AddLine(*Start, *End, Color, DepthTest, Duration);
     } else if (Kind == "box") {
         const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");
-        core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
-        if (Params.Contains("half_extents")) {
-            std::string Unused;
-            (void)core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"], HalfExtents, Unused);
-        }
+        const core::Vec3 DefaultHalfExtents{0.5f, 0.5f, 0.5f};
+        const core::Vec3 HalfExtents = Params.Contains("half_extents")
+            ? core::FieldCodec<core::Vec3>::FromJson(Params["half_extents"]).value_or(DefaultHalfExtents)
+            : DefaultHalfExtents;
         Debug.AddWireBox(Center, HalfExtents, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color, DepthTest, Duration);
     } else if (Kind == "sphere") {
         const core::WorldPosition64 Center = ReadSchemaCheckedPosition(Params, "center");

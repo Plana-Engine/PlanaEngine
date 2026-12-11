@@ -165,15 +165,13 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
 
 TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
     runtime::RenderTuningStore Render;
-    std::string Error;
     REQUIRE(Render.PatchFromJson(
         core::Json{
             {"screen_reflection_quality", "High"},
             {"screen_reflection_max_roughness", 0.4},
             {"screen_reflection_max_distance_m", 12.0},
             {"screen_reflection_thickness_m", 0.3},
-        },
-        Error
+        }
     ));
     render::RenderPostProcessSettings Applied{};
     Render.GetParams().ApplyTo(Applied);
@@ -182,6 +180,6 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
     CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
     CHECK(Applied.ScreenReflections.ThicknessM == 0.3f);
 
-    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_quality", "Ultra"}}, Error));
-    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_max_roughness", 1.5}}, Error));
+    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_quality", "Ultra"}}));
+    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_max_roughness", 1.5}}));
 }

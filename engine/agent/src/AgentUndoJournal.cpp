@@ -314,7 +314,6 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         return;
     }
 
-    std::string Error;
     if (!TargetWorld.IsAlive(Entity)) {
         if (Before.Destroyed.IsNull()) {
             Result.Problems.push_back(
@@ -334,8 +333,13 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
             );
             return;
         }
-        if (!Components.IsNull() && !TargetWorld.ApplyEntityComponentsJson(Entity, Components, Error)) {
-            Result.Problems.push_back(std::format("Entity {} came back incomplete: {}", Name, Error));
+        if (!Components.IsNull()) {
+            if (const core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Components);
+                !Applied) {
+                Result.Problems.push_back(
+                    std::format("Entity {} came back incomplete: {}", Name, Applied.error().Message)
+                );
+            }
         }
     }
 
@@ -347,9 +351,15 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         if (!Values.Existed) {
             if (Pool->Contains(Entity)) {
                 const std::vector<std::string> Names{Component};
-                if (!TargetWorld.RemoveEntityComponentsByName(Entity, Names, Error)) {
+                if (const core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Names);
+                    !Removed) {
                     Result.Problems.push_back(
-                        std::format("Could not remove {} from entity {}: {}", Component, Before.Id.ToString(), Error)
+                        std::format(
+                            "Could not remove {} from entity {}: {}",
+                            Component,
+                            Before.Id.ToString(),
+                            Removed.error().Message
+                        )
                     );
                 }
             }
@@ -363,9 +373,15 @@ void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, 
         for (const auto& [Field, Value] : Values.Fields.Members()) {
             Patch[Field] = Value;
         }
-        if (!Patch.IsEmpty() &&
-            !TargetWorld.ApplyEntityComponentsJson(Entity, core::Json{{Component, std::move(Patch)}}, Error)) {
-            Result.Problems.push_back(std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Error));
+        if (Patch.IsEmpty()) {
+            continue;
+        }
+        if (const core::Result<void> Applied =
+                TargetWorld.ApplyEntityComponentsJson(Entity, core::Json{{Component, std::move(Patch)}});
+            !Applied) {
+            Result.Problems.push_back(
+                std::format("{} of entity {}: {}", Component, Before.Id.ToString(), Applied.error().Message)
+            );
         }
     }
 
@@ -416,13 +432,12 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
 
     for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
         const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningDomainRegistry().Find(Domain);
-        std::string Error;
         if (Snapshot.IsNull() || Entry == nullptr || !Entry->FromJsonFunction) {
             Result.Problems.push_back(
                 std::format("Tuning '{}' cannot be undone here; reload its file to reset it", Domain)
             );
-        } else if (!Entry->FromJsonFunction(Snapshot, Error)) {
-            Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Error));
+        } else if (const core::Result<void> Restored = Entry->FromJsonFunction(Snapshot); !Restored) {
+            Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
             Result.TuningDomainsRestored.push_back(Domain);
         }

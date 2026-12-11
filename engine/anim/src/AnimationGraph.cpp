@@ -57,12 +57,7 @@ core::Json SerializeMotionMatching(const MotionMatchingDescription& Description)
     };
 }
 
-bool ParseMotionMatching(
-    const core::Json& Object,
-    const std::string& Path,
-    MotionMatchingDescription& Out,
-    std::string& OutError
-) {
+core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Object, const std::string& Path) {
     core::JsonObjectReader Reader(Object, Path);
     MotionMatchingDescription Parsed{};
     Reader.Read("clips", Parsed.Clips);
@@ -81,8 +76,8 @@ bool ParseMotionMatching(
                 if (Variant.TimeScale <= 0.0f || Variant.SpeedScale <= 0.0f) {
                     VariantReader.Fail("time_scale", "time_scale and speed_scale must be > 0");
                 }
-                if (!VariantReader.Finish(OutError)) {
-                    return false;
+                if (core::Result<void> Read = VariantReader.Finish(); !Read) {
+                    return core::Fail(std::move(Read).error());
                 }
                 Parsed.Variants.push_back(Variant);
             }
@@ -129,11 +124,10 @@ bool ParseMotionMatching(
             Reader.Fail(Key, "must be >= 0");
         }
     }
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    Out = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 core::Json SerializeTurnAround(const TurnAroundDescription& Settings) {
@@ -148,12 +142,7 @@ core::Json SerializeTurnAround(const TurnAroundDescription& Settings) {
     };
 }
 
-bool ParseTurnAround(
-    const core::Json& Object,
-    const std::string& Path,
-    TurnAroundDescription& Out,
-    std::string& OutError
-) {
+core::Result<TurnAroundDescription> ParseTurnAround(const core::Json& Object, const std::string& Path) {
     core::JsonObjectReader Reader(Object, Path);
     TurnAroundDescription Parsed{};
     Reader.Read("clips", Parsed.Clips);
@@ -175,11 +164,10 @@ bool ParseTurnAround(
     if (Parsed.BlendHalfLifeSec < 0.0f) {
         Reader.Fail("blend_half_life_sec", "must be >= 0");
     }
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    Out = std::move(Parsed);
-    return true;
+    return Parsed;
 }
 
 core::Json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
@@ -252,15 +240,9 @@ core::Json SerializeProfileToJson(const AnimationGraphProfile& Profile) {
     return Result;
 }
 
-bool ParseBlendSamples(
-    const core::Json& Array,
-    const std::string& Path,
-    AnimationGraphProfile& Parsed,
-    std::string& OutError
-) {
+core::Result<void> ParseBlendSamples(const core::Json& Array, const std::string& Path, AnimationGraphProfile& Parsed) {
     if (!Array.IsArray()) {
-        OutError = std::format("{} must be an array", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an array", Path));
     }
     for (usize Index = 0; Index < Array.Size(); ++Index) {
         core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
@@ -268,23 +250,17 @@ bool ParseBlendSamples(
         Reader.ReadRequired("clip", Sample.ClipPath);
         Reader.Read("velocity", Sample.VelocityLocal);
         Reader.Read("playback_scale", Sample.PlaybackScale);
-        if (!Reader.Finish(OutError)) {
-            return false;
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.LocomotionSamples2D.push_back(std::move(Sample));
     }
-    return true;
+    return {};
 }
 
-bool ParseNotifies(
-    const core::Json& Array,
-    const std::string& Path,
-    AnimationGraphProfile& Parsed,
-    std::string& OutError
-) {
+core::Result<void> ParseNotifies(const core::Json& Array, const std::string& Path, AnimationGraphProfile& Parsed) {
     if (!Array.IsArray()) {
-        OutError = std::format("{} must be an array", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an array", Path));
     }
     for (usize Index = 0; Index < Array.Size(); ++Index) {
         core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
@@ -307,23 +283,17 @@ bool ParseNotifies(
         if (Notify.MinSpeedMps < 0.0f) {
             Reader.Fail("min_speed_mps", "must be >= 0");
         }
-        if (!Reader.Finish(OutError)) {
-            return false;
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.LocomotionNotifies.push_back(std::move(Notify));
     }
-    return true;
+    return {};
 }
 
-bool ParseStates(
-    const core::Json& Object,
-    const std::string& Path,
-    AnimationGraphProfile& Parsed,
-    std::string& OutError
-) {
+core::Result<void> ParseStates(const core::Json& Object, const std::string& Path, AnimationGraphProfile& Parsed) {
     if (!Object.IsObject()) {
-        OutError = std::format("{} must be an object", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an object", Path));
     }
     for (const auto& [StateKey, StateValue] : Object.Members()) {
         core::JsonObjectReader Reader(StateValue, std::format("{}.{}", Path, StateKey));
@@ -348,23 +318,21 @@ bool ParseStates(
         if (!std::ranges::all_of(Description.MovingClips, HasContentRoot)) {
             Reader.Fail("moving_clips", "every clip must start with engine:// or game://");
         }
-        if (!Reader.Finish(OutError)) {
-            return false;
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.StateClips[StateKey] = std::move(Description);
     }
-    return true;
+    return {};
 }
 
-bool ParseUpperBodyLayers(
+core::Result<void> ParseUpperBodyLayers(
     const core::Json& Object,
     const std::string& Path,
-    AnimationGraphProfile& Parsed,
-    std::string& OutError
+    AnimationGraphProfile& Parsed
 ) {
     if (!Object.IsObject()) {
-        OutError = std::format("{} must be an object", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an object", Path));
     }
     for (const auto& [LayerKey, LayerValue] : Object.Members()) {
         core::JsonObjectReader Reader(LayerValue, std::format("{}.{}", Path, LayerKey));
@@ -382,20 +350,15 @@ bool ParseUpperBodyLayers(
                 Reader.Fail(Key, "must be from 0 to 1");
             }
         }
-        if (!Reader.Finish(OutError)) {
-            return false;
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return core::Fail(std::move(Read).error());
         }
         Parsed.UpperBodyLayers[LayerKey] = std::move(Description);
     }
-    return true;
+    return {};
 }
 
-bool ParseProfileFromJson(
-    std::string_view Name,
-    const core::Json& Object,
-    AnimationGraphProfile& OutProfile,
-    std::string& OutError
-) {
+core::Result<AnimationGraphProfile> ParseProfileFromJson(std::string_view Name, const core::Json& Object) {
     const std::string Path = std::format("profiles.{}", Name);
     core::JsonObjectReader Reader(Object, Path);
     AnimationGraphProfile Parsed{};
@@ -411,23 +374,49 @@ bool ParseProfileFromJson(
     const core::Json* Layers = Reader.Find("upper_body_layers");
     const core::Json* MotionMatching = Reader.Find("motion_matching");
     const core::Json* TurnAround = Reader.Find("turn_around");
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    if ((Samples != nullptr &&
-         !ParseBlendSamples(*Samples, Reader.ChildPath("locomotion_blend_space_2d"), Parsed, OutError)) ||
-        (Notifies != nullptr && !ParseNotifies(*Notifies, Reader.ChildPath("locomotion_notifies"), Parsed, OutError)) ||
-        (States != nullptr && !ParseStates(*States, Reader.ChildPath("states"), Parsed, OutError)) ||
-        (Layers != nullptr &&
-         !ParseUpperBodyLayers(*Layers, Reader.ChildPath("upper_body_layers"), Parsed, OutError)) ||
-        (MotionMatching != nullptr &&
-         !ParseMotionMatching(*MotionMatching, Reader.ChildPath("motion_matching"), Parsed.MotionMatching, OutError)) ||
-        (TurnAround != nullptr &&
-         !ParseTurnAround(*TurnAround, Reader.ChildPath("turn_around"), Parsed.TurnAround, OutError))) {
-        return false;
+    if (Samples != nullptr) {
+        if (core::Result<void> Read =
+                ParseBlendSamples(*Samples, Reader.ChildPath("locomotion_blend_space_2d"), Parsed);
+            !Read) {
+            return core::Fail(std::move(Read).error());
+        }
     }
-    OutProfile = std::move(Parsed);
-    return true;
+    if (Notifies != nullptr) {
+        if (core::Result<void> Read = ParseNotifies(*Notifies, Reader.ChildPath("locomotion_notifies"), Parsed);
+            !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+    }
+    if (States != nullptr) {
+        if (core::Result<void> Read = ParseStates(*States, Reader.ChildPath("states"), Parsed); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+    }
+    if (Layers != nullptr) {
+        if (core::Result<void> Read = ParseUpperBodyLayers(*Layers, Reader.ChildPath("upper_body_layers"), Parsed);
+            !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+    }
+    if (MotionMatching != nullptr) {
+        core::Result<MotionMatchingDescription> Read =
+            ParseMotionMatching(*MotionMatching, Reader.ChildPath("motion_matching"));
+        if (!Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        Parsed.MotionMatching = std::move(*Read);
+    }
+    if (TurnAround != nullptr) {
+        core::Result<TurnAroundDescription> Read = ParseTurnAround(*TurnAround, Reader.ChildPath("turn_around"));
+        if (!Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        Parsed.TurnAround = std::move(*Read);
+    }
+    return Parsed;
 }
 
 AnimationGraphProfile BuildBuiltInDefaultProfile() {
@@ -442,28 +431,24 @@ AnimationGraphStore::AnimationGraphStore() {
     Profiles["default"] = BuildBuiltInDefaultProfile();
 }
 
-bool AnimationGraphStore::LoadFromFile(
+core::Result<void> AnimationGraphStore::LoadFromFile(
     const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalPath,
-    std::string& OutError
+    std::string_view LogicalPath
 ) {
     std::string Text;
     if (!Vfs.ReadText(LogicalPath, Text)) {
-        OutError = std::format("cannot read '{}'", LogicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("cannot read '{}'", LogicalPath));
     }
-    if (!FromJsonText(Text, OutError)) {
-        OutError = std::format("{}: {}", LogicalPath, OutError);
-        return false;
+    if (core::Result<void> Loaded = FromJsonText(Text); !Loaded) {
+        return core::Fail(Loaded.error().WithContext(LogicalPath));
     }
-    return true;
+    return {};
 }
 
-bool AnimationGraphStore::FromJsonText(std::string_view JsonText, std::string& OutError) {
+core::Result<void> AnimationGraphStore::FromJsonText(std::string_view JsonText) {
     std::optional<core::Json> ParsedRoot = core::Json::Parse(JsonText);
     if (!ParsedRoot.has_value()) {
-        OutError = "not valid JSON";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "not valid JSON");
     }
     const core::Json& Root = *ParsedRoot;
     core::JsonObjectReader Reader(Root, "");
@@ -478,26 +463,29 @@ bool AnimationGraphStore::FromJsonText(std::string_view JsonText, std::string& O
     if (ProfilesObject == nullptr || !ProfilesObject->IsObject() || ProfilesObject->Size() == 0) {
         Reader.Fail("profiles", "must be an object with at least one profile");
     }
-    if (!Reader.Finish(OutError) || ProfilesObject == nullptr) {
-        return false;
+    // A missing profiles object failed the reader above, so ProfilesObject is set past this check.
+    if (core::Result<void> Read = Reader.Finish(); !Read || ProfilesObject == nullptr) {
+        return core::Fail(std::move(Read).error());
     }
 
     std::unordered_map<std::string, AnimationGraphProfile> Staged;
     for (const auto& [Key, Value] : ProfilesObject->Members()) {
-        AnimationGraphProfile Profile{};
-        if (!ParseProfileFromJson(Key, Value, Profile, OutError)) {
-            return false;
+        core::Result<AnimationGraphProfile> Profile = ParseProfileFromJson(Key, Value);
+        if (!Profile) {
+            return core::Fail(std::move(Profile).error());
         }
-        Staged[Key] = std::move(Profile);
+        Staged[Key] = std::move(*Profile);
     }
     if (!Staged.contains(StagedDefault)) {
-        OutError = std::format("default_profile '{}' is not one of the profiles", StagedDefault);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("default_profile '{}' is not one of the profiles", StagedDefault)
+        );
     }
     DefaultProfileName = std::move(StagedDefault);
     Profiles = std::move(Staged);
     ++Revision;
-    return true;
+    return {};
 }
 
 core::Json AnimationGraphStore::ToJson() const {
@@ -516,30 +504,24 @@ bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::stri
     return Vfs.WriteTextAtomic(LogicalPath, core::ToCanonicalJsonText(ToJson()));
 }
 
-bool AnimationGraphStore::PatchFromJson(
-    const core::Json& FieldPatch,
-    std::string& OutError,
-    std::string_view ProfileName
-) {
+core::Result<void> AnimationGraphStore::PatchFromJson(const core::Json& FieldPatch, std::string_view ProfileName) {
     if (!FieldPatch.IsObject()) {
-        OutError = "AnimationGraph patch must be a JSON object of profile fields";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "AnimationGraph patch must be a JSON object of profile fields");
     }
     const std::string TargetName = ProfileName.empty() ? DefaultProfileName : std::string(ProfileName);
     const auto Target = Profiles.find(TargetName);
     if (Target == Profiles.end()) {
-        OutError = std::format("AnimationGraph has no profile '{}'", TargetName);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("AnimationGraph has no profile '{}'", TargetName));
     }
     core::Json Merged = SerializeProfileToJson(Target->second);
     Merged.MergePatch(FieldPatch);
-    AnimationGraphProfile Parsed{};
-    if (!ParseProfileFromJson(TargetName, Merged, Parsed, OutError)) {
-        return false;
+    core::Result<AnimationGraphProfile> Parsed = ParseProfileFromJson(TargetName, Merged);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error());
     }
-    Target->second = std::move(Parsed);
+    Target->second = std::move(*Parsed);
     ++Revision;
-    return true;
+    return {};
 }
 
 const AnimationGraphProfile* AnimationGraphStore::FindProfile(std::string_view ProfileName) const noexcept {

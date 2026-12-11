@@ -67,33 +67,35 @@ void SyncToWorld(SyncToWorldSystemWorld& World) {
 
 }  // namespace
 
-bool AddPhysicsSystems(
+core::Result<void> AddPhysicsSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    PhysicsWorld& Physics,
-    std::string& OutError
+    PhysicsWorld& Physics
 ) {
     TargetWorld.SetService(Physics);
-    return Systems.AddSystem(
-               world::MakeSystem(
-                   {.Name = "physics.sync_from_world", .Stage = world::SystemStage::PrePhysics},
-                   &SyncFromWorld,
-                   PhysicsWrite
-               ),
-               OutError
-           ) &&
-        Systems.AddSystem(
-            world::MakeSystem({.Name = "physics.step", .Stage = world::SystemStage::Physics}, &Step, PhysicsWrite),
-            OutError
-        ) &&
-        Systems.AddSystem(
+    if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
-                &SyncToWorld,
+                {.Name = "physics.sync_from_world", .Stage = world::SystemStage::PrePhysics},
+                &SyncFromWorld,
                 PhysicsWrite
-            ),
-            OutError
+            )
         );
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem({.Name = "physics.step", .Stage = world::SystemStage::Physics}, &Step, PhysicsWrite)
+        );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
+            &SyncToWorld,
+            PhysicsWrite
+        )
+    );
 }
 
 }  // namespace plana::physics

@@ -143,7 +143,7 @@ core::Json SurfaceMaterialTable::ToJson() const {
     };
 }
 
-bool SurfaceMaterialTable::FromJson(const core::Json& RootJson, std::string& OutError) {
+core::Result<void> SurfaceMaterialTable::FromJson(const core::Json& RootJson) {
     core::JsonObjectReader Reader(RootJson, "physics surfaces");
     i64 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);
@@ -152,79 +152,78 @@ bool SurfaceMaterialTable::FromJson(const core::Json& RootJson, std::string& Out
     }
     SurfaceMaterialTable Staged;
     if (const core::Json* Surfaces = Reader.Find("surfaces"); Surfaces != nullptr && !Reader.HasError()) {
-        std::string SurfacesError;
-        if (!Staged.PatchFromJson(*Surfaces, SurfacesError)) {
-            Reader.Fail("surfaces", SurfacesError);
+        if (const core::Result<void> Patched = Staged.PatchFromJson(*Surfaces); !Patched) {
+            Reader.Fail("surfaces", Patched.error().Message);
         }
     }
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     Entries = Staged.Entries;
     ++Revision;
-    return true;
+    return {};
 }
 
-bool SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch, std::string& OutError) {
+core::Result<void> SurfaceMaterialTable::PatchFromJson(const core::Json& SurfacePatch) {
     if (!SurfacePatch.IsObject()) {
-        OutError = "physics surfaces patch must be a JSON object of surface name -> fields";
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "physics surfaces patch must be a JSON object of surface name -> fields"
+        );
     }
     auto Staged = Entries;
     const core::TypeDescriptor& Descriptor = SurfaceMaterialParams::DescribeType();
     for (const auto& [Key, Value] : SurfacePatch.Members()) {
         const std::optional<SurfaceType> Type = core::EnumFromName<SurfaceType>(Key);
         if (!Type.has_value()) {
-            OutError = std::format("unknown SurfaceType '{}'", Key);
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("unknown SurfaceType '{}'", Key));
         }
         if (!Value.IsObject()) {
-            OutError = std::format("surface '{}' must be an object", Key);
-            return false;
+            return core::Fail(core::ErrorCode::InvalidData, std::format("surface '{}' must be an object", Key));
         }
         SurfaceMaterialParams Candidate = Staged[static_cast<usize>(*Type)];
-        std::string FieldError;
-        if (!Descriptor.PatchFromJson(&Candidate, Value, FieldError, core::FieldFlags::LiveTunable)) {
-            OutError = std::format("surface '{}': {}", Key, FieldError);
-            return false;
+        if (core::Result<void> Written = Descriptor.PatchFromJson(&Candidate, Value, core::FieldFlags::LiveTunable);
+            !Written) {
+            return core::Fail(std::move(Written).error().WithContext(std::format("surface '{}'", Key)));
         }
         Staged[static_cast<usize>(*Type)] = Candidate;
     }
 
     Entries = Staged;
     ++Revision;
-    return true;
+    return {};
 }
 
-bool SurfaceMaterialTable::LoadFromFile(
+core::Result<void> SurfaceMaterialTable::LoadFromFile(
     const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed to read surface config '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("failed to read surface config '{}'", LogicalOrPhysicalPath)
+        );
     }
     const std::optional<core::Json> Parsed = core::Json::Parse(RawText);
     if (!Parsed.has_value()) {
-        OutError = std::format("malformed JSON in '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("malformed JSON in '{}'", LogicalOrPhysicalPath));
     }
-    return FromJson(*Parsed, OutError);
+    return FromJson(*Parsed);
 }
 
-bool SurfaceMaterialTable::SaveToFile(
+core::Result<void> SurfaceMaterialTable::SaveToFile(
     platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
+    std::string_view LogicalOrPhysicalPath
 ) const {
     const std::string Formatted = core::ToCanonicalJsonText(ToJson());
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
-        OutError = std::format("failed to write surface config '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("failed to write surface config '{}'", LogicalOrPhysicalPath)
+        );
     }
-    return true;
+    return {};
 }
 
 core::Json SurfaceMaterialTable::Inspect() const {

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -43,13 +44,11 @@ struct ProfileTuningFile {
 };
 
 // Reads the file format (`schema_version` / `default_profile` / `profiles`) of one profiled domain; any other key, a
-// foreign schema version or a non-object profile fails with OutError. The field objects point into RootJson.
-[[nodiscard]] bool ReadProfileTuningFile(
+// foreign schema version or a non-object profile fails. The field objects point into RootJson.
+[[nodiscard]] core::Result<ProfileTuningFile> ReadProfileTuningFile(
     const core::Json& RootJson,
     const ProfileTuningPolicy& Policy,
-    std::string_view Label,
-    ProfileTuningFile& OutFile,
-    std::string& OutError
+    std::string_view Label
 );
 
 namespace profile_tuning_detail {
@@ -67,7 +66,7 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 //   using Params = <reflected struct with static DescribeType()>;
 //   static constexpr ProfileTuningPolicy Policy{...};
 //   static std::string_view DomainKey();           // label used in error messages
-//   static bool Validate(const Params& Candidate, std::string& OutError);
+//   static core::Result<void> Validate(const Params& Candidate);
 //
 // Member definitions live in ProfileTuningStoreImpl.h; the .cpp that defines the Traits functions
 // includes it and explicitly instantiates the store (`template class ProfileTuningStore<Traits>;`),
@@ -99,24 +98,18 @@ public:
     [[nodiscard]] core::Json ToJson() const;
     // Replaces every profile from the file format (`schema_version` / `default_profile` / `profiles`). On failure
     // the store is left untouched.
-    [[nodiscard]] bool FromJson(const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] core::Result<void> FromJson(const core::Json& RootJson);
     // Patches fields of one existing profile: ProfileName, or the default profile when it is empty. FieldPatch holds
     // only fields of the profile struct. On failure the store is left untouched.
-    [[nodiscard]] bool PatchFromJson(
-        const core::Json& FieldPatch,
-        std::string& OutError,
-        std::string_view ProfileName = {}
-    );
+    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch, std::string_view ProfileName = {});
 
-    [[nodiscard]] bool LoadFromFile(
+    [[nodiscard]] core::Result<void> LoadFromFile(
         const platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
+        std::string_view LogicalOrPhysicalPath
     );
-    [[nodiscard]] bool SaveToFile(
+    [[nodiscard]] core::Result<void> SaveToFile(
         platform::VirtualFileSystem& Vfs,
-        std::string_view LogicalOrPhysicalPath,
-        std::string& OutError
+        std::string_view LogicalOrPhysicalPath
     ) const;
 
     [[nodiscard]] core::Json Inspect() const;

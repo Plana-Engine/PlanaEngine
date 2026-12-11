@@ -76,9 +76,9 @@ const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
     return Descriptor;
 }
 
-void ThirdPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterComponent<CourseGoalComponent>();
-    TargetWorld.RegisterComponent<CourseRunnerComponent>();
+void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterComponent<CourseGoalComponent>();
+    Components.RegisterComponent<CourseRunnerComponent>();
 }
 
 core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {

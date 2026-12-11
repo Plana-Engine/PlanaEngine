@@ -12,6 +12,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/EngineService.h"
 #include "plana/world/Message.h"
@@ -215,7 +216,7 @@ public:
     BasicSystemScheduler& operator=(const BasicSystemScheduler&) = delete;
 
     // Validates the name/stage/function and registers the system; ordering is checked by Build().
-    [[nodiscard]] bool AddSystem(DescriptionType Description, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSystem(DescriptionType Description);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     // Removes every system whose name starts with Prefix (e.g. "first_person_sample."). Returns the count.
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
@@ -237,12 +238,12 @@ public:
     // stage's systems), the frame start (RunFrameStartSyncPoint) and each one added here, which sits in such a stage
     // and is ordered like a system (the engine order, After/Before), e.g. "world.apply_commands" between the game's
     // PrePhysics systems and physics.sync_from_world. Inspect lists every sync point under "sync_points".
-    [[nodiscard]] bool AddSyncPoint(std::string Name, StageType Stage, std::string& OutError);
+    [[nodiscard]] core::Result<void> AddSyncPoint(std::string Name, StageType Stage);
     void RunFrameStartSyncPoint(World& TargetWorld);
 
     // Resolves After/Before into a per-stage order. Fails on unknown names, self references,
     // cross-stage contradictions, and cycles (the error names the systems involved).
-    [[nodiscard]] bool Build(std::string& OutError);
+    [[nodiscard]] core::Result<void> Build();
     [[nodiscard]] bool IsBuilt() const noexcept {
         return !Dirty;
     }

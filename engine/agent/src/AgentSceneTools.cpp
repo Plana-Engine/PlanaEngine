@@ -27,8 +27,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneLoad(const core::Json& Para
     if (core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path); !Physical) {
         return core::Fail(std::move(Physical).error());
     }
-    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     PLANA_LOG_INFO(Agent, "Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
@@ -52,16 +52,9 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     if (UndoJournal != nullptr) {
         // Prefab files the save will write (edits inside instances) can be put back by undo; the scene file cannot.
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
-        std::vector<world::PrefabPatchBack> Planned;
-        std::string PreviewError;
-        if (world::TakePrefabPatchBacks(
-                TargetRuntime.GetWorld(),
-                TargetRuntime.GetVfs(),
-                Preview,
-                Planned,
-                PreviewError
-            )) {
-            for (const world::PrefabPatchBack& Patch : Planned) {
+        if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
+                world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
+            for (const world::PrefabPatchBack& Patch : *Planned) {
                 UndoJournal->BeforePrefabFileWrite(
                     TargetRuntime.GetVfs().ResolveMountedWritePath(Patch.Prefab.GetPath())
                 );
@@ -70,8 +63,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneSave(const core::Json& Para
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
-    if (std::string Error; !TargetRuntime.SaveScene(Path, Error, &Skipped, &Prefabs)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::move(Error));
+    if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs); !Saved) {
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
@@ -100,8 +93,8 @@ core::Result<core::Json> AgentDispatcher::HandleSceneReload(const core::Json& /*
         );
     }
     const usize DiscardedEdits = TargetRuntime.GetSceneEdits().GetEntityCount();
-    if (std::string Error; !TargetRuntime.LoadScene(Path, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Loaded = TargetRuntime.LoadScene(Path); !Loaded) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     PLANA_LOG_INFO(Agent, "Reloaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
     return core::Json{
@@ -133,11 +126,7 @@ core::Result<core::Json> AgentDispatcher::HandleTuningGet(const core::Json& Para
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
-    core::Json Inspected;
-    if (std::string Error; !TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain, Inspected, Error)) {
-        return core::Fail(core::ErrorCode::NotFound, std::move(Error));
-    }
-    return Inspected;
+    return TargetRuntime.GetTuningDomainRegistry().InspectDomain(Domain);
 }
 
 core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
@@ -148,10 +137,11 @@ core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Pa
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Json Patched;
-    if (std::string Error;
-        !TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName, Patched, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    core::Result<core::Json> Patched =
+        TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName);
+    if (!Patched) {
+        // Every refusal reads as bad input to the agent, an unknown domain included.
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
     return Patched;
 }

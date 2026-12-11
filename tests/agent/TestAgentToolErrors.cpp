@@ -72,7 +72,21 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             ErrorMessage(Call("sim_step", {{"inputs", TooMany}})) ==
             "total expanded 'inputs' count exceeds safety cap (100000)"
         );
+        for (const char* Axis : {"move_axis", "look_delta", "raw_left_stick", "raw_right_stick"}) {
+            CHECK(
+                ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{Axis, {0.0, 1.0e300}}}})}})) ==
+                std::string("inputs.") + Axis + ": expected finite [x, y] numeric array"
+            );
+        }
         CHECK(Engine.GetStats().FramesExecuted == FramesBefore);
+    }
+
+    SECTION("The tool schema names the array item it refuses") {
+        const std::string Message = ErrorMessage(
+            Call("sim_step", {{"inputs", core::Json::MakeArray({core::Json::MakeObject(), {{"no_such_key", 1}}})}})
+        );
+        CHECK(Message.find("params.inputs[1]") != std::string::npos);
+        CHECK(Message.find("params.inputs[0]") == std::string::npos);
     }
 
     SECTION("sim_step observation reports each failed item after the frames ran") {
@@ -115,6 +129,20 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             ErrorMessage(Call("debug_draw", {{"kind", "line"}})) ==
             "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
         );
+        CHECK(
+            ErrorMessage(Call("debug_draw", {{"kind", "box"}, {"color", {1.0, 1.0, 1.0, 1.0e300}}})) ==
+            "color: expected finite [x, y, z, w] numeric array"
+        );
+        CHECK(Call(
+                  "debug_draw",
+                  {{"kind", "line"},
+                   {"start", {0.0, 0.0, 0.0}},
+                   {"end", {1.0, 2.0, 3.0}},
+                   {"color", {1.0, 0.0, 0.0, 1.0}}}
+        ).Contains("result"));
+        CHECK(Call("debug_draw", {{"kind", "box"}, {"center", {1.0, 0.0, 0.0}}, {"half_extents", {0.2, 0.2, 0.2}}})
+                  .Contains("result"));
+        CHECK(Call("debug_draw", {{"kind", "box"}}).Contains("result"));
         CHECK(Call("subsystem_inspect", {{"subsystem", "agent"}}).Contains("result"));
         const core::Json Speed = Call("sim_set_speed", {{"speed", 2.0}});
         REQUIRE(Speed.Contains("result"));

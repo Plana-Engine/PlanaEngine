@@ -9,6 +9,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
@@ -66,7 +67,7 @@ struct CameraTuningTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "camera";
     }
-    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
 };
 
 // Named-profile `Tuning` store for CameraTuningParams (see world::ProfileTuningStore).
@@ -92,7 +93,7 @@ struct FirstPersonCameraTuningTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "first_person_camera";
     }
-    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
 };
 
 // Named-profile `Tuning` store for FirstPersonCameraTuningParams (see world::ProfileTuningStore).

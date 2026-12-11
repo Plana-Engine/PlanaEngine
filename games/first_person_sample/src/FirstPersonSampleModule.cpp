@@ -26,17 +26,6 @@ namespace {
 
 constexpr std::string_view FireAction = "primary_action";
 
-// A ball to create after the launcher loop (entities cannot be created while iterating).
-struct PendingShot {
-    world::EntityRef Launcher{};
-    core::WorldPosition64 Position{};
-    core::Vec3 VelocityMps{};
-    f32 RadiusM = 0.0f;
-    f32 MassKg = 0.0f;
-    f32 LifetimeSec = 0.0f;
-    u32 ShotNumber = 0;
-};
-
 using FireWorld = gameplay::GameWorld<
     world::Reads<
         world::FixedTime,
@@ -103,22 +92,28 @@ struct LauncherBalls {
     return Player != nullptr ? &WorldRef.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
 }
 
-// Queues the ball prefab with this shot's placement, size, mass, velocity and lifetime; it enters at the
-// world.apply_commands sync point, before physics, so it flies this tick.
-void SpawnBall(FireWorld& WorldRef, const PendingShot& Shot) {
-    const f32 DiameterM = Shot.RadiusM * 2.0f;
+// Queues the ball prefab of Launcher's latest shot in front of the camera, with the launcher's size, mass, speed and
+// lifetime; it enters at the world.apply_commands sync point, before physics, so it flies this tick.
+void SpawnBall(
+    FireWorld& WorldRef,
+    world::EntityId LauncherEntity,
+    const ProjectileLauncherComponent& Launcher,
+    const world::TransformComponent& CameraTransform
+) {
+    const f32 DiameterM = Launcher.ProjectileRadiusM * 2.0f;
+    const core::Vec3 Forward = CameraTransform.GetForward();
     world::PrefabSpawnOptions Options{
-        .Position = Shot.Position,
+        .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
         .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
-        .Name = std::format("Projectile{}", Shot.ShotNumber),
+        .Name = std::format("Projectile{}", Launcher.ShotsFired),
     };
-    Options.SetRootField(&physics::RigidBodyComponent::MassKg, Shot.MassKg)
-        .SetRootField(&physics::RigidBodyComponent::InitialLinearVelocityMps, Shot.VelocityMps)
+    Options.SetRootField(&physics::RigidBodyComponent::MassKg, Launcher.ProjectileMassKg)
+        .SetRootField(&physics::RigidBodyComponent::InitialLinearVelocityMps, Forward * Launcher.LaunchSpeedMps)
         .SetRootComponent(
             ProjectileComponent{
-                .Launcher = Shot.Launcher,
-                .RemainingLifetimeSec = Shot.LifetimeSec,
-                .ShotNumber = Shot.ShotNumber,
+                .Launcher = WorldRef.MakeRef(LauncherEntity),
+                .RemainingLifetimeSec = Launcher.ProjectileLifetimeSec,
+                .ShotNumber = Launcher.ShotsFired,
             }
         );
     (void)WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
@@ -129,7 +124,6 @@ void FireProjectiles(FireWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     std::vector<LauncherBalls> Balls = AgeProjectiles(WorldRef, DeltaSec);
 
-    std::vector<PendingShot> Shots;
     WorldRef.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
                                                                             ProjectileLauncherComponent& Launcher,
                                                                             const world::ChildOfComponent& Gun) {
@@ -156,23 +150,8 @@ void FireProjectiles(FireWorld& WorldRef) {
         ++Launcher.ShotsFired;
         Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
         WorldRef.SendRequest(particles::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
-        const core::Vec3 Forward = CameraTransform->GetForward();
-        Shots.push_back(
-            PendingShot{
-                .Launcher = WorldRef.MakeRef(LauncherEntity),
-                .Position = CameraTransform->Position.Translated(Forward * Launcher.MuzzleDistanceM),
-                .VelocityMps = Forward * Launcher.LaunchSpeedMps,
-                .RadiusM = Launcher.ProjectileRadiusM,
-                .MassKg = Launcher.ProjectileMassKg,
-                .LifetimeSec = Launcher.ProjectileLifetimeSec,
-                .ShotNumber = Launcher.ShotsFired,
-            }
-        );
+        SpawnBall(WorldRef, LauncherEntity, Launcher, *CameraTransform);
     });
-
-    for (const PendingShot& Shot : Shots) {
-        SpawnBall(WorldRef, Shot);
-    }
 }
 
 // Records the first body each ball touched in the physics step that just ran.
@@ -255,9 +234,9 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
     return Descriptor;
 }
 
-void FirstPersonSampleModule::OnRegisterComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterComponent<ProjectileLauncherComponent>();
-    TargetWorld.RegisterComponent<ProjectileComponent>();
+void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterComponent<ProjectileLauncherComponent>();
+    Components.RegisterComponent<ProjectileComponent>();
 }
 
 core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {

@@ -57,13 +57,12 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
 }
 
 // Patches one entity that both versions of the prefab have.
-[[nodiscard]] bool PatchEntity(
+[[nodiscard]] core::Result<void> PatchEntity(
     World& Target,
     EntityId Entity,
     bool IsRoot,
     const core::Json& OldEntry,
-    const core::Json& NewEntry,
-    std::string& OutError
+    const core::Json& NewEntry
 ) {
     const core::Json OldComponents = ComponentsOf(OldEntry);
     const core::Json NewComponents = ComponentsOf(NewEntry);
@@ -90,23 +89,28 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             Removed.push_back(ComponentName);
         }
     }
-    if (!Patch.IsEmpty() &&
-        !Target.ApplyEntityComponentsJson(Entity, Patch, OutError, core::FieldFlags::Serializable)) {
-        return false;
+    if (!Patch.IsEmpty()) {
+        if (core::Result<void> Applied =
+                Target.ApplyEntityComponentsJson(Entity, Patch, core::FieldFlags::Serializable);
+            !Applied) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+        }
     }
-    if (!Removed.empty() && !Target.RemoveEntityComponentsByName(Entity, Removed, OutError)) {
-        return false;
+    if (!Removed.empty()) {
+        if (core::Result<void> Dropped = Target.RemoveEntityComponentsByName(Entity, Removed); !Dropped) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Dropped).error().Message);
+        }
     }
     // The root keeps the name its spawn gave it; other entities follow the file.
     const std::string NewName = NewEntry.StringOr("name", "");
     if (!IsRoot && NewName != OldEntry.StringOr("name", "")) {
         Target.GetOrAdd<NameComponent>(Entity).Name = NewName;
     }
-    return true;
+    return {};
 }
 
 // Creates an entity the file added, unless its parent was removed from this instance while it ran.
-[[nodiscard]] bool SpawnAddedEntity(World& Target, const core::Json& NewEntry, std::string& OutError) {
+[[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const core::Json& NewEntry) {
     const std::string UuidText = NewEntry.StringOr("uuid", "");
     core::Uuid EntityUuid;
     (void)core::Uuid::TryParse(UuidText, EntityUuid);
@@ -115,24 +119,30 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     const std::string ParentText = (ChildOf != nullptr) ? ChildOf->StringOr("parent", "") : "";
     core::Uuid ParentUuid;
     if (core::Uuid::TryParse(ParentText, ParentUuid) && !Target.FindEntityByUuid(ParentUuid).IsValid()) {
-        return true;
+        return {};
     }
     const std::string Name = NewEntry.StringOr("name", "");
     const EntityId Spawned = Target.SpawnWithUuid(Name, EntityUuid);
     if (!Spawned.IsValid()) {
-        OutError = std::format("uuid {} for new entity '{}' is already used", UuidText, Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("uuid {} for new entity '{}' is already used", UuidText, Name)
+        );
     }
-    return Target.ApplyEntityComponentsJson(Spawned, Components, OutError, core::FieldFlags::Serializable);
+    if (core::Result<void> Applied =
+            Target.ApplyEntityComponentsJson(Spawned, Components, core::FieldFlags::Serializable);
+        !Applied) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+    }
+    return {};
 }
 
 // Brings one instance from the old to the new version of its prefab. Entities gameplay removed stay removed.
-[[nodiscard]] bool ReloadInstance(
+[[nodiscard]] core::Result<void> ReloadInstance(
     World& Target,
     const PrefabTemplate& Old,
     const PrefabTemplate& New,
-    const core::Uuid& InstanceRoot,
-    std::string& OutError
+    const core::Uuid& InstanceRoot
 ) {
     const core::Json OldEntries = MakePrefabInstanceEntities(Target, Old, InstanceRoot);
     const core::Json NewEntries = MakePrefabInstanceEntities(Target, New, InstanceRoot);
@@ -144,8 +154,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         const std::string UuidText = Entry.StringOr("uuid", "");
         const auto Found = OldByUuid.find(UuidText);
         if (Found == OldByUuid.end()) {
-            if (!SpawnAddedEntity(Target, Entry, OutError)) {
-                return false;
+            if (core::Result<void> Spawned = SpawnAddedEntity(Target, Entry); !Spawned) {
+                return Spawned;
             }
             continue;
         }
@@ -154,8 +164,12 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         core::Uuid EntityUuid;
         (void)core::Uuid::TryParse(UuidText, EntityUuid);
         const EntityId Entity = Target.FindEntityByUuid(EntityUuid);
-        if (Entity.IsValid() && !PatchEntity(Target, Entity, EntityUuid == InstanceRoot, OldEntry, Entry, OutError)) {
-            return false;
+        if (!Entity.IsValid()) {
+            continue;
+        }
+        if (core::Result<void> Patched = PatchEntity(Target, Entity, EntityUuid == InstanceRoot, OldEntry, Entry);
+            !Patched) {
+            return Patched;
         }
     }
     for (const auto& [UuidText, Entry] : OldByUuid) {
@@ -165,28 +179,31 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             (void)Target.Despawn(Entity);
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace
 
-bool PrefabLibrary::Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson, std::string& OutError) {
-    auto Updated = std::make_shared<PrefabTemplate>();
-    if (!ReadPrefabJson(Target, Path, RootJson, *Updated, OutError)) {
-        return false;
+core::Result<void> PrefabLibrary::Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson) {
+    core::Result<PrefabTemplate> Read = ReadPrefabJson(Target, Path, RootJson);
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
     }
+    auto Updated = std::make_shared<const PrefabTemplate>(*std::move(Read));
     const auto Cached = Templates.find(Path.GetPath());
     if (Cached == Templates.end()) {
         Templates.emplace(Path.GetPath(), std::move(Updated));
-        return true;
+        return {};
     }
     const std::shared_ptr<const PrefabTemplate> Old = Cached->second;
     if (Old->Entities.front().LocalUuid != Updated->Entities.front().LocalUuid) {
-        OutError = std::format(
-            "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
-            Path.GetPath()
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
+                Path.GetPath()
+            )
         );
-        return false;
     }
     Cached->second = Updated;
 
@@ -197,14 +214,13 @@ bool PrefabLibrary::Reload(World& Target, const PrefabPath& Path, const core::Js
         }
     });
     for (const core::Uuid& InstanceRoot : InstanceRoots) {
-        std::string InstanceError;
-        if (!ReloadInstance(Target, *Old, *Updated, InstanceRoot, InstanceError)) {
-            OutError =
-                std::format("prefab '{}': instance {}: {}", Path.GetPath(), InstanceRoot.ToString(), InstanceError);
-            return false;
+        if (const core::Result<void> Reloaded = ReloadInstance(Target, *Old, *Updated, InstanceRoot); !Reloaded) {
+            return core::Fail(Reloaded.error().WithContext(
+                std::format("prefab '{}': instance {}", Path.GetPath(), InstanceRoot.ToString())
+            ));
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::world

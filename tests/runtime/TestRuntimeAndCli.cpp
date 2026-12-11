@@ -133,12 +133,9 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
-    std::string PatchError;
     REQUIRE(EngineRuntime.GetInputActionMap().PatchFromJson(
-        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})"),
-        PatchError
+        plana::test::ParseJsonText(R"({"contexts": {"FreeCamera": {"actions": {"fly_up": ["KeyR"]}}}})")
     ));
-    CHECK(PatchError.empty());
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
@@ -361,12 +358,9 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     };
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
-    std::string Error;
-    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}, Error));
-    REQUIRE(
-        EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}, Error)
-    );
-    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}, Error));
+    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}));
+    REQUIRE(EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}));
+    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -516,17 +510,17 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
-    std::string Error;
-    CHECK_FALSE(World.ApplyEntityComponentsJson(
-        Entity,
-        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
-        Error
-    ));
-    CHECK(Error.find("AnimatorRuntime") != std::string::npos);
+    const plana::core::Result<void> Applied =
+        World.ApplyEntityComponentsJson(Entity, plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}});
+    REQUIRE_FALSE(Applied);
+    CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
+    CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
     (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
-    CHECK_FALSE(World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"}, Error));
+    const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
+    REQUIRE_FALSE(Removed);
+    CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) != nullptr);
 }
 
@@ -1027,9 +1021,8 @@ namespace {
     Config.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Config));
 
-    std::string Error;
-    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json", Error));
-    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json", Error));
+    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json"));
+    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json"));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
         "engine://config/poll_tuning.json",
         R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"

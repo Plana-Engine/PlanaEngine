@@ -1,9 +1,10 @@
 #pragma once
 
-#include <string>
+#include <utility>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 
@@ -30,7 +31,7 @@ struct EntityRef {
 
 namespace plana::core {
 
-// Reflected as the linked entity's Uuid string; reading a new Uuid drops the stale cache.
+// Reflected as the linked entity's Uuid string; a read link has no cached Entity yet (World::Resolve fills it).
 template <>
 struct FieldCodec<world::EntityRef> {
     static constexpr FieldKind Kind = FieldKind::Uuid;
@@ -39,16 +40,12 @@ struct FieldCodec<world::EntityRef> {
         return FieldCodec<Uuid>::ToJson(Value.Id);
     }
 
-    [[nodiscard]] static bool FromJson(const core::Json& Json, world::EntityRef& OutValue, std::string& OutError) {
-        Uuid Parsed{};
-        if (!FieldCodec<Uuid>::FromJson(Json, Parsed, OutError)) {
-            return false;
+    [[nodiscard]] static Result<world::EntityRef> FromJson(const core::Json& Json) {
+        Result<Uuid> Parsed = FieldCodec<Uuid>::FromJson(Json);
+        if (!Parsed) {
+            return Fail(std::move(Parsed).error());
         }
-        if (Parsed != OutValue.Id) {
-            OutValue.Id = Parsed;
-            OutValue.Entity = world::EntityId{};
-        }
-        return true;
+        return world::EntityRef{.Id = *Parsed, .Entity = world::EntityId{}};
     }
 };
 

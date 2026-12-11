@@ -18,10 +18,10 @@ public:
     ScopedTestSystem(runtime::Runtime& InEngine, world::SystemDescription Description)
         : Engine(InEngine)
         , Name(Description.Name) {
-        std::string Error;
-        Added = Engine.GetSystemScheduler().AddSystem(std::move(Description), Error);
+        const core::Result<void> Registered = Engine.GetSystemScheduler().AddSystem(std::move(Description));
+        Added = Registered.has_value();
         if (!Added) {
-            FAIL_CHECK("test system '" << Name << "' was not added: " << Error);
+            FAIL_CHECK("test system '" << Name << "' was not added: " << Registered.error().Message);
         }
     }
     ~ScopedTestSystem() {

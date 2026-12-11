@@ -42,16 +42,14 @@ void UpdateAudio(AudioUpdateWorld& World) {
 
 }  // namespace
 
-bool AddAudioSystems(
+core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    audio::AudioEngine& Audio,
-    std::string& OutError
+    audio::AudioEngine& Audio
 ) {
     TargetWorld.SetService(Audio);
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio),
-        OutError
+        world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
     );
 }
 

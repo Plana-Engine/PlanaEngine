@@ -412,8 +412,8 @@ public:
 
     // --- Game resources ---
     // Game-wide simulation state (plana/world/GameResource.h). The game module registers each type once, in
-    // IGameModule::OnRegisterComponents; registering it again only puts it back to its default. Unlike the engine
-    // resources above, Clear() (scene load) resets it to its default like entities.
+    // IGameModule::OnRegisterComponents (gameplay::GameComponentRegistrar); registering it again only puts it back to
+    // its default. Unlike the engine resources above, Clear() (scene load) resets it to its default like entities.
     template <GameResource ResourceType>
     void RegisterGameResource() {
         const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
@@ -496,9 +496,9 @@ public:
         return std::exchange(Queue.Entries, {});
     }
 
-    // Sends a registered request type from its reflected JSON fields (agents, DevTools); false with OutError for an
-    // unknown type name or a field the type rejects.
-    [[nodiscard]] bool SendRequestJson(std::string_view TypeName, const core::Json& Fields, std::string& OutError);
+    // Sends a registered request type from its reflected JSON fields (agents, DevTools); an unknown type name is
+    // NotFound, a field the type rejects InvalidData.
+    [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     // Descriptors of every registered request type, sorted by name.
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
@@ -593,22 +593,21 @@ public:
         EntityId Entity,
         core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
     ) const;
-    [[nodiscard]] bool ValidateEntityComponentsJson(
+    // A dead entity or an unknown component name is NotFound, engine state (a write-owned component) Refused, a payload
+    // the component rejects InvalidData.
+    [[nodiscard]] core::Result<void> ValidateEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) const;
-    [[nodiscard]] bool ApplyEntityComponentsJson(
+    [[nodiscard]] core::Result<void> ApplyEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        std::string& OutError,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     );
-    [[nodiscard]] bool RemoveEntityComponentsByName(
+    [[nodiscard]] core::Result<void> RemoveEntityComponentsByName(
         EntityId Entity,
-        const std::vector<std::string>& ComponentNames,
-        std::string& OutError
+        const std::vector<std::string>& ComponentNames
     );
 
     // --- Deterministic Simulation Stages ---
@@ -624,8 +623,8 @@ public:
     static constexpr u32 MaxTransformParentDepth = 8u;
     // True when Entity (invalid = a new entity) may take ParentUuid (a ChildOf parent) as its parent: the parent is
     // alive, the chain has no cycle and, with the entity's own descendants below it, is at most MaxTransformParentDepth
-    // long. Otherwise OutError says why.
-    [[nodiscard]] bool ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const;
+    // long. Otherwise the error says why.
+    [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
     // Name of a root-only component (TypeBuilder::MarkRootOnly) the entity holds, or empty. Such an entity must not
     // have a ChildOf parent.
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
@@ -852,7 +851,7 @@ private:
         // Removes the oldest Count entries.
         virtual void DropOldest(usize Count) noexcept = 0;
         // A request joins the queue; a message waits for the next tick (StartMessageTick).
-        [[nodiscard]] virtual bool PushJson(const core::Json& Fields, std::string& OutError) = 0;
+        [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
         [[nodiscard]] virtual core::Json EntriesJson() const = 0;
         // Message queues: drops the previous tick's messages; the waiting ones become this tick's first.
         virtual void StartMessageTick() noexcept = 0;
@@ -882,13 +881,13 @@ private:
                 Entries.begin() + static_cast<std::ptrdiff_t>(std::min(Count, Entries.size()))
             );
         }
-        [[nodiscard]] bool PushJson(const core::Json& Fields, std::string& OutError) override {
+        [[nodiscard]] core::Result<void> PushJson(const core::Json& Fields) override {
             EventType Event{};
-            if (!Descriptor->PatchFromJson(&Event, Fields, OutError)) {
-                return false;
+            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields); !Written) {
+                return Written;
             }
             (IsMessage ? Waiting : Entries).push_back(std::move(Event));
-            return true;
+            return {};
         }
         [[nodiscard]] core::Json EntriesJson() const override {
             core::Json Array = core::Json::MakeArray();

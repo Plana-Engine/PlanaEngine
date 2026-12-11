@@ -267,13 +267,12 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
     return Descriptor;
 }
 
-bool CameraTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+core::Result<void> CameraTuningTraits::Validate(const Params& Candidate) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     if (Candidate.PitchMinDeg >= Candidate.PitchMaxDeg) {
-        OutError = "pitch_min_deg must be below pitch_max_deg";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "pitch_min_deg must be below pitch_max_deg");
     }
-    return true;
+    return {};
 }
 
 const core::TypeDescriptor& FirstPersonCameraTuningParams::DescribeType() {
@@ -294,13 +293,12 @@ const core::TypeDescriptor& FirstPersonCameraTuningParams::DescribeType() {
     return Descriptor;
 }
 
-bool FirstPersonCameraTuningTraits::Validate(const Params& Candidate, std::string& OutError) {
+core::Result<void> FirstPersonCameraTuningTraits::Validate(const Params& Candidate) {
     // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
     if (Candidate.PitchMinDeg >= Candidate.PitchMaxDeg) {
-        OutError = "pitch_min_deg must be below pitch_max_deg";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "pitch_min_deg must be below pitch_max_deg");
     }
-    return true;
+    return {};
 }
 
 const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {

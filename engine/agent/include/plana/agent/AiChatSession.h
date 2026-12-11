@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Process.h"
 
@@ -28,9 +29,9 @@ struct AiChatAgentConfig {
 // Claude Code, Codex (ChatGPT) and Gemini CLI.
 [[nodiscard]] std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents();
 // The built-in agents plus those in an agents JSON file ({"agents": [{"id", "display_name", "commands",
-// "preferred_mode_ids", "setup_hint"}]}); an entry with a built-in id replaces it. A missing file is not an error;
-// a malformed one sets OutError and adds nothing.
-[[nodiscard]] std::vector<AiChatAgentConfig> LoadAiChatAgents(std::string_view AgentsFilePath, std::string& OutError);
+// "preferred_mode_ids", "setup_hint"}]}); an entry with a built-in id replaces it. A missing file is not an error
+// (the built-in agents); a malformed one is an InvalidData error naming the file.
+[[nodiscard]] core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath);
 
 // A stdio MCP server the agent starts for this chat (ACP `mcpServers` entry).
 struct AiChatMcpServer {
@@ -104,7 +105,7 @@ public:
     AiChatSession& operator=(const AiChatSession&) = delete;
 
     // Starts the agent and opens (or continues) the conversation. On failure an Error entry explains why.
-    [[nodiscard]] bool Start(const AiChatConfig& Config, std::string& OutError);
+    [[nodiscard]] core::Result<void> Start(const AiChatConfig& Config);
     // Kills the agent. The agent keeps the conversation and can continue it with its session id.
     void Stop();
 

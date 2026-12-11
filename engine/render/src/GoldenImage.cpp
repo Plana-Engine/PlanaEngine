@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 
@@ -160,15 +161,11 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
         !std::ranges::equal(Signature, std::span<const u8>(Bytes).first(Signature.size()))) {
         return false;
     }
-    const auto ReadU32 = [&Bytes](usize Offset) {
-        return (static_cast<u32>(Bytes[Offset]) << 24u) | (static_cast<u32>(Bytes[Offset + 1]) << 16u) |
-            (static_cast<u32>(Bytes[Offset + 2]) << 8u) | static_cast<u32>(Bytes[Offset + 3]);
-    };
     // Chunk = length (4) + type (4) + data (length) + CRC (4).
     usize Offset = Signature.size();
     while (Offset + 12 <= Bytes.size()) {
-        const usize Length = ReadU32(Offset);
-        const std::string_view Type(reinterpret_cast<const char*>(&Bytes[Offset + 4]), 4);
+        const usize Length = core::ReadBigEndianU32(Bytes, Offset).value_or(0u);
+        const std::string_view Type = core::AsText(std::span<const u8>(Bytes).subspan(Offset + 4, 4));
         const usize DataBegin = Offset + 8;
         if (Length > Bytes.size() - DataBegin - 4) {
             return false;
@@ -177,7 +174,7 @@ bool ReadPngCaptureMetadata(const std::filesystem::path& FilePath, std::string& 
             return false;
         }
         if (Type == "iTXt" || Type == "tEXt") {
-            const std::string_view Data(reinterpret_cast<const char*>(&Bytes[DataBegin]), Length);
+            const std::string_view Data = core::AsText(std::span<const u8>(Bytes).subspan(DataBegin, Length));
             const usize KeyEnd = Data.find('\0');
             if (KeyEnd != std::string_view::npos && Data.substr(0, KeyEnd) == CaptureMetadataPngKey) {
                 std::string_view Rest = Data.substr(KeyEnd + 1);

@@ -43,10 +43,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     anim::AnimationEngine AnimationEngine;
-    std::string GraphError;
-    REQUIRE(
-        AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json", GraphError)
-    );
+    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
     const anim::AnimationGraphProfile* DefaultProfile = AnimationEngine.GetAnimationGraphStore().FindProfile("default");
     REQUIRE(DefaultProfile != nullptr);
     REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);

@@ -73,10 +73,11 @@ core::Result<void> ValidateTransformParenting(
     }
     core::Uuid ParentId{};
     if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
-        std::string ParseError;
-        if (!core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"], ParentId, ParseError)) {
+        const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
+        if (!Parsed) {
             return {};  // The component validation reports the malformed value.
         }
+        ParentId = *Parsed;
     } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
         ParentId = Current->Parent.Id;
     }
@@ -111,8 +112,8 @@ core::Result<void> ValidateTransformParenting(
             )
         );
     }
-    if (std::string Error; !TargetWorld.ValidateParent(Entity, ParentId, Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Valid = TargetWorld.ValidateParent(Entity, ParentId); !Valid) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
     }
     return {};
 }
@@ -308,23 +309,25 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
 
     // Phase 1: Validate components and look_at BEFORE creating or mutating any entity.
     if (Params.Contains("components") && !Params["components"].IsNull()) {
-        if (std::string Error; !WorldRef.ValidateEntityComponentsJson(
+        if (core::Result<void> Valid = WorldRef.ValidateEntityComponentsJson(
                 world::EntityId{},
                 Params["components"],
-                Error,
                 core::FieldFlags::LiveTunable
-            )) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+            );
+            !Valid) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
 
     bool HasLookAt = false;
     core::WorldPosition64 TargetPosition{};
     if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("look_at: {}", CoordinateError));
+        core::Result<core::WorldPosition64> Parsed =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
         }
+        TargetPosition = *Parsed;
         HasLookAt = true;
     }
 
@@ -355,9 +358,10 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
     }
 
     if (Params.Contains("components") && !Params["components"].IsNull()) {
-        if (std::string Error;
-            !WorldRef.ApplyEntityComponentsJson(Created, Params["components"], Error, core::FieldFlags::LiveTunable)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Applied =
+                WorldRef.ApplyEntityComponentsJson(Created, Params["components"], core::FieldFlags::LiveTunable);
+            !Applied) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
     }
 
@@ -427,9 +431,12 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     } else if (Params.Contains("set_components") && !Params["set_components"].IsNull()) {
         ComponentPatch = &Params["set_components"];
     }
-    if (std::string Error; ComponentPatch != nullptr &&
-        !WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, Error, core::FieldFlags::LiveTunable)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (ComponentPatch != nullptr) {
+        if (core::Result<void> Valid =
+                WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, core::FieldFlags::LiveTunable);
+            !Valid) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
+        }
     }
 
     std::vector<std::string> RemoveNames;
@@ -446,10 +453,12 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     bool HasLookAt = false;
     core::WorldPosition64 TargetPosition{};
     if (Params.Contains("look_at") && !Params["look_at"].IsNull()) {
-        std::string CoordinateError;
-        if (!core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"], TargetPosition, CoordinateError)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("look_at: {}", CoordinateError));
+        core::Result<core::WorldPosition64> Parsed =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Params["look_at"]);
+        if (!Parsed) {
+            return core::Fail(std::move(Parsed).error().WithContext("look_at"));
         }
+        TargetPosition = *Parsed;
         HasLookAt = true;
     }
 
@@ -483,9 +492,10 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
 
     if (ComponentPatch != nullptr) {
-        if (std::string Error;
-            !WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, Error, core::FieldFlags::LiveTunable)) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        if (core::Result<void> Applied =
+                WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, core::FieldFlags::LiveTunable);
+            !Applied) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
         for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
             std::vector<std::string> Fields;
@@ -500,8 +510,8 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
 
     if (!RemoveNames.empty()) {
-        if (std::string Error; !WorldRef.RemoveEntityComponentsByName(Target, RemoveNames, Error)) {
-            return core::Fail(core::ErrorCode::Refused, std::move(Error));
+        if (core::Result<void> Removed = WorldRef.RemoveEntityComponentsByName(Target, RemoveNames); !Removed) {
+            return core::Fail(core::ErrorCode::Refused, std::move(Removed).error().Message);
         }
         for (const std::string& ComponentName : RemoveNames) {
             SceneEdits.RecordComponentRemoved(TargetUuid, ComponentName);
@@ -544,7 +554,8 @@ core::Result<core::Json> AgentDispatcher::HandleWorldSendRequest(const core::Jso
         return core::Fail(std::move(Read).error());
     }
     const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
-    if (std::string Error; !WorldRef.SendRequestJson(TypeName, Fields, Error)) {
+    if (core::Result<void> Sent = WorldRef.SendRequestJson(TypeName, Fields); !Sent) {
+        const std::string& Error = Sent.error().Message;
         std::string Known;
         for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
             Known += Known.empty() ? Description->Name : ", " + Description->Name;

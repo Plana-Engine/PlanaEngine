@@ -34,40 +34,44 @@ namespace detail {
 }  // namespace detail
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::AddSystem(DescriptionType Description, std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType Description) {
     if (Running) {
-        OutError = std::format("cannot add system '{}' while a stage is running", Description.Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("cannot add system '{}' while a stage is running", Description.Name)
+        );
     }
     if (Description.Name.empty()) {
-        OutError = "system name must not be empty";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "system name must not be empty");
     }
     if (!Description.Run) {
-        OutError = std::format("system '{}' has no Run function", Description.Name);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("system '{}' has no Run function", Description.Name)
+        );
     }
     if (FindEntry(Description.Name) != nullptr) {
-        OutError = std::format("system '{}' is already registered", Description.Name);
-        return false;
+        return core::Fail(core::ErrorCode::Refused, std::format("system '{}' is already registered", Description.Name));
     }
 
     SystemEntry Entry{};
     Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
-    return true;
+    return {};
 }
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType Stage, std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType Stage) {
     if (!DescribeStage(Stage).ChangesStructure) {
-        OutError = std::format(
-            "sync point '{}' is in the stage {}, which does not change structure (StageRules)",
-            Name,
-            core::EnumName(Stage)
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "sync point '{}' is in the stage {}, which does not change structure (StageRules)",
+                Name,
+                core::EnumName(Stage)
+            )
         );
-        return false;
     }
     DescriptionType Description{
         .Name = std::move(Name),
@@ -76,11 +80,11 @@ bool BasicSystemScheduler<StageType>::AddSyncPoint(std::string Name, StageType S
             Context.TargetWorld->ApplyCommands();
         },
     };
-    if (!AddSystem(std::move(Description), OutError)) {
-        return false;
+    if (core::Result<void> Added = AddSystem(std::move(Description)); !Added) {
+        return Added;
     }
     Systems.back().IsSyncPoint = true;
-    return true;
+    return {};
 }
 
 template <typename StageType>
@@ -148,10 +152,9 @@ void BasicSystemScheduler<StageType>::SetEngineOrder(std::vector<std::string> Or
 }
 
 template <typename StageType>
-bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
+core::Result<void> BasicSystemScheduler<StageType>::Build() {
     if (Running) {
-        OutError = "cannot rebuild the schedule while a stage is running";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "cannot rebuild the schedule while a stage is running");
     }
 
     const usize Count = Systems.size();
@@ -168,12 +171,11 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
     std::vector<std::vector<usize>> Successors(Count);
     std::vector<usize> InDegree(Count, 0);
     auto Fail = [&](std::string Message) {
-        OutError = std::move(Message);
-        LastBuildError = OutError;
+        LastBuildError = Message;
         StageOrder.clear();
         Dirty = true;
         PLANA_LOG_ERROR(World, "System schedule build failed: {}", LastBuildError);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
     };
 
     // The engine stage table (SetEngineOrder): a name runs after the one before it in the same stage.
@@ -345,7 +347,7 @@ bool BasicSystemScheduler<StageType>::Build(std::string& OutError) {
     StageOrder = std::move(NewOrder);
     LastBuildError.clear();
     Dirty = false;
-    return true;
+    return {};
 }
 
 template <typename StageType>
@@ -386,11 +388,9 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
     if (Running) {
         return false;
     }
-    if (Dirty) {
-        std::string Error;
-        if (!Build(Error)) {
-            return false;
-        }
+    // A failed build is logged and kept in LastBuildError (Inspect "build_error").
+    if (Dirty && !Build()) {
+        return false;
     }
 
     struct RunningScope {

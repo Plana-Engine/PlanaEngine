@@ -263,14 +263,18 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     std::string ErrorMessage;
 
     if (LocalDispatcher != nullptr) {
-        i32 ErrorCode = 0;
-        if (!LocalDispatcher->InvokeMethod(ToolName, Arguments, ToolResult, ErrorCode, ErrorMessage)) {
+        if (core::Result<core::Json> Called = LocalDispatcher->InvokeMethod(ToolName, Arguments); !Called) {
             IsError = true;
+            ErrorMessage = std::move(Called).error().Message;
+        } else {
+            ToolResult = *std::move(Called);
         }
     } else if (RemoteClient != nullptr) {
-        core::Json RpcResponse;
-        if (!RemoteClient->Call(ToolName, Arguments, RpcResponse, ErrorMessage)) {
+        const core::Result<core::Json> Answer = RemoteClient->Call(ToolName, Arguments);
+        const core::Json RpcResponse = Answer.has_value() ? *Answer : core::Json();
+        if (!Answer) {
             IsError = true;
+            ErrorMessage = Answer.error().Message;
         } else if (RpcResponse.Contains("error") && RpcResponse["error"].IsObject()) {
             IsError = true;
             ErrorMessage = RpcResponse["error"].StringOr("message", "Remote RPC error");

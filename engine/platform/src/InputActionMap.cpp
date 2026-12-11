@@ -610,21 +610,21 @@ core::Json InputActionMap::ToJson() const {
     };
 }
 
-bool InputActionMap::FromJson(const core::Json& RootJson, std::string& OutError) {
+core::Result<void> InputActionMap::FromJson(const core::Json& RootJson) {
     InputActionMap Staged;
     Staged.ActiveContext = ActiveContext;
     for (const auto& [Name, Bindings] : CodeContexts) {
         Staged.RegisterContext(Name, Bindings);  // The file below wins where it defines the same context.
     }
-    if (!Staged.PatchFromJson(RootJson, OutError)) {
-        return false;
+    if (core::Result<void> Patched = Staged.PatchFromJson(RootJson); !Patched) {
+        return Patched;
     }
     *this = std::move(Staged);
     ++Revision;
-    return true;
+    return {};
 }
 
-bool InputActionMap::PatchFromJson(const core::Json& PatchJson, std::string& OutError) {
+core::Result<void> InputActionMap::PatchFromJson(const core::Json& PatchJson) {
     core::JsonObjectReader Reader(PatchJson, "input bindings");
     std::optional<i32> SchemaVersion;
     Reader.Read("schema_version", SchemaVersion);
@@ -644,9 +644,10 @@ bool InputActionMap::PatchFromJson(const core::Json& PatchJson, std::string& Out
     }
 
     if (const core::Json* Gamepad = Reader.Find("gamepad"); Gamepad != nullptr && !Gamepad->IsNull()) {
-        std::string GamepadError;
-        if (!GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad, GamepadError)) {
-            Reader.Fail("gamepad", GamepadError);
+        if (const core::Result<void> Written =
+                GamepadCurveParams::DescribeType().PatchFromJson(&Staged.GamepadCurve, *Gamepad);
+            !Written) {
+            Reader.Fail("gamepad", Written.error().Message);
         }
     }
 
@@ -665,42 +666,31 @@ bool InputActionMap::PatchFromJson(const core::Json& PatchJson, std::string& Out
         });
     }
 
-    if (!Reader.Finish(OutError)) {
-        return false;
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     *this = std::move(Staged);
     ++Revision;
-    return true;
+    return {};
 }
 
-bool InputActionMap::LoadFromFile(
-    const VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) {
+core::Result<void> InputActionMap::LoadFromFile(const VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath) {
     std::string RawText;
     if (!Vfs.ReadText(LogicalOrPhysicalPath, RawText)) {
-        OutError = std::format("failed reading '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("failed reading '{}'", LogicalOrPhysicalPath));
     }
     const std::optional<core::Json> Parsed = core::Json::Parse(RawText);
     if (!Parsed.has_value()) {
-        OutError = std::format("'{}' is not valid JSON", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", LogicalOrPhysicalPath));
     }
-    return FromJson(*Parsed, OutError);
+    return FromJson(*Parsed);
 }
 
-bool InputActionMap::SaveToFile(
-    VirtualFileSystem& Vfs,
-    std::string_view LogicalOrPhysicalPath,
-    std::string& OutError
-) const {
+core::Result<void> InputActionMap::SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath) const {
     if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
-        OutError = std::format("failed writing '{}'", LogicalOrPhysicalPath);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing '{}'", LogicalOrPhysicalPath));
     }
-    return true;
+    return {};
 }
 
 std::vector<const InputContextBindings*> InputActionMap::ContextsInLookupOrder(
@@ -752,12 +742,7 @@ std::string InputActionMap::ListNamesForError(bool Axes) const {
     return Joined;
 }
 
-bool InputActionMap::ApplyActionToFrame(
-    std::string_view ActionName,
-    InputFrame& Frame,
-    std::string& OutContext,
-    std::string& OutError
-) const {
+core::Result<std::string> InputActionMap::ApplyActionToFrame(std::string_view ActionName, InputFrame& Frame) const {
     std::vector<std::string> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
     for (usize Index = 0; Index < Ordered.size(); ++Index) {
@@ -773,23 +758,21 @@ bool InputActionMap::ApplyActionToFrame(
             continue;
         }
         Frame.SetKeyDown(It->second.front(), true);
-        OutContext = Names[Index];
-        return true;
+        return Names[Index];
     }
-    OutError = std::format("unknown input action '{}' (available: {})", ActionName, ListNamesForError(false));
-    return false;
+    return core::Fail(
+        core::ErrorCode::NotFound,
+        std::format("unknown input action '{}' (available: {})", ActionName, ListNamesForError(false))
+    );
 }
 
-bool InputActionMap::ApplyAxisToFrame(
+core::Result<std::string> InputActionMap::ApplyAxisToFrame(
     std::string_view AxisName,
     f32 Value,
-    InputFrame& Frame,
-    std::string& OutContext,
-    std::string& OutError
+    InputFrame& Frame
 ) const {
     if (!std::isfinite(Value)) {
-        OutError = std::format("axis '{}' value must be finite", AxisName);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("axis '{}' value must be finite", AxisName));
     }
     std::vector<std::string> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
@@ -804,42 +787,46 @@ bool InputActionMap::ApplyAxisToFrame(
         }
         const InputAxisBinding& Axis = It->second;
         const f32 Clamped = std::clamp(Value, Axis.MinValue, Axis.MaxValue);
-        OutContext = Names[Index];
+        const std::string& ContextName = Names[Index];
         if (std::abs(Clamped) < 1e-6f) {
-            return true;
+            return ContextName;
         }
         // Prefer an analog channel so fractional values survive; fall back to the digital buttons.
         if (Clamped > 0.0f && Axis.UseRightTrigger) {
             Frame.RightTrigger = Clamped;
-            return true;
+            return ContextName;
         }
         if (Clamped > 0.0f && Axis.UseLeftTrigger) {
             Frame.LeftTrigger = Clamped;
-            return true;
+            return ContextName;
         }
         if (Axis.UseMoveAxisX) {
             Frame.MoveAxis.x = Clamped;
-            return true;
+            return ContextName;
         }
         if (Axis.UseMoveAxisY) {
             Frame.MoveAxis.y = Clamped;
-            return true;
+            return ContextName;
         }
         const std::vector<KeyCode>& DigitalKeys = (Clamped > 0.0f) ? Axis.PositiveKeys : Axis.NegativeKeys;
         if (DigitalKeys.empty()) {
-            OutError = std::format(
-                "axis '{}' in context '{}' has no binding that can produce {}",
-                AxisName,
-                OutContext,
-                Clamped
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format(
+                    "axis '{}' in context '{}' has no binding that can produce {}",
+                    AxisName,
+                    ContextName,
+                    Clamped
+                )
             );
-            return false;
         }
         Frame.SetKeyDown(DigitalKeys.front(), true);
-        return true;
+        return ContextName;
     }
-    OutError = std::format("unknown input axis '{}' (available: {})", AxisName, ListNamesForError(true));
-    return false;
+    return core::Fail(
+        core::ErrorCode::NotFound,
+        std::format("unknown input axis '{}' (available: {})", AxisName, ListNamesForError(true))
+    );
 }
 
 core::Json InputActionMap::InspectLastResolved() const {
