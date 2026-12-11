@@ -66,8 +66,10 @@ DecalBlend EvaluateDecals(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
         float Slot = Decal.RightAndTexture.w;
         if (Slot >= 0.5) {
             float2 Uv = float2(0.5 + 0.5 * Local.x, 0.5 - 0.5 * Local.y);
-            float2 UvDx = float2(0.5 * dot(PositionDx, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDx, Decal.Up.xyz));
-            float2 UvDy = float2(0.5 * dot(PositionDy, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDy, Decal.Up.xyz));
+            float2 UvDx =
+                float2(0.5 * dot(PositionDx, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDx, Decal.Up.xyz));
+            float2 UvDy =
+                float2(0.5 * dot(PositionDy, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDy, Decal.Up.xyz));
             Texel = BindlessTextures[NonUniformResourceIndex(uint(Slot) - 1u)].SampleGrad(Uv, UvDx, UvDy);
         }
         float Shape = saturate(Texel.a * Fade);
