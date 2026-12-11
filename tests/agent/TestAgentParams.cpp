@@ -82,19 +82,14 @@ TEST_CASE("Agent params reader returns defaults, typed values and the first erro
     }
 }
 
-TEST_CASE("Agent target entity resolves by uuid or a unique name", "[agent][params]") {
+TEST_CASE("Agent target entity resolves by uuid only", "[agent][params]") {
     world::World TargetWorld;
     const world::EntityId Crate = TargetWorld.Spawn("Crate");
-    (void)TargetWorld.Spawn("Twin");
-    (void)TargetWorld.Spawn("Twin");
     const std::string CrateUuid = TargetWorld.GetUuid(Crate).ToString();
 
     const core::Result<world::EntityId> ByUuid = agent::ResolveTargetEntity(TargetWorld, {{"uuid", CrateUuid}});
     REQUIRE(ByUuid.has_value());
     CHECK(*ByUuid == Crate);
-    const core::Result<world::EntityId> ByName = agent::ResolveTargetEntity(TargetWorld, {{"name", "Crate"}});
-    REQUIRE(ByName.has_value());
-    CHECK(*ByName == Crate);
 
     const auto CodeOf = [&TargetWorld](const core::Json& Params) {
         const core::Result<world::EntityId> Resolved = agent::ResolveTargetEntity(TargetWorld, Params);
@@ -104,13 +99,12 @@ TEST_CASE("Agent target entity resolves by uuid or a unique name", "[agent][para
     CHECK(CodeOf({{"uuid", 3}}) == core::ErrorCode::InvalidData);
     CHECK(CodeOf({{"uuid", "not-a-uuid"}}) == core::ErrorCode::InvalidData);
     CHECK(CodeOf({{"uuid", "00000000-0000-0000-0000-00000000abcd"}}) == core::ErrorCode::NotFound);
-    CHECK(CodeOf({{"name", false}}) == core::ErrorCode::InvalidData);
-    CHECK(CodeOf({{"name", "Nobody"}}) == core::ErrorCode::NotFound);
     CHECK(CodeOf(core::Json::MakeObject()) == core::ErrorCode::InvalidData);
 
-    const core::Result<world::EntityId> Ambiguous = agent::ResolveTargetEntity(TargetWorld, {{"name", "Twin"}});
-    REQUIRE_FALSE(Ambiguous.has_value());
-    CHECK(Ambiguous.error().Message.starts_with("2 entities are named 'Twin'"));
+    // A name never picks an entity, even a unique one: world_query finds its uuid.
+    const core::Result<world::EntityId> ByName = agent::ResolveTargetEntity(TargetWorld, {{"name", "Crate"}});
+    REQUIRE_FALSE(ByName.has_value());
+    CHECK(ByName.error().Message.find("world_query") != std::string::npos);
 }
 
 TEST_CASE("Agent params schema check names the path of the first mismatch", "[agent][params]") {

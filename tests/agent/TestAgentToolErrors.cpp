@@ -52,10 +52,9 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
 
     SECTION("sim_step refuses bad inputs before any frame runs") {
         const u64 FramesBefore = Engine.GetStats().FramesExecuted;
-        CHECK(
-            ErrorMessage(Call("sim_step", {{"frames", 1}, {"observe", {{"entities", core::Json::MakeArray({5})}}}})) ==
-            "'observe.entities' entries must be a name string or an object"
-        );
+        const std::string NotUuid =
+            ErrorMessage(Call("sim_step", {{"frames", 1}, {"observe", {{"entities", core::Json::MakeArray({5})}}}}));
+        CHECK(NotUuid == "sim_step: params.observe.entities[0] must be of type \"string\" (got integer)");
         CHECK(
             ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{"keys", {"NotAKey"}}}})}})) ==
             "unknown KeyCode name in 'inputs.keys'"
@@ -94,7 +93,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             "sim_step",
             {{"frames", 1},
              {"observe",
-              {{"entities", core::Json::MakeArray({"NoSuchEntity"})},
+              {{"entities", core::Json::MakeArray({"00000000-0000-4000-8000-00000000dead"})},
                {"subsystems", core::Json::MakeArray({"no_such_subsystem"})},
                {"capture", true}}}}
         );
@@ -118,10 +117,9 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             "an entity with uuid " + Uuid + " already exists; use entity_patch to change it"
         );
         CHECK(
-            ErrorMessage(Call("entity_patch", {{"name", "Probe"}, {"remove_components", {"NoSuchComponent"}}})) ==
+            ErrorMessage(Call("entity_patch", {{"uuid", Uuid}, {"remove_components", {"NoSuchComponent"}}})) ==
             "unknown component type 'NoSuchComponent'"
         );
-        CHECK_FALSE(ErrorMessage(Call("timeline_inspect", {{"name", "NoSuchTimeline"}})).empty());
     }
 
     SECTION("Debug draw, subsystem inspect and play speed") {

@@ -304,7 +304,8 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         (void)Invoke(
             Dispatcher,
             "entity_patch",
-            {{"name", "Crate1"}, {"components", {{"MaterialOverride", {{"tint_color", {0.8f, 0.4f, 0.2f, 1.0f}}}}}}}
+            {{"uuid", test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1")},
+             {"components", {{"MaterialOverride", {{"tint_color", {0.8f, 0.4f, 0.2f, 1.0f}}}}}}}
         );
 
         PlayScript(Session.Engine, Frames);

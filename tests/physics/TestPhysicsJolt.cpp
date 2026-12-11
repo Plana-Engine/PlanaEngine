@@ -63,7 +63,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     constexpr plana::f64 DeltaSec = 1.0 / 60.0;
     bool ObservedImpactContact = false;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
-        SimWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
+        SimWorld.ClearMessages();
         plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
         plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);

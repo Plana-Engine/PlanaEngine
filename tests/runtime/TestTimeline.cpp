@@ -567,29 +567,35 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
             {"params", Params},
         });
     };
-    const auto SetPlaying = [&Call](bool Playing) {
-        return Call("entity_patch", {{"name", "Timeline"}, {"components", {{"Timeline", {{"playing", Playing}}}}}});
+    const std::string TimelineUuid =
+        Engine.GetWorld().GetUuid(Engine.GetWorld().FindEntityByName("Timeline")).ToString();
+    const auto SetPlaying = [&Call, &TimelineUuid](bool Playing) {
+        return Call("entity_patch", {{"uuid", TimelineUuid}, {"components", {{"Timeline", {{"playing", Playing}}}}}});
+    };
+    // subsystem_inspect timeline lists every Timeline; this scene has one.
+    const auto InspectTimelines = [&Call] {
+        const core::Json Response = Call("subsystem_inspect", {{"subsystem", "timeline"}});
+        REQUIRE(Response.Contains("result"));
+        REQUIRE(Response["result"]["timelines"].Size() == 1u);
+        return Response["result"];
     };
 
-    // timeline_inspect without a target reports the first timeline, before its first tick too.
-    const core::Json First = Call("timeline_inspect", core::Json::MakeObject());
-    REQUIRE(First.Contains("result"));
-    REQUIRE(First["result"]["uuid"].AsString() != nullptr);
-    const std::string TimelineUuid = *First["result"]["uuid"].AsString();
-    CHECK(First["result"]["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
-    CHECK(First["result"]["bindings"]["camera"]["name"] == "TimelineCamera");
-    CHECK(First["result"]["bindings"]["light"]["resolved"].AsBool().value_or(false));
-    CHECK_FALSE(First["result"]["bindings"]["performer"]["resolved"].AsBool().value_or(false));
+    // Before its first tick too.
+    const core::Json First = InspectTimelines()["timelines"][usize{0}];
+    CHECK(First["uuid"] == TimelineUuid);
+    CHECK(First["time_sec"].AsF32().value_or(-1.0f) == 0.0f);
+    CHECK(First["bindings"]["camera"]["name"] == "TimelineCamera");
+    CHECK(First["bindings"]["light"]["resolved"].AsBool().value_or(false));
+    CHECK_FALSE(First["bindings"]["performer"]["resolved"].AsBool().value_or(false));
 
     REQUIRE(SetPlaying(true).Contains("result"));
     REQUIRE(Engine.StepFrames(61) == 61ULL);
-    const core::Json Inspect = Call("timeline_inspect", {{"name", "Timeline"}});
-    REQUIRE(Inspect.Contains("result"));
-    CHECK(Inspect["result"]["playing"].AsBool().value_or(false));
-    CHECK(Inspect["result"]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
-    CHECK(Inspect["result"]["clip_ready"].AsBool().value_or(false));
-    CHECK(Inspect["result"]["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
-    CHECK(Inspect["result"]["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
+    const core::Json Inspect = InspectTimelines();
+    CHECK(Inspect["timelines"][usize{0}]["playing"].AsBool().value_or(false));
+    CHECK(Inspect["timelines"][usize{0}]["time_sec"].AsF32().value_or(0.0f) == 1.0f);
+    CHECK(Inspect["timelines"][usize{0}]["clip_ready"].AsBool().value_or(false));
+    CHECK(Inspect["audio_clock"]["sample_rate"].AsU32().value_or(0) == 48000u);
+    CHECK(Inspect["audio_clock"]["frames"].AsU64().value_or(0) > 0u);
 
     // Seek and pause; the seek lands on the next tick and the time then holds.
     const core::Json Seek = Call(
@@ -601,14 +607,11 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
     REQUIRE(Engine.StepFrames(5) == 5ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 3.0f);
     CHECK(GetTimelineRun(Engine, S).SeekCount == 1u);
-    CHECK_FALSE(Call("timeline_inspect", core::Json::MakeObject())["result"]["playing"].AsBool().value_or(true));
+    CHECK_FALSE(InspectTimelines()["timelines"][usize{0}]["playing"].AsBool().value_or(true));
 
     REQUIRE(SetPlaying(true).Contains("result"));
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == Catch::Approx(3.1f).margin(1e-5f));
-
-    // A target without a Timeline is refused.
-    CHECK(Call("timeline_inspect", {{"name", "TimelineCamera"}}).Contains("error"));
 
     Engine.Shutdown();
 }
