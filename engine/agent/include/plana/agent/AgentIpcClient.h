@@ -27,6 +27,9 @@ public:
 
     // Opens the connection and sends `agent.auth`; false (with GetLastError) when either step fails.
     [[nodiscard]] bool Connect(u16 Port, std::string_view Host = "127.0.0.1");
+    // Connects to the newest running engine announced in the token directory (ListAnnouncedAgentPorts), skipping
+    // files a crashed engine left; false (with GetLastError) when no engine is running. `plana --connect-running`.
+    [[nodiscard]] bool ConnectToRunningEngine();
     // Opens the TCP connection only. The server answers nothing but `agent.auth` on it (protocol tests).
     [[nodiscard]] bool ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
     void Disconnect();
@@ -44,6 +47,9 @@ public:
     [[nodiscard]] core::Result<core::Json> Call(std::string_view Method, const core::Json& Params);
 
 private:
+    // Sends `agent.auth` on the open connection; disconnects (with GetLastError) when it is not accepted.
+    [[nodiscard]] bool Authenticate(std::string_view Token);
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

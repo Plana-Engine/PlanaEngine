@@ -153,12 +153,19 @@ i32 RunCli(
         }
     }
 
-    // 1. Remote attach mode (--connect-port <PORT>): bridge MCP or execute RPCs without booting a
+    // 1. Remote attach mode (--connect-port <PORT>, --connect-running): bridge MCP or execute RPCs without booting a
     // local Runtime.
-    if (Parsed->ConnectPort != 0) {
+    if (Parsed->ConnectPort != 0 || Parsed->ConnectRunning) {
         agent::AgentIpcClient Client;
         Client.SetAuthToken(Parsed->AgentToken);
-        if (!Client.Connect(Parsed->ConnectPort)) {
+        if (Parsed->ConnectRunning) {
+            // The MCP bridge starts without an engine and connects on the first tool call, so an agent session opened
+            // before the engine still reaches it.
+            if (!Parsed->RunMcpStdio && !Client.ConnectToRunningEngine()) {
+                std::cerr << Client.GetLastError() << '\n';
+                return 1;
+            }
+        } else if (!Client.Connect(Parsed->ConnectPort)) {
             std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed->ConnectPort << ": "
                       << Client.GetLastError() << '\n';
             return 1;
@@ -172,7 +179,10 @@ i32 RunCli(
             (void)_setmode(_fileno(stdin), _O_BINARY);
             (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
-            agent::McpServerBridge Bridge(Client);
+            agent::McpServerBridge Bridge(
+                Client,
+                Parsed->ConnectRunning ? agent::McpReconnect::RunningEngine : agent::McpReconnect::Never
+            );
             const i32 Rc = Bridge.RunStreamLoop(std::cin, std::cout);
             core::Logger::SetConsoleEnabled(PreviousConsole);
             return Rc;

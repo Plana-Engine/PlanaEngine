@@ -11,13 +11,20 @@ namespace plana::agent {
 
 class AgentIpcClient;
 
+// What the remote bridge does when a tool call finds its client disconnected.
+enum class McpReconnect : u8 {
+    Never,  // the call fails (`--connect-port`: one engine, named by its port)
+    RunningEngine,  // AgentIpcClient::ConnectToRunningEngine first (`--connect-running`), so a restarted engine is
+                    // found
+};
+
 // Standard Model Context Protocol (MCP) JSON-RPC 2.0 Server Bridge.
 // Supports both in-process Runtime execution (via AgentDispatcher) and remote IPC forwarding (via
 // AgentIpcClient) over newline-delimited stdio or Content-Length framed streams.
 class McpServerBridge {
 public:
     explicit McpServerBridge(AgentDispatcher& InDispatcher);
-    explicit McpServerBridge(AgentIpcClient& InRemoteClient);
+    McpServerBridge(AgentIpcClient& InRemoteClient, McpReconnect InReconnect);
 
     // Processes a single MCP JSON-RPC 2.0 message; returns null json for notifications.
     [[nodiscard]] core::Json HandleMessage(const core::Json& Message);
@@ -32,6 +39,7 @@ private:
 
     AgentDispatcher* LocalDispatcher = nullptr;
     AgentIpcClient* RemoteClient = nullptr;
+    McpReconnect Reconnect = McpReconnect::Never;
     std::vector<AgentToolSpecification> ToolCatalog;
     bool InitializedHandshake = false;
 };

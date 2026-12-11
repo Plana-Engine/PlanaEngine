@@ -441,6 +441,18 @@ constexpr std::array<LaunchFlag, 35> LaunchFlagTable = {
         },
     },
     LaunchFlag{
+        .Name = "--connect-running",
+        .ValueName = "",
+        .Help = "Like --connect-port, to the newest engine running on this machine (a window\n"
+                "run serves agents); with --mcp it finds the engine again after a restart",
+        .Group = Agent,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.ConnectRunning = true;
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--agent-token",
         .ValueName = "<TOKEN>",
         .Help = "Token for --connect-port (default: PLANA_AGENT_TOKEN or the token file the\n"
@@ -541,6 +553,9 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
     if (WritesImages) {
         Options.Render = true;
     }
+    if (Options.ConnectRunning && Options.ConnectPort != 0u) {
+        return core::Fail(core::ErrorCode::Refused, "--connect-running finds the engine itself; drop --connect-port");
+    }
     if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -610,6 +625,11 @@ core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, La
     }
     if (core::Result<void> Resolved = ResolveOptions(Options); !Resolved) {
         return core::Fail(std::move(Resolved).error());
+    }
+    // A development window serves agents, so a separately opened one finds it (--connect-running); shipping never does.
+    if (Build == LaunchBuild::Development && Options.Mode == runtime::RuntimeMode::Window &&
+        !Options.AgentPort.has_value()) {
+        Options.AgentPort = 0;
     }
     return Options;
 }
