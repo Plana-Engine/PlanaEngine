@@ -23,6 +23,8 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/rhi/Device.h"
@@ -41,6 +43,8 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
+    gameplay::RegisterInteractionTypes(TargetWorld);
+    gameplay::RegisterKinematicMoverTypes(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -279,6 +283,14 @@ RenderTuningStore& Runtime::GetRenderTuning() noexcept {
 
 const RenderTuningStore& Runtime::GetRenderTuning() const noexcept {
     return Self->RenderTuning;
+}
+
+RenderQualityTuningStore& Runtime::GetRenderQualityTuning() noexcept {
+    return Self->RenderQualityTuning;
+}
+
+const RenderQualityTuningStore& Runtime::GetRenderQualityTuning() const noexcept {
+    return Self->RenderQualityTuning;
 }
 
 ToonTuningStore& Runtime::GetToonTuning() noexcept {
@@ -985,6 +997,7 @@ core::Json Runtime::Inspect() const {
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
         {"render_tuning", Self->RenderTuning.Inspect()},
+        {"render_quality", Self->RenderQualityTuning.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},

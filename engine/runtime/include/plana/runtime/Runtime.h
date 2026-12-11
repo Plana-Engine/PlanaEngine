@@ -400,6 +400,8 @@ public:
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] RenderTuningStore& GetRenderTuning() noexcept;
     [[nodiscard]] const RenderTuningStore& GetRenderTuning() const noexcept;
+    [[nodiscard]] RenderQualityTuningStore& GetRenderQualityTuning() noexcept;
+    [[nodiscard]] const RenderQualityTuningStore& GetRenderQualityTuning() const noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
@@ -421,7 +423,8 @@ public:
     [[nodiscard]] core::Json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
-    // times and "engine" / "render" Tuning. Format and limits: ARCHITECTURE 3.6 (Capture Metadata).
+    // times, "engine" / "render" Tuning and the "render_quality" profile in use. Format and limits: ARCHITECTURE 3.6
+    // (Capture Metadata).
     [[nodiscard]] core::Json BuildCaptureMetadata();
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
     // since the scene last started (load, reload, clear or a replay start), up to an hour; nothing is written until

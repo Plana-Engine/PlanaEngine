@@ -50,6 +50,7 @@ public:
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
         const RenderTuningStore& RenderTuning;
+        const RenderQualityTuningStore& RenderQualityTuning;
         const ToonTuningStore& ToonTuning;
         const PostProcessTuningStore& PostProcessTuning;
         const EnvironmentTuningStore& EnvironmentTuning;
