@@ -23,6 +23,7 @@
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/particles/ParticleSimulation.h"
@@ -69,6 +70,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
+    AddModule(gameplay::AddGameStateSystems(Self->Systems));
     AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
@@ -107,6 +109,9 @@ bool Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
+         // StateTransition: the game state moves; the state left loses its DespawnOnExit entities.
+         "gameplay.state_transition",
+         "gameplay.despawn_on_exit",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "runtime.camera_focus",
@@ -122,7 +127,11 @@ bool Runtime::RegisterEngineSystems() {
         (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (AllAdded && Module != nullptr) {
-        gameplay::GameSystemRegistrar Registrar(Self->Systems, std::format("{}.", Module->GetName()));
+        gameplay::GameSystemRegistrar Registrar(
+            Self->Systems,
+            std::format("{}.", Module->GetName()),
+            std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
+        );
         if (const core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
             PLANA_LOG_ERROR(
                 Runtime,

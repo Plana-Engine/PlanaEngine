@@ -1,0 +1,164 @@
+#include "plana/gameplay/GameState.h"
+
+#include <algorithm>
+#include <format>
+#include <set>
+#include <utility>
+#include <vector>
+
+#include "plana/core/Log.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/World.h"
+
+namespace plana::gameplay {
+
+bool GameStateResource::Has(std::string_view State) const {
+    return std::ranges::find(States, State) != States.end();
+}
+
+const core::TypeDescriptor& GameStateResource::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameStateResource>("GameState", "The game's flow state (menu, playing, game over)")
+            .Field("States", &GameStateResource::States, core::FieldFlags::Default, "Every state of the game, in order")
+            .Field("Initial", &GameStateResource::Initial, core::FieldFlags::Default, "State the first tick enters")
+            .Field("Current", &GameStateResource::Current, core::FieldFlags::Default, "State the game is in")
+            .Field("Exited", &GameStateResource::Exited, core::FieldFlags::Default, "State left this tick")
+            .Field("Entered", &GameStateResource::Entered, core::FieldFlags::Default, "State entered this tick")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& GameStateChangeRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameStateChangeRequest>("GameStateChangeRequest", "Moves the game to another flow state")
+            .Field(
+                "Next",
+                &GameStateChangeRequest::Next,
+                core::FieldFlags::Default,
+                "State to enter: a name from GameState.States"
+            )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<DespawnOnExitComponent>(
+            "DespawnOnExit",
+            "Despawns the entity and its children when the game leaves a flow state"
+        )
+            .Field(
+                "State",
+                &DespawnOnExitComponent::State,
+                core::FieldFlags::Default,
+                "Game state (a name from GameState.States) whose end removes the entity"
+            )
+            .Build();
+    return Descriptor;
+}
+
+void RegisterGameStateTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<DespawnOnExitComponent>();
+    TargetWorld.RegisterRequest<GameStateChangeRequest>();
+}
+
+core::Result<void> SetGameStates(world::World& TargetWorld, std::vector<std::string> StateNames, std::string Initial) {
+    if (TargetWorld.TryGetResource<GameStateResource>() != nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the game already registered its game state; a game has one");
+    }
+    if (StateNames.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a game state enum needs at least one state");
+    }
+    if (const std::set<std::string> Unique(StateNames.begin(), StateNames.end()); Unique.size() != StateNames.size()) {
+        return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
+    }
+    if (std::ranges::find(StateNames, Initial) == StateNames.end()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("initial game state '{}' is not one of the states", Initial)
+        );
+    }
+    TargetWorld.SetResource(GameStateResource{.States = std::move(StateNames), .Initial = std::move(Initial)});
+    return {};
+}
+
+namespace {
+
+using StateTransitionWorld = world::
+    SystemWorld<world::Reads<>, world::Writes<GameStateResource>, world::Sends<>, world::Takes<GameStateChangeRequest>>;
+
+void TransitionGameState(StateTransitionWorld& World) {
+    std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
+    GameStateResource* const State = World.TryGetResource<GameStateResource>();
+    if (State == nullptr) {
+        if (!Requests.empty()) {
+            PLANA_LOG_WARN(Gameplay, "GameStateChangeRequest dropped: the game registered no game state");
+        }
+        return;
+    }
+    State->Exited.clear();
+    State->Entered.clear();
+    if (State->Current.empty()) {
+        State->Current = State->Initial;
+        State->Entered = State->Initial;
+        return;
+    }
+    if (Requests.empty()) {
+        return;
+    }
+    if (Requests.size() > 1) {
+        PLANA_LOG_WARN(
+            Gameplay,
+            "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
+            Requests.size(),
+            Requests.back().Next
+        );
+    }
+    const std::string& Next = Requests.back().Next;
+    if (!State->Has(Next)) {
+        PLANA_LOG_ERROR(Gameplay, "GameStateChangeRequest to unknown state '{}' refused", Next);
+        return;
+    }
+    if (Next == State->Current) {
+        return;
+    }
+    State->Exited = std::exchange(State->Current, Next);
+    State->Entered = Next;
+}
+
+using DespawnOnExitWorld = world::SystemWorld<world::Reads<GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
+
+void DespawnOnExit(DespawnOnExitWorld& World) {
+    const GameStateResource* const State = World.TryGetResource<GameStateResource>();
+    if (State == nullptr || State->Exited.empty()) {
+        return;
+    }
+    World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {
+        if (Despawn.State == State->Exited) {
+            World.GetCommands().Despawn(Entity);
+        }
+    });
+}
+
+}  // namespace
+
+core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "gameplay.state_transition", .Stage = world::SystemStage::StateTransition},
+                &TransitionGameState
+            )
+        );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "gameplay.despawn_on_exit", .Stage = world::SystemStage::StateTransition},
+            &DespawnOnExit
+        )
+    );
+}
+
+}  // namespace plana::gameplay

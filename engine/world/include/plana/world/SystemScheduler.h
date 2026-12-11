@@ -23,7 +23,7 @@ namespace plana::world {
 class World;
 
 // The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
-// Input..Animation run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
+// Input..StateTransition run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
 enum class SystemStage : u8 {
     Input = 0,
     PrePhysics = 1,
@@ -31,8 +31,11 @@ enum class SystemStage : u8 {
     TransformSync = 3,
     PostPhysics = 4,
     Animation = 5,
-    RenderSync = 6,
-    Render = 7,
+    // Game flow state changes (plana/gameplay/GameState.h): the last fixed-tick stage, so a tick's systems all ran in
+    // one state and the next tick starts in the new one.
+    StateTransition = 6,
+    RenderSync = 7,
+    Render = 8,
 };
 
 // What drives a stage: the fixed simulation tick or the rendered frame (the caller of RunStage keeps to it).
@@ -58,6 +61,7 @@ struct StageRules {
         case SystemStage::TransformSync:
         case SystemStage::PostPhysics:
         case SystemStage::Animation:
+        case SystemStage::StateTransition:
             return StageRules{.Clock = StageClock::FixedTick, .ChangesStructure = true};
         case SystemStage::RenderSync:
         case SystemStage::Render:
