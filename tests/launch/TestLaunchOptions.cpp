@@ -152,6 +152,15 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--connect-port", "19777"}).Options.ConnectPort == 19777u);
         CHECK_FALSE(Parse({"--connect-port", "0"}).Ok);
         CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
+        CHECK(Parse({"--connect-running", "--mcp"}).Options.ConnectRunning);
+        CHECK(Parse({"--connect-running", "--connect-port", "19777"}).Code == plana::core::ErrorCode::Refused);
+    }
+    SECTION("a development window serves agents on a free port so a separate agent finds it; headless does not") {
+        CHECK(Parse({"--window"}).Options.AgentPort == std::optional<plana::u16>{0});
+        CHECK(Parse({"--devtools"}).Options.AgentPort == std::optional<plana::u16>{0});
+        CHECK(Parse({"--window", "--agent-port", "19777"}).Options.AgentPort == std::optional<plana::u16>{19777});
+        CHECK_FALSE(Parse({}).Options.AgentPort.has_value());
+        CHECK_FALSE(Parse({"--window"}, LaunchBuild::Shipping).Options.AgentPort.has_value());
     }
     SECTION("--log-level takes a level or Category=level") {
         const ParseOutcome Levels = Parse({"--log-level", "warn", "--log-level", "Physics=debug"});
