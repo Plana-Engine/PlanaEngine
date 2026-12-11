@@ -6,6 +6,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/render/DecalPlan.h"
 #include "plana/render/GoldenImage.h"
@@ -143,6 +144,12 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     SimWorld.TryGet<world::DecalComponent>(Green)->SortOrder = 2;
     const core::Vec3 GreenOnTop = MeanLitColor(Capture(), Plain);
     CHECK(GreenOnTop.g > GreenOnTop.r);
+
+    // The render quality tier's decal budget: none drawn at 0, both again at the default.
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"max_decals", 0}}, "High"));
+    CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"max_decals", 256}}, "High"));
+    CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
     CHECK(SimWorld.Despawn(Green));
 
     // Opacity 0, a projection along the floor (the floor faces away from it) or no decal leave the floor as it was.

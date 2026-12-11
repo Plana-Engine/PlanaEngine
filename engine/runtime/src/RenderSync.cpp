@@ -288,6 +288,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+    Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.QualityParams.MaxDecals, 0, 4096));
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DecalComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,

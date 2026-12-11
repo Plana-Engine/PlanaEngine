@@ -240,7 +240,8 @@ const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "RenderQualityTuningParams",
-            "What one render quality tier spends: local shadows, screen-space reflections and mesh LOD distances."
+            "What one render quality tier spends: local shadows, screen-space reflections, decals and mesh LOD "
+            "distances."
         )
             .Field(
                 "LocalShadowMaxLights",
@@ -264,6 +265,13 @@ const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
                 "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
                 "ray misses, reflection probes and the sky IBL stay"
             )
+            .Field(
+                "MaxDecals",
+                &Self::MaxDecals,
+                core::FieldFlags::Default,
+                "Decals drawn per frame, the nearest to the camera first (0..4096)"
+            )
+            .Range(0.0, 4096.0)
             .Field(
                 "MeshLodBias",
                 &Self::MeshLodBias,
