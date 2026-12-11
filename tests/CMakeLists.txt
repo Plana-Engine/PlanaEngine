@@ -26,6 +26,7 @@ add_library(plana_tests_objects OBJECT
     core/TestByteIo.cpp
     core/TestResult.cpp
     core/TestSharedHelpers.cpp
+    core/TestStringId.cpp
     core/TestUnitSuffixes.cpp
     core/TestUiDrawList.cpp
     asset/TestAsset.cpp
