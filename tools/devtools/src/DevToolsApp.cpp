@@ -390,7 +390,7 @@ struct DevToolsSession::ImplState {
     bool InitialSelectionDone = false;
     // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
     bool PlayedSinceOpen = true;
-    // The View > Show flags F7 turned off, turned back on by the next F7.
+    // The View > Show flags F6 turned off, turned back on by the next F6.
     DebugDrawFlags HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
@@ -548,7 +548,7 @@ struct DevToolsSession::ImplState {
         (void)LoadSceneAndResetSelection(ScenePath);
     }
 
-    // Shift+F5 / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
+    // Esc / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
     // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
     void StopPlay() {
         ViewportFocused = false;
@@ -787,7 +787,7 @@ struct DevToolsSession::ImplState {
         return PlayedSinceOpen ? DevToolsPlayState::Paused : DevToolsPlayState::Editing;
     }
 
-    // F6 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
+    // F9 / Simulation > Step 1 Tick: freezes a running simulation, then advances one fixed tick per press.
     void StepOneTick() {
         if (!RuntimePtr->IsSimulationPaused()) {
             RuntimePtr->SetSimulationPaused(true);
@@ -1149,7 +1149,6 @@ struct DevToolsSession::ImplState {
                 return;
             case DevToolsCommand::StepBackOneTick:
             case DevToolsCommand::RenameSelected:
-            case DevToolsCommand::ToggleEject:
             case DevToolsCommand::FocusSelection:
             case DevToolsCommand::Undo:
             case DevToolsCommand::Redo:
@@ -1269,7 +1268,7 @@ struct DevToolsSession::ImplState {
     static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
 
     // Play / Pause, Stop and Step buttons with the current state in the Menu Bar, as on an editor's toolbar. They run
-    // the same commands as their keys (F5, Shift+F5, F6).
+    // the same commands as their keys (F8, Esc, F9).
     void DrawPlayControls() {
         ImGui::Separator();
         const DevToolsPlayState State = CurrentPlayState();
@@ -1290,7 +1289,7 @@ struct DevToolsSession::ImplState {
                 TransportIcon::Stop,
                 Neutral,
                 std::format(
-                    "Stop: end play and reopen the scene as its file has it, paused ({} or Shift+F5)",
+                    "Stop: end play and reopen the scene as its file has it, paused ({})",
                     ShortcutLabel(DevToolsCommand::StopPlay)
                 )
             )) {
@@ -1363,7 +1362,6 @@ struct DevToolsSession::ImplState {
             // Pauses first when running, so the first press freezes the frame and later presses advance it.
             CommandMenuItem("Step 1 Tick", DevToolsCommand::StepOneTick);
             CommandMenuItem("Step Back 1 Tick", DevToolsCommand::StepBackOneTick);
-            CommandMenuItem("Eject / Possess", DevToolsCommand::ToggleEject);
             ImGui::Separator();
             CommandMenuItem("Slower", DevToolsCommand::PlaySlower);
             CommandMenuItem("Faster", DevToolsCommand::PlayFaster);

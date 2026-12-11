@@ -39,7 +39,6 @@ enum class DevToolsCommand : u8 {
     StepOneTick,
     StepBackOneTick,
     RenameSelected,
-    ToggleEject,
     CycleVisualization,
     ToggleDebugDraw,
     FocusSelection,
@@ -71,13 +70,13 @@ struct DevToolsShortcut {
 // The one list of DevTools keys: DevToolsSession dispatches from it, the menus take their labels from it and the
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Only rows marked
 // InTextInput work while a text box has focus.
-// Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
-// reject them): F1 help, F2 rename, F3 next visualization mode, F4 / F5 / F6 step back / play-pause / step,
-// Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the
-// player, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts "Window"
-// row). F9 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break play /
-// pause, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
+// Function keys belong to the engine and DevTools, never to games (input_actions files reject them): F1 help, F2
+// rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
+// play / pause, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts
+// "Window" row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break
+// play / pause too, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
+// Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
@@ -93,12 +92,32 @@ inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::CycleVisualization,
      .Chord = {.Key = ImGuiKey_F3},
      .Action = "Next visualization mode (View > Visualization Mode)"},
+    {.Command = DevToolsCommand::ReloadAll,
+     .Chord = {.Key = ImGuiKey_F5},
+     .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
+    // The second binding, as in most editors and browsers (the menus show the first row of a command).
+    {.Command = DevToolsCommand::ReloadAll,
+     .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
+     .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
+    {.Command = DevToolsCommand::ToggleDebugDraw,
+     .Chord = {.Key = ImGuiKey_F6},
+     .Action = "Debug drawing on / off (View > Show: colliders, skeleton, ...)"},
     {.Command = DevToolsCommand::StepBackOneTick,
-     .Chord = {.Key = ImGuiKey_F4},
+     .Chord = {.Key = ImGuiKey_F7},
      .Repeat = true,
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots)"},
-    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F5}, .Action = "Play / pause simulation"},
+    // F8 freezes the scene where it is to look around it; F8 again plays on.
+    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
+    // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
+    // the game. Shipping games keep Esc.
+    {.Command = DevToolsCommand::StopPlay,
+     .Chord = {.Key = ImGuiKey_Escape},
+     .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
+    {.Command = DevToolsCommand::StepOneTick,
+     .Chord = {.Key = ImGuiKey_F9},
+     .Repeat = true,
+     .Action = "Step 1 tick (pauses first; hold to repeat)"},
     // Unreal's Play key, as a second binding (the menus show the first row of a command).
     {.Command = DevToolsCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_P, .Alt = true},
@@ -106,27 +125,6 @@ inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_Pause},
      .Action = "Play / pause simulation (Pause/Break key)"},
-    // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
-    // the game. Shift+F5 (Visual Studio's Stop Debugging) is the second binding. Shipping games keep Esc.
-    {.Command = DevToolsCommand::StopPlay,
-     .Chord = {.Key = ImGuiKey_Escape},
-     .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
-    {.Command = DevToolsCommand::StopPlay,
-     .Chord = {.Key = ImGuiKey_F5, .Shift = true},
-     .Action = "Stop: reopen the scene from its file, paused"},
-    {.Command = DevToolsCommand::StepOneTick,
-     .Chord = {.Key = ImGuiKey_F6},
-     .Repeat = true,
-     .Action = "Step 1 tick (pauses first; hold to repeat)"},
-    {.Command = DevToolsCommand::ToggleDebugDraw,
-     .Chord = {.Key = ImGuiKey_F7},
-     .Action = "Debug drawing on / off (View > Show: colliders, skeleton, ...)"},
-    // As in Unreal's Play In Editor: the game keeps running while a free-fly viewer replaces the game camera and the
-    // mouse is free to pick; pressed again, the player gets control back. Needs a viewer camera apart from the game's.
-    {.Command = DevToolsCommand::ToggleEject,
-     .Chord = {.Key = ImGuiKey_F8},
-     .Planned = true,
-     .Action = "Eject from the player / possess it again"},
     {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
     {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
     // Planned with the edit command layer (one command for people and the AI, one undo history) and a
@@ -145,9 +143,6 @@ inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_Delete},
      .Planned = true,
      .Action = "Delete the selected entity"},
-    {.Command = DevToolsCommand::ReloadAll,
-     .Chord = {.Key = ImGuiKey_R, .Ctrl = true},
-     .Action = "Reload all: re-read every watched file and the asset manifest (when Hot Reload missed a change)"},
     {.Command = DevToolsCommand::NewAiChat,
      .Chord = {.Key = ImGuiKey_N, .Ctrl = true},
      .InTextInput = true,

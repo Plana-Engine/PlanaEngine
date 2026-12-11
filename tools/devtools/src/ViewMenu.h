@@ -12,7 +12,7 @@ namespace plana::devtools {
 // the render Tuning is saved for another change.
 void DrawViewMenu(runtime::RenderTuningStore& Tuning);
 
-// The View > Show debug-draw flags, as a set F7 turns off and back on.
+// The View > Show debug-draw flags, as a set F6 turns off and back on.
 struct DebugDrawFlags {
     bool PhysicsColliders = false;
     bool PhysicsContacts = false;
@@ -22,7 +22,7 @@ struct DebugDrawFlags {
     bool WorldOriginAxes = false;
 };
 
-// F7: any debug drawing on -> all off (remembered in Hidden); all off -> the remembered set back on, or physics
+// F6: any debug drawing on -> all off (remembered in Hidden); all off -> the remembered set back on, or physics
 // colliders and the humanoid skeleton when nothing was remembered.
 void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidden);
 

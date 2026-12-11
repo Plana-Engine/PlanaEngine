@@ -196,12 +196,24 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         });
     };
     for (const std::string_view Keys :
-         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",   "Ctrl+D",
-          "Delete", "Ctrl+S", "F4",     "F5",     "Alt+P",  "Pause",  "Escape",   "Shift+F5",
-          "F6",     "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
+         {"F1",    "F2",    "F3",     "F7", "F",  "Ctrl+Z", "Ctrl+Y", "Ctrl+D", "Delete", "Ctrl+S",   "F9", "F5",
+          "Alt+P", "Pause", "Escape", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
+    // The function keys run what the owner picked (F5 reload, F6 debug drawing, F7 / F9 step back / forward, F8 play /
+    // pause).
+    const auto RowStartsWith = [&](std::string_view Keys, std::string_view ActionStart) {
+        return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
+            return Row.Group == "DevTools" && Row.Keys == Keys && Row.Action.starts_with(ActionStart);
+        });
+    };
+    REQUIRE(RowStartsWith("F5", "Reload all"));
+    REQUIRE(RowStartsWith("F6", "Debug drawing"));
+    REQUIRE(RowStartsWith("F7", "Step back 1 tick"));
+    REQUIRE(RowStartsWith("F8", "Play / pause"));
+    REQUIRE(RowStartsWith("Escape", "Stop"));
+    REQUIRE(RowStartsWith("F9", "Step 1 tick"));
     for (const std::string_view Keys : {"Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7"}) {
         INFO(Keys);
         REQUIRE(HasRow("View", Keys));
@@ -463,7 +475,7 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
-    // Stop (Shift+F5) while playing: the scene file reopens, paused, and the state is Editing again.
+    // Stop (Esc) while playing: the scene file reopens, paused, and the state is Editing again.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     Session.InjectStopKey();
