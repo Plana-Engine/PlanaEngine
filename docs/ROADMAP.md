@@ -534,6 +534,7 @@ flowchart TB
   - `plana::net`: `INetTransport` 추상화(실제 UDP 소켓 + 단일 PC 디버깅·자동 테스트용 지연/손실 주입 인메모리 루프백), 안정 `NetId` 매핑 및 리플렉션 `Replicated` 속성 기반 엔티티 상태 직렬화/복제
   - **복제 엔티티 `Uuid`**: 서버가 만든 엔티티는 서버의 `Uuid`를 그대로 쓰고, 클라이언트가 예측으로 직접 만드는 엔티티는 `World::SetUuidNamespace(피어 번호)`로 서버 수열과 겹치지 않게 만든 뒤 서버 확인 시 서버 엔티티로 맞춥니다(ARCHITECTURE 3.5 원칙 2).
   - `InputFrame` 스트림 전송, 서버 권위 시뮬레이션 + 보행 캐릭터 클라이언트 예측/보정(Reconciliation, M21 틱 스냅샷·입력 기록·재시뮬레이션 재사용) 및 원격 엔티티 스냅샷 보간
+  - **접속한 플레이어의 참가**: 접속한 클라이언트마다 엔진이 다음 플레이어 슬롯을 참가시키고, 게임은 한 명일 때와 같은 `AddOnPlayerJoined` 시스템(`FindPlayerStart` + `Commands::SpawnPrefab`)으로 그 캐릭터를 비어 있는 `PlayerStart`에 만듭니다(ARCHITECTURE 3.5 "플레이어 참가와 스폰").
   - 자동 테스트용 Headless 서버·클라이언트(`PLANA_HEADLESS_ONLY`) 통합/패킷 손실 시뮬레이션 테스트
 - **완료 조건 (Exit Criteria)**
   - 리슨 서버 1대 + 클라이언트 3대가 테스트 장소를 보행·상호작용하며 예측/보정과 보간 검증 통과

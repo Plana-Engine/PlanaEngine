@@ -366,6 +366,13 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
   씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
+- **플레이어 참가와 스폰**: 씬 파일은 플레이어(`gameplay::PlayerComponent`)를 담지 않고, 캐릭터가 설 자리(`PlayerStart`)만 담습니다.
+  같은 씬을 한 명이든 여럿이든, 다시 하기든 그대로 쓰고 나중에 접속한 플레이어도 같은 길로 들어오게 하려는 구조입니다.
+  씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템(일시정지 중에도 돔)에서 캐릭터를 줍니다.
+  스폰하는 길은 하나입니다: `FindPlayerStart`로 빈 자리를 찾고, 다른 스폰과 같은 `Commands::SpawnPrefab`으로 만들고, 게임이 `Player.Controlled`와 카메라 리그의 `Target`을 같은 곳에서 함께 씁니다.
+  "조종하는 것이 없음"은 `Resolve(Controlled)`가 무효라는 한 가지 뜻입니다(비어 있든, 사라진 엔티티를 가리키든).
+  씬에 놓인 캐릭터는 아무도 조종하지 않고, 엔진은 씬 캐릭터를 자동으로 조종시키지 않습니다.
+  실행 중에 만들어진 엔티티(`RuntimeSpawned`: 프리팹 스폰과 엔진의 플레이어)는 씬 저장에서 빠지고, 그들을 가리키는 링크는 빈 값으로 저장됩니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
   컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").
