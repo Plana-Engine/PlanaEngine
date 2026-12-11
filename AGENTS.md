@@ -118,6 +118,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Namespaces and directories are `lower_case` and match the CMake target.
   A constructor parameter that would shadow a member takes the `In` prefix (`Skeleton(InSkeleton)`); narrowing conversions are written as `static_cast`; angular velocities stay `f32`.
   Checked part: case, `Plana`/`plana_` prefixes, abbreviations (`BANNED_ABBREVIATIONS` in `cmake/CheckStyle.cmake`, `scripts/check_python_names.py`), unit suffixes on reflected fields (`tests/core/TestUnitSuffixes.cpp`), `core::Degrees`/`core::Radians` angles, fixed-width integers (`i32`, `u8`, `usize`; clang-tidy `custom-fixed-width-integers`), suffix synonyms (`cmake/CheckArchitecture.cmake`), `-Wshadow`/`-Wconversion`; each failure names the replacement.
+- **Names Are StringIds** (`string-ids`): A name that code compares or looks up (input actions, tuning profiles, animation states, systems, component, request and message types) is a `core::StringId`: `"jump"_id` in code, `core::StringId::FromText` for names read from data.
+  Paths, log lines and text shown on screen stay `std::string`; a closed set of names the engine knows is an enum.
+  Checked part: a `std::string` never converts to a `StringId` (compile error).
 - **Local-Only Content** (`local-only-content`): Assets whose license forbids redistribution and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files.
   Each asset folder keeps the source readme and license.
   Tests and scripts that need them `SKIP` when missing; `scripts/smoke_scenes.ps1` opens local scenes after every Windows build (ARCHITECTURE 4.1).

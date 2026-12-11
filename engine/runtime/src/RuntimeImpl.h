@@ -77,6 +77,7 @@ struct Runtime::Impl {
     world::SystemScheduler Systems;
     RenderTuningStore RenderTuning;
     runtime::RenderTuningService RenderTuningService{.Store = &RenderTuning};
+    RenderQualityTuningStore RenderQualityTuning;
     ToonTuningStore ToonTuning;
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
@@ -152,6 +153,7 @@ struct Runtime::Impl {
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
         .RenderTuning = RenderTuning,
+        .RenderQualityTuning = RenderQualityTuning,
         .ToonTuning = ToonTuning,
         .PostProcessTuning = PostProcessTuning,
         .EnvironmentTuning = EnvironmentTuning,

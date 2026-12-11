@@ -1,6 +1,5 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
-#include <array>
 #include <span>
 #include <utility>
 
@@ -29,13 +28,9 @@ void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
         if (!Contact.IsTriggerOverlap) {
             continue;
         }
-        const world::EntityId EntityA = WorldRef.Resolve(Contact.EntityA);
-        const world::EntityId EntityB = WorldRef.Resolve(Contact.EntityB);
-        const std::array<std::pair<world::EntityId, world::EntityId>, 2> RunnerGoalPairs{{
-            {EntityA, EntityB},
-            {EntityB, EntityA},
-        }};
-        for (const auto& [RunnerEntity, GoalEntity] : RunnerGoalPairs) {
+        for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
+            const world::EntityId RunnerEntity = Side.Mine;
+            const world::EntityId GoalEntity = Side.Other;
             auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(RunnerEntity);
             const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
             if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {

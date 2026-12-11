@@ -191,6 +191,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
         CHECK(Metadata["tuning"]["engine"].Contains("camera_move_speed"));
+        CHECK(Metadata["tuning"]["render"]["quality"] == "High");
+        CHECK(Metadata["tuning"]["render_quality"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
