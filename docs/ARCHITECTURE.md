@@ -213,7 +213,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **Visualization mode (뷰포트 분석 모드)** `[완료: 22개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
-  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 메시 LOD, 로컬 그림자 예산, 화면 공간 반사 품질, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
+  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 품질 단계, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
+  프레임 시간과 메모리를 화질과 바꾸는 값(로컬 그림자 예산, 화면 공간 반사 품질, 메시 LOD 거리)은 품질 단계 `Low`·`Medium`·`High`·`Ultra`(낮음·중간·높음·최고)마다 `"render_quality"` 도메인(`RenderQualityTuningParams`, `content/config/render_quality.json`)의 같은 이름 프로필에 있고, `"render"`의 `quality`가 그중 하나를 고릅니다.
+  비용이 드는 새 렌더 기능은 이 프로필에 필드를 더하고 네 단계의 값을 모두 정합니다(`High`는 코드 기본값, 나머지는 파일이 모든 필드를 적는지 테스트가 확인).
   씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
   카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
   렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
@@ -472,7 +474,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 [tests/scenes/](../tests/scenes)에 두고, `content/scenes/`에는 사람이 열어 보는 씬만 둡니다.
 - **시각 검증 파이프라인** `[완료 M1]`: 테스트 씬을 Headless로 렌더링해 골든 이미지와 비교하고 CI가 판정합니다.
-- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, `"engine"`·`"render"` Tuning)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
+- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, `"engine"`·`"render"` Tuning, 쓰인 `"render_quality"` 프로필)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
 - **입력 리플레이 (Input Replay)** `[완료]`: 시작 상태와 틱마다 풀린 입력 액션만 기록해(3.5 원칙 3) `replay_save`/`replay_play`로 같은 장면을 다시 돌리고, 끝 상태 해시로 같은지 확인합니다.
 - **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다.
   `--frame-rate <HZ>`는 틱(60Hz)과 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).

@@ -283,6 +283,14 @@ const RenderTuningStore& Runtime::GetRenderTuning() const noexcept {
     return Self->RenderTuning;
 }
 
+RenderQualityTuningStore& Runtime::GetRenderQualityTuning() noexcept {
+    return Self->RenderQualityTuning;
+}
+
+const RenderQualityTuningStore& Runtime::GetRenderQualityTuning() const noexcept {
+    return Self->RenderQualityTuning;
+}
+
 ToonTuningStore& Runtime::GetToonTuning() noexcept {
     return Self->ToonTuning;
 }
@@ -987,6 +995,7 @@ core::Json Runtime::Inspect() const {
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
         {"render_tuning", Self->RenderTuning.Inspect()},
+        {"render_quality", Self->RenderQualityTuning.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},
