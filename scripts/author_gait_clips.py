@@ -19,8 +19,11 @@ import gzip
 import json
 import math
 import pathlib
+import sys
 
-from retarget_humanoid_clips import (
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+from retarget_humanoid_clips import (  # noqa: E402
     HUMANOID_ORDER,
     HUMANOID_PARENT,
     STANDING_HIPS_NORMALIZED,

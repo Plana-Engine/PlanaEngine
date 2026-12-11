@@ -94,6 +94,39 @@ bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
         );
         return false;
     }
+    return Authenticate(Token);
+}
+
+bool AgentIpcClient::ConnectToRunningEngine() {
+    const std::filesystem::path Directory =
+        Impl->TokenDirectory.empty() ? GetDefaultAgentTokenDirectory() : std::filesystem::path(Impl->TokenDirectory);
+    // Each engine's own token file, never --agent-token or PLANA_AGENT_TOKEN: those name one engine, not every one.
+    for (const u16 Port : ListAnnouncedAgentPorts(Directory)) {
+        const std::filesystem::path TokenPath = GetAgentTokenFilePath(Directory, Port);
+        const std::string Token = ReadAgentTokenFile(TokenPath);
+        if (Token.empty()) {
+            continue;
+        }
+        if (!ConnectUnauthenticated(Port)) {
+            // Nothing listens: a crashed engine left the file (a server writes it only once it listens). Removing it
+            // spares the next search the refused connection, which takes about a second on Windows.
+            std::error_code RemoveError;
+            std::filesystem::remove(TokenPath, RemoveError);
+            continue;
+        }
+        if (Authenticate(Token)) {
+            return true;
+        }
+    }
+    Impl->LastError = std::format(
+        "no running PlanaEngine: open the engine or a game in a window (plana --window, --devtools or the launcher), "
+        "then call again (running engines announce themselves in {})",
+        Directory.string()
+    );
+    return false;
+}
+
+bool AgentIpcClient::Authenticate(std::string_view Token) {
     const core::Result<core::Json> Answer = Call(AgentAuthMethod, core::Json{{"token", Token}});
     const bool Sent = Answer.has_value();
     const core::Json Response = Sent ? *Answer : core::Json();

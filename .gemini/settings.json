@@ -16,5 +16,11 @@
         ]
       }
     ]
+  },
+  "mcpServers": {
+    "plana": {
+      "command": "python",
+      "args": ["-B", "scripts/plana_mcp.py"]
+    }
   }
 }

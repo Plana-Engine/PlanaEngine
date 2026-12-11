@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Types.h"
 
@@ -27,6 +28,9 @@ inline constexpr std::string_view AgentTokenDirectoryEnvironmentVar = "PLANA_AGE
 // `%LOCALAPPDATA%\PlanaEngine\agent` (Windows), `$XDG_RUNTIME_DIR/plana/agent`, or `~/.local/state/plana/agent`.
 [[nodiscard]] std::filesystem::path GetDefaultAgentTokenDirectory();
 [[nodiscard]] std::filesystem::path GetAgentTokenFilePath(const std::filesystem::path& Directory, u16 Port);
+// Ports of the agent servers whose token files are in Directory, the newest file first: how a client finds a running
+// engine without being told its port. A crashed engine leaves its file behind, so a listed port may refuse.
+[[nodiscard]] std::vector<u16> ListAnnouncedAgentPorts(const std::filesystem::path& Directory);
 
 // 64 lowercase hex characters (256 bits) from std::random_device.
 [[nodiscard]] std::string GenerateAgentAuthToken();

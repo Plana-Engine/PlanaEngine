@@ -452,13 +452,14 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   개발 빌드는 `plana::cli_lib`로 시작해 에이전트·MCP·DevTools·캡처를 붙이고, `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하며 표에서 개발 전용인 옵션을 거부합니다.
   `PLANA_SHIPPING` 구성은 `plana::agent`·`plana::devtools`·`plana::cli_lib`를 만들지 않습니다.
 - **MCP 서버 어댑터** `[완료 M2]`: RPC와 1:1로 대응하는 MCP 도구(`world_query`, `entity_spawn` 등)로 엔진을 직접 구동(`plana --mcp --render`)하거나 실행 중인 인스턴스에 원격 브리지(`plana --mcp --connect-port <PORT>`)로 붙습니다.
+  개발 빌드의 창 실행은 늘 에이전트 서버를 열어 토큰 파일로 알리고, DevTools 밖에서 이 리포지토리에 연 에이전트 세션은 `.mcp.json`(Codex·Gemini는 각자의 설정)의 `scripts/plana_mcp.py`가 띄우는 `plana --mcp --connect-running`으로 가장 최근에 실행된 엔진에 붙습니다(재시작 후 다시 찾음).
 - **DevTools AI 채팅 (주 작업 방식)** `[완료: 채팅 창·에이전트 중립 연결(ACP)·MCP 자동 연결·승인 버튼·재빌드 후 재시작 / 멈춘 자리에서 이어 하기는 M21 Fast Restart]`: DevTools 창이 사용자의 로컬 AI 코딩 에이전트를 Agent Client Protocol로 연결하고, 같은 엔진 인스턴스의 MCP 브리지를 넘깁니다.
   엔진은 LLM을 직접 부르지 않고 API 키도 다루지 않습니다.
   플레이 중 고치기 도구로 재빌드 후 재시작(`engine_rebuild_restart`), AI 답변 하나 되돌리기, 엔진 로그 읽기(`log_read`), 크래시 기록(`scratch/crashes/`)이 있습니다.
 - **IPC 연결 인증 & 경로 제한** `[완료 M7]`: 실행마다 만든 랜덤 토큰을 담은 `agent.auth`가 첫 메시지여야 하고, RPC의 파일 경로는 VFS 마운트 안의 논리 경로만 받습니다.
   위협 모델은 웹 페이지와 다른 OS 계정입니다.
 - **DevTools 통합 경계 & Scope Cap (`plana::devtools`)** `[부분: 도킹 뷰포트·리플렉션 Inspector 패널·Tuning 슬라이더·Content Browser 완료 / 에디터 명령 층 M21 · 플레이·편집 모드·피킹·3D 기즈모·사람 편집 UI M22 예정]`: DevTools는 실행 중인 게임 위에서 보고 고치는 도구이고, 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 편집하는 곳입니다.
-  대규모 저작은 에이전트·절차 생성기·Blender(에셋만, 씬은 만들지 않음)가 맡습니다.
+  대규모 저작은 에이전트(씬 JSON을 직접 고치거나 편집 명령으로)와 Blender(에셋만, 씬은 만들지 않음)가 맡고, 씬을 만드는 스크립트는 두지 않습니다.
   `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠지고, `core::UiDrawList`로 렌더 그래프에 그립니다.
   - **에디터 명령 하나, 입구 두 개 (AGENTS.md 규칙 `shared-editor-commands`)**: 모든 엔진 명령은 등록된 명령 하나이고, DevTools UI와 에이전트 MCP 도구는 같은 명령을 부릅니다.
     대상은 월드 편집(엔티티 생성·삭제·패치, 컴포넌트 추가·제거, 프리팹 스폰·생성, `Tuning` 패치), 데이터 파일 값(프리팹·파티클·머티리얼·애니메이션 그래프 파라미터·`.ui.json` 화면), 실행 제어(일시정지·틱 진행·속도·되감기·씬 재시작), 확인 도구(캡처·입력 기록과 재생·로그)입니다.

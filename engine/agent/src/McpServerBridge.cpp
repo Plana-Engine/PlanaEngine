@@ -127,8 +127,9 @@ McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
     : LocalDispatcher(&InDispatcher)
     , ToolCatalog(InDispatcher.BuildToolCatalog()) {}
 
-McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient)
+McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient, McpReconnect InReconnect)
     : RemoteClient(&InRemoteClient)
+    , Reconnect(InReconnect)
     , ToolCatalog(AgentDispatcher::BuildDefaultToolCatalog()) {}
 
 core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
@@ -269,6 +270,12 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         } else {
             ToolResult = *std::move(Called);
         }
+    } else if (
+        RemoteClient != nullptr && Reconnect == McpReconnect::RunningEngine && !RemoteClient->IsConnected() &&
+        !RemoteClient->ConnectToRunningEngine()
+    ) {
+        IsError = true;
+        ErrorMessage = RemoteClient->GetLastError();
     } else if (RemoteClient != nullptr) {
         const core::Result<core::Json> Answer = RemoteClient->Call(ToolName, Arguments);
         const core::Json RpcResponse = Answer.has_value() ? *Answer : core::Json();

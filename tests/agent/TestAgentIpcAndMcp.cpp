@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -153,7 +154,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     REQUIRE(ResponseB["result"]["total_alive"] == 2);
 
     // Also test McpServerBridge remote-attach forwarding over AgentIpcClient!
-    plana::agent::McpServerBridge AttachedMcp(ClientA);
+    plana::agent::McpServerBridge AttachedMcp(ClientA, plana::agent::McpReconnect::Never);
     const plana::core::Json InspectCall = CallMcpTool(AttachedMcp, 10, "subsystem_inspect", {{"subsystem", "all"}});
     REQUIRE_FALSE(InspectCall["isError"].AsBool().value_or(true));
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
@@ -2108,7 +2109,7 @@ TEST_CASE("AgentIpcClient refuses requests before it is connected", "[agent][ipc
     CHECK(Called.error().Message == "AgentIpcClient is not connected");
 
     // The MCP bridge over that client answers a tool call with the client's refusal.
-    plana::agent::McpServerBridge Bridge(Client);
+    plana::agent::McpServerBridge Bridge(Client, plana::agent::McpReconnect::Never);
     std::istringstream Input(
         R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"world_query","arguments":{}}})"
         "\n"
@@ -2116,4 +2117,91 @@ TEST_CASE("AgentIpcClient refuses requests before it is connected", "[agent][ipc
     std::ostringstream Output;
     (void)Bridge.RunStreamLoop(Input, Output);
     CHECK(Output.str().find("AgentIpcClient is not connected") != std::string::npos);
+}
+
+TEST_CASE(
+    "An agent started apart finds the newest running engine, skips files crashed engines left and finds it again",
+    "[agent][ipc][mcp]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const std::filesystem::path TokenDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_running");
+    std::filesystem::create_directories(TokenDirectory);
+
+    plana::agent::AgentIpcClient Client;
+    Client.SetTokenDirectory(TokenDirectory.string());
+    plana::agent::McpServerBridge Bridge(Client, plana::agent::McpReconnect::RunningEngine);
+    const plana::core::Json InspectArgs{{"subsystem", "all"}};
+
+    // No engine yet: the bridge still answers, and the call says how to start one.
+    const plana::core::Json NoEngine = CallMcpTool(Bridge, 1, "subsystem_inspect", InspectArgs);
+    CHECK(NoEngine["isError"].AsBool().value_or(false));
+    CHECK(NoEngine["structuredContent"].StringOr("error", "").starts_with("no running PlanaEngine"));
+
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    plana::runtime::Runtime OlderRuntime;
+    plana::runtime::Runtime NewerRuntime;
+    Config.InstanceName = "instance-older";
+    REQUIRE(OlderRuntime.Initialize(Config));
+    Config.InstanceName = "instance-newer";
+    REQUIRE(NewerRuntime.Initialize(Config));
+    plana::agent::AgentIpcServer OlderServer(OlderRuntime);
+    plana::agent::AgentIpcServer NewerServer(NewerRuntime);
+    REQUIRE(OlderServer.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
+    REQUIRE(NewerServer.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
+
+    // A crashed engine leaves its token file, the newest of all, on a port nothing listens on any more.
+    plana::u16 CrashedPort = 0;
+    {
+        plana::agent::AgentIpcServer Crashed(OlderRuntime);
+        REQUIRE(Crashed.Start({.Port = 0, .TokenDirectory = TokenDirectory.string()}));
+        CrashedPort = Crashed.GetBoundPort();
+        Crashed.Stop();
+    }
+    const std::filesystem::path CrashedFile = plana::agent::GetAgentTokenFilePath(TokenDirectory, CrashedPort);
+    REQUIRE(plana::agent::WriteAgentTokenFile(CrashedFile, plana::agent::GenerateAgentAuthToken()));
+    const std::filesystem::file_time_type Now = std::filesystem::file_time_type::clock::now();
+    std::filesystem::last_write_time(
+        plana::agent::GetAgentTokenFilePath(TokenDirectory, OlderServer.GetBoundPort()),
+        Now - std::chrono::minutes(3)
+    );
+    std::filesystem::last_write_time(
+        plana::agent::GetAgentTokenFilePath(TokenDirectory, NewerServer.GetBoundPort()),
+        Now - std::chrono::minutes(2)
+    );
+    std::filesystem::last_write_time(CrashedFile, Now - std::chrono::minutes(1));
+    CHECK(
+        plana::agent::ListAnnouncedAgentPorts(TokenDirectory) ==
+        std::vector<plana::u16>{CrashedPort, NewerServer.GetBoundPort(), OlderServer.GetBoundPort()}
+    );
+
+    std::thread OlderPump([&]() {
+        OlderServer.ServeUntilShutdown();
+    });
+    std::thread NewerPump([&]() {
+        NewerServer.ServeUntilShutdown();
+    });
+
+    const plana::core::Json FoundNewer = CallMcpTool(Bridge, 2, "subsystem_inspect", InspectArgs);
+    CHECK(FoundNewer["structuredContent"]["instance_name"] == "instance-newer");
+    CHECK_FALSE(std::filesystem::exists(CrashedFile));
+
+    // The newer engine closes (a restart looks the same) and the connection drops with it: the next call finds the
+    // engine still running.
+    (void)CallMcpTool(Bridge, 3, "engine_quit", plana::core::Json::MakeObject());
+    NewerPump.join();
+    NewerServer.Stop();
+    Client.Disconnect();
+    const plana::core::Json FoundOlder = CallMcpTool(Bridge, 5, "subsystem_inspect", InspectArgs);
+    CHECK(FoundOlder["structuredContent"]["instance_name"] == "instance-older");
+
+    (void)CallMcpTool(Bridge, 6, "engine_quit", plana::core::Json::MakeObject());
+    OlderPump.join();
+    Client.Disconnect();
+    OlderServer.Stop();
+    OlderRuntime.Shutdown();
+    NewerRuntime.Shutdown();
+    std::error_code Ec;
+    std::filesystem::remove_all(TokenDirectory, Ec);
 }

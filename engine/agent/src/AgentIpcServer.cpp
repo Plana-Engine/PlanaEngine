@@ -384,8 +384,17 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     }
     Impl->BoundPort = ntohs(ActualAddress.sin_port);
 
+    if (listen(Impl->ListenSocket, 16) != 0) {
+        ShutdownAndCloseSocket(Impl->ListenSocket);
+        ReleaseSocketSubsystem();
+        Impl->SocketSubsystemAcquired = false;
+        PLANA_LOG_ERROR(Agent, "listen() failed on 127.0.0.1:{}", Impl->BoundPort);
+        return false;
+    }
+
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
     Impl->TokenFilePath.clear();
+    // Written once the socket listens: a client that finds the file and cannot connect may treat it as stale.
     if (Config.WriteTokenFile) {
         const std::filesystem::path TokenDirectory = Config.TokenDirectory.empty()
             ? GetDefaultAgentTokenDirectory()
@@ -399,14 +408,6 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             return false;
         }
         Impl->TokenFilePath = TokenPath;
-    }
-
-    if (listen(Impl->ListenSocket, 16) != 0) {
-        ShutdownAndCloseSocket(Impl->ListenSocket);
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR(Agent, "listen() failed on 127.0.0.1:{}", Impl->BoundPort);
-        return false;
     }
 
     Impl->Running.store(true, std::memory_order_release);
