@@ -159,10 +159,10 @@ TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "
                 {"bloom_diffusion_scatter_fraction", 0.6}}}}}
         }
     ));
-    CHECK(Post.GetProfile("default").BloomDiffusionStrength == 0.0f);
+    CHECK(Post.GetProfile("default"_id).BloomDiffusionStrength == 0.0f);
 
     render::RenderPostProcessSettings Applied{};
-    Post.GetProfile("dreamy").ApplyTo(Applied);
+    Post.GetProfile("dreamy"_id).ApplyTo(Applied);
     CHECK(Applied.Bloom.Enabled);
     CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
     CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);

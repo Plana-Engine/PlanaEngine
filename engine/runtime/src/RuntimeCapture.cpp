@@ -89,7 +89,8 @@ core::Json Runtime::BuildCaptureMetadata() {
              // The profile of the tier "render" picks, so a capture names the budgets it was drawn with.
              {std::string{RenderQualityTuningParams::DomainKey()},
               RenderQualityTuningParams::DescribeType().ToJson(
-                  &Self->RenderQualityTuning.GetProfile(core::EnumName(Self->RenderTuning.GetParams().Quality)),
+                  &Self->RenderQualityTuning
+                       .GetProfile(RenderQualityProfileName(Self->RenderTuning.GetParams().Quality)),
                   core::FieldFlags::LiveTunable
               )},
          }},

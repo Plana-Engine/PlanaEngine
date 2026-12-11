@@ -66,6 +66,8 @@ enum class FieldKind : u8 {
     Array = 15,
     // Named values (a JSON object of strings, numbers or booleans), such as the arguments of a UI text.
     Object = 16,
+    // A name compared or looked up by value (core::StringId), written as its text.
+    StringId = 17,
 };
 
 struct EnumEntry {
@@ -278,6 +280,23 @@ struct FieldCodec<std::string> {
             return Fail(ErrorCode::InvalidData, "expected string");
         }
         return *Text;
+    }
+};
+
+template <>
+struct FieldCodec<StringId> {
+    static constexpr FieldKind Kind = FieldKind::StringId;
+
+    [[nodiscard]] static Json ToJson(const StringId& Value) {
+        return std::string(Value.GetText());
+    }
+
+    [[nodiscard]] static Result<StringId> FromJson(const Json& Value) {
+        const std::string* Text = Value.AsString();
+        if (Text == nullptr) {
+            return Fail(ErrorCode::InvalidData, "expected string");
+        }
+        return StringId::FromText(*Text);
     }
 };
 

@@ -544,3 +544,52 @@ TEST_CASE("List fields round-trip, reject a bad element whole, and describe thei
     CHECK(Schema["properties"]["points_m"]["items"]["maxItems"] == 3);
     CHECK(Schema["properties"]["points_m"]["items"]["items"]["minimum"] == 0.0);
 }
+
+namespace {
+
+struct NameProbe {
+    plana::core::StringId Profile;
+    std::vector<plana::core::StringId> Tags;
+};
+
+const plana::core::TypeDescriptor& DescribeNameProbe() {
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<NameProbe>("NameProbe")
+                                                              .Field("Profile", &NameProbe::Profile)
+                                                              .Field("Tags", &NameProbe::Tags)
+                                                              .Build();
+    return Descriptor;
+}
+
+}  // namespace
+
+TEST_CASE("StringId fields read and write their text and describe themselves as strings", "[core][reflection]") {
+    using plana::core::FieldKind;
+    using plana::core::Json;
+    using plana::core::StringId;
+    const plana::core::TypeDescriptor& Description = DescribeNameProbe();
+
+    NameProbe Probe{};
+    Json Patch = Json::MakeObject();
+    Patch["profile"] = "sprint";
+    Patch["tags"] = Json::MakeArray({"door", "locked"});
+    REQUIRE(Description.PatchFromJson(&Probe, Patch));
+    CHECK(Probe.Profile == StringId::FromText("sprint"));
+    CHECK(Probe.Tags == std::vector<StringId>{StringId::FromText("door"), StringId::FromText("locked")});
+
+    Json Serialized = Description.ToJson(&Probe);
+    CHECK(Serialized["profile"] == "sprint");
+    CHECK(Serialized["tags"] == Patch["tags"]);
+
+    // A name is text: anything else is refused and the field keeps its value.
+    const plana::core::FieldDescriptor* Profile = Description.FindField("profile");
+    REQUIRE(Profile != nullptr);
+    CHECK(plana::test::FailureMessage(Profile->WriteJson(&Probe, Json(7))) == "expected string");
+    CHECK(Probe.Profile == StringId::FromText("sprint"));
+
+    CHECK(Profile->Kind == FieldKind::StringId);
+    CHECK(Description.FindField("tags")->ElementKind == FieldKind::StringId);
+    Json Schema = Description.BuildJsonSchema();
+    CHECK(Schema["properties"]["profile"]["type"] == "string");
+    CHECK(Schema["properties"]["tags"]["items"]["type"] == "string");
+    CHECK_FALSE(Schema["properties"]["profile"].Contains("minimum"));
+}

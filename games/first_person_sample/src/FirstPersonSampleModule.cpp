@@ -23,7 +23,7 @@ namespace plana::games::first_person_sample {
 
 namespace {
 
-constexpr std::string_view FireAction = "primary_action";
+constexpr core::StringId FireAction = "primary_action"_id;
 
 using FireWorld = gameplay::GameWorld<
     world::Reads<
