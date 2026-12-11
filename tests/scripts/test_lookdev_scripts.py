@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test for the look-dev scripts (CTest `plana_lookdev_scripts_test`, docs/LOOKDEV.md).
 
-Checks that the committed look-dev scenes and kit are exactly what their generators write (so a hand edit or a
-generator change without regenerating fails here), that lookdev_capture.py builds one capture per
+Checks that the committed look-dev kit is exactly what its generator writes (so a hand edit or a generator change
+without regenerating fails here), that lookdev_capture.py builds one capture per
 preset x shot x view with the right camera switches, and that lookdev_compare.py builds a page from two
 capture folders. Standard library only; no engine run.
 """
@@ -23,7 +23,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 SCRIPTS_DIRECTORY = os.path.join(ROOT, "scripts")
 sys.path.insert(0, SCRIPTS_DIRECTORY)
 import generate_lookdev_kit  # noqa: E402
-import generate_lookdev_scenes  # noqa: E402
 import lookdev_capture  # noqa: E402
 
 
@@ -43,26 +42,6 @@ def write_png(path, rgb):
 
 
 class LookDevGeneratorsTest(unittest.TestCase):
-    def test_committed_scenes_match_generator(self):
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            for preset in generate_lookdev_scenes.PRESETS:
-                generate_lookdev_scenes.build_scene(
-                    preset,
-                    temporary_directory,
-                    "engine://models/vroid_sample_a",
-                    "engine://models/mpfb2_human/anim_Idle",
-                    1.41,
-                )
-                name = f"lookdev_{preset}.scene.json"
-                self.assertTrue(
-                    filecmp.cmp(
-                        os.path.join(temporary_directory, name),
-                        os.path.join(ROOT, "content", "scenes", name),
-                        shallow=False,
-                    ),
-                    f"{name} differs; rerun scripts/generate_lookdev_scenes.py",
-                )
-
     def test_committed_kit_matches_generator(self):
         original = generate_lookdev_kit.MODEL_DIRECTORY
         with tempfile.TemporaryDirectory() as temporary_directory:

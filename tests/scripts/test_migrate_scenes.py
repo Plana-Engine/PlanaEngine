@@ -15,7 +15,6 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 import migrate_scenes  # noqa: E402
-import sample_scene_parts  # noqa: E402
 
 
 class MigrateScenesTest(unittest.TestCase):
@@ -530,7 +529,7 @@ class MigrateScenesTest(unittest.TestCase):
         self.assertEqual(components[0]["Transform"]["position"], [0.0, 0.0, 0.0])
         self.assertEqual(
             components[1]["Transform"]["rotation"],
-            sample_scene_parts.facing_rotation([0.55, -0.80, 0.65]),
+            migrate_scenes.facing_rotation([0.55, -0.80, 0.65]),
         )
         # A sun behind (+Z): the light faces -Z, the identity rotation; the position stays.
         self.assertEqual(components[2]["Transform"], {"position": [1.0, 2.0, 3.0], "rotation": [1.0, 0.0, 0.0, 0.0]})
