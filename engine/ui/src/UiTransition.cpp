@@ -32,14 +32,14 @@ void MatchMissingColor(core::Vec4& Color, const core::Vec4& Other, bool Has) {
 
 f32 Ease(UiEasing Easing, f32 T) {
     switch (Easing) {
-    case UiEasing::Linear:
-        return T;
-    case UiEasing::EaseIn:
-        return T * T;
-    case UiEasing::EaseOut:
-        return 1.0f - ((1.0f - T) * (1.0f - T));
-    case UiEasing::EaseInOut:
-        return T < 0.5f ? 2.0f * T * T : 1.0f - (2.0f * (1.0f - T) * (1.0f - T));
+        case UiEasing::Linear:
+            return T;
+        case UiEasing::EaseIn:
+            return T * T;
+        case UiEasing::EaseOut:
+            return 1.0f - ((1.0f - T) * (1.0f - T));
+        case UiEasing::EaseInOut:
+            return T < 0.5f ? 2.0f * T * T : 1.0f - (2.0f * (1.0f - T) * (1.0f - T));
     }
     return T;
 }
@@ -120,8 +120,11 @@ void TransitionSystem(TransitionWorld& World) {
             State->To = Target.Values;
             State->StartSec = Now;
         }
-        const f32 Progress =
-            std::clamp(static_cast<f32>((Now - State->StartSec) / static_cast<f64>(Transition.DurationSec)), 0.0f, 1.0f);
+        const f32 Progress = std::clamp(
+            static_cast<f32>((Now - State->StartSec) / static_cast<f64>(Transition.DurationSec)),
+            0.0f,
+            1.0f
+        );
         State->Shown = Blend(State->From, State->To, Ease(Transition.Easing, Progress));
     });
 }
@@ -130,9 +133,7 @@ void TransitionSystem(TransitionWorld& World) {
 
 core::Result<void> AddTransitionSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
-        world::MakeSystem<UiStage>(
-            {.Name = "ui.transition", .Stage = UiStage::PostLayout}, &TransitionSystem, UiWrite
-        )
+        world::MakeSystem<UiStage>({.Name = "ui.transition", .Stage = UiStage::PostLayout}, &TransitionSystem, UiWrite)
     );
 }
 

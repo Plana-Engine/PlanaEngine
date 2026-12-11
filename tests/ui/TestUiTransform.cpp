@@ -42,9 +42,9 @@ struct TransformTestWorld {
     }
 
     void Update(f64 DeltaSec = 1.0 / 60.0) {
-        REQUIRE(Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
-        ));
+        REQUIRE(
+            Ui.Update(ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080})
+        );
     }
 
     const ui::NodeRuntimeComponent& Placed(world::EntityId Entity) {
