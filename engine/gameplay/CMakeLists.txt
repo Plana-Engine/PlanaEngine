@@ -5,6 +5,7 @@ add_library(plana_gameplay STATIC
     src/GameModule.cpp
     src/GameState.cpp
     src/Interaction.cpp
+    src/KinematicMover.cpp
     src/Player.cpp
     src/PlayerCharacterInput.cpp
 )

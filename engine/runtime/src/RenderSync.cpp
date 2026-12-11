@@ -18,6 +18,7 @@
 #include "RenderExtract.h"
 #include "RuntimeImpl.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/particles/ParticleSimulation.h"
@@ -64,6 +65,8 @@ struct RenderExtractContext {
     RenderExtractWorld ActiveWorld;
     asset::AssetManager& Assets;
     const RenderTuningParams& RenderParams;
+    // The "render_quality" profile RenderParams.Quality picks.
+    const RenderQualityTuningParams& QualityParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
     // FrameTime::InterpolationAlpha for the per-frame extraction, 1 (the latest tick as is) otherwise.
@@ -189,7 +192,7 @@ std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
 // disabled or zero-range lights are skipped.
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
-    const RenderTuningParams& RenderParams = Context.RenderParams;
+    const RenderQualityTuningParams& QualityParams = Context.QualityParams;
 
     bool FoundSun = false;
     bool FoundDisabledSun = false;
@@ -224,9 +227,9 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
     }
 
-    Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(RenderParams.LocalShadowMaxLights, 0, 8));
+    Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(QualityParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
-        static_cast<u32>(std::clamp(RenderParams.LocalShadowAtlasResolution, 512, 8192));
+        static_cast<u32>(std::clamp(QualityParams.LocalShadowAtlasResolution, 512, 8192));
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::PointLightComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
@@ -435,7 +438,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
 
             Object.MaterialOverridePath = Material.MaterialAssetPath;
             Object.WaitForAssetLoad = WaitForAssets;
-            Object.LodBias = RenderParams.MeshLodBias;
+            Object.LodBias = Context.QualityParams.MeshLodBias;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
             const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
@@ -842,7 +845,7 @@ void AppendSkinnedMeshObjects(
         Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
         Object.WaitForAssetLoad = WaitForAssets;
         Object.BoundsRadiusOverride = RagdollBoundsOverride;
-        Object.LodBias = RenderParams.MeshLodBias;
+        Object.LodBias = Context.QualityParams.MeshLodBias;
         Object.ForcedLodLevel = RenderParams.ForceMeshLod;
         Object.HasFaceFrame = HasFaceFrame;
         Object.FaceCenterWorld = FaceCenterWorld;
@@ -1014,12 +1017,15 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     const RenderExtractor::Sources& From = Extractor.GetSources();
     const RenderTuningParams& RenderParams = From.RenderTuning.GetParams();
+    const RenderQualityTuningParams& QualityParams =
+        From.RenderQualityTuning.GetProfile(core::EnumName(RenderParams.Quality));
 
     render::RenderScene Scene{};
     Scene.FrameIndex = From.Stats.FramesExecuted;
     Scene.SimTick = From.Stats.SimTicksExecuted;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
+    QualityParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = From.MaterialOverrides;
 
     if (From.RendererLayer != nullptr && From.RendererLayer->GetViewportHeight() > 0) {
@@ -1033,6 +1039,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         .ActiveWorld = World,
         .Assets = World.GetResource<asset::AssetManager>(),
         .RenderParams = RenderParams,
+        .QualityParams = QualityParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
         .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(World) : 1.0,

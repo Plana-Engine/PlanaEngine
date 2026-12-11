@@ -16,6 +16,7 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
@@ -1080,6 +1081,8 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "post_process.json") {
                 CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath);
+            } else if (FileName == "render_quality.json") {
+                CheckProfiledTuningFile<plana::runtime::RenderQualityTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "environment.json") {
                 CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "surface_materials.json") {
@@ -1112,6 +1115,42 @@ TEST_CASE(
     CHECK(CheckedConfigs >= 8u);
 
     Engine.Shutdown();
+}
+
+TEST_CASE("Every render quality tier sets every budget", "[runtime][render][tuning][guardrails]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+#if defined(PLANA_TEST_CONTENT_DIR)
+    const std::filesystem::path ContentRoot{PLANA_TEST_CONTENT_DIR};
+#else
+    const std::filesystem::path ContentRoot = std::filesystem::current_path() / "content";
+#endif
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = ContentRoot.generic_string()}));
+    std::string RawText;
+    REQUIRE(Vfs.ReadText("engine://config/render_quality.json", RawText));
+    const plana::core::Json File = plana::core::Json::Parse(RawText).value_or(plana::core::Json());
+    const plana::core::Json& Profiles = File["profiles"];
+    REQUIRE(Profiles.IsObject());
+
+    // High is the code's defaults; every other tier lists every field, so a new budget field cannot silently take
+    // High's value on Low.
+    const plana::runtime::RenderQualityTuningStore CodeStore;
+    const std::string& CodeTier = CodeStore.GetDefaultProfileName();
+    for (const plana::runtime::RenderQuality Tier : plana::core::EnumValues<plana::runtime::RenderQuality>) {
+        const std::string TierName{plana::core::EnumName(Tier)};
+        INFO("render_quality tier " << TierName);
+        REQUIRE(Profiles.Contains(TierName));
+        if (TierName == CodeTier) {
+            continue;
+        }
+        for (const plana::core::FieldDescriptor& Field :
+             plana::runtime::RenderQualityTuningParams::DescribeType().Fields) {
+            INFO("field " << Field.JsonKey);
+            CHECK(Profiles[TierName].Contains(Field.JsonKey));
+        }
+    }
+    CHECK(Profiles.Size() == plana::core::EnumValues<plana::runtime::RenderQuality>.size());
 }
 
 TEST_CASE("A Uuid already in use is refused, never merged into the existing entity", "[world][ecs]") {
