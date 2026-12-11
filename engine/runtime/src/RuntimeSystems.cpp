@@ -25,6 +25,7 @@
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -71,6 +72,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
     AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
@@ -98,6 +100,7 @@ bool Runtime::RegisterEngineSystems() {
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
+        "gameplay.interaction",
     };
     // Animation: one system per AnimationStage, the world poses of bone socket children, then particles, once game
     // systems have sent their play and burst requests and every emitter transform is final.
