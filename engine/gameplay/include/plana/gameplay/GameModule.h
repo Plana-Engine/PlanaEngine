@@ -211,7 +211,7 @@ public:
     ) {
         return AddChecked<GameWorldType>(
             std::move(Placement),
-            RunCondition{.When = RunWhen::InState, .State = std::string(core::EnumName(State))},
+            RunCondition{.When = RunWhen::InState, .State = GameStateName(State)},
             std::move(Run)
         );
     }
@@ -226,7 +226,7 @@ public:
     ) {
         return AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnEnter),
-            RunCondition{.When = RunWhen::OnEnter, .State = std::string(core::EnumName(State))},
+            RunCondition{.When = RunWhen::OnEnter, .State = GameStateName(State)},
             std::move(Run)
         );
     }
@@ -241,7 +241,7 @@ public:
     ) {
         return AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnExit),
-            RunCondition{.When = RunWhen::OnExit, .State = std::string(core::EnumName(State))},
+            RunCondition{.When = RunWhen::OnExit, .State = GameStateName(State)},
             std::move(Run)
         );
     }
@@ -255,7 +255,7 @@ private:
     };
     struct RunCondition {
         RunWhen When = RunWhen::Always;
-        std::string State{};
+        core::StringId State{};
     };
 
     template <typename GameWorldType>
@@ -325,12 +325,12 @@ public:
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void RegisterGameState(StateEnum Initial) {
-        std::vector<std::string> Names;
+        std::vector<core::StringId> Names;
         Names.reserve(core::EnumValues<StateEnum>.size());
         for (const StateEnum Value : core::EnumValues<StateEnum>) {
-            Names.emplace_back(core::EnumName(Value));
+            Names.push_back(GameStateName(Value));
         }
-        const core::Result<void> Set = SetGameStates(Target, std::move(Names), std::string(core::EnumName(Initial)));
+        const core::Result<void> Set = SetGameStates(Target, std::move(Names), GameStateName(Initial));
         PLANA_VERIFY(Set.has_value(), "RegisterGameState: {}", Set.has_value() ? "" : Set.error().Message);
     }
 

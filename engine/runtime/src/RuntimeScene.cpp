@@ -95,8 +95,8 @@ void Runtime::ApplyPendingSceneLoad() {
         PLANA_LOG_ERROR(Runtime, "SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
         return;
     }
-    if (!Request->NextState.empty()) {
-        Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = std::move(Request->NextState)});
+    if (!Request->NextState.IsEmpty()) {
+        Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Request->NextState});
     }
 }
 

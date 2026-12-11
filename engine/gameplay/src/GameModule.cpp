@@ -101,7 +101,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
                 "game system '{}' runs in game state '{}', which the game did not register "
                 "(GameComponentRegistrar::RegisterGameState)",
                 Placement.Name,
-                Condition.State
+                Condition.State.GetText()
             )
         );
     }
@@ -118,7 +118,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
     EngineDescription.Run =
-        [Body = std::move(Run), Condition = std::move(Condition), StateHook](world::SystemContext& RunContext) {
+        [Body = std::move(Run), Condition, StateHook](world::SystemContext& RunContext) {
             const world::World& Target = *RunContext.TargetWorld;
             const auto* const Time = Target.TryGetResource<world::FixedTime>();
             if (Time == nullptr || (Time->IsPaused() && !StateHook)) {
@@ -126,10 +126,10 @@ core::Result<void> GameSystemRegistrar::AddErased(
             }
             if (Condition.When != RunWhen::Always) {
                 const auto* const State = Target.TryGetResource<GameStateResource>();
-                const std::string* const Compared = (State == nullptr) ? nullptr
-                    : (Condition.When == RunWhen::InState)             ? &State->Current
-                    : (Condition.When == RunWhen::OnEnter)             ? &State->Entered
-                                                                       : &State->Exited;
+                const core::StringId* const Compared = (State == nullptr) ? nullptr
+                    : (Condition.When == RunWhen::InState)                ? &State->Current
+                    : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
+                                                                          : &State->Exited;
                 if (Compared == nullptr || *Compared != Condition.State) {
                     return;
                 }
