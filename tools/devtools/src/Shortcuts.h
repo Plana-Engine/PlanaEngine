@@ -51,6 +51,7 @@ enum class DevToolsCommand : u8 {
     PlayFaster,
     NewAiChat,
     ReleaseViewportFocus,
+    ToggleImmersive,
 };
 
 struct DevToolsShortcut {
@@ -73,10 +74,10 @@ struct DevToolsShortcut {
 // Function keys follow common editor use and belong to the engine and DevTools, never to games (input_actions files
 // reject them): F1 help, F2 rename, F3 next visualization mode, F4 / F5 / F6 step back / play-pause / step,
 // Shift+F5 / Esc stop, Shift+F1 input back from the game, F7 debug drawing on / off, F8 eject from / possess the
-// player, F11 full screen and F12 screenshot (engine window, CollectShortcuts "Window" rows). F9 and F10 are free for
-// later commands. Other keys follow the common editors: Alt+P and Pause/Break play / pause, Ctrl+R reload all, F focus,
-// Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
+// player, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts "Window"
+// row). F9 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break play /
+// pause, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
@@ -155,6 +156,13 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ReleaseViewportFocus,
      .Chord = {.Key = ImGuiKey_F1, .Shift = true},
      .Action = "Return input from the game to DevTools (click the 3D Viewport to give it back)"},
+    // Unreal's Immersive mode: the game view fills the screen, every DevTools panel hides and the window goes full
+    // screen; pressed again, both come back. DevTools takes F11 from the engine window, which toggles full screen
+    // only (Platform::SetFullScreenKeyEnabled).
+    {.Command = DevToolsCommand::ToggleImmersive,
+     .Chord = {.Key = ImGuiKey_F11},
+     .InTextInput = true,
+     .Action = "Immersive: game view only, full screen (again: DevTools back)"},
 }};
 
 // One key runs one DevTools command: a second row on the same chord does not compile.
