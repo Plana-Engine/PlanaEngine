@@ -14,6 +14,8 @@ import sys
 
 import bpy
 
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from downloads_directory import downloads_directory  # noqa: E402
 
