@@ -80,7 +80,6 @@ try {
           "color": [1.0, 0.96, 0.88],
           "illuminance_lux": 117000.0,
           "shadow_cascade_count": 4,
-          "shadow_map_resolution": 1024,
           "shadow_max_distance_m": 90.0,
           "shadow_normal_bias": 0.02
         },

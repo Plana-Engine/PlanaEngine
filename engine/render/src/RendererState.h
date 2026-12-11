@@ -724,7 +724,7 @@ struct Renderer::ImplState {
 
     // Sun CSM shadow array and the local light shadow atlas (LocalShadowAtlas.h).
     struct ShadowState {
-        u32 ShadowMapResolution = 1024;
+        u32 ShadowMapResolution = 2048;
         rhi::TextureHandle ShadowArrayTexture{};
         u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
         rhi::ResourceState ShadowArrayState = rhi::ResourceState::Undefined;

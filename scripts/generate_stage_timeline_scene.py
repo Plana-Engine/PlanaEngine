@@ -184,7 +184,6 @@ def build_stage_entities():
                 "color": [0.5, 0.58, 0.85],
                 "illuminance_lux": 1.54,
                 "shadow_cascade_count": 2,
-                "shadow_map_resolution": 1024,
                 "shadow_max_distance_m": 30.0,
                 "shadow_normal_bias": 0.02,
             },

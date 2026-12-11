@@ -216,7 +216,6 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
                 Scene.Environment.ShadowNormalBias = Light.ShadowNormalBias;
                 Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-                Scene.Environment.ShadowMapResolution = Light.ShadowMapResolution;
                 Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
                 FoundSun = true;
             }
@@ -227,6 +226,8 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
     }
 
+    Scene.Environment.ShadowMapResolution =
+        static_cast<u32>(std::clamp(QualityParams.SunShadowMapResolution, 512, 8192));
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(QualityParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(QualityParams.LocalShadowAtlasResolution, 512, 8192));

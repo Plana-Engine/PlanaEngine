@@ -64,7 +64,6 @@ function Get-PbrScenePath {
                 color = @(1.0, 0.96, 0.89)
                 illuminance_lux = 100000.0
                 shadow_cascade_count = 4
-                shadow_map_resolution = 1024
                 shadow_max_distance_m = 85.0
                 shadow_normal_bias = 0.025
             }

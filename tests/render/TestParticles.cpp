@@ -1484,7 +1484,6 @@ namespace {
            {{"color", {0.62, 0.7, 1.0}},
             {"illuminance_lux", 40.0},
             {"shadow_cascade_count", 4},
-            {"shadow_map_resolution", 2048},
             {"shadow_max_distance_m", 40.0},
             {"shadow_normal_bias", 0.02}}},
           {"Transform", {{"rotation", {SunRotation.w, SunRotation.x, SunRotation.y, SunRotation.z}}}},
