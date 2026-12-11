@@ -8,27 +8,51 @@ namespace plana::core {
 
 namespace {
 
-Vec2 Rotate(Vec2 Point, Radians Angle) {
-    const f32 Cos = std::cos(Angle.Value);
-    const f32 Sin = std::sin(Angle.Value);
-    return Vec2{(Point.x * Cos) - (Point.y * Sin), (Point.x * Sin) + (Point.y * Cos)};
-}
+// A UiDrawTransform with its sine and cosine worked out once for all the vertices of one shape; the untransformed
+// shapes (nearly all) skip the arithmetic.
+class VertexPlacer {
+public:
+    explicit VertexPlacer(const UiDrawTransform& InTransform)
+        : Transform(InTransform)
+        , Cos(std::cos(InTransform.Rotation.Value))
+        , Sin(std::sin(InTransform.Rotation.Value))
+        , Identity(
+              InTransform.Rotation.Value == 0.0f && InTransform.Scale == Vec2{1.0f, 1.0f} &&
+              InTransform.From == InTransform.To
+          ) {}
+
+    [[nodiscard]] Vec2 Apply(Vec2 Point) const noexcept {
+        if (Identity) {
+            return Point;
+        }
+        const Vec2 Scaled = Transform.Scale * (Point - Transform.From);
+        return Transform.To + Vec2{(Scaled.x * Cos) - (Scaled.y * Sin), (Scaled.x * Sin) + (Scaled.y * Cos)};
+    }
+
+private:
+    UiDrawTransform Transform;
+    f32 Cos;
+    f32 Sin;
+    bool Identity;
+};
 
 }  // namespace
 
 Vec2 UiDrawTransform::Apply(Vec2 Point) const noexcept {
-    return To + Rotate(Scale * (Point - From), Rotation);
+    return VertexPlacer(*this).Apply(Point);
 }
 
 void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     const Vec2 Min = Options.Rect.Min;
     const Vec2 Max = Options.Rect.Min + Options.Rect.Size;
     const u32 Color = Options.FillColorRgba8;
-    const UiDrawTransform Turn{
-        .From = Min + (Options.Rect.Size * 0.5f),
-        .To = Min + (Options.Rect.Size * 0.5f),
-        .Rotation = Options.Rect.Rotation,
-    };
+    const VertexPlacer Turn(
+        UiDrawTransform{
+            .From = Min + (Options.Rect.Size * 0.5f),
+            .To = Min + (Options.Rect.Size * 0.5f),
+            .Rotation = Options.Rect.Rotation,
+        }
+    );
 
     const auto FirstVertex = static_cast<i32>(Vertices.size());
     const auto FirstIndex = static_cast<u32>(Indices.size());
@@ -88,6 +112,7 @@ void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
         Options.Min.y + Options.Size.y - Corners.w,
         Options.Min.y + Options.Size.y,
     };
+    const VertexPlacer Place(Options.Transform);
     const Vec4 Slice = Options.SliceImagePixels;
     const std::array<f32, 4> Us = {
         0.0f,
@@ -109,7 +134,7 @@ void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
         for (usize Column = 0; Column < 4; ++Column) {
             Vertices.push_back(
                 UiVertex{
-                    .Position = Options.Transform.Apply(Vec2{Xs[Column], Ys[Row]}),
+                    .Position = Place.Apply(Vec2{Xs[Column], Ys[Row]}),
                     .Uv = Vec2{Us[Column], Vs[Row]},
                     .ColorRgba8 = Options.ColorRgba8,
                 }
@@ -138,6 +163,7 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     if (Options.Quads.empty()) {
         return;
     }
+    const VertexPlacer Place(Options.Transform);
     const auto FirstVertex = static_cast<i32>(Vertices.size());
     const auto FirstIndex = static_cast<u32>(Indices.size());
     const u32 Color = Options.ColorRgba8;
@@ -145,7 +171,6 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     for (const UiQuad& Quad : Options.Quads) {
         const Vec2 Min = Quad.Min + Options.Offset;
         const Vec2 Max = Min + Quad.Size;
-        const UiDrawTransform& Place = Options.Transform;
         Vertices.push_back(UiVertex{.Position = Place.Apply(Min), .Uv = Quad.UvMin, .ColorRgba8 = Color});
         Vertices.push_back(
             UiVertex{

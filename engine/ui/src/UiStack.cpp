@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -51,6 +52,9 @@ struct DrawPlace {
 };
 
 core::Vec2 Rotate(core::Vec2 Point, core::Radians Angle) {
+    if (Angle.Value == 0.0f) {
+        return Point;
+    }
     const f32 Cos = std::cos(Angle.Value);
     const f32 Sin = std::sin(Angle.Value);
     return core::Vec2{(Point.x * Cos) - (Point.y * Sin), (Point.x * Sin) + (Point.y * Cos)};
@@ -284,8 +288,8 @@ void StackSystem(StackWorld& World) {
         DrawPlace Parent;
     };
     std::vector<PendingNode> Pending;
-    for (auto Root = Tree.Roots.rbegin(); Root != Tree.Roots.rend(); ++Root) {
-        Pending.push_back(PendingNode{.Entity = *Root, .Parent = {}});
+    for (const world::EntityId Root : std::views::reverse(Tree.Roots)) {
+        Pending.push_back(PendingNode{.Entity = Root, .Parent = {}});
     }
     u32 NextIndex = 0;
     while (!Pending.empty()) {
@@ -310,8 +314,8 @@ void StackSystem(StackWorld& World) {
             }
         }
         if (const auto Found = Tree.Children.find(Item.Entity.Pack64()); Found != Tree.Children.end()) {
-            for (auto Child = Found->second.rbegin(); Child != Found->second.rend(); ++Child) {
-                Pending.push_back(PendingNode{.Entity = *Child, .Parent = Place});
+            for (const world::EntityId Child : std::views::reverse(Found->second)) {
+                Pending.push_back(PendingNode{.Entity = Child, .Parent = Place});
             }
         }
     }

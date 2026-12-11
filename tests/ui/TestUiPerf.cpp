@@ -209,8 +209,9 @@ struct PerfHudResource {
     }
 };
 
-// Budget: placeholder until measured in Release (see the log line).
-constexpr f64 BoundFrameBudgetMs = 1.0e9;
+// Budget: 1.5x twice the reference PC's best (Windows Release, 949 bindings changed: 0.8 ms), since CI's hosted
+// runners run up to about 2x slower.
+constexpr f64 BoundFrameBudgetMs = 0.8 * 2.0 * 1.5;
 
 }  // namespace
 
@@ -252,8 +253,9 @@ TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf]
 
 namespace {
 
-// Budget: placeholder until measured in Release (see the log line).
-constexpr f64 ScrolledFrameBudgetMs = 1.0e9;
+// Budget: 1.5x twice the reference PC's best (Windows Release, 999 rows scrolled: 0.6 ms), since CI's hosted runners
+// run up to about 2x slower.
+constexpr f64 ScrolledFrameBudgetMs = 0.6 * 2.0 * 1.5;
 
 }  // namespace
 
