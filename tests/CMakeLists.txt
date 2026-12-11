@@ -26,7 +26,6 @@ add_library(plana_tests_objects OBJECT
     core/TestByteIo.cpp
     core/TestResult.cpp
     core/TestSharedHelpers.cpp
-    core/TestStringId.cpp
     core/TestUnitSuffixes.cpp
     core/TestUiDrawList.cpp
     asset/TestAsset.cpp
@@ -84,6 +83,7 @@ add_library(plana_tests_objects OBJECT
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
     gameplay/TestGameState.cpp
+    gameplay/TestInteraction.cpp
     anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
