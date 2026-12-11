@@ -1502,15 +1502,29 @@ struct DevToolsSession::ImplState {
         }
     }
 
+    // While not playing the input flies the viewer camera (Runtime::SetViewerCameraEnabled), never the game.
+    [[nodiscard]] std::string ViewportHintText() const {
+        if (CurrentPlayState() != DevToolsPlayState::Playing) {
+            return ViewportFocused
+                ? std::format(
+                      "Viewer camera  |  hold right mouse to fly (keys: {})  |  {}: back to DevTools",
+                      ShortcutLabel(DevToolsCommand::ShowShortcuts),
+                      ShortcutLabel(DevToolsCommand::ReleaseViewportFocus)
+                  )
+                : std::string{"Viewer camera  |  hold right mouse here to fly"};
+        }
+        return ViewportFocused ? std::format(
+                                     "Game has input  |  {}: back to DevTools  |  {}: stop",
+                                     ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
+                                     ShortcutLabel(DevToolsCommand::StopPlay)
+                                 )
+                               : std::string{"Click to give the game input"};
+    }
+
     // One line in the viewport's top left corner saying where the input goes, and a thin frame while the game has it.
     void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
         ImDrawList* DrawList = ImGui::GetWindowDrawList();
-        std::string Hint = ViewportFocused ? std::format(
-                                                 "Game has input  |  {}: back to DevTools  |  {}: stop",
-                                                 ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
-                                                 ShortcutLabel(DevToolsCommand::StopPlay)
-                                             )
-                                           : std::string{"Click to give the game input"};
+        std::string Hint = ViewportHintText();
         if (Immersive) {
             Hint += std::format("  |  {}: show DevTools", ShortcutLabel(DevToolsCommand::ToggleImmersive));
         }
@@ -1990,6 +2004,8 @@ struct DevToolsSession::ImplState {
             RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
             RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
         }
+        // As an editor's scene view: until Play the view is the viewer camera's, kept apart from the scene.
+        RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() != DevToolsPlayState::Playing);
         world::World& WorldRef = RuntimePtr->GetWorld();
         if (!WorldRef.IsAlive(SelectedEntity)) {
             return;
@@ -2151,6 +2167,7 @@ void DevToolsSession::Shutdown() {
         Impl->SetImmersive(false);
         Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
         Impl->RuntimePtr->SetFreeCameraEnabled(true);
+        Impl->RuntimePtr->SetViewerCameraEnabled(false);
         Impl->RuntimePtr->SetSimulationInputSuppressed(false);
         Impl->RuntimePtr->SetSimulationPaused(false);
         if (Impl->RuntimePtr->GetRenderer() != nullptr && Impl->RuntimePtr->GetRenderer()->IsInitialized()) {

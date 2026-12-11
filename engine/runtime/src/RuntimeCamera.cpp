@@ -1,4 +1,4 @@
-// The active camera and the free fly camera.
+// The active camera, the free fly camera and the viewer camera.
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +27,19 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
+world::TransformComponent* Runtime::FindFreeFlightTarget() {
+    // The viewer camera, once placed, replaces the active camera's FreeFlyCamera: its pose is not the world's.
+    if (Self->ViewerCamera.Enabled) {
+        return Self->ViewerCamera.Placed ? &Self->ViewerCamera.Pose : nullptr;
+    }
+    world::World& World = Self->ActiveWorld;
+    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
+    if (!std::as_const(World).Has<world::FreeFlyCameraComponent>(CameraEntity)) {
+        return nullptr;
+    }
+    return World.TryGet<world::TransformComponent>(CameraEntity);
+}
+
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
     // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
     // data-driven "FreeCamera" input context (content/config/input_actions.json, Hot Reload).
@@ -49,12 +62,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         Speed *= Params.CameraSprintMultiplier;
     }
 
-    world::World& World = Self->ActiveWorld;
-    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    if (!std::as_const(World).Has<world::FreeFlyCameraComponent>(CameraEntity)) {
-        return;
-    }
-    auto* TransformPtr = World.TryGet<world::TransformComponent>(CameraEntity);
+    world::TransformComponent* TransformPtr = FindFreeFlightTarget();
     if (TransformPtr == nullptr) {
         return;
     }

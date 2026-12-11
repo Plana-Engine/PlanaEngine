@@ -490,6 +490,45 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     Engine.Shutdown();
 }
 
+TEST_CASE("plana::devtools draws from the viewer camera until Play and again after Stop", "[devtools][camera]") {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-viewer-camera-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools viewer camera test");
+    }
+    plana::devtools::DevToolsConfig ToolsConfig{};
+    ToolsConfig.StartPaused = true;
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+
+    // Editing: the viewer camera is drawn, placed where the scene's camera is.
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.GetViewerCameraInfo().Enabled);
+    CHECK(Engine.GetViewerCameraInfo().Placed);
+
+    // Playing: the game camera.
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
+
+    // Stop: back to the viewer camera; closing DevTools turns it off.
+    Session.InjectStopKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
+    CHECK(Engine.GetViewerCameraInfo().Enabled);
+    Session.Shutdown();
+    CHECK_FALSE(Engine.GetViewerCameraInfo().Enabled);
+    Engine.Shutdown();
+}
+
 namespace {
 
 // A chat state folder whose agents.json replaces the first built-in agent (the one DevTools starts) with Command,

@@ -58,6 +58,11 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     Self->Particles.Clear();
     Self->SceneEdits.Clear();
     Self->Extractor.MotionHistory.Clear();
+    if (Self->ViewerCamera.ScenePath != LogicalPath) {
+        // Another scene: the viewer camera starts again where its active camera is drawn.
+        Self->ViewerCamera.Placed = false;
+        Self->ViewerCamera.ScenePath = std::string(LogicalPath);
+    }
     Self->Latch.Reset();
     Self->Stepper.Reset();
     Self->Pacer.Reset();

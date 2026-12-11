@@ -11,6 +11,7 @@
 
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
@@ -46,6 +47,7 @@ struct EngineTuningParams;
 using EngineTuningStore = TuningStore<EngineTuningParams>;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
+struct TransformComponent;
 struct DepthOfFieldComponent;
 }  // namespace plana::world
 
@@ -248,6 +250,15 @@ enum class FrameHookPoint : u8 {
 using FrameHook = std::function<void(const FrameContext&)>;
 using FrameBoundaryHook = std::function<void()>;
 
+// Runtime::GetViewerCameraInfo.
+struct ViewerCameraInfo {
+    bool Enabled = false;
+    // Placed from the active camera since the scene opened; until then the pose is meaningless.
+    bool Placed = false;
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
 class Runtime {
 public:
     Runtime();
@@ -272,6 +283,15 @@ public:
     void UnregisterFrameBoundaryHook(u64 HookId);
 
     void SetFreeCameraEnabled(bool Enabled) noexcept;
+
+    // The viewer camera, as an editor's scene view (DevTools turns it on while the scene is not playing): a free-fly
+    // camera the runtime keeps apart from the world, so scene files, the simulation and replays never see it. While on,
+    // frames are drawn from it with the active camera's Projection and Exposure (no depth of field), the free-camera
+    // keys fly it instead of a FreeFlyCamera, the person's input does not reach the game (injected input still does)
+    // and the mouse is never locked. It starts where the active camera is drawn the first time a scene is shown, and
+    // keeps its pose while the same scene is reopened.
+    void SetViewerCameraEnabled(bool Enabled) noexcept;
+    [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
 
     // While suppressed, the person's keyboard, mouse and gamepad input does not reach the game (DevTools: the 3D
     // Viewport does not have input focus, or a text box does) and the mouse lock is released. Input queued with
@@ -516,6 +536,8 @@ private:
     // Input stage: Hot Reload, platform events, BeforeTicks hooks, input latch and free camera. Empty on quit.
     [[nodiscard]] std::optional<FrameContext> BeginFrame(const FrameClock& Clock, StageTimes& Stages);
     void PollHotReloadIfDue();
+    // LatchFrameInput while the viewer camera is on.
+    void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     // The frame's fixed ticks; empty when a stage failed.
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
@@ -575,8 +597,11 @@ private:
     void RecordRenderInterpolation();
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
-    // Moves the active camera when it has a FreeFlyCameraComponent and the free camera is enabled.
+    // Moves the viewer camera while it is on, else the active camera when it has a FreeFlyCameraComponent (callers
+    // check that the free camera is enabled).
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
+    // What ApplyFreeCameraInput moves: the placed viewer camera, the active FreeFlyCamera's Transform, or nothing.
+    [[nodiscard]] world::TransformComponent* FindFreeFlightTarget();
     // Window mode: locks the mouse on a click in the view while an active camera rig asks for it (LockMouse) and
     // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
     // Input so it does not also act.

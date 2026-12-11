@@ -79,12 +79,27 @@ void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
     Self->FreeCameraEnabled = Enabled;
 }
 
+void Runtime::SetViewerCameraEnabled(bool Enabled) noexcept {
+    Self->ViewerCamera.Enabled = Enabled;
+}
+
+ViewerCameraInfo Runtime::GetViewerCameraInfo() const noexcept {
+    const ViewerCameraState& Viewer = Self->ViewerCamera;
+    return ViewerCameraInfo{
+        .Enabled = Viewer.Enabled,
+        .Placed = Viewer.Placed,
+        .Position = Viewer.Pose.Position,
+        .Rotation = Viewer.Pose.Rotation,
+    };
+}
+
 void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     platform::Platform& PlatformRef = Self->PlatformLayer;
     if (Self->Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed;
+    const bool RigWantsLock =
+        Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed && !Self->ViewerCamera.Enabled;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
@@ -1041,6 +1056,17 @@ core::Json Runtime::Inspect() const {
         {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"simulation_paused", Self->SimulationPaused},
         {"play_speed", Self->PlaySpeed},
+        {"viewer_camera",
+         {
+             {"enabled", Self->ViewerCamera.Enabled},
+             {"placed", Self->ViewerCamera.Placed},
+             {"position",
+              core::Json::MakeArray(
+                  {Self->ViewerCamera.Pose.Position.X,
+                   Self->ViewerCamera.Pose.Position.Y,
+                   Self->ViewerCamera.Pose.Position.Z}
+              )},
+         }},
         {"random_seed", Self->Config.RandomSeed},
         {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
         {"stats",

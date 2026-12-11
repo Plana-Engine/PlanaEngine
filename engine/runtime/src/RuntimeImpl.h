@@ -143,6 +143,7 @@ struct Runtime::Impl {
     core::Vec2 PendingRigLook{0.0f, 0.0f};
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
+    ViewerCameraState ViewerCamera;
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
     // RequestFullReload: the next Input stage polls Hot Reload by content and reloads the asset manifest.
@@ -167,6 +168,7 @@ struct Runtime::Impl {
         .EnvironmentTuning = EnvironmentTuning,
         .MaterialOverrides = MaterialOverrides,
         .FreeCameraEnabled = FreeCameraEnabled,
+        .ViewerCamera = ViewerCamera,
         .PendingRigLook = PendingRigLook,
     }};
     std::vector<FrameHookEntry> FrameHooks;
