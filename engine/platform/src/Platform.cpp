@@ -796,6 +796,36 @@ u32 Platform::GetWindowHeight() const noexcept {
     return Impl ? Impl->Height : 0u;
 }
 
+WindowSafeArea Platform::GetWindowSafeArea() const noexcept {
+    if (!Impl) {
+        return WindowSafeArea{};
+    }
+#if !defined(PLANA_HEADLESS_ONLY)
+    SDL_Rect Safe{};
+    if (Impl->SdlWindow != nullptr) {
+        if (!SDL_GetWindowSafeArea(Impl->SdlWindow, &Safe)) {
+            return WindowSafeArea{};
+        }
+        // SDL answers in window coordinates; the UI works in pixels.
+        const f32 Density = SDL_GetWindowPixelDensity(Impl->SdlWindow);
+        const auto ToPixels = [Density](i32 Value) {
+            return static_cast<u32>(std::max(0.0f, std::round(static_cast<f32>(Value) * Density)));
+        };
+        const u32 Left = ToPixels(Safe.x);
+        const u32 Top = ToPixels(Safe.y);
+        const u32 Right = ToPixels(Safe.x + Safe.w);
+        const u32 Bottom = ToPixels(Safe.y + Safe.h);
+        return WindowSafeArea{
+            .LeftPixels = Left,
+            .TopPixels = Top,
+            .RightPixels = Impl->Width > Right ? Impl->Width - Right : 0u,
+            .BottomPixels = Impl->Height > Bottom ? Impl->Height - Bottom : 0u,
+        };
+    }
+#endif
+    return Impl->Config.Window.HeadlessSafeArea;
+}
+
 void* Platform::GetNativeWindowHandle() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     return Impl ? Impl->SdlWindow : nullptr;

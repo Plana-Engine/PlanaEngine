@@ -83,6 +83,7 @@ add_library(plana_tests_objects OBJECT
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
     gameplay/TestGameState.cpp
+    gameplay/TestInteraction.cpp
     gameplay/TestKinematicMover.cpp
     anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
@@ -144,6 +145,9 @@ add_library(plana_tests_objects OBJECT
     platform/TestCrashHandler.cpp
     platform/TestProcess.cpp
     platform/TestInputBindingsFile.cpp
+    ui/TestUiLayout.cpp
+    ui/TestUiPerf.cpp
+    ui/TestUiRender.cpp
 )
 
 add_executable(plana_tests)
@@ -193,6 +197,7 @@ target_link_libraries(plana_tests_objects
         plana::physics
         plana::anim
         plana::audio
+        plana::ui
         plana::gameplay
         plana::runtime
         plana::launch

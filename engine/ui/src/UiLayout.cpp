@@ -1,0 +1,579 @@
+// ui.layout: Yoga flexbox layout of every Node into its NodeRuntimeComponent.
+
+#include <yoga/Yoga.h>
+
+#include <algorithm>
+#include <array>
+#include <ranges>
+#include <unordered_map>
+#include <vector>
+
+#include "UiSystems.h"
+#include "UiWriteKey.h"
+#include "plana/core/Profiler.h"
+#include "plana/world/Components.h"
+#include "plana/world/SystemWorld.h"
+
+namespace plana::ui {
+
+UiLayoutService::UiLayoutService()
+    : Config(YGConfigNew()) {
+    // Lengths reach Yoga in display pixels, so whole-pixel rounding keeps edges crisp at every UiScale.
+    YGConfigSetPointScaleFactor(Config, 1.0f);
+}
+
+UiLayoutService::~UiLayoutService() {
+    for (auto& [Key, Item] : Entries) {
+        YGNodeRemoveAllChildren(Item.Node);
+    }
+    for (auto& [Key, Item] : Entries) {
+        YGNodeFree(Item.Node);
+    }
+    YGConfigFree(Config);
+}
+
+UiLayoutService::Entry& UiLayoutService::Acquire(world::EntityId Entity) {
+    auto [Found, Inserted] = Entries.try_emplace(Entity.Pack64());
+    if (Inserted) {
+        Found->second.Node = YGNodeNewWithConfig(Config);
+    }
+    return Found->second;
+}
+
+UiLayoutService::Entry* UiLayoutService::Find(world::EntityId Entity) noexcept {
+    const auto Found = Entries.find(Entity.Pack64());
+    return Found == Entries.end() ? nullptr : &Found->second;
+}
+
+void UiLayoutService::Prune(u64 SeenFrame) {
+    std::vector<u64> Stale;
+    for (const auto& [Key, Item] : Entries) {
+        if (Item.SeenFrame != SeenFrame) {
+            Stale.push_back(Key);
+        }
+    }
+    for (const u64 Key : Stale) {
+        YGNodeRef Node = Entries.at(Key).Node;
+        YGNodeRemoveAllChildren(Node);
+        if (YGNodeRef Owner = YGNodeGetOwner(Node); Owner != nullptr) {
+            YGNodeRemoveChild(Owner, Node);
+        }
+        YGNodeFree(Node);
+        Entries.erase(Key);
+    }
+}
+
+namespace {
+
+using LayoutWorld = world::SystemWorld<
+    world::Reads<
+        NodeComponent,
+        world::ChildOfComponent,
+        world::VisibilityComponent,
+        UiScale,
+        UiSafeArea,
+        UiViewport,
+        UiTime>,
+    world::Writes<NodeRuntimeComponent, UiLayoutService>>;
+
+constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
+
+template <typename PixelsSetter, typename PercentSetter, typename AutoSetter>
+void SetLength(const UiLength& Value, f32 Factor, PixelsSetter&& Pixels, PercentSetter&& Percent, AutoSetter&& Auto) {
+    switch (Value.Kind) {
+        case UiLength::Unit::Auto:
+            Auto();
+            return;
+        case UiLength::Unit::Px:
+            Pixels(Value.Value * Factor);
+            return;
+        case UiLength::Unit::Percent:
+            Percent(Value.Value);
+            return;
+    }
+}
+
+YGAlign ToYoga(UiAlignItems Value) {
+    switch (Value) {
+        case UiAlignItems::Stretch:
+            return YGAlignStretch;
+        case UiAlignItems::FlexStart:
+            return YGAlignFlexStart;
+        case UiAlignItems::FlexEnd:
+            return YGAlignFlexEnd;
+        case UiAlignItems::Center:
+            return YGAlignCenter;
+        case UiAlignItems::Baseline:
+            return YGAlignBaseline;
+    }
+    return YGAlignStretch;
+}
+
+YGAlign ToYoga(UiAlignSelf Value) {
+    switch (Value) {
+        case UiAlignSelf::Auto:
+            return YGAlignAuto;
+        case UiAlignSelf::Stretch:
+            return YGAlignStretch;
+        case UiAlignSelf::FlexStart:
+            return YGAlignFlexStart;
+        case UiAlignSelf::FlexEnd:
+            return YGAlignFlexEnd;
+        case UiAlignSelf::Center:
+            return YGAlignCenter;
+        case UiAlignSelf::Baseline:
+            return YGAlignBaseline;
+    }
+    return YGAlignAuto;
+}
+
+YGAlign ToYoga(UiAlignContent Value) {
+    switch (Value) {
+        case UiAlignContent::FlexStart:
+            return YGAlignFlexStart;
+        case UiAlignContent::FlexEnd:
+            return YGAlignFlexEnd;
+        case UiAlignContent::Center:
+            return YGAlignCenter;
+        case UiAlignContent::Stretch:
+            return YGAlignStretch;
+        case UiAlignContent::SpaceBetween:
+            return YGAlignSpaceBetween;
+        case UiAlignContent::SpaceAround:
+            return YGAlignSpaceAround;
+        case UiAlignContent::SpaceEvenly:
+            return YGAlignSpaceEvenly;
+    }
+    return YGAlignFlexStart;
+}
+
+YGJustify ToYoga(UiJustifyContent Value) {
+    switch (Value) {
+        case UiJustifyContent::FlexStart:
+            return YGJustifyFlexStart;
+        case UiJustifyContent::FlexEnd:
+            return YGJustifyFlexEnd;
+        case UiJustifyContent::Center:
+            return YGJustifyCenter;
+        case UiJustifyContent::SpaceBetween:
+            return YGJustifySpaceBetween;
+        case UiJustifyContent::SpaceAround:
+            return YGJustifySpaceAround;
+        case UiJustifyContent::SpaceEvenly:
+            return YGJustifySpaceEvenly;
+    }
+    return YGJustifyFlexStart;
+}
+
+YGFlexDirection ToYoga(UiFlexDirection Value) {
+    switch (Value) {
+        case UiFlexDirection::Row:
+            return YGFlexDirectionRow;
+        case UiFlexDirection::Column:
+            return YGFlexDirectionColumn;
+        case UiFlexDirection::RowReverse:
+            return YGFlexDirectionRowReverse;
+        case UiFlexDirection::ColumnReverse:
+            return YGFlexDirectionColumnReverse;
+    }
+    return YGFlexDirectionRow;
+}
+
+YGWrap ToYoga(UiFlexWrap Value) {
+    switch (Value) {
+        case UiFlexWrap::NoWrap:
+            return YGWrapNoWrap;
+        case UiFlexWrap::Wrap:
+            return YGWrapWrap;
+        case UiFlexWrap::WrapReverse:
+            return YGWrapWrapReverse;
+    }
+    return YGWrapNoWrap;
+}
+
+// Edge lengths in Left, Top, Right, Bottom order (Edges).
+std::array<const UiLength*, 4> EdgeValues(const UiEdges& Value) {
+    return {&Value.Left, &Value.Top, &Value.Right, &Value.Bottom};
+}
+
+void ApplyEdges(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
+    const std::array<const UiLength*, 4> Positions = {&Style.Left, &Style.Top, &Style.Right, &Style.Bottom};
+    const std::array<const UiLength*, 4> Margins = EdgeValues(Style.Margin);
+    const std::array<const UiLength*, 4> Paddings = EdgeValues(Style.Padding);
+    const std::array<f32, 4> Borders = {
+        Style.Border.LeftPixels,
+        Style.Border.TopPixels,
+        Style.Border.RightPixels,
+        Style.Border.BottomPixels,
+    };
+    for (usize Index = 0; Index < Edges.size(); ++Index) {
+        const YGEdge Edge = Edges[Index];
+        SetLength(
+            *Positions[Index],
+            Factor,
+            [&](f32 Pixels) {
+                YGNodeStyleSetPosition(Node, Edge, Pixels);
+            },
+            [&](f32 Percent) {
+                YGNodeStyleSetPositionPercent(Node, Edge, Percent);
+            },
+            [&] {
+                YGNodeStyleSetPositionAuto(Node, Edge);
+            }
+        );
+        SetLength(
+            *Margins[Index],
+            Factor,
+            [&](f32 Pixels) {
+                YGNodeStyleSetMargin(Node, Edge, Pixels);
+            },
+            [&](f32 Percent) {
+                YGNodeStyleSetMarginPercent(Node, Edge, Percent);
+            },
+            [&] {
+                YGNodeStyleSetMarginAuto(Node, Edge);
+            }
+        );
+        // Padding has no auto: it is no padding.
+        SetLength(
+            *Paddings[Index],
+            Factor,
+            [&](f32 Pixels) {
+                YGNodeStyleSetPadding(Node, Edge, Pixels);
+            },
+            [&](f32 Percent) {
+                YGNodeStyleSetPaddingPercent(Node, Edge, Percent);
+            },
+            [&] {
+                YGNodeStyleSetPadding(Node, Edge, 0.0f);
+            }
+        );
+        YGNodeStyleSetBorder(Node, Edge, Borders[Index] * Factor);
+    }
+}
+
+void ApplySizes(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
+    SetLength(
+        Style.Width,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetWidth(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetWidthPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetWidthAuto(Node);
+        }
+    );
+    SetLength(
+        Style.Height,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetHeight(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetHeightPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetHeightAuto(Node);
+        }
+    );
+    // A min or max of auto is no limit.
+    SetLength(
+        Style.MinWidth,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetMinWidth(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetMinWidthPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetMinWidth(Node, YGUndefined);
+        }
+    );
+    SetLength(
+        Style.MinHeight,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetMinHeight(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetMinHeightPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetMinHeight(Node, YGUndefined);
+        }
+    );
+    SetLength(
+        Style.MaxWidth,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetMaxWidth(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetMaxWidthPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetMaxWidth(Node, YGUndefined);
+        }
+    );
+    SetLength(
+        Style.MaxHeight,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetMaxHeight(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetMaxHeightPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetMaxHeight(Node, YGUndefined);
+        }
+    );
+    SetLength(
+        Style.FlexBasis,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetFlexBasis(Node, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetFlexBasisPercent(Node, Percent);
+        },
+        [&] {
+            YGNodeStyleSetFlexBasisAuto(Node);
+        }
+    );
+    // A gap of auto is no gap.
+    SetLength(
+        Style.RowGap,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetGap(Node, YGGutterRow, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetGapPercent(Node, YGGutterRow, Percent);
+        },
+        [&] {
+            YGNodeStyleSetGap(Node, YGGutterRow, 0.0f);
+        }
+    );
+    SetLength(
+        Style.ColumnGap,
+        Factor,
+        [&](f32 Pixels) {
+            YGNodeStyleSetGap(Node, YGGutterColumn, Pixels);
+        },
+        [&](f32 Percent) {
+            YGNodeStyleSetGapPercent(Node, YGGutterColumn, Percent);
+        },
+        [&] {
+            YGNodeStyleSetGap(Node, YGGutterColumn, 0.0f);
+        }
+    );
+}
+
+void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
+    YGNodeStyleSetDisplay(Node, Style.Display == UiDisplay::None ? YGDisplayNone : YGDisplayFlex);
+    YGNodeStyleSetPositionType(
+        Node,
+        Style.PositionType == UiPositionType::Absolute ? YGPositionTypeAbsolute : YGPositionTypeRelative
+    );
+    YGNodeStyleSetFlexDirection(Node, ToYoga(Style.FlexDirection));
+    YGNodeStyleSetFlexWrap(Node, ToYoga(Style.FlexWrap));
+    YGNodeStyleSetFlexGrow(Node, Style.FlexGrowFactor);
+    YGNodeStyleSetFlexShrink(Node, Style.FlexShrinkFactor);
+    YGNodeStyleSetAlignItems(Node, ToYoga(Style.AlignItems));
+    YGNodeStyleSetAlignSelf(Node, ToYoga(Style.AlignSelf));
+    YGNodeStyleSetAlignContent(Node, ToYoga(Style.AlignContent));
+    YGNodeStyleSetJustifyContent(Node, ToYoga(Style.JustifyContent));
+    ApplyEdges(Node, Style, Factor);
+    ApplySizes(Node, Style, Factor);
+}
+
+// Whether Yoga's children of Node are Wanted, in order.
+bool HasChildren(YGNodeRef Node, const std::vector<YGNodeRef>& Wanted) {
+    if (YGNodeGetChildCount(Node) != Wanted.size()) {
+        return false;
+    }
+    for (usize Index = 0; Index < Wanted.size(); ++Index) {
+        if (YGNodeGetChild(Node, Index) != Wanted[Index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct LayoutTree {
+    std::vector<world::EntityId> Roots;
+    // Children of each Node entity (by EntityId::Pack64), in ascending EntityId order: the order of the scene file.
+    std::unordered_map<u64, std::vector<world::EntityId>> Children;
+};
+
+// Gives every Node its Yoga node and current style, and collects the tree (a Node whose parent holds no Node is a
+// root).
+LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
+    LayoutTree Tree;
+    World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent& Style) {
+        UiLayoutService::Entry& Item = Layout.Acquire(Entity);
+        Item.SeenFrame = Frame;
+        if (Item.StyleFactor != Factor || !(Item.Style == Style)) {
+            ApplyStyle(Item.Node, Style, Factor);
+            Item.Style = Style;
+            Item.StyleFactor = Factor;
+        }
+        Tree.Children.try_emplace(Entity.Pack64());
+        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+        if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
+            Tree.Children[ParentEntity.Pack64()].push_back(Entity);
+        } else {
+            Tree.Roots.push_back(Entity);
+        }
+    });
+    return Tree;
+}
+
+// Makes Yoga's parent links match Tree, touching only the parents whose children changed.
+void LinkChildren(UiLayoutService& Layout, const LayoutTree& Tree) {
+    std::vector<std::pair<YGNodeRef, std::vector<YGNodeRef>>> Changed;
+    for (const auto& [ParentKey, ChildEntities] : Tree.Children) {
+        std::vector<YGNodeRef> Wanted;
+        Wanted.reserve(ChildEntities.size());
+        for (const world::EntityId Child : ChildEntities) {
+            Wanted.push_back(Layout.Find(Child)->Node);
+        }
+        YGNodeRef Parent = Layout.Find(world::EntityId::Unpack64(ParentKey))->Node;
+        if (!HasChildren(Parent, Wanted)) {
+            Changed.emplace_back(Parent, std::move(Wanted));
+        }
+    }
+    for (const auto& [Parent, Wanted] : Changed) {
+        YGNodeRemoveAllChildren(Parent);
+    }
+    for (const world::EntityId Root : Tree.Roots) {
+        YGNodeRef Node = Layout.Find(Root)->Node;
+        if (YGNodeRef Owner = YGNodeGetOwner(Node); Owner != nullptr) {
+            YGNodeRemoveChild(Owner, Node);
+        }
+    }
+    for (const auto& [Parent, Wanted] : Changed) {
+        for (usize Index = 0; Index < Wanted.size(); ++Index) {
+            if (YGNodeRef Owner = YGNodeGetOwner(Wanted[Index]); Owner != nullptr) {
+                YGNodeRemoveChild(Owner, Wanted[Index]);
+            }
+            YGNodeInsertChild(Parent, Wanted[Index], Index);
+        }
+    }
+}
+
+bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
+    if (Visibility == nullptr) {
+        return ParentShown;
+    }
+    switch (Visibility->Value) {
+        case world::Visibility::Inherited:
+            return ParentShown;
+        case world::Visibility::Visible:
+            return true;
+        case world::Visibility::Hidden:
+            return false;
+    }
+    return ParentShown;
+}
+
+struct PlaceFrame {
+    world::EntityId Entity{};
+    core::Vec2 ParentPositionPixels{0.0f, 0.0f};
+    bool ParentShown = true;
+    bool ParentDisplayed = true;
+};
+
+// Writes NodeRuntime of Root and everything below it, positions made absolute from Origin.
+void PlaceTree(
+    LayoutWorld& World,
+    UiLayoutService& Layout,
+    const LayoutTree& Tree,
+    world::EntityId Root,
+    core::Vec2 Origin,
+    f32 Factor
+) {
+    std::vector<PlaceFrame> Stack{PlaceFrame{.Entity = Root, .ParentPositionPixels = Origin}};
+    while (!Stack.empty()) {
+        const PlaceFrame Frame = Stack.back();
+        Stack.pop_back();
+        YGNodeRef Node = Layout.Find(Frame.Entity)->Node;
+        const NodeComponent* Style = World.TryGet<NodeComponent>(Frame.Entity);
+        auto* Placed = World.TryGet<NodeRuntimeComponent>(Frame.Entity);
+        if (Style == nullptr || Placed == nullptr) {
+            continue;
+        }
+        const bool Displayed = Frame.ParentDisplayed && Style->Display == UiDisplay::Flex;
+        const core::Vec2 Position =
+            Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
+        Placed->PositionPixels = Position;
+        Placed->SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
+        Placed->BorderPixels = core::Vec4{
+            YGNodeLayoutGetBorder(Node, YGEdgeLeft),
+            YGNodeLayoutGetBorder(Node, YGEdgeTop),
+            YGNodeLayoutGetBorder(Node, YGEdgeRight),
+            YGNodeLayoutGetBorder(Node, YGEdgeBottom),
+        };
+        Placed->PaddingPixels = core::Vec4{
+            YGNodeLayoutGetPadding(Node, YGEdgeLeft),
+            YGNodeLayoutGetPadding(Node, YGEdgeTop),
+            YGNodeLayoutGetPadding(Node, YGEdgeRight),
+            YGNodeLayoutGetPadding(Node, YGEdgeBottom),
+        };
+        Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
+        const bool Shown =
+            Displayed && IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
+        Placed->Shown = Shown;
+        const std::vector<world::EntityId>& Children = Tree.Children.at(Frame.Entity.Pack64());
+        for (const world::EntityId Child : std::views::reverse(Children)) {
+            Stack.push_back(
+                PlaceFrame{
+                    .Entity = Child,
+                    .ParentPositionPixels = Position,
+                    .ParentShown = Shown,
+                    .ParentDisplayed = Displayed,
+                }
+            );
+        }
+    }
+}
+
+void LayoutSystem(LayoutWorld& World) {
+    PLANA_PROFILE_SCOPE("ui.layout");
+    World.MatchRuntimeComponents<NodeRuntimeComponent>();
+    UiLayoutService& Layout = World.GetResource<UiLayoutService>();
+    const UiScale& Scale = World.GetResource<UiScale>();
+    const UiSafeArea& SafeArea = World.GetResource<UiSafeArea>();
+    const UiViewport& Display = World.GetResource<UiViewport>();
+    const u64 Frame = World.GetResource<UiTime>().Frame + 1u;
+
+    const LayoutTree Tree = CollectTree(World, Layout, Frame, Scale.Factor);
+    Layout.Prune(Frame);
+    LinkChildren(Layout, Tree);
+
+    const core::Vec2 Origin{SafeArea.LeftPixels, SafeArea.TopPixels};
+    const f32 AvailableWidth =
+        std::max(0.0f, static_cast<f32>(Display.WidthPixels) - SafeArea.LeftPixels - SafeArea.RightPixels);
+    const f32 AvailableHeight =
+        std::max(0.0f, static_cast<f32>(Display.HeightPixels) - SafeArea.TopPixels - SafeArea.BottomPixels);
+    for (const world::EntityId Root : Tree.Roots) {
+        YGNodeCalculateLayout(Layout.Find(Root)->Node, AvailableWidth, AvailableHeight, YGDirectionLTR);
+        PlaceTree(World, Layout, Tree, Root, Origin, Scale.Factor);
+    }
+}
+
+}  // namespace
+
+core::Result<void> AddLayoutSystems(UiScheduler& Systems) {
+    return Systems.AddSystem(
+        world::MakeSystem<UiStage>({.Name = "ui.layout", .Stage = UiStage::Layout}, &LayoutSystem, UiWrite)
+    );
+}
+
+}  // namespace plana::ui
