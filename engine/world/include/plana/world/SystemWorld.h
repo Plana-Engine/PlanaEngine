@@ -231,12 +231,12 @@ public:
     // --- Messages ---
     // What happened this tick (plana/world/Message.h): MessageType in Reads<> to read, in Writes<> to write. The
     // scheduler runs this system after every writer of a message it reads.
-    template <NamedMessage MessageType>
+    template <ReflectableMessage MessageType>
         requires CanRead<MessageType>
     [[nodiscard]] std::span<const MessageType> ReadMessages() const {
         return std::as_const(*Target).template ReadMessages<MessageType>();
     }
-    template <NamedMessage MessageType>
+    template <ReflectableMessage MessageType>
         requires CanWrite<MessageType>
     void WriteMessage(MessageType Message) const {
         Target->WriteMessage(std::move(Message));

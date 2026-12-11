@@ -1,11 +1,13 @@
 #pragma once
 
-#include <string_view>
+#include <type_traits>
 
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::physics {
 
@@ -97,19 +99,22 @@ struct SweepHit {
 };
 
 // One contact or trigger overlap of a physics step, written by physics.step as a World message
-// (plana/world/Message.h); game systems read them with Reads<CollisionMessage> and WorldRef.ReadMessages.
+// (plana/world/Message.h); game systems read them with Reads<CollisionMessage> and WorldRef.ReadMessages, and find
+// the entities with WorldRef.Resolve. EntityA is the lower EntityId of the pair; an entity without a body is unset.
 struct CollisionMessage {
-    static constexpr std::string_view MessageName = "CollisionMessage";
+    using IsMessage = std::true_type;
 
-    world::EntityId EntityA{};
-    world::EntityId EntityB{};
+    world::EntityRef EntityA{};
+    world::EntityRef EntityB{};
     core::WorldPosition64 ContactPoint{};
     core::Vec3 WorldNormal{0.0f, 1.0f, 0.0f};
-    f32 NormalImpulse = 0.0f;
-    f32 RelativeSpeed = 0.0f;
+    f32 NormalImpulseNs = 0.0f;
+    f32 RelativeSpeedMps = 0.0f;
     SurfaceType SurfaceA = SurfaceType::Default;
     SurfaceType SurfaceB = SurfaceType::Default;
     bool IsTriggerOverlap = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct PhysicsWorldConfig {

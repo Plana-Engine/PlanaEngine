@@ -187,7 +187,7 @@ void EvaluateAnimatedPose(
                 : std::string(core::EnumName(Run.ActiveState));
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
-                    .Entity = Item.Entity,
+                    .Source = {},
                     .EventName = "StateFinished:" + FinishedName,
                     .NormalizedPhase = 1.0f,
                     .LocomotionSpeedMps = Run.LocomotionSpeedMps,

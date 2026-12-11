@@ -272,10 +272,10 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         World.ClearMessages();
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-            if (Ev.Entity == VroidEntity && Ev.EventName == "FootstepLeft") {
+            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft") {
                 SawLeftFootstep = true;
             }
-            if (Ev.Entity == VroidEntity && Ev.EventName == "FootstepRight") {
+            if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepRight") {
                 SawRightFootstep = true;
             }
         }

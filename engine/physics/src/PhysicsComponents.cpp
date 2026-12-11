@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
 
 namespace plana::physics {
@@ -233,6 +234,37 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "engine://primitives/<shape>"
             )
             .Field("Enabled", &ColliderComponent::Enabled, core::FieldFlags::Default, "Enable collision shape")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& CollisionMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<CollisionMessage>("CollisionMessage", "One contact or trigger overlap of a physics step")
+            .Field("EntityA", &CollisionMessage::EntityA, core::FieldFlags::Default, "Entity with the lower id")
+            .Field("EntityB", &CollisionMessage::EntityB, core::FieldFlags::Default, "The other entity")
+            .Field("ContactPoint", &CollisionMessage::ContactPoint, core::FieldFlags::Default, "World contact point")
+            .Field("WorldNormal", &CollisionMessage::WorldNormal, core::FieldFlags::Default, "Normal from A to B")
+            .Field(
+                "NormalImpulseNs",
+                &CollisionMessage::NormalImpulseNs,
+                core::FieldFlags::Default,
+                "Estimated impulse along the normal"
+            )
+            .Field(
+                "RelativeSpeedMps",
+                &CollisionMessage::RelativeSpeedMps,
+                core::FieldFlags::Default,
+                "Speed of A relative to B at the contact"
+            )
+            .EnumField("SurfaceA", &CollisionMessage::SurfaceA, core::FieldFlags::Default, "Surface of A")
+            .EnumField("SurfaceB", &CollisionMessage::SurfaceB, core::FieldFlags::Default, "Surface of B")
+            .Field(
+                "IsTriggerOverlap",
+                &CollisionMessage::IsTriggerOverlap,
+                core::FieldFlags::Default,
+                "A trigger sensor overlap, not a solid contact"
+            )
             .Build();
     return Descriptor;
 }
