@@ -58,9 +58,29 @@ const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SceneLoadRequest>("SceneLoadRequest", "Loads a scene, or the current one again, once the tick ends")
+            .Field(
+                "Path",
+                &SceneLoadRequest::Path,
+                core::FieldFlags::Default,
+                "Scene to load (engine:// or game://); empty loads the current scene again"
+            )
+            .Field(
+                "NextState",
+                &SceneLoadRequest::NextState,
+                core::FieldFlags::Default,
+                "Game state entered on the tick after the load; empty keeps the state"
+            )
+            .Build();
+    return Descriptor;
+}
+
 void RegisterGameStateTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<DespawnOnExitComponent>();
     TargetWorld.RegisterRequest<GameStateChangeRequest>();
+    TargetWorld.RegisterRequest<SceneLoadRequest>();
 }
 
 core::Result<void> SetGameStates(world::World& TargetWorld, std::vector<std::string> StateNames, std::string Initial) {

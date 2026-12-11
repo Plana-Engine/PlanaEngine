@@ -13,6 +13,7 @@
 #include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
@@ -70,6 +71,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
     AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
     AddModule(AddRenderExtractSystems(Self->Systems));
@@ -106,9 +108,11 @@ bool Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
-         // StateTransition: the game state moves; the state left loses its DespawnOnExit entities.
+         // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
+         // waits for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
+         "runtime.scene_load",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "runtime.camera_focus",
