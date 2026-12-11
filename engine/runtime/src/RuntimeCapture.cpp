@@ -7,6 +7,7 @@
 
 #include "RuntimeImpl.h"
 #include "plana/core/BuildInfo.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
@@ -84,6 +85,12 @@ core::Json Runtime::BuildCaptureMetadata() {
              {std::string{RenderTuningParams::DomainKey()},
               RenderTuningParams::DescribeType()
                   .ToJson(&Self->RenderTuning.GetParams(), core::FieldFlags::LiveTunable)},
+             // The profile of the tier "render" picks, so a capture names the budgets it was drawn with.
+             {std::string{RenderQualityTuningParams::DomainKey()},
+              RenderQualityTuningParams::DescribeType().ToJson(
+                  &Self->RenderQualityTuning.GetProfile(core::EnumName(Self->RenderTuning.GetParams().Quality)),
+                  core::FieldFlags::LiveTunable
+              )},
          }},
     };
 }

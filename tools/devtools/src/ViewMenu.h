@@ -7,9 +7,9 @@
 
 namespace plana::devtools {
 
-// DevTools "View" menu: the "render" Tuning Visualization mode (what the viewport shows) and the debug-draw show flags
-// (physics colliders, skeleton, ...). Changes are live only; they reach a tuning file only when the render Tuning is
-// saved for another change.
+// DevTools "View" menu: the "render" Tuning Visualization mode (what the viewport shows), quality tier and the
+// debug-draw show flags (physics colliders, skeleton, ...). Changes are live only; they reach a tuning file only when
+// the render Tuning is saved for another change.
 void DrawViewMenu(runtime::RenderTuningStore& Tuning);
 
 // The View > Show debug-draw flags, as a set F7 turns off and back on.

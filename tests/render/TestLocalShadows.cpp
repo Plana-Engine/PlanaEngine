@@ -174,6 +174,39 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     Engine.Shutdown();
 }
 
+TEST_CASE("The render quality tier sets the local shadow budget", "[render][lights][shadow][runtime]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping render quality tier test");
+    }
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    const auto AtlasResolution = [TargetRenderer]() {
+        return TargetRenderer->Inspect()["local_lights"]["shadow_atlas_resolution"].AsU32().value_or(0);
+    };
+
+    // render_quality.json: High keeps a 2048 atlas, Low halves it.
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(AtlasResolution() == 2048u);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.Quality = runtime::RenderQuality::Low;
+    });
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(AtlasResolution() == 1024u);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
+
+    // A tier without shadowed local lights draws no tile.
+    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"local_shadow_max_lights", 0}}, "Low"));
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
+    CHECK(TargetRenderer->GetDevice().GetValidationStats().ErrorCount == 0u);
+
+    Engine.Shutdown();
+}
+
 TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", "[render][lights][shadow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
