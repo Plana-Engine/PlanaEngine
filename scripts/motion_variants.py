@@ -11,10 +11,10 @@ A batch folder holds up to 10 <id>.variant.json files (format: tests/support/Mot
 largest body snap at half speed, and a graph of the timeline (foot heights, speed, clip switches, body snaps) follows
 the video; tapping the graph seeks there. `page` writes <folder>/page/index.html with each variant's MP4 beside it: a
 Korean, phone-sized page with one card per variant, labelled <batch><n> (A1, A2, ...) in file name order so a person can
-name the ones that look natural, its tuning changes, the numbers that got worse or better than the baseline (the same
-tolerances as the motion quality test) and the worst moment of each. Standard library only; `run` needs a windows-debug
-(or other) build of plana_tests and ffmpeg on PATH. "Play all" at the top starts every video together from the first
-one's time.
+name the ones that look natural, its tuning changes, the numbers that got worse or better than the batch's first
+variant (or the --baseline metrics file) and the worst moment of each. Standard library only; `run` needs a
+windows-debug (or other) build of plana_tests and ffmpeg on PATH. "Play all" at the top starts every video together
+from the first one's time.
 """
 
 import argparse
@@ -28,7 +28,6 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 VARIANT_SUFFIX = ".variant.json"
 MAX_VARIANTS = 10
-DEFAULT_BASELINE = os.path.join(ROOT, "tests", "games", "third_person_sample", "motion_variants", "scene.baseline.json")
 MEASURE_TEST = "*PLANA_MOTION_VARIANTS_DIR are measured"
 MOVIE_TEST = "*review movies of the variants in PLANA_MOTION_VARIANTS_DIR"
 TICK_SEC = 1.0 / 60.0
@@ -36,8 +35,8 @@ TICK_SEC = 1.0 / 60.0
 WORST_BUTTONS = (("foot_slide_max_step_cm", "최악 미끄러짐"), ("jerk_max_mps3", "최악 흔들림"))
 # The button starts the video this long before the moment.
 SEEK_LEAD_SEC = 0.5
-# How much worse than the baseline a number may get, by unit suffix: (share of the baseline, fixed amount). Same as
-# ToleranceFor in tests/games/third_person_sample/TestMotionQuality.cpp.
+# How far from the baseline a number may get before the page calls it worse or better, by unit suffix: (share of the
+# baseline, fixed amount), wide enough to cover rounding and Windows/Linux floating point.
 TOLERANCES = {"_cm": (0.1, 0.5), "_deg": (0.1, 3.0), "_sec": (0.1, 2.0 * TICK_SEC), "_mps3": (0.15, 5.0)}
 
 
@@ -310,13 +309,17 @@ if (playAll) {
 """
 
 
-def build_page(folder, batch, baseline_path=DEFAULT_BASELINE):
+def build_page(folder, batch, baseline_path=None):
     """Writes <folder>/page/index.html and copies each encoded <id>.mp4 next to it as <label>.mp4; returns the page
-    path."""
+    path. The numbers are compared with baseline_path (a <id>.metrics.json), by default the first variant's result."""
     ids = variant_ids(folder)
     labels = labels_for(ids, batch)
-    with open(baseline_path, encoding="utf-8") as handle:
-        baseline = json.load(handle)["metrics"]
+    if baseline_path is None:
+        baseline_path = os.path.join(folder, "results", f"{ids[0]}.metrics.json")
+    baseline = {}
+    if os.path.isfile(baseline_path):
+        with open(baseline_path, encoding="utf-8") as handle:
+            baseline = json.load(handle)["metrics"]
     page_directory = os.path.join(folder, "page")
     os.makedirs(page_directory, exist_ok=True)
     cards = []
@@ -386,7 +389,10 @@ def main(argv=None):
     parser.add_argument("command", choices=("run", "page"))
     parser.add_argument("folder", help="batch folder with up to 10 <id>.variant.json files")
     parser.add_argument("--batch", default="A", help="label prefix of this batch's variants (default A)")
-    parser.add_argument("--baseline", default=DEFAULT_BASELINE, help="baseline file the page compares with")
+    parser.add_argument(
+        "--baseline",
+        help="metrics file the page compares with (default: the first variant's results/<id>.metrics.json)",
+    )
     parser.add_argument(
         "--tests",
         default=os.path.join(ROOT, "build", "windows-debug", "bin", "plana_tests.exe"),

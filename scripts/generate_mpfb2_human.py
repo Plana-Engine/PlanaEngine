@@ -215,7 +215,7 @@ def clip_attributions(data_clips: dict) -> str:
             "The O3DE clips come from https://github.com/o3de/o3de/tree/development/Gems/MotionMatching/Assets/Animations",
             "under Apache-2.0 OR MIT, at your choice: see LICENSE.O3DE-Apache-2.0.txt and LICENSE.O3DE-MIT.txt.",
         ]
-    if any(name.startswith("MM_CMU_") for name in data_clips):
+    if any("mocap.cs.cmu.edu" in clip["source"] for clip in data_clips.values()):
         lines += [
             "",
             "The CMU clips: the data used in this project was obtained from mocap.cs.cmu.edu.",

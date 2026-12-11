@@ -113,6 +113,12 @@ struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> PoseB;
     std::vector<JointLocalTransform> PoseC;
     std::vector<JointLocalTransform> PoseD;
+    // A transition decided while sampling the pose (EvaluationWorkItem::PendingClipTransition): the pose last shown and
+    // where it was one tick before, and the destination clip's own pose one tick back from now and now.
+    std::vector<JointLocalTransform> TransitionSource;
+    std::vector<JointLocalTransform> TransitionSourcePrevious;
+    std::vector<JointLocalTransform> TransitionClipPrevious;
+    std::vector<JointLocalTransform> TransitionClipNow;
     std::vector<JointLocalTransform> SourceLocalPose;
     std::vector<core::Mat4> SourceModelMatrices;
     std::vector<core::Quat> TargetModelRotations;
@@ -120,6 +126,8 @@ struct AnimationWorkerScratch {
     std::vector<f32> BoneMask;
     std::vector<f32> BlendWeights;
     std::vector<u8> VisitState;
+    // Motion matching search: source clips not eligible this search (MotionGaitQuery::ExcludedSources).
+    std::vector<u8> ExcludedMotionSources;
 };
 
 }  // namespace plana::anim

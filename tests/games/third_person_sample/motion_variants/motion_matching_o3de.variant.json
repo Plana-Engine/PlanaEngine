@@ -26,5 +26,5 @@
       "enabled": false
     }
   },
-  "title": "O3DE + CMU running motion matching alone (no procedural corrections), capsule turns itself"
+  "title": "100STYLE motion matching (CMU sprint and O3DE turn takes fill gaps) and CMU jumps alone (no procedural corrections), capsule turns itself"
 }

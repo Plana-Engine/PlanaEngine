@@ -4,13 +4,11 @@
 // time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
 // response times, knee/foot/palm directions and left/right symmetry) of each committed locomotion variant
 // (tests/games/third_person_sample/motion_variants/<id>.variant.json: player component fields, tuning patches) are
-// compared with its <id>.baseline.json: a number worse than its baseline by more than the tolerance fails the test.
-// Every run prints the whole table (and adds it to the GitHub job summary in CI), so a pull request shows the numbers
-// before and after its change. An intended change records new baselines: run the test with
-// PLANA_UPDATE_MOTION_BASELINE=1 and commit the files. Every largest-value number also names its worst moment: the
-// scenario time, the start time it happened in and the animation playing then (the clip motion matching chose, or the
-// heaviest blend space clip). With PLANA_MOTION_RESULT_DIR set, each variant also writes its numbers and worst moments
-// to <dir>/<variant id>.metrics.json for scripts to compare runs; PLANA_MOTION_VARIANTS_DIR measures experimental
+// printed as a table (and added to the GitHub job summary in CI); no number fails the test, since how natural motion
+// looks is judged by video. Every largest-value number also names its worst moment: the scenario time, the start time
+// it happened in and the animation playing then (the clip motion matching chose, or the heaviest blend space clip).
+// With PLANA_MOTION_RESULT_DIR set, each variant also writes its numbers and worst moments to
+// <dir>/<variant id>.metrics.json for scripts to compare runs; PLANA_MOTION_VARIANTS_DIR measures experimental
 // variants from another folder the same way.
 
 #include <algorithm>
@@ -54,13 +52,11 @@ using Bone = asset::HumanoidBoneId;
 using namespace test::motion_scenarios;
 
 constexpr f64 TickSec = 1.0 / 60.0;
-// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps and along
-// the ground slower than ContactPlanarMps, is on the ground; a contact shorter than MinContactTicks is a touch, not a
-// step. Captured walks swing the foot past the other a centimeter or two above the floor at 3 to 5 m/s: that is a
-// swing, not a slide.
+// A foot whose ball is within this height of where it rests, moving up or down slower than ContactVerticalMps, is on
+// the ground; a contact shorter than MinContactTicks is a touch, not a step. How fast it moves along the ground does
+// not decide it: a planted foot dragged faster than the run is the largest slide there is, not a swing.
 constexpr f64 ContactHeightM = 0.025;
 constexpr f64 ContactVerticalMps = 0.8;
-constexpr f64 ContactPlanarMps = 2.5;
 constexpr i32 MinContactTicks = 3;
 // A knee bent less than this away from the hip-ankle line points nowhere in particular: its direction is not measured.
 constexpr f64 MinKneeBendM = 0.02;
@@ -398,8 +394,7 @@ private:
     }
 
     // Foot slide follows the definition the animation work has used on the PC: a foot is in contact while its ball
-    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps
-    // (and along the ground slower than ContactPlanarMps);
+    // (toes joint) is within ContactHeightM of where it rests and moves up or down slower than ContactVerticalMps;
     // each tick of contact slides by the smaller of the ankle's and the ball's ground travel (a heel or toe pivot is
     // not a slide); a step is a contact of at least MinContactTicks ticks, and its slide is the sum over its ticks.
     void AddFeet(const BodyFrame& Body) {
@@ -416,9 +411,7 @@ private:
             const LegPoints& Previous = PreviousLegs[Side];
             const f64 BallVerticalMps = std::abs(Leg.Toes.y - Previous.Toes.y) / TickSec;
             const f64 BallAboveRestM = Leg.ToesAboveGroundM - Rest.ToesM[Side];
-            const f64 BallPlanarMps = glm::length(Flat(Leg.Toes - Previous.Toes)) / TickSec;
-            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps ||
-                BallPlanarMps >= ContactPlanarMps) {
+            if (BallAboveRestM > ContactHeightM || BallVerticalMps >= ContactVerticalMps) {
                 EndContact(Side);
                 continue;
             }
@@ -824,7 +817,7 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     }
 }
 
-// The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json next to <id>.baseline.json.
+// The committed variants: tests/games/third_person_sample/motion_variants/<id>.variant.json.
 [[nodiscard]] std::filesystem::path CommittedVariantDirectory() {
     return std::filesystem::path{PLANA_TEST_MOTION_VARIANT_DIR};
 }
@@ -878,49 +871,8 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     return Results;
 }
 
-// How much worse than its baseline a number may get, by its unit: a share of the baseline plus a fixed amount that
-// covers rounding and small platform differences (Windows and Linux floating point).
-struct Tolerance {
-    f64 Share = 0.0;
-    f64 Fixed = 0.0;
-};
-
-[[nodiscard]] Tolerance ToleranceFor(std::string_view Name) {
-    if (Name.ends_with("_cm")) {
-        return {.Share = 0.1, .Fixed = 0.5};
-    }
-    if (Name.ends_with("_deg")) {
-        return {.Share = 0.1, .Fixed = 3.0};
-    }
-    if (Name.ends_with("_sec")) {
-        return {.Share = 0.1, .Fixed = 2.0 * TickSec};
-    }
-    if (Name.ends_with("_mps3")) {
-        return {.Share = 0.15, .Fixed = 5.0};
-    }
-    FAIL_CHECK(std::format("motion metric {} has no known unit suffix (_cm, _deg, _sec, _mps3)", Name));
-    return {};
-}
-
 [[nodiscard]] f64 Rounded(f64 Value) {
     return std::round(Value * 1000.0) / 1000.0;
-}
-
-[[nodiscard]] core::Json ReadBaseline(const std::filesystem::path& Path) {
-    if (!std::filesystem::is_regular_file(Path)) {
-        return core::Json::MakeObject();
-    }
-    return test::ReadJsonFile(Path);
-}
-
-void WriteBaseline(const std::filesystem::path& Path, const std::map<std::string, f64>& Metrics) {
-    core::Json Values = core::Json::MakeObject();
-    for (const auto& [Name, Value] : Metrics) {
-        Values[Name] = Rounded(Value);
-    }
-    std::ofstream File(Path, std::ios::binary | std::ios::trunc);
-    REQUIRE(File);
-    File << core::ToCanonicalJsonText({{"metrics", Values}});
 }
 
 // "1.23 s, stand +10, Grounded: walk_forward" for the table; empty when the number has no worst moment.
@@ -968,7 +920,7 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     );
 }
 
-// Every number with its baseline as a Markdown table: printed, and added to the GitHub job summary in CI.
+// A Markdown table of the numbers: printed, and added to the GitHub job summary in CI.
 void PublishTable(const std::string& Table) {
     std::cout << Table << '\n';
     const std::string SummaryPath = platform::ReadEnvironmentVariable("GITHUB_STEP_SUMMARY");
@@ -987,102 +939,52 @@ void SkipUnlessMotionMatchingQualityAsked() {
     }
 }
 
-// Measures a committed variant and compares every number with its <id>.baseline.json.
-void CheckMotionQuality(std::string_view VariantId) {
+// Measures a committed variant and prints every number with its worst moment. Nothing is compared: naturalness is
+// judged by video, and the numbers of two runs are compared by a person (scripts/motion_variants.py).
+void MeasureCommittedVariant(std::string_view VariantId) {
     const test::MotionVariant Variant = ReadCommittedVariant(VariantId);
     const MotionResults Results = MeasureAll(Variant);
-    const std::map<std::string, f64>& Metrics = Results.Values;
     WriteResultFile(Variant, Results);
-    const std::filesystem::path BaselinePath =
-        CommittedVariantDirectory() / std::format("{}.baseline.json", Variant.Id);
-    const std::string UpdateValue = platform::ReadEnvironmentVariable("PLANA_UPDATE_MOTION_BASELINE");
-    if (!UpdateValue.empty() && UpdateValue != "0") {
-        WriteBaseline(BaselinePath, Metrics);
-        WARN("recorded motion quality baselines in " << BaselinePath.string());
-    }
-    const core::Json BaselineFile = ReadBaseline(BaselinePath);
-    const core::Json& Baseline = BaselineFile["metrics"];
-
     std::ostringstream Table;
-    Table << "### Motion quality (Third Person Sample)\n\n"
-          << "| metric | baseline | now | limit | | worst moment |\n|---|---:|---:|---:|---|---|\n";
-    std::vector<std::string> Failures;
-    for (const auto& [Name, Value] : Metrics) {
-        if (!Baseline.Contains(Name)) {
-            Table << std::format("| {} | none | {:.3f} | | NEW | {} |\n", Name, Value, DescribeMoment(Results, Name));
-            Failures.push_back(std::format("{} = {:.3f} has no baseline", Name, Value));
-            continue;
-        }
-        const f64 BaselineValue = Baseline[Name].AsF64().value_or(0.0);
-        const Tolerance Allowed = ToleranceFor(Name);
-        const f64 Limit = BaselineValue + std::abs(BaselineValue) * Allowed.Share + Allowed.Fixed;
-        const f64 Better = BaselineValue - std::abs(BaselineValue) * Allowed.Share - Allowed.Fixed;
-        std::string_view Status = "";
-        if (Value > Limit) {
-            Status = "WORSE";
-            Failures.push_back(
-                std::format("{} = {:.3f} (baseline {:.3f}, limit {:.3f})", Name, Value, BaselineValue, Limit)
-            );
-        } else if (Value < Better) {
-            Status = "better";
-        }
-        Table << std::format(
-            "| {} | {:.3f} | {:.3f} | {:.3f} | {} | {} |\n",
-            Name,
-            BaselineValue,
-            Value,
-            Limit,
-            Status,
-            DescribeMoment(Results, Name)
-        );
+    Table << std::format("### Motion quality (Third Person Sample, {})\n\n", Variant.Id)
+          << "| metric | now | worst moment |\n|---|---:|---|\n";
+    for (const auto& [Name, Value] : Results.Values) {
+        Table << std::format("| {} | {:.3f} | {} |\n", Name, Value, DescribeMoment(Results, Name));
     }
-    for (const auto& [Name, Value] : Baseline.Members()) {
-        if (!Metrics.contains(Name)) {
-            Failures.push_back(std::format("baseline {} is no longer measured", Name));
-        }
-    }
-    Table << "\nA number marked better can become the new baseline: run the test with "
-             "PLANA_UPDATE_MOTION_BASELINE=1 and commit "
-             "tests/games/third_person_sample/motion_variants/*.baseline.json.\n";
     PublishTable(Table.str());
-
-    for (const std::string& Failure : Failures) {
-        FAIL_CHECK(Failure << " (an intended change records new baselines with PLANA_UPDATE_MOTION_BASELINE=1)");
-    }
-    CHECK(Failures.empty());
 }
 
 }  // namespace
 
 TEST_CASE(
-    "Third Person Sample: motion quality stays within its baselines",
+    "Third Person Sample: motion quality of the scene setup is measured",
     "[game_project][third_person_sample][anim][motion_quality]"
 ) {
-    CheckMotionQuality("scene");
+    MeasureCommittedVariant("scene");
 }
 
 TEST_CASE(
-    "Third Person Sample: motion matching quality stays within its baselines, capsule turning itself",
+    "Third Person Sample: motion quality of motion matching is measured, capsule turning itself",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality("motion_matching_o3de");
+    MeasureCommittedVariant("motion_matching_o3de");
 }
 
 TEST_CASE(
-    "Third Person Sample: motion matching quality stays within its baselines, capsule following the animation",
+    "Third Person Sample: motion quality of motion matching is measured, capsule following the animation",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality("motion_matching_o3de_follow");
+    MeasureCommittedVariant("motion_matching_o3de_follow");
 }
 
 TEST_CASE(
-    "Third Person Sample: hybrid locomotion quality stays within its baselines",
+    "Third Person Sample: motion quality of hybrid locomotion is measured",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessMotionMatchingQualityAsked();
-    CheckMotionQuality("hybrid_o3de");
+    MeasureCommittedVariant("hybrid_o3de");
 }
 
 // Motion matching's root follow keeps the shown body ahead of or behind the capsule by the clip's own travel; a

@@ -521,6 +521,26 @@ struct AnimationEngine::ImplState {
             }
             ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
+            if (const auto JumpIt =
+                    Item.GraphProfile->StateClips.find(std::string(core::EnumName(LocomotionAnimationState::Jumping)));
+                JumpIt != Item.GraphProfile->StateClips.end() && !JumpIt->second.LandClipPath.empty()) {
+                const auto Resolve = [&](const std::string& ClipPath) {
+                    return ResolveClipWithRetarget(
+                        Assets,
+                        State.GraphClipLeases[ClipPath],
+                        ClipPath,
+                        *SkeletonPtr,
+                        State.Avatar,
+                        WaitForAssets
+                    );
+                };
+                Item.LandClip = Resolve(JumpIt->second.LandClipPath);
+                for (const std::string& ClipPath : JumpIt->second.MovingLandClips) {
+                    Item.MovingLandClips.push_back(Resolve(ClipPath));
+                }
+                Item.LandContactSec = JumpIt->second.LandContactSec;
+                Item.LandBlendOutSec = JumpIt->second.LandBlendOutSec;
+            }
             if (Run.TargetState != LocomotionAnimationState::Grounded) {
                 const char* StateKey =
                     (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
@@ -542,6 +562,30 @@ struct AnimationEngine::ImplState {
                     Item.ActiveStateOnFinish = StIt->second.OnFinishState;
                     Item.MovingStateSpeedMps = StIt->second.MovingSpeedMps;
                     Item.FallStartSec = StIt->second.FallStartSec;
+                    Item.AirStartSec = StIt->second.AirStartSec;
+                    Item.AirBlendSec = StIt->second.AirBlendSec;
+                    Item.AirRiseSpeedMps = StIt->second.AirRiseSpeedMps;
+                    Item.AirFallSpeedMps = StIt->second.AirFallSpeedMps;
+                    if (!StIt->second.AirClipPath.empty()) {
+                        Item.AirStateClip = ResolveClipWithRetarget(
+                            Assets,
+                            State.GraphClipLeases[StIt->second.AirClipPath],
+                            StIt->second.AirClipPath,
+                            *SkeletonPtr,
+                            State.Avatar,
+                            WaitForAssets
+                        );
+                    }
+                    for (const std::string& ClipPath : StIt->second.MovingAirClips) {
+                        Item.MovingAirClips.push_back(ResolveClipWithRetarget(
+                            Assets,
+                            State.GraphClipLeases[ClipPath],
+                            ClipPath,
+                            *SkeletonPtr,
+                            State.Avatar,
+                            WaitForAssets
+                        ));
+                    }
                     for (const std::string& ClipPath : StIt->second.MovingClips) {
                         Item.MovingStateClips.push_back(ResolveClipWithRetarget(
                             Assets,

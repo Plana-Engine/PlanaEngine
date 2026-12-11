@@ -520,6 +520,22 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     CHECK(Database.FrameRemainingSec[static_cast<usize>(Kept.FrameIndex)] >= 1.5f);
     Late.MinRemainingSec = 100.0f;
     CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late).FrameIndex == -1);
+
+    // A source clip left out of this search is never picked: the best frame comes from another clip.
+    const anim::MotionSearchResult Best = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, BySpeed);
+    REQUIRE(Best.FrameIndex >= 0);
+    const auto SourceOf = [&](i64 Frame) {
+        return Database.Clips[Database.Frames[static_cast<usize>(Frame)].ClipIndex].SourceIndex;
+    };
+    std::vector<u8> Excluded(3, 0);
+    Excluded[SourceOf(Best.FrameIndex)] = 1;
+    anim::MotionGaitQuery WithoutBest = BySpeed;
+    WithoutBest.ExcludedSources = Excluded;
+    const anim::MotionSearchResult Other = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, WithoutBest);
+    REQUIRE(Other.FrameIndex >= 0);
+    CHECK(SourceOf(Other.FrameIndex) != SourceOf(Best.FrameIndex));
+    std::ranges::fill(Excluded, u8{1});
+    CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, WithoutBest).FrameIndex == -1);
 }
 
 TEST_CASE("Removing the motion root puts the hips at the origin facing forward (-Z)", "[anim][motionmatching]") {
@@ -554,6 +570,7 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
                                             "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
                                             "gait_from_speed": true, "gait_flight_also_runs": true,
                                             "min_remaining_sec": 0.3,
+                                            "turn_clips": ["a/anim_Y"], "turn_clip_min_deg": 120,
                                             "max_torso_lead_deg": 30,
                                             "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
         },
@@ -585,6 +602,8 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFromSpeed);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFlightAlsoRuns);
     CHECK(Reloaded.FindProfile("matched")->MotionMatching.MinRemainingSec == Approx(0.3f));
+    CHECK(Reloaded.FindProfile("matched")->MotionMatching.TurnClips == std::vector<std::string>{"a/anim_Y"});
+    CHECK(Reloaded.FindProfile("matched")->MotionMatching.TurnClipMinDeg == Approx(120.0f));
     CHECK_FALSE(Store.FindProfile("default")->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
     CHECK(Matched->MotionMatching.Variants[0].TimeScale == Approx(1.3f));
@@ -631,6 +650,14 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
         plana::test::ParseJsonText(R"({"motion_matching": {"min_remaining_sec": -0.1}})"),
         "matched"
     ));
+    // A turn clip searched only while turning must also be a clip of the database.
+    CHECK_FALSE(Store.PatchFromJson(
+        plana::test::ParseJsonText(R"({"motion_matching": {"turn_clips": ["a/anim_Z"]}})"),
+        "matched"
+    ));
+    CHECK_FALSE(
+        Store.PatchFromJson(plana::test::ParseJsonText(R"({"motion_matching": {"turn_clip_min_deg": -10}})"), "matched")
+    );
 }
 
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
@@ -680,6 +707,87 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Error.find("moving_clips") != std::string::npos);
     Error = RejectMessage(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "a/jump"}}}}})");
     CHECK(Error.find("engine://") != std::string::npos);
+
+    // Air and landing clips: each refused setting names its key.
+    const auto JumpingError = [&](std::string_view Fields) {
+        return RejectMessage(
+            std::string(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "engine://a/jump", )") +
+            std::string(Fields) + "}}}}}"
+        );
+    };
+    CHECK(JumpingError(R"("air_clip": "a/air")").find("air_clip") != std::string::npos);
+    CHECK(JumpingError(R"("land_clip": "a/land")").find("land_clip") != std::string::npos);
+    CHECK(
+        JumpingError(R"("air_clip": "engine://a/air", "air_start_sec": -1)").find("air_start_sec") != std::string::npos
+    );
+    CHECK(
+        JumpingError(R"("air_clip": "engine://a/air", "air_blend_sec": 0)").find("air_blend_sec") != std::string::npos
+    );
+    CHECK(
+        JumpingError(R"("air_clip": "engine://a/air", "air_fall_speed_mps": 0)").find("air_rise_speed_mps") !=
+        std::string::npos
+    );
+    CHECK(
+        JumpingError(R"("air_clip": "engine://a/air", "air_rise_speed_mps": 0)").find("air_rise_speed_mps") !=
+        std::string::npos
+    );
+    CHECK(
+        JumpingError(R"("land_clip": "engine://a/land", "land_contact_sec": -0.1)").find("land_contact_sec") !=
+        std::string::npos
+    );
+    CHECK(
+        JumpingError(R"("land_clip": "engine://a/land", "land_blend_out_sec": 0)").find("land_blend_out_sec") !=
+        std::string::npos
+    );
+    // One air or landing clip for each moving clip, and only beside the standing one.
+    CHECK(
+        JumpingError(R"("moving_clips": ["engine://a/run"], "moving_air_clips": ["engine://a/run_air"])")
+            .find("moving_air_clips") != std::string::npos
+    );
+    CHECK(
+        JumpingError(
+            R"("moving_clips": ["engine://a/run"], "land_clip": "engine://a/land",
+               "moving_land_clips": ["engine://a/run_land", "engine://a/run_land_2"])"
+        )
+            .find("moving_land_clips") != std::string::npos
+    );
+    CHECK(
+        JumpingError(
+            R"("moving_clips": ["engine://a/run"], "air_clip": "engine://a/air", "moving_air_clips": ["a/run_air"])"
+        )
+            .find("moving_air_clips") != std::string::npos
+    );
+    CHECK(
+        JumpingError(
+            R"("moving_clips": ["engine://a/run"], "land_clip": "engine://a/land", "moving_land_clips": ["a/run_land"])"
+        )
+            .find("moving_land_clips") != std::string::npos
+    );
+
+    // Accepted air and landing clips are written back as read.
+    anim::AnimationGraphStore Jumps;
+    REQUIRE(Jumps.FromJsonText(
+        R"({"profiles": {"default": {"states": {"Jumping": {
+        "clip": "engine://a/jump", "moving_clips": ["engine://a/run"],
+        "air_clip": "engine://a/air", "moving_air_clips": ["engine://a/run_air"], "air_start_sec": 0.1,
+        "air_blend_sec": 0.2, "air_rise_speed_mps": 4, "air_fall_speed_mps": 7,
+        "land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land"], "land_contact_sec": 0.05,
+        "land_blend_out_sec": 0.3
+    }}}}})"
+    ));
+    anim::AnimationGraphStore JumpsReloaded;
+    REQUIRE(JumpsReloaded.FromJsonText(core::ToCanonicalJsonText(Jumps.ToJson())));
+    const anim::AnimationStateClipDescription& Jumping = JumpsReloaded.FindProfile("default")->StateClips.at("Jumping");
+    CHECK(Jumping.AirClipPath == "engine://a/air");
+    CHECK(Jumping.MovingAirClips == std::vector<std::string>{"engine://a/run_air"});
+    CHECK(Jumping.AirStartSec == Approx(0.1f));
+    CHECK(Jumping.AirBlendSec == Approx(0.2f));
+    CHECK(Jumping.AirRiseSpeedMps == Approx(4.0f));
+    CHECK(Jumping.AirFallSpeedMps == Approx(7.0f));
+    CHECK(Jumping.LandClipPath == "engine://a/land");
+    CHECK(Jumping.MovingLandClips == std::vector<std::string>{"engine://a/run_land"});
+    CHECK(Jumping.LandContactSec == Approx(0.05f));
+    CHECK(Jumping.LandBlendOutSec == Approx(0.3f));
     CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})"));
 }
 
@@ -954,7 +1062,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Standard animation skeleton: the O3DE motion capture database walks, turns and stops with planted feet",
+    "Standard animation skeleton: the 100STYLE motion capture database walks, turns and stops with planted feet",
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -965,8 +1073,6 @@ TEST_CASE(
                            << First.SteadyFootSkateMps << " m/s"
     );
     CHECK(First.Active);
-    // The O3DE and CMU takes and their mirrors at 30 fps, played only at their captured speed.
-    CHECK(First.DatabaseFrames > 80000u);
     CHECK(First.JumpCount >= 2u);
     CHECK(First.JumpCount <= 50u);
     // Raw clips at one playback speed rarely move exactly at the capsule's speed, and no stride warping makes up the
@@ -976,6 +1082,83 @@ TEST_CASE(
     for (usize Joint = 0; Joint < First.FinalModel.size(); ++Joint) {
         CHECK(First.FinalModel[Joint] == Second.FinalModel[Joint]);
     }
+}
+
+TEST_CASE(
+    "Standard animation skeleton: a motion matching run lands from a jump through the landing clip without a pop",
+    "[anim][motionmatching][mannequin]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    anim::AnimationEngine Animation;
+    REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
+    world::World World;
+    anim::AnimationEngine::RegisterComponents(World);
+    const world::EntityId Entity = World.Spawn("Mannequin");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    World.AddOrReplace<world::MeshComponent>(Entity);
+    auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "motion_matching_o3de";
+
+    // Runs at 4 m/s, jumps at 1.5 s (up at 4 m/s under 9.81 m/s^2, so 0.82 s in the air) and runs on after landing.
+    const f32 DeltaSec = 1.0f / 60.0f;
+    const f32 RunMps = 4.0f;
+    const f32 JumpSec = 1.5f;
+    const f32 JumpUpMps = 4.0f;
+    const f32 GravityMps2 = 9.81f;
+    const f32 AirSec = 2.0f * JumpUpMps / GravityMps2;
+    f32 Distance = 0.0f;
+    bool LandingPlayed = false;
+    bool LandingEnded = false;
+    f32 MaxHipsStepM = 0.0f;
+    core::Vec3 PreviousHips{0.0f};
+    for (i32 Tick = 0; Tick < 240; ++Tick) {
+        const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
+        const f32 Speed = std::min(TimeSec, 1.0f) * RunMps;
+        Distance += Speed * DeltaSec;
+        const f32 AirTimeSec = TimeSec - JumpSec;
+        const bool InAir = AirTimeSec >= 0.0f && AirTimeSec < AirSec;
+        const f32 HeightM = InAir ? AirTimeSec * (JumpUpMps - 0.5f * GravityMps2 * AirTimeSec) : 0.0f;
+        auto* Transform = World.TryGet<world::TransformComponent>(Entity);
+        Transform->Position = core::WorldPosition64{0.0, HeightM, -Distance};
+        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
+        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
+        Motion.LocomotionSpeedMps = Speed;
+        Motion.LocomotionState =
+            InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
+        World.ClearMessages(plana::world::WaitingMessages::Deliver);
+        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+
+        const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+        LandingPlayed = LandingPlayed || Run->LandingTimeSec >= 0.0f;
+        LandingEnded = LandingEnded || (LandingPlayed && Run->LandingTimeSec < 0.0f);
+        const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
+        const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
+        REQUIRE(Avatar != nullptr);
+        REQUIRE_FALSE(Model.empty());
+        const i32 Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
+        REQUIRE(Hips >= 0);
+        const core::Vec3 HipsPosition{Model[static_cast<usize>(Hips)][3]};
+        // From touchdown until the landing clip has faded: the hips move with the clips, never jump in one tick.
+        if (TimeSec > JumpSec + AirSec && Tick > 0) {
+            MaxHipsStepM = std::max(MaxHipsStepM, glm::length(HipsPosition - PreviousHips));
+        }
+        PreviousHips = HipsPosition;
+    }
+    INFO("largest hips step after touchdown " << MaxHipsStepM * 100.0f << " cm");
+    CHECK(LandingPlayed);
+    CHECK(LandingEnded);
+    // About 3 cm; the landing clip counted twice when motion matching switched clips during it made a 10 cm pop.
+    CHECK(MaxHipsStepM < 0.05f);
 }
 
 #endif

@@ -408,6 +408,13 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
             Gait.Phase = WantedMotionPhase(Trajectory);
             Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
         }
+        std::vector<u8>& Excluded = WorkerScratch().ExcludedMotionSources;
+        Excluded.clear();
+        if (!Settings.TurnClips.empty()) {
+            const bool Turning = TrajectoryTurns(Trajectory, Settings.TurnClipMinDeg);
+            ExcludeTurnClips(Settings.Clips, Turning ? std::span<const std::string>{} : Settings.TurnClips, Excluded);
+            Gait.ExcludedSources = Excluded;
+        }
         const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
             ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame), Gait)
             : std::numeric_limits<f32>::infinity();
@@ -471,28 +478,19 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch.PoseB,
             Scratch
         );
-        const std::vector<JointLocalTransform>& Shown = TransitionSourcePose(Run, *Item.MeshRun);
-        Scratch.PoseC = Shown;
-        for (usize Joint = 0; Joint < std::min({Scratch.PoseC.size(), Scratch.PoseA.size(), Scratch.PoseB.size()});
-             ++Joint) {
-            JointLocalTransform& Previous = Scratch.PoseC[Joint];
-            Previous.Rotation = core::SafeNormalizeQuat(
-                Scratch.PoseB[Joint].Rotation * glm::inverse(Scratch.PoseA[Joint].Rotation) * Shown[Joint].Rotation
-            );
-            Previous.Translation += Scratch.PoseB[Joint].Translation - Scratch.PoseA[Joint].Translation;
-        }
-        SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.PoseD, Scratch);
+        Scratch.TransitionSource = TransitionSourcePose(Run, *Item.MeshRun);
+        StepPoseBack(Scratch.PoseA, Scratch.PoseB, Scratch.TransitionSource, Scratch.TransitionSourcePrevious);
         // The destination's own motion over the tick before it, so the jump keeps one velocity.
+        SampleMotionMatchingClip(Item, Target.ClipIndex, Target.TimeSec, Scratch.TransitionClipNow, Scratch);
         const f32 TargetTimeScale = Database.Clips[Target.ClipIndex].Variant.TimeScale;
         SampleMotionMatchingClip(
             Item,
             Target.ClipIndex,
             std::max(0.0f, Target.TimeSec - SafeDeltaSec * TargetTimeScale),
-            Scratch.PoseA,
+            Scratch.TransitionClipPrevious,
             Scratch
         );
-        BeginPoseInertialization(Shown, Scratch.PoseC, Scratch.PoseD, SafeDeltaSec, Run.Inertialization, Scratch.PoseA);
-        Motion.OwnsTransition = true;
+        Item.PendingClipTransition = true;
     }
     Motion.JumpPending = false;
     if (!Motion.Active || Motion.ClipIndex < 0) {
@@ -656,6 +654,116 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
 }
 
 }  // namespace
+
+void StepPoseBack(
+    std::span<const JointLocalTransform> Now,
+    std::span<const JointLocalTransform> Before,
+    std::span<const JointLocalTransform> Shown,
+    std::vector<JointLocalTransform>& OutPrevious
+) {
+    OutPrevious.assign(Shown.begin(), Shown.end());
+    for (usize Joint = 0; Joint < std::min({OutPrevious.size(), Now.size(), Before.size()}); ++Joint) {
+        JointLocalTransform& Previous = OutPrevious[Joint];
+        Previous.Rotation =
+            core::SafeNormalizeQuat(Before[Joint].Rotation * glm::inverse(Now[Joint].Rotation) * Shown[Joint].Rotation);
+        Previous.Translation += Before[Joint].Translation - Now[Joint].Translation;
+    }
+}
+
+void ExcludeTurnClips(
+    std::span<const std::string> Clips,
+    std::span<const std::string> ExcludedClips,
+    std::vector<u8>& OutExcluded
+) {
+    OutExcluded.resize(Clips.size());
+    std::ranges::transform(Clips, OutExcluded.begin(), [&](const std::string& Clip) {
+        return static_cast<u8>(std::ranges::find(ExcludedClips, Clip) != ExcludedClips.end() ? 1 : 0);
+    });
+}
+
+AirPoseSample SampleAirPose(
+    f32 SinceAirStartSec,
+    f32 AirBlendSec,
+    f32 VerticalSpeedMps,
+    f32 AirRiseSpeedMps,
+    f32 AirFallSpeedMps
+) noexcept {
+    return {
+        .Weight = std::clamp(SinceAirStartSec / AirBlendSec, 0.0f, 1.0f),
+        .ClipShare = std::clamp((AirRiseSpeedMps - VerticalSpeedMps) / (AirRiseSpeedMps + AirFallSpeedMps), 0.0f, 1.0f),
+    };
+}
+
+std::optional<f32> LandPoseWeight(f32 LandingTimeSec, f32 ClipDurationSec, f32 LandBlendOutSec) noexcept {
+    if (LandingTimeSec < 0.0f) {
+        return std::nullopt;
+    }
+    const f32 Weight = std::clamp((ClipDurationSec - LandingTimeSec) / LandBlendOutSec, 0.0f, 1.0f);
+    if (Weight <= 0.0f) {
+        return std::nullopt;
+    }
+    return Weight;
+}
+
+bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) noexcept {
+    const f32 MinCos = std::cos(glm::radians(MinTurnDeg));
+    const core::Vec2 Facing = core::YawForwardXz(0.0f);
+    const core::Vec2 Last = Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
+    bool Turning = glm::dot(Last, Facing) <= MinCos * glm::length(Last) && glm::length(Last) > 0.0f;
+    for (const core::Vec2& Direction : Trajectory.Directions) {
+        Turning = Turning || glm::dot(Direction, Facing) <= MinCos * glm::length(Direction);
+    }
+    return Turning;
+}
+
+// The active state's air pose (AnimationStateClipDescription::AirClipPath) blended over the state clip's pose: the air
+// clip is sampled by how fast the character rises or falls, so the rise, apex and fall fit any jump height.
+void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
+    // A paused animation (no time step) holds its pose.
+    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity || SafeDeltaSec <= 0.0f) {
+        return;
+    }
+    const AirPoseSample Air = SampleAirPose(
+        Run.StateLocalTimeSec - Item.AirStartSec,
+        Item.AirBlendSec,
+        static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / SafeDeltaSec,
+        Item.AirRiseSpeedMps,
+        Item.AirFallSpeedMps
+    );
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    SampleResolvedClip(
+        *Item.Skeleton,
+        Item.AirStateClip,
+        Air.ClipShare * Item.AirStateClip.Clip->DurationSec,
+        false,
+        Scratch.PoseA,
+        Scratch,
+        nullptr
+    );
+    BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, Air.Weight, Scratch.PoseB);
+    Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
+}
+
+void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    const ResolvedClipRef& Clip =
+        Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
+        ? Item.MovingLandClips[static_cast<usize>(Run.LandingMovingClip)]
+        : Item.LandClip;
+    const std::optional<f32> Weight = Clip.Clip && Run.ActiveState == LocomotionAnimationState::Grounded
+        ? LandPoseWeight(Run.LandingTimeSec, Clip.Clip->DurationSec, Item.LandBlendOutSec)
+        : std::nullopt;
+    if (!Weight) {
+        Run.LandingTimeSec = -1.0f;
+        return;
+    }
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
+    BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
+    Run.LandingTimeSec += SafeDeltaSec;
+}
 
 // On the tick a state starts: where its clip starts. A character already on the way down skips the take-off.
 f32 StateStartSec(const EvaluationWorkItem& Item) {
@@ -1121,6 +1229,7 @@ void SampleAnimationGraphPose(
         if (Item.ActiveStateExtractsRootMotion) {
             ExtractRootThisTick = true;
         }
+        BlendAirPose(Item, SafeDeltaSec);
         RootMotionClipRef = Item.ActiveStateClip;
         RootPreviousEvaluationTime = PreviousStateTime;
         RootCurrentEvaluationTime = Run.StateLocalTimeSec;

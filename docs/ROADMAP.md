@@ -210,7 +210,9 @@ flowchart TB
   클립별 출처는 `scripts/humanoid_clip_sources.json`과 `content/models/mpfb2_human/LICENSE.txt`.
 - **2단계 보정**: 관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충.
 - **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생.
-  `motion_matching_o3de` 프로필은 O3DE 샘플 17개 테이크와 반전 사본을 쓰고, 캐릭터 튜닝 `motion_matching_o3de` 프로필(걷기 1.25 m/s, 질주 2.2 m/s, 몸을 먼저 돌린 뒤 가속)과 함께 씁니다.
+  `motion_matching_o3de` 프로필은 보정 없이 100STYLE Neutral 원본 테이크 8개와 반전 사본을 쓰고, CMU 질주 테이크와 O3DE 회전 테이크로 빈 곳만 메웁니다(O3DE 회전 테이크는 90° 넘게 돌 때만 탐색, `motion_matching.turn_clips`).
+  점프는 도약·공중·착지 세 단계를 CMU 한 테이크씩에서 가져옵니다(제자리 13_41, 달리기 16_09; 공중 자세는 올라가고 내려가는 속도로 고름, `states.Jumping.air_clip`·`land_clip`).
+  캐릭터 튜닝 `motion_matching_o3de` 프로필(걷기 1.25 m/s, 질주 2.2 m/s, 몸을 먼저 돌린 뒤 가속)과 함께 씁니다.
 - **플레이어 기본 방식 (확정)**: 블렌드 공간(`default` 프로필)이고, 모션 매칭(`motion_matching` 프로필)은 실험용으로 둡니다.
 - **하이브리드 `hybrid_o3de` 프로필**: 예측 경로가 꾸준한 걸음(출발·정지·회전 없음)을 이어 가는 동안은 블렌드 공간이, 출발·정지·회전은 O3DE 모션 매칭이 재생하고, 바뀔 때마다 관성화로 넘어갑니다(`motion_matching.steady_gait_*`).
   기본 방식으로 바꿀지는 비교 영상을 보고 정합니다.
