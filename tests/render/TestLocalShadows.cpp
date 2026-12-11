@@ -174,7 +174,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     Engine.Shutdown();
 }
 
-TEST_CASE("The render quality tier sets the local shadow budget", "[render][lights][shadow][runtime]") {
+TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[render][lights][shadow][runtime]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
@@ -186,17 +186,30 @@ TEST_CASE("The render quality tier sets the local shadow budget", "[render][ligh
     const auto AtlasResolution = [TargetRenderer]() {
         return TargetRenderer->Inspect()["local_lights"]["shadow_atlas_resolution"].AsU32().value_or(0);
     };
+    const auto SunResolution = [TargetRenderer]() {
+        return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
+    };
 
-    // render_quality.json: High keeps a 2048 atlas, Low halves it.
+    // render_quality.json: High keeps a 2048 atlas and 2048 sun cascades, Low halves both, Ultra doubles the sun's.
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 2048u);
+    CHECK(SunResolution() == 2048u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
         Params.Quality = runtime::RenderQuality::Low;
     });
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 1024u);
+    CHECK(SunResolution() == 1024u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.Quality = runtime::RenderQuality::Ultra;
+    });
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(SunResolution() == 4096u);
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.Quality = runtime::RenderQuality::Low;
+    });
 
     // A tier without shadowed local lights draws no tile.
     REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"local_shadow_max_lights", 0}}, "Low"));
