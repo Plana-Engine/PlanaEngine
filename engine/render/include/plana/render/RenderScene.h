@@ -140,6 +140,8 @@ struct RenderLocalLight {
     bool ToonKeyLight = false;
     // Cooked texture key of the spot light's cookie; empty = none.
     std::string CookieTexturePath;
+    // Cooked key of the spot light's IES profile lookup texture; empty = none.
+    std::string IesProfilePath;
     u64 EntityId = 0;
 };
 

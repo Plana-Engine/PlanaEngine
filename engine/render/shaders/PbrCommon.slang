@@ -300,7 +300,7 @@ public struct GpuReflectionProbe {
     public uint Reserved1;
 };
 
-// Matches GpuLocalLight in RendererGpuTypes.h (80 bytes). Positions are camera-relative.
+// Matches GpuLocalLight in RendererGpuTypes.h (96 bytes). Positions are camera-relative.
 public struct GpuLocalLight {
     public float4 PositionAndRange;
     public float4 RadianceAndType;      // rgb = Color * Intensity, w = 0 point / 1 spot / 2 spot drawn as a beam
@@ -309,6 +309,8 @@ public struct GpuLocalLight {
     public float4 SpotParams;
     // xyz = unit spot right (the cookie's +U axis), w = cookie bindless texture index + 1 (0 = no cookie)
     public float4 CookieRightAndTexture;
+    // x = IES profile bindless texture index + 1 (0 = no profile), yzw unused
+    public float4 IesProfile;
 };
 
 // Matches GpuLocalShadow in RendererGpuTypes.h (80 bytes).

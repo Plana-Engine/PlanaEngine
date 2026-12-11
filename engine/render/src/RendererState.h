@@ -1024,6 +1024,9 @@ struct Renderer::ImplState {
     // GpuLocalLight::CookieRightAndTexture of a spot light: its right axis made orthogonal to Direction and its
     // cookie's bindless index + 1 (loaded on first use; 0 without a cookie or while it cannot load).
     [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
+    // Bindless index + 1 of a light's cookie or IES profile texture (loaded on first use; 0 when the path is empty or
+    // the texture cannot load).
+    [[nodiscard]] f32 ResolveLightTextureSlot(const std::string& TexturePath);
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 

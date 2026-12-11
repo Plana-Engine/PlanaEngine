@@ -17,6 +17,7 @@
 
 #if defined(PLANA_HAS_COOKER)
 #include "plana/cooker/GltfCooker.h"
+#include "plana/cooker/IesProfile.h"
 #include "plana/cooker/TextureCooker.h"
 #endif
 
@@ -263,6 +264,140 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render]") {
+#if defined(PLANA_HAS_COOKER)
+    // Quadrant-symmetric type C web (horizontal 0 and 90 only), candela multiplier 2, with tilt data to skip.
+    const std::string Text =
+        "IESNA:LM-63-2002\r\n[TEST] quadrant\r\nTILT=INCLUDE\r\n1\r\n2\r\n0 90\r\n1 1\r\n"
+        "1 -1 2 3 2 1 2 0 0 0\r\n1 1 100\r\n0 45 90\r\n0 90\r\n100 50 0\r\n200 100 0\r\n";
+    const plana::core::Result<plana::cooker::IesProfile> Profile = plana::cooker::ParseIesProfile(Text);
+    if (!Profile) {
+        FAIL(Profile.error().Message);
+    }
+    CHECK(Profile->VerticalAnglesDeg.size() == 3u);
+    CHECK(Profile->HorizontalAnglesDeg.size() == 2u);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 0.0f) == 200.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 90.0f) == 400.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 45.0f) == 300.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 22.5f, 0.0f) == 150.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 67.5f, 90.0f) == 100.0f);
+    // Mirrored in both planes: 180 reads 0, 270 reads 90, 135 reads 45, -90 reads 90.
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 180.0f) == 200.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 270.0f) == 400.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 135.0f) == 300.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, -90.0f) == 400.0f);
+    // No light past the last vertical angle.
+    CHECK(plana::cooker::SampleIesProfile(*Profile, 120.0f, 0.0f) == 0.0f);
+
+    const plana::cooker::DecodedImageRgba Image = plana::cooker::BakeIesProfileImage(*Profile);
+    REQUIRE(Image.IsHdrFloat);
+    REQUIRE(Image.Width == 128u);
+    REQUIRE(Image.Height == 64u);
+    REQUIRE(Image.PixelsRgba32F.size() == std::size_t{128u} * 64u * 4u);
+    const auto Texel = [&Image](plana::u32 Column, plana::u32 Row) {
+        return Image.PixelsRgba32F[(static_cast<std::size_t>(Row) * Image.Width + Column) * 4u];
+    };
+    // Row 16 sits near horizontal 90 (the peak), row 0 near 0; column 127 is past vertical 90.
+    CHECK(Texel(0, 16) > 0.95f);
+    CHECK(Texel(0, 16) <= 1.0f);
+    CHECK(Texel(0, 0) > 0.49f);
+    CHECK(Texel(0, 0) < 0.53f);
+    CHECK(Texel(127, 16) == 0.0f);
+    CHECK(Image.PixelsRgba32F[3] == 1.0f);
+
+    // Bilateral (0..180): 270 reads 90. Same all around (one horizontal angle): one row.
+    const plana::core::Result<plana::cooker::IesProfile> Bilateral =
+        plana::cooker::ParseIesProfile("TILT=NONE\n1 -1 1 2 3 1 2 0 0 0\n1 1 100\n0 90\n0 90 180\n10 0\n20 0\n30 0\n");
+    REQUIRE(Bilateral);
+    CHECK(plana::cooker::SampleIesProfile(*Bilateral, 0.0f, 270.0f) == 20.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Bilateral, 0.0f, 225.0f) == 25.0f);
+    const plana::core::Result<plana::cooker::IesProfile> Round =
+        plana::cooker::ParseIesProfile("TILT=NONE\n1 -1 1 2 1 1 2 0 0 0\n1 1 100\n0 90\n0\n8 2\n");
+    REQUIRE(Round);
+    CHECK(plana::cooker::SampleIesProfile(*Round, 45.0f, 123.0f) == 5.0f);
+    CHECK(plana::cooker::BakeIesProfileImage(*Round).Height == 1u);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Cooker refuses IES profiles it cannot read", "[cooker][render]") {
+#if defined(PLANA_HAS_COOKER)
+    const auto Refusal = [](const std::string& Text) {
+        const plana::core::Result<plana::cooker::IesProfile> Profile = plana::cooker::ParseIesProfile(Text);
+        REQUIRE_FALSE(Profile);
+        CHECK(Profile.error().Code == plana::core::ErrorCode::InvalidData);
+        return Profile.error().Message;
+    };
+    const std::string Header = "TILT=NONE\n1 -1 1 2 1 ";
+    CHECK(Refusal("IESNA:LM-63-2002\n1 2 3\n").find("TILT") != std::string::npos);
+    CHECK(Refusal("TILT=NONE").find("nothing after") != std::string::npos);
+    CHECK(Refusal("TILT=lamp.tlt\n").find("separate tilt file") != std::string::npos);
+    CHECK(Refusal("TILT=INCLUDE\n1\n3\n0 10\n").find("TILT=INCLUDE") != std::string::npos);
+    CHECK(Refusal("TILT=NONE\n1 -1 1 2\n").find("header numbers") != std::string::npos);
+    CHECK(Refusal(Header + "2 2 0 0 0\n1 1 100\n0 90\n0\n1 0\n").find("type 2") != std::string::npos);
+    CHECK(Refusal("TILT=NONE\n1 -1 1 1 1 1 2 0 0 0\n1 1 100\n0\n0\n1\n").find("at least 2") != std::string::npos);
+    CHECK(Refusal(Header + "1 2 0 0 0\n1 1 100\n0 90\n0\n1\n").find("cut short") != std::string::npos);
+    CHECK(Refusal(Header + "1 2 0 0 0\n1 1 100\n90 0\n0\n1 0\n").find("ascending") != std::string::npos);
+    CHECK(Refusal(Header + "1 2 0 0 0\n1 1 100\n0 90\n0\n0 0\n").find("zero") != std::string::npos);
+    CHECK(Refusal(Header + "1 2 0 0 0\n1 1 100\n0 90\n0\n1 x\n").find("cut short") != std::string::npos);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", "[cooker][asset][render]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_ies_cooker_test");
+    const std::filesystem::path Source = plana::test::GetContentDirectory() / "lights" / "ies" / "downlight.ies";
+    REQUIRE(std::filesystem::exists(Source));
+    CHECK(plana::cooker::IsImageSourceExtension(".IES"));
+    const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
+        Source.string(),
+        (Temporary.Path / "cooked").string(),
+        "engine://lights/ies/downlight",
+        true,
+        false
+    );
+    if (!Cooked) {
+        FAIL(Cooked.error().Message);
+    }
+    CHECK(Cooked->Width == 128u);
+    CHECK(Cooked->Height == 1u);
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight");
+    REQUIRE(Assets.GetTextureState(Texture) == plana::asset::AssetLoadState::Ready);
+    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
+    REQUIRE(Loaded != nullptr);
+    CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
+    CHECK(Loaded->Header.MipLevels == 1u);
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+
+    const std::filesystem::path Broken = Temporary.Path / "broken.ies";
+    {
+        std::ofstream Out(Broken, std::ios::binary);
+        Out << "IESNA:LM-63-2002\nno tilt line\n";
+    }
+    const plana::core::Result<plana::cooker::ImageCookSummary> Refused =
+        plana::cooker::CookImageFile(Broken.string(), (Temporary.Path / "cooked").string(), "", true, false);
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("broken.ies") != std::string::npos);
+    CHECK(Refused.error().Message.find("TILT") != std::string::npos);
 #else
     SKIP("Built without the cooker");
 #endif

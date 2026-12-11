@@ -40,9 +40,29 @@ float3 EvaluateSpotCookie(GpuLocalLight Light, float3 P) {
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(saturate(Uv), 0.0).rgb;
 }
 
+// IES profile brightness of a spot light toward camera-relative position P, its brightest direction 1 (1 without a
+// profile). The lookup texture's U is the angle from the cone axis over 0..180 degrees, V the angle around it from
+// the light's right toward its up over 0..360 degrees.
+float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
+    float Slot = Light.IesProfile.x;
+    if (Slot < 0.5) {
+        return 1.0;
+    }
+    float3 Forward = Light.DirectionAndCosOuter.xyz;
+    float3 Right = Light.CookieRightAndTexture.xyz;
+    float3 Up = cross(Right, Forward);
+    float3 Direction = normalize(P - Light.PositionAndRange.xyz);
+    float Vertical = acos(clamp(dot(Direction, Forward), -1.0, 1.0)) * (1.0 / Pi);
+    float Horizontal = atan2(dot(Direction, Up), dot(Direction, Right)) * (0.5 / Pi);
+    float2 Uv = float2(Vertical, Horizontal < 0.0 ? Horizontal + 1.0 : Horizontal);
+    uint Texture = uint(Slot) - 1u;
+    // Level 0 as for cookies; V wraps around through the repeating material sampler.
+    return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
+}
+
 // Direction toward the light and incoming radiance at camera-relative position P. Inverse-square falloff windowed
-// to zero at the light's range, times the squared smooth spot cone and its cookie. Returns false when the light does
-// not reach P.
+// to zero at the light's range, times the squared smooth spot cone, its cookie and its IES profile. Returns false when
+// the light does not reach P.
 bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
     OutL = float3(0.0, 1.0, 0.0);
     OutRadiance = float3(0.0, 0.0, 0.0);
@@ -64,7 +84,7 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     }
     OutRadiance = Light.RadianceAndType.rgb * Attenuation;
     if (Light.RadianceAndType.w > 0.5 && Attenuation > 0.0) {
-        OutRadiance *= EvaluateSpotCookie(Light, P);
+        OutRadiance *= EvaluateSpotCookie(Light, P) * EvaluateSpotIesProfile(Light, P);
     }
     return Attenuation > 0.0;
 }

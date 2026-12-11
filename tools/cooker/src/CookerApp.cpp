@@ -30,6 +30,7 @@ std::string GetCookerUsageText() {
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
            "                             or one .vmd motion (baked at 60 keys a second onto --model)\n"
            "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
+           "                             or one .ies light profile (cooked to a linear lookup texture)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
            "  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<stem>,\n"

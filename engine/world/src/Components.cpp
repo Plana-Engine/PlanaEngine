@@ -686,6 +686,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "toward the light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight "
                 "(empty = none)"
             )
+            .Field(
+                "IesProfilePath",
+                &SpotLightComponent::IesProfilePath,
+                core::FieldFlags::Default,
+                "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
+                "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
+            )
             .Build();
     return Description;
 }

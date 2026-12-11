@@ -282,6 +282,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
                     .CookieTexturePath = Light.CookieTexturePath,
+                    .IesProfilePath = Light.IesProfilePath,
                     .EntityId = Entity.Pack64(),
                 }
             );

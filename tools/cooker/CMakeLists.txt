@@ -25,6 +25,7 @@ add_library(plana_cooker_lib STATIC
     src/CookerApp.cpp
     src/GltfCooker.cpp
     src/HumanoidAutoMapper.cpp
+    src/IesProfile.cpp
     src/SpringBoneCooker.cpp
     src/TextureCooker.cpp
     src/VmdCooker.cpp
@@ -116,6 +117,18 @@ if(EXISTS "${_plana_default_gltf}")
                 --prefix "engine://lights/cookies/${_plana_light_cookie_name}"
         )
     endforeach()
+    # Engine IES light profiles (content/lights/ies/<name>.ies -> cooked key engine://lights/ies/<name>).
+    file(GLOB _plana_light_profiles "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies")
+    set(_plana_light_profile_commands "")
+    foreach(_plana_light_profile IN LISTS _plana_light_profiles)
+        get_filename_component(_plana_light_profile_name "${_plana_light_profile}" NAME_WE)
+        list(APPEND _plana_light_profile_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_light_profile}"
+                --output "${_plana_cooked_dir}"
+                --prefix "engine://lights/ies/${_plana_light_profile_name}"
+        )
+    endforeach()
     add_custom_command(
         OUTPUT "${_plana_cooked_manifest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
@@ -158,6 +171,7 @@ if(EXISTS "${_plana_default_gltf}")
             --output "${_plana_cooked_dir}"
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
+        ${_plana_light_profile_commands}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_plana_cooked_dir}"
@@ -177,7 +191,8 @@ if(EXISTS "${_plana_default_gltf}")
             ${_plana_default_gltf_deps}
             ${_plana_particle_textures}
             ${_plana_light_cookies}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures and light cookies into content/cooked"
+            ${_plana_light_profiles}
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures, light cookies and IES light profiles into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

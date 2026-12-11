@@ -154,3 +154,65 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
     CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
+
+TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(
+            plana::test::MakeGpuSceneConfig("plana-spot-ies", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
+    }
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Plain{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
+
+    const auto SetProfile = [&Engine](const std::string& Path) {
+        Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
+            Light.IesProfilePath = Path;
+        });
+    };
+    SetProfile("engine://lights/ies/halo_rings");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Rings{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Rings, true));
+    (void)test::SaveTestImage("spot_ies_before", Plain);
+    (void)test::SaveTestImage("spot_ies_after", Rings);
+
+    // The ringed beam lays bright and dark rings on the lit floor right of the box (the dark rings keep about a third
+    // of the light): among 8 x 8 pixel blocks the plain light reaches, some keep most of their light and some lose
+    // most.
+    u32 DarkBlocks = 0;
+    u32 BrightBlocks = 0;
+    for (u32 Y = 110; Y + 8u <= 200u; Y += 8u) {
+        for (u32 X = 160; X + 8u <= 312u; X += 8u) {
+            const double Before = plana::test::MeanLuma(Plain, X, Y, X + 8u, Y + 8u);
+            if (Before < 0.08) {
+                continue;
+            }
+            const double Ratio = plana::test::MeanLuma(Rings, X, Y, X + 8u, Y + 8u) / Before;
+            DarkBlocks += Ratio < 0.5 ? 1u : 0u;
+            BrightBlocks += Ratio > 0.8 ? 1u : 0u;
+        }
+    }
+    INFO("blocks under the rings: dark " << DarkBlocks << ", bright " << BrightBlocks);
+    CHECK(DarkBlocks >= 4u);
+    CHECK(BrightBlocks >= 4u);
+
+    // Without a profile the light is as before.
+    SetProfile({});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    render::ImageRgba8 Cleared{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Cleared, true));
+    CHECK(
+        plana::test::MeanLuma(Cleared, 160, 110, 312, 200) ==
+        Catch::Approx(plana::test::MeanLuma(Plain, 160, 110, 312, 200)).margin(0.01)
+    );
+
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
