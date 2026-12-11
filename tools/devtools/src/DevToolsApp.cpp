@@ -1289,7 +1289,7 @@ struct DevToolsSession::ImplState {
                 TransportIcon::Stop,
                 Neutral,
                 std::format(
-                    "Stop: end play and reopen the scene as its file has it, paused ({}, Esc or Shift+F5)",
+                    "Stop: end play and reopen the scene as its file has it, paused ({} or Esc)",
                     ShortcutLabel(DevToolsCommand::StopPlay)
                 )
             )) {

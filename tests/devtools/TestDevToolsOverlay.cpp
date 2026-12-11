@@ -196,9 +196,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         });
     };
     for (const std::string_view Keys :
-         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",   "Ctrl+D",
-          "Delete", "Ctrl+S", "F9",     "F5",     "Alt+P",  "Pause",  "Escape",   "Shift+F5",
-          "F6",     "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
+         {"F1",    "F2",    "F3",     "F7", "F",  "Ctrl+Z", "Ctrl+Y", "Ctrl+D", "Delete", "Ctrl+S",   "F9", "F5",
+          "Alt+P", "Pause", "Escape", "F6", "F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }

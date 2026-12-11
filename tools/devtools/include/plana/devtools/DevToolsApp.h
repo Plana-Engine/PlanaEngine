@@ -93,7 +93,7 @@ public:
     void InjectSaveShortcutInput() noexcept;
     // Presses F1 for the next frame, as a user would to open or close the Shortcuts window.
     void InjectShortcutsWindowKey() noexcept;
-    // Presses Shift+F5 (Stop) for the next frame.
+    // Presses F8 (Stop) for the next frame.
     void InjectStopKey() noexcept;
     [[nodiscard]] DevToolsPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;

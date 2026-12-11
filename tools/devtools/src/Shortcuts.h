@@ -74,9 +74,9 @@ struct DevToolsShortcut {
 // rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
 // stop, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts "Window"
 // row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break play /
-// pause, Esc and Shift+F5 stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
+// pause, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
 // Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
-inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
+inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
      .Chord = {.Key = ImGuiKey_F1},
      .InTextInput = true,
@@ -111,13 +111,10 @@ inline constexpr std::array<DevToolsShortcut, 24> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_F8},
      .Action = "Stop: reopen the scene from its file, paused (back to editing)"},
     // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
-    // the game. Shift+F5 (Visual Studio's Stop Debugging) is the third binding. Shipping games keep Esc.
+    // the game. Shipping games keep Esc.
     {.Command = DevToolsCommand::StopPlay,
      .Chord = {.Key = ImGuiKey_Escape},
      .Action = "Stop: reopen the scene from its file, paused (also takes the input back from the game)"},
-    {.Command = DevToolsCommand::StopPlay,
-     .Chord = {.Key = ImGuiKey_F5, .Shift = true},
-     .Action = "Stop: reopen the scene from its file, paused"},
     {.Command = DevToolsCommand::StepOneTick,
      .Chord = {.Key = ImGuiKey_F9},
      .Repeat = true,
