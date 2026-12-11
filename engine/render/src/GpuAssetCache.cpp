@@ -1607,11 +1607,55 @@ void GpuAssetCache::MarkAllUnused() {
     }
 }
 
-u32 GpuAssetCache::ReleaseUnused() {
+u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
     if (!IsInitialized()) {
         return 0;
     }
     const u64 Mark = Impl->UseMark;
+    const auto IsReferenced = [&](std::string_view Key) {
+        return std::ranges::any_of(ReferencedPaths, [Key](std::string_view Path) {
+            return Key.starts_with(Path) && (Key.size() == Path.size() || Key[Path.size()] == '/');
+        });
+    };
+    const auto KeepMaterial = [&](const std::string& Path) {
+        if (const auto Found = Impl->MaterialsByPath.find(Path); Found != Impl->MaterialsByPath.end()) {
+            Found->second.LastUseMark = Mark;
+        }
+    };
+    const auto KeepTexture = [&](const std::string& Path) {
+        if (const auto Found = Impl->TexturesByPath.find(Path); Found != Impl->TexturesByPath.end()) {
+            Found->second.LastUseMark = Mark;
+        }
+    };
+    // A kept mesh keeps its materials, and a kept material its textures, though nothing drew them this frame.
+    for (auto& [Key, Mesh] : Impl->MeshesByPath) {
+        if (Mesh.LastUseMark == Mark || IsReferenced(Key)) {
+            Mesh.LastUseMark = Mark;
+            std::ranges::for_each(Mesh.MaterialSlotPaths, KeepMaterial);
+        }
+    }
+    for (auto& [Key, Material] : Impl->MaterialsByPath) {
+        if (Material.LastUseMark == Mark || IsReferenced(Key)) {
+            Material.LastUseMark = Mark;
+            for (const std::string* Path :
+                 {&Material.AlbedoPath,
+                  &Material.NormalPath,
+                  &Material.OrmPath,
+                  &Material.EmissivePath,
+                  &Material.CustomPath,
+                  &Material.RampPath,
+                  &Material.FaceSdfPath,
+                  &Material.MatCapPath,
+                  &Material.DetailNormalPath}) {
+                KeepTexture(*Path);
+            }
+        }
+    }
+    for (auto& [Key, Texture] : Impl->TexturesByPath) {
+        if (IsReferenced(Key)) {
+            Texture.LastUseMark = Mark;
+        }
+    }
     return Impl->RetireWhere(
         [Mark](const CachedGpuMesh& Mesh) {
             return Mesh.LastUseMark != Mark;

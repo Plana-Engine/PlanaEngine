@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -9,6 +10,8 @@
 #include "plana/render/GpuAssetCache.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
 
 using namespace plana;
 
@@ -88,4 +91,31 @@ TEST_CASE("Loading scenes back and forth keeps only what the current scene draws
     REQUIRE(Engine.LoadScene(SandboxScene));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(CountResidentAssets(Engine) == Sandbox);
+}
+
+TEST_CASE("A scene load keeps what the scene holds but does not draw yet", "[runtime][scene][asset][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(test::MakeGpuSceneConfig("plana-scene-asset-keep-hidden", LookdevScene))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping scene asset release test");
+    }
+    REQUIRE(Engine.StepFrames(2) == 2);
+    const ResidentAssets Drawn = CountResidentAssets(Engine);
+
+    // The same scene again with every mesh hidden before its first frame: nothing is drawn, nothing is released.
+    REQUIRE(Engine.LoadScene(LookdevScene));
+    world::World& LiveWorld = Engine.GetWorld();
+    std::vector<world::EntityId> Meshes;
+    LiveWorld.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent&) {
+        Meshes.push_back(Entity);
+    });
+    REQUIRE_FALSE(Meshes.empty());
+    for (const world::EntityId Entity : Meshes) {
+        LiveWorld.AddOrReplace<world::VisibilityComponent>(
+            Entity,
+            world::VisibilityComponent{.Value = world::Visibility::Hidden}
+        );
+    }
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(CountResidentAssets(Engine) == Drawn);
 }
