@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
+#include <optional>
 #include <set>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "UiSystems.h"
 #include "UiText.h"
@@ -20,9 +24,63 @@ template class BasicSystemScheduler<ui::UiStage>;
 
 namespace plana::ui {
 
+namespace {
+
+// A language code names the string table files, so only lowercase letters, digits and '-' ("ko", "en-us").
+bool IsLanguageCode(std::string_view Code) {
+    return !Code.empty() && Code.size() <= 16 && std::ranges::all_of(Code, [](char Character) {
+        return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-';
+    });
+}
+
+// One language's strings: its engine table, then its game table over it. NotFound when neither file exists.
+core::Result<std::map<std::string, std::string, std::less<>>> LoadLanguageStrings(
+    const UiFileReader& ReadFile,
+    std::string_view Language
+) {
+    std::map<std::string, std::string, std::less<>> Strings;
+    bool AnyTable = false;
+    for (const std::string_view Root : {"engine://", "game://"}) {
+        const std::string Path = std::format("{}loc/{}.json", Root, Language);
+        const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
+        if (!Bytes) {
+            if (Bytes.error().Code == core::ErrorCode::NotFound) {
+                continue;
+            }
+            return core::Fail(Bytes.error().Code, std::format("string table '{}': {}", Path, Bytes.error().Message));
+        }
+        AnyTable = true;
+        const std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
+        if (!Parsed.has_value()) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("string table '{}': invalid JSON", Path));
+        }
+        core::Result<UiStringTable> Table = UiStringTable::FromJson(*Parsed);
+        if (!Table) {
+            return core::Fail(Table.error().Code, std::format("string table '{}': {}", Path, Table.error().Message));
+        }
+        for (auto& [Key, String] : Table->Strings) {
+            Strings.insert_or_assign(Key, std::move(String));
+        }
+    }
+    if (!AnyTable) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("language '{0}' has no string table: neither engine://loc/{0}.json nor game://loc/{0}.json exists", Language)
+        );
+    }
+    return Strings;
+}
+
+}  // namespace
+
 struct UiWorld::Impl {
     explicit Impl(UiWorldConfig Config)
-        : Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels) {}
+        : ReadFile(Config.ReadFile)
+        , DefaultLanguage(std::move(Config.DefaultLanguage))
+        , Text(std::move(Config.ReadFile), Config.GlyphAtlasSizePixels) {}
+
+    UiFileReader ReadFile;
+    std::string DefaultLanguage;
 
     world::World Entities;
     UiScheduler Systems;
@@ -143,6 +201,69 @@ const std::string& UiWorld::GetScreenPath() const noexcept {
     return Self->ScreenPath;
 }
 
+UiStartLanguage PickStartLanguage(const UiStartLanguageOptions& Options) {
+    const auto Supported = [&Options](std::string_view Language) {
+        return std::ranges::find(Options.SupportedLanguages, Language) != Options.SupportedLanguages.end();
+    };
+    if (!Options.Chosen.empty() && Supported(Options.Chosen)) {
+        return UiStartLanguage{.Language = std::string(Options.Chosen), .Source = UiLanguageSource::Chosen};
+    }
+    for (const std::string& OsLanguage : Options.OsLanguages) {
+        const std::string_view LanguagePart = std::string_view(OsLanguage).substr(0, OsLanguage.find('-'));
+        for (const std::string_view Candidate : {std::string_view(OsLanguage), LanguagePart}) {
+            if (Supported(Candidate)) {
+                return UiStartLanguage{.Language = std::string(Candidate), .Source = UiLanguageSource::Os};
+            }
+        }
+    }
+    return UiStartLanguage{.Language = std::string(Options.DefaultLanguage), .Source = UiLanguageSource::Default};
+}
+
+core::Result<void> UiWorld::SetLanguage(std::string_view Language) {
+    auto* Locale = Self->Entities.TryGetResource<UiLocale>();
+    auto* Table = Self->Entities.TryGetResource<UiStringTable>();
+    if (Locale == nullptr || Table == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
+    }
+    if (Self->DefaultLanguage.empty() || !Self->ReadFile) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the UI has no default language or file reader (UiWorldConfig::DefaultLanguage, ReadFile)"
+        );
+    }
+    if (!IsLanguageCode(Language)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(R"('{}' is not a language code: lowercase letters, digits and '-', such as "ko")", Language)
+        );
+    }
+    auto Shown = LoadLanguageStrings(Self->ReadFile, Language);
+    if (!Shown) {
+        return core::Fail(Shown.error().Code, Shown.error().Message);
+    }
+    UiStringTable Loaded;
+    if (Language != Self->DefaultLanguage) {
+        auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->DefaultLanguage);
+        if (!Fallback) {
+            return core::Fail(
+                Fallback.error().Code,
+                std::format("default language: {}", Fallback.error().Message)
+            );
+        }
+        Loaded.FallbackStrings = std::move(*Fallback);
+    }
+    Loaded.Strings = std::move(*Shown);
+    *Table = std::move(Loaded);
+    Locale->Language = std::string(Language);
+    return {};
+}
+
+void UiWorld::SetPseudoLocalized(bool PseudoLocalized) {
+    if (auto* Locale = Self->Entities.TryGetResource<UiLocale>(); Locale != nullptr) {
+        Locale->PseudoLocalized = PseudoLocalized;
+    }
+}
+
 const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     const UiDrawOutput* Output = Self->Entities.TryGetResource<UiDrawOutput>();
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;
@@ -164,6 +285,11 @@ core::Json UiWorld::Inspect() const {
     Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         Result["scale_factor"] = Scale->Factor;
+    }
+    if (const UiLocale* Locale = Self->Entities.TryGetResource<UiLocale>(); Locale != nullptr) {
+        Result["language"] = Locale->Language;
+        Result["default_language"] = Locale->DefaultLanguage;
+        Result["pseudo_localized"] = Locale->PseudoLocalized;
     }
     if (const UiTime* Time = Self->Entities.TryGetResource<UiTime>(); Time != nullptr) {
         Result["frame"] = Time->Frame;
@@ -213,6 +339,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
     (void)Entities.SetResource(UiStringTable{});
+    (void)Entities.SetResource(UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false});
     Entities.SetService(Ui.Self->Layout);
     Entities.SetService(Ui.Self->Text);
 

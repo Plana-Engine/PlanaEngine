@@ -1,14 +1,17 @@
 #include "plana/runtime/Runtime.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <format>
 #include <limits>
 #include <memory>
+#include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
@@ -556,6 +559,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                     }
                     return Bytes;
                 },
+                .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
+                .DefaultLanguage = std::string(ui::EngineContentLanguage),
             });
             if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
                 PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
@@ -565,6 +570,25 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
+            // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
+            const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
+            const std::array<std::string, 1> SupportedLanguages = {std::string(ui::EngineContentLanguage)};
+            const ui::UiStartLanguage Start = ui::PickStartLanguage(ui::UiStartLanguageOptions{
+                .Chosen = Self->Config.UiLanguage,
+                .OsLanguages = OsLanguages,
+                .SupportedLanguages = SupportedLanguages,
+                .DefaultLanguage = ui::EngineContentLanguage,
+            });
+            PLANA_LOG_INFO(Runtime, "UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));
+            if (const core::Result<void> Shown = CandidateUi->SetLanguage(Start.Language); !Shown) {
+                PLANA_LOG_ERROR(
+                    Runtime,
+                    "UI language '{}': {}; texts show their keys",
+                    Start.Language,
+                    Shown.error().Message
+                );
+            }
+            CandidateUi->SetPseudoLocalized(Self->Config.UiPseudoLocalized);
             const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
             Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
             CandidateUi->SetGlyphAtlasTexture(Self->GlyphAtlasTexture);

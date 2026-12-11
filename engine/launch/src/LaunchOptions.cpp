@@ -104,7 +104,7 @@ core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
 using enum LaunchFlagGroup;
 
 // The option table: the one definition of every command-line option, in --help order.
-constexpr std::array<LaunchFlag, 33> LaunchFlagTable = {
+constexpr std::array<LaunchFlag, 35> LaunchFlagTable = {
     LaunchFlag{
         .Name = "--window",
         .ValueName = "",
@@ -220,6 +220,28 @@ constexpr std::array<LaunchFlag, 33> LaunchFlagTable = {
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             Options.CaptureDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
+        .Name = "--language",
+        .ValueName = "<CODE>",
+        .Help = "Language the UI shows: its loc/<CODE>.json string tables (default: the project's default language)",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = false,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.UiLanguage = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
+        .Name = "--pseudo-localize",
+        .ValueName = "",
+        .Help = "Show every UI string 40% longer and between [ ], to find text that would not fit",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.UiPseudoLocalized = true;
             return {};
         },
     },
@@ -691,6 +713,8 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.InitialScenePath = Options.SceneFilePath;
     Config.CaptureDirectory = Options.CaptureDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
+    Config.UiLanguage = Options.UiLanguage;
+    Config.UiPseudoLocalized = Options.UiPseudoLocalized;
     Config.EnableAgentIpc = Options.AgentPort.has_value();
     Config.AgentIpcPort = Options.AgentPort.value_or(0);
     Config.Window.Width = Options.Width;

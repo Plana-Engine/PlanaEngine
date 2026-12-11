@@ -341,7 +341,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
     화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
     외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType SDF + HarfBuzz 셰이핑)만 라이브러리를 씁니다.
-    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일에서 옵니다.
+    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일(콘텐츠 루트의 `loc/<언어>.json`)에서 옵니다.
+    프로젝트의 기본 언어에 모든 키가 있어야 하고, 다른 언어는 없는 키를 기본 언어로 대체합니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
     `ui::UiWorld`는 런타임이 렌더러와 함께 만들고(그래픽이 없으면 없음) `ui::RegisterUi`로 컴포넌트·리소스·시스템을 받으며, 자기 `world::World`와 `UiStage` 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)의 스케줄러를 렌더 프레임마다 실시간 UI 시계로 돌립니다.
