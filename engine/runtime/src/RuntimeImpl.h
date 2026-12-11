@@ -49,6 +49,9 @@ struct Runtime::Impl {
     core::LogHistory Logs;
     RuntimeConfig Config{};
     bool SceneGameModuleMismatch = false;
+    // A scene was loaded or cleared: the next rendered frame decides which assets it still uses
+    // (Runtime::RunFrameStages), and the rest are released.
+    bool ReleaseAssetsAfterNextFrame = false;
     RuntimeStats Stats{};
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;

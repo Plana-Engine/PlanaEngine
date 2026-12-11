@@ -224,6 +224,8 @@ struct CachedGpuTexture {
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     bool IsCubemap = false;
     bool Uploaded = false;
+    // GpuAssetCache::ImplState::UseMark of the last resolve that touched it.
+    u64 LastUseMark = 0;
     // Set once the upload failed for a reason that will not go away (logged once, the fallback is used).
     bool FailureLogged = false;
 };
@@ -255,6 +257,7 @@ struct CachedGpuMaterial {
     std::string MatCapPath;
     std::string DetailNormalPath;
     bool FullyResolved = false;
+    u64 LastUseMark = 0;
 };
 
 struct TransparentStringHash {
@@ -288,6 +291,7 @@ struct CachedGpuMesh {
     std::vector<std::string> MorphTargetNames;
     std::vector<f32> DefaultMorphWeights;
     bool Uploaded = false;
+    u64 LastUseMark = 0;
 };
 
 }  // namespace
@@ -371,6 +375,8 @@ struct GpuAssetCache::ImplState {
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
     std::unordered_map<std::string, CachedGpuMesh, TransparentStringHash, std::equal_to<>> MeshesByPath;
     std::vector<DeferredArenaFreeEntry> PendingArenaFrees;
+    // Raised by MarkAllUnused; every resolve stamps the entries it touches with it.
+    u64 UseMark = 0;
 
     [[nodiscard]] bool ComputeGrownArenaCapacity(
         u32 CurrentCap,
@@ -394,6 +400,79 @@ struct GpuAssetCache::ImplState {
         const u64 Desired = std::max<u64>(static_cast<u64>(CurrentCap) * 2u, Required + static_cast<u64>(MinSlack));
         OutNewCap = static_cast<u32>(std::min(Desired, MaxElements));
         return OutNewCap >= Required;
+    }
+
+    // Frees the arena ranges of an uploaded mesh once the GPU finished the frames that may still draw it.
+    void RetireMeshRanges(const CachedGpuMesh& Mesh) {
+        if (!Mesh.Uploaded) {
+            return;
+        }
+        const DeferredArenaFreeEntry Ranges{
+            .RetireTimelineValue = Device->GetSafeRetireTimelineValue(),
+            .VertexOffset = Mesh.VertexOffset,
+            .VertexCount = Mesh.VertexCount,
+            .IndexOffset = Mesh.IndexOffset,
+            .IndexCount = Mesh.IndexCount,
+            .ExtraOffset = Mesh.ExtraOffset,
+            .ExtraCount = Mesh.ExtraCount,
+            .SkinOffset = Mesh.SkinOffset,
+            .SkinCount = Mesh.SkinCount,
+            .MorphOffset = Mesh.MorphOffset,
+            .MorphCount = Mesh.MorphCount,
+        };
+        PendingArenaFrees.push_back(Ranges);
+        DrainCompletedArenaFrees();
+    }
+
+    void RetireMaterialSlot(const CachedGpuMaterial& Material) {
+        const u32 SlotIndex = Material.MaterialSlotIndex;
+        if (SlotIndex >= 2u && SlotIndex < MaterialCpuTable.size()) {
+            MaterialCpuTable[SlotIndex] = MaterialCpuTable[0];
+            FreeMaterialSlots.push_back(SlotIndex);
+            MaterialsDirty = true;
+        }
+    }
+
+    void RetireTextureResources(const CachedGpuTexture& Texture) {
+        if (Texture.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
+            if (Texture.IsCubemap) {
+                Device->UnregisterBindlessCubemap(Texture.BindlessIndex);
+            } else {
+                Device->UnregisterBindlessTexture(Texture.BindlessIndex);
+            }
+        }
+        if (Texture.GpuTexture.IsValid()) {
+            Device->DestroyTexture(Texture.GpuTexture);
+        }
+    }
+
+    // Drops every cached mesh, material and texture the predicates pick: frees its GPU memory and slots and
+    // releases its asset lease. Returns how many were dropped.
+    template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
+    u32 RetireWhere(MeshPredicate RetireMesh, MaterialPredicate RetireMaterial, TexturePredicate RetireTexture) {
+        u32 Retired = 0;
+        Retired += static_cast<u32>(std::erase_if(MeshesByPath, [&](const auto& Entry) {
+            if (!RetireMesh(Entry.second)) {
+                return false;
+            }
+            RetireMeshRanges(Entry.second);
+            return true;
+        }));
+        Retired += static_cast<u32>(std::erase_if(MaterialsByPath, [&](const auto& Entry) {
+            if (!RetireMaterial(Entry.second)) {
+                return false;
+            }
+            RetireMaterialSlot(Entry.second);
+            return true;
+        }));
+        Retired += static_cast<u32>(std::erase_if(TexturesByPath, [&](const auto& Entry) {
+            if (!RetireTexture(Entry.second)) {
+                return false;
+            }
+            RetireTextureResources(Entry.second);
+            return true;
+        }));
+        return Retired;
     }
 
     void DrainCompletedArenaFrees() {
@@ -496,6 +575,7 @@ struct GpuAssetCache::ImplState {
 
         const std::string Key(LogicalPath);
         auto& Entry = TexturesByPath[Key];
+        Entry.LastUseMark = UseMark;
         if (!Entry.CpuLease.IsValid() || Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Unloaded) {
             Entry.CpuLease = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
         } else if (WaitIfLoading && Assets.GetTextureState(Entry.CpuLease) == asset::AssetLoadState::Loading) {
@@ -624,6 +704,7 @@ struct GpuAssetCache::ImplState {
         }
 
         CachedGpuMaterial& Entry = It->second;
+        Entry.LastUseMark = UseMark;
         const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry.CpuLease);
         if (!CpuMaterial) {
             return Entry.MaterialSlotIndex;
@@ -1139,6 +1220,7 @@ bool GpuAssetCache::ResolveCookedMesh(
 
     const std::string Key(MeshLogicalPath);
     auto& MeshEntry = Impl->MeshesByPath[Key];
+    MeshEntry.LastUseMark = Impl->UseMark;
     if (!MeshEntry.CpuLease.IsValid() || Assets.GetMeshState(MeshEntry.CpuLease) == asset::AssetLoadState::Unloaded) {
         MeshEntry.CpuLease = WaitIfLoading ? Assets.LoadMeshSync(Key) : Assets.LoadMeshAsync(Key);
     } else if (WaitIfLoading && Assets.GetMeshState(MeshEntry.CpuLease) == asset::AssetLoadState::Loading) {
@@ -1506,86 +1588,85 @@ u32 GpuAssetCache::EvictUnreferenced(const asset::AssetManager& Assets) {
     if (!IsInitialized()) {
         return 0;
     }
+    return Impl->RetireWhere(
+        [&](const CachedGpuMesh& Mesh) {
+            return Assets.GetMeshState(Mesh.CpuLease) == asset::AssetLoadState::Unloaded;
+        },
+        [&](const CachedGpuMaterial& Material) {
+            return Assets.GetMaterialState(Material.CpuLease) == asset::AssetLoadState::Unloaded;
+        },
+        [&](const CachedGpuTexture& Texture) {
+            return Assets.GetTextureState(Texture.CpuLease) == asset::AssetLoadState::Unloaded;
+        }
+    );
+}
 
-    u32 Evicted = 0;
-    rhi::Device& Device = *Impl->Device;
+void GpuAssetCache::MarkAllUnused() {
+    if (IsInitialized()) {
+        ++Impl->UseMark;
+    }
+}
 
-    for (auto It = Impl->MeshesByPath.begin(); It != Impl->MeshesByPath.end();) {
-        if (Assets.GetMeshState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
-            if (It->second.Uploaded) {
-                const u64 RetireValue = Device.GetSafeRetireTimelineValue();
-                if (Device.GetCompletedTimelineValue() >= RetireValue) {
-                    Impl->VertexArena.Free(It->second.VertexOffset, It->second.VertexCount);
-                    Impl->IndexArena.Free(It->second.IndexOffset, It->second.IndexCount);
-                    if (It->second.ExtraCount > 0) {
-                        Impl->ExtraArena.Free(It->second.ExtraOffset, It->second.ExtraCount);
-                    }
-                    if (It->second.SkinCount > 0) {
-                        Impl->SkinArena.Free(It->second.SkinOffset, It->second.SkinCount);
-                    }
-                    if (It->second.MorphCount > 0) {
-                        Impl->MorphArena.Free(It->second.MorphOffset, It->second.MorphCount);
-                    }
-                } else {
-                    Impl->PendingArenaFrees.push_back(
-                        DeferredArenaFreeEntry{
-                            .RetireTimelineValue = RetireValue,
-                            .VertexOffset = It->second.VertexOffset,
-                            .VertexCount = It->second.VertexCount,
-                            .IndexOffset = It->second.IndexOffset,
-                            .IndexCount = It->second.IndexCount,
-                            .ExtraOffset = It->second.ExtraOffset,
-                            .ExtraCount = It->second.ExtraCount,
-                            .SkinOffset = It->second.SkinOffset,
-                            .SkinCount = It->second.SkinCount,
-                            .MorphOffset = It->second.MorphOffset,
-                            .MorphCount = It->second.MorphCount,
-                        }
-                    );
-                }
-            }
-            It = Impl->MeshesByPath.erase(It);
-            ++Evicted;
-        } else {
-            ++It;
+u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
+    if (!IsInitialized()) {
+        return 0;
+    }
+    const u64 Mark = Impl->UseMark;
+    const auto IsReferenced = [&](std::string_view Key) {
+        return std::ranges::any_of(ReferencedPaths, [Key](std::string_view Path) {
+            return Key.starts_with(Path) && (Key.size() == Path.size() || Key[Path.size()] == '/');
+        });
+    };
+    const auto KeepMaterial = [&](const std::string& Path) {
+        if (const auto Found = Impl->MaterialsByPath.find(Path); Found != Impl->MaterialsByPath.end()) {
+            Found->second.LastUseMark = Mark;
+        }
+    };
+    const auto KeepTexture = [&](const std::string& Path) {
+        if (const auto Found = Impl->TexturesByPath.find(Path); Found != Impl->TexturesByPath.end()) {
+            Found->second.LastUseMark = Mark;
+        }
+    };
+    // A kept mesh keeps its materials, and a kept material its textures, though nothing drew them this frame.
+    for (auto& [Key, Mesh] : Impl->MeshesByPath) {
+        if (Mesh.LastUseMark == Mark || IsReferenced(Key)) {
+            Mesh.LastUseMark = Mark;
+            std::ranges::for_each(Mesh.MaterialSlotPaths, KeepMaterial);
         }
     }
-
-    for (auto It = Impl->MaterialsByPath.begin(); It != Impl->MaterialsByPath.end();) {
-        if (Assets.GetMaterialState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
-            const u32 SlotIndex = It->second.MaterialSlotIndex;
-            if (SlotIndex >= 2u && SlotIndex < Impl->MaterialCpuTable.size()) {
-                Impl->MaterialCpuTable[SlotIndex] = Impl->MaterialCpuTable[0];
-                Impl->FreeMaterialSlots.push_back(SlotIndex);
-                Impl->MaterialsDirty = true;
+    for (auto& [Key, Material] : Impl->MaterialsByPath) {
+        if (Material.LastUseMark == Mark || IsReferenced(Key)) {
+            Material.LastUseMark = Mark;
+            for (const std::string* Path :
+                 {&Material.AlbedoPath,
+                  &Material.NormalPath,
+                  &Material.OrmPath,
+                  &Material.EmissivePath,
+                  &Material.CustomPath,
+                  &Material.RampPath,
+                  &Material.FaceSdfPath,
+                  &Material.MatCapPath,
+                  &Material.DetailNormalPath}) {
+                KeepTexture(*Path);
             }
-            It = Impl->MaterialsByPath.erase(It);
-            ++Evicted;
-        } else {
-            ++It;
         }
     }
-
-    for (auto It = Impl->TexturesByPath.begin(); It != Impl->TexturesByPath.end();) {
-        if (Assets.GetTextureState(It->second.CpuLease) == asset::AssetLoadState::Unloaded) {
-            if (It->second.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
-                if (It->second.IsCubemap) {
-                    Device.UnregisterBindlessCubemap(It->second.BindlessIndex);
-                } else {
-                    Device.UnregisterBindlessTexture(It->second.BindlessIndex);
-                }
-            }
-            if (It->second.GpuTexture.IsValid()) {
-                Device.DestroyTexture(It->second.GpuTexture);
-            }
-            It = Impl->TexturesByPath.erase(It);
-            ++Evicted;
-        } else {
-            ++It;
+    for (auto& [Key, Texture] : Impl->TexturesByPath) {
+        if (IsReferenced(Key)) {
+            Texture.LastUseMark = Mark;
         }
     }
-
-    return Evicted;
+    return Impl->RetireWhere(
+        [Mark](const CachedGpuMesh& Mesh) {
+            return Mesh.LastUseMark != Mark;
+        },
+        [Mark](const CachedGpuMaterial& Material) {
+            return Material.LastUseMark != Mark;
+        },
+        [Mark](const CachedGpuTexture& Texture) {
+            return Texture.LastUseMark != Mark;
+        }
+    );
 }
 
 rhi::BufferHandle GpuAssetCache::GetVertexBuffer() const noexcept {
