@@ -40,8 +40,9 @@ struct AiChatMcpServer {
     std::vector<std::string> Arguments;
 };
 
-// The engine's MCP server: `<PlanaExecutable> --mcp --connect-port <Port>`, named "plana".
-[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(std::string_view PlanaExecutable, u16 Port);
+// The engine's MCP server, named "plana": `<Python> -B <RelayScript> --port <Port>`, the relay
+// (scripts/plana_mcp.py) to this engine's agent server, which holds no engine file open while it runs.
+[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port);
 
 struct AiChatConfig {
     AiChatAgentConfig Agent;

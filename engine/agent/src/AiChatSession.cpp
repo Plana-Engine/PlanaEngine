@@ -261,11 +261,11 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
     return Agents;
 }
 
-AiChatMcpServer MakeEngineMcpServer(std::string_view PlanaExecutable, u16 Port) {
+AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port) {
     return AiChatMcpServer{
         .Name = "plana",
-        .Command = std::string(PlanaExecutable),
-        .Arguments = {"--mcp", "--connect-port", std::to_string(Port)},
+        .Command = std::string(Python),
+        .Arguments = {"-B", std::string(RelayScript), "--port", std::to_string(Port)},
     };
 }
 

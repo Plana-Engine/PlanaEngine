@@ -16,9 +16,10 @@ namespace plana::agent {
 // the connection before any RPC runs. Threat model: web pages and other OS user accounts. A process running as
 // the same user can read the token file and is out of scope.
 //
-// Token discovery for clients, in order: an explicit token (`AgentIpcClient::SetAuthToken`, CLI `--agent-token`),
-// the `PLANA_AGENT_TOKEN` environment variable, then the server's per-port token file in the agent token
-// directory, so `plana --connect-port <PORT>`, the launcher and MCP bridges need no extra configuration.
+// Token discovery for AgentIpcClient, in order: an explicit token (`AgentIpcClient::SetAuthToken`), the
+// `PLANA_AGENT_TOKEN` environment variable, then the server's per-port token file in the agent token directory.
+// scripts/plana_mcp.py reads the same token files (and finds the newest running engine by them), so its rules for the
+// directory below must stay the same as GetDefaultAgentTokenDirectory.
 
 inline constexpr std::string_view AgentAuthMethod = "agent.auth";
 inline constexpr std::string_view AgentTokenEnvironmentVar = "PLANA_AGENT_TOKEN";
@@ -28,9 +29,9 @@ inline constexpr std::string_view AgentTokenDirectoryEnvironmentVar = "PLANA_AGE
 // `%LOCALAPPDATA%\PlanaEngine\agent` (Windows), `$XDG_RUNTIME_DIR/plana/agent`, or `~/.local/state/plana/agent`.
 [[nodiscard]] std::filesystem::path GetDefaultAgentTokenDirectory();
 [[nodiscard]] std::filesystem::path GetAgentTokenFilePath(const std::filesystem::path& Directory, u16 Port);
-// Ports of the agent servers whose token files are in Directory, the newest file first: how a client finds a running
-// engine without being told its port. A crashed engine leaves its file behind, so a listed port may refuse.
-[[nodiscard]] std::vector<u16> ListAnnouncedAgentPorts(const std::filesystem::path& Directory);
+// The newest started engine's MCP description (McpServerBridge::DescribeServer), which scripts/plana_mcp.py answers
+// initialize and tools/list with while no engine runs.
+[[nodiscard]] std::filesystem::path GetAgentToolCatalogFilePath(const std::filesystem::path& Directory);
 
 // 64 lowercase hex characters (256 bits) from std::random_device.
 [[nodiscard]] std::string GenerateAgentAuthToken();

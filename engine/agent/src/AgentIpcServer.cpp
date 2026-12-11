@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <future>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,9 +19,11 @@
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/JsonRpcFraming.h"
+#include "plana/agent/McpServerBridge.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
 
 #if defined(_WIN32)
@@ -144,6 +147,8 @@ struct QueuedRpcItem {
 struct AgentIpcServer::ImplState {
     runtime::Runtime& OwnerRuntime;
     AgentDispatcher Dispatcher;
+    // Answers MCP methods on every connection (scripts/plana_mcp.py relays to them); agent RPCs pass to Dispatcher.
+    McpServerBridge Mcp{Dispatcher};
     AgentIpcServerConfig Config{};
 
     std::atomic<bool> Running{false};
@@ -408,6 +413,14 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             return false;
         }
         Impl->TokenFilePath = TokenPath;
+        // A relay started while no engine runs still lists the tools; failing to write it only costs that.
+        const std::string Catalog = core::ToCanonicalJsonText(Impl->Mcp.DescribeServer());
+        if (!platform::WriteFileAtomic(
+                GetAgentToolCatalogFilePath(TokenDirectory),
+                std::span<const u8>(reinterpret_cast<const u8*>(Catalog.data()), Catalog.size())
+            )) {
+            PLANA_LOG_WARN(Agent, "Could not write the agent tool catalog in '{}'", TokenDirectory.string());
+        }
     }
 
     Impl->Running.store(true, std::memory_order_release);
@@ -535,7 +548,7 @@ u32 AgentIpcServer::ProcessPendingRequests() {
     u32 Processed = 0;
     for (const auto& Item : Batch) {
         try {
-            std::string Response = Impl->Dispatcher.ExecuteRequestText(Item->RequestText);
+            std::string Response = Impl->Mcp.HandleMessageText(Item->RequestText);
             Item->ResponsePromise.set_value(std::move(Response));
         } catch (const std::exception& Ex) {
             Item->ResponsePromise.set_value(

@@ -144,16 +144,14 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--render", "--inspect"}).Options.PrintInspectJson);
     }
     SECTION("agent options") {
-        const ParseOutcome Agent = Parse({"--agent-port", "0", "--agent-token", "secret"});
+        const ParseOutcome Agent = Parse({"--agent-port", "0"});
         REQUIRE(Agent.Ok);
         CHECK(Agent.Options.AgentPort == std::optional<plana::u16>{0});
-        CHECK(Agent.Options.AgentToken == "secret");
         CHECK(plana::launch::BuildRuntimeConfig(Agent.Options, nullptr).EnableAgentIpc);
-        CHECK(Parse({"--connect-port", "19777"}).Options.ConnectPort == 19777u);
-        CHECK_FALSE(Parse({"--connect-port", "0"}).Ok);
         CHECK_FALSE(Parse({"--agent-port", "70000"}).Ok);
-        CHECK(Parse({"--connect-running", "--mcp"}).Options.ConnectRunning);
-        CHECK(Parse({"--connect-running", "--connect-port", "19777"}).Code == plana::core::ErrorCode::Refused);
+        // Agents reach a running engine through scripts/plana_mcp.py, never through a second plana process.
+        CHECK_FALSE(Parse({"--connect-port", "19777"}).Ok);
+        CHECK_FALSE(Parse({"--connect-running", "--mcp"}).Ok);
     }
     SECTION("a development window serves agents on a free port so a separate agent finds it; headless does not") {
         CHECK(Parse({"--window"}).Options.AgentPort == std::optional<plana::u16>{0});
