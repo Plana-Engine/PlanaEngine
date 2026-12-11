@@ -13,7 +13,7 @@
 
 namespace plana::gameplay {
 
-bool GameStateResource::Has(std::string_view State) const {
+bool GameStateResource::Has(core::StringId State) const {
     return std::ranges::find(States, State) != States.end();
 }
 
@@ -86,23 +86,28 @@ void RegisterGameStateTypes(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<SceneLoadRequest>();
 }
 
-core::Result<void> SetGameStates(world::World& TargetWorld, std::vector<std::string> StateNames, std::string Initial) {
+core::Result<void> SetGameStates(
+    world::World& TargetWorld,
+    std::vector<core::StringId> StateNames,
+    core::StringId Initial
+) {
     if (TargetWorld.TryGetResource<GameStateResource>() != nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the game already registered its game state; a game has one");
     }
     if (StateNames.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "a game state enum needs at least one state");
     }
-    if (const std::set<std::string> Unique(StateNames.begin(), StateNames.end()); Unique.size() != StateNames.size()) {
+    if (const std::set<core::StringId> Unique(StateNames.begin(), StateNames.end());
+        Unique.size() != StateNames.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
     }
     if (std::ranges::find(StateNames, Initial) == StateNames.end()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("initial game state '{}' is not one of the states", Initial)
+            std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
-    TargetWorld.SetResource(GameStateResource{.States = std::move(StateNames), .Initial = std::move(Initial)});
+    TargetWorld.SetResource(GameStateResource{.States = std::move(StateNames), .Initial = Initial});
     return {};
 }
 
@@ -120,9 +125,9 @@ void TransitionGameState(StateTransitionWorld& World) {
         }
         return;
     }
-    State->Exited.clear();
-    State->Entered.clear();
-    if (State->Current.empty()) {
+    State->Exited = {};
+    State->Entered = {};
+    if (State->Current.IsEmpty()) {
         State->Current = State->Initial;
         State->Entered = State->Initial;
         return;
@@ -135,12 +140,12 @@ void TransitionGameState(StateTransitionWorld& World) {
             Gameplay,
             "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
             Requests.size(),
-            Requests.back().Next
+            Requests.back().Next.GetText()
         );
     }
-    const std::string& Next = Requests.back().Next;
+    const core::StringId Next = Requests.back().Next;
     if (!State->Has(Next)) {
-        PLANA_LOG_ERROR(Gameplay, "GameStateChangeRequest to unknown state '{}' refused", Next);
+        PLANA_LOG_ERROR(Gameplay, "GameStateChangeRequest to unknown state '{}' refused", Next.GetText());
         return;
     }
     if (Next == State->Current) {
@@ -154,7 +159,7 @@ using DespawnOnExitWorld = world::SystemWorld<world::Reads<GameStateResource, De
 
 void DespawnOnExit(DespawnOnExitWorld& World) {
     const GameStateResource* const State = World.TryGetResource<GameStateResource>();
-    if (State == nullptr || State->Exited.empty()) {
+    if (State == nullptr || State->Exited.IsEmpty()) {
         return;
     }
     World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {

@@ -18,10 +18,10 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-fov")));
     world::World& World = Engine.GetWorld();
     gameplay::CameraTuningStore& Tuning = Engine.GetCameraRigEngine().GetCameraTuning();
-    const f32 DefaultFovDeg = Tuning.GetProfile("default").BaseFovDeg.Value;
-    gameplay::CameraTuningParams Wide = Tuning.GetProfile("default");
+    const f32 DefaultFovDeg = Tuning.GetProfile("default"_id).BaseFovDeg.Value;
+    gameplay::CameraTuningParams Wide = Tuning.GetProfile("default"_id);
     Wide.BaseFovDeg = core::Degrees{DefaultFovDeg + 20.0f};
-    Tuning.SetProfile("wide", Wide);
+    Tuning.SetProfile("wide"_id, Wide);
     const f32 WideFovDeg = Wide.BaseFovDeg.Value;
 
     const world::EntityId Target = World.Spawn("RigTarget");
@@ -40,7 +40,7 @@ TEST_CASE(
     CHECK(FovOf() == Catch::Approx(DefaultFovDeg));
 
     // A profile switch blends toward the new field of view over the profile blend, then holds it.
-    World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->TuningProfile = "wide";
+    World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->TuningProfile = "wide"_id;
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() > DefaultFovDeg);
     CHECK(FovOf() < WideFovDeg);
@@ -58,11 +58,11 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-first-person")));
     world::World& World = Engine.GetWorld();
     gameplay::FirstPersonCameraTuningStore& Tuning = Engine.GetCameraRigEngine().GetFirstPersonCameraTuning();
-    const gameplay::FirstPersonCameraTuningParams Default = Tuning.GetProfile("default");
+    const gameplay::FirstPersonCameraTuningParams Default = Tuning.GetProfile("default"_id);
     gameplay::FirstPersonCameraTuningParams Narrow = Default;
     Narrow.FovDeg = core::Degrees{50.0f};
     Narrow.PitchMaxDeg = core::Degrees{30.0f};
-    Tuning.SetProfile("narrow", Narrow);
+    Tuning.SetProfile("narrow"_id, Narrow);
 
     const world::EntityId Target = World.Spawn("Eyes");
     World.AddOrReplace<world::TransformComponent>(Target);
@@ -94,7 +94,7 @@ TEST_CASE(
     CHECK(PitchOf() == Catch::Approx(Default.PitchMaxDeg.Value));
 
     // Another profile changes both at once (a first-person rig does not blend profiles).
-    World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->TuningProfile = "narrow";
+    World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->TuningProfile = "narrow"_id;
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(50.0f));

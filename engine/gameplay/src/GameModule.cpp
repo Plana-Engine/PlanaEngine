@@ -9,24 +9,24 @@
 
 namespace plana::gameplay {
 
-void GameInputContexts::RegisterContext(std::string Name, platform::InputContextBindings Bindings) {
+void GameInputContexts::RegisterContext(core::StringId Name, platform::InputContextBindings Bindings) {
     if (Map != nullptr) {
-        Map->RegisterContext(std::move(Name), std::move(Bindings));
+        Map->RegisterContext(Name, std::move(Bindings));
     }
 }
 
-bool GameInputContexts::HasContext(std::string_view Name) const {
+bool GameInputContexts::HasContext(core::StringId Name) const {
     return Map != nullptr && Map->HasContext(Name);
 }
 
-void GameInputContexts::SetActiveContext(std::string_view Name) {
+void GameInputContexts::SetActiveContext(core::StringId Name) {
     if (Map != nullptr) {
         Map->SetActiveContext(Name);
     }
 }
 
-std::string GameInputContexts::GetActiveContext() const {
-    return Map != nullptr ? Map->GetActiveContext() : std::string{};
+core::StringId GameInputContexts::GetActiveContext() const {
+    return Map != nullptr ? Map->GetActiveContext() : core::StringId{};
 }
 
 GameSystemRegistrar::GameSystemRegistrar(
@@ -101,7 +101,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
                 "game system '{}' runs in game state '{}', which the game did not register "
                 "(GameComponentRegistrar::RegisterGameState)",
                 Placement.Name,
-                Condition.State
+                Condition.State.GetText()
             )
         );
     }
@@ -117,25 +117,24 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
-    EngineDescription.Run =
-        [Body = std::move(Run), Condition = std::move(Condition), StateHook](world::SystemContext& RunContext) {
-            const world::World& Target = *RunContext.TargetWorld;
-            const auto* const Time = Target.TryGetResource<world::FixedTime>();
-            if (Time == nullptr || (Time->IsPaused() && !StateHook)) {
+    EngineDescription.Run = [Body = std::move(Run), Condition, StateHook](world::SystemContext& RunContext) {
+        const world::World& Target = *RunContext.TargetWorld;
+        const auto* const Time = Target.TryGetResource<world::FixedTime>();
+        if (Time == nullptr || (Time->IsPaused() && !StateHook)) {
+            return;
+        }
+        if (Condition.When != RunWhen::Always) {
+            const auto* const State = Target.TryGetResource<GameStateResource>();
+            const core::StringId* const Compared = (State == nullptr) ? nullptr
+                : (Condition.When == RunWhen::InState)                ? &State->Current
+                : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
+                                                                      : &State->Exited;
+            if (Compared == nullptr || *Compared != Condition.State) {
                 return;
             }
-            if (Condition.When != RunWhen::Always) {
-                const auto* const State = Target.TryGetResource<GameStateResource>();
-                const std::string* const Compared = (State == nullptr) ? nullptr
-                    : (Condition.When == RunWhen::InState)             ? &State->Current
-                    : (Condition.When == RunWhen::OnEnter)             ? &State->Entered
-                                                                       : &State->Exited;
-                if (Compared == nullptr || *Compared != Condition.State) {
-                    return;
-                }
-            }
-            Body(*RunContext.TargetWorld);
-        };
+        }
+        Body(*RunContext.TargetWorld);
+    };
     return Systems->AddSystem(std::move(EngineDescription));
 }
 core::Json IGameModule::Inspect(const world::World& SourceWorld) const {

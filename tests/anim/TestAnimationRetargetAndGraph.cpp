@@ -833,7 +833,7 @@ TEST_CASE(
         {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
     });
     REQUIRE(GoodRagdollPatch.Contains("result"));
-    CHECK(Engine.GetPhysicsWorld().GetRagdollTuning().GetProfile("default").TotalMassKg == Catch::Approx(84.0f));
+    CHECK(Engine.GetPhysicsWorld().GetRagdollTuning().GetProfile("default"_id).TotalMassKg == Catch::Approx(84.0f));
 
     const core::Json GoodAnimationPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

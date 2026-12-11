@@ -12,6 +12,8 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 
+using plana::operator""_id;
+
 namespace {
 
 [[nodiscard]] std::string PatchError(plana::platform::InputActionMap& Map, std::string_view Text) {
@@ -43,16 +45,16 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
                                   "use_signed_axis_curve": true, "min_value": -2.0, "max_value": 2.0}}
             }}
         })")));
-    CHECK(Map.GetActiveContext() == "Walk");
-    const platform::InputContextBindings* Walk = Map.FindContext("Walk");
+    CHECK(Map.GetActiveContext() == "Walk"_id);
+    const platform::InputContextBindings* Walk = Map.FindContext("Walk"_id);
     REQUIRE(Walk != nullptr);
     CHECK_FALSE(Walk->CameraLook);
     REQUIRE(Walk->Move.has_value());
     const platform::InputMoveBinding Move = Walk->Move.value_or(platform::InputMoveBinding{});
     CHECK(Move.Forward == std::vector<KeyCode>{KeyCode::KeyW});
     CHECK(Move.Right == std::vector<KeyCode>{KeyCode::KeyD});
-    CHECK(Walk->Actions.at("jump") == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
-    const platform::InputAxisBinding& Zoom = Walk->Axes.at("zoom");
+    CHECK(Walk->Actions.at("jump"_id) == std::vector<KeyCode>{KeyCode::Space, KeyCode::GamepadSouth});
+    const platform::InputAxisBinding& Zoom = Walk->Axes.at("zoom"_id);
     CHECK(Zoom.PositiveKeys == std::vector<KeyCode>{KeyCode::Equals});
     CHECK(Zoom.NegativeKeys == std::vector<KeyCode>{KeyCode::Minus});
     CHECK(Zoom.UseSignedAxisCurve);
@@ -64,13 +66,13 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
             plana::test::ParseJsonText(R"({"default_context": null, "contexts": {"Walk": {"move": null,
                 "actions": {"crouch": ["KeyC"]}}}})")
         ));
-        const platform::InputContextBindings* Patched = Map.FindContext("Walk");
+        const platform::InputContextBindings* Patched = Map.FindContext("Walk"_id);
         REQUIRE(Patched != nullptr);
-        CHECK(Map.GetActiveContext() == "Walk");
+        CHECK(Map.GetActiveContext() == "Walk"_id);
         CHECK_FALSE(Patched->Move.has_value());
-        CHECK(Patched->Actions.at("jump").size() == 2u);
-        CHECK(Patched->Actions.at("crouch") == std::vector<KeyCode>{KeyCode::KeyC});
-        CHECK(Patched->Axes.contains("zoom"));
+        CHECK(Patched->Actions.at("jump"_id).size() == 2u);
+        CHECK(Patched->Actions.at("crouch"_id) == std::vector<KeyCode>{KeyCode::KeyC});
+        CHECK(Patched->Axes.contains("zoom"_id));
     }
 
     SECTION("malformed patches are rejected whole with the key in the error") {
@@ -122,10 +124,10 @@ TEST_CASE("InputActionMap patches read move, actions and axes and reject malform
         );
 
         // Nothing from the rejected patches leaked in.
-        const platform::InputContextBindings* Unchanged = Map.FindContext("Walk");
+        const platform::InputContextBindings* Unchanged = Map.FindContext("Walk"_id);
         REQUIRE(Unchanged != nullptr);
-        CHECK(Unchanged->Actions.at("jump").size() == 2u);
-        CHECK_FALSE(Map.HasContext("Run"));
+        CHECK(Unchanged->Actions.at("jump"_id).size() == 2u);
+        CHECK_FALSE(Map.HasContext("Run"_id));
     }
 }
 
@@ -140,7 +142,7 @@ TEST_CASE("InputActionMap binding files save, load and refuse what they cannot r
     REQUIRE(Map.SaveToFile(Vfs, "engine://config/bindings.json"));
     platform::InputActionMap Loaded;
     REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/bindings.json"));
-    CHECK(Loaded.HasContext("Walk"));
+    CHECK(Loaded.HasContext("Walk"_id));
     const core::Result<void> Unmounted = Map.SaveToFile(Vfs, "bindings.json");
     REQUIRE_FALSE(Unmounted);
     CHECK(Unmounted.error().Code == core::ErrorCode::Refused);
@@ -165,21 +167,21 @@ TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce"
         "turn": {"positive_keys": ["KeyD"], "negative_keys": ["KeyA"]}}}}})")));
 
     platform::InputFrame Frame{};
-    const core::Result<std::string> NotFinite =
-        Map.ApplyAxisToFrame("zoom", std::numeric_limits<f32>::quiet_NaN(), Frame);
+    const core::Result<core::StringId> NotFinite =
+        Map.ApplyAxisToFrame("zoom"_id, std::numeric_limits<f32>::quiet_NaN(), Frame);
     REQUIRE_FALSE(NotFinite);
     CHECK(NotFinite.error().Code == core::ErrorCode::InvalidData);
 
     // zoom has no key for negative values.
-    const core::Result<std::string> NoKey = Map.ApplyAxisToFrame("zoom", -0.5f, Frame);
+    const core::Result<core::StringId> NoKey = Map.ApplyAxisToFrame("zoom"_id, -0.5f, Frame);
     REQUIRE_FALSE(NoKey);
     CHECK(NoKey.error().Code == core::ErrorCode::Unsupported);
     CHECK(NoKey.error().Message.find("no binding") != std::string::npos);
 
     // Zero presses nothing; a negative value presses the negative key.
-    const core::Result<std::string> Zero = Map.ApplyAxisToFrame("turn", 0.0f, Frame);
+    const core::Result<core::StringId> Zero = Map.ApplyAxisToFrame("turn"_id, 0.0f, Frame);
     REQUIRE(Zero);
-    CHECK(*Zero == "Walk");
-    REQUIRE(Map.ApplyAxisToFrame("turn", -1.0f, Frame));
+    CHECK(*Zero == "Walk"_id);
+    REQUIRE(Map.ApplyAxisToFrame("turn"_id, -1.0f, Frame));
     CHECK(Frame.IsKeyDown(platform::KeyCode::KeyA));
 }

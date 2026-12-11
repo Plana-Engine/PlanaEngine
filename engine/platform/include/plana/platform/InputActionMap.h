@@ -12,6 +12,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 
@@ -56,6 +57,15 @@ struct InputMoveBinding {
     std::vector<KeyCode> Right;
 };
 
+// The engine's own input contexts; games add their own ("Menu") with RegisterContext or the bindings file.
+inline constexpr core::StringId DefaultInputContext = "Default"_id;
+inline constexpr core::StringId FreeCameraInputContext = "FreeCamera"_id;
+inline constexpr core::StringId UiInputContext = "Ui"_id;
+
+// A value per action, axis or context name.
+template <typename ValueType>
+using InputNameMap = std::unordered_map<core::StringId, ValueType, core::StringIdHasher>;
+
 // Data-driven action/axis bindings for a named context (e.g. "Default", "Ui", "FreeCamera", or any
 // game-defined context such as "Menu").
 struct InputContextBindings {
@@ -63,21 +73,21 @@ struct InputContextBindings {
     bool CameraLook = true;
     // Empty when the context has no move vector (e.g. "Ui").
     std::optional<InputMoveBinding> Move;
-    std::unordered_map<std::string, std::vector<KeyCode>> Actions;
-    std::unordered_map<std::string, InputAxisBinding> Axes;
+    InputNameMap<std::vector<KeyCode>> Actions;
+    InputNameMap<InputAxisBinding> Axes;
 };
 
 // Every action and axis name defined in any context of an InputActionMap (rebuilt when its bindings change).
 struct InputNameCatalog {
-    std::unordered_set<std::string> Actions;
-    std::unordered_set<std::string> Axes;
+    std::unordered_set<core::StringId, core::StringIdHasher> Actions;
+    std::unordered_set<core::StringId, core::StringIdHasher> Axes;
 };
 
 struct ResolvedInputActions {
     // Name when declared as a World resource in a system's Reads (world::Access).
     static constexpr std::string_view ResourceName = "ResolvedInputActions";
 
-    std::string ActiveContext = "Default";
+    core::StringId ActiveContext = DefaultInputContext;
     bool UiOverlayActive = false;
 
     // Move vector of the active context (length <= 1) and the camera look delta (mouse + shaped right stick).
@@ -85,35 +95,35 @@ struct ResolvedInputActions {
     core::Vec2 LookDelta{0.0f, 0.0f};
 
     // Actions and 1D axes of the active context ("Ui" while the UI overlay is up), by name.
-    std::unordered_map<std::string, bool> ActionDown;
-    std::unordered_map<std::string, bool> ActionPressed;
-    std::unordered_map<std::string, f32> Axes;
+    InputNameMap<bool> ActionDown;
+    InputNameMap<bool> ActionPressed;
+    InputNameMap<f32> Axes;
 
     // Names defined in any context of the map that produced this result. An action of an inactive context reads
     // as not held; a name no context defines is a typo and fails an assert (builds with asserts) instead of
     // silently reading as released / 0. Null for a hand-built result (no check).
     std::shared_ptr<const InputNameCatalog> KnownNames;
 
-    [[nodiscard]] bool IsActionDown(std::string_view Name) const {
+    [[nodiscard]] bool IsActionDown(core::StringId Name) const {
         CheckKnownName(Name, false);
-        const auto It = ActionDown.find(std::string(Name));
+        const auto It = ActionDown.find(Name);
         return It != ActionDown.end() && It->second;
     }
 
-    [[nodiscard]] bool WasActionPressed(std::string_view Name) const {
+    [[nodiscard]] bool WasActionPressed(core::StringId Name) const {
         CheckKnownName(Name, false);
-        const auto It = ActionPressed.find(std::string(Name));
+        const auto It = ActionPressed.find(Name);
         return It != ActionPressed.end() && It->second;
     }
 
-    [[nodiscard]] f32 GetAxis(std::string_view Name, f32 DefaultValue = 0.0f) const {
+    [[nodiscard]] f32 GetAxis(core::StringId Name, f32 DefaultValue = 0.0f) const {
         CheckKnownName(Name, true);
-        const auto It = Axes.find(std::string(Name));
+        const auto It = Axes.find(Name);
         return (It != Axes.end()) ? It->second : DefaultValue;
     }
 
 private:
-    void CheckKnownName(std::string_view Name, bool IsAxis) const;
+    void CheckKnownName(core::StringId Name, bool IsAxis) const;
 };
 
 // Declarative JSON-driven Input Action / Context router with deterministic radial+axial gamepad
@@ -124,28 +134,28 @@ public:
 
     void ResetDefaults();
 
-    void SetActiveContext(std::string_view ContextName) {
-        ActiveContext = std::string(ContextName);
+    void SetActiveContext(core::StringId ContextName) noexcept {
+        ActiveContext = ContextName;
     }
-    [[nodiscard]] const std::string& GetActiveContext() const noexcept {
+    [[nodiscard]] core::StringId GetActiveContext() const noexcept {
         return ActiveContext;
     }
 
     // Adds or replaces a context from code. It survives FromJson (Hot Reload of the bindings file) unless the
     // file defines a context with the same name; ResetDefaults removes it.
-    void RegisterContext(std::string Name, InputContextBindings Bindings);
-    [[nodiscard]] bool HasContext(std::string_view Name) const;
-    [[nodiscard]] const InputContextBindings* FindContext(std::string_view Name) const;
-    // Every context name, sorted (DevTools Shortcuts window).
-    [[nodiscard]] std::vector<std::string> ListContextNames() const;
+    void RegisterContext(core::StringId Name, InputContextBindings Bindings);
+    [[nodiscard]] bool HasContext(core::StringId Name) const;
+    [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
+    // Every context name, sorted by text (DevTools Shortcuts window).
+    [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
     // Query one context without changing the active context or LastResolved (the runtime free camera reads
     // "FreeCamera" while "Default" drives gameplay). An unknown context or action reads as released / zero.
     [[nodiscard]] bool IsContextActionDown(
-        std::string_view ContextName,
-        std::string_view ActionName,
+        core::StringId ContextName,
+        core::StringId ActionName,
         const InputFrame& Frame
     ) const;
-    [[nodiscard]] core::Vec2 EvaluateContextMoveVector(std::string_view ContextName, const InputFrame& Frame) const;
+    [[nodiscard]] core::Vec2 EvaluateContextMoveVector(core::StringId ContextName, const InputFrame& Frame) const;
 
     [[nodiscard]] const GamepadCurveParams& GetGamepadCurve() const noexcept {
         return GamepadCurve;
@@ -182,9 +192,9 @@ public:
     // context switch (e.g. "throttle" queued while still on foot) still targets the context that defines it.
     // Returns the context whose binding was used; an unknown name is NotFound. Runs only when called; Evaluate() is
     // unchanged.
-    [[nodiscard]] core::Result<std::string> ApplyActionToFrame(std::string_view ActionName, InputFrame& Frame) const;
-    [[nodiscard]] core::Result<std::string> ApplyAxisToFrame(
-        std::string_view AxisName,
+    [[nodiscard]] core::Result<core::StringId> ApplyActionToFrame(core::StringId ActionName, InputFrame& Frame) const;
+    [[nodiscard]] core::Result<core::StringId> ApplyAxisToFrame(
+        core::StringId AxisName,
         f32 Value,
         InputFrame& Frame
     ) const;
@@ -196,7 +206,7 @@ public:
 
 private:
     [[nodiscard]] std::vector<const InputContextBindings*> ContextsInLookupOrder(
-        std::vector<std::string>& OutNames
+        std::vector<core::StringId>& OutNames
     ) const;
     [[nodiscard]] std::string ListNamesForError(bool Axes) const;
     // Mouse look plus the shaped right stick scaled to Frame.DeltaSec, Y flipped by InvertLookY; zero when Bindings
@@ -207,12 +217,12 @@ private:
         core::Vec2 ShapedRightStick
     ) const noexcept;
 
-    std::string ActiveContext = "Default";
+    core::StringId ActiveContext = DefaultInputContext;
     GamepadCurveParams GamepadCurve{};
-    std::unordered_map<std::string, InputContextBindings> Contexts;
+    InputNameMap<InputContextBindings> Contexts;
     // Contexts registered from code (game modules). FromJson keeps them unless the JSON defines the same name,
     // so a hot reload of input_actions.json never drops a game's context.
-    std::unordered_map<std::string, InputContextBindings> CodeContexts;
+    InputNameMap<InputContextBindings> CodeContexts;
     ResolvedInputActions LastResolved{};
     u64 Revision = 1;
     std::shared_ptr<const InputNameCatalog> NameCatalog;

@@ -67,7 +67,7 @@ struct RenderQualityTuningTraits {
     using Params = RenderQualityTuningParams;
     static constexpr world::ProfileTuningPolicy Policy{
         .ResetFallbackOnLoad = true,
-        .DefaultProfile = "High",
+        .DefaultProfile = "High"_id,
     };
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return Params::DomainKey();
@@ -76,6 +76,11 @@ struct RenderQualityTuningTraits {
         return {};
     }
 };
+
+// The "render_quality" profile of a tier: profiles are named after the RenderQuality enumerators.
+[[nodiscard]] inline core::StringId RenderQualityProfileName(RenderQuality Quality) {
+    return core::StringId::FromText(core::EnumName(Quality));
+}
 
 // Engine-wide render settings every scene shares ("render" tuning domain, `content/config/render.json`): tone
 // mapping, anti-aliasing, auto exposure, culling, the quality tier, mesh LOD overrides and the viewport debug views.

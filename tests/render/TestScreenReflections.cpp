@@ -176,7 +176,7 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
     runtime::RenderQualityTuningStore Quality;
     REQUIRE(Quality.PatchFromJson(core::Json{{"screen_reflection_quality", "High"}}));
     render::RenderPostProcessSettings Applied{};
-    Quality.GetProfile("High").ApplyTo(Applied);
+    Quality.GetProfile(runtime::RenderQualityProfileName(runtime::RenderQuality::High)).ApplyTo(Applied);
     Render.GetParams().ApplyTo(Applied);
     CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);
     CHECK(Applied.ScreenReflections.MaxRoughness == 0.4f);

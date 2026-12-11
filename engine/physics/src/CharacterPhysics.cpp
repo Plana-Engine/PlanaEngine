@@ -960,7 +960,7 @@ core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World*
         }
         Array.PushBack({
             {"entity_index", Record.Entity.Index},
-            {"profile", Record.ProfileName},
+            {"profile", Record.ProfileName.GetText()},
             {"state", StateString},
             {"grounded", Grounded},
         });

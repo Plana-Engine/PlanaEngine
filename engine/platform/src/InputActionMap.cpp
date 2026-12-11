@@ -46,6 +46,22 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
     OutKeys = std::move(Keys);
 }
 
+// Names sorted by their text, so files and messages list them the same way in every run.
+void SortByText(std::vector<core::StringId>& Names) {
+    std::ranges::sort(Names, {}, &core::StringId::GetText);
+}
+
+template <typename ValueType>
+[[nodiscard]] std::vector<core::StringId> SortedNames(const InputNameMap<ValueType>& Map) {
+    std::vector<core::StringId> Names;
+    Names.reserve(Map.size());
+    for (const auto& [Name, Value] : Map) {
+        Names.push_back(Name);
+    }
+    SortByText(Names);
+    return Names;
+}
+
 [[nodiscard]] core::Json SerializeKeyList(const std::vector<KeyCode>& Keys) {
     core::Json Array = core::Json::MakeArray();
     for (const KeyCode Key : Keys) {
@@ -140,11 +156,11 @@ void ReadKeyList(core::JsonObjectReader& Reader, std::string_view Key, std::vect
 [[nodiscard]] core::Json SerializeContextBindings(const InputContextBindings& Bindings) {
     core::Json ActionsJson = core::Json::MakeObject();
     for (const auto& [Name, Keys] : Bindings.Actions) {
-        ActionsJson[Name] = SerializeKeyList(Keys);
+        ActionsJson[Name.GetText()] = SerializeKeyList(Keys);
     }
     core::Json AxesJson = core::Json::MakeObject();
     for (const auto& [Name, Axis] : Bindings.Axes) {
-        AxesJson[Name] = SerializeAxisBinding(Axis);
+        AxesJson[Name.GetText()] = SerializeAxisBinding(Axis);
     }
     core::Json Object{
         {"camera_look", Bindings.CameraLook},
@@ -170,13 +186,13 @@ void PatchContextBindings(core::JsonObjectReader& Reader, InputContextBindings& 
     }
     Reader.ReadObject("actions", [&InOutBindings](core::JsonObjectReader& Actions) {
         for (const std::string& ActionName : Actions.Keys()) {
-            ReadKeyList(Actions, ActionName, InOutBindings.Actions[ActionName]);
+            ReadKeyList(Actions, ActionName, InOutBindings.Actions[core::StringId::FromText(ActionName)]);
         }
     });
     Reader.ReadObject("axes", [&InOutBindings](core::JsonObjectReader& Axes) {
         for (const std::string& AxisName : Axes.Keys()) {
             Axes.ReadObject(AxisName, [&InOutBindings, &AxisName](core::JsonObjectReader& Axis) {
-                InOutBindings.Axes[AxisName] = ReadAxisBinding(Axis);
+                InOutBindings.Axes[core::StringId::FromText(AxisName)] = ReadAxisBinding(Axis);
             });
         }
     });
@@ -273,7 +289,7 @@ InputActionMap::InputActionMap() {
 }
 
 void InputActionMap::ResetDefaults() {
-    ActiveContext = "Default";
+    ActiveContext = DefaultInputContext;
     GamepadCurve = GamepadCurveParams{};
     Contexts.clear();
     CodeContexts.clear();
@@ -288,64 +304,65 @@ void InputActionMap::ResetDefaults() {
 
     InputContextBindings DefaultContext{};
     DefaultContext.Move = WasdMove;
-    DefaultContext.Actions["jump"] = {KeyCode::Space, KeyCode::GamepadSouth};
-    DefaultContext.Actions["sprint"] = SprintKeys;
-    DefaultContext.Actions["crouch"] = {KeyCode::LeftControl, KeyCode::KeyC, KeyCode::GamepadLeftStick};
-    DefaultContext.Actions["interact"] = {KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest};
-    DefaultContext.Actions["primary_action"] = {KeyCode::MouseLeft};
-    Contexts.emplace("Default", std::move(DefaultContext));
+    DefaultContext.Actions["jump"_id] = {KeyCode::Space, KeyCode::GamepadSouth};
+    DefaultContext.Actions["sprint"_id] = SprintKeys;
+    DefaultContext.Actions["crouch"_id] = {KeyCode::LeftControl, KeyCode::KeyC, KeyCode::GamepadLeftStick};
+    DefaultContext.Actions["interact"_id] = {KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest};
+    DefaultContext.Actions["primary_action"_id] = {KeyCode::MouseLeft};
+    Contexts.emplace(DefaultInputContext, std::move(DefaultContext));
 
     InputContextBindings FreeCameraContext{};
     FreeCameraContext.Move = WasdMove;
-    FreeCameraContext.Actions["sprint"] = SprintKeys;
+    FreeCameraContext.Actions["sprint"_id] = SprintKeys;
     // Unreal-style viewport fly: the camera moves and turns only while "look" is held.
-    FreeCameraContext.Actions["look"] = {KeyCode::MouseRight};
-    FreeCameraContext.Actions["fly_up"] = {KeyCode::KeyE};
-    FreeCameraContext.Actions["fly_down"] = {KeyCode::KeyQ};
-    Contexts.emplace("FreeCamera", std::move(FreeCameraContext));
+    FreeCameraContext.Actions["look"_id] = {KeyCode::MouseRight};
+    FreeCameraContext.Actions["fly_up"_id] = {KeyCode::KeyE};
+    FreeCameraContext.Actions["fly_down"_id] = {KeyCode::KeyQ};
+    Contexts.emplace(FreeCameraInputContext, std::move(FreeCameraContext));
 
     InputContextBindings UiContext{};
     UiContext.CameraLook = false;
-    UiContext.Actions["ui_confirm"] = {KeyCode::Enter, KeyCode::Space, KeyCode::MouseLeft, KeyCode::GamepadSouth};
-    UiContext.Actions["ui_cancel"] = {KeyCode::Backspace, KeyCode::Escape, KeyCode::GamepadEast, KeyCode::GamepadStart};
-    Contexts.emplace("Ui", std::move(UiContext));
+    UiContext.Actions["ui_confirm"_id] = {KeyCode::Enter, KeyCode::Space, KeyCode::MouseLeft, KeyCode::GamepadSouth};
+    UiContext
+        .Actions["ui_cancel"_id] = {KeyCode::Backspace, KeyCode::Escape, KeyCode::GamepadEast, KeyCode::GamepadStart};
+    Contexts.emplace(UiInputContext, std::move(UiContext));
 
     LastResolved = ResolvedInputActions{};
     ++Revision;
 }
 
-void InputActionMap::RegisterContext(std::string Name, InputContextBindings Bindings) {
-    if (Name.empty()) {
+void InputActionMap::RegisterContext(core::StringId Name, InputContextBindings Bindings) {
+    if (Name.IsEmpty()) {
         return;
     }
     CodeContexts[Name] = Bindings;
-    Contexts[std::move(Name)] = std::move(Bindings);
+    Contexts[Name] = std::move(Bindings);
     ++Revision;
 }
 
-bool InputActionMap::HasContext(std::string_view Name) const {
-    return Contexts.find(std::string(Name)) != Contexts.end();
+bool InputActionMap::HasContext(core::StringId Name) const {
+    return Contexts.contains(Name);
 }
 
-const InputContextBindings* InputActionMap::FindContext(std::string_view Name) const {
-    const auto It = Contexts.find(std::string(Name));
+const InputContextBindings* InputActionMap::FindContext(core::StringId Name) const {
+    const auto It = Contexts.find(Name);
     return (It != Contexts.end()) ? &It->second : nullptr;
 }
 
 bool InputActionMap::IsContextActionDown(
-    std::string_view ContextName,
-    std::string_view ActionName,
+    core::StringId ContextName,
+    core::StringId ActionName,
     const InputFrame& Frame
 ) const {
     const InputContextBindings* Context = FindContext(ContextName);
     if (Context == nullptr) {
         return false;
     }
-    const auto It = Context->Actions.find(std::string(ActionName));
+    const auto It = Context->Actions.find(ActionName);
     return It != Context->Actions.end() && AnyKeyDown(Frame, It->second);
 }
 
-core::Vec2 InputActionMap::EvaluateContextMoveVector(std::string_view ContextName, const InputFrame& Frame) const {
+core::Vec2 InputActionMap::EvaluateContextMoveVector(core::StringId ContextName, const InputFrame& Frame) const {
     const InputContextBindings* Context = FindContext(ContextName);
     if (Context == nullptr || !Context->Move.has_value()) {
         return core::Vec2{0.0f, 0.0f};
@@ -408,16 +425,17 @@ f32 InputActionMap::ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept 
     return std::clamp((Clamped - SafeDz) / (1.0f - SafeDz), 0.0f, 1.0f);
 }
 
-void ResolvedInputActions::CheckKnownName(std::string_view Name, bool IsAxis) const {
+void ResolvedInputActions::CheckKnownName(core::StringId Name, bool IsAxis) const {
     if (KnownNames == nullptr) {
         return;
     }
-    const std::unordered_set<std::string>& Known = IsAxis ? KnownNames->Axes : KnownNames->Actions;
+    const std::unordered_set<core::StringId, core::StringIdHasher>& Known =
+        IsAxis ? KnownNames->Axes : KnownNames->Actions;
     PLANA_ASSERT(
-        Known.contains(std::string(Name)),
+        Known.contains(Name),
         "input {} '{}' is not defined in any input context (typo, or a context that was never registered)",
         IsAxis ? "axis" : "action",
-        Name
+        Name.GetText()
     );
 }
 
@@ -441,10 +459,9 @@ core::Vec2 InputActionMap::CombineLook(
 }
 
 core::Vec2 InputActionMap::ResolveLookDelta(const InputFrame& Frame) const {
-    const bool IsUiActive = ActiveContext == "Ui";
-    const InputContextBindings* Bindings = FindContext(IsUiActive ? std::string_view("Ui") : ActiveContext);
+    const InputContextBindings* Bindings = FindContext(ActiveContext);
     if (Bindings == nullptr) {
-        Bindings = FindContext("Default");
+        Bindings = FindContext(DefaultInputContext);
     }
     if (Bindings == nullptr) {
         return core::Vec2{0.0f, 0.0f};
@@ -479,12 +496,11 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
 
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
-    const bool IsUiActive = ActiveContext == "Ui";
-    Out.UiOverlayActive = IsUiActive;
-    std::string EffectiveContextName = IsUiActive ? std::string("Ui") : ActiveContext;
+    Out.UiOverlayActive = ActiveContext == UiInputContext;
+    core::StringId EffectiveContextName = ActiveContext;
     const InputContextBindings* ActiveBindings = FindContext(EffectiveContextName);
     if (ActiveBindings == nullptr) {
-        EffectiveContextName = "Default";
+        EffectiveContextName = DefaultInputContext;
         ActiveBindings = FindContext(EffectiveContextName);
     }
     Out.ActiveContext = EffectiveContextName;
@@ -588,25 +604,19 @@ ResolvedInputActions InputActionMap::Evaluate(const InputFrame& Frame) {
     return Out;
 }
 
-std::vector<std::string> InputActionMap::ListContextNames() const {
-    std::vector<std::string> Names;
-    Names.reserve(Contexts.size());
-    for (const auto& [Name, _] : Contexts) {
-        Names.push_back(Name);
-    }
-    std::ranges::sort(Names);
-    return Names;
+std::vector<core::StringId> InputActionMap::ListContextNames() const {
+    return SortedNames(Contexts);
 }
 
 core::Json InputActionMap::ToJson() const {
     core::Json ContextsJson = core::Json::MakeObject();
-    for (const std::string& Name : ListContextNames()) {
-        ContextsJson[Name] = SerializeContextBindings(Contexts.at(Name));
+    for (const core::StringId Name : ListContextNames()) {
+        ContextsJson[Name.GetText()] = SerializeContextBindings(Contexts.at(Name));
     }
 
     return core::Json{
         {"schema_version", InputBindingsSchemaVersion},
-        {"default_context", ActiveContext},
+        {"default_context", ActiveContext.GetText()},
         {"gamepad", GamepadCurveParams::DescribeType().ToJson(&GamepadCurve)},
         {"contexts", std::move(ContextsJson)},
     };
@@ -641,7 +651,7 @@ core::Result<void> InputActionMap::PatchFromJson(const core::Json& PatchJson) {
         if (DefaultContext.empty()) {
             Reader.Fail("default_context", "must be a non-empty string");
         } else {
-            Staged.ActiveContext = std::move(DefaultContext);
+            Staged.ActiveContext = core::StringId::FromText(DefaultContext);
         }
     }
 
@@ -662,7 +672,7 @@ core::Result<void> InputActionMap::PatchFromJson(const core::Json& PatchJson) {
                     return;
                 }
                 ContextsReader.ReadObject(ContextName, [&Staged, &ContextName](core::JsonObjectReader& Context) {
-                    PatchContextBindings(Context, Staged.Contexts[ContextName]);
+                    PatchContextBindings(Context, Staged.Contexts[core::StringId::FromText(ContextName)]);
                 });
             }
         });
@@ -697,25 +707,22 @@ core::Result<void> InputActionMap::SaveToFile(VirtualFileSystem& Vfs, std::strin
 }
 
 std::vector<const InputContextBindings*> InputActionMap::ContextsInLookupOrder(
-    std::vector<std::string>& OutNames
+    std::vector<core::StringId>& OutNames
 ) const {
     OutNames.clear();
     OutNames.push_back(ActiveContext);
-    if (ActiveContext != "Default") {
-        OutNames.emplace_back("Default");
+    if (ActiveContext != DefaultInputContext) {
+        OutNames.push_back(DefaultInputContext);
     }
-    std::vector<std::string> Others;
-    for (const auto& [Name, _] : Contexts) {
-        if (Name != ActiveContext && Name != "Default") {
-            Others.push_back(Name);
+    for (const core::StringId Name : ListContextNames()) {
+        if (Name != ActiveContext && Name != DefaultInputContext) {
+            OutNames.push_back(Name);
         }
     }
-    std::ranges::sort(Others);
-    OutNames.insert(OutNames.end(), Others.begin(), Others.end());
 
     std::vector<const InputContextBindings*> Out;
     Out.reserve(OutNames.size());
-    for (const std::string& Name : OutNames) {
+    for (const core::StringId Name : OutNames) {
         Out.push_back(FindContext(Name));
     }
     return Out;
@@ -726,11 +733,11 @@ std::string InputActionMap::ListNamesForError(bool Axes) const {
     for (const auto& [ContextName, Context] : Contexts) {
         if (Axes) {
             for (const auto& [Name, _] : Context.Axes) {
-                Names.push_back(std::format("{}:{}", ContextName, Name));
+                Names.push_back(std::format("{}:{}", ContextName.GetText(), Name.GetText()));
             }
         } else {
             for (const auto& [Name, _] : Context.Actions) {
-                Names.push_back(std::format("{}:{}", ContextName, Name));
+                Names.push_back(std::format("{}:{}", ContextName.GetText(), Name.GetText()));
             }
         }
     }
@@ -745,15 +752,15 @@ std::string InputActionMap::ListNamesForError(bool Axes) const {
     return Joined;
 }
 
-core::Result<std::string> InputActionMap::ApplyActionToFrame(std::string_view ActionName, InputFrame& Frame) const {
-    std::vector<std::string> Names;
+core::Result<core::StringId> InputActionMap::ApplyActionToFrame(core::StringId ActionName, InputFrame& Frame) const {
+    std::vector<core::StringId> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
     for (usize Index = 0; Index < Ordered.size(); ++Index) {
         const InputContextBindings* Context = Ordered[Index];
         if (Context == nullptr) {
             continue;
         }
-        const auto It = Context->Actions.find(std::string(ActionName));
+        const auto It = Context->Actions.find(ActionName);
         if (It == Context->Actions.end()) {
             continue;
         }
@@ -765,32 +772,35 @@ core::Result<std::string> InputActionMap::ApplyActionToFrame(std::string_view Ac
     }
     return core::Fail(
         core::ErrorCode::NotFound,
-        std::format("unknown input action '{}' (available: {})", ActionName, ListNamesForError(false))
+        std::format("unknown input action '{}' (available: {})", ActionName.GetText(), ListNamesForError(false))
     );
 }
 
-core::Result<std::string> InputActionMap::ApplyAxisToFrame(
-    std::string_view AxisName,
+core::Result<core::StringId> InputActionMap::ApplyAxisToFrame(
+    core::StringId AxisName,
     f32 Value,
     InputFrame& Frame
 ) const {
     if (!std::isfinite(Value)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("axis '{}' value must be finite", AxisName));
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("axis '{}' value must be finite", AxisName.GetText())
+        );
     }
-    std::vector<std::string> Names;
+    std::vector<core::StringId> Names;
     const std::vector<const InputContextBindings*> Ordered = ContextsInLookupOrder(Names);
     for (usize Index = 0; Index < Ordered.size(); ++Index) {
         const InputContextBindings* Context = Ordered[Index];
         if (Context == nullptr) {
             continue;
         }
-        const auto It = Context->Axes.find(std::string(AxisName));
+        const auto It = Context->Axes.find(AxisName);
         if (It == Context->Axes.end()) {
             continue;
         }
         const InputAxisBinding& Axis = It->second;
         const f32 Clamped = std::clamp(Value, Axis.MinValue, Axis.MaxValue);
-        const std::string& ContextName = Names[Index];
+        const core::StringId ContextName = Names[Index];
         if (std::abs(Clamped) < 1e-6f) {
             return ContextName;
         }
@@ -817,8 +827,8 @@ core::Result<std::string> InputActionMap::ApplyAxisToFrame(
                 core::ErrorCode::Unsupported,
                 std::format(
                     "axis '{}' in context '{}' has no binding that can produce {}",
-                    AxisName,
-                    ContextName,
+                    AxisName.GetText(),
+                    ContextName.GetText(),
                     Clamped
                 )
             );
@@ -828,13 +838,13 @@ core::Result<std::string> InputActionMap::ApplyAxisToFrame(
     }
     return core::Fail(
         core::ErrorCode::NotFound,
-        std::format("unknown input axis '{}' (available: {})", AxisName, ListNamesForError(true))
+        std::format("unknown input axis '{}' (available: {})", AxisName.GetText(), ListNamesForError(true))
     );
 }
 
 core::Json InputActionMap::InspectLastResolved() const {
-    std::vector<std::string> Down;
-    std::vector<std::string> Pressed;
+    std::vector<core::StringId> Down;
+    std::vector<core::StringId> Pressed;
     for (const auto& [Name, IsDown] : LastResolved.ActionDown) {
         if (IsDown) {
             Down.push_back(Name);
@@ -845,19 +855,26 @@ core::Json InputActionMap::InspectLastResolved() const {
             Pressed.push_back(Name);
         }
     }
-    std::ranges::sort(Down);
-    std::ranges::sort(Pressed);
+    SortByText(Down);
+    SortByText(Pressed);
+    const auto NamesJson = [](const std::vector<core::StringId>& Names) {
+        core::Json Array = core::Json::MakeArray();
+        for (const core::StringId Name : Names) {
+            Array.PushBack(Name.GetText());
+        }
+        return Array;
+    };
     core::Json AxesJson = core::Json::MakeObject();
     for (const auto& [Name, AxisValue] : LastResolved.Axes) {
-        AxesJson[Name] = AxisValue;
+        AxesJson[Name.GetText()] = AxisValue;
     }
     return core::Json{
-        {"active_context", LastResolved.ActiveContext},
+        {"active_context", LastResolved.ActiveContext.GetText()},
         {"ui_overlay_active", LastResolved.UiOverlayActive},
         {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
         {"look_delta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
-        {"actions_down", Down},
-        {"actions_pressed", Pressed},
+        {"actions_down", NamesJson(Down)},
+        {"actions_pressed", NamesJson(Pressed)},
         {"axes", std::move(AxesJson)},
     };
 }
@@ -866,7 +883,7 @@ core::Json InputActionMap::Inspect() const {
     core::Json Json = ToJson();
     Json["subsystem"] = "plana::platform::InputActionMap";
     Json["revision"] = Revision;
-    Json["active_context"] = ActiveContext;
+    Json["active_context"] = ActiveContext.GetText();
     Json["last_resolved"] = InspectLastResolved();
     return Json;
 }

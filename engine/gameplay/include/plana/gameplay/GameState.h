@@ -23,6 +23,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
 namespace plana::world {
@@ -31,29 +32,36 @@ class World;
 
 namespace plana::gameplay {
 
+// The name of a game state: its enumerator name (core::EnumName), so files, agents and Inspect name it as the game's
+// code does.
+template <typename StateEnum>
+    requires std::is_enum_v<StateEnum>
+[[nodiscard]] core::StringId GameStateName(StateEnum State) {
+    return core::StringId::FromText(core::EnumName(State));
+}
+
 // The game's flow state, written only by gameplay.state_transition; game systems read it (Reads<GameStateResource>).
-// States are the enum's enumerator names (core::EnumName), so files, agents and Inspect name them as the game's code
-// does.
+// States are named by GameStateName.
 struct GameStateResource {
     static constexpr std::string_view ResourceName = "GameState";
 
     // Every state of the game's enum, in declaration order.
-    std::vector<std::string> States;
+    std::vector<core::StringId> States;
     // The state the first tick enters.
-    std::string Initial;
+    core::StringId Initial;
     // The state the game is in; empty before the first tick.
-    std::string Current;
+    core::StringId Current;
     // This tick's transition: the state left and the state entered, set by gameplay.state_transition and empty on
     // ticks that change nothing (Exited is empty when the first tick enters Initial).
-    std::string Exited;
-    std::string Entered;
+    core::StringId Exited;
+    core::StringId Entered;
 
-    [[nodiscard]] bool Has(std::string_view State) const;
+    [[nodiscard]] bool Has(core::StringId State) const;
     // True while the game is in State, a value of the enum the game registered.
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
     [[nodiscard]] bool IsIn(StateEnum State) const {
-        return Current == core::EnumName(State);
+        return Current == GameStateName(State);
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -62,7 +70,7 @@ struct GameStateResource {
 // Moves the game to Next (an enumerator name of its state enum) in this tick's StateTransition stage. Taken by
 // gameplay.state_transition; the last one of a tick wins, and an unknown name is refused with a log line.
 struct GameStateChangeRequest {
-    std::string Next;
+    core::StringId Next;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -71,16 +79,16 @@ struct GameStateChangeRequest {
 template <typename StateEnum>
     requires std::is_enum_v<StateEnum>
 [[nodiscard]] GameStateChangeRequest ChangeGameState(StateEnum Next) {
-    return GameStateChangeRequest{.Next = std::string(core::EnumName(Next))};
+    return GameStateChangeRequest{.Next = GameStateName(Next)};
 }
 
 // Loads Path, or loads the scene the game is in again when Path is empty (a restart), once the tick ends; the game
 // state survives the load, and NextState (a state name; empty keeps the state) is entered on the tick after it, with
 // its OnExit and OnEnter systems. Taken by runtime.scene_load; the last one of a tick wins.
-//   Restart: WorldRef.SendRequest(SceneLoadRequest{.NextState = "Playing"})
+//   Restart: WorldRef.SendRequest(SceneLoadRequest{.NextState = GameStateName(MyState::Playing)})
 struct SceneLoadRequest {
     std::string Path;
-    std::string NextState;
+    core::StringId NextState;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -88,7 +96,7 @@ struct SceneLoadRequest {
 // Despawns the entity, with its children, when the game leaves State (Bevy's DespawnOnExit): what exists only in one
 // state, such as the menu's camera or a round's pickups.
 struct DespawnOnExitComponent {
-    std::string State;
+    core::StringId State;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -101,8 +109,8 @@ void RegisterGameStateTypes(world::World& TargetWorld);
 // one of them, or when the World already has a game state.
 [[nodiscard]] core::Result<void> SetGameStates(
     world::World& TargetWorld,
-    std::vector<std::string> StateNames,
-    std::string Initial
+    std::vector<core::StringId> StateNames,
+    core::StringId Initial
 );
 
 // The game state systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.

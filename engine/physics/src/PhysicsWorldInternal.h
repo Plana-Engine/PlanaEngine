@@ -297,7 +297,7 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    std::string ProfileName;
+    core::StringId ProfileName;
     CharacterTuningParams ActiveTuning{};
     u64 AppliedTuningRevision = 0;
 
@@ -319,7 +319,7 @@ struct TrackedCharacterRecord {
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
-    std::string ProfileName;
+    core::StringId ProfileName;
     RagdollTuningParams ActiveTuning{};
     u64 AppliedTuningRevision = 0;
     f32 ReferenceHipsHeightM = 0.92f;

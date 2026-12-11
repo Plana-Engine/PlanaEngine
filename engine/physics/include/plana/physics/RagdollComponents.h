@@ -101,7 +101,7 @@ struct PhysicsWriteKey;
 // ending it early are RagdollActivateRequest / RagdollRecoverRequest; its simulation is RagdollRuntimeComponent.
 struct RagdollComponent {
     bool Enabled = true;
-    std::string TuningProfile = "default";
+    core::StringId TuningProfile = world::DefaultTuningProfile;
     bool AutoRecoverWhenSettled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

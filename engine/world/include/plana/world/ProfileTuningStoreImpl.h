@@ -46,7 +46,7 @@ ProfileTuningStore<Traits>::ProfileTuningStore() {
 
 template <typename Traits>
 void ProfileTuningStore<Traits>::ResetDefaults() {
-    DefaultProfileName = std::string(Traits::Policy.DefaultProfile);
+    DefaultProfileName = Traits::Policy.DefaultProfile;
     Profiles.clear();
     Profiles.emplace(DefaultProfileName, ParamsType{});
     FallbackProfile = ParamsType{};
@@ -54,14 +54,18 @@ void ProfileTuningStore<Traits>::ResetDefaults() {
 }
 
 template <typename Traits>
-auto ProfileTuningStore<Traits>::GetProfile(std::string_view ProfileName) const -> const ParamsType& {
-    if (!ProfileName.empty()) {
-        const auto Found = Profiles.find(std::string(ProfileName));
+auto ProfileTuningStore<Traits>::GetProfile(core::StringId ProfileName) const -> const ParamsType& {
+    if (!ProfileName.IsEmpty()) {
+        const auto Found = Profiles.find(ProfileName);
         if (Found != Profiles.end()) {
             return Found->second;
         }
         // An empty name means "the default profile"; any other name that is missing is a mistake worth a warning.
-        profile_tuning_detail::WarnUnknownProfileOnce(Traits::DomainKey(), ProfileName, DefaultProfileName);
+        profile_tuning_detail::WarnUnknownProfileOnce(
+            Traits::DomainKey(),
+            ProfileName.GetText(),
+            DefaultProfileName.GetText()
+        );
     }
     const auto DefaultIt = Profiles.find(DefaultProfileName);
     if (DefaultIt != Profiles.end()) {
@@ -71,32 +75,32 @@ auto ProfileTuningStore<Traits>::GetProfile(std::string_view ProfileName) const 
 }
 
 template <typename Traits>
-bool ProfileTuningStore<Traits>::HasProfile(std::string_view ProfileName) const {
-    return Profiles.contains(std::string(ProfileName));
+bool ProfileTuningStore<Traits>::HasProfile(core::StringId ProfileName) const {
+    return Profiles.contains(ProfileName);
 }
 
 template <typename Traits>
-void ProfileTuningStore<Traits>::SetProfile(std::string ProfileName, const ParamsType& Params) {
-    Profiles[std::move(ProfileName)] = Params;
+void ProfileTuningStore<Traits>::SetProfile(core::StringId ProfileName, const ParamsType& Params) {
+    Profiles[ProfileName] = Params;
     ++Revision;
 }
 
 template <typename Traits>
 core::Json ProfileTuningStore<Traits>::ToJson() const {
-    std::vector<std::string> SortedNames;
+    std::vector<core::StringId> SortedNames;
     SortedNames.reserve(Profiles.size());
     for (const auto& [Name, _] : Profiles) {
         SortedNames.push_back(Name);
     }
-    std::ranges::sort(SortedNames);
+    std::ranges::sort(SortedNames, {}, &core::StringId::GetText);
 
     core::Json ProfilesJson = core::Json::MakeObject();
-    for (const std::string& Name : SortedNames) {
-        ProfilesJson[Name] = profile_tuning_detail::SerializeProfile<Traits>(Profiles.at(Name));
+    for (const core::StringId Name : SortedNames) {
+        ProfilesJson[Name.GetText()] = profile_tuning_detail::SerializeProfile<Traits>(Profiles.at(Name));
     }
     return core::Json{
         {"schema_version", Traits::Policy.SchemaVersion},
-        {"default_profile", DefaultProfileName},
+        {"default_profile", DefaultProfileName.GetText()},
         {"profiles", std::move(ProfilesJson)},
     };
 }
@@ -114,7 +118,7 @@ core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJs
         Staged.FallbackProfile = ParamsType{};
     }
     if (!File.DefaultProfile.empty()) {
-        Staged.DefaultProfileName = std::move(File.DefaultProfile);
+        Staged.DefaultProfileName = core::StringId::FromText(File.DefaultProfile);
     }
     for (const auto& [ProfileName, ProfileFields] : File.Profiles) {
         ParamsType Profile = Staged.FallbackProfile;
@@ -122,7 +126,7 @@ core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJs
             !Patched) {
             return core::Fail(std::move(Patched).error().WithContext(std::format("profile '{}'", ProfileName)));
         }
-        Staged.Profiles[ProfileName] = std::move(Profile);
+        Staged.Profiles[core::StringId::FromText(ProfileName)] = std::move(Profile);
     }
     if (Staged.Profiles.empty()) {
         Staged.Profiles.emplace(Staged.DefaultProfileName, Staged.FallbackProfile);
@@ -136,18 +140,18 @@ core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJs
 }
 
 template <typename Traits>
-core::Result<void> ProfileTuningStore<Traits>::PatchFromJson(
-    const core::Json& FieldPatch,
-    std::string_view ProfileName
-) {
+core::Result<void> ProfileTuningStore<Traits>::PatchFromJson(const core::Json& FieldPatch, core::StringId ProfileName) {
     const std::string_view Label = Traits::DomainKey();
     if (!FieldPatch.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{} patch must be a JSON object of fields", Label));
     }
-    const std::string TargetName = ProfileName.empty() ? DefaultProfileName : std::string(ProfileName);
+    const core::StringId TargetName = ProfileName.IsEmpty() ? DefaultProfileName : ProfileName;
     const auto Target = Profiles.find(TargetName);
     if (Target == Profiles.end()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("{} has no profile '{}'", Label, TargetName));
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("{} has no profile '{}'", Label, TargetName.GetText())
+        );
     }
     if (core::Result<void> Patched = profile_tuning_detail::PatchProfile<Traits>(Target->second, FieldPatch);
         !Patched) {
@@ -189,7 +193,7 @@ template <typename Traits>
 core::Json ProfileTuningStore<Traits>::Inspect() const {
     return core::Json{
         {"revision", Revision},
-        {"default_profile", DefaultProfileName},
+        {"default_profile", DefaultProfileName.GetText()},
         {"profile_count", Profiles.size()},
         {"config", ToJson()},
     };

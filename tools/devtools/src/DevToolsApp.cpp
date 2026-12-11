@@ -191,6 +191,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 break;
             }
             case core::FieldKind::String:
+            case core::FieldKind::StringId:
             case core::FieldKind::Uuid: {
                 std::string Text = CurrentValue.IsString() ? *CurrentValue.AsString() : "";
                 std::array<char, 256> Buffer{};
@@ -1724,7 +1725,7 @@ struct DevToolsSession::ImplState {
                 const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    RuntimePtr->GetInputActionMap().GetActiveContext().c_str(),
+                    std::string(RuntimePtr->GetInputActionMap().GetActiveContext().GetText()).c_str(),
                     PhysicsRef.GetActiveBodyCount(),
                     PhysicsRef.GetTotalBodyCount(),
                     PhysicsRef.GetLastStepContactCount()

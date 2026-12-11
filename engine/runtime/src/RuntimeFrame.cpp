@@ -245,8 +245,8 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
 
     UpdateMouseLock(Input);
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
-    const bool FreeCameraLooking =
-        Self->FreeCameraEnabled && Self->InputActions.IsContextActionDown("FreeCamera", "look", Input);
+    const bool FreeCameraLooking = Self->FreeCameraEnabled &&
+        Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "look"_id, Input);
     Self->Latch.Accumulate(
         Input,
         !InputSuppressed &&

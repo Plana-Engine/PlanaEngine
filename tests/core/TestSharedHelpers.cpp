@@ -129,8 +129,8 @@ TEST_CASE("Toon look profile and render settings share one set of shading defaul
     // The look file keeps flat keys for the shared fields.
     runtime::ToonTuningStore Store;
     REQUIRE(Store.PatchFromJson(core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}));
-    CHECK(Store.GetProfile("").Shading.AmbientScale == Approx(0.5f));
-    CHECK(Store.GetProfile("").RampSkin.ShadowThreshold == Approx(0.4f));
+    CHECK(Store.GetProfile({}).Shading.AmbientScale == Approx(0.5f));
+    CHECK(Store.GetProfile({}).RampSkin.ShadowThreshold == Approx(0.4f));
     const core::Json Saved = Store.ToJson();
     const core::Json& Profile = Saved["profiles"]["default"];
     CHECK(Profile["shading_ambient_scale"].AsF32().value_or(0.0f) == Approx(0.5f));

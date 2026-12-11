@@ -10,6 +10,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -95,7 +96,7 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
     };
     Entry.HasProfiles = true;
     Entry.PatchFromJsonFunction = [&Store](const core::Json& FieldPatch, std::string_view ProfileName) {
-        return Store.PatchFromJson(FieldPatch, ProfileName);
+        return Store.PatchFromJson(FieldPatch, core::StringId::FromText(ProfileName));
     };
     Entry.LoadFromFileFunction = [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path) {
         return Store.LoadFromFile(Vfs, Path);
@@ -127,9 +128,10 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
         return Names;
     };
     Entry.EditProfileFunction = [&Store](std::string_view ProfileName, const std::function<bool(void*)>& EditCallback) {
-        ParamsType Copy = Store.GetProfile(ProfileName);
+        const core::StringId Profile = core::StringId::FromText(ProfileName);
+        ParamsType Copy = Store.GetProfile(Profile);
         if (EditCallback(&Copy)) {
-            Store.SetProfile(std::string(ProfileName), Copy);
+            Store.SetProfile(Profile, Copy);
             return true;
         }
         return false;
