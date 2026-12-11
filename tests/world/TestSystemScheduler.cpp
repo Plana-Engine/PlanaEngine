@@ -562,6 +562,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             "TransformSync.end",
             "PostPhysics.end",
             "Animation.end",
+            "StateTransition.end",
         }
     );
     CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"].AsBool().value_or(false));
