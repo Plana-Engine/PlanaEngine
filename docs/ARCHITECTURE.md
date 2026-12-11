@@ -153,7 +153,7 @@ flowchart TD
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid anim/IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
-| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, the UI draw list; `RegisterUi` only from `runtime` |
+| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
@@ -340,7 +340,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **런타임 게임 UI (`plana::ui`)** `[진행 M16]`:
   - **자체 ECS UI**: UI 노드는 엔티티, 배치·스타일·위젯 상태는 컴포넌트입니다.
     화면은 씬과 같은 JSON 형식의 `.ui.json` 파일이고 `Hot Reload`됩니다.
-    외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType + HarfBuzz + SDF 후보)만 라이브러리를 씁니다.
+    외부 UI 라이브러리는 쓰지 않고 배치(Yoga)와 글자(FreeType SDF + HarfBuzz 셰이핑)만 라이브러리를 씁니다.
+    `Text`는 문자열 표(`UiStringTable`)의 키와 인수만 담아, 화면에 보이는 문자열은 모두 번역 파일에서 옵니다.
     게임 UI와 작업 도구가 같은 기반을 쓰며, DevTools는 `plana::ui`가 텍스트 입력·긴 목록·도킹을 갖출 때까지 Dear ImGui를 씁니다.
   - **게임 월드와 분리**: UI 엔티티는 게임 `World`와 다른 UI 전용 월드에 있어 틱 되감기·세이브·멀티플레이 동기화에 들어가지 않습니다.
     `ui::UiWorld`는 런타임이 렌더러와 함께 만들고(그래픽이 없으면 없음) `ui::RegisterUi`로 컴포넌트·리소스·시스템을 받으며, 자기 `world::World`와 `UiStage` 단계 목록(Focus, Prepare, Layout, PostLayout, Stack)의 스케줄러를 렌더 프레임마다 실시간 UI 시계로 돌립니다.
@@ -350,7 +351,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     게임 시스템은 화면 모델(리플렉션되는 `GameResource`)만 쓰고, `.ui.json`의 `UiBind`가 매 프레임 그 필드를 UI 컴포넌트 필드로 복사합니다.
   - **그리기 격리 (2D 그리기 목록 하나)**: `plana::ui`는 `plana::render`를 참조하지 않고 2D 그리기 목록(버텍스·인덱스·시저·텍스처 핸들) 읽기 전용 스냅샷을 만들며, `RenderGraph`의 최종 오버레이 패스에서 Vulkan 1.3 + Bindless로 합성합니다(미니맵 등 오프스크린 RenderTarget 바인딩 지원).
     DevTools(ImGui)와 같은 그리기 목록 타입 `core::UiDrawList`(순수 데이터라 `core`에 있어 UI 모듈이 `render`를 링크하지 않음)를 써서 2D 그리기 경로가 하나입니다.
-    명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.
+    명령마다 모양 종류(`UiShapeKind`: ImGui의 삼각형, 둥근 모서리·테두리·그라디언트·이미지를 그리는 사각형, 글리프 아틀라스의 SDF 글자)와 그 값을 담고, 새 효과는 새 종류 하나와 오버레이 셰이더 분기 하나로 붙습니다.
   - **AI-First & Headless 검증**: UI 엔티티와 위젯 상태는 씬 엔티티처럼 `Inspect()` JSON과 에이전트 명령으로 조회·패치되고, `PLANA_HEADLESS_ONLY`/CI에서 HUD 포함 오프스크린 Golden Diff를 검증합니다.
 - **AI & 군중 (`plana::ai`)** `[예정: 정적 NavMesh·시야 감지·선언적 행동(적 NPC) M15 / 타일 스트리밍 NavMesh M26 / 교통·군중 M28]`: 정적 NavMesh와 장르 중립 선언적 행동(`.behavior.json`)으로 시작해 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
@@ -363,6 +364,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **게임 흐름 상태**: 게임은 상태 enum 하나(메뉴·플레이·게임 오버)를 `GameComponentRegistrar::RegisterGameState`로 등록하고, 엔진이 현재 상태를 `gameplay::GameStateResource` 리소스에 둡니다(Bevy `States`).
   상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
+  씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
   컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").
@@ -414,6 +416,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다.
        시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
+       틱 주기는 설정값이고(기본 `core::DefaultFixedTickHz` 60Hz), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
@@ -477,7 +480,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, `"engine"`·`"render"` Tuning, 쓰인 `"render_quality"` 프로필)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
 - **입력 리플레이 (Input Replay)** `[완료]`: 시작 상태와 틱마다 풀린 입력 액션만 기록해(3.5 원칙 3) `replay_save`/`replay_play`로 같은 장면을 다시 돌리고, 끝 상태 해시로 같은지 확인합니다.
 - **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다.
-  `--frame-rate <HZ>`는 틱(60Hz)과 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).
+  `--frame-rate <HZ>`는 틱 주기와 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).
 
 ---
 

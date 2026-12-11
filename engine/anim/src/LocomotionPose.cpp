@@ -320,6 +320,10 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 namespace {
 
+// Time between the two clip samples that measure a foot's velocity inside a clip, fixed so a clip reads the same
+// whatever the tick rate.
+constexpr f32 ClipProbeRateHz = 60.0f;
+
 // An AnimationGraph Animator standing on the ground whose profile's motion matching database is ready (known from the
 // state stage on, before the pose is marked animated).
 bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
@@ -663,7 +667,7 @@ f32 StateStartSec(const EvaluationWorkItem& Item) {
 
 // On the tick a state starts: the moving clip whose first pose continues the feet shown, or -1 for the normal clip.
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
-    constexpr f32 StepSec = 1.0f / 60.0f;
+    constexpr f32 StepSec = 1.0f / ClipProbeRateHz;
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
@@ -906,7 +910,7 @@ std::array<bool, 2> FindClipContacts(
     f32 TimeSec,
     AnimationWorkerScratch& Scratch
 ) {
-    constexpr f32 StepSec = 1.0f / 60.0f;
+    constexpr f32 StepSec = 1.0f / ClipProbeRateHz;
     constexpr f32 MaxSpeedMps = 0.7f;
     constexpr f32 MaxBallHeightM = 0.07f;
     const auto& Joints = Item.State->Joints;

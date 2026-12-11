@@ -349,6 +349,8 @@ find_package(lodepng CONFIG REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(Opus CONFIG REQUIRED)
 find_package(yoga CONFIG REQUIRED)
+find_package(freetype CONFIG REQUIRED)
+find_package(harfbuzz CONFIG REQUIRED)
 
 if(NOT PLANA_HEADLESS_ONLY)
     find_package(SDL3 CONFIG REQUIRED)

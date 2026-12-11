@@ -1336,10 +1336,11 @@ TEST_CASE("SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[a
     asset::SpringBoneSetDescription Description{};
     Description.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 1.0f));
 
+    // ClampDistanceM per 1/60 s tick of the harness.
     const auto LateralLagAfterMove = [&](f32 ClampDistanceM, f64 MoveDistanceM) {
         SolverHarness Harness(Description);
         Harness.Tuning.Substeps = 1u;
-        Harness.Tuning.InertiaClampDistanceM = ClampDistanceM;
+        Harness.Tuning.InertiaClampSpeedMps = ClampDistanceM / Harness.Input.TickSec;
         Harness.Tick();
         Harness.Input.EntityWorldPosition = core::WorldPosition64{MoveDistanceM, 0.0, 0.0};
         Harness.Tick();
@@ -1385,7 +1386,7 @@ TEST_CASE("SpringBone inertia clamp, teleport reset, and anim LOD catch-up", "[a
     SECTION("Sudden turns are clamped per tick") {
         SolverHarness Harness(Description);
         Harness.Tuning.Substeps = 1u;
-        Harness.Tuning.InertiaClampAngleDeg = 5.0f;
+        Harness.Tuning.InertiaClampTurnRateDegPerSec = 5.0f / Harness.Input.TickSec;
         Harness.Tick();
         Harness.Input.EntityWorldRotation = glm::angleAxis(glm::radians(120.0f), core::Vec3{0.0f, 1.0f, 0.0f});
         Harness.Tick();
@@ -1487,9 +1488,9 @@ TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config def
     CHECK(Loaded.GravityScale == Defaults.GravityScale);
     CHECK(Loaded.DragScale == Defaults.DragScale);
     CHECK(Loaded.HitRadiusScale == Defaults.HitRadiusScale);
-    CHECK(Loaded.InertiaClampDistanceM == Defaults.InertiaClampDistanceM);
-    CHECK(Loaded.InertiaClampAngleDeg == Defaults.InertiaClampAngleDeg);
-    CHECK(Loaded.TeleportResetDistanceM == Defaults.TeleportResetDistanceM);
+    CHECK(Loaded.InertiaClampSpeedMps == Defaults.InertiaClampSpeedMps);
+    CHECK(Loaded.InertiaClampTurnRateDegPerSec == Defaults.InertiaClampTurnRateDegPerSec);
+    CHECK(Loaded.TeleportResetSpeedMps == Defaults.TeleportResetSpeedMps);
     CHECK(Loaded.MaxTailSpeedMps == Defaults.MaxTailSpeedMps);
     CHECK(Loaded.Wind.Direction == Defaults.Wind.Direction);
     CHECK(Loaded.Wind.Strength == Defaults.Wind.Strength);
@@ -1572,6 +1573,8 @@ TEST_CASE(
     const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("spring_bone");
     REQUIRE(Domain != nullptr);
     CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
+    REQUIRE(Domain->SaveToFileFunction);
+    CHECK(Domain->SaveToFileFunction(Engine.GetVfs(), "engine://config/spring_bone_saved.json"));
     const anim::SpringBoneTuningStore& Store = Engine.GetAnimationEngine().GetSpringBoneTuning();
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
@@ -1621,7 +1624,7 @@ TEST_CASE(
             {"enabled", true},
             {"solver", {{"substeps", 5}, {"collision_iterations", 3}}},
             {"wind", {{"strength", 0.91}, {"direction", {0.0, 0.0, 1.0}}}},
-            {"inertia", {{"teleport_reset_distance_m", 7.5}}},
+            {"inertia", {{"teleport_reset_speed_mps", 450.0}}},
         }
     );
     REQUIRE(Engine.StepFrame());
@@ -1631,7 +1634,7 @@ TEST_CASE(
     CHECK(Store.GetParams().CollisionIterations == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.91f));
     CHECK(Store.GetParams().Wind.Direction.z == Catch::Approx(1.0f));
-    CHECK(Store.GetParams().TeleportResetDistanceM == Catch::Approx(7.5f));
+    CHECK(Store.GetParams().TeleportResetSpeedMps == Catch::Approx(450.0f));
     // A full file reload replaces the previous live patch (stiffness multiplier back to default).
     CHECK(Store.GetParams().StiffnessScale == Catch::Approx(1.0f));
 

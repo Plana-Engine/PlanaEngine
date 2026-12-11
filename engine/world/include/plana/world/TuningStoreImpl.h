@@ -97,13 +97,7 @@ core::Result<void> TuningStore<Params>::SaveToFile(
     platform::VirtualFileSystem& Vfs,
     std::string_view LogicalOrPhysicalPath
 ) const {
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("failed to save tuning file '{}'", LogicalOrPhysicalPath)
-        );
-    }
-    return {};
+    return Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()));
 }
 
 template <typename Params>

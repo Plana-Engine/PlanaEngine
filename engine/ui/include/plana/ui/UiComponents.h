@@ -1,18 +1,24 @@
 #pragma once
 
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
+#include "plana/core/UiDrawList.h"
 
 // Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, BackgroundColor,
-// BorderColor, ZIndex; NodeRuntime is Bevy's ComputedNode under the engine's rule for computed state (AGENTS.md rule
-// `write-owner`). Lengths are reference pixels (UiScale: 1920x1080 by default) unless a name says otherwise.
+// BorderColor, ZIndex, Text, TextFont, TextColor, TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and
+// TextLayoutInfo under the engine's rule for computed state (AGENTS.md rule `write-owner`). Lengths are reference
+// pixels (UiScale: 1920x1080 by default) unless a name says otherwise.
 
 namespace plana::ui {
 
-// Defined in engine/ui/src only: the ui module writes NodeRuntimeComponent.
+// Defined in engine/ui/src only: the ui module writes NodeRuntimeComponent and TextRuntimeComponent.
 struct UiWriteKey;
 
 // A length in a Node style (Bevy `Val`). In files and patches it is a string: "auto", "12px" (reference pixels) or
@@ -202,6 +208,92 @@ struct ZIndexComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The named values a Text's string takes ("{ammo} / {max}"), by name. In files and patches it is an object of
+// strings, numbers or booleans: {"ammo": 12, "max": 30}. Numbers and names only: what players read comes from the
+// string table (Text.Key).
+struct UiTextArgs {
+    // Sorted by name, one value per name; each a string, number or boolean.
+    std::vector<std::pair<std::string, core::Json>> Values;
+
+    // Sets Name to Value, keeping the order.
+    void Set(std::string_view Name, core::Json Value);
+    [[nodiscard]] const core::Json* Find(std::string_view Name) const noexcept;
+    // Value as it is written into the text: a string as it is, a whole number without a fraction, true or false.
+    [[nodiscard]] static std::string FormatValue(const core::Json& Value);
+
+    bool operator==(const UiTextArgs&) const = default;
+};
+
+// Text shown in a Node (Bevy `Text`): the key of a string-table entry (UiStringTable) and the values of its {name}
+// placeholders. There is no field for the text itself, so every string players read can be translated. The Node
+// sizes itself to the text unless its style gives a size; a Text node lays out no children.
+struct TextComponent {
+    std::string Key;
+    UiTextArgs Args{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The font of a Text (Bevy `TextFont`). Glyphs the font lacks come from the engine's default font.
+struct TextFontComponent {
+    // A font file (OpenType or TrueType) under engine:// or game://.
+    std::string Font = "engine://fonts/pretendard/Pretendard-Regular.otf";
+    // Em size in reference pixels (UiScale applies).
+    f32 SizePixels = 32.0f;
+    // Distance between baselines, in ems.
+    f32 LineHeightFactor = 1.25f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Color of a Text's glyphs (Bevy `TextColor`): sRGB and alpha, 0..1.
+struct TextColorComponent {
+    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class UiJustifyText : u8 {
+    Left,
+    Center,
+    Right,
+};
+
+enum class UiLineBreak : u8 {
+    // Between words, and between any two Hangul or CJK characters (as in Korean books).
+    WordOrCharacter,
+    // Between any two characters.
+    AnyCharacter,
+    // Only at line breaks in the string.
+    NoWrap,
+};
+
+// How a Text's lines are broken and aligned in its Node (Bevy `TextLayout`).
+struct TextLayoutComponent {
+    UiJustifyText Justify = UiJustifyText::Left;
+    UiLineBreak LineBreak = UiLineBreak::WordOrCharacter;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Text laid out (Bevy `TextLayoutInfo`): the string after the string table and Args, and a quad per glyph. Runtime
+// only: ui.text_resolve and ui.text_layout write it.
+struct TextRuntimeComponent {
+    using RuntimeOf = TextComponent;
+    using WriteKey = UiWriteKey;
+
+    // What the Text reads now; the key itself when the string table has no entry for it.
+    std::string String;
+    // The laid-out text's extent in display pixels.
+    core::Vec2 SizePixels{0.0f, 0.0f};
+    u32 LineCount = 0;
+    // In display pixels from the top-left of the Node's content box (inside border and padding), with where each
+    // glyph's signed distance field sits in the glyph atlas.
+    std::vector<core::UiQuad> Glyphs;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 }  // namespace plana::ui
 
 namespace plana::core {
@@ -212,6 +304,14 @@ struct FieldCodec<ui::UiLength> {
 
     [[nodiscard]] static Json ToJson(const ui::UiLength& Value);
     [[nodiscard]] static Result<ui::UiLength> FromJson(const Json& Value);
+};
+
+template <>
+struct FieldCodec<ui::UiTextArgs> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const ui::UiTextArgs& Value);
+    [[nodiscard]] static Result<ui::UiTextArgs> FromJson(const Json& Value);
 };
 
 }  // namespace plana::core

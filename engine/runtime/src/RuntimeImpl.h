@@ -11,6 +11,7 @@
 
 #include "LookTuningServices.h"
 #include "RenderExtract.h"
+#include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -95,6 +96,9 @@ struct Runtime::Impl {
     std::unique_ptr<render::Renderer> RendererLayer;
     // The game UI (plana::ui), made with the renderer: no graphics, no UI.
     std::unique_ptr<ui::UiWorld> Ui;
+    // The UI glyph atlas texture in the renderer, and the atlas revision it holds.
+    u32 GlyphAtlasTexture = core::UiNoTexture;
+    u64 UploadedGlyphAtlasRevision = 0;
     core::FixedTimestepStepper Stepper;
     core::FramePacer Pacer;
     core::Timer WallTimer;
@@ -167,6 +171,8 @@ struct Runtime::Impl {
 
     // runtime.timeline's clips and music streams (TimelineSystems.h).
     TimelinePlayer Timelines{Vfs, Config};
+    // The scene load the running tick asked for (SceneLoadSystems.h).
+    PendingSceneLoad SceneLoad;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.

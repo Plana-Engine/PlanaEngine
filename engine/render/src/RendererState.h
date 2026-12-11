@@ -849,6 +849,13 @@ struct Renderer::ImplState {
         std::vector<core::UiDrawCommand> ActiveOverlayCommands;
         usize ActiveGameCommandCount = 0;
         std::array<core::Vec2, 2> ActiveDisplaySizes{};
+        // Textures of the game UI (CreateUiTexture), by bindless index.
+        struct UiTexture {
+            rhi::TextureHandle Texture{};
+            u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
+            usize SizeBytes = 0;
+        };
+        std::vector<UiTexture> UiTextures;
     };
     OverlayState Overlay{};
 
@@ -1014,6 +1021,9 @@ struct Renderer::ImplState {
     // Bindless index of the emitter's texture (loaded on first use), ParticleNoTexture when it has none or the texture
     // cannot be loaded (then it draws round dots).
     [[nodiscard]] u32 ResolveParticleTexture(const RenderParticleEmitter& Emitter);
+    // GpuLocalLight::CookieRightAndTexture of a spot light: its right axis made orthogonal to Direction and its
+    // cookie's bindless index + 1 (loaded on first use; 0 without a cookie or while it cannot load).
+    [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 
@@ -1174,6 +1184,24 @@ struct Renderer::ImplState {
         const std::array<core::Vec4, 6>& PreparedFrustumPlanes,
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
+    // Renderer::Initialize steps (RendererInitialize.cpp).
+    void CreateSharedSamplers();
+    [[nodiscard]] bool CreateIblTextures();
+    [[nodiscard]] bool CreateFrameRingBuffers();
+    [[nodiscard]] bool CreateAutoExposureBuffers();
+    [[nodiscard]] bool CompileShadersAndPipelines(const std::string& ShaderSearchDirectory);
+
+    // Renderer::RenderFrame steps (RendererFrame.cpp).
+    void ResizeSwapchainTargetsIfNeeded();
+    void ResizeViewportTargetsIfNeeded();
+    // Ring slot, view size and the camera of this frame.
+    void SetUpFrameView(FrameState& F);
+    // Resets the frame stats and the graph, then imports the frame's persistent targets and buffers.
+    void BeginFrameGraph(FrameState& F);
+    void AddFramePasses(FrameState& F);
+    // Keeps each imported target's last state for the next frame's import.
+    void StoreFinalResourceStates(const FrameState& F);
+
     // Uploads assets / IBL / LUTs and builds the CPU instance list, sorted transparent draws and the prepass /
     // // screen-occlusion decisions (uses ImmediateSubmit, so it runs before BeginFrame).
     [[nodiscard]] bool PreparePbrFrame(FrameState& F);

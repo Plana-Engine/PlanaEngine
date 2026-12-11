@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "plana/core/Math.h"
@@ -32,6 +33,9 @@ enum class UiShapeKind : u32 {
     // anti-aliased along its signed distance. The fill is the vertex color (or the gradient) times the texture, so a
     // textured Rect is an image.
     Rect,
+    // Glyph quads over a one-channel signed distance field (the glyph atlas): the vertex color where the field is
+    // above one half, anti-aliased by the field's screen-space slope, so glyphs stay sharp at any size.
+    SdfText,
 };
 
 // What a Rect command draws, in display pixels.
@@ -69,6 +73,26 @@ struct UiDrawCommand {
     UiRect Rect{};
 };
 
+// A textured quad in display pixels.
+struct UiQuad {
+    Vec2 Min{0.0f, 0.0f};
+    Vec2 Size{0.0f, 0.0f};
+    Vec2 UvMin{0.0f, 0.0f};
+    Vec2 UvMax{0.0f, 0.0f};
+};
+
+// Input of UiDrawList::AddSdfText.
+struct UiSdfTextDrawOptions {
+    // Glyph quads, moved by Offset.
+    std::span<const UiQuad> Quads;
+    Vec2 Offset{0.0f, 0.0f};
+    u32 ColorRgba8 = 0xFFFFFFFFu;
+    // The glyph atlas.
+    u32 BindlessTextureIndex = UiNoTexture;
+    // Clips the glyphs; none clips to the display.
+    std::optional<UiScissor> Scissor;
+};
+
 // Input of UiDrawList::AddRect.
 struct UiRectDrawOptions {
     UiRect Rect{};
@@ -100,6 +124,8 @@ struct UiDrawList {
 
     // Appends one Rect command: a quad of four vertices and six indices covering Options.Rect.
     void AddRect(const UiRectDrawOptions& Options);
+    // Appends one SdfText command drawing every quad of Options (nothing when there are none).
+    void AddSdfText(const UiSdfTextDrawOptions& Options);
 };
 
 }  // namespace plana::core

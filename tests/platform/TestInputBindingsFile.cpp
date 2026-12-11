@@ -141,6 +141,9 @@ TEST_CASE("InputActionMap binding files save, load and refuse what they cannot r
     platform::InputActionMap Loaded;
     REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/bindings.json"));
     CHECK(Loaded.HasContext("Walk"));
+    const core::Result<void> Unmounted = Map.SaveToFile(Vfs, "bindings.json");
+    REQUIRE_FALSE(Unmounted);
+    CHECK(Unmounted.error().Code == core::ErrorCode::Refused);
 
     const core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "engine://config/missing.json");
     REQUIRE_FALSE(Missing);

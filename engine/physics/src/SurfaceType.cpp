@@ -217,11 +217,8 @@ core::Result<void> SurfaceMaterialTable::SaveToFile(
     std::string_view LogicalOrPhysicalPath
 ) const {
     const std::string Formatted = core::ToCanonicalJsonText(ToJson());
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted)) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("failed to write surface config '{}'", LogicalOrPhysicalPath)
-        );
+    if (core::Result<void> Written = Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Formatted); !Written) {
+        return core::Fail(std::move(Written).error().WithContext("surface config"));
     }
     return {};
 }

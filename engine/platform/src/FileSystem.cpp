@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -120,9 +121,9 @@ struct VirtualFileSystem::ImplState {
         return IsContentRootAlias(Leading) || !HasMountAliasUnlocked(Leading);
     }
 
-    // Logs once per path when a read or write used a relative path without a content root prefix: reads fail
-    // (no prefix-less fallback into a content root), writes go to the working directory.
-    void WarnIfBarePath(std::string_view Path, bool UsedWorkingDirectory) const {
+    // Logs once per path when a read that found no file used a relative path without a content root prefix (no
+    // prefix-less fallback into a content root).
+    void WarnIfBareReadPath(std::string_view Path) const {
         if (!IsBareRelativePath(Path)) {
             return;
         }
@@ -132,21 +133,12 @@ struct VirtualFileSystem::ImplState {
                 return;
             }
         }
-        if (UsedWorkingDirectory) {
-            PLANA_LOG_WARN(
-                Platform,
-                "'{}' has no 'engine://' or 'game://' prefix and is treated as a path relative to the working "
-                "directory",
-                Path
-            );
-        } else {
-            PLANA_LOG_ERROR(
-                Platform,
-                "'{}' has no 'engine://' or 'game://' prefix; content paths must name their root (e.g. 'engine://{}')",
-                Path,
-                Path
-            );
-        }
+        PLANA_LOG_ERROR(
+            Platform,
+            "'{}' has no 'engine://' or 'game://' prefix; content paths must name their root (e.g. 'engine://{}')",
+            Path,
+            Path
+        );
     }
 
     [[nodiscard]] bool HasMountAliasUnlocked(std::string_view Alias) const noexcept {
@@ -528,10 +520,8 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
         }
     }
 
-    // 5. Optional physical CWD fallback when no writable mount matched (never into a content root).
-    if (AllowPhysical) {
-        return PathToUtf8(RawPath);
-    }
+    // 5. A relative path that names no mount never becomes a working-directory path: a write lands only in a
+    //    mounted root ('engine://x', 'game://x', 'cooked/x') or, when AllowPhysical, at an absolute path.
     return {};
 }
 
@@ -648,7 +638,7 @@ bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::st
     OutText.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
-        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
+        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
         return false;
     }
 
@@ -675,7 +665,7 @@ bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath, std::v
     OutBytes.clear();
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
-        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
+        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
         return false;
     }
 
@@ -715,7 +705,7 @@ bool VirtualFileSystem::ReadRange(
 
     const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
     if (Physical.empty()) {
-        Impl->WarnIfBarePath(LogicalOrPhysicalPath, false);
+        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
         return false;
     }
 
@@ -756,23 +746,37 @@ bool VirtualFileSystem::ReadRange(
     return true;
 }
 
-bool VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text) {
+core::Result<void> VirtualFileSystem::WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text) {
     const std::span<const u8> RawSpan(reinterpret_cast<const u8*>(Text.data()), Text.size());
     return WriteBytesAtomic(LogicalOrPhysicalPath, RawSpan);
 }
 
-bool VirtualFileSystem::WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes) {
+core::Result<void> VirtualFileSystem::WriteBytesAtomic(
+    std::string_view LogicalOrPhysicalPath,
+    std::span<const u8> Bytes
+) {
     const std::string Physical = ResolveWritePath(LogicalOrPhysicalPath);
-    Impl->WarnIfBarePath(LogicalOrPhysicalPath, !Physical.empty());
     if (Physical.empty()) {
-        return false;
+        if (Impl->IsBareRelativePath(LogicalOrPhysicalPath)) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "'{}' names no mount; write to a mounted root such as 'engine://{}', never the working directory",
+                    LogicalOrPhysicalPath,
+                    LogicalOrPhysicalPath
+                )
+            );
+        }
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("'{}' resolves to no writable location", LogicalOrPhysicalPath)
+        );
     }
     if (!WriteFileAtomic(Utf8ToPath(Physical), Bytes)) {
-        PLANA_LOG_ERROR(Platform, "Atomic write failed for '{}'", Physical);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("atomic write failed for '{}'", Physical));
     }
     Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);
-    return true;
+    return {};
 }
 
 core::Json VirtualFileSystem::Inspect() const {

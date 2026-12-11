@@ -14,8 +14,13 @@ namespace plana::runtime {
 class Runtime;
 }
 
+namespace plana::world {
+class World;
+}
+
 namespace plana::agent {
 
+class AgentDispatcher;
 class AgentUndoJournal;
 
 // Rebuild and restart for the DevTools AI chat. The chat panel, a host that can rebuild and relaunch this process,
@@ -57,11 +62,16 @@ enum class AgentToolKind : u8 {
 
 [[nodiscard]] const char* AgentToolKindToString(AgentToolKind Kind) noexcept;
 
+// Runs one tool on a params object that passed the tool's InputSchema.
+using AgentToolHandler = core::Result<core::Json> (*)(AgentDispatcher& Dispatcher, const core::Json& Params);
+
 struct AgentToolSpecification {
     AgentToolKind Kind = AgentToolKind::Control;
     // The one tool name, snake_case: the MCP tool name and the JSON-RPC method.
     // Always a string literal, so a view.
     std::string_view Name;
+    // Every tool carries its handler, so a listed tool always runs.
+    AgentToolHandler Run = nullptr;
     std::string Description;
     core::Json InputSchema;
 };
@@ -111,8 +121,17 @@ public:
 private:
     // The catalog entry for an RPC method (its InputSchema checks the params), or null for an unknown method.
     [[nodiscard]] const AgentToolSpecification* FindTool(std::string_view Name);
-    // Runs the handler of a catalog tool whose params passed its schema.
-    [[nodiscard]] core::Result<core::Json> RunTool(std::string_view Method, const core::Json& Params);
+    // AgentToolCatalog.cpp: the tools, their schemas (component schemas from SourceWorld's registry) and handlers.
+    [[nodiscard]] static std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World& SourceWorld);
+    // The AgentToolHandler of a handler that only needs the params.
+    template <core::Result<core::Json> (AgentDispatcher::*Handler)(const core::Json&)>
+    [[nodiscard]] static core::Result<core::Json> CallHandler(AgentDispatcher& Dispatcher, const core::Json& Params) {
+        return (Dispatcher.*Handler)(Params);
+    }
+    // Result, after telling the undo journal that a successful call replaced the scene.
+    [[nodiscard]] core::Result<core::Json> NoteSceneReplacedOnSuccess(core::Result<core::Json> Result);
+    [[nodiscard]] core::Result<core::Json> HandleEngineQuit(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const core::Json& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleWorldQuery(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSubsystemInspect(const core::Json& Params);

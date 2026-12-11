@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -88,7 +89,7 @@ enum class GraphicsMode : u8 {
 struct FrameContext {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f64 FixedDeltaSec = 1.0 / 60.0;
+    f64 FixedDeltaSec = core::DefaultFixedTickSec;
     f64 FrameDeltaSec = 0.0;
     f64 InterpolationAlpha = 0.0;
     u64 RandomSeed = 0;
@@ -105,7 +106,7 @@ struct RuntimeConfig {
     bool EnableGpuValidation = true;
     bool EnableVSync = true;
     platform::WindowDescription Window{};
-    f64 FixedTimestepSec = 1.0 / 60.0;
+    f64 FixedTimestepSec = core::DefaultFixedTickSec;
     // Most fixed ticks one frame runs to catch up after a slow frame (Godot max_physics_steps_per_frame, Unity Maximum
     // Allowed Timestep). Time owed beyond it is dropped: the game plays slower than real time instead of falling
     // further behind (RuntimeStats::DroppedSimTimeSec).
@@ -119,7 +120,7 @@ struct RuntimeConfig {
     u64 TimingWarmupFrames = 0;
     bool DeterministicClock = true;
     // Seconds each frame advances on the deterministic clock; 0 = FixedTimestepSec (one tick per frame, drawn as is).
-    // Another value is a virtual display rate (1/144: a 144 Hz screen over 60 Hz ticks), so headless tests see frames
+    // Another value is a virtual display rate (1/144: a 144 Hz screen over slower ticks), so headless tests see frames
     // between ticks and the render interpolation that blends them.
     f64 DeterministicFrameDeltaSec = 0.0;
 
@@ -199,7 +200,7 @@ struct RuntimeStats {
     f64 TotalWallTimeMs = 0.0;
     f64 AverageFrameTimeMs = 0.0;
     f64 MaxFrameTimeMs = 0.0;
-    // TimedFrames whose CPU wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks, 25 ms at 60 Hz). A running
+    // TimedFrames whose CPU wall time exceeded GetLongFrameThresholdMs() (1.5 fixed ticks). A running
     // counter (never reset by perf_inspect reset_peaks); take deltas between snapshots. Meaningful for headless and
     // uncapped runs; with FIFO vsync the frame loop blocks in bursts (~3 refreshes every third frame) while the
     // display still updates every refresh, so a window run counts display misses from frames vs elapsed time instead.
@@ -534,6 +535,8 @@ private:
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
     void DropUntakenRequests(u64 Tick);
+    // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
+    void ApplyPendingSceneLoad();
     // The world::FrameTime resource and the look the first-person camera drawn between ticks turns by.
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdatePendingRigLook(const platform::InputFrame& Input, f64 InterpolationAlpha);

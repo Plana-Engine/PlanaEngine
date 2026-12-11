@@ -1,6 +1,7 @@
 // Game flow state (plana/gameplay/GameState.h): a game's state enum, systems that run in one state or on entering and
 // leaving it, DespawnOnExit entities, and state changes by request.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
+#include "plana/core/LogHistory.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/runtime/Runtime.h"
@@ -196,4 +198,78 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
         {.Name = "flow_game.play", .Stage = world::SystemStage::PrePhysics},
         Run
     ));
+}
+
+TEST_CASE(
+    "A SceneLoadRequest loads the scene again once the tick ends; the state survives and NextState follows",
+    "[gameplay][runtime]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-scene-load", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+    const std::string ScenePath = Engine.GetLoadedScenePath();
+    REQUIRE_FALSE(ScenePath.empty());
+
+    // The first tick enters Menu; the request moves the game on in the next.
+    REQUIRE(Engine.StepFrame());
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing");
+
+    // Restart into GameOver: what the tick left in the world goes with the reload, the state stays until the next tick.
+    const auto CountWarnings = [&](u64 After) {
+        const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(After, core::LogLevel::Warn, 64);
+        return std::ranges::count_if(Logs.Entries, [](const core::LogHistoryEntry& Entry) {
+            return Entry.Message.find("SceneLoadRequests in one tick") != std::string::npos;
+        });
+    };
+    const world::EntityId Spill = LiveWorld.Spawn("Spill");
+    const u64 SingleStart = Engine.GetLogHistory().GetLastSequence();
+    REQUIRE(LiveWorld.SendRequestJson("SceneLoadRequest", {{"next_state", "GameOver"}}));
+    REQUIRE(Engine.StepFrame());
+    CHECK(CountWarnings(SingleStart) == 0);
+    CHECK_FALSE(LiveWorld.IsAlive(Spill));
+    CHECK(Engine.GetLoadedScenePath() == ScenePath);
+    CHECK(State->Current == "Playing");
+    CHECK(Module.GameOverEntered == 0);
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "GameOver");
+    CHECK(Module.GameOverEntered == 1);
+
+    // A scene that does not load leaves the world as it is.
+    const world::EntityId Kept = LiveWorld.Spawn("Kept");
+    LiveWorld.SendRequest(
+        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"}
+    );
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.StepFrame());
+    CHECK(LiveWorld.IsAlive(Kept));
+    CHECK(State->Current == "GameOver");
+    CHECK(Engine.GetLoadedScenePath() == ScenePath);
+
+    // Two requests in one tick: the last one wins, with a warning.
+    const u64 DoubleStart = Engine.GetLogHistory().GetLastSequence();
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json"});
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Menu"});
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.StepFrame());
+    CHECK(CountWarnings(DoubleStart) == 1);
+    CHECK_FALSE(LiveWorld.IsAlive(Kept));
+    CHECK(State->Current == "Menu");
+
+    // Without a loaded scene there is nothing to load again.
+    Engine.ClearWorldScene();
+    const world::EntityId Lone = LiveWorld.Spawn("Lone");
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{});
+    REQUIRE(Engine.StepFrame());
+    CHECK(LiveWorld.IsAlive(Lone));
+
+    Engine.Shutdown();
 }

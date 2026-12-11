@@ -7,8 +7,10 @@
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "HumanoidRuntimeBridge.h"
@@ -19,6 +21,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -75,6 +78,26 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     }
     CheckSceneGameModuleRequirement();
     return {};
+}
+
+void Runtime::ApplyPendingSceneLoad() {
+    std::optional<gameplay::SceneLoadRequest> Request = std::exchange(Self->SceneLoad.Request, std::nullopt);
+    if (!Request.has_value()) {
+        return;
+    }
+    // A copy: LoadScene replaces the loaded path it would otherwise read from.
+    const std::string Path = Request->Path.empty() ? GetLoadedScenePath() : Request->Path;
+    if (Path.empty()) {
+        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest refused: it names no scene and none is loaded");
+        return;
+    }
+    if (const core::Result<void> Loaded = LoadScene(Path); !Loaded) {
+        PLANA_LOG_ERROR(Runtime, "SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
+        return;
+    }
+    if (!Request->NextState.empty()) {
+        Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = std::move(Request->NextState)});
+    }
 }
 
 void Runtime::CheckSceneGameModuleRequirement() {
@@ -135,11 +158,10 @@ core::Result<void> Runtime::SaveScene(
     }
     std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (const world::PrefabPatchBack& Patch : Prefabs) {
-        if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath())
-            );
+        if (core::Result<void> Written =
+                Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
+            !Written) {
+            return core::Fail(std::move(Written).error().WithContext("prefab"));
         }
         if (core::Result<void> Reloaded =
                 Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
@@ -151,11 +173,9 @@ core::Result<void> Runtime::SaveScene(
 
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
-    if (!Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("failed to write scene file '{}'", LogicalOrPhysicalPath)
-        );
+    if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("scene"));
     }
     const bool SavedToLoadedFile = !LoadedPath.empty() &&
         (LoadedPath == LogicalOrPhysicalPath ||

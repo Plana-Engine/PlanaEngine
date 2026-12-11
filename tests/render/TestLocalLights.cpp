@@ -93,3 +93,64 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
 
     Engine.Shutdown();
 }
+
+TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(
+            plana::test::MakeGpuSceneConfig("plana-spot-cookie", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json")
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
+    }
+    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
+        Params.AutoExposureEnabled = false;
+    });
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Plain{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
+
+    const auto SetCookie = [&Engine](const std::string& Path) {
+        Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
+            Light.CookieTexturePath = Path;
+        });
+    };
+    SetCookie("engine://lights/cookies/window_blinds");
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    render::ImageRgba8 Blinds{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Blinds, true));
+    (void)test::SaveTestImage("spot_cookie_before", Plain);
+    (void)test::SaveTestImage("spot_cookie_after", Blinds);
+
+    // The blinds cut the lit floor right of the box into bright slats and dark bars: among 8 x 8 pixel blocks the
+    // plain light reaches, some keep most of their light and some lose most of it.
+    u32 DarkBlocks = 0;
+    u32 BrightBlocks = 0;
+    for (u32 Y = 110; Y + 8u <= 200u; Y += 8u) {
+        for (u32 X = 160; X + 8u <= 312u; X += 8u) {
+            const double Before = plana::test::MeanLuma(Plain, X, Y, X + 8u, Y + 8u);
+            if (Before < 0.08) {
+                continue;
+            }
+            const double Ratio = plana::test::MeanLuma(Blinds, X, Y, X + 8u, Y + 8u) / Before;
+            DarkBlocks += Ratio < 0.4 ? 1u : 0u;
+            BrightBlocks += Ratio > 0.7 ? 1u : 0u;
+        }
+    }
+    INFO("blocks under the blinds: dark " << DarkBlocks << ", bright " << BrightBlocks);
+    CHECK(DarkBlocks >= 4u);
+    CHECK(BrightBlocks >= 4u);
+
+    // Without a cookie the light is as before.
+    SetCookie({});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    render::ImageRgba8 Cleared{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Cleared, true));
+    CHECK(
+        plana::test::MeanLuma(Cleared, 160, 110, 312, 200) ==
+        Catch::Approx(plana::test::MeanLuma(Plain, 160, 110, 312, 200)).margin(0.01)
+    );
+
+    CHECK(Engine.GetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}

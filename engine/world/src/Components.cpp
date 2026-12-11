@@ -672,6 +672,14 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Toon characters use this light instead of the sun as their key light"
             )
+            .Field(
+                "CookieTexturePath",
+                &SpotLightComponent::CookieTexturePath,
+                core::FieldFlags::Default,
+                "Cooked texture key of a light cookie projected along the cone (fitted around the outer cone, top "
+                "toward the light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight "
+                "(empty = none)"
+            )
             .Build();
     return Description;
 }

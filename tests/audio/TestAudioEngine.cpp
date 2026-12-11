@@ -17,7 +17,7 @@ namespace {
 
 using namespace plana;
 
-constexpr u32 SampleRate = audio::DefaultSampleRate;
+constexpr u32 SampleRate = core::AudioSampleRateHz;
 constexpr u32 Channels = audio::DefaultChannels;
 constexpr u32 TickFrames = 800;  // One 60 Hz tick at 48 kHz.
 constexpr u64 TickFrames64 = TickFrames;

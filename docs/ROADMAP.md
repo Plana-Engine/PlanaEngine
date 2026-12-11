@@ -230,7 +230,8 @@ flowchart TB
   게임 시스템과 에이전트는 같은 요청 `GameStateChangeRequest`로 옮깁니다(에이전트는 `world_send_request`, Bevy `States`·`DespawnOnExit`와 같은 구조).
 - **게임 이벤트**: 게임 규칙 사건(문 열림, 아이템 획득)은 엔진 메시지(고정 틱 시스템이 쓰고 같은 틱의 뒤 시스템들이 순서대로 읽는 버퍼형) 하나로 보냅니다.
   쓰는 즉시 다른 코드를 부르는 옵저버형은 두지 않으며, 에이전트가 쌓인 메시지를 읽고 넣을 수 있습니다.
-- **완료 조건 밖 후보**: 게임이 씬을 바꾸는 요청과 엔티티 출처(씬·셀) 표시는 M26 스트리밍과 함께 정합니다(공포 샘플은 한 씬).
+- **다시 하기와 씬 불러오기**: `SceneLoadRequest`는 틱이 끝난 뒤 씬(경로가 비면 지금 씬)을 다시 불러오고, 게임 흐름 상태는 그대로 두었다가 다음 틱에 `NextState`로 옮깁니다.
+- **완료 조건 밖 후보**: 엔티티 출처(씬·셀) 표시와 여러 씬을 함께 두는 일은 M26 스트리밍과 함께 정합니다(공포 샘플은 한 씬).
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플의 문·서랍·열쇠·메모를 엔진 상호작용으로 다루고, 에이전트가 이름 있는 액션 입력만으로 문을 열고 아이템을 줍는 Headless 시나리오 통과
   - 게임 흐름 상태 전환(메뉴 → 플레이 → 게임 오버 → 메뉴)에서 "이 상태에서만 실행" 시스템과 "상태를 벗어나면 삭제" 엔티티가 맞게 동작하는 회귀 테스트 통과
@@ -295,7 +296,7 @@ flowchart TB
   UI용 스케줄러를 따로 두지 않고, 엔진 시스템 통일에서 단계 목록과 시계를 받도록 일반화한 `SystemScheduler`를 씁니다.
 - **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
   게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
-  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Value` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
+  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Args` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
   길이가 바뀌는 목록은 `UiList`(`from`, 항목마다 찍어 내는 템플릿 `.ui.json`인 `template`)로 그립니다.
   UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
   없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
@@ -308,8 +309,12 @@ flowchart TB
     이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
     게임은 `gameplay`만 링크하므로 게임이 쓰는 UI 타입(`UiActionRequest`, `OpenScreen`/`CloseScreen`, `RegisterUiAction`)은 `plana::ui`가 아니라 게임 월드 쪽(`gameplay`/`world`)에 둠.
     DLL 플러그인은 쓰지 않음
-  - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외)
-  - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), IME는 M22에 하되 SDL3 텍스트 입력 이벤트를 받을 자리를 둠
+  - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외) (완료)
+  - `Text`는 문자열 표 키(`Key`)와 `{이름}` 자리에 들어갈 인수(`Args`)만 담고 글자 자체를 담는 필드가 없어, 플레이어가 읽는 모든 문자열이 번역 대상임 (완료)
+  - 기본 글꼴은 Pretendard(OFL 1.1, `content/fonts/pretendard/`)이고, 글꼴에 없는 글리프는 기본 글꼴에서 가져옴.
+    줄바꿈은 공백과 한글·한자 글자 사이(`WordOrCharacter`), 아무 글자 사이, 줄바꿈 문자에서만 중 고르고, 정렬은 왼쪽·가운데·오른쪽 (완료)
+  - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), 가득 차면 비우고 그 프레임의 글자를 다시 배치함 (완료).
+    IME와 SDL3 텍스트 입력 이벤트는 그것을 처음 쓰는 텍스트 입력 위젯과 함께 M22에서 받음
   - 2D 그리기 목록은 DevTools와 같은 하나(`core::UiDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 `core`에 둠 (완료)
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
   - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
@@ -323,9 +328,9 @@ flowchart TB
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
   - 해상도 대응: 길이는 1920×1080 기준 픽셀이고 `UiScale`이 화면에 맞춰 가로·세로 중 작은 비율 × 사용자 UI 크기로 늘이며, 남는 축은 퍼센트·flex가 채움.
     UI 루트는 `UiSafeArea`(창의 노치·둥근 모서리 + TV 오버스캔) 안에 배치 (완료)
-  - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
+  - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.
@@ -369,6 +374,9 @@ flowchart TB
 - **화면 효과**: 필름 그레인, 비네트(씬별 룩 프로필 `Tuning`).
 - **렌더 품질 단계**: 낮음·중간·높음·최고 네 단계가 그림자·반사·LOD 같은 비용 값을 한 번에 고르고, 이 뒤의 렌더 기능은 단계마다 값을 정합니다(ARCHITECTURE 3.2 "렌더 설정의 자리").
   두 번째 쓰임새는 M20 배포 패키지의 플레이어 그래픽 설정입니다.
+- **스포트라이트 쿠키·IES 프로필**: 스포트라이트가 쿠키 텍스처(`SpotLightComponent::CookieTexturePath`)로 손전등 반사판 무늬나 블라인드 그림자를 비추고, IES 배광 파일로 실제 조명 기구의 빛 퍼짐을 따릅니다.
+  텍스처를 한 번 더 읽을 뿐이라 품질 단계와 관계없이 켜집니다.
+  첫 쓰임새는 공포 샘플의 손전등이고, 두 번째는 Stage 5 오픈월드의 가로등·차량 전조등입니다.
 - 셰이더 변경은 전후 이미지를 나란히 놓고 확인합니다.
 - **완료 조건 (Exit Criteria)**
   - 공포 샘플의 어두운 방·손전등 고정 시점 골든 이미지 통과와 1080p 60 FPS 유지

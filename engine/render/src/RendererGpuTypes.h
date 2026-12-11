@@ -6,6 +6,7 @@
 #include <array>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/render/ShaderInterop.h"
@@ -201,7 +202,7 @@ static_assert(
     "ReflectionProbeCapturePushConstants must be 80 bytes"
 );
 
-// Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
+// Matches `GpuLocalLight` in `PbrCommon.slang` (80 bytes). Positions are camera-relative.
 struct GpuLocalLight {
     core::Vec4 PositionAndRange{0.0f, 0.0f, 0.0f, 1.0f};
     // rgb = Color * Intensity, w = type (0 point, 1 spot).
@@ -211,8 +212,10 @@ struct GpuLocalLight {
     // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale,
     // w = shadow atlas tile index (GpuLocalShadow), -1 when the light has no tile this frame.
     core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
+    // xyz = unit spot right (the cookie's +U axis), w = cookie bindless texture index + 1 (0 = no cookie).
+    core::Vec4 CookieRightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuLocalLight) == 64, "GpuLocalLight must be 64 bytes");
+static_assert(sizeof(GpuLocalLight) == 80, "GpuLocalLight must be 80 bytes");
 
 // Matches `GpuLocalShadow` in `PbrCommon.slang` (80 bytes): one spot light shadow atlas tile.
 struct GpuLocalShadow {
@@ -331,7 +334,7 @@ struct ExposurePushConstants {
     f32 MinLogLum = -8.0f;
     f32 InverseLogLumRange = 1.0f / 14.0f;
     f32 LogLumRange = 14.0f;
-    f32 DeltaSec = 1.0f / 60.0f;
+    f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f32 AdaptationSpeed = 3.0f;
     f32 TargetExposureScale = 1.0f;
     u32 AutoExposureEnabled = 1;

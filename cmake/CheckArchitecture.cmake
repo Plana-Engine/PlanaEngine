@@ -381,6 +381,35 @@ if(NLOHMANN_ERRORS)
         "${NLOHMANN_TEXT}")
 endif()
 
+# AGENTS.md rule `tick-rate-from-time`: the fixed tick rate is a setting, so engine, tools and games code never
+# divides or multiplies by a literal 60 (1.0 / 60.0 as a step, DeltaSec * 60.0f as ticks). A system reads its step
+# from world::FixedTime; a default outside a tick is core::DefaultFixedTickSec (plana/core/EngineRates.h); a rate that
+# is 60 on purpose whatever the tick (a clip probe, a reference rate of tuning values) is a named `...Hz` constant.
+# `//` comments are not checked. Tests are not checked: they pass steps to functions directly.
+set(LITERAL_TICK_REGEX "[*/][ \t]*60(\\.0*)?f?([^0-9.xXA-Za-z_]|$)")
+set(LITERAL_TICK_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(REL_PATH MATCHES "^tests/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" LITERAL_TICK_LINES REGEX "${LITERAL_TICK_REGEX}")
+    foreach(BAD_LINE IN LISTS LITERAL_TICK_LINES)
+        string(REGEX REPLACE "//.*$" "" CODE_PART "${BAD_LINE}")
+        if(CODE_PART MATCHES "${LITERAL_TICK_REGEX}")
+            string(STRIP "${BAD_LINE}" BAD_LINE)
+            list(APPEND LITERAL_TICK_ERRORS "  - ${REL_PATH}: ${BAD_LINE}")
+        endif()
+    endforeach()
+endforeach()
+if(LITERAL_TICK_ERRORS)
+    string(JOIN "\n" LITERAL_TICK_TEXT ${LITERAL_TICK_ERRORS})
+    message(FATAL_ERROR
+        "A literal 60 as a tick rate (AGENTS.md rule `tick-rate-from-time`): read the step from world::FixedTime, use "
+        "core::DefaultFixedTickSec outside a tick, or name a rate that is 60 on purpose (constexpr f32 ...Hz):\n"
+        "${LITERAL_TICK_TEXT}")
+endif()
+
 # AGENTS.md rule `exception-boundary`: engine, tools and games code never throws, and `try` appears only in the files
 # below, at most the given number of times. Each entry is a place where a call throws by design: a destructor calling
 # a Shutdown() that may throw, a noexcept function guarding std::format / locking / logging, a loop that must survive

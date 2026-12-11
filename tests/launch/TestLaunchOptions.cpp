@@ -165,7 +165,7 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     REQUIRE(Default.Ok);
     CHECK(Default.Options.MovieDirectory == "scratch/video/clip");
     CHECK(Default.Options.Render);
-    CHECK(Default.Options.GetFrames() == plana::launch::DefaultMovieFrames);
+    CHECK(Default.Options.GetFrames() == 900u);
     CHECK(plana::launch::BuildRuntimeConfig(Default.Options, nullptr).EnableFrameReadback);
     CHECK(Parse({"--write-movie", "clip", "--frames", "120"}).Options.GetFrames() == 120u);
     CHECK_FALSE(Parse({"--window", "--write-movie", "clip"}).Ok);
@@ -177,6 +177,7 @@ TEST_CASE("The write-movie option runs headless with rendering and a 15 s defaul
     const ParseOutcome HighRate = Parse({"--write-movie", "clip", "--frame-rate", "144"});
     REQUIRE(HighRate.Ok);
     CHECK(HighRate.Options.FrameRateHz == 144u);
+    CHECK(HighRate.Options.GetFrames() == 2160u);
     const plana::runtime::RuntimeConfig HighRateConfig = plana::launch::BuildRuntimeConfig(HighRate.Options, nullptr);
     CHECK(HighRateConfig.DeterministicFrameDeltaSec == 1.0 / 144.0);
     CHECK(HighRateConfig.GetDeterministicFrameSec() == 1.0 / 144.0);
