@@ -3,10 +3,10 @@
   "schema_version": 1,
   "inertia": {
     "anchor_inertia_scale": 0.2,
-    "clamp_angle_deg": 25.0,
-    "clamp_distance_m": 0.25,
+    "clamp_speed_mps": 15.0,
+    "clamp_turn_rate_deg_per_sec": 1500.0,
     "max_tail_speed_mps": 12.0,
-    "teleport_reset_distance_m": 2.0
+    "teleport_reset_speed_mps": 120.0
   },
   "multipliers": {
     "drag": 1.0,

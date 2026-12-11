@@ -7,7 +7,7 @@
 
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
-#include "plana/launch/Launch.h"
+#include "plana/runtime/Runtime.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -27,8 +27,8 @@ namespace plana::cli {
 struct MovieWriteOptions {
     // Created when missing; refused when it already holds files, so frames of two runs never mix.
     std::filesystem::path Directory;
-    // Frames saved to the folder.
-    u64 Frames = launch::DefaultMovieFrames;
+    // Frames saved to the folder (at least 1).
+    u64 Frames = 0;
     // Frames simulated and rendered first but not saved (exposure and history settle); their audio is dropped too.
     u64 WarmupFrames = 0;
 };

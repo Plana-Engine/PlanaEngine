@@ -17,17 +17,17 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::audio {
 
-inline constexpr u32 DefaultSampleRate = 48000;
 inline constexpr u32 DefaultChannels = 2;
 
 struct AudioEngineConfig {
-    u32 SampleRate = DefaultSampleRate;
+    u32 SampleRate = core::AudioSampleRateHz;
     u32 Channels = DefaultChannels;
 };
 

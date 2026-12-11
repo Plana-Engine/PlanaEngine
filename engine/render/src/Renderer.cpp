@@ -15,7 +15,6 @@ Renderer::~Renderer() {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::Initialize(const RendererConfig& Config) {
     if (Impl->Initialized) {
         return true;
@@ -48,49 +47,8 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Create shared samplers BEFORE target creation so Bindless target registrations succeed.
-    Impl->MaterialAnisotropySampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = true,
-            .LinearMipFilter = true,
-            .AddressClamp = false,
-            .MaxAnisotropy = 8.0f,
-            .MaxLod = 16.0f,
-            .DebugName = "MaterialAnisotropySampler",
-        }
-    );
-    Impl->LinearClampSampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = true,
-            .LinearMipFilter = true,
-            .AddressClamp = true,
-            .MaxAnisotropy = 1.0f,
-            .MaxLod = 16.0f,
-            .DebugName = "LinearClampSampler",
-        }
-    );
-    Impl->NearestClampSampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = false,
-            .LinearMipFilter = false,
-            .AddressClamp = true,
-            .MaxAnisotropy = 1.0f,
-            .MaxLod = 1.0f,
-            .DebugName = "NearestClampSampler",
-        }
-    );
-    Impl->ShadowCompareSampler = Impl->RhiDevice.CreateSampler(
-        rhi::SamplerDescription{
-            .LinearFilter = true,
-            .LinearMipFilter = false,
-            .AddressClamp = true,
-            .AddressBorderWhite = true,
-            .MaxLod = 1.0f,
-            .CompareEnable = true,
-            .Compare = rhi::CompareOp::LessOrEqual,
-            .DebugName = "CsmPcfCompareSampler",
-        }
-    );
+    // Shared samplers come BEFORE target creation so bindless target registrations succeed.
+    Impl->CreateSharedSamplers();
 
     const u32 InitialWidth = (Config.EnableSwapchain && Impl->RhiDevice.GetSwapchainWidth() > 0)
         ? Impl->RhiDevice.GetSwapchainWidth()
@@ -106,150 +64,11 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Create IBL textures & Bindless registrations
-    Impl->Ibl.SkyCubeTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = ImplState::SkyCubeDimension,
-            .Height = ImplState::SkyCubeDimension,
-            .MipLevels = ImplState::SkyCubeMips,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblSkyCubemap",
-        }
-    );
-    Impl->Ibl.IrradianceCubeTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = ImplState::IrradianceCubeDimension,
-            .Height = ImplState::IrradianceCubeDimension,
-            .MipLevels = 1,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblIrradianceCubemap",
-        }
-    );
-    Impl->Ibl.PrefilteredCubeTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = ImplState::PrefilterCubeDimension,
-            .Height = ImplState::PrefilterCubeDimension,
-            .MipLevels = ImplState::PrefilterCubeMips,
-            .ArrayLayers = 6,
-            .Dimension = rhi::TextureDimension::TextureCube,
-            .PixelFormat = rhi::Format::RGBA16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblPrefilteredCubemap",
-        }
-    );
-    Impl->Ibl.BrdfLutTexture = Impl->RhiDevice.CreateTexture(
-        rhi::TextureDescription{
-            .Width = ImplState::BrdfLutDimension,
-            .Height = ImplState::BrdfLutDimension,
-            .MipLevels = 1,
-            .Dimension = rhi::TextureDimension::Texture2D,
-            .PixelFormat = rhi::Format::RG16Float,
-            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "IblBrdfLut",
-        }
-    );
-    if (!Impl->Ibl.SkyCubeTexture.IsValid() || !Impl->Ibl.IrradianceCubeTexture.IsValid() ||
-        !Impl->Ibl.PrefilteredCubeTexture.IsValid() || !Impl->Ibl.BrdfLutTexture.IsValid()) {
-        Shutdown();
-        return false;
-    }
-
-    Impl->Ibl.SkyCubeBindless =
-        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.SkyCubeTexture, Impl->LinearClampSampler);
-    Impl->Ibl.IrradianceCubeBindless =
-        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.IrradianceCubeTexture, Impl->LinearClampSampler);
-    Impl->Ibl.PrefilteredCubeBindless =
-        Impl->RhiDevice.RegisterBindlessCubemap(Impl->Ibl.PrefilteredCubeTexture, Impl->LinearClampSampler);
-    Impl->Ibl.BrdfLutBindless =
-        Impl->RhiDevice.RegisterBindlessTexture(Impl->Ibl.BrdfLutTexture, Impl->LinearClampSampler);
-
-    // Create Per-Frame Globals, Indirect Count, Histogram, Exposure, Instance/Indirect buffers
-    for (u32 Slot = 0; Slot < ImplState::FrameRingSlots; ++Slot) {
-        Impl->FrameBuffers.GlobalsBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = sizeof(GpuSceneGlobals),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::CpuToGpu,
-                .DebugName = "PbrSceneGlobalsBuffer",
-            }
-        );
-        Impl->FrameBuffers.DrawCountBuffers[Slot] = Impl->RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = interop::IndirectViewCount * sizeof(u32),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
-                    rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::GpuOnly,
-                .DebugName = "PbrIndirectDrawCounts",
-            }
-        );
-        if (!Impl->FrameBuffers.GlobalsBuffers[Slot].IsValid() ||
-            !Impl->FrameBuffers.DrawCountBuffers[Slot].IsValid()) {
-            Shutdown();
-            return false;
-        }
-        Impl->FrameBuffers.GlobalsBindless[Slot] =
-            Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->FrameBuffers.GlobalsBuffers[Slot]);
-        Impl->FrameBuffers.DrawCountBindless[Slot] =
-            Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->FrameBuffers.DrawCountBuffers[Slot]);
-    }
-
-    Impl->AutoExposure.LuminanceHistogramBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = 256 * sizeof(u32),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
-                rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "LuminanceHistogramBuffer",
-        }
-    );
-    Impl->AutoExposure.ExposureStateBuffer = Impl->RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = 4 * sizeof(f32),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
-                rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "AutoExposureStateBuffer",
-        }
-    );
-    if (!Impl->AutoExposure.LuminanceHistogramBuffer.IsValid() || !Impl->AutoExposure.ExposureStateBuffer.IsValid() ||
+    if (!Impl->CreateIblTextures() || !Impl->CreateFrameRingBuffers() || !Impl->CreateAutoExposureBuffers() ||
         !Impl->EnsureInstanceAndIndirectCapacity(ImplState::InitialMaxInstances) ||
         !Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices) ||
-        !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices)) {
-        Shutdown();
-        return false;
-    }
-
-    const std::vector<u32> ZeroBins(256, 0u);
-    const std::array<f32, 4> InitialExposure = {1.0f, 1.0f, 0.0f, 0.0f};
-    (void)Impl->RhiDevice
-        .UploadBufferData(Impl->AutoExposure.LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32));
-    (void)Impl->RhiDevice
-        .UploadBufferData(Impl->AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure));
-    Impl->AutoExposure.HistogramBindless =
-        Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->AutoExposure.LuminanceHistogramBuffer);
-    Impl->AutoExposure.ExposureBindless =
-        Impl->RhiDevice.RegisterBindlessStorageBuffer(Impl->AutoExposure.ExposureStateBuffer);
-
-    const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(Config.ShaderSearchDirectory);
-    if (ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR(Render, "Could not locate Slang shader directory (PbrCommon.slang)");
-        Shutdown();
-        return false;
-    }
-    Impl->ShaderEnvironment =
-        ShaderCompileEnvironment{.ShaderDirectory = ShaderDirectory, .SearchPaths = {ShaderDirectory.string()}};
-    if (!Impl->PipelineRecipes
-             .CompileShaders(Impl->RhiDevice, Impl->Compiler, Impl->ShaderEnvironment, Impl->Shaders)) {
-        Shutdown();
-        return false;
-    }
-    if (!Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, Impl->Shaders, Impl->Pipelines)) {
+        !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices) ||
+        !Impl->CompileShadersAndPipelines(Config.ShaderSearchDirectory)) {
         Shutdown();
         return false;
     }
@@ -504,7 +323,6 @@ void Renderer::SetSelectedEntityId(u64 EntityId) noexcept {
     }
 }
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 bool Renderer::RenderFrame(bool CaptureFrame) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
@@ -512,280 +330,59 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     }
 
     ImplState::FrameState F{};
-    bool& DoCapture = F.DoCapture;
-    bool& HasDebugLines = F.HasDebugLines;
-    bool& HasOverlay = F.HasOverlay;
-    core::Vec3& SafeSun = F.SafeSun;
-    u32& PbrInstanceCount = F.PbrInstanceCount;
-    u32& TotalPbrTriangles = F.TotalPbrTriangles;
-    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
-    std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
-    u32& ToonInstanceCount = F.ToonInstanceCount;
-    u32& OutlineInstanceCount = F.OutlineInstanceCount;
-    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
-    bool& RunDepthPrepass = F.RunDepthPrepass;
-    bool& RunSeeThrough = F.RunSeeThrough;
-    bool& RunScreenOcclusion = F.RunScreenOcclusion;
-    RenderToonSettings& ToonConfig = F.ToonConfig;
-    u32& RingSlot = F.RingSlot;
-    u32& ViewW = F.ViewW;
-    u32& ViewH = F.ViewH;
-    CameraData& Camera = F.Camera;
-    u32& ActiveCascadeCount = F.ActiveCascadeCount;
-    core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-    RenderGraphTextureHandle& RenderGraphSceneColor = F.RenderGraphSceneColor;
-    RenderGraphTextureHandle& RenderGraphSceneDepth = F.RenderGraphSceneDepth;
-    RenderGraphBufferHandle& RenderGraphReadback = F.RenderGraphReadback;
-    RenderGraphTextureHandle& RenderGraphViewportColor = F.RenderGraphViewportColor;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    bool& HasSelectionOutline = F.HasSelectionOutline;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
-    RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
-    RenderGraphTextureHandle& RenderGraphLdrTemporary = F.RenderGraphLdrTemporary;
-    RenderGraphTextureHandle& RenderGraphSelectionMask = F.RenderGraphSelectionMask;
-    RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
-    std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
-    RenderGraphTextureHandle& RenderGraphDofColor = F.RenderGraphDofColor;
-    RenderGraphTextureHandle& RenderGraphMotionBlurColor = F.RenderGraphMotionBlurColor;
-    DoCapture = CaptureFrame || Impl->Config.EnableReadback;
+    F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
 
-    // 1. Handle swapchain or DevTools docked viewport resizing BEFORE BeginFrame.
-    if (Impl->RhiDevice.HasSwapchain()) {
-        const u32 SwapW = Impl->RhiDevice.GetSwapchainWidth();
-        const u32 SwapH = Impl->RhiDevice.GetSwapchainHeight();
-        if (SwapW > 0 && SwapH > 0 && (SwapW != Impl->TargetWidth || SwapH != Impl->TargetHeight)) {
-            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
-            // rebuild fails.
-            (void)Impl->RecreateRenderTargets(SwapW, SwapH);
-        }
-    }
-
-    if (Impl->ViewportCompositionMode) {
-        const u32 DesiredW = (Impl->RequestedViewportWidth > 0) ? Impl->RequestedViewportWidth : Impl->TargetWidth;
-        const u32 DesiredH = (Impl->RequestedViewportHeight > 0) ? Impl->RequestedViewportHeight : Impl->TargetHeight;
-        if (DesiredW != Impl->ViewportWidth || DesiredH != Impl->ViewportHeight) {
-            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
-            // rebuild fails.
-            (void)Impl->RecreateViewportTargets(DesiredW, DesiredH);
-        }
-    } else if (Impl->ViewportWidth != Impl->TargetWidth || Impl->ViewportHeight != Impl->TargetHeight) {
-        // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the rebuild
-        // fails.
-        (void)Impl->RecreateViewportTargets(Impl->TargetWidth, Impl->TargetHeight);
-    }
+    // Swapchain and DevTools docked viewport resizes happen BEFORE BeginFrame.
+    Impl->ResizeSwapchainTargetsIfNeeded();
+    Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
 
     if (!Impl->PrepareDebugLinesAndOverlay(F)) {
         return false;
     }
 
-    // 4. Prepare PBR Assets, IBL, and CPU Instance list BEFORE BeginFrame (uses ImmediateSubmit)
-    SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
+    // PBR assets, IBL and the CPU instance list are prepared BEFORE BeginFrame (they use ImmediateSubmit).
+    F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
         : core::Vec3{0.0f, 1.0f, 0.0f};
-
-    PbrInstanceCount = 0;
-    TotalPbrTriangles = 0;
-    HasDoubleSidedInstances = false;
-    ToonInstanceCount = 0;
-    OutlineInstanceCount = 0;
-    HairStencilInstanceCount = 0;
-    RunDepthPrepass = false;
-    RunSeeThrough = false;
-    // Screen-space AO / sun contact shadows; both need the depth prepass.
-    RunScreenOcclusion = false;
-    ToonConfig = Impl->ActiveScene.Toon;
-
+    F.ToonConfig = Impl->ActiveScene.Toon;
     if (!Impl->PreparePbrFrame(F)) {
         return false;
     }
 
-    // 5. Begin RHI Command Recording (waits on InFlightFence for CurrentFrameSlot!)
+    // BeginFrame waits on the in-flight fence of the current frame slot.
     rhi::CommandList Command;
     if (!Impl->RhiDevice.BeginFrame(Command)) {
-        return !DoCapture && Impl->Config.EnableSwapchain;
+        return !F.DoCapture && Impl->Config.EnableSwapchain;
     }
-
-    // Re-check swapchain size if recreated inside BeginFrame
-    if (Impl->RhiDevice.HasSwapchain()) {
-        const u32 SwapW = Impl->RhiDevice.GetSwapchainWidth();
-        const u32 SwapH = Impl->RhiDevice.GetSwapchainHeight();
-        if (SwapW > 0 && SwapH > 0 && (SwapW != Impl->TargetWidth || SwapH != Impl->TargetHeight)) {
-            // Ignored on purpose, as before RendererState.h made it [[nodiscard]]: the frame goes on even when the
-            // rebuild fails.
-            (void)Impl->RecreateRenderTargets(SwapW, SwapH);
-        }
-    }
+    // BeginFrame may have recreated the swapchain.
+    Impl->ResizeSwapchainTargetsIfNeeded();
 
     PLANA_PROFILE_SCOPE("Renderer::RecordFrame");
-    RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % ImplState::FrameRingSlots;
-    ViewW = Impl->ViewportCompositionMode ? Impl->ViewportWidth : Impl->TargetWidth;
-    ViewH = Impl->ViewportCompositionMode ? Impl->ViewportHeight : Impl->TargetHeight;
-
-    Camera = Impl->ActiveScene.Camera;
-    if (ViewH > 0) {
-        Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
-    }
-
+    Impl->SetUpFrameView(F);
     Impl->UploadDebugLinesAndOverlay(F);
-
-    ActiveCascadeCount = 0;
-    UnjitteredViewProj = Camera.ComputeCameraRelativeViewProj();
-
     if (!Impl->UploadPbrFrameData(F)) {
         Impl->RhiDevice.CancelFrame();
         return false;
     }
 
-    Impl->LastStats = RenderFrameStats{};
-    Impl->LastStats.LocalLights = Impl->LightClusters.LastClusterStats.LightCount;
-    Impl->LastStats.LightClustersNonEmpty = Impl->LightClusters.LastClusterStats.NonEmptyClusters;
-    Impl->LastStats.MaxLightsPerCluster = Impl->LightClusters.LastClusterStats.MaxLightsPerCluster;
-    Impl->LastStats.AverageLightsPerCluster = Impl->LightClusters.LastClusterStats.AverageLightsPerNonEmptyCluster;
-    Impl->Graph.Reset();
-
-    RenderGraphSceneColor =
-        Impl->Graph.ImportTexture("SceneColor", Impl->Targets.SceneColor, Impl->Targets.SceneColorState);
-    RenderGraphSceneDepth =
-        Impl->Graph.ImportTexture("SceneDepth", Impl->Targets.SceneDepth, Impl->Targets.SceneDepthState);
-    RenderGraphReadback =
-        Impl->Graph.ImportBuffer("ReadbackStaging", Impl->Targets.ReadbackBuffer, rhi::ResourceState::Undefined);
-
-    RenderGraphViewportColor = Impl->ViewportCompositionMode
-        ? Impl->Graph.ImportTexture("ViewportColor", Impl->Targets.ViewportColor, Impl->Targets.ViewportColorState)
-        : RenderGraphSceneColor;
-    RenderGraphViewportDepth = Impl->ViewportCompositionMode
-        ? Impl->Graph.ImportTexture("ViewportDepth", Impl->Targets.ViewportDepth, Impl->Targets.ViewportDepthState)
-        : RenderGraphSceneDepth;
-    HasSelectionOutline = !SelectedDraws.empty();
-
-    Impl->ImportPbrResources(F);
-    Impl->AddParticleStepPasses(F);
-    Impl->AddCullPasses(F);
-    Impl->AddShadowPasses(F);
-    Impl->AddReflectionProbeCapturePasses(F);
-    Impl->AddPrepassAndOcclusionPasses(F);
-    Impl->AddScreenReflectionPasses(F);
-    Impl->AddOpaquePass(F);
-    Impl->AddOutlineAndSeeThroughPasses(F);
-    Impl->AddVolumetricFogPasses(F);
-    Impl->AddTransparentAndParticlePasses(F);
-    Impl->AddTaaAndDofPasses(F);
-    Impl->AddMotionBlurPass(F);
-    Impl->AddExposureAndBloomPasses(F);
-    Impl->AddToneMapPasses(F);
-
-    if (HasSelectionOutline) {
-        Impl->AddSelectionOutlinePass(F);
-    }
-    if (HasDebugLines) {
-        Impl->AddDebugLinePass(F);
-    }
-    if (Impl->ViewportCompositionMode || HasOverlay) {
-        Impl->AddOverlayCompositionPass(F);
-    }
-
-    if (DoCapture) {
-        Impl->Graph.AddPass(
-            "OffscreenReadbackPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RenderGraphSceneColor, rhi::ResourceState::TransferSource);
-                Builder.WriteBuffer(RenderGraphReadback, rhi::ResourceState::TransferDestination);
-                Builder.MarkSideEffect();
-            },
-            [this](rhi::CommandList& PassCommand) {
-                PassCommand.CopyTextureToBuffer(Impl->Targets.SceneColor, Impl->Targets.ReadbackBuffer);
-            }
-        );
-    }
-
-    if (Impl->RhiDevice.HasSwapchain()) {
-        Impl->Graph.AddPass(
-            "SwapchainPresentBlitPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RenderGraphSceneColor, rhi::ResourceState::TransferSource);
-                Builder.MarkSideEffect();
-            },
-            [this](rhi::CommandList& PassCommand) {
-                PassCommand.BlitToSwapchain(Impl->Targets.SceneColor);
-            }
-        );
-    }
-
+    Impl->BeginFrameGraph(F);
+    Impl->AddFramePasses(F);
     if (!Impl->Graph.Compile()) {
         Impl->RhiDevice.CancelFrame();
         return false;
     }
-
     Impl->Graph.Execute(Command, Impl->RhiDevice);
-
-    Impl->Targets.SceneColorState = Impl->Graph.GetFinalTextureState(RenderGraphSceneColor);
-    Impl->Targets.SceneDepthState = Impl->Graph.GetFinalTextureState(RenderGraphSceneDepth);
-    if (Impl->ViewportCompositionMode) {
-        Impl->Targets.ViewportColorState = Impl->Graph.GetFinalTextureState(RenderGraphViewportColor);
-        Impl->Targets.ViewportDepthState = Impl->Graph.GetFinalTextureState(RenderGraphViewportDepth);
-    }
-    if (RenderGraphHdrColor.IsValid()) {
-        Impl->Targets.HdrColorState = Impl->Graph.GetFinalTextureState(RenderGraphHdrColor);
-    }
-    if (RenderGraphVelocity.IsValid()) {
-        Impl->Targets.VelocityState = Impl->Graph.GetFinalTextureState(RenderGraphVelocity);
-    }
-    if (RenderGraphShadowArray.IsValid()) {
-        Impl->Shadows.ShadowArrayState = Impl->Graph.GetFinalTextureState(RenderGraphShadowArray);
-    }
-    if (RenderGraphLocalShadowAtlas.IsValid()) {
-        Impl->Shadows.LocalShadowAtlasState = Impl->Graph.GetFinalTextureState(RenderGraphLocalShadowAtlas);
-    }
-    if (RenderGraphLdrTemporary.IsValid() && RenderGraphLdrTemporary != RenderGraphViewportColor) {
-        Impl->Targets.LdrTemporaryState = Impl->Graph.GetFinalTextureState(RenderGraphLdrTemporary);
-    }
-    if (RenderGraphSelectionMask.IsValid()) {
-        Impl->Targets.SelectionMaskState = Impl->Graph.GetFinalTextureState(RenderGraphSelectionMask);
-    }
-    if (F.RenderGraphParticleReactive.IsValid()) {
-        Impl->Targets.ParticleReactiveState = Impl->Graph.GetFinalTextureState(F.RenderGraphParticleReactive);
-    }
-    if (RenderGraphPrepassDepth.IsValid()) {
-        Impl->Targets.PrepassDepthState = Impl->Graph.GetFinalTextureState(RenderGraphPrepassDepth);
-    }
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        if (RenderGraphScreenOcclusion[Index].IsValid()) {
-            Impl->Targets.ScreenOcclusionStates[Index] =
-                Impl->Graph.GetFinalTextureState(RenderGraphScreenOcclusion[Index]);
-        }
-        if (F.RenderGraphScreenReflection[Index].IsValid()) {
-            Impl->Targets.ScreenReflectionStates[Index] =
-                Impl->Graph.GetFinalTextureState(F.RenderGraphScreenReflection[Index]);
-        }
-    }
-    if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-        Impl->Targets.PrepassNormalRoughnessState =
-            Impl->Graph.GetFinalTextureState(F.RenderGraphPrepassNormalRoughness);
-    }
-    if (RenderGraphDofColor.IsValid()) {
-        Impl->Targets.DofColorState = Impl->Graph.GetFinalTextureState(RenderGraphDofColor);
-    }
-    if (RenderGraphMotionBlurColor.IsValid()) {
-        Impl->Targets.MotionBlurColorState = Impl->Graph.GetFinalTextureState(RenderGraphMotionBlurColor);
-    }
-    Impl->StoreBloomChainStates(Impl->Targets.BloomChain, F.BloomFrame);
-    Impl->StoreBloomChainStates(Impl->Targets.DiffusionChain, F.DiffusionFrame);
-    Impl->StoreReflectionProbeStates(F);
+    Impl->StoreFinalResourceStates(F);
 
     if (!Impl->RhiDevice.EndFrame(Command)) {
         return false;
     }
 
-    if (DoCapture) {
+    if (F.DoCapture) {
         Impl->RhiDevice.WaitIdle();
-        Impl->LastFrameCaptured = true;
-    } else {
-        Impl->LastFrameCaptured = false;
     }
-
+    Impl->LastFrameCaptured = F.DoCapture;
     Impl->LastStats.GpuFrameTimeMs = Impl->RhiDevice.GetLastGpuFrameTimeMs();
     ++Impl->RenderedFrames;
     return true;

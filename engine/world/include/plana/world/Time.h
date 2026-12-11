@@ -6,6 +6,7 @@
 
 #include <string_view>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
 namespace plana::world {
@@ -17,9 +18,9 @@ struct FixedTime {
     // Number of this tick, counted from 0 since the runtime started.
     u64 Tick = 0;
     // The fixed step, unscaled (RuntimeConfig::FixedTimestepSec).
-    f64 StepSec = 1.0 / 60.0;
+    f64 StepSec = core::DefaultFixedTickSec;
     // Simulated seconds this tick advances: StepSec * Speed. 0 on a paused tick (systems still run, nothing moves).
-    f64 DeltaSec = 1.0 / 60.0;
+    f64 DeltaSec = core::DefaultFixedTickSec;
     // Simulation speed of this tick: 0 paused, below 1 slow motion, 1 normal.
     f64 Speed = 1.0;
     // The tick plays at wall-clock speed (not paused, slow, fast forward or replay catch-up): only such ticks are

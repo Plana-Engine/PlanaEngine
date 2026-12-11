@@ -110,7 +110,7 @@ f64 FrameInterpolationAlpha(const RenderExtractWorld& ActiveWorld) {
 }
 
 // The pose Entity is drawn at: its GlobalTransform blended from where it was when the latest tick started
-// (GlobalTransformRuntimeComponent) by InterpolationAlpha, so a 144 Hz screen over 60 Hz ticks moves evenly.
+// (GlobalTransformRuntimeComponent) by InterpolationAlpha, so a screen faster than the tick rate moves evenly.
 // The tick pose as is when the frame shows the latest tick, when the entity has no record from right before that tick
 // (spawned by it, restored world), or when it jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
 world::GlobalTransformComponent ResolveDrawTransform(
@@ -272,6 +272,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .Type = render::RenderLocalLightType::Spot,
                     .WorldPosition = Transform.Position,
                     .Direction = Transform.GetForward(),
+                    .Right = Transform.GetRight(),
                     .Color = Light.Color,
                     .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
@@ -280,6 +281,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CastShadows = Light.CastShadows,
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
+                    .CookieTexturePath = Light.CookieTexturePath,
                     .EntityId = Entity.Pack64(),
                 }
             );

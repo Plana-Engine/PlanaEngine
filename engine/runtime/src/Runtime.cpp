@@ -435,7 +435,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->ActiveWorld.SetResource(world::ActiveCamera{});
         Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
-            const u32 Prefill = audio::AudioPacerConfig{}.TargetBufferedFrames;
+            const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.FixedTimestepSec);
             if (const core::Result<void> Device = Self->Audio.StartDevice(Self->Config.AudioDeviceRingFrames, Prefill);
                 !Device) {
                 PLANA_LOG_WARN(Runtime, "No audio output, ticks follow the OS clock: {}", Device.error().Message);

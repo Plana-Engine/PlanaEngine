@@ -1613,6 +1613,14 @@ TEST_CASE("engine_rebuild_restart only works when the DevTools AI chat can carry
         CHECK(std::ranges::any_of(Tools, [](const plana::agent::AgentToolSpecification& Tool) {
             return Tool.Name == "engine_rebuild_restart" && Tool.Kind == plana::agent::AgentToolKind::Control;
         }));
+        // Every listed tool carries its handler, and each name is listed once.
+        CHECK(std::ranges::all_of(Tools, [](const plana::agent::AgentToolSpecification& Tool) {
+            return Tool.Run != nullptr;
+        }));
+        std::vector<std::string_view> Names(Tools.size());
+        std::ranges::transform(Tools, Names.begin(), &plana::agent::AgentToolSpecification::Name);
+        std::ranges::sort(Names);
+        CHECK(std::ranges::adjacent_find(Names) == Names.end());
     }
 }
 

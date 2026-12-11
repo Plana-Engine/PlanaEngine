@@ -1,11 +1,13 @@
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -262,7 +264,7 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
     LaunchFlag{
         .Name = "--frame-rate",
         .ValueName = "<HZ>",
-        .Help = "Headless frames per second on the deterministic clock (default: the 60 Hz tick rate).\n"
+        .Help = "Headless frames per second on the deterministic clock (default: the tick rate).\n"
                 "Another rate draws frames between ticks interpolated; --write-movie plays at it",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = true,
@@ -347,7 +349,7 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Name = "--write-movie",
         .ValueName = "<DIR>",
         .Help = "Offline movie on the deterministic clock: <DIR>/frame_NNNNNN.png + audio.wav\n"
-                "+ movie.json, headless (renders; --frames default 900 = 15 s).\n"
+                "+ movie.json, headless (renders; --frames default: 15 s of frames).\n"
                 "MP4: python scripts/encode_movie.py <DIR>",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
@@ -508,7 +510,9 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
             );
         }
         if (!Options.Frames.has_value()) {
-            Options.Frames = DefaultMovieFrames;
+            const f64 MovieRateHz = Options.FrameRateHz > 0u ? static_cast<f64>(Options.FrameRateHz)
+                                                             : static_cast<f64>(core::DefaultFixedTickHz);
+            Options.Frames = static_cast<u64>(std::llround(DefaultMovieDurationSec * MovieRateHz));
         }
         if (*Options.Frames == 0) {
             return core::Fail(core::ErrorCode::Refused, "--write-movie needs --frames of at least 1");

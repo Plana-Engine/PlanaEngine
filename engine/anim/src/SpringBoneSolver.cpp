@@ -37,9 +37,9 @@ core::Json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
          }},
         {"inertia",
          {
-             {"clamp_distance_m", Params.InertiaClampDistanceM},
-             {"clamp_angle_deg", Params.InertiaClampAngleDeg},
-             {"teleport_reset_distance_m", Params.TeleportResetDistanceM},
+             {"clamp_speed_mps", Params.InertiaClampSpeedMps},
+             {"clamp_turn_rate_deg_per_sec", Params.InertiaClampTurnRateDegPerSec},
+             {"teleport_reset_speed_mps", Params.TeleportResetSpeedMps},
              {"max_tail_speed_mps", Params.MaxTailSpeedMps},
              {"anchor_inertia_scale", Params.AnchorInertiaScale},
          }},
@@ -191,9 +191,16 @@ core::Result<SpringBoneTuningParams> ParseParamsFromJson(const core::Json& Root)
         Reader.Float(*Multipliers, "multipliers", "side_share", 0.0f, 1.0f, Parsed.SideShare);
     }
     if (const core::Json* Inertia = Reader.Find(Root, "inertia"); Inertia != nullptr) {
-        Reader.Float(*Inertia, "inertia", "clamp_distance_m", 0.0f, 100.0f, Parsed.InertiaClampDistanceM);
-        Reader.Float(*Inertia, "inertia", "clamp_angle_deg", 0.0f, 180.0f, Parsed.InertiaClampAngleDeg);
-        Reader.Float(*Inertia, "inertia", "teleport_reset_distance_m", 0.0f, 1.0e6f, Parsed.TeleportResetDistanceM);
+        Reader.Float(*Inertia, "inertia", "clamp_speed_mps", 0.0f, 1.0e4f, Parsed.InertiaClampSpeedMps);
+        Reader.Float(
+            *Inertia,
+            "inertia",
+            "clamp_turn_rate_deg_per_sec",
+            0.0f,
+            1.0e5f,
+            Parsed.InertiaClampTurnRateDegPerSec
+        );
+        Reader.Float(*Inertia, "inertia", "teleport_reset_speed_mps", 0.0f, 1.0e8f, Parsed.TeleportResetSpeedMps);
         Reader.Float(*Inertia, "inertia", "max_tail_speed_mps", 0.01f, 1000.0f, Parsed.MaxTailSpeedMps);
         Reader.Float(*Inertia, "inertia", "anchor_inertia_scale", 0.0f, 1.0f, Parsed.AnchorInertiaScale);
     }
@@ -431,7 +438,10 @@ core::Result<void> SpringBoneTuningStore::FromJson(const core::Json& Root) {
     return {};
 }
 
-bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
+core::Result<void> SpringBoneTuningStore::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalPath
+) const {
     const std::string Dump = core::ToCanonicalJsonText(SerializeParamsToJson(Params));
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }
@@ -871,6 +881,8 @@ void StepSpringBones(
     const u32 StepCount = TickCount * std::max(1u, Tuning.Substeps);
     const f32 SubstepDeltaSec = (StepCount > 0u) ? (DeltaSec / static_cast<f32>(StepCount)) : 0.0f;
     const f32 TickCountF = static_cast<f32>(TickCount);
+    // Time the ticks simulated now cover (a hitch beyond MaxCatchUpTicks counts as MaxCatchUpTicks ticks).
+    const f32 SimulatedSec = TickCountF * TickDeltaSec;
 
     const f32 RawScale = std::abs(Input.EntityUniformScale);
     const f32 EntityScale = (std::isfinite(RawScale) && RawScale > 1.0e-4f) ? RawScale : 1.0f;
@@ -883,7 +895,7 @@ void StepSpringBones(
         const core::DVec3 RootDelta = Input.EntityWorldPosition.OffsetFrom(Sim.PreviousEntityWorldPosition);
         const f64 RootDistance = std::sqrt(glm::dot(RootDelta, RootDelta));
         if (!std::isfinite(RootDistance) ||
-            RootDistance > static_cast<f64>(Tuning.TeleportResetDistanceM) * static_cast<f64>(TickCountF)) {
+            RootDistance > static_cast<f64>(Tuning.TeleportResetSpeedMps) * static_cast<f64>(SimulatedSec)) {
             ResetSpringBoneSimulation(Sim);
         } else {
             core::Vec3 WorldShift{
@@ -892,7 +904,7 @@ void StepSpringBones(
                 static_cast<f32>(-RootDelta.z),
             };
             const f32 RootDistanceF = static_cast<f32>(RootDistance);
-            const f32 MaxDistance = Tuning.InertiaClampDistanceM * TickCountF;
+            const f32 MaxDistance = Tuning.InertiaClampSpeedMps * SimulatedSec;
             if (RootDistanceF > MaxDistance) {
                 WorldShift *= (RootDistanceF > 0.0f) ? (MaxDistance / RootDistanceF) : 0.0f;
             }
@@ -909,7 +921,7 @@ void StepSpringBones(
                     RelativeRotation = -RelativeRotation;
                 }
                 const f32 Angle = 2.0f * std::acos(std::clamp(RelativeRotation.w, -1.0f, 1.0f));
-                const f32 MaxAngle = glm::radians(Tuning.InertiaClampAngleDeg) * TickCountF;
+                const f32 MaxAngle = glm::radians(Tuning.InertiaClampTurnRateDegPerSec) * SimulatedSec;
                 if (Angle > MaxAngle) {
                     RelativeRotation = (Angle > 1.0e-6f)
                         ? glm::normalize(

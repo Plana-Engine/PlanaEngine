@@ -97,8 +97,10 @@ core::Result<core::Json> AgentDispatcher::HandleReplay(std::string_view Action, 
             return core::Fail(std::move(Built).error());
         }
         const core::Json Recording = *std::move(Built);
-        if (!TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording))) {
-            return core::Fail(core::ErrorCode::IoFailed, std::format("failed to write '{}'", Path));
+        if (core::Result<void> Written =
+                TargetRuntime.GetVfs().WriteTextAtomic(Path, core::ToCanonicalJsonText(Recording));
+            !Written) {
+            return core::Fail(std::move(Written).error().WithContext("input recording"));
         }
         const u64 TickCount = Recording["tick_count"].AsU64().value_or(0);
         const f64 TimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);

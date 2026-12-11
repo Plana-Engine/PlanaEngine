@@ -429,7 +429,9 @@ core::Vec2 InputActionMap::CombineLook(
     if (!Bindings.CameraLook) {
         return core::Vec2{0.0f, 0.0f};
     }
-    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * 60.0f) : 1.0f;
+    // GamepadLookSensitivity is the look a full stick gives per 1/LookReferenceHz s, so it turns as fast at any rate.
+    constexpr f32 LookReferenceHz = 60.0f;
+    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
     core::Vec2 CombinedLook =
         Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DeltaScale);
     if (GamepadCurve.InvertLookY) {
@@ -687,8 +689,9 @@ core::Result<void> InputActionMap::LoadFromFile(const VirtualFileSystem& Vfs, st
 }
 
 core::Result<void> InputActionMap::SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath) const {
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing '{}'", LogicalOrPhysicalPath));
+    if (core::Result<void> Written = Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("input bindings"));
     }
     return {};
 }

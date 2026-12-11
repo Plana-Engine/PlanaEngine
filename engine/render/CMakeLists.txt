@@ -12,6 +12,8 @@ add_library(plana_render STATIC
     src/Renderer.cpp
     src/RendererCulling.cpp
     src/RendererDebugOverlay.cpp
+    src/RendererFrame.cpp
+    src/RendererInitialize.cpp
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPostProcess.cpp

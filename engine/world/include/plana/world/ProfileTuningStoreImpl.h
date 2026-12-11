@@ -182,10 +182,7 @@ core::Result<void> ProfileTuningStore<Traits>::SaveToFile(
     std::string_view LogicalOrPhysicalPath
 ) const {
     const std::string Dump = core::ToCanonicalJsonText(ToJson());
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing '{}'", LogicalOrPhysicalPath));
-    }
-    return {};
+    return Vfs.WriteTextAtomic(LogicalOrPhysicalPath, Dump);
 }
 
 template <typename Traits>

@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -422,7 +423,7 @@ struct AnimationChannelBinaryDescription {
 static_assert(sizeof(AnimationChannelBinaryDescription) == 24, "AnimationChannelBinaryDescription must be 24 bytes");
 
 struct AudioHeaderBinaryDescription {
-    u32 SampleRateHz = 48000;
+    u32 SampleRateHz = core::AudioSampleRateHz;
     u16 ChannelCount = 1;
     u8 EncodingKind = 0;  // AudioEncodingKind: 0=PCM16, 1=ADPCM, 2=RawOpus
     u8 IsStreaming = 0;
@@ -453,7 +454,6 @@ enum class AudioEncodingKind : u8 {
     RawOpus = 2,
 };
 
-inline constexpr u32 PaudioSampleRate = 48000u;
 inline constexpr u32 PaudioOpusFramesPerPacket = 960u;  // 20 ms at 48 kHz
 inline constexpr u32 PaudioSeekIntervalPackets = 50u;  // one seek entry per second
 inline constexpr u32 PaudioPreRollMs = 80u;

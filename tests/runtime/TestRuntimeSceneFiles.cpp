@@ -73,7 +73,7 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
 
     // A folder where the file should go cannot be written over.
     Engine.ClearWorldScene();
-    CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "failed to write");
+    CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "atomic write failed");
     REQUIRE_FALSE(Engine.SaveTuning("engine://scenes"));
     Engine.Shutdown();
 }

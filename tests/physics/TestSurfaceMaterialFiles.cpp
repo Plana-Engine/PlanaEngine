@@ -22,6 +22,10 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
     plana::physics::SurfaceMaterialTable Loaded;
     REQUIRE(Loaded.LoadFromFile(Vfs, "engine://config/surfaces.json"));
     CHECK(Loaded.Get(plana::physics::SurfaceType::Ice).Friction == Catch::Approx(0.07f));
+    const plana::core::Result<void> Unmounted = Table.SaveToFile(Vfs, "surfaces.json");
+    REQUIRE_FALSE(Unmounted);
+    CHECK(Unmounted.error().Code == ErrorCode::Refused);
+    CHECK_THAT(Unmounted.error().Message, ContainsSubstring("surface config: 'surfaces.json' names no mount"));
 
     const plana::core::Result<void> Missing = Loaded.LoadFromFile(Vfs, "engine://config/missing.json");
     REQUIRE_FALSE(Missing);
