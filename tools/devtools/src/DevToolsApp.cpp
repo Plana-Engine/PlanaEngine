@@ -295,6 +295,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
                 break;
             }
             case core::FieldKind::Array:
+            case core::FieldKind::Object:
                 AnyEdited |= DrawListFieldAsJsonText(Field, RawInstance, CurrentValue);
                 break;
             case core::FieldKind::Enum:

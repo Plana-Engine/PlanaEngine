@@ -1,0 +1,312 @@
+#include <algorithm>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "TestConsoleSilence.h"
+#include "TestUiFiles.h"
+#include "plana/core/Json.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+using Catch::Approx;
+
+namespace {
+
+core::Json ParseJson(std::string_view Text) {
+    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    REQUIRE(Parsed.has_value());
+    return Parsed.value_or(core::Json());
+}
+
+struct TextTestWorld {
+    ui::UiWorld Ui;
+
+    explicit TextTestWorld(u32 AtlasSizePixels = 2048)
+        : Ui(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader(), .GlyphAtlasSizePixels = AtlasSizePixels}) {
+        REQUIRE(ui::RegisterUi(Ui));
+        // A root fills the display; its children keep the size of their text.
+        ui::NodeComponent RootNode{};
+        RootNode.Width = ui::UiLength::Percent(100.0f);
+        RootNode.Height = ui::UiLength::Percent(100.0f);
+        RootNode.FlexDirection = ui::UiFlexDirection::Column;
+        RootNode.AlignItems = ui::UiAlignItems::FlexStart;
+        Root = Ui.GetWorld().Spawn();
+        Ui.GetWorld().AddOrReplace<ui::NodeComponent>(Root, RootNode);
+    }
+
+    world::EntityId Root{};
+
+    world::World& Entities() {
+        return Ui.GetWorld();
+    }
+
+    void SetStrings(const char* JsonText) {
+        const core::Json Parsed = ParseJson(JsonText);
+        core::Result<ui::UiStringTable> Table = ui::UiStringTable::FromJson(Parsed);
+        REQUIRE(Table);
+        Entities().SetResource(std::move(*Table));
+    }
+
+    // A text node in the root column; Width none: as wide as its text.
+    world::EntityId SpawnText(
+        const std::string& Key,
+        std::optional<f32> WidthPixels = std::nullopt,
+        ui::TextLayoutComponent Layout = {},
+        ui::UiTextArgs Args = {}
+    ) {
+        world::World& Target = Entities();
+        ui::NodeComponent Node{};
+        if (WidthPixels) {
+            Node.Width = ui::UiLength::Px(*WidthPixels);
+        }
+        const world::EntityId Entity = Target.Spawn();
+        Target.AddOrReplace<ui::NodeComponent>(Entity, Node);
+        Target.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Target.MakeRef(Root)});
+        Target.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key, .Args = std::move(Args)});
+        Target.AddOrReplace<ui::TextLayoutComponent>(Entity, Layout);
+        return Entity;
+    }
+
+    void Update() {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
+        ));
+    }
+
+    const ui::TextRuntimeComponent& Laid(world::EntityId Entity) {
+        const auto* Found = Entities().TryGet<ui::TextRuntimeComponent>(Entity);
+        REQUIRE(Found != nullptr);
+        return *Found;
+    }
+
+    const ui::NodeRuntimeComponent& Placed(world::EntityId Entity) {
+        const auto* Found = Entities().TryGet<ui::NodeRuntimeComponent>(Entity);
+        REQUIRE(Found != nullptr);
+        return *Found;
+    }
+};
+
+f32 LeftmostGlyph(const ui::TextRuntimeComponent& Text) {
+    f32 Left = 1.0e9f;
+    for (const core::UiQuad& Glyph : Text.Glyphs) {
+        Left = std::min(Left, Glyph.Min.x);
+    }
+    return Left;
+}
+
+f32 RightmostGlyph(const ui::TextRuntimeComponent& Text) {
+    f32 Right = -1.0e9f;
+    for (const core::UiQuad& Glyph : Text.Glyphs) {
+        Right = std::max(Right, Glyph.Min.x + Glyph.Size.x);
+    }
+    return Right;
+}
+
+}  // namespace
+
+TEST_CASE("Text args read and write as an object of strings, numbers and booleans", "[ui][text]") {
+    const core::Json Parsed = ParseJson(R"({"ammo": 12, "name": "레아", "ready": true})");
+    core::Result<ui::UiTextArgs> Read = core::FieldCodec<ui::UiTextArgs>::FromJson(Parsed);
+    REQUIRE(Read);
+    const ui::UiTextArgs& Args = *Read;
+    REQUIRE(Args.Values.size() == 3u);
+    CHECK(Args.Values[0].first == "ammo");
+    CHECK(ui::UiTextArgs::FormatValue(*Args.Find("ammo")) == "12");
+    CHECK(ui::UiTextArgs::FormatValue(*Args.Find("name")) == "레아");
+    CHECK(ui::UiTextArgs::FormatValue(*Args.Find("ready")) == "true");
+    CHECK(ui::UiTextArgs::FormatValue(core::Json(1.5)) == "1.5");
+    CHECK(core::FieldCodec<ui::UiTextArgs>::ToJson(Args) == Parsed);
+
+    const core::Json Nested = ParseJson(R"({"list": [1, 2]})");
+    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(Nested));
+    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
+
+    // Text has no field for the words themselves: only a key and its arguments.
+    const core::TypeDescriptor& Text = ui::TextComponent::DescribeType();
+    REQUIRE(Text.Fields.size() == 2u);
+    CHECK(Text.Fields[0].JsonKey == "key");
+    CHECK(Text.Fields[1].JsonKey == "args");
+}
+
+TEST_CASE("Text reads its string from the string table and fills in its arguments", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"hud.ammo": "탄약 {ammo} / {max}", "hud.unknown": "{missing} 남음"})");
+    ui::UiTextArgs Args;
+    Args.Set("ammo", core::Json(12));
+    Args.Set("max", core::Json(30));
+    const world::EntityId Ammo = Test.SpawnText("hud.ammo", std::nullopt, {}, Args);
+    const world::EntityId Unknown = Test.SpawnText("hud.unknown");
+    const world::EntityId Missing = Test.SpawnText("hud.not_in_table");
+    Test.Update();
+    CHECK(Test.Laid(Ammo).String == "탄약 12 / 30");
+    CHECK(Test.Laid(Unknown).String == "{missing} 남음");
+    CHECK(Test.Laid(Missing).String == "hud.not_in_table");
+
+    Test.Entities().TryGet<ui::TextComponent>(Ammo)->Args.Set("ammo", core::Json(11));
+    Test.Update();
+    CHECK(Test.Laid(Ammo).String == "탄약 11 / 30");
+
+    const core::Json Bad = ParseJson(R"({"hud.count": 3})");
+    CHECK_FALSE(ui::UiStringTable::FromJson(Bad));
+}
+
+TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(
+        R"({"line": "PlanaEngine 엔진 2026", "long": "한글 English 섞인 긴 문장은 상자 너비에서 줄을 바꾼다 12345"})"
+    );
+    const world::EntityId Line = Test.SpawnText("line");
+    const world::EntityId Long = Test.SpawnText("long", 240.0f);
+    Test.Update();
+
+    const ui::TextRuntimeComponent& One = Test.Laid(Line);
+    CHECK(One.LineCount == 1u);
+    CHECK(One.Glyphs.size() == 17u);
+    // TextFont default: 32 px, lines 1.25 em apart.
+    CHECK(One.SizePixels.y == Approx(40.0f));
+    CHECK(Test.Placed(Line).SizePixels.x >= One.SizePixels.x);
+    CHECK(Test.Placed(Line).SizePixels.x <= One.SizePixels.x + 1.0f);
+    CHECK(Test.Placed(Line).SizePixels.y == Approx(40.0f));
+
+    const ui::TextRuntimeComponent& Wrapped = Test.Laid(Long);
+    CHECK(Wrapped.LineCount >= 3u);
+    CHECK(Wrapped.SizePixels.x <= 241.0f);
+    CHECK(Test.Placed(Long).SizePixels.y == Approx(40.0f * static_cast<f32>(Wrapped.LineCount)));
+    for (const core::UiQuad& Glyph : Wrapped.Glyphs) {
+        // Quads carry the distance field's margin (a sixth of an em) beyond the outline.
+        CHECK(Glyph.Min.x >= -6.0f);
+        CHECK(Glyph.Min.x + Glyph.Size.x <= 247.0f);
+        CHECK(Glyph.UvMin.x >= 0.0f);
+        CHECK(Glyph.UvMax.y <= 1.0f);
+    }
+}
+
+TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks or nowhere", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"words": "alpha beta", "hangul": "가나다라마바사아자차카타", "lines": "첫 줄\n\n셋째 줄"})");
+    // Narrower than "alpha beta", wider than "alpha b".
+    const world::EntityId ByWord = Test.SpawnText("words", 130.0f);
+    const world::EntityId ByCharacter =
+        Test.SpawnText("words", 130.0f, ui::TextLayoutComponent{.LineBreak = ui::UiLineBreak::AnyCharacter});
+    const world::EntityId NoWrap =
+        Test.SpawnText("words", 40.0f, ui::TextLayoutComponent{.LineBreak = ui::UiLineBreak::NoWrap});
+    const world::EntityId Hangul = Test.SpawnText("hangul", 130.0f);
+    const world::EntityId Lines = Test.SpawnText("lines");
+    Test.Update();
+
+    // "alpha" | "beta" against "alpha b" | "eta".
+    CHECK(Test.Laid(ByWord).LineCount == 2u);
+    CHECK(Test.Laid(ByCharacter).LineCount == 2u);
+    CHECK(Test.Laid(ByCharacter).SizePixels.x > Test.Laid(ByWord).SizePixels.x);
+    CHECK(Test.Laid(NoWrap).LineCount == 1u);
+    CHECK(Test.Laid(Hangul).LineCount >= 3u);
+    CHECK(Test.Laid(Lines).LineCount == 3u);
+}
+
+TEST_CASE("TextLayout aligns lines left, center and right", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"score": "점수 1,234"})");
+    const world::EntityId Left = Test.SpawnText("score", 600.0f);
+    const world::EntityId Center =
+        Test.SpawnText("score", 600.0f, ui::TextLayoutComponent{.Justify = ui::UiJustifyText::Center});
+    const world::EntityId Right =
+        Test.SpawnText("score", 600.0f, ui::TextLayoutComponent{.Justify = ui::UiJustifyText::Right});
+    Test.Update();
+
+    const f32 Width = Test.Laid(Left).SizePixels.x;
+    REQUIRE(Width > 50.0f);
+    REQUIRE(Width < 600.0f);
+    CHECK(LeftmostGlyph(Test.Laid(Left)) < 8.0f);
+    CHECK(LeftmostGlyph(Test.Laid(Center)) - LeftmostGlyph(Test.Laid(Left)) == Approx((600.0f - Width) * 0.5f));
+    CHECK(LeftmostGlyph(Test.Laid(Right)) - LeftmostGlyph(Test.Laid(Left)) == Approx(600.0f - Width));
+    CHECK(RightmostGlyph(Test.Laid(Right)) > 590.0f);
+}
+
+TEST_CASE("Text scales with UiScale and its font size", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"label": "체력"})");
+    const world::EntityId Label = Test.SpawnText("label");
+    Test.Update();
+    const f32 Width = Test.Laid(Label).SizePixels.x;
+
+    Test.Entities().AddOrReplace<ui::TextFontComponent>(Label, ui::TextFontComponent{.SizePixels = 64.0f});
+    Test.Update();
+    CHECK(Test.Laid(Label).SizePixels.x == Approx(Width * 2.0f));
+
+    // Half the reference resolution: half the pixels.
+    REQUIRE(Test.Ui.Update(ui::UiFrameOptions{.DeltaSec = 0.0, .DisplayWidthPixels = 960, .DisplayHeightPixels = 540}));
+    CHECK(Test.Laid(Label).SizePixels.x == Approx(Width));
+    CHECK(Test.Laid(Label).SizePixels.y == Approx(40.0f));
+}
+
+TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font", "[ui][text]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    TextTestWorld Test;
+    Test.SetStrings(R"({"label": "Missing 폰트 42"})");
+    const world::EntityId Label = Test.SpawnText("label");
+    Test.Entities().AddOrReplace<ui::TextFontComponent>(
+        Label,
+        ui::TextFontComponent{.Font = "engine://fonts/missing/Missing.otf"}
+    );
+    Test.Update();
+    CHECK(Test.Laid(Label).LineCount == 1u);
+    CHECK(Test.Laid(Label).Glyphs.size() == 11u);
+    CHECK(Test.Ui.Inspect()["fonts"].AsU64().value_or(0) == 2u);
+}
+
+TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][text]") {
+    // Room for a few dozen glyphs: new syllables every frame fill it within a few frames.
+    TextTestWorld Test(320);
+    const world::EntityId Label = Test.SpawnText("text");
+    const std::u8string Syllables =
+        u8"가나다라마바사아자차카타파하거너더러머버서어저처커터퍼허고노도로모보소오조초코토포호";
+    // Each Hangul syllable is three UTF-8 bytes.
+    const usize SyllableCount = Syllables.size() / 3u;
+    usize LastGlyphCount = 0;
+    bool Emptied = false;
+    for (usize Frame = 0; Frame * 6u + 6u <= SyllableCount && !Emptied; ++Frame) {
+        const std::u8string Six = Syllables.substr(Frame * 18u, 18u);
+        ui::UiStringTable Table;
+        Table.Strings["text"] = std::string(Six.begin(), Six.end());
+        Test.Entities().SetResource(std::move(Table));
+        Test.Update();
+        // Every glyph of the frame is drawn, whether or not the atlas was emptied for it.
+        CHECK(Test.Laid(Label).Glyphs.size() == 6u);
+        const usize GlyphCount = Test.Ui.Inspect()["atlas_glyphs"].AsU64().value_or(0);
+        Emptied = GlyphCount < LastGlyphCount;
+        LastGlyphCount = GlyphCount;
+    }
+    CHECK(Emptied);
+    for (const core::UiQuad& Glyph : Test.Laid(Label).Glyphs) {
+        CHECK(Glyph.UvMin.x >= 0.0f);
+        CHECK(Glyph.UvMax.x <= 1.0f);
+        CHECK(Glyph.UvMax.y <= 1.0f);
+    }
+}
+
+TEST_CASE("A Text node lays out no children and its text draws over its background", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"label": "확인"})");
+    const world::EntityId Label = Test.SpawnText("label");
+    Test.Entities().AddOrReplace<ui::BackgroundColorComponent>(Label, ui::BackgroundColorComponent{});
+    const world::EntityId Child = Test.Entities().Spawn();
+    Test.Entities().AddOrReplace<ui::NodeComponent>(Child, ui::NodeComponent{});
+    Test.Entities().AddOrReplace<ui::BackgroundColorComponent>(Child, ui::BackgroundColorComponent{});
+    Test.Entities().AddOrReplace<world::ChildOfComponent>(
+        Child,
+        world::ChildOfComponent{.Parent = Test.Entities().MakeRef(Label)}
+    );
+    Test.Update();
+    const core::UiDrawList& List = Test.Ui.GetDrawList();
+    REQUIRE(List.Commands.size() == 2u);
+    CHECK(List.Commands[0].Kind == core::UiShapeKind::Rect);
+    CHECK(List.Commands[1].Kind == core::UiShapeKind::SdfText);
+    CHECK(List.Commands[1].IndexCount == 2u * 6u);
+}

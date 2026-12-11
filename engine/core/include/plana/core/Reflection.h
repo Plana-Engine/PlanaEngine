@@ -63,6 +63,8 @@ enum class FieldKind : u8 {
     Enum = 14,
     // A list (std::vector) of one of the kinds above; FieldDescriptor::ElementKind names which.
     Array = 15,
+    // Named values (a JSON object of strings, numbers or booleans), such as the arguments of a UI text.
+    Object = 16,
 };
 
 struct EnumEntry {

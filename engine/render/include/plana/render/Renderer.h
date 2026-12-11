@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -135,6 +136,11 @@ public:
 
     // Submits one layer's 2D draw list for the next frame (each frame draws the lists submitted since the last).
     void SetUiDrawList(UiDrawLayer Layer, core::UiDrawList DrawList);
+    // A one-channel texture the game UI samples (its glyph atlas), kept until the renderer shuts down. Returns its
+    // bindless index for UiDrawCommand::BindlessTextureIndex, or core::UiNoTexture when the GPU refuses it.
+    [[nodiscard]] u32 CreateUiTexture(u32 Width, u32 Height);
+    // Replaces every pixel (Width x Height bytes, rows top to bottom) of a texture CreateUiTexture made.
+    [[nodiscard]] bool UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels);
 
     // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
     // texture (GetViewportBindlessTextureIndex) while the UI draw list renders the full DevTools UI.

@@ -288,6 +288,8 @@ set(EXTERNAL_NAMES
     "SampleCmpLevelZero"  # Slang texture method
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
+    "YGNodeHasMeasureFunc" "YGNodeSetMeasureFunc"  # Yoga
+    "FT_Init_FreeType"  # FreeType
     "MultiByteToWideChar" "WideCharToMultiByte" "InitializeProcThreadAttributeList" "UpdateProcThreadAttribute"
     "DeleteProcThreadAttributeList" "WinSock2"  # Win32
     "DbgHelp" "WinDbg" "SymFromAddr" "SymGetLineFromAddr64" "MaxNameLen" "AddrPC" "AddrFrame" "AddrStack"
