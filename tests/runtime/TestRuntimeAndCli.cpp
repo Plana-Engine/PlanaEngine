@@ -160,13 +160,14 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     std::vector<std::string> Recorded;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
-    const std::array<SystemStage, 8> AllStages = {
+    const std::array<SystemStage, 9> AllStages = {
         SystemStage::Input,
         SystemStage::PrePhysics,
         SystemStage::Physics,
         SystemStage::TransformSync,
         SystemStage::PostPhysics,
         SystemStage::Animation,
+        SystemStage::StateTransition,
         SystemStage::RenderSync,
         SystemStage::Render,
     };
@@ -223,6 +224,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         "TransformSync",
         "PostPhysics",
         "Animation",
+        "StateTransition",
         "BeforeRender",
     };
     REQUIRE(Recorded.size() == 10 * FrameOrder.size());
@@ -584,6 +586,10 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_animated_transforms",
             "particles.step"
         }
+    );
+    CHECK(
+        Systems.GetStageOrder(SystemStage::StateTransition) ==
+        Names{"gameplay.state_transition", "gameplay.despawn_on_exit"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::RenderSync) ==

@@ -235,8 +235,8 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
   월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다.
   파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)은 `plana::particles`에 있습니다.
-- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → RenderSync → Render` 여덟 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
-  `Input`~`Animation`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
+- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → StateTransition → RenderSync → Render` 아홉 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
+  `Input`~`StateTransition`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
   느린 프레임 뒤에는 밀린 틱을 한 프레임에 `RuntimeConfig::MaxTicksPerFrame`개까지 몰아 돌려 따라잡고, 그보다 많이 밀린 시간은 버려 게임이 실제 시간보다 느려집니다.
   버린 시간, 틱 CPU 시간과 예산, 프레임당 틱 수는 `Inspect`의 `stats.ticks`에 남습니다.
   엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 시스템은 뷰 하나(`world::SystemWorld<Reads<...>, Writes<...>, Sends<...>, Takes<...>>`, 게임은 같은 뷰에 게임 규칙을 더한 `gameplay::GameWorld`)를 받는 자유 함수입니다(AGENTS.md 규칙 `scheduled-systems`).
@@ -363,11 +363,14 @@ Scheduled M13–M28 targets (`plana::ui`, `plana::ai`, `plana::net`) already hav
 - **AI & 군중 (`plana::ai`)** `[예정: 정적 NavMesh·시야 감지·선언적 행동(적 NPC) M15 / 타일 스트리밍 NavMesh M26 / 교통·군중 M28]`: 정적 NavMesh와 장르 중립 선언적 행동(`.behavior.json`)으로 시작해 타일 기반 스트리밍 NavMesh, 차량 교통 그래프(Road Spline Graph), LOD 기반 군중 시뮬레이션(근거리 상세 AI + 원거리 통계적/간소화 시뮬레이션).
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 분리 · 프레임 조율 · 멀티플레이)
-- **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · Stage 2 샘플 게임 2종 진행 중 / 게임 흐름 상태 M13 · 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
+- **정적 링크 엔진/게임 분리** `[부분: IGameModule 경계 M4 완료 · 게임 흐름 상태 M13 완료 · Stage 2 샘플 게임 2종 진행 중 / 세이브 슬롯 M17 · Stage 3~5 게임 · --server 후보]`: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다(`games/* → gameplay`).
   게임 실행 파일은 `plana_project.json` 하나에서 `plana_add_game_project()`가 만들고, 범용 러너 `plana.exe`는 게임을 링크하지 않습니다.
   게임 DLL 동적 로드나 모든 게임을 한 바이너리에 넣는 방식은 쓰지 않습니다.
   게임 규칙이 필요한 씬은 그 게임의 `content/scenes/`에 두고 헤더의 `required_game_module`에 그 게임 이름을 적습니다.
   게임 이름은 `games/<이름>/` 폴더 이름 하나이고 `plana_project.json`의 `name`, `IGameModule::GetName()`, 게임 시스템 이름 접두사가 모두 같은 값입니다.
+- **게임 흐름 상태**: 게임은 상태 enum 하나(메뉴·플레이·게임 오버)를 `GameComponentRegistrar::RegisterGameState`로 등록하고, 엔진이 현재 상태를 `gameplay::GameStateResource` 리소스에 둡니다(Bevy `States`).
+  상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
+  게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
 - **게임이 쓰는 엔진 표면**: 게임 코드는 `plana::gameplay`와 그 `PUBLIC` 링크(`core`, `platform`, `asset`, `world`, `physics`, `anim`)의 헤더만 include할 수 있고, 그 밖은 구성 단계에서 실패합니다.
 - **상태·명령·조회와 쓰기 주인**: 계속 유지되는 상태는 컴포넌트 필드, 한 번 내리는 명령은 요청(`Request`, 받는 시스템 하나가 가져감), 이번 틱에 일어난 일은 메시지(`Message`, 뒤에 도는 시스템 여럿이 읽음), 값을 묻는 일은 함수입니다.
   컴포넌트 값마다 쓰는 쪽은 한 모듈이고, 다른 쪽은 읽기만 합니다(3.3 "컴포넌트 분리 기준").
