@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
@@ -76,7 +77,7 @@ struct PrefabTemplate {
 };
 
 // Prefab files use the scene file format (SceneSerializer::CurrentSchemaVersion).
-// Reads and checks a prefab document against the components registered in ComponentSource. Fails with OutError (and
+// Reads and checks a prefab document against the components registered in ComponentSource. Fails with the reason (and
 // leaves OutTemplate unchanged) unless all of these hold:
 //   - the scene format header and entity entries, every entity with its own uuid, no uuid twice;
 //   - every component known, written by name (not engine-owned state) and every field valid;
@@ -85,21 +86,17 @@ struct PrefabTemplate {
 //   - root-only components (physics bodies, sockets...) only on the root;
 //   - every entity link (an EntityRef such as ChildOf.parent) names an entity of the same prefab;
 //   - no Prefab component inside (prefabs do not nest yet).
-[[nodiscard]] bool ReadPrefabJson(
+[[nodiscard]] core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
     const PrefabPath& Path,
-    const core::Json& RootJson,
-    PrefabTemplate& OutTemplate,
-    std::string& OutError
+    const core::Json& RootJson
 );
 
 // Reads Path through Vfs and checks it as ReadPrefabJson does; every message starts with the path.
-[[nodiscard]] bool ReadPrefabFile(
+[[nodiscard]] core::Result<PrefabTemplate> ReadPrefabFile(
     const World& ComponentSource,
     const platform::VirtualFileSystem& Vfs,
-    const PrefabPath& Path,
-    PrefabTemplate& OutTemplate,
-    std::string& OutError
+    const PrefabPath& Path
 );
 
 // Every prefab file in the content roots, engine://prefabs/... first, then game://prefabs/..., each sorted (subfolders
@@ -180,11 +177,10 @@ public:
         Files = InFiles;
     }
 
-    // The checked template at Path, or null with OutError (path, entity and reason) set.
-    [[nodiscard]] std::shared_ptr<const PrefabTemplate> Get(
+    // The checked template at Path (never null), or an error naming the path, entity and reason.
+    [[nodiscard]] core::Result<std::shared_ptr<const PrefabTemplate>> Get(
         const World& ComponentSource,
-        const PrefabPath& Path,
-        std::string& OutError
+        const PrefabPath& Path
     );
     // The cached template at Path, or null when no spawn or load has read it.
     [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const PrefabPath& Path) const {
@@ -202,7 +198,7 @@ public:
     // default), added or dropped components, added or dropped entities. Runtime state the file does not name and each
     // root's placement and name stay; entities gameplay removed stay removed. A file that fails the checks changes
     // nothing and the old version stays cached.
-    [[nodiscard]] bool Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson, std::string& OutError);
+    [[nodiscard]] core::Result<void> Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson);
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Templates.contains(Path);
     }
@@ -228,13 +224,13 @@ private:
 
 // Spawns one prefab instance now, all or nothing: the template is read and checked, every instance Uuid must be free
 // (the same prefab spawned twice with one root Uuid is refused), and only then are the entities created. On failure
-// no entity is left and OutError says why. World::ApplyCommands calls this for Commands::SpawnPrefab.
-[[nodiscard]] bool SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn, std::string& OutError);
+// no entity is left and the error says why. World::ApplyCommands calls this for Commands::SpawnPrefab.
+[[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 
 // A scene file holds only the root of each prefab instance (its uuid, name, Transform, ChildOf and Prefab); loading
 // calls this on that root to bring in the rest: the prefab's root components (the root's placement and parent stay)
 // and every other entity, with the same uuids a spawn gives. A failure leaves no new entity and says why.
-[[nodiscard]] bool ExpandPrefabInstance(World& Target, EntityId Root, std::string& OutError);
+[[nodiscard]] core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root);
 // Components a scene entry of an instance root may hold; the rest comes from the prefab (no instance overrides yet).
 inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = {"Transform", "ChildOf", "Prefab"};
 // Uuids of an instance's entities other than its root (empty when its prefab was never read).
@@ -252,7 +248,7 @@ struct FieldCodec<world::PrefabPath> {
         return Value.GetPath();
     }
 
-    [[nodiscard]] static bool FromJson(const core::Json& Json, world::PrefabPath& OutValue, std::string& OutError);
+    [[nodiscard]] static Result<world::PrefabPath> FromJson(const core::Json& Json);
 };
 
 }  // namespace plana::core

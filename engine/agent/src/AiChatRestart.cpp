@@ -99,7 +99,7 @@ std::string FindBuildDirectory(std::string_view Start) {
     return {};
 }
 
-bool WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan, std::string& OutError) {
+core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& Plan) {
     const platform::ProcessLaunchRequest Relaunch{.ExecutablePath = Plan.Executable, .Arguments = Plan.Arguments};
     std::string ArgumentLine = platform::BuildWindowsCommandLine(Relaunch);
     // BuildWindowsCommandLine starts with the quoted executable; the script passes only the arguments.
@@ -127,11 +127,13 @@ bool WriteAiChatRestartPlan(std::string_view PlanPath, const AiChatRestartPlan& 
     std::filesystem::remove(Plan.ResultPath, Error);
     std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
     if (!Stream.is_open()) {
-        OutError = std::format("cannot write restart plan '{}'", Path.string());
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write restart plan '{}'", Path.string()));
     }
     Stream << core::ToCanonicalJsonText(Root);
-    return static_cast<bool>(Stream);
+    if (!Stream) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing restart plan '{}'", Path.string()));
+    }
+    return {};
 }
 
 platform::ProcessLaunchRequest BuildRebuildRestartLaunchRequest(
@@ -171,8 +173,7 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     PlanReader.Read("result_path", ResultPathText);
     PlanReader.Read("scene_path", ScenePath);
     PlanReader.Read("log_path", LogPath);
-    std::string PlanError;
-    if (!PlanReader.Finish(PlanError) || ResultPathText.empty()) {
+    if (!PlanReader.Finish() || ResultPathText.empty()) {
         return std::nullopt;
     }
     const std::filesystem::path ResultPath(ResultPathText);
@@ -184,8 +185,7 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     Info.BuildExitCode = -1;
     core::JsonObjectReader ResultReader(*Result, "restart result");
     ResultReader.Read("build_exit_code", Info.BuildExitCode);
-    std::string ResultError;
-    if (!ResultReader.Finish(ResultError)) {
+    if (!ResultReader.Finish()) {
         Info.BuildExitCode = -1;
     }
     Info.ScenePath = std::move(ScenePath);

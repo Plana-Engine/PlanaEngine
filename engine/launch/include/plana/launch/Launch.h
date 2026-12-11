@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Log.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 
@@ -99,22 +100,17 @@ struct LaunchFlag {
     LaunchFlagGroup Group = LaunchFlagGroup::WindowAndRendering;
     // Refused by shipping game executables (LaunchBuild::Shipping): agent, DevTools and verification outputs.
     bool DevelopmentOnly = false;
-    // Stores Value (empty for a switch) in Options; false with OutError on a bad value.
-    bool (*Apply)(LaunchOptions& Options, std::string_view Value, std::string& OutError) = nullptr;
+    // Stores Value (empty for a switch) in Options; fails (InvalidData) on a bad value.
+    core::Result<void> (*Apply)(LaunchOptions& Options, std::string_view Value) = nullptr;
 };
 
 // The option table, in --help order.
 [[nodiscard]] std::span<const LaunchFlag> GetLaunchFlags();
 
-struct ParseResult {
-    bool Ok = true;
-    LaunchOptions Options{};
-    std::string ErrorMessage;
-};
-
 // Parses Args (without the executable name) against the option table and resolves the defaults described on
-// LaunchOptions. Unknown options, missing values and options Build does not offer fail with a message.
-[[nodiscard]] ParseResult ParseArgs(
+// LaunchOptions. An unknown option is NotFound, an option Build does not offer Unsupported, a missing or bad value
+// InvalidData and options that cannot run together Refused.
+[[nodiscard]] core::Result<LaunchOptions> ParseArgs(
     std::span<const std::string_view> Args,
     LaunchBuild Build = LaunchBuild::Development
 );

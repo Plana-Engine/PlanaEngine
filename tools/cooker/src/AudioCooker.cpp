@@ -14,6 +14,7 @@
 #include "CookerFiles.h"
 #include "StbVorbisBackend.h"
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 
 namespace plana::cooker {
@@ -243,13 +244,8 @@ core::Result<CookedAudio> CookAudioData(
         .PreloadHeadBytes = PreloadHeadBytes,
     };
     const std::array<asset::AssetChunkWriteInput, 3> Chunks = {{
-        {.ChunkId = asset::ChunkAudioHeader,
-         .Payload = std::span(reinterpret_cast<const u8*>(&Header), sizeof(Header))},
-        {.ChunkId = asset::ChunkAudioSeekTable,
-         .Payload = std::span(
-             reinterpret_cast<const u8*>(SeekTable.data()),
-             SeekTable.size() * sizeof(asset::AudioSeekEntryBinaryDescription)
-         )},
+        {.ChunkId = asset::ChunkAudioHeader, .Payload = core::BytesOf(Header)},
+        {.ChunkId = asset::ChunkAudioSeekTable, .Payload = core::BytesOfArray(SeekTable)},
         {.ChunkId = asset::ChunkAudioPackets, .Param0 = FramesPerPacket, .Param1 = PacketCount, .Payload = Packets},
     }};
     if (!asset::SerializeAssetContainer(

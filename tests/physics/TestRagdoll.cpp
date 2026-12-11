@@ -393,9 +393,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
 
-    std::string TuningError;
-    REQUIRE(Physics.GetRagdollTuning()
-                .PatchFromJson(core::Json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}, TuningError));
+    REQUIRE(Physics.GetRagdollTuning().PatchFromJson(core::Json{{"linear_damping", 0.65f}, {"total_mass_kg", 88.0f}}));
     REQUIRE(Engine.StepFrame());
     CHECK(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
 

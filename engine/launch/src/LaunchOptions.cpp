@@ -38,25 +38,26 @@ bool ParseWholeNumber(std::string_view Text, IntType& OutValue) {
 }
 
 template <typename IntType>
-bool ReadNumber(std::string_view Flag, std::string_view Value, IntType& OutValue, std::string& OutError) {
+core::Result<void> ReadNumber(std::string_view Flag, std::string_view Value, IntType& OutValue) {
     if (!ParseWholeNumber(Value, OutValue)) {
-        OutError = std::format("{} needs a whole number, got '{}'", Flag, Value);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} needs a whole number, got '{}'", Flag, Value));
     }
-    return true;
+    return {};
 }
 
 template <typename IntType>
-bool ReadPositiveNumber(std::string_view Flag, std::string_view Value, IntType& OutValue, std::string& OutError) {
+core::Result<void> ReadPositiveNumber(std::string_view Flag, std::string_view Value, IntType& OutValue) {
     if (!ParseWholeNumber(Value, OutValue) || OutValue == 0) {
-        OutError = std::format("{} needs a whole number of at least 1, got '{}'", Flag, Value);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} needs a whole number of at least 1, got '{}'", Flag, Value)
+        );
     }
-    return true;
+    return {};
 }
 
 // "<level>" or "<Category>=<level>" (Category = a LogCategory name such as Physics).
-bool ReadLogLevel(LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+core::Result<void> ReadLogLevel(LaunchOptions& Options, std::string_view Value) {
     LogLevelOverride Override;
     const usize Equals = Value.find('=');
     const std::string_view LevelName = Equals == std::string_view::npos ? Value : Value.substr(Equals + 1);
@@ -69,28 +70,34 @@ bool ReadLogLevel(LaunchOptions& Options, std::string_view Value, std::string& O
                 Names += Names.empty() ? "" : ", ";
                 Names += core::Logger::CategoryToString(Category);
             }
-            OutError = std::format("Unknown log category '{}' in --log-level ({})", CategoryName, Names);
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("Unknown log category '{}' in --log-level ({})", CategoryName, Names)
+            );
         }
     }
     if (!core::TryParseLogLevel(LevelName, Override.Level)) {
-        OutError = std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName)
+        );
     }
     Options.LogLevels.push_back(Override);
-    return true;
+    return {};
 }
 
-bool ReadScene(LaunchOptions& Options, std::string_view Value, std::string& OutError) {
+core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
     if (!Value.ends_with(".json")) {
-        OutError = std::format(
-            "--scene needs a scene file (engine://..., game://... or a path ending in .json), got '{}'",
-            Value
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "--scene needs a scene file (engine://..., game://... or a path ending in .json), got '{}'",
+                Value
+            )
         );
-        return false;
     }
     Options.SceneFilePath = std::string(Value);
-    return true;
+    return {};
 }
 
 using enum LaunchFlagGroup;
@@ -103,11 +110,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Open a window (default: headless, no window)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.Mode = runtime::RuntimeMode::Window;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.Mode = runtime::RuntimeMode::Window;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--devtools",
@@ -115,12 +121,11 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Open DevTools (viewport, Hierarchy, Inspector, AI chat) in a window; implies --window",
         .Group = WindowAndRendering,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.LaunchDevTools = true;
-                Options.Mode = runtime::RuntimeMode::Window;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.LaunchDevTools = true;
+            Options.Mode = runtime::RuntimeMode::Window;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--render",
@@ -128,11 +133,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Render headless frames offscreen (a window always renders)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.Render = true;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.Render = true;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--no-validation",
@@ -140,11 +144,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Turn off the Vulkan validation layers",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.EnableValidation = false;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.EnableValidation = false;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--maximized",
@@ -152,11 +155,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Open the window maximized",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.Maximized = true;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.Maximized = true;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--width",
@@ -164,10 +166,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Window or offscreen width (default 1280)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadPositiveNumber("--width", Value, Options.Width, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadPositiveNumber("--width", Value, Options.Width);
+        },
     },
     LaunchFlag{
         .Name = "--height",
@@ -175,10 +176,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Window or offscreen height (default 720)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadPositiveNumber("--height", Value, Options.Height, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadPositiveNumber("--height", Value, Options.Height);
+        },
     },
     LaunchFlag{
         .Name = "--scene",
@@ -195,11 +195,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Folder behind engine:// (default: the content/ found next to the executable)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.ContentRootDirectory = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.ContentRootDirectory = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--game-content-root",
@@ -207,11 +206,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Folder behind game:// (default: the game project's content/)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.GameContentRootDirectory = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.GameContentRootDirectory = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--capture-dir",
@@ -219,11 +217,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Folder behind the writable captures/ mount (default <repo>/scratch/captures)",
         .Group = SceneAndContent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.CaptureDirectory = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.CaptureDirectory = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--no-hot-reload",
@@ -231,11 +228,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Do not watch scene, Tuning and shader files (benchmarks)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.EnableHotReload = false;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.EnableHotReload = false;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--frames",
@@ -244,15 +240,14 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
                 "(default: 1 headless, 0 in a window or with --mcp, --rpc, --rpc-file)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                u64 Frames = 0;
-                if (!ReadNumber("--frames", Value, Frames, OutError)) {
-                    return false;
-                }
-                Options.Frames = Frames;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            u64 Frames = 0;
+            if (core::Result<void> Read = ReadNumber("--frames", Value, Frames); !Read) {
+                return Read;
+            }
+            Options.Frames = Frames;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--warmup-frames",
@@ -260,10 +255,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Run N more frames first, left out of the timing stats",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadNumber("--warmup-frames", Value, Options.WarmupFrames, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadNumber("--warmup-frames", Value, Options.WarmupFrames);
+        },
     },
     LaunchFlag{
         .Name = "--frame-rate",
@@ -272,10 +266,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
                 "Another rate draws frames between ticks interpolated; --write-movie plays at it",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadPositiveNumber("--frame-rate", Value, Options.FrameRateHz, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadPositiveNumber("--frame-rate", Value, Options.FrameRateHz);
+        },
     },
     LaunchFlag{
         .Name = "--seed",
@@ -283,10 +276,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Seed of the deterministic simulation (decimal or 0x hex)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadNumber("--seed", Value, Options.Seed, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadNumber("--seed", Value, Options.Seed);
+        },
     },
     LaunchFlag{
         .Name = "--threads",
@@ -294,10 +286,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Job system worker threads (0 = one per core)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadNumber("--threads", Value, Options.WorkerThreads, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadNumber("--threads", Value, Options.WorkerThreads);
+        },
     },
     LaunchFlag{
         .Name = "--instance",
@@ -305,11 +296,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Instance name in logs and Inspect() (default plana-0)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.InstanceName = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.InstanceName = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--log-level",
@@ -326,11 +316,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Save the last frame as a PNG with capture metadata (renders)",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.CapturePath = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.CapturePath = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--golden",
@@ -338,11 +327,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Compare the last frame with a golden PNG; exit code 3 when it differs (renders)",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.GoldenPath = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.GoldenPath = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--golden-diff",
@@ -350,11 +338,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Save the --golden difference heatmap",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.GoldenDiffPath = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.GoldenDiffPath = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--write-movie",
@@ -364,11 +351,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
                 "MP4: python scripts/encode_movie.py <DIR>",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.MovieDirectory = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.MovieDirectory = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--inspect",
@@ -376,11 +362,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Print Runtime::Inspect() JSON to stdout on exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.PrintInspectJson = true;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.PrintInspectJson = true;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--agent-port",
@@ -388,15 +373,14 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Serve agent JSON-RPC on 127.0.0.1:<PORT> (0 = any free port)",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                u16 Port = 0;
-                if (!ReadNumber("--agent-port", Value, Port, OutError)) {
-                    return false;
-                }
-                Options.AgentPort = Port;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            u16 Port = 0;
+            if (core::Result<void> Read = ReadNumber("--agent-port", Value, Port); !Read) {
+                return Read;
+            }
+            Options.AgentPort = Port;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--connect-port",
@@ -405,10 +389,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
                 "instead of starting one",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string& OutError) {
-                return ReadPositiveNumber("--connect-port", Value, Options.ConnectPort, OutError);
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            return ReadPositiveNumber("--connect-port", Value, Options.ConnectPort);
+        },
     },
     LaunchFlag{
         .Name = "--agent-token",
@@ -417,11 +400,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
                 "engine on that port wrote)",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.AgentToken = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.AgentToken = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--rpc",
@@ -429,11 +411,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Run one JSON-RPC request and print its response (repeatable)",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.InlineRpcCommands.emplace_back(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.InlineRpcCommands.emplace_back(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--rpc-file",
@@ -441,11 +422,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Run the JSON-RPC requests of a file, one per line ('#' lines skipped)",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view Value, std::string&) {
-                Options.RpcFilePath = std::string(Value);
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.RpcFilePath = std::string(Value);
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--mcp",
@@ -453,11 +433,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Serve the Model Context Protocol over stdio",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.RunMcpStdio = true;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.RunMcpStdio = true;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "--help",
@@ -465,11 +444,10 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "Show this help (also -h)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply =
-            [](LaunchOptions& Options, std::string_view, std::string&) {
-                Options.ShowHelp = true;
-                return true;
-            },
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
+            Options.ShowHelp = true;
+            return {};
+        },
     },
     LaunchFlag{
         .Name = "-h",
@@ -477,9 +455,9 @@ constexpr std::array<LaunchFlag, 32> LaunchFlagTable = {
         .Help = "",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view, std::string&) {
+        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
             Options.ShowHelp = true;
-            return true;
+            return {};
         },
     },
 };
@@ -510,27 +488,30 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
 }
 
 // Defaults that depend on other options (see LaunchOptions) and combinations that cannot run.
-bool ResolveOptions(LaunchOptions& Options, std::string& OutError) {
+core::Result<void> ResolveOptions(LaunchOptions& Options) {
     const bool WritesImages =
         !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
     if (WritesImages) {
         Options.Render = true;
     }
     if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
-        OutError = "--frame-rate sets the headless deterministic clock; a window follows the display";
-        return false;
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "--frame-rate sets the headless deterministic clock; a window follows the display"
+        );
     }
     if (!Options.MovieDirectory.empty()) {
         if (Options.Mode != runtime::RuntimeMode::Headless || Options.RunMcpStdio) {
-            OutError = "--write-movie runs headless; drop --window, --devtools and --mcp";
-            return false;
+            return core::Fail(
+                core::ErrorCode::Refused,
+                "--write-movie runs headless; drop --window, --devtools and --mcp"
+            );
         }
         if (!Options.Frames.has_value()) {
             Options.Frames = DefaultMovieFrames;
         }
         if (*Options.Frames == 0) {
-            OutError = "--write-movie needs --frames of at least 1";
-            return false;
+            return core::Fail(core::ErrorCode::Refused, "--write-movie needs --frames of at least 1");
         }
     }
     if (!Options.Frames.has_value()) {
@@ -539,10 +520,9 @@ bool ResolveOptions(LaunchOptions& Options, std::string& OutError) {
         Options.Frames = (Options.Mode == runtime::RuntimeMode::Headless && !RunsRequests) ? 1u : 0u;
     }
     if (*Options.Frames > std::numeric_limits<u64>::max() - Options.WarmupFrames) {
-        OutError = "--frames plus --warmup-frames overflows the frame counter";
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "--frames plus --warmup-frames overflows the frame counter");
     }
-    return true;
+    return {};
 }
 
 }  // namespace
@@ -551,40 +531,41 @@ std::span<const LaunchFlag> GetLaunchFlags() {
     return LaunchFlagTable;
 }
 
-ParseResult ParseArgs(std::span<const std::string_view> Args, LaunchBuild Build) {
-    ParseResult Result{};
+core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, LaunchBuild Build) {
+    LaunchOptions Options{};
     for (usize Index = 0; Index < Args.size(); ++Index) {
         const std::string_view Arg = Args[Index];
         const LaunchFlag* Flag = FindFlag(Arg);
         if (Flag == nullptr) {
-            Result.Ok = false;
-            Result.ErrorMessage = std::format("Unknown option '{}' (see --help)", Arg);
-            return Result;
+            return core::Fail(core::ErrorCode::NotFound, std::format("Unknown option '{}' (see --help)", Arg));
         }
         if (Flag->DevelopmentOnly && Build == LaunchBuild::Shipping) {
-            Result.Ok = false;
-            Result.ErrorMessage = std::format("{} is a development option; shipping builds do not have it", Arg);
-            return Result;
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format("{} is a development option; shipping builds do not have it", Arg)
+            );
         }
         std::string_view Value;
         if (!Flag->ValueName.empty()) {
             if (Index + 1 >= Args.size()) {
-                Result.Ok = false;
-                Result.ErrorMessage = std::format("{} needs a value {}", Arg, Flag->ValueName);
-                return Result;
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("{} needs a value {}", Arg, Flag->ValueName)
+                );
             }
             Value = Args[++Index];
         }
-        if (!Flag->Apply(Result.Options, Value, Result.ErrorMessage)) {
-            Result.Ok = false;
-            return Result;
+        if (core::Result<void> Applied = Flag->Apply(Options, Value); !Applied) {
+            return core::Fail(std::move(Applied).error());
         }
-        if (Result.Options.ShowHelp) {
-            return Result;
+        if (Options.ShowHelp) {
+            return Options;
         }
     }
-    Result.Ok = ResolveOptions(Result.Options, Result.ErrorMessage);
-    return Result;
+    if (core::Result<void> Resolved = ResolveOptions(Options); !Resolved) {
+        return core::Fail(std::move(Resolved).error());
+    }
+    return Options;
 }
 
 std::string GetUsageText(LaunchBuild Build) {

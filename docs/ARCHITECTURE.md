@@ -191,7 +191,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **예외 경계 (`exception-boundary`)**: 엔진·도구·게임 코드는 예외를 던지지 않고, 실패는 반환값으로 알립니다.
   실패 이유가 둘 이상인 호출은 `core::Result<T>`(`core/Result.h`)를 돌려주고, 실패 종류(`core::ErrorCode`)와 사람이 읽는 문장을 담은 `core::Error`가 호출마다 맥락을 앞에 붙이며(`WithContext`) 맨 위 로그까지 올라갑니다.
   실패하는 길이 하나뿐인 조회(`TryGet`, `Find*`)는 `bool`, `std::optional`, `nullptr`를 씁니다.
-  예전 `bool` + `OutError` 함수는 모듈 단위로 `core::Result`로 옮기는 중입니다.
+  `bool`과 `std::string& OutError` 출력 인자로 실패를 알리는 함수는 두지 않습니다(`cmake/CheckArchitecture.cmake`가 검사).
   `try`/`catch`는 설계상 예외를 던지는 호출을 감싸는 자리에만 둡니다: 표준 라이브러리(`std::format`, 뮤텍스), 외부 SDK, 소멸자에서 부르는 `Shutdown()`, 프로세스 진입점(`main`).
   잡은 예외는 그 자리에서 반환값이나 로그 한 줄로 바꿉니다.
   JSON 값은 `core::Json`(`core/Json.h`)입니다: 읽기는 타입을 먼저 확인하고(`Find`, `As*`, `StringOr`) 예외를 던지지 않으며, 엔진 고유 형식은 `core::JsonObjectReader`로 읽습니다.
@@ -391,7 +391,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   플레이어 입력(카메라 기준 방향 `ReferenceYawRad` 포함)을 캐릭터에 넣는 일은 게임 코드이고, 게임이 엔진 도우미(`gameplay::ApplyPlayerCharacterInput`)를 자기 Input 단계 시스템으로 등록합니다(AGENTS.md 규칙 `write-owner`).
   캐릭터 물리는 이동 방향, 원하는 속도(`MoveSpeedMps`), 숙이기만 받고, 누가 조종하는지와 버튼별 속도(걷기·달리기·숙이기)는 게임 쪽 `gameplay::PlayerCharacterControlComponent`에 둡니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
-  게임 모듈이 `OnRegisterComponents`에서 `World::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
+  게임 모듈이 `OnRegisterComponents`에서 `gameplay::GameComponentRegistrar::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
   반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
   `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.

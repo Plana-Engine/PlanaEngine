@@ -98,7 +98,6 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
 
 TEST_CASE("Post-process profiles validate and apply motion blur settings", "[render][runtime][motionblur]") {
     runtime::PostProcessTuningStore Post;
-    std::string Error;
     REQUIRE(Post.FromJson(
         core::Json{
             {"profiles",
@@ -108,8 +107,7 @@ TEST_CASE("Post-process profiles validate and apply motion blur settings", "[ren
                 {"motion_blur_shutter_fraction", 0.25},
                 {"motion_blur_max_radius_pixels", 32.0},
                 {"motion_blur_sample_count", 16}}}}}
-        },
-        Error
+        }
     ));
     CHECK_FALSE(Post.GetProfile("default").MotionBlurEnabled);
 
@@ -120,7 +118,7 @@ TEST_CASE("Post-process profiles validate and apply motion blur settings", "[ren
     CHECK(Applied.MotionBlur.MaxBlurRadiusPixels == 32.0f);
     CHECK(Applied.MotionBlur.SampleCount == 16u);
 
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_shutter_fraction", 1.5}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_max_radius_pixels", 0.5}}, Error));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_sample_count", 1}}, Error));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_shutter_fraction", 1.5}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_max_radius_pixels", 0.5}}));
+    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_sample_count", 1}}));
 }

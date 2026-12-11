@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::agent {
@@ -57,31 +58,32 @@ namespace {
     return false;
 }
 
-[[nodiscard]] bool CheckType(
+[[nodiscard]] core::Result<void> CheckType(
     const core::Json& Value,
     const core::Json& AllowedTypes,
-    std::string_view Path,
-    std::string& OutError
+    std::string_view Path
 ) {
     if (const std::string* TypeName = AllowedTypes.AsString()) {
         if (MatchesTypeName(Value, *TypeName)) {
-            return true;
+            return {};
         }
     } else if (AllowedTypes.IsArray()) {
         for (const core::Json& Option : AllowedTypes.Elements()) {
             if (const std::string* OptionName = Option.AsString();
                 OptionName != nullptr && MatchesTypeName(Value, *OptionName)) {
-                return true;
+                return {};
             }
         }
     }
-    OutError = std::format(
-        "{} must be of type {} (got {})",
-        Path,
-        core::ToCompactJsonText(AllowedTypes),
-        SchemaTypeName(Value)
+    return core::Fail(
+        core::ErrorCode::InvalidData,
+        std::format(
+            "{} must be of type {} (got {})",
+            Path,
+            core::ToCompactJsonText(AllowedTypes),
+            SchemaTypeName(Value)
+        )
     );
-    return false;
 }
 
 [[nodiscard]] std::string ListKeys(const core::Json& Properties) {
@@ -92,12 +94,7 @@ namespace {
     return Names.empty() ? std::string{"none"} : Names;
 }
 
-[[nodiscard]] bool CheckObject(
-    const core::Json& Value,
-    const core::Json& Schema,
-    std::string_view Path,
-    std::string& OutError
-) {
+[[nodiscard]] core::Result<void> CheckObject(const core::Json& Value, const core::Json& Schema, std::string_view Path) {
     static const core::Json NoProperties = core::Json::MakeObject();
     const auto PropertiesIt = Schema.Find("properties");
     const core::Json& Properties = (PropertiesIt != nullptr && PropertiesIt->IsObject()) ? *PropertiesIt : NoProperties;
@@ -106,8 +103,7 @@ namespace {
     if (const auto RequiredIt = Schema.Find("required"); RequiredIt != nullptr && RequiredIt->IsArray()) {
         for (const core::Json& RequiredKey : RequiredIt->Elements()) {
             if (const std::string* Key = RequiredKey.AsString(); Key != nullptr && !Value.Contains(*Key)) {
-                OutError = std::format("{} is missing required '{}'", Path, *Key);
-                return false;
+                return core::Fail(core::ErrorCode::InvalidData, std::format("{} is missing required '{}'", Path, *Key));
             }
         }
     }
@@ -115,8 +111,8 @@ namespace {
     for (const auto& [Key, Member] : Value.Members()) {
         const std::string MemberPath = std::format("{}.{}", Path, Key);
         if (const auto PropertyIt = Properties.Find(Key); PropertyIt != nullptr) {
-            if (!CheckJsonAgainstSchema(Member, *PropertyIt, MemberPath, OutError)) {
-                return false;
+            if (core::Result<void> Checked = CheckJsonAgainstSchema(Member, *PropertyIt, MemberPath); !Checked) {
+                return Checked;
             }
             continue;
         }
@@ -124,87 +120,88 @@ namespace {
             continue;
         }
         if (AdditionalIt->IsObject()) {
-            if (!CheckJsonAgainstSchema(Member, *AdditionalIt, MemberPath, OutError)) {
-                return false;
+            if (core::Result<void> Checked = CheckJsonAgainstSchema(Member, *AdditionalIt, MemberPath); !Checked) {
+                return Checked;
             }
             continue;
         }
-        OutError = std::format("{} has unknown key '{}' (allowed: {})", Path, Key, ListKeys(Properties));
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} has unknown key '{}' (allowed: {})", Path, Key, ListKeys(Properties))
+        );
     }
-    return true;
+    return {};
 }
 
-[[nodiscard]] bool CheckArray(
-    const core::Json& Value,
-    const core::Json& Schema,
-    std::string_view Path,
-    std::string& OutError
-) {
+[[nodiscard]] core::Result<void> CheckArray(const core::Json& Value, const core::Json& Schema, std::string_view Path) {
     const core::Json* MinItems = Schema.Find("minItems");
     if (const std::optional<u64> Min = MinItems != nullptr ? MinItems->AsU64() : std::nullopt;
         Min && Value.Size() < *Min) {
-        OutError = std::format("{} needs at least {} items (got {})", Path, *Min, Value.Size());
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} needs at least {} items (got {})", Path, *Min, Value.Size())
+        );
     }
     const core::Json* MaxItems = Schema.Find("maxItems");
     if (const std::optional<u64> Max = MaxItems != nullptr ? MaxItems->AsU64() : std::nullopt;
         Max && Value.Size() > *Max) {
-        OutError = std::format("{} allows at most {} items (got {})", Path, *Max, Value.Size());
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} allows at most {} items (got {})", Path, *Max, Value.Size())
+        );
     }
     const auto ItemsIt = Schema.Find("items");
     if (ItemsIt == nullptr || !ItemsIt->IsObject()) {
-        return true;
+        return {};
     }
     usize Index = 0;
     for (const core::Json& Item : Value.Elements()) {
-        if (!CheckJsonAgainstSchema(Item, *ItemsIt, std::format("{}[{}]", Path, Index++), OutError)) {
-            return false;
+        if (core::Result<void> Checked = CheckJsonAgainstSchema(Item, *ItemsIt, std::format("{}[{}]", Path, Index++));
+            !Checked) {
+            return Checked;
         }
     }
-    return true;
+    return {};
 }
 
-[[nodiscard]] bool CheckNumberRange(
+[[nodiscard]] core::Result<void> CheckNumberRange(
     const core::Json& Value,
     const core::Json& Schema,
-    std::string_view Path,
-    std::string& OutError
+    std::string_view Path
 ) {
     const std::optional<f64> Number = Value.AsF64();
     if (!Number) {
-        OutError = std::format("{} must be a finite number", Path);
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be a finite number", Path));
     }
     const core::Json* MinimumJson = Schema.Find("minimum");
     if (const std::optional<f64> Minimum = MinimumJson != nullptr ? MinimumJson->AsF64() : std::nullopt;
         Minimum && *Number < *Minimum) {
-        OutError = std::format("{} must be >= {} (got {})", Path, *Minimum, *Number);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} must be >= {} (got {})", Path, *Minimum, *Number)
+        );
     }
     const core::Json* MaximumJson = Schema.Find("maximum");
     if (const std::optional<f64> Maximum = MaximumJson != nullptr ? MaximumJson->AsF64() : std::nullopt;
         Maximum && *Number > *Maximum) {
-        OutError = std::format("{} must be <= {} (got {})", Path, *Maximum, *Number);
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} must be <= {} (got {})", Path, *Maximum, *Number)
+        );
     }
-    return true;
+    return {};
 }
 
 }  // namespace
 
-bool CheckJsonAgainstSchema(
-    const core::Json& Value,
-    const core::Json& Schema,
-    std::string_view Path,
-    std::string& OutError
-) {
+core::Result<void> CheckJsonAgainstSchema(const core::Json& Value, const core::Json& Schema, std::string_view Path) {
     if (!Schema.IsObject()) {
-        return true;
+        return {};
     }
-    if (const auto TypeIt = Schema.Find("type"); TypeIt != nullptr && !CheckType(Value, *TypeIt, Path, OutError)) {
-        return false;
+    if (const auto TypeIt = Schema.Find("type"); TypeIt != nullptr) {
+        if (core::Result<void> Typed = CheckType(Value, *TypeIt, Path); !Typed) {
+            return Typed;
+        }
     }
     if (const auto EnumIt = Schema.Find("enum"); EnumIt != nullptr && EnumIt->IsArray()) {
         bool Found = false;
@@ -212,25 +209,27 @@ bool CheckJsonAgainstSchema(
             Found = Found || Option == Value;
         }
         if (!Found) {
-            OutError = std::format(
-                "{} must be one of {} (got {})",
-                Path,
-                core::ToCompactJsonText(*EnumIt),
-                core::ToCompactJsonText(Value)
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "{} must be one of {} (got {})",
+                    Path,
+                    core::ToCompactJsonText(*EnumIt),
+                    core::ToCompactJsonText(Value)
+                )
             );
-            return false;
         }
     }
     if (Value.IsNumber()) {
-        return CheckNumberRange(Value, Schema, Path, OutError);
+        return CheckNumberRange(Value, Schema, Path);
     }
     if (Value.IsObject()) {
-        return CheckObject(Value, Schema, Path, OutError);
+        return CheckObject(Value, Schema, Path);
     }
     if (Value.IsArray()) {
-        return CheckArray(Value, Schema, Path, OutError);
+        return CheckArray(Value, Schema, Path);
     }
-    return true;
+    return {};
 }
 
 void CloseObjectSchemas(core::Json& Schema) {

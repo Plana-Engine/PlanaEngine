@@ -11,6 +11,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/world/Entity.h"
 #include "plana/world/ProfileTuningStore.h"
@@ -85,7 +86,7 @@ struct RagdollTuningTraits {
     [[nodiscard]] static std::string_view DomainKey() noexcept {
         return "ragdoll";
     }
-    [[nodiscard]] static bool Validate(const Params& Candidate, std::string& OutError);
+    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
 };
 
 // Named-profile `Tuning` store for RagdollTuningParams (see world::ProfileTuningStore).

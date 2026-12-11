@@ -231,13 +231,12 @@ void World::Clear() {
     NextUuidCounter = 0;
 }
 
-bool World::SendRequestJson(std::string_view TypeName, const core::Json& Fields, std::string& OutError) {
+core::Result<void> World::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
     const auto Found = RequestQueuesByName.find(std::string(TypeName));
     if (Found == RequestQueuesByName.end()) {
-        OutError = std::format("Unknown request type '{}'", TypeName);
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown request type '{}'", TypeName));
     }
-    return Found->second->PushJson(Fields, OutError);
+    return Found->second->PushJson(Fields);
 }
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
@@ -364,9 +363,8 @@ void World::ApplyCommands() {
         std::vector<PendingPrefabSpawn> Spawns;
         Spawns.swap(PendingCommands.PendingPrefabSpawns);
         for (const PendingPrefabSpawn& Spawn : Spawns) {
-            std::string Error;
-            if (!SpawnPrefabNow(*this, Spawn, Error)) {
-                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Error);
+            if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
+                PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
             }
         }
     }
@@ -534,75 +532,71 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag
     };
 }
 
-bool World::ValidateEntityComponentsJson(
+core::Result<void> World::ValidateEntityComponentsJson(
     EntityId Entity,
     const core::Json& ComponentsJson,
-    std::string& OutError,
     core::FieldFlags RequiredFlag
 ) const {
     if (Entity.IsValid() && !IsAlive(Entity)) {
-        OutError = "target entity is not alive";
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
     if (!ComponentsJson.IsObject()) {
-        OutError = "'components' must be a JSON object";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "'components' must be a JSON object");
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
         const IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
-            OutError = std::format("unknown component type '{}'", ComponentName);
-            return false;
+            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
         }
         if (Pool->HasWriteOwner()) {
-            OutError = std::format(
-                "{} is engine state only its module changes; send that module a request instead (world_send_request)",
-                ComponentName
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "{} is engine state only its module changes; send that module a request instead "
+                    "(world_send_request)",
+                    ComponentName
+                )
             );
-            return false;
         }
-        if (!Pool->ValidatePatchJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
-            return false;
+        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload, RequiredFlag); !Valid) {
+            return Valid;
         }
     }
-    return true;
+    return {};
 }
 
-bool World::ApplyEntityComponentsJson(
+core::Result<void> World::ApplyEntityComponentsJson(
     EntityId Entity,
     const core::Json& ComponentsJson,
-    std::string& OutError,
     core::FieldFlags RequiredFlag
 ) {
     if (!IsAlive(Entity)) {
-        OutError = "target entity is not alive";
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
     // Phase 1: Validate every component payload before mutating Entity (transactional commit).
-    if (!ValidateEntityComponentsJson(Entity, ComponentsJson, OutError, RequiredFlag)) {
-        return false;
+    if (core::Result<void> Valid = ValidateEntityComponentsJson(Entity, ComponentsJson, RequiredFlag); !Valid) {
+        return Valid;
     }
 
     // Phase 2: Commit validated components.
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
+        // Validated above: every pool exists and takes its payload.
         IComponentPool* Pool = FindPoolByName(ComponentName);
-        if (Pool == nullptr || !Pool->PatchOrEmplaceJson(Entity, ComponentPayload, OutError, RequiredFlag)) {
-            return false;
+        if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, RequiredFlag); !Patched) {
+            return Patched;
         }
     }
     MatchGlobalTransform(Entity);
-    return true;
+    return {};
 }
 
-bool World::RemoveEntityComponentsByName(
+core::Result<void> World::RemoveEntityComponentsByName(
     EntityId Entity,
-    const std::vector<std::string>& ComponentNames,
-    std::string& OutError
+    const std::vector<std::string>& ComponentNames
 ) {
     if (!IsAlive(Entity)) {
-        OutError = "target entity is not alive";
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
 
     std::vector<IComponentPool*> ResolvedPools;
@@ -610,12 +604,13 @@ bool World::RemoveEntityComponentsByName(
     for (const std::string& ComponentName : ComponentNames) {
         IComponentPool* Pool = FindPoolByName(ComponentName);
         if (Pool == nullptr) {
-            OutError = std::format("unknown component type '{}'", ComponentName);
-            return false;
+            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
         }
         if (Pool->HasWriteOwner()) {
-            OutError = std::format("{} is engine state only its module adds or removes", ComponentName);
-            return false;
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("{} is engine state only its module adds or removes", ComponentName)
+            );
         }
         ResolvedPools.push_back(Pool);
     }
@@ -624,7 +619,7 @@ bool World::RemoveEntityComponentsByName(
         (void)Pool->Remove(Entity);
     }
     MatchGlobalTransform(Entity);
-    return true;
+    return {};
 }
 
 void World::MatchGlobalTransform(EntityId Entity) {
@@ -664,28 +659,34 @@ bool World::IsVisible(EntityId Entity) const {
     return IsShown(*this, Entity);
 }
 
-bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::string& OutError) const {
+core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const {
     if (!ParentUuid.IsValid()) {
-        return true;
+        return {};
     }
     const core::Uuid SelfId = GetUuid(Entity);
     u32 Ancestors = 0;
     for (core::Uuid Walk = ParentUuid; Walk.IsValid();) {
         if (SelfId.IsValid() && Walk == SelfId) {
-            OutError = "ChildOf.parent would make the entity its own ancestor (cycle)";
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "ChildOf.parent would make the entity its own ancestor (cycle)"
+            );
         }
         if (++Ancestors > MaxTransformParentDepth) {
-            OutError = std::format(
-                "ChildOf chain is deeper than {} levels (World::SyncTransforms stops there)",
-                MaxTransformParentDepth
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "ChildOf chain is deeper than {} levels (World::SyncTransforms stops there)",
+                    MaxTransformParentDepth
+                )
             );
-            return false;
         }
         const EntityId WalkEntity = FindEntityByUuid(Walk);
         if (!WalkEntity.IsValid()) {
-            OutError = std::format("ChildOf.parent '{}' is not an alive entity", Walk.ToString());
-            return false;
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("ChildOf.parent '{}' is not an alive entity", Walk.ToString())
+            );
         }
         const auto* WalkChildOf = TryGet<ChildOfComponent>(WalkEntity);
         Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
@@ -713,14 +714,16 @@ bool World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid, std::s
         }
     }
     if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
-        OutError = std::format(
-            "ChildOf.parent puts the entity's deepest descendant more than {} levels deep (World::SyncTransforms stops "
-            "there)",
-            MaxTransformParentDepth
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "ChildOf.parent puts the entity's deepest descendant more than {} levels deep "
+                "(World::SyncTransforms stops there)",
+                MaxTransformParentDepth
+            )
         );
-        return false;
     }
-    return true;
+    return {};
 }
 
 std::string World::FindRootOnlyComponent(EntityId Entity) const {

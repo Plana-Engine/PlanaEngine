@@ -32,8 +32,8 @@ struct SampleItem {
 
 // The first error of Reader after Finish, or "" when it succeeded.
 std::string FinishError(JsonObjectReader& Reader) {
-    std::string Error;
-    return Reader.Finish(Error) ? std::string{} : Error;
+    const plana::core::Result<void> Read = Reader.Finish();
+    return Read ? std::string{} : Read.error().Message;
 }
 
 }  // namespace

@@ -989,13 +989,12 @@ void ExtractForRenderer(RenderExtractWorld& World) {
 
 }  // namespace
 
-bool AddRenderExtractSystems(world::SystemScheduler& Systems, std::string& OutError) {
+core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
         world::MakeSystem(
             {.Name = "runtime.render_extract", .Stage = world::SystemStage::RenderSync},
             &ExtractForRenderer
-        ),
-        OutError
+        )
     );
 }
 

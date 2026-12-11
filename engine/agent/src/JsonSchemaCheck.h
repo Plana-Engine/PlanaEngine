@@ -8,15 +8,15 @@
 #include <string_view>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 
 namespace plana::agent {
 
-// True when Value matches Schema; otherwise false with OutError naming the path (e.g. "params.inputs.keys[2]").
-[[nodiscard]] bool CheckJsonAgainstSchema(
+// Success when Value matches Schema; otherwise an InvalidData error naming the path (e.g. "params.inputs.keys[2]").
+[[nodiscard]] core::Result<void> CheckJsonAgainstSchema(
     const core::Json& Value,
     const core::Json& Schema,
-    std::string_view Path,
-    std::string& OutError
+    std::string_view Path
 );
 
 // Marks every object schema that lists "properties" and says nothing about other keys as closed

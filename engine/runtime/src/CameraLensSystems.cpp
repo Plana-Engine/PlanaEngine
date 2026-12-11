@@ -65,23 +65,24 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
 
 }  // namespace
 
-bool AddCameraLensSystems(world::SystemScheduler& Systems, std::string& OutError) {
-    return Systems.AddSystem(
-               world::MakeSystem(
-                   {.Name = "runtime.camera_lens", .Stage = world::SystemStage::Input},
-                   &MatchCameraLenses,
-                   RuntimeWrite
-               ),
-               OutError
-           ) &&
-        Systems.AddSystem(
+core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "runtime.camera_focus", .Stage = world::SystemStage::RenderSync},
-                &UpdateCameraFocus,
+                {.Name = "runtime.camera_lens", .Stage = world::SystemStage::Input},
+                &MatchCameraLenses,
                 RuntimeWrite
-            ),
-            OutError
+            )
         );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "runtime.camera_focus", .Stage = world::SystemStage::RenderSync},
+            &UpdateCameraFocus,
+            RuntimeWrite
+        )
+    );
 }
 
 }  // namespace plana::runtime

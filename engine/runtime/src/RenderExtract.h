@@ -12,6 +12,7 @@
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -143,6 +144,6 @@ using RenderExtractWorld = world::SystemWorld<
 
 // runtime.render_extract (RenderSync, last): the scene of this frame to the renderer; without a renderer only the
 // debug draw ages.
-[[nodiscard]] bool AddRenderExtractSystems(world::SystemScheduler& Systems, std::string& OutError);
+[[nodiscard]] core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::runtime

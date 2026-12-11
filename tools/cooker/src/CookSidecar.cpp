@@ -48,9 +48,8 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
             ReadCookSidecarRule(RuleReader, Rule);
         }
     );
-    std::string Error;
-    if (!Reader.Finish(Error)) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
     asset::MaterialBinaryDescription Scratch{};
     for (usize Index = 0; Index < Parsed.Materials.size(); ++Index) {

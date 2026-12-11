@@ -100,11 +100,13 @@ struct CookedTrack {
 }
 
 [[nodiscard]] audio::AudioStreamHandle OpenTrack(audio::AudioEngine& Engine) {
-    std::string Error;
-    REQUIRE(Engine.Initialize({}, Error));
-    const audio::AudioStreamHandle Music =
-        Engine.OpenStreamFromMemory(GetTrack().Cooked->ContainerBytes, "clicks", Error);
-    INFO(Error);
+    REQUIRE(Engine.Initialize({}));
+    const core::Result<audio::AudioStreamHandle> MusicOpened =
+        Engine.OpenStreamFromMemory(GetTrack().Cooked->ContainerBytes, "clicks");
+    if (!MusicOpened) {
+        FAIL(MusicOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
     return Music;
 }
@@ -271,10 +273,12 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     std::ifstream PassetIn(Cooked / (Summary->ContentHash.ToString() + ".passet"), std::ios::binary);
     std::vector<u8> Passet((std::istreambuf_iterator<char>(PassetIn)), std::istreambuf_iterator<char>());
     audio::AudioEngine Engine;
-    std::string Error;
-    REQUIRE(Engine.Initialize({}, Error));
-    const audio::AudioStreamHandle Music = Engine.OpenStreamFromMemory(std::move(Passet), "tone", Error);
-    INFO(Error);
+    REQUIRE(Engine.Initialize({}));
+    const core::Result<audio::AudioStreamHandle> MusicOpened = Engine.OpenStreamFromMemory(std::move(Passet), "tone");
+    if (!MusicOpened) {
+        FAIL(MusicOpened.error().Message);
+    }
+    const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
     REQUIRE(Engine.Play(Music));
     const std::vector<f32> Out = ReadTicks(Engine, 20u);
@@ -288,8 +292,10 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     // A truncated container is rejected.
     std::vector<u8> Broken = GetTrack().Cooked->ContainerBytes;
     Broken.resize(Broken.size() / 2u);
-    const audio::AudioStreamHandle BrokenStream = Engine.OpenStreamFromMemory(std::move(Broken), "broken", Error);
-    CHECK_FALSE(BrokenStream.IsValid());
+    const core::Result<audio::AudioStreamHandle> BrokenStream =
+        Engine.OpenStreamFromMemory(std::move(Broken), "broken");
+    REQUIRE_FALSE(BrokenStream);
+    CHECK(BrokenStream.error().Code == core::ErrorCode::InvalidData);
 
     // A packet count larger than the packet chunk can hold is rejected before anything is allocated for it.
     std::vector<u8> Inflated = GetTrack().Cooked->ContainerBytes;
@@ -307,9 +313,10 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
         }
     }
     REQUIRE(Patched);
-    const audio::AudioStreamHandle InflatedStream = Engine.OpenStreamFromMemory(std::move(Inflated), "inflated", Error);
-    CHECK_FALSE(InflatedStream.IsValid());
-    CHECK(Error.find("claims") != std::string::npos);
+    const core::Result<audio::AudioStreamHandle> InflatedStream =
+        Engine.OpenStreamFromMemory(std::move(Inflated), "inflated");
+    REQUIRE_FALSE(InflatedStream);
+    CHECK(InflatedStream.error().Message.find("claims") != std::string::npos);
 
     std::error_code Ec;
     std::filesystem::remove_all(Directory, Ec);

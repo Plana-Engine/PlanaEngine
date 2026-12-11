@@ -35,11 +35,10 @@ void StepCameraRigs(CameraRigSystemWorld& World) {
 
 }  // namespace
 
-bool AddCameraRigSystems(
+core::Result<void> AddCameraRigSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    CameraRigEngine& Rigs,
-    std::string& OutError
+    CameraRigEngine& Rigs
 ) {
     TargetWorld.SetService(Rigs);
     return Systems.AddSystem(
@@ -47,8 +46,7 @@ bool AddCameraRigSystems(
             {.Name = "gameplay.camera_rig", .Stage = world::SystemStage::PostPhysics},
             &StepCameraRigs,
             GameplayWrite
-        ),
-        OutError
+        )
     );
 }
 

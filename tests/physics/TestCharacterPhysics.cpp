@@ -188,13 +188,11 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     REQUIRE(TargetRenderer != nullptr);
 
     // Enable physics debug draw live and verify debug lines submit cleanly without validation errors.
-    std::string PatchError;
     REQUIRE(Engine.GetRenderTuning().PatchFromJson(
         core::Json{
             {"draw_physics_colliders", true},
             {"draw_physics_constraints", true},
-        },
-        PatchError
+        }
     ));
     render::ImageRgba8 DebugCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(DebugCaptured, true));
