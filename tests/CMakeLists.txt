@@ -84,6 +84,7 @@ add_library(plana_tests_objects OBJECT
     gameplay/TestGameResources.cpp
     gameplay/TestGameState.cpp
     gameplay/TestInteraction.cpp
+    gameplay/TestKinematicMover.cpp
     anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp

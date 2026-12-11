@@ -224,7 +224,7 @@ flowchart TB
 
 - **상호작용**: 플레이어가 바라보는 물건(문·서랍·스위치·주울 아이템, `gameplay::InteractableComponent`)을 활성 카메라에서 구 스윕으로 찾아 안내 문구 키와 함께 `InteractorRuntimeComponent`에 내놓고, `interact` 액션 하나로 `InteractionMessage`를 보냅니다.
   대상 찾기(시선 레이캐스트·거리)는 엔진에, 열쇠가 맞는지 같은 규칙은 게임 모듈에 두고, 안내 문구 표시는 M16 Runtime UI가 합니다.
-  문은 물리 경첩 또는 애니메이션으로 열리고 NPC 길찾기에 반영됩니다(M15).
+  문·승강기는 키네마틱 이동(`gameplay::KinematicMoverComponent`; `MoverMoveRequest`로 쉬는 자세에서 옮기고 도착하면 `MoverReachedMessage`)으로 움직이고 NPC 길찾기에 반영됩니다(M15).
 - **게임 흐름 상태**: 게임 모듈이 상태 열거형 하나(예: 메뉴·플레이·게임 오버)를 선언하고, 게임 시스템은 "이 상태에서만 실행"을, 엔티티는 "이 상태를 벗어나면 삭제" 표시를 가질 수 있습니다.
   상태 진입·종료 훅이 있고, 상태는 고정 틱에서만 바뀌며 `Inspect()`와 세이브(M17)에 들어갑니다.
   게임 시스템과 에이전트는 같은 요청 `GameStateChangeRequest`로 옮깁니다(에이전트는 `world_send_request`, Bevy `States`·`DespawnOnExit`와 같은 구조).
