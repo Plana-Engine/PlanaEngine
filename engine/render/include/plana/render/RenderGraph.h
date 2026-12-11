@@ -71,10 +71,6 @@ public:
             RenderGraphTextureHandle Texture,
             rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead
         );
-        void WriteTexture(
-            RenderGraphTextureHandle Texture,
-            rhi::ResourceState WriteState = rhi::ResourceState::TransferDestination
-        );
         void ReadBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
         void WriteBuffer(
             RenderGraphBufferHandle Buffer,

@@ -20,6 +20,7 @@
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/runtime/Runtime.h"
@@ -71,16 +72,12 @@ public:
     ThirdPersonSampleSession(const ThirdPersonSampleSession&) = delete;
     ThirdPersonSampleSession& operator=(const ThirdPersonSampleSession&) = delete;
 
-    // Places the player at Position facing YawDeg (0 = +Z), Transform and physics character together (a Transform
-    // left behind would read as an ECS teleport back on the next physics sync).
+    // Places the player at Position facing YawDeg (0 = +Z) on the next tick, like game code does: a TeleportRequest.
     void PlacePlayer(const core::WorldPosition64& Position, f32 YawDeg) {
         const core::Quat Facing = glm::angleAxis(glm::radians(YawDeg), core::Vec3{0.0f, 1.0f, 0.0f});
-        auto* Transform = Engine.GetWorld().TryGet<world::TransformComponent>(Player);
-        REQUIRE(Transform != nullptr);
-        Transform->Position = Position;
-        Transform->Rotation = Facing;
-        Transform->MarkTeleported();
-        Engine.GetPhysicsWorld().TeleportCharacter(Player, Position, Facing);
+        Engine.GetWorld().SendRequest(
+            physics::TeleportRequest{.Target = Engine.GetWorld().MakeRef(Player), .Position = Position, .Rotation = Facing}
+        );
     }
 
     // Turns the spring-arm camera; movement input is relative to its yaw (0 = forward is +Z, 180 = forward is -Z).

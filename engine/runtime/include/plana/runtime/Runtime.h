@@ -28,7 +28,6 @@ class LogHistory;
 
 namespace plana::platform {
 class VirtualFileSystem;
-class FileWatcher;
 class InputActionMap;
 struct ResolvedInputActions;
 }  // namespace plana::platform
@@ -384,9 +383,6 @@ public:
 
     [[nodiscard]] platform::VirtualFileSystem& GetVfs() noexcept;
     [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept;
-
-    [[nodiscard]] platform::FileWatcher& GetFileWatcher() noexcept;
-    [[nodiscard]] const platform::FileWatcher& GetFileWatcher() const noexcept;
 
     [[nodiscard]] asset::AssetManager& GetAssetManager() noexcept;
     [[nodiscard]] const asset::AssetManager& GetAssetManager() const noexcept;
