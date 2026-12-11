@@ -119,8 +119,13 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     // A player's character on the first start takes it.
     gameplay::PlayerComponent& Other = Scene.AddPlayerAt(1, {0.3, 0.0, 0.0});
     CHECK(*gameplay::FindPlayerStart(View) == Second);
+    // A character whose despawn is queued takes no start already, so a respawn can reuse the one it stands on.
+    const world::EntityId OtherCharacter = Scene.World.Resolve(Other.Controlled);
+    Scene.World.GetCommands().Despawn(OtherCharacter);
+    CHECK(*gameplay::FindPlayerStart(View) == First);
     // A player that controls nothing (a despawned character counts the same as none) takes no start.
-    REQUIRE(Scene.World.Despawn(Scene.World.Resolve(Other.Controlled)));
+    Scene.World.ApplyCommands();
+    REQUIRE_FALSE(Scene.World.IsAlive(OtherCharacter));
     CHECK(*gameplay::FindPlayerStart(View) == First);
 
     // Every start taken: an error.

@@ -11,13 +11,16 @@ namespace plana::gameplay {
 
 namespace {
 
-// True when a player controls a character standing within PlayerStartOccupiedRadiusM of Start.
+// True when a player controls a character standing within PlayerStartOccupiedRadiusM of Start; a character whose
+// despawn is queued already stands nowhere, so a character can be replaced on the start it stands on.
 [[nodiscard]] bool IsStartTaken(PlayerStartWorld World, const world::TransformComponent& Start) {
     bool Taken = false;
     World.Each<PlayerComponent>([&](world::EntityId /*Player*/, const PlayerComponent& Player) {
-        const auto* const Character = World.TryGet<world::TransformComponent>(World.Resolve(Player.Controlled));
+        const world::EntityId CharacterEntity = World.Resolve(Player.Controlled);
+        const auto* const Character = World.TryGet<world::TransformComponent>(CharacterEntity);
         Taken = Taken ||
-            (Character != nullptr && Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
+            (Character != nullptr && !World.GetCommands().IsDespawnQueued(CharacterEntity) &&
+             Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
     });
     return Taken;
 }
