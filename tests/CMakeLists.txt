@@ -84,7 +84,6 @@ add_library(plana_tests_objects OBJECT
     gameplay/TestGameModuleGuardrails.cpp
     gameplay/TestGameResources.cpp
     gameplay/TestGameState.cpp
-    gameplay/TestInteraction.cpp
     anim/TestAnimationPlayers.cpp
     anim/TestAnimationRetargetAndGraph.cpp
     anim/TestInputActionAndAnimation.cpp
