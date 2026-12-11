@@ -153,9 +153,9 @@ bool MovieRecorder::Start(runtime::Runtime& EngineRuntime, const std::filesystem
     Audio.EnableOutputRing(SampleRate * MovieAudioRingSec);
     AudioFramesTaken = 0;
     WrittenAudioFrames = 0;
-    AudioLagFrames = Config.GetDeterministicFrameSec() == Config.FixedTimestepSec
+    AudioLagFrames = Config.GetDeterministicFrameSec() == Config.GetFixedTimestepSec()
         ? 0u
-        : static_cast<u64>(std::ceil(Config.FixedTimestepSec * SampleRate));
+        : static_cast<u64>(std::ceil(Config.GetFixedTimestepSec() * SampleRate));
     return true;
 }
 

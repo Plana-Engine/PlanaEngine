@@ -135,7 +135,7 @@ void Runtime::BeginInputRecording() {
     Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
     Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
     Recording.UnrepeatedChanges = core::Json::MakeArray();
-    const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / Self->Config.FixedTimestepSec));
+    const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / Self->Config.GetFixedTimestepSec()));
     Recording.Ticks.Reset(MaxTicks);
 }
 
@@ -186,13 +186,13 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"start_scene", Recording.StartScene},
         {"tuning", Recording.Tuning},
         {"world_seed", Recording.WorldSeed},
-        {"fixed_timestep_sec", Self->Config.FixedTimestepSec},
+        {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"start_tick", Recording.StartTick},
         {"tick_count", Recording.Ticks.GetTickCount()},
         {"game_module", Module != nullptr ? std::string(Module->GetName()) : std::string()},
         {"end_state_hash", ComputeSimulationStateHash()},
         {"unrepeated_changes", Recording.UnrepeatedChanges},
-        {"ticks", Recording.Ticks.ToJson(Self->Config.FixedTimestepSec)},
+        {"ticks", Recording.Ticks.ToJson(Self->Config.GetFixedTimestepSec())},
     };
     // The prefab files the recording used, by content hash: a replay warns when one changed since.
     core::Json Prefabs = core::Json::MakeObject();
@@ -268,14 +268,14 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         );
     }
     const f64 RecordedTimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
-    if (!SameBits(RecordedTimestepSec, Self->Config.FixedTimestepSec)) {
+    if (!SameBits(RecordedTimestepSec, Self->Config.GetFixedTimestepSec())) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "replay file: recorded with a {} s fixed tick, this engine runs {} s; start the engine with the same "
-                "tick",
-                RecordedTimestepSec,
-                Self->Config.FixedTimestepSec
+                "replay file: recorded at {:.4g} ticks a second, this game runs {} (fixed_tick_hz); replay it in a "
+                "game with the same tick rate (--tick-rate in development builds)",
+                RecordedTimestepSec > 0.0 ? 1.0 / RecordedTimestepSec : 0.0,
+                Self->Config.Project.FixedTickHz
             )
         );
     }
@@ -335,13 +335,14 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     Replay.ExpectedStateHash = ExpectedHash;
     Replay.Result = core::Json::MakeObject();
     const u64 TickCount = Replay.Ticks.GetTickCount();
-    const u64 WatchTicks =
-        (WatchLastSec < 0.0) ? TickCount : static_cast<u64>(std::llround(WatchLastSec / Self->Config.FixedTimestepSec));
+    const u64 WatchTicks = (WatchLastSec < 0.0)
+        ? TickCount
+        : static_cast<u64>(std::llround(WatchLastSec / Self->Config.GetFixedTimestepSec()));
     Replay.FastUntilTick = (WatchTicks >= TickCount) ? 0u : TickCount - WatchTicks;
 
     core::Json Started{
         {"tick_count", TickCount},
-        {"duration_sec", static_cast<f64>(TickCount) * Self->Config.FixedTimestepSec},
+        {"duration_sec", static_cast<f64>(TickCount) * Self->Config.GetFixedTimestepSec()},
         {"start_tick", Self->Stats.SimTicksExecuted},
         {"watch_from_tick", Self->Stats.SimTicksExecuted + Replay.FastUntilTick},
         {"warnings", std::move(Warnings)},
@@ -374,7 +375,7 @@ core::Json Runtime::InspectReplay() const {
          {
              {"start_tick", Recording.StartPending ? Self->Stats.SimTicksExecuted : Recording.StartTick},
              {"tick_count", RecordedTicks},
-             {"duration_sec", static_cast<f64>(RecordedTicks) * Self->Config.FixedTimestepSec},
+             {"duration_sec", static_cast<f64>(RecordedTicks) * Self->Config.GetFixedTimestepSec()},
              {"full", !Recording.StartPending && Recording.Ticks.IsFull()},
              {"unrepeated_changes", Recording.StartPending ? core::Json::MakeArray() : Recording.UnrepeatedChanges},
          }},

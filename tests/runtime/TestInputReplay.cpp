@@ -444,7 +444,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     CHECK(RefusalFor(Broken).find("schema_version 99") != std::string::npos);
     Broken = Recording;
     Broken["fixed_timestep_sec"] = 0.01;
-    CHECK(RefusalFor(Broken).find("fixed tick") != std::string::npos);
+    CHECK(RefusalFor(Broken).find("same tick rate") != std::string::npos);
     Broken = Recording;
     Broken["ticks"] = core::Json::MakeArray();
     CHECK(RefusalFor(Broken).find("no ticks") != std::string::npos);

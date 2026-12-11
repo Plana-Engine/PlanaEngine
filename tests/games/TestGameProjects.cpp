@@ -180,6 +180,18 @@ TEST_CASE(
             CHECK_FALSE(Description[Key].AsString()->empty());
         }
         CHECK(Description["name"] == DescriptorPath.parent_path().filename().string());
+        // Project-wide settings (runtime::GameProjectConfig), every one required.
+        for (const char* Key :
+             {"fixed_tick_hz",
+              "gravity_mps2",
+              "max_physics_bodies",
+              "max_contacts",
+              "ui_reference_width_pixels",
+              "ui_reference_height_pixels"}) {
+            INFO("key: " << Key);
+            REQUIRE(Description.Contains(Key));
+            CHECK(Description[Key].IsNumber());
+        }
 
         // The default scene exists and, when it declares a required game module, names this project's.
         // default_scene carries an explicit content-root prefix: engine:// is the root content/ folder, game://

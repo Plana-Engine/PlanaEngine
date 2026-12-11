@@ -99,7 +99,7 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
         EngineRuntime,
         MovieWriteOptions{
             .Directory = Options.MovieDirectory,
-            .Frames = Options.GetFrames(),
+            .Frames = launch::GetMovieFrames(Options, EngineRuntime.GetConfig()),
             .WarmupFrames = Options.WarmupFrames,
         }
     );
@@ -121,7 +121,11 @@ i32 RunMovieWrite(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& 
 }  // namespace
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameModule) {
+i32 RunCli(
+    std::span<const std::string_view> Args,
+    gameplay::IGameModule* GameModule,
+    const runtime::GameProjectConfig& Project
+) {
     const core::Result<launch::LaunchOptions> Parsed = launch::ParseArgs(Args, launch::LaunchBuild::Development);
     if (!Parsed) {
         PLANA_LOG_ERROR(Cli, "{}", Parsed.error().Message);
@@ -202,7 +206,7 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     }
 
     runtime::Runtime EngineRuntime;
-    if (!launch::StartRuntime(EngineRuntime, *Parsed, GameModule)) {
+    if (!launch::StartRuntime(EngineRuntime, *Parsed, GameModule, Project)) {
         core::Logger::SetConsoleEnabled(PreviousConsole);
         return 1;
     }
@@ -393,16 +397,16 @@ i32 RunCli(std::span<const std::string_view> Args, gameplay::IGameModule* GameMo
     return ExitCode;
 }
 
-i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, std::string_view DefaultScene) {
+i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runtime::GameProjectConfig& Project) {
 #if defined(PLANA_HEADLESS_ONLY)
     constexpr bool BareRunOpensWindow = false;
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
     try {
-        const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, DefaultScene, BareRunOpensWindow);
+        const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
         const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
-        return RunCli(ArgViews, GameModule);
+        return RunCli(ArgViews, GameModule, Project);
     } catch (const std::exception& Ex) {
         std::fprintf(stderr, "[FATAL][Cli] Unhandled exception: %s\n", Ex.what());
         return 1;

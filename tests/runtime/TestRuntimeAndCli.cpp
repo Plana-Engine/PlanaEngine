@@ -151,7 +151,6 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
     Config.WorkerThreads = 2;
-    Config.FixedTimestepSec = 1.0 / 60.0;
     Config.MaxFrames = 10;
     Config.DeterministicClock = true;
 
@@ -689,7 +688,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
         }
     );
 
-    const plana::f64 FixedDeltaSec = Config.FixedTimestepSec;
+    const plana::f64 FixedDeltaSec = Config.GetFixedTimestepSec();
     const plana::u64 TicksBefore = EngineRuntime.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
     for (plana::i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(EngineRuntime.StepFrame());
@@ -1068,7 +1067,6 @@ TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.FixedTimestepSec = 1.0 / 60.0;
     Config.DeterministicClock = true;
     REQUIRE(EngineRuntime.Initialize(Config));
     const plana::world::World& ReadWorld = std::as_const(EngineRuntime.GetWorld());
