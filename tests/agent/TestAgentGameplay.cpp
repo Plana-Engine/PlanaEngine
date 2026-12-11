@@ -3,6 +3,7 @@
 #include <string>
 
 #include "PlayerInputGameModule.h"
+#include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
@@ -150,6 +151,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
+    test::StepJoinTick(Engine);
     agent::AgentDispatcher Dispatcher(Engine);
 
     const auto Call = [&Dispatcher](const char* Method, core::Json Params) {

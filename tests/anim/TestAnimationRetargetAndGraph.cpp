@@ -269,7 +269,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
-        World.ClearMessages();
+        World.ClearMessages(plana::world::WaitingMessages::Deliver);
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft") {

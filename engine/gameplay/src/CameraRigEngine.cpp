@@ -175,6 +175,15 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
             if (TargetTransform == nullptr) {
                 return;
             }
+            // Another character to ride on (a respawn): the look starts over and the camera jumps there at once.
+            if (Look->Followed.Id != ReadWorld.GetUuid(TargetEntity)) {
+                if (Look->Followed.IsSet()) {
+                    Look->YawDeg = Rig.StartYawDeg;
+                    Look->PitchDeg = Rig.StartPitchDeg;
+                    CameraTransform.MarkTeleported();
+                }
+                Look->Followed = ReadWorld.MakeRef(TargetEntity);
+            }
             ++ActiveCount;
             OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
             const FirstPersonCameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
@@ -263,6 +272,7 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
             .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM, TelemetryFlags)
             .Field("CurrentProfileBlend", &ThirdPersonCameraRuntimeComponent::CurrentProfileBlend, TelemetryFlags)
             .Field("WallOccluded", &ThirdPersonCameraRuntimeComponent::WallOccluded, TelemetryFlags)
+            .Field("Followed", &ThirdPersonCameraRuntimeComponent::Followed, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -335,6 +345,7 @@ const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
             .MarkRuntimeOnly()
             .Field("YawDeg", &FirstPersonCameraRuntimeComponent::YawDeg, TelemetryFlags)
             .Field("PitchDeg", &FirstPersonCameraRuntimeComponent::PitchDeg, TelemetryFlags)
+            .Field("Followed", &FirstPersonCameraRuntimeComponent::Followed, TelemetryFlags)
             .Build();
     return Descriptor;
 }
@@ -387,6 +398,15 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             const auto* TargetTransform = TargetWorld.TryGet<world::TransformComponent>(TargetEntity);
             if (TargetTransform == nullptr) {
                 return;
+            }
+            // Another entity to follow (a respawn): the rig starts over as on its first tick and the camera jumps
+            // there.
+            if (RigRun.Followed.Id != TargetWorld.GetUuid(TargetEntity)) {
+                if (RigRun.Followed.IsSet()) {
+                    RigRun.HasInitializedBlend = false;
+                    CameraTransform.MarkTeleported();
+                }
+                RigRun.Followed = TargetWorld.MakeRef(TargetEntity);
             }
 
             ++ActiveCount;

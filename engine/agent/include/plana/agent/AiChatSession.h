@@ -135,6 +135,13 @@ public:
     [[nodiscard]] bool IsRunning() const noexcept;
     // True from Send() until the agent answers that turn (and while the conversation is still opening).
     [[nodiscard]] bool IsBusy() const noexcept;
+    // True while the agent works on a turn (queued turns that have not started do not count).
+    [[nodiscard]] bool IsAnswering() const noexcept;
+    // While held, queued turns wait after the running turn ends (a rebuild and restart carries them over); releasing
+    // sends the next one.
+    void SetHoldQueuedTurns(bool Hold);
+    // The person's messages still waiting to be sent, oldest first (engine notices left out).
+    [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
     // ACP session id of the open conversation; empty until the agent created it.
     [[nodiscard]] const std::string& GetSessionId() const noexcept;

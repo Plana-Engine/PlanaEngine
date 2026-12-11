@@ -112,6 +112,14 @@ private:
 
 // Instance-owned pragmatic hybrid ECS registry (zero global singletons).
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
+// What a starting tick does with the messages written by name since the last one (World::WriteMessageJson).
+enum class WaitingMessages : u8 {
+    // They become the tick's first messages.
+    Deliver,
+    // They keep waiting: a paused tick (zero dt) skips game systems, which would never see them.
+    KeepWaiting,
+};
+
 class World {
 public:
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
@@ -161,6 +169,11 @@ public:
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
+    // SpawnWithUuid for an entity the engine makes while the game runs (a joining player's Player): it is marked
+    // RuntimeSpawnedComponent, so scene saves leave it out.
+    [[nodiscard]] EntityId SpawnAtRuntime(std::string_view Name, core::Uuid Id);
+    // True when the running game made Entity (RuntimeSpawnedComponent), so no scene file holds it.
+    [[nodiscard]] bool IsSpawnedAtRuntime(EntityId Entity) const noexcept;
     // Destroys Entity and every descendant (each entity whose ChildOf chain leads to it), like
     // Bevy's recursive despawn, so no child is left with a missing parent. Returns false when Entity is not alive.
     [[nodiscard]] bool Despawn(EntityId Entity);
@@ -542,16 +555,16 @@ public:
     [[nodiscard]] core::Result<core::Json> ReadMessagesJson(std::string_view TypeName) const;
 
     // Writes a registered message type from its reflected JSON fields (agents). Written outside a tick, it waits for
-    // the next one and reaches every reader of that tick. NotFound for an unknown type name, InvalidData for a field
-    // the type rejects.
+    // the next tick that delivers it (ClearMessages) and reaches every reader of that tick. NotFound for an unknown
+    // type name, InvalidData for a field the type rejects.
     [[nodiscard]] core::Result<void> WriteMessageJson(std::string_view TypeName, const core::Json& Fields);
 
     // Descriptors of every registered message type, sorted by name.
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetMessageTypes() const;
 
     // Starts a fixed tick: drops every message of the previous tick; the messages written by name since then
-    // (WriteMessageJson) become this tick's first.
-    void ClearMessages() noexcept;
+    // (WriteMessageJson) become this tick's first, or keep waiting.
+    void ClearMessages(WaitingMessages Waiting) noexcept;
 
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
@@ -854,8 +867,9 @@ private:
         // A request joins the queue; a message waits for the next tick (StartMessageTick).
         [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
         [[nodiscard]] virtual core::Json EntriesJson() const = 0;
-        // Message queues: drops the previous tick's messages; the waiting ones become this tick's first.
-        virtual void StartMessageTick() noexcept = 0;
+        // Message queues: drops the previous tick's messages; the waiting ones become this tick's first, or keep
+        // waiting.
+        virtual void StartMessageTick(WaitingMessages Waiting) noexcept = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         bool IsMessage = false;
         // Requests (at the front) that were already pending at the last tick end.
@@ -897,8 +911,9 @@ private:
             }
             return Array;
         }
-        void StartMessageTick() noexcept override {
-            Entries = std::exchange(Waiting, {});
+        void StartMessageTick(WaitingMessages WaitingChoice) noexcept override {
+            Entries =
+                (WaitingChoice == WaitingMessages::Deliver) ? std::exchange(Waiting, {}) : std::vector<EventType>{};
         }
     };
     template <typename EventType>

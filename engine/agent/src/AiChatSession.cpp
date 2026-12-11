@@ -309,9 +309,17 @@ struct AiChatSession::ImplState {
     bool Ready = false;
     // A new conversation (not continued): the first prompt carries Config.Instructions.
     bool InstructionsPending = false;
-    // Prompts waiting for the agent: ACP runs one turn at a time.
-    std::deque<core::Json> PromptQueue;
+    // A turn waiting for the agent: the prompt sent, and the person's own text when they typed it (empty for an engine
+    // notice).
+    struct QueuedTurn {
+        core::Json Prompt;
+        std::string PersonText;
+    };
+    // Turns waiting for the agent: ACP runs one turn at a time.
+    std::deque<QueuedTurn> PromptQueue;
     bool PromptInFlight = false;
+    // Queued turns wait even when no turn runs (SetHoldQueuedTurns).
+    bool HoldQueuedTurns = false;
     bool InterruptRequested = false;
     // Assistant entry receiving streamed text; reset when a tool call or another message starts.
     std::optional<std::size_t> StreamingEntry;
@@ -439,10 +447,10 @@ struct AiChatSession::ImplState {
     }
 
     void SendNextPrompt() {
-        if (!Ready || PromptInFlight || PromptQueue.empty()) {
+        if (!Ready || PromptInFlight || HoldQueuedTurns || PromptQueue.empty()) {
             return;
         }
-        core::Json Prompt = std::move(PromptQueue.front());
+        core::Json Prompt = std::move(PromptQueue.front().Prompt);
         PromptQueue.pop_front();
         if (std::exchange(InstructionsPending, false)) {
             const std::string Text = std::format("{} instructions] {}\n\n", ContextLinePrefix, Config.Instructions);
@@ -754,6 +762,7 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
     Impl->Running = true;
     Impl->Ready = false;
     Impl->PromptInFlight = false;
+    Impl->HoldQueuedTurns = false;
     Impl->InterruptRequested = false;
     Impl->LoginTried = false;
     Impl->InstructionsPending = false;
@@ -794,7 +803,10 @@ bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
         return false;
     }
     std::string Text = ContextHeader.empty() ? std::string(UserText) : std::format("{}\n\n{}", ContextHeader, UserText);
-    Impl->PromptQueue.push_back(core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}));
+    Impl->PromptQueue.push_back({
+        .Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}),
+        .PersonText = std::string(UserText),
+    });
     Impl->Push(AiChatEntryKind::User, std::string(UserText));
     Impl->ReplayUserEntry.reset();
     Impl->SendNextPrompt();
@@ -807,7 +819,7 @@ bool AiChatSession::SendEngineNotice(std::string_view NoticeText, std::string_vi
     }
     std::string Text =
         ContextHeader.empty() ? std::string(NoticeText) : std::format("{}\n\n{}", ContextHeader, NoticeText);
-    Impl->PromptQueue.push_back(core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}}));
+    Impl->PromptQueue.push_back({.Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Text)}}})});
     const std::size_t LineEnd = NoticeText.find('\n');
     Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
     Impl->SendNextPrompt();
@@ -940,6 +952,25 @@ bool AiChatSession::IsRunning() const noexcept {
 
 bool AiChatSession::IsBusy() const noexcept {
     return Impl->Running && (Impl->PromptInFlight || !Impl->PromptQueue.empty());
+}
+
+bool AiChatSession::IsAnswering() const noexcept {
+    return Impl->Running && Impl->PromptInFlight;
+}
+
+void AiChatSession::SetHoldQueuedTurns(bool Hold) {
+    Impl->HoldQueuedTurns = Hold;
+    Impl->SendNextPrompt();
+}
+
+std::vector<std::string> AiChatSession::GetQueuedPersonMessages() const {
+    std::vector<std::string> Messages;
+    for (const ImplState::QueuedTurn& Turn : Impl->PromptQueue) {
+        if (!Turn.PersonText.empty()) {
+            Messages.push_back(Turn.PersonText);
+        }
+    }
+    return Messages;
 }
 
 const std::vector<AiChatEntry>& AiChatSession::GetEntries() const noexcept {

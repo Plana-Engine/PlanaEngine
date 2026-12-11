@@ -142,6 +142,11 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending) {
+        // Paused ticks before the first one that moves time only set the scene up (a joining player's character):
+        // a replay loads the scene and does the same in its first tick, so the recording starts after them.
+        if (SimDeltaSec == 0.0) {
+            return;
+        }
         BeginInputRecording();
     }
     // Changes made between ticks that a replay does not repeat: world edits, Hot Reload, tuning.

@@ -1,0 +1,23 @@
+{
+  "required_game_module": "first_person_sample",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "FirstPersonCharacter",
+      "uuid": "115d0623-9ebb-4494-99dc-ab5a25c0c039",
+      "components": {
+        "CharacterMoveInput": {},
+        "Transform": {},
+        "CharacterController": {
+          "enabled": true,
+          "tuning_profile": "default"
+        },
+        "PlayerCharacterControl": {
+          "crouch_speed_mps": 1.6,
+          "sprint_speed_mps": 4.0,
+          "walk_speed_mps": 1.6
+        }
+      }
+    }
+  ]
+}

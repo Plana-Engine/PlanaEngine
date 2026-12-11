@@ -80,10 +80,12 @@ private:
     void DrawUndoAndLogStatus();
     void DrawEntries();
     void DrawPermissionRequest(std::size_t Index, const agent::AiChatEntry& Entry);
-    // Rebuild and restart: waits for the AI's reply to end, then hands over to the restart script and quits.
+    // Rebuild and restart: waits for the AI's reply to end (holding the person's newer messages), then hands over to
+    // the restart script and quits.
     void UpdateRebuildRestart();
-    void StartRebuildRestart();
-    // After a restart: resumes the conversation and sends the build result to the AI.
+    // False when the script could not be started (the chat says why) and the engine keeps running.
+    [[nodiscard]] bool StartRebuildRestart();
+    // After a restart: resumes the conversation, sends the build result to the AI, then the held messages.
     void SendRestartResult(const AiChatContextInfo& Info);
     // The context line plus anything the AI should hear once (problems in the log, an undo the person did).
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);

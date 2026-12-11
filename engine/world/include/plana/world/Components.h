@@ -142,6 +142,14 @@ struct TransformComponent {
 
 struct WorldWriteKey;
 
+// The entity was made while the game ran (a prefab Commands::SpawnPrefab spawned, with every entity of its instance;
+// the Player of a slot that joined), not by the scene. Runtime only: World adds it (World::SpawnAtRuntime,
+// World::ApplyCommands) and a scene file holding it is refused. Scene saves leave such entities out and save links to
+// them as unset, so a saved scene never holds a projectile, a spawned character or a Player.
+struct RuntimeSpawnedComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // World pose of an entity: TransformComponent combined with every parent's. Runtime only (never saved or replicated)
 // and owned by World (WorldWriteKey): only World::SyncTransforms() writes it, and it adds it to every entity with a
 // TransformComponent. Read this

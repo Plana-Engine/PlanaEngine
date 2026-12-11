@@ -1513,12 +1513,13 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(MoverX() > 0.1);
         REQUIRE(TryInvoke("entity_spawn", {{"name", "Extra"}}, Result));
         REQUIRE(TryInvoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}}, Result));
-        REQUIRE(LiveWorld.GetAliveEntityCount() == 3u);
+        // Mover, Post, Extra and the Player of slot 0, which joined when the scene loaded.
+        REQUIRE(LiveWorld.GetAliveEntityCount() == 4u);
 
         REQUIRE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
         CHECK(Result["reloaded"] == true);
         CHECK(Result["path"] == "engine://scenes/agent.scene.json");
-        CHECK(Result["alive_entities"] == 2u);
+        CHECK(Result["alive_entities"] == 3u);
         CHECK(Result["discarded_edited_entities"] == 2u);
         CHECK(MoverX() == 0.0);
         CHECK_FALSE(LiveWorld.FindEntityByName("Extra").IsValid());
@@ -1968,7 +1969,7 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
     }
 }
 
-TEST_CASE("world_write_message reaches the next tick and world_read_messages reads it back", "[agent][world]") {
+TEST_CASE("world_write_message reaches the next running tick and world_read_messages reads it back", "[agent][world]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_messages");
@@ -1992,15 +1993,24 @@ TEST_CASE("world_write_message reaches the next tick and world_read_messages rea
             )
         );
         CHECK(Result["written"] == true);
+
+        // A paused tick runs no game systems, so the message keeps waiting for the next running tick.
+        const auto SawWrittenMessage = [&LiveWorld, Mover] {
+            bool Saw = false;
+            for (const plana::physics::CollisionMessage& Contact :
+                 LiveWorld.ReadMessages<plana::physics::CollisionMessage>()) {
+                Saw = Saw || (Contact.IsTriggerOverlap && LiveWorld.Resolve(Contact.EntityA) == Mover);
+            }
+            return Saw;
+        };
+        Fixture.Engine.SetSimulationPaused(true);
+        REQUIRE(Fixture.Engine.StepFrame());
+        CHECK_FALSE(SawWrittenMessage());
+        Fixture.Engine.SetSimulationPaused(false);
         REQUIRE(Fixture.Engine.StepFrame());
 
         // The tick's readers saw it: it is among the tick's messages, its entity resolving to the Mover.
-        bool SawWritten = false;
-        for (const plana::physics::CollisionMessage& Contact :
-             LiveWorld.ReadMessages<plana::physics::CollisionMessage>()) {
-            SawWritten = SawWritten || (Contact.IsTriggerOverlap && LiveWorld.Resolve(Contact.EntityA) == Mover);
-        }
-        CHECK(SawWritten);
+        CHECK(SawWrittenMessage());
         REQUIRE(
             plana::test::InvokeTool(
                 Dispatcher,

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "GameplayWriteKey.h"
+#include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -57,6 +58,7 @@ public:
         Config.EnableFrameReadback = FrameReadback;
         Initialized = Engine.Initialize(Config);
         if (Initialized) {
+            test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);
             Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
         }

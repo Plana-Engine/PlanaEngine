@@ -7,6 +7,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -118,6 +119,7 @@ core::Result<void> WriteAiChatRestartPlan(std::string_view PlanPath, const AiCha
         {"log_path", Plan.LogPath},
         {"result_path", Plan.ResultPath},
         {"scene_path", Plan.ScenePath},
+        {"person_messages", Plan.PersonMessages},
     };
     const std::filesystem::path Path(PlanPath);
     std::error_code Error;
@@ -170,9 +172,11 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     std::string ResultPathText;
     std::string ScenePath;
     std::string LogPath;
+    std::vector<std::string> PersonMessages;
     PlanReader.Read("result_path", ResultPathText);
     PlanReader.Read("scene_path", ScenePath);
     PlanReader.Read("log_path", LogPath);
+    PlanReader.Read("person_messages", PersonMessages);
     if (!PlanReader.Finish() || ResultPathText.empty()) {
         return std::nullopt;
     }
@@ -185,10 +189,12 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
     Info.BuildExitCode = -1;
     core::JsonObjectReader ResultReader(*Result, "restart result");
     ResultReader.Read("build_exit_code", Info.BuildExitCode);
+    ResultReader.Read("engine_stopped", Info.EngineStopped);
     if (!ResultReader.Finish()) {
         Info.BuildExitCode = -1;
     }
     Info.ScenePath = std::move(ScenePath);
+    Info.PersonMessages = std::move(PersonMessages);
     if (Info.BuildExitCode != 0) {
         Info.BuildLogTail = ReadLogTail(std::filesystem::path(LogPath));
     }
@@ -200,18 +206,24 @@ std::optional<AiChatRestartInfo> TakeAiChatRestartResult(std::string_view PlanPa
 
 std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {
     const std::string Scene = Info.ScenePath.empty() ? std::string("an empty scene") : Info.ScenePath;
+    const std::string_view Stopped = Info.EngineStopped
+        ? " The engine had not exited a minute after it quit, so the restart script stopped it (times in the "
+          "rebuild log); tell the person, it is a bug to look into."
+        : "";
     if (Info.BuildExitCode == 0) {
         return std::format(
             "The rebuild succeeded and the engine restarted in {} (the scene starts from its saved file). Check your "
-            "change in the running game and tell the person the result.",
-            Scene
+            "change in the running game and tell the person the result.{}",
+            Scene,
+            Stopped
         );
     }
     return std::format(
         "The rebuild FAILED (exit code {}), so the previous executable restarted in {}. Fix the errors, then call "
-        "engine_rebuild_restart again. End of the build output:\n{}",
+        "engine_rebuild_restart again.{} End of the build output:\n{}",
         Info.BuildExitCode,
         Scene,
+        Stopped,
         Info.BuildLogTail.empty() ? std::string("(no build output)") : Info.BuildLogTail
     );
 }

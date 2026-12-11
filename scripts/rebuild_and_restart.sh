@@ -19,18 +19,33 @@ EXECUTABLE="$(plan_value executable)"
 LOG_PATH="$(plan_value log_path)"
 RESULT_PATH="$(plan_value result_path)"
 
-# 1. Wait for the engine to exit, so its executables can be relinked.
+# 1. Wait for the engine to exit, so its executables can be relinked. One that has not exited after a minute is
+# stopped: it already quit, and a second engine would start beside it. The times go to the top of the log.
+WAIT_LINE=""
+ENGINE_STOPPED=false
 if [ "${WAIT_PID}" -gt 0 ] 2>/dev/null; then
     WAITED=0
     while kill -0 "${WAIT_PID}" 2>/dev/null && [ "${WAITED}" -lt 600 ]; do
         sleep 0.1
         WAITED=$((WAITED + 1))
     done
+    if kill -0 "${WAIT_PID}" 2>/dev/null; then
+        kill -9 "${WAIT_PID}" 2>/dev/null
+        ENGINE_STOPPED=true
+        WAIT_LINE="Engine (process ${WAIT_PID}) had not exited after 60 s; stopped it."
+    else
+        WAIT_LINE="Engine (process ${WAIT_PID}) exited after $((WAITED / 10)) s."
+    fi
 fi
 
 # 2. Build the targets from the plan.
+if [ -n "${WAIT_LINE}" ]; then
+    printf '%s\n' "${WAIT_LINE}" >"${LOG_PATH}"
+else
+    : >"${LOG_PATH}"
+fi
 if [ -n "${PLANA_REBUILD_COMMAND:-}" ]; then
-    sh -c "${PLANA_REBUILD_COMMAND}" >"${LOG_PATH}" 2>&1
+    sh -c "${PLANA_REBUILD_COMMAND}" >>"${LOG_PATH}" 2>&1
     EXIT_CODE=$?
 else
     set -- --build "${BUILD_DIR}"
@@ -41,12 +56,12 @@ else
             set -- "$@" "${TARGET}"
         done
     fi
-    cmake "$@" >"${LOG_PATH}" 2>&1
+    cmake "$@" >>"${LOG_PATH}" 2>&1
     EXIT_CODE=$?
 fi
 
 # 3. Leave the result for the restarted engine, then start it (the previous executable after a failed build).
-printf '{"build_exit_code": %d}\n' "${EXIT_CODE}" >"${RESULT_PATH}"
+printf '{"build_exit_code": %d, "engine_stopped": %s}\n' "${EXIT_CODE}" "${ENGINE_STOPPED}" >"${RESULT_PATH}"
 if [ -x "${EXECUTABLE}" ]; then
     python3 -c 'import json, os, subprocess, sys
 plan = json.load(open(sys.argv[1], encoding="utf-8"))

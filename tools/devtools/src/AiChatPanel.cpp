@@ -507,7 +507,7 @@ void AiChatPanel::UndoLastReply() {
         NoticeStream << PendingNotice;
         NoticeStream.close();
         Chat.AddNote(agent::AiChatEntryKind::Status, "C++ files were restored: rebuilding and restarting");
-        StartRebuildRestart();
+        (void)StartRebuildRestart();  // a failure is in the chat; the engine keeps running
     }
 }
 
@@ -558,15 +558,19 @@ void AiChatPanel::SaveSessionIdIfChanged() {
 void AiChatPanel::UpdateRebuildRestart() {
     if (RebuildRestart->TakeRequest()) {
         RestartRequested = true;
+        // Messages the person sends meanwhile must not start a turn before the restart: they wait and go over.
+        Chat.SetHoldQueuedTurns(true);
         Chat.AddNote(agent::AiChatEntryKind::Status, "Rebuild and restart: starts when the AI's reply ends");
     }
-    if (RestartRequested && !Chat.IsBusy()) {
+    if (RestartRequested && !Chat.IsAnswering()) {
         RestartRequested = false;
-        StartRebuildRestart();
+        if (!StartRebuildRestart()) {
+            Chat.SetHoldQueuedTurns(false);
+        }
     }
 }
 
-void AiChatPanel::StartRebuildRestart() {
+bool AiChatPanel::StartRebuildRestart() {
     const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
     const std::string ExecutablePath = platform::GetCurrentExecutablePath();
@@ -580,12 +584,13 @@ void AiChatPanel::StartRebuildRestart() {
     Plan.WorkingDirectory = std::filesystem::current_path().string();
     Plan.LogPath = (StateDirectory / "rebuild.log").string();
     Plan.ResultPath = (StateDirectory / "restart_result.json").string();
+    Plan.PersonMessages = Chat.GetQueuedPersonMessages();
     if (RepositoryRoot.empty() || Plan.BuildDirectory.empty() || ExecutablePath.empty()) {
         Chat.AddNote(
             agent::AiChatEntryKind::Error,
             "Rebuild and restart needs an executable inside the engine repository's build tree; restart by hand"
         );
-        return;
+        return false;
     }
 
     const std::string PlanPath = GetRestartPlanPath(StateDirectory).string();
@@ -596,18 +601,19 @@ void AiChatPanel::StartRebuildRestart() {
             agent::AiChatEntryKind::Error,
             std::format("Rebuild and restart failed to start: {}", Written.error().Message)
         );
-        return;
+        return false;
     }
     if (const core::Result<void> Launched = platform::LaunchDetachedProcess(Script); !Launched) {
         Chat.AddNote(
             agent::AiChatEntryKind::Error,
             std::format("Rebuild and restart failed to start: {}", Launched.error().Message)
         );
-        return;
+        return false;
     }
     PLANA_LOG_INFO(DevTools, "AI chat: quitting to rebuild '{}' and restart", ExecutablePath);
     Chat.Stop();
     RuntimePtr->GetPlatform().RequestQuit();
+    return true;
 }
 
 void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
@@ -620,7 +626,11 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     if (!Chat.IsRunning() && !StartChat()) {
         return;
     }
-    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), MakeContextHeader(Info));
+    const std::string ContextHeader = MakeContextHeader(Info);
+    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), ContextHeader);
+    for (const std::string& Message : Result.PersonMessages) {
+        (void)Chat.Send(Message, ContextHeader);
+    }
     UpdateTurnRecording();
 }
 

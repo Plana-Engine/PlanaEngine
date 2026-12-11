@@ -273,7 +273,7 @@ TEST_CASE(
     TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
     TriggerCollider.IsTrigger = true;
 
-    World.ClearMessages();
+    World.ClearMessages(plana::world::WaitingMessages::Deliver);
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
     plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);

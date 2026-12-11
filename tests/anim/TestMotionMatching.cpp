@@ -770,7 +770,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
-        World.ClearMessages();
+        World.ClearMessages(plana::world::WaitingMessages::Deliver);
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
         for (const anim::AnimationNotifyMessage& Event : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;

@@ -48,6 +48,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TimelineRuntimeComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<PrefabComponent>();
+    RegisterComponent<RuntimeSpawnedComponent>();
     RegisterRequest<TimelineSeekRequest>();
 }
 
@@ -59,6 +60,19 @@ void World::SetDeterministicSeed(u64 InSeed) noexcept {
 
 EntityId World::Spawn(std::string_view Name) {
     return SpawnUnchecked(Name, TakeSeededUuid());
+}
+
+EntityId World::SpawnAtRuntime(std::string_view Name, core::Uuid Id) {
+    const EntityId Entity = SpawnWithUuid(Name, Id);
+    if (!Entity.IsValid()) {
+        return Entity;
+    }
+    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+    return Entity;
+}
+
+bool World::IsSpawnedAtRuntime(EntityId Entity) const noexcept {
+    return TryGet<RuntimeSpawnedComponent>(Entity) != nullptr;
 }
 
 core::Uuid World::TakeSeededUuid() {
@@ -280,9 +294,9 @@ std::vector<const core::TypeDescriptor*> World::GetMessageTypes() const {
     return SortedDescriptors(MessageQueuesByName);
 }
 
-void World::ClearMessages() noexcept {
+void World::ClearMessages(WaitingMessages Waiting) noexcept {
     for (const auto& [Name, Queue] : MessageQueuesByName) {
-        Queue->StartMessageTick();
+        Queue->StartMessageTick(Waiting);
     }
 }
 
@@ -394,6 +408,15 @@ void World::ApplyCommands() {
         for (const PendingPrefabSpawn& Spawn : Spawns) {
             if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
                 PLANA_LOG_ERROR(World, "Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
+                continue;
+            }
+            // The running game made the whole instance: scene saves leave it out.
+            const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
+            (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
+            for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
+                if (const EntityId MemberEntity = FindEntityByUuid(Member); MemberEntity.IsValid()) {
+                    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
+                }
             }
         }
     }
