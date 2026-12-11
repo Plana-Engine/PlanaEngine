@@ -74,6 +74,7 @@ add_library(plana_tests_objects OBJECT
     world/TestWorldEcsAndScene.cpp
     physics/TestCharacterMoveInput.cpp
     physics/TestCharacterPhysics.cpp
+    physics/TestContactSides.cpp
     physics/TestPhysicsJolt.cpp
     physics/TestHumanoidIk.cpp
     physics/TestKinematicBody.cpp
