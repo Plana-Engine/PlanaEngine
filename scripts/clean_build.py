@@ -39,7 +39,6 @@ import subprocess
 import sys
 import time
 
-
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 KEEP_FOLDERS = ("check_tools",)
 WARN_BYTES = 5 * 1024**3
