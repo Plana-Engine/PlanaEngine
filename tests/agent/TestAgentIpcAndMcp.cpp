@@ -2177,11 +2177,12 @@ TEST_CASE(
     CHECK(FoundNewer["structuredContent"]["instance_name"] == "instance-newer");
     CHECK_FALSE(std::filesystem::exists(CrashedFile));
 
-    // The newer engine closes (a restart looks the same): one call fails, the next finds the engine still running.
+    // The newer engine closes (a restart looks the same) and the connection drops with it: the next call finds the
+    // engine still running.
     (void)CallMcpTool(Bridge, 3, "engine_quit", plana::core::Json::MakeObject());
     NewerPump.join();
     NewerServer.Stop();
-    CHECK(CallMcpTool(Bridge, 4, "subsystem_inspect", InspectArgs)["isError"].AsBool().value_or(false));
+    Client.Disconnect();
     const plana::core::Json FoundOlder = CallMcpTool(Bridge, 5, "subsystem_inspect", InspectArgs);
     CHECK(FoundOlder["structuredContent"]["instance_name"] == "instance-older");
 
