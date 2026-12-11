@@ -16,6 +16,14 @@ enum class PlatformMode : u8 {
     Window = 1,
 };
 
+// Window pixels at each edge that a notch, a rounded corner or a system bar covers (SDL_GetWindowSafeArea).
+struct WindowSafeArea {
+    u32 LeftPixels = 0;
+    u32 TopPixels = 0;
+    u32 RightPixels = 0;
+    u32 BottomPixels = 0;
+};
+
 struct WindowDescription {
     std::string Title = "PlanaEngine";
     u32 Width = 1280;
@@ -24,6 +32,8 @@ struct WindowDescription {
     bool Maximized = false;
     bool Hidden = false;
     bool VulkanSurface = false;
+    // Headless only: the safe area the virtual window reports, to check UI on notched displays without one.
+    WindowSafeArea HeadlessSafeArea{};
 };
 
 struct PlatformConfig {
@@ -65,6 +75,8 @@ public:
 
     [[nodiscard]] u32 GetWindowWidth() const noexcept;
     [[nodiscard]] u32 GetWindowHeight() const noexcept;
+    // The window's safe area now (Headless: WindowDescription::HeadlessSafeArea).
+    [[nodiscard]] WindowSafeArea GetWindowSafeArea() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
 
     // Locks the mouse for look controls (window mode): the cursor hides and stays in the window, and mouse motion
