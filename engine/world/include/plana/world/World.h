@@ -112,6 +112,14 @@ private:
 
 // Instance-owned pragmatic hybrid ECS registry (zero global singletons).
 // Supports multiple simultaneous worlds in a single process for multi-instance netcode and tests.
+// What a starting tick does with the messages written by name since the last one (World::WriteMessageJson).
+enum class WaitingMessages : u8 {
+    // They become the tick's first messages.
+    Deliver,
+    // They keep waiting: a paused tick (zero dt) skips game systems, which would never see them.
+    KeepWaiting,
+};
+
 class World {
 public:
     explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
@@ -542,16 +550,16 @@ public:
     [[nodiscard]] core::Result<core::Json> ReadMessagesJson(std::string_view TypeName) const;
 
     // Writes a registered message type from its reflected JSON fields (agents). Written outside a tick, it waits for
-    // the next one and reaches every reader of that tick. NotFound for an unknown type name, InvalidData for a field
-    // the type rejects.
+    // the next tick that delivers it (ClearMessages) and reaches every reader of that tick. NotFound for an unknown
+    // type name, InvalidData for a field the type rejects.
     [[nodiscard]] core::Result<void> WriteMessageJson(std::string_view TypeName, const core::Json& Fields);
 
     // Descriptors of every registered message type, sorted by name.
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetMessageTypes() const;
 
     // Starts a fixed tick: drops every message of the previous tick; the messages written by name since then
-    // (WriteMessageJson) become this tick's first.
-    void ClearMessages() noexcept;
+    // (WriteMessageJson) become this tick's first, or keep waiting.
+    void ClearMessages(WaitingMessages Waiting) noexcept;
 
     [[nodiscard]] bool IsIterating() const noexcept {
         return IterationLockDepth > 0;
@@ -854,8 +862,9 @@ private:
         // A request joins the queue; a message waits for the next tick (StartMessageTick).
         [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
         [[nodiscard]] virtual core::Json EntriesJson() const = 0;
-        // Message queues: drops the previous tick's messages; the waiting ones become this tick's first.
-        virtual void StartMessageTick() noexcept = 0;
+        // Message queues: drops the previous tick's messages; the waiting ones become this tick's first, or keep
+        // waiting.
+        virtual void StartMessageTick(WaitingMessages Waiting) noexcept = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         bool IsMessage = false;
         // Requests (at the front) that were already pending at the last tick end.
@@ -897,8 +906,9 @@ private:
             }
             return Array;
         }
-        void StartMessageTick() noexcept override {
-            Entries = std::exchange(Waiting, {});
+        void StartMessageTick(WaitingMessages WaitingChoice) noexcept override {
+            Entries =
+                (WaitingChoice == WaitingMessages::Deliver) ? std::exchange(Waiting, {}) : std::vector<EventType>{};
         }
     };
     template <typename EventType>

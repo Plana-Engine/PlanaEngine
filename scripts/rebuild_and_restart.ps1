@@ -14,13 +14,24 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine rebuild and restart" } catch {}
 
 $Plan = Get-Content -Raw -LiteralPath $PlanPath | ConvertFrom-Json
 
-# 1. Wait for the engine (and the AI chat processes it owned) to exit, so its executables can be relinked.
+# 1. Wait for the engine (and the AI chat processes it owned) to exit, so its executables can be relinked. One that has
+# not exited after a minute is stopped: it already quit, and while it runs its executable cannot be relinked
+# (LNK1168) and a second engine would start beside it. The times go to the top of the log.
+$WaitLines = @()
+$EngineStopped = $false
 if ($Plan.wait_process_id -gt 0) {
     $Engine = Get-Process -Id $Plan.wait_process_id -ErrorAction SilentlyContinue
     if ($Engine) {
-        if (-not $Engine.WaitForExit(60000)) {
-            Write-Host "Engine did not exit within 60 s; building anyway."
+        $WaitStart = Get-Date
+        if ($Engine.WaitForExit(60000)) {
+            $WaitLines += "Engine (process $($Plan.wait_process_id)) exited after $([int]((Get-Date) - $WaitStart).TotalSeconds) s."
+        } else {
+            Stop-Process -Id $Plan.wait_process_id -Force -ErrorAction SilentlyContinue
+            [void]$Engine.WaitForExit(10000)
+            $EngineStopped = $true
+            $WaitLines += "Engine (process $($Plan.wait_process_id)) had not exited after 60 s; stopped it."
         }
+        $Engine.Dispose()
     }
     Start-Sleep -Milliseconds 500
 }
@@ -36,7 +47,7 @@ if ($Plan.targets.Count -gt 0) {
 }
 Write-Host "Rebuilding: cmake $($BuildArguments -join ' ')"
 # UTF-8 log (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the restarted engine shows its tail to the AI.
-Set-Content -LiteralPath $Plan.log_path -Value "" -Encoding UTF8
+Set-Content -LiteralPath $Plan.log_path -Value $WaitLines -Encoding UTF8
 & cmake @BuildArguments 2>&1 | ForEach-Object {
     $Line = "$_"
     Add-Content -LiteralPath $Plan.log_path -Value $Line -Encoding UTF8
@@ -46,7 +57,8 @@ $ExitCode = $LASTEXITCODE
 if ($null -eq $ExitCode) { $ExitCode = 1 }
 
 # 3. Leave the result for the restarted engine, then start it (the previous executable after a failed build).
-Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode}" -Encoding ASCII
+$StoppedJson = if ($EngineStopped) { "true" } else { "false" }
+Set-Content -LiteralPath $Plan.result_path -Value "{`"build_exit_code`": $ExitCode, `"engine_stopped`": $StoppedJson}" -Encoding ASCII
 if (Test-Path -LiteralPath $Plan.executable) {
     $Start = @{ FilePath = $Plan.executable; WorkingDirectory = $Plan.working_directory }
     if ($Plan.argument_line) { $Start.ArgumentList = $Plan.argument_line }
