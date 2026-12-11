@@ -405,6 +405,10 @@ struct DevToolsSession::ImplState {
     // A click on the viewport image gives it focus; Esc, a click on another DevTools window, a text box taking
     // the keyboard or the app losing OS focus take it back. Starts without focus. Injected input ignores it.
     bool ViewportFocused = false;
+    // Immersive mode (F11, Unreal's term): only the game view is drawn, filling the full-screen window; the menu bar
+    // and every panel hide until F11 again. WindowFullScreenBeforeImmersive is what leaving it puts back.
+    bool Immersive = false;
+    bool WindowFullScreenBeforeImmersive = false;
     // The viewport image was under the pointer in the last DevTools frame (no menu or window over it). The input
     // stage runs before this frame's UI, so a click is routed by where the pointer was in the frame the person saw.
     bool ViewportImageHovered = false;
@@ -1161,6 +1165,7 @@ struct DevToolsSession::ImplState {
                 return;
             case DevToolsCommand::NewAiChat:
                 if (ChatPanel != nullptr) {
+                    SetImmersive(false);
                     Config.ShowAiChat = true;
                     ViewportFocused = false;
                     ChatPanel->StartNewChatAndFocus();
@@ -1169,7 +1174,24 @@ struct DevToolsSession::ImplState {
             case DevToolsCommand::ReleaseViewportFocus:
                 ViewportFocused = false;
                 return;
+            case DevToolsCommand::ToggleImmersive:
+                SetImmersive(!Immersive);
+                return;
         }
+    }
+
+    void SetImmersive(bool On) {
+        if (On == Immersive) {
+            return;
+        }
+        platform::Platform& Window = RuntimePtr->GetPlatform();
+        if (On) {
+            WindowFullScreenBeforeImmersive = Window.IsWindowFullScreen();
+            (void)Window.SetWindowFullScreen(true);
+        } else {
+            (void)Window.SetWindowFullScreen(WindowFullScreenBeforeImmersive);
+        }
+        Immersive = On;
     }
 
     // A menu item that runs Command, labelled with its key from the shortcut table.
@@ -1362,6 +1384,7 @@ struct DevToolsSession::ImplState {
             ImGui::MenuItem("Content Browser", nullptr, &Config.ShowContentBrowser);
             ImGui::Separator();
             CommandMenuItem("New AI Chat", DevToolsCommand::NewAiChat);
+            CommandMenuItem("Immersive: Game View Only", DevToolsCommand::ToggleImmersive);
             ImGui::EndMenu();
         }
 
@@ -1426,7 +1449,30 @@ struct DevToolsSession::ImplState {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
         const bool Open = ImGui::Begin("3D Viewport");
         ImGui::PopStyleVar();
+        DrawViewportImage(Open);
+        ImGui::End();
+    }
 
+    // Immersive mode's one window: the game view over the whole window, under any popup or the Shortcuts window.
+    void DrawImmersiveViewWindow() {
+        const ImGuiViewport* MainVp = ImGui::GetMainViewport();
+        // With no menu bar the work area is the whole window.
+        ImGui::SetNextWindowPos(MainVp->WorkPos);
+        ImGui::SetNextWindowSize(MainVp->WorkSize);
+        ImGui::SetNextWindowViewport(MainVp->ID);
+        constexpr ImGuiWindowFlags Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
+        const bool Open = ImGui::Begin("Immersive View", nullptr, Flags);
+        ImGui::PopStyleVar(3);
+        DrawViewportImage(Open);
+        ImGui::End();
+    }
+
+    // The game view image filling the current window, with its focus hint and play state border.
+    void DrawViewportImage(bool Open) {
         if (Open && RuntimePtr->GetRenderer() != nullptr) {
             render::Renderer& TargetRenderer = *RuntimePtr->GetRenderer();
             const ImVec2 Available = ImGui::GetContentRegionAvail();
@@ -1456,19 +1502,20 @@ struct DevToolsSession::ImplState {
             ViewportImageHovered = false;
             ViewportFocused = false;
         }
-
-        ImGui::End();
     }
 
     // One line in the viewport's top left corner saying where the input goes, and a thin frame while the game has it.
     void DrawViewportFocusHint(ImVec2 ImageMin, ImVec2 ImageMax) const {
         ImDrawList* DrawList = ImGui::GetWindowDrawList();
-        const std::string Hint = ViewportFocused ? std::format(
-                                                       "Game has input  |  {}: back to DevTools  |  {}: stop",
-                                                       ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
-                                                       ShortcutLabel(DevToolsCommand::StopPlay)
-                                                   )
-                                                 : std::string{"Click to give the game input"};
+        std::string Hint = ViewportFocused ? std::format(
+                                                 "Game has input  |  {}: back to DevTools  |  {}: stop",
+                                                 ShortcutLabel(DevToolsCommand::ReleaseViewportFocus),
+                                                 ShortcutLabel(DevToolsCommand::StopPlay)
+                                             )
+                                           : std::string{"Click to give the game input"};
+        if (Immersive) {
+            Hint += std::format("  |  {}: show DevTools", ShortcutLabel(DevToolsCommand::ToggleImmersive));
+        }
         const ImVec2 TextPosition{ImageMin.x + 8.0f, ImageMin.y + 6.0f};
         const ImVec2 TextSize = ImGui::CalcTextSize(Hint.c_str());
         DrawList->AddRectFilled(
@@ -1819,10 +1866,35 @@ struct DevToolsSession::ImplState {
             PendingInjectedKeyRelease.reset();
         }
 
-        DrawMainMenuBar();
+        if (!Immersive) {
+            DrawMainMenuBar();
+        }
         DrawSceneHandoffPopup();
         DrawStopPopup();
 
+        if (Immersive) {
+            DrawImmersiveViewWindow();
+            // The chat keeps polling its agent while hidden; Ctrl+N leaves Immersive mode before it shows.
+            bool ChatHidden = false;
+            DrawAiChatWindow(ChatHidden);
+        } else {
+            DrawDevToolsWindows();
+        }
+        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActionMap());
+
+        world::World& WorldRef = RuntimePtr->GetWorld();
+        const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
+        RuntimePtr->GetRenderer()->SetSelectedEntityId(SelectedPacked);
+
+        ImGui::Render();
+        const ImDrawData* DrawData = ImGui::GetDrawData();
+        SyncImGuiTextures(DrawData);
+        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, BuildUiDrawList(DrawData));
+        ++BuiltFrames;
+    }
+
+    // The workspace below the menu bar: the dock space and every DevTools window docked in it.
+    void DrawDevToolsWindows() {
         if (Config.EnableDocking) {
             const ImGuiViewport* MainVp = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(MainVp->WorkPos);
@@ -1856,21 +1928,10 @@ struct DevToolsSession::ImplState {
         if (ContentBrowser != nullptr) {
             ContentBrowser->Draw(&Config.ShowContentBrowser);
         }
-        DrawAiChatWindow();
-        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActionMap());
-
-        world::World& WorldRef = RuntimePtr->GetWorld();
-        const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
-        RuntimePtr->GetRenderer()->SetSelectedEntityId(SelectedPacked);
-
-        ImGui::Render();
-        const ImDrawData* DrawData = ImGui::GetDrawData();
-        SyncImGuiTextures(DrawData);
-        RuntimePtr->GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, BuildUiDrawList(DrawData));
-        ++BuiltFrames;
+        DrawAiChatWindow(Config.ShowAiChat);
     }
 
-    void DrawAiChatWindow() {
+    void DrawAiChatWindow(bool& Visible) {
         if (ChatPanel == nullptr) {
             return;
         }
@@ -1887,7 +1948,7 @@ struct DevToolsSession::ImplState {
                 Info.SelectedName = EntityName->Name;
             }
         }
-        ChatPanel->Draw(Config.ShowAiChat, Info);
+        ChatPanel->Draw(Visible, Info);
     }
 
     // Runs before this frame's simulation: decides from the person's clicks whether the game gets their input.
@@ -2051,6 +2112,9 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     }
 
     TargetRuntime.GetRenderer()->SetViewportCompositionMode(true);
+    // F11 is DevTools' Immersive key (ToggleImmersive), which sets full screen itself.
+    Impl->Immersive = false;
+    TargetRuntime.GetPlatform().SetFullScreenKeyEnabled(false);
     Impl->InputCallbackId = TargetRuntime.RegisterFrameHook(
         runtime::FrameHookPoint::BeforeTicks,
         [this](const runtime::FrameContext& Frame) {
@@ -2086,6 +2150,8 @@ void DevToolsSession::Shutdown() {
         Impl->InputCallbackId = 0;
         Impl->RenderSyncCallbackId = 0;
         Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);
+        Impl->SetImmersive(false);
+        Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);
         Impl->RuntimePtr->SetFreeCameraEnabled(true);
         Impl->RuntimePtr->SetSimulationInputSuppressed(false);
         Impl->RuntimePtr->SetSimulationPaused(false);
@@ -2228,6 +2294,16 @@ void DevToolsSession::InjectReleaseViewportFocusKey() noexcept {
     if (Impl && Impl->Initialized) {
         Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ReleaseViewportFocus).Chord);
     }
+}
+
+void DevToolsSession::InjectImmersiveKey() noexcept {
+    if (Impl && Impl->Initialized) {
+        Impl->InjectKeyPress(FindShortcut(DevToolsCommand::ToggleImmersive).Chord);
+    }
+}
+
+bool DevToolsSession::IsImmersive() const noexcept {
+    return Impl && Impl->Immersive;
 }
 
 bool DevToolsSession::IsShortcutsWindowOpen() const noexcept {

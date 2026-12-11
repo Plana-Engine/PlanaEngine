@@ -196,9 +196,9 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         });
     };
     for (const std::string_view Keys :
-         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",  "Ctrl+D",
-          "Delete", "Ctrl+S", "F4",     "F5",     "Alt+P",  "Pause",  "Escape",  "Shift+F5",
-          "F6",     "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1"}) {
+         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",   "Ctrl+D",
+          "Delete", "Ctrl+S", "F4",     "F5",     "Alt+P",  "Pause",  "Escape",   "Shift+F5",
+          "F6",     "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "F11"}) {
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
@@ -207,7 +207,6 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         REQUIRE(HasRow("View", Keys));
     }
     REQUIRE(HasRow("Window", "F12 / PrintScreen"));
-    REQUIRE(HasRow("Window", "F11"));
     // Game input comes from the live bindings (content/config/input_actions.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
@@ -278,6 +277,56 @@ TEST_CASE("plana::devtools viewport focus: game input only after a viewport clic
     Session.InjectReleaseViewportFocusKey();
     REQUIRE(Engine.StepFrames(2) == 2);
     REQUIRE_FALSE(Session.IsViewportFocused());
+
+    Session.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "plana::devtools F11 Immersive mode: the game view fills the window, F11 again brings DevTools back",
+    "[devtools]"
+) {
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-devtools-immersive-test";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+    Config.Window.Width = 960;
+    Config.Window.Height = 540;
+
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools Immersive mode test");
+    }
+
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE_FALSE(Session.IsImmersive());
+    const plana::render::Renderer& TargetRenderer = *Engine.GetRenderer();
+    // Docked between the panels and under the menu bar, the game view is smaller than the window.
+    REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
+    REQUIRE(TargetRenderer.GetViewportHeight() < Config.Window.Height);
+
+    Session.InjectImmersiveKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE(Session.IsImmersive());
+    REQUIRE(TargetRenderer.GetViewportWidth() == Config.Window.Width);
+    REQUIRE(TargetRenderer.GetViewportHeight() == Config.Window.Height);
+    plana::render::ImageRgba8 Capture{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+    (void)plana::test::SaveTestImage("devtools_immersive", Capture);
+
+    Session.InjectImmersiveKey();
+    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE_FALSE(Session.IsImmersive());
+    REQUIRE(TargetRenderer.GetViewportWidth() < Config.Window.Width);
+
+    const auto Validation = Engine.GetRenderer()->GetDevice().GetValidationStats();
+    REQUIRE(Validation.ErrorCount == 0);
+    REQUIRE(Validation.WarningCount == 0);
 
     Session.Shutdown();
     Engine.Shutdown();
