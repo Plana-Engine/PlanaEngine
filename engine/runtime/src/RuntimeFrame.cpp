@@ -421,8 +421,10 @@ void Runtime::PublishTickResources(
     platform::ResolvedInputActions&& TickInput
 ) {
     // The previous tick's messages are gone; the tick's input and time reach every engine and game system as World
-    // resources (plana/world/Time.h).
-    Self->ActiveWorld.ClearMessages();
+    // resources (plana/world/Time.h). Messages agents wrote wait for a tick that runs game systems (not paused).
+    Self->ActiveWorld.ClearMessages(
+        Time.DeltaSec > 0.0 ? world::WaitingMessages::Deliver : world::WaitingMessages::KeepWaiting
+    );
     // Slot 0 is this machine's input (the only slot replays record and read); the other slots take what
     // SubmitPlayerInput gave for this tick, then empty.
     gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});

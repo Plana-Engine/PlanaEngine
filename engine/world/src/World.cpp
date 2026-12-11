@@ -280,9 +280,9 @@ std::vector<const core::TypeDescriptor*> World::GetMessageTypes() const {
     return SortedDescriptors(MessageQueuesByName);
 }
 
-void World::ClearMessages() noexcept {
+void World::ClearMessages(WaitingMessages Waiting) noexcept {
     for (const auto& [Name, Queue] : MessageQueuesByName) {
-        Queue->StartMessageTick();
+        Queue->StartMessageTick(Waiting);
     }
 }
 
