@@ -1131,7 +1131,7 @@ TEST_CASE(
         Motion.LocomotionSpeedMps = Speed;
         Motion.LocomotionState =
             InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
-        World.ClearMessages();
+        World.ClearMessages(plana::world::WaitingMessages::Deliver);
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
 
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
