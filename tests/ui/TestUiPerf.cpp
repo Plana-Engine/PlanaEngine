@@ -196,14 +196,14 @@ TEST_CASE("UI frame budget with 500 text nodes", "[ui][perf][text]") {
 namespace {
 
 // The game state 1000 bindings read: one panel style name, switched every frame.
-struct PerfHudResource {
-    static constexpr std::string_view ResourceName = "PerfHud";
+struct PerformanceHudResource {
+    static constexpr std::string_view ResourceName = "PerformanceHud";
     std::string RowStyle = "gray";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<PerfHudResource>("PerfHud", "Perf test HUD state")
-                .Field("RowStyle", &PerfHudResource::RowStyle)
+            core::TypeBuilder<PerformanceHudResource>("PerformanceHud", "Performance test HUD state")
+                .Field("RowStyle", &PerformanceHudResource::RowStyle)
                 .Build();
         return Descriptor;
     }
@@ -217,7 +217,7 @@ constexpr f64 BoundFrameBudgetMs = 0.8 * 2.0 * 1.5;
 
 TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf][bind]") {
     world::World Game;
-    Game.RegisterGameResource<PerfHudResource>();
+    Game.RegisterGameResource<PerformanceHudResource>();
     ui::UiWorld Ui;
     REQUIRE(ui::RegisterUi(Ui));
     Ui.SetGameWorld(&Game);
@@ -230,7 +230,10 @@ TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf]
     Ui.GetWorld().Each<ui::PanelComponent>([&](world::EntityId Entity, const ui::PanelComponent&) {
         ui::UiBindComponent Bind;
         Bind.Bindings.push_back(
-            ui::UiBinding{.To = ui::UiBindTarget::PanelStyle, .From = {.Resource = "PerfHud"_id, .Field = "row_style"}}
+            ui::UiBinding{
+                .To = ui::UiBindTarget::PanelStyle,
+                .From = {.Resource = "PerformanceHud"_id, .Field = "row_style"}
+            }
         );
         Ui.GetWorld().GetCommands().Insert(Entity, std::move(Bind));
         ++Bound;
@@ -241,7 +244,7 @@ TEST_CASE("UI frame budget with 1000 bindings changing every frame", "[ui][perf]
 
     f64 BoundMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
-        Game.TryGetResource<PerfHudResource>()->RowStyle = Run % 2u == 0u ? "dark" : "gray";
+        Game.TryGetResource<PerformanceHudResource>()->RowStyle = Run % 2u == 0u ? "dark" : "gray";
         BoundMs = std::min(BoundMs, MeasureUpdateMs(Ui));
         REQUIRE(Ui.GetDrawList().Commands.size() == DrawnRowCount);
     }
