@@ -19,7 +19,7 @@ using namespace plana;
 
 struct MoverRun {
     runtime::Runtime Engine;
-    world::EntityId Door = world::NullEntity;
+    world::EntityId Door{};
     u32 ReachedCount = 0;
 
     MoverRun() {
