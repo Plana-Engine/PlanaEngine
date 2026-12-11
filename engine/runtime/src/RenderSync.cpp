@@ -269,6 +269,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .Type = render::RenderLocalLightType::Spot,
                     .WorldPosition = Transform.Position,
                     .Direction = Transform.GetForward(),
+                    .Right = Transform.GetRight(),
                     .Color = Light.Color,
                     .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
                     .RangeM = Light.RangeM,
@@ -277,6 +278,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CastShadows = Light.CastShadows,
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
+                    .CookieTexturePath = Light.CookieTexturePath,
                     .EntityId = Entity.Pack64(),
                 }
             );

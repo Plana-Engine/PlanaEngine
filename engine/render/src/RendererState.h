@@ -1014,6 +1014,9 @@ struct Renderer::ImplState {
     // Bindless index of the emitter's texture (loaded on first use), ParticleNoTexture when it has none or the texture
     // cannot be loaded (then it draws round dots).
     [[nodiscard]] u32 ResolveParticleTexture(const RenderParticleEmitter& Emitter);
+    // GpuLocalLight::CookieRightAndTexture of a spot light: its right axis made orthogonal to Direction and its
+    // cookie's bindless index + 1 (loaded on first use; 0 without a cookie or while it cannot load).
+    [[nodiscard]] core::Vec4 MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction);
 
     [[nodiscard]] bool EnsureShadowMapArray(u32 DesiredResolution);
 

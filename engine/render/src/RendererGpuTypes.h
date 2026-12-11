@@ -201,7 +201,7 @@ static_assert(
     "ReflectionProbeCapturePushConstants must be 80 bytes"
 );
 
-// Matches `GpuLocalLight` in `PbrCommon.slang` (64 bytes). Positions are camera-relative.
+// Matches `GpuLocalLight` in `PbrCommon.slang` (80 bytes). Positions are camera-relative.
 struct GpuLocalLight {
     core::Vec4 PositionAndRange{0.0f, 0.0f, 0.0f, 1.0f};
     // rgb = Color * Intensity, w = type (0 point, 1 spot).
@@ -211,8 +211,10 @@ struct GpuLocalLight {
     // x = cos(inner half-angle), y = 1 / (cosInner - cosOuter), z = VolumetricScale,
     // w = shadow atlas tile index (GpuLocalShadow), -1 when the light has no tile this frame.
     core::Vec4 SpotParams{1.0f, 1.0f, 1.0f, -1.0f};
+    // xyz = unit spot right (the cookie's +U axis), w = cookie bindless texture index + 1 (0 = no cookie).
+    core::Vec4 CookieRightAndTexture{1.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuLocalLight) == 64, "GpuLocalLight must be 64 bytes");
+static_assert(sizeof(GpuLocalLight) == 80, "GpuLocalLight must be 80 bytes");
 
 // Matches `GpuLocalShadow` in `PbrCommon.slang` (80 bytes): one spot light shadow atlas tile.
 struct GpuLocalShadow {

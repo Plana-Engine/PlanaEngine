@@ -104,6 +104,18 @@ if(EXISTS "${_plana_default_gltf}")
                 --prefix "engine://particles/textures/${_plana_particle_texture_name}"
         )
     endforeach()
+    # Engine spot light cookies (content/lights/cookies/<name>.png -> cooked key engine://lights/cookies/<name>).
+    file(GLOB _plana_light_cookies "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png")
+    set(_plana_light_cookie_commands "")
+    foreach(_plana_light_cookie IN LISTS _plana_light_cookies)
+        get_filename_component(_plana_light_cookie_name "${_plana_light_cookie}" NAME_WE)
+        list(APPEND _plana_light_cookie_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_light_cookie}"
+                --output "${_plana_cooked_dir}"
+                --prefix "engine://lights/cookies/${_plana_light_cookie_name}"
+        )
+    endforeach()
     add_custom_command(
         OUTPUT "${_plana_cooked_manifest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
@@ -145,6 +157,7 @@ if(EXISTS "${_plana_default_gltf}")
             --model "${_plana_stage_timeline_rig}"
             --output "${_plana_cooked_dir}"
         ${_plana_particle_texture_commands}
+        ${_plana_light_cookie_commands}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_plana_cooked_dir}"
@@ -163,7 +176,8 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_stage_timeline_rig}"
             ${_plana_default_gltf_deps}
             ${_plana_particle_textures}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip and particle textures into content/cooked"
+            ${_plana_light_cookies}
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures and light cookies into content/cooked"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL
