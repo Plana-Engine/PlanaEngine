@@ -338,8 +338,10 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "world_write_message",
             .Run = &CallHandler<&AgentDispatcher::HandleWorldWriteMessage>,
             .Description =
-                "Make something happen as if a system had written it: a message every reader of the next tick sees "
-                "(type CollisionMessage, fields {entity_a: <uuid>, entity_b: <uuid>, is_trigger_overlap: true}). "
+                "Make something happen as if a system had written it: a message every reader of the next running tick "
+                "sees "
+                "(paused ticks keep it waiting) (type CollisionMessage, fields {entity_a: <uuid>, entity_b: <uuid>, "
+                "is_trigger_overlap: true}). "
                 "Nothing is saved to the scene. world_query include_schemas lists every message type and its "
                 "fields under message_schemas",
             .InputSchema = {

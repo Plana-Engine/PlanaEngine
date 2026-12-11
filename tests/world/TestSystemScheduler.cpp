@@ -408,16 +408,18 @@ TEST_CASE(
     REQUIRE(ThisTick->Size() == 1);
     CHECK((*ThisTick)[plana::usize{0}]["strength"].AsI64() == 2);
 
-    // The next tick starts with it, and the tick after drops it.
-    TargetWorld.ClearMessages();
+    // A paused tick leaves it waiting; the next tick that delivers starts with it, and the tick after drops it.
+    TargetWorld.ClearMessages(plana::world::WaitingMessages::KeepWaiting);
+    CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
+    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
     REQUIRE(TargetWorld.ReadMessages<BumpMessage>().size() == 1);
     CHECK(TargetWorld.ReadMessages<BumpMessage>()[0].Strength == 7);
-    TargetWorld.ClearMessages();
+    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
     CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
 
     REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 3}}));
     TargetWorld.Clear();
-    TargetWorld.ClearMessages();
+    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
     CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
 }
 TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
@@ -529,7 +531,7 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
     for (plana::i32 Tick = 0; Tick < 2; ++Tick) {
-        TargetWorld.ClearMessages();
+        TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
         REQUIRE(Scheduler.RunStage(SystemStage::PostPhysics, Context));
     }
     // Each tick's reader sees exactly that tick's message.

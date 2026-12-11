@@ -25,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from format_json import to_canonical_text  # noqa: E402
-from sample_scene_parts import ZERO_UUID, entity_uuid, facing_rotation, player  # noqa: E402
+from sample_scene_parts import ZERO_UUID, facing_rotation  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
@@ -417,30 +417,13 @@ def player_character_control(scene: dict) -> None:
         character.pop("jump_held", None)
 
 
-MAX_PLAYER_SLOTS = 4  # gameplay::MaxPlayerSlots
-
-
-def player_entities(scene: dict) -> None:
-    """A person playing became a Player entity of its own (an input slot and the entity it steers, like Unreal's
-    PlayerController): each PlayerCharacterControl character no Player controls gets one, slot 0 first. Its uuid is
-    the one scripts/sample_scene_parts.py gives an entity of that name, or comes from the character's uuid when the
-    scene has no name."""
+def players_leave_scenes(scene: dict) -> None:
+    """A scene holds no Player any more: the engine makes one when a player joins (gameplay::JoinPlayer), and the
+    game gives it a character at a PlayerStart. The Player entities a scene held leave it; the characters they steered
+    stay, uncontrolled."""
     entities = scene.get("entities", [])
-    players = [entity["components"]["Player"] for entity in entities if "Player" in entity.get("components", {})]
-    controlled = {player_component.get("controlled") for player_component in players}
-    used_slots = {player_component.get("slot", 0) for player_component in players}
-    for character in list(entities):
-        character_uuid = character.get("uuid")
-        if "PlayerCharacterControl" not in character.get("components", {}) or character_uuid in controlled:
-            continue
-        free_slots = [slot for slot in range(MAX_PLAYER_SLOTS) if slot not in used_slots]
-        if not free_slots:
-            return
-        entity = player(free_slots[0], character_uuid)
-        entity["uuid"] = entity_uuid(scene.get("scene_name") or character_uuid, entity["name"])
-        entities.append(entity)
-        used_slots.add(free_slots[0])
-        controlled.add(character_uuid)
+    if any("Player" in entity.get("components", {}) for entity in entities):
+        scene["entities"] = [entity for entity in entities if "Player" not in entity.get("components", {})]
 
 
 RENAMED_COMPONENTS = {"TransformInterpolation": "RenderInterpolation"}
@@ -691,7 +674,7 @@ STEPS = [
     camera_rig_start_look,
     locked_axes_component,
     player_character_control,
-    player_entities,
+    players_leave_scenes,
     rename_components,
     free_fly_camera_presence,
     depth_of_field_presence,

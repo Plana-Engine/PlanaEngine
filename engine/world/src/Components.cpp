@@ -108,6 +108,18 @@ const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<RuntimeSpawnedComponent>(
+            "RuntimeSpawned",
+            "Made while the game ran (a prefab a system spawned, a joining player's Player), not by the scene: scene "
+            "saves leave it out (runtime only)"
+        )
+            .MarkRuntimeOnly()
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GlobalTransformComponent>(

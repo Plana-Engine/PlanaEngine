@@ -28,6 +28,7 @@
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -73,6 +74,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
     AddModule(gameplay::AddGameStateSystems(Self->Systems));
+    AddModule(gameplay::AddPlayerJoinSystems(Self->Systems));
     AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
@@ -84,9 +86,12 @@ bool Runtime::RegisterEngineSystems() {
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
     // included, is subsystem_inspect "systems").
     std::vector<std::string> EngineOrder = {
-        // Input: the clock first (audio mixed and time advanced before anything reads it), then the timeline (performer
-        // clip time, camera and sun for this tick, ahead of every anim.* and camera system that reads them).
+        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the end of the
+        // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
+        // character before the game's input systems), then the timeline (performer clip time, camera and sun for this
+        // tick, ahead of every anim.* and camera system that reads them).
         "audio.update",
+        "gameplay.end_player_joins",
         "runtime.timeline",
         "runtime.camera_lens",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:

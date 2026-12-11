@@ -181,7 +181,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json"));
     REQUIRE(EngineRuntime.LoadTuning("engine://config/live_tuning.json"));
-    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 2);
+    // The two scene entities and the Player of slot 0, which joined when the scene loaded.
+    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
 
     // Edit scene JSON on disk (update ConvoyLead tint color + add a third entity) and tuning JSON.
     plana::core::Json EditedScene = FirstSave;
@@ -217,7 +218,7 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     // Step 1 frame -> hot-reload automatically applies at SystemStage::Input without restart!
     REQUIRE(EngineRuntime.StepFrame());
     REQUIRE(EngineRuntime.GetStats().HotReloadEventsApplied == 2);
-    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
+    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 4);
     REQUIRE(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere").IsValid());
     CHECK(
         EngineRuntime.GetWorld()
@@ -809,8 +810,9 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         CHECK(static_cast<bool>(Description->RunTransactional));
         CHECK(ComponentNames.insert(Description->Name).second);
         // Only an opt-in feature with nothing to set is a component without fields: being there turns it on
-        // (ARCHITECTURE 3.3 "컴포넌트 분리 기준").
-        if (Description->Name != "FreeFlyCamera" && Description->Name != "CharacterExternalControl") {
+        // (ARCHITECTURE 3.3 "컴포넌트 분리 기준"), or marks the entity (a PlayerStart, one the running game made).
+        if (Description->Name != "FreeFlyCamera" && Description->Name != "CharacterExternalControl" &&
+            Description->Name != "PlayerStart" && Description->Name != "RuntimeSpawned") {
             CHECK_FALSE(Description->Fields.empty());
         }
 

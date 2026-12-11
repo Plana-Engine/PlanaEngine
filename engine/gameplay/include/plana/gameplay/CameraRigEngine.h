@@ -101,7 +101,8 @@ using FirstPersonCameraTuningStore = world::ProfileTuningStore<FirstPersonCamera
 
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
-    // The entity the camera follows (saved as its Uuid).
+    // The entity the camera follows (saved as its Uuid). Game code sets it, usually to the character it gives a player;
+    // a new Target starts the rig over (ThirdPersonCameraRuntime.Followed).
     world::EntityRef Target{};
 
     // Optional entity that replaces Target as the pivot the rig follows, set by game logic every tick (e.g. a moving
@@ -141,6 +142,8 @@ struct ThirdPersonCameraRuntimeComponent {
     core::StringId ActiveBlendTargetProfile;
     CameraTuningParams BlendStartParams{};
     bool HasInitializedBlend = false;
+    // The Target the rig followed last tick; when the rig gets another one (a respawn) it starts over at once.
+    world::EntityRef Followed{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -152,7 +155,7 @@ struct ThirdPersonCameraRuntimeComponent {
 // game's input system sets it, see ApplyPlayerCharacterInput).
 struct FirstPersonCameraComponent {
     bool Enabled = true;
-    // The character the camera rides on (saved as its Uuid).
+    // The character the camera rides on (saved as its Uuid). Game code sets it, as ThirdPersonCamera.Target.
     world::EntityRef Target{};
     core::StringId TuningProfile = world::DefaultTuningProfile;
     // Same as ThirdPersonCamera.LockMouse; first-person look is usually played with the mouse locked.
@@ -176,6 +179,8 @@ struct FirstPersonCameraRuntimeComponent {
     core::Degrees YawDeg{0.0f};
     core::Degrees PitchDeg{0.0f};
     bool HasStarted = false;
+    // As ThirdPersonCameraRuntime.Followed: another Target starts the look over.
+    world::EntityRef Followed{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

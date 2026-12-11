@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 
+#include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -31,6 +32,7 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
+    test::StepJoinTick(Engine);
 
     world::World& WorldRef = Engine.GetWorld();
     const world::EntityId Player = WorldRef.FindEntityByName("PlayerMannequin");

@@ -267,6 +267,35 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK_FALSE(Session.Send("anyone there?"));
 }
 
+TEST_CASE("AI chat holds queued turns until released and lists the person's ones", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    REQUIRE(Session.Send("first"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsAnswering();
+    }));
+
+    // A rebuild and restart holds what was queued behind the running turn; engine notices are not the person's.
+    Session.SetHoldQueuedTurns(true);
+    REQUIRE(Session.Send("second"));
+    REQUIRE(Session.SendEngineNotice("[Plana DevTools] notice"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsAnswering();
+    }));
+    CHECK(Session.IsBusy());
+    CHECK(Session.GetQueuedPersonMessages() == std::vector<std::string>{"second"});
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 1u);
+
+    Session.SetHoldQueuedTurns(false);
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 3u);
+    CHECK(Replies[1].Text.ends_with("second"));
+    CHECK(Session.GetQueuedPersonMessages().empty());
+}
+
 TEST_CASE("AI chat shows the agent's permission options and sends the chosen one", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
@@ -400,6 +429,7 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     Plan.ScenePath = "game://scenes/a b.scene.json";
     Plan.LogPath = (Directory / "rebuild.log").string();
     Plan.ResultPath = (Directory / "restart_result.json").string();
+    Plan.PersonMessages = {"총 쏴 봐", "고마워"};
     const std::string PlanPath = (Directory / "restart_plan.json").string();
     REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
 
@@ -418,14 +448,24 @@ TEST_CASE("AI chat restart result reaches the restarted engine once", "[agent][a
     CHECK(Info.BuildExitCode == 1);
     CHECK(Info.ScenePath == "game://scenes/a b.scene.json");
     CHECK(Info.BuildLogTail.find("error C2065") != std::string::npos);
+    CHECK_FALSE(Info.EngineStopped);
+    CHECK(Info.PersonMessages == Plan.PersonMessages);  // the person's queued messages go out after the result
     const std::string Message = plana::agent::BuildAiChatRestartMessage(Info);
     CHECK(Message.find("FAILED") != std::string::npos);
     CHECK(Message.find("error C2065") != std::string::npos);
+    CHECK(Message.find("stopped it") == std::string::npos);
     CHECK_FALSE(plana::agent::TakeAiChatRestartResult(PlanPath).has_value());  // taken once
 
+    // An engine the script had to stop is reported so the slow exit gets looked into.
+    REQUIRE(plana::agent::WriteAiChatRestartPlan(PlanPath, Plan));
+    std::ofstream(Plan.ResultPath) << R"({"build_exit_code": 0, "engine_stopped": true})";
+    const std::optional<plana::agent::AiChatRestartInfo> Stopped = plana::agent::TakeAiChatRestartResult(PlanPath);
+    REQUIRE(Stopped.has_value());
+    CHECK(Stopped.value_or(plana::agent::AiChatRestartInfo{}).EngineStopped);
     const std::string Success =
-        plana::agent::BuildAiChatRestartMessage({.BuildExitCode = 0, .ScenePath = "s.json", .BuildLogTail = {}});
+        plana::agent::BuildAiChatRestartMessage(Stopped.value_or(plana::agent::AiChatRestartInfo{}));
     CHECK(Success.find("succeeded") != std::string::npos);
+    CHECK(Success.find("stopped it") != std::string::npos);
     std::filesystem::remove_all(Directory);
 }
 
@@ -473,6 +513,10 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     const plana::agent::AiChatRestartInfo Info = Taken.value_or(plana::agent::AiChatRestartInfo{});
     CHECK(Info.BuildExitCode == 2);
     CHECK(Info.BuildLogTail.find("error C2143: boom") != std::string::npos);
+    CHECK_FALSE(Info.EngineStopped);
+    std::string FirstLogLine;
+    std::getline(std::ifstream(Plan.LogPath), FirstLogLine);
+    CHECK(FirstLogLine == "fake.cpp(3): error C2143: boom");  // no engine to wait for: the log starts with the build
     std::filesystem::remove_all(Directory);
 }
 #endif

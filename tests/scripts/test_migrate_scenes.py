@@ -289,28 +289,20 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
 
-    def test_gives_each_player_character_a_player_entity(self):
-        hero = "00000000-0000-4000-8000-000000000001"
-        friend = "00000000-0000-4000-8000-000000000002"
+    def test_players_leave_the_scene_and_their_characters_stay(self):
         steered = "00000000-0000-4000-8000-000000000003"
         scene = {
             "schema_version": 5,
-            "scene_name": "co_op",
             "entities": [
-                {"name": "Hero", "uuid": hero, "components": {"PlayerCharacterControl": {}}},
-                {"name": "Friend", "uuid": friend, "components": {"PlayerCharacterControl": {}}},
                 {"name": "Steered", "uuid": steered, "components": {"PlayerCharacterControl": {}}},
-                {"name": "Npc", "uuid": "00000000-0000-4000-8000-000000000004", "components": {}},
                 {"name": "Host", "components": {"Player": {"slot": 0, "controlled": steered}}},
+                {"name": "Guest", "components": {"Player": {"slot": 1}}},
             ],
         }
         for step in migrate_scenes.STEPS:
             step(scene)
-        added = {entity["name"]: entity for entity in scene["entities"][5:]}
-        self.assertEqual(added["PlayerSlot1"]["components"], {"Player": {"controlled": hero, "slot": 1}})
-        self.assertEqual(added["PlayerSlot2"]["components"], {"Player": {"controlled": friend, "slot": 2}})
-        self.assertEqual(len(added), 2)
-        self.assertEqual(added["PlayerSlot1"]["uuid"], migrate_scenes.entity_uuid("co_op", "PlayerSlot1"))
+        self.assertEqual([entity["name"] for entity in scene["entities"]], ["Steered"])
+        self.assertEqual(scene["entities"][0]["components"], {"PlayerCharacterControl": {}})
         before = json.dumps(scene, sort_keys=True)
         for step in migrate_scenes.STEPS:
             step(scene)
