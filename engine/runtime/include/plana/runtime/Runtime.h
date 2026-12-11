@@ -292,7 +292,7 @@ public:
     // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs tick snapshots (planned).
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
     [[nodiscard]] u32 GetPendingSimulationSteps() const noexcept;
-    // Play speed for watching the game (DevTools F7/F8, agent `sim_set_speed`), clamped to [MinPlaySpeed,
+    // Play speed for watching the game (DevTools Ctrl+- / Ctrl+=, agent `sim_set_speed`), clamped to [MinPlaySpeed,
     // MaxPlaySpeed]. Below 1 every tick advances a shorter time (smooth slow motion); above 1 more ticks run per
     // frame at the normal step, so physics keeps its usual step size (the headless deterministic clock keeps one tick
     // per frame and ignores fast forward). The only simulation speed control; not saved anywhere. Sound plays only at
@@ -332,7 +332,7 @@ public:
     [[nodiscard]] core::Result<void> LoadTuning(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<void> SaveTuning(std::string_view LogicalOrPhysicalPath);
     u32 PollHotReload();
-    // DevTools Ctrl+R: the next Hot Reload poll runs this frame, re-reads every watched file by content (not by
+    // DevTools F5 / Ctrl+R: the next Hot Reload poll runs this frame, re-reads every watched file by content (not by
     // timestamp) and reloads the cooked asset manifest, for changes the file watch missed.
     void RequestFullReload() noexcept;
     // Rebuilds the renderer's shaders when a watched .slang file changed (separate from the JSON Hot Reload queue).
