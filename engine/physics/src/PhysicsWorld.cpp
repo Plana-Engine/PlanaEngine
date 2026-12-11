@@ -1190,7 +1190,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
             Config.MaxBodies
         );
     }
-    const auto NewErrors = static_cast<u32>(Error) & ~Sim.WarnedUpdateErrors;
+    const u32 NewErrors = static_cast<u32>(Error) & ~Sim.WarnedUpdateErrors;
     if (NewErrors == 0u) {
         return;
     }

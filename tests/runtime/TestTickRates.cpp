@@ -33,7 +33,7 @@ using namespace plana;
     world::World& World = Engine.GetWorld();
     const world::EntityId Ball = World.Spawn("FallingBall");
     World.AddOrReplace<world::TransformComponent>(Ball).Position = core::WorldPosition64{0.0, 100.0, 0.0};
-    physics::RigidBodyComponent& Body = World.AddOrReplace<physics::RigidBodyComponent>(Ball);
+    auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Ball);
     Body.LinearDamping = 0.0f;
     Body.AllowSleeping = false;
     World.AddOrReplace<physics::ColliderComponent>(Ball).Shape = physics::ColliderShapeKind::Sphere;
@@ -52,8 +52,9 @@ TEST_CASE("Simulated seconds give the same results at 30, 60 and 120 ticks a sec
         Engine.ClearWorldScene("empty");
 
         // One frame is one tick of 1 / TickHz s on the deterministic clock.
-        REQUIRE(Engine.StepFrames(2u * TickHz) == 2u * TickHz);
-        CHECK(Engine.GetStats().SimTicksExecuted == 2u * TickHz);
+        const u64 TwoSecondsTicks = 2ULL * TickHz;
+        REQUIRE(Engine.StepFrames(TwoSecondsTicks) == TwoSecondsTicks);
+        CHECK(Engine.GetStats().SimTicksExecuted == TwoSecondsTicks);
         const auto* const Time = Engine.GetWorld().TryGetResource<world::FixedTime>();
         REQUIRE(Time != nullptr);
         CHECK(Time->StepSec == 1.0 / static_cast<f64>(TickHz));
