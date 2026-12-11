@@ -5,16 +5,20 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
+#include "plana/world/EntityRef.h"
 
-// Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, BackgroundColor,
-// BorderColor, ZIndex, Text, TextFont, TextColor, TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and
-// TextLayoutInfo under the engine's rule for computed state (AGENTS.md rule `write-owner`). Lengths are reference
-// pixels (UiScale: 1920x1080 by default) unless a name says otherwise.
+// Components of UI entities (the UiWorld's, never the game World's). Names follow Bevy UI: Node, ZIndex, Text,
+// TextLayout; NodeRuntime and TextRuntime are Bevy's ComputedNode and TextLayoutInfo under the engine's rule for
+// computed state (AGENTS.md rule `write-owner`). Unlike Bevy, colors, fonts and sizes come from named styles
+// (UiStyle.h): Text.Style and Panel. Lengths are reference pixels (UiScale: 1920x1080 by default) unless a name says
+// otherwise.
 
 namespace plana::ui {
 
@@ -84,6 +88,15 @@ enum class UiFlexDirection : u8 {
     Column,
     RowReverse,
     ColumnReverse,
+};
+
+// What a Node does with children that reach past its box, along one axis (Bevy `OverflowAxis`).
+enum class UiOverflow : u8 {
+    Visible,
+    // Children draw only inside the Node's padding box.
+    Clip,
+    // Clipped, and moved by the Node's ScrollPosition.
+    Scroll,
 };
 
 enum class UiFlexWrap : u8 {
@@ -160,6 +173,8 @@ struct NodeComponent {
     UiLength ColumnGap = UiLength::Px(0.0f);
     // Corner radii: top-left, top-right, bottom-right, bottom-left.
     core::Vec4 BorderRadiusPixels{0.0f};
+    UiOverflow OverflowX = UiOverflow::Visible;
+    UiOverflow OverflowY = UiOverflow::Visible;
 
     bool operator==(const NodeComponent&) const noexcept = default;
 
@@ -181,22 +196,116 @@ struct NodeRuntimeComponent {
     core::Vec4 BorderRadiusPixels{0.0f};
     // Drawn: Display Flex and Visibility shown along the whole parent chain.
     bool Shown = true;
+    // The area this Node draws in: the display, cut by the padding box of every clipping ancestor (Overflow Clip or
+    // Scroll). Min and Max corners; empty (Max not above Min) draws nothing.
+    core::Vec2 ClipMinPixels{0.0f, 0.0f};
+    core::Vec2 ClipMaxPixels{0.0f, 0.0f};
+    // The extent of the children (from the padding box's top-left), and how far a Scroll Node moved them: its
+    // ScrollPosition, kept between zero and how far the children reach past the box.
+    core::Vec2 ContentSizePixels{0.0f, 0.0f};
+    core::Vec2 ScrollOffsetPixels{0.0f, 0.0f};
+    // Where the Node draws after the UiTransforms and UiOpacity of it and its parents (ui.stack): its center, its
+    // scale and turn, and how opaque it is. Layout and clipping use the box above, untouched by them.
+    core::Vec2 DrawCenterPixels{0.0f, 0.0f};
+    core::Vec2 DrawScale{1.0f, 1.0f};
+    core::Radians DrawRotation{};
+    f32 DrawOpacity = 1.0f;
     // Draw order among every shown node (0 first, drawn under the rest).
     u32 StackIndex = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Fill of a Node's box inside its border (Bevy `BackgroundColor`): sRGB and alpha, 0..1, as in CSS.
-struct BackgroundColorComponent {
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+// The look of a Node's box: a panel style (UiStyles::PanelStyles) gives its fill and border color. Border widths are
+// Node.Border.
+struct PanelComponent {
+    core::StringId Style;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Color of a Node's border (Bevy `BorderColor`): sRGB and alpha, 0..1. Widths are Node.Border.
-struct BorderColorComponent {
-    core::Vec4 Color{0.0f, 0.0f, 0.0f, 1.0f};
+// How far a Node with Overflow Scroll has scrolled its children (Bevy `ScrollPosition`), in reference pixels from the
+// top-left. Layout keeps the applied offset inside the children's extent (NodeRuntime.ScrollOffsetPixels) and leaves
+// this value as set.
+struct ScrollPositionComponent {
+    core::Vec2 OffsetPixels{0.0f, 0.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// An image stretched over the Node's box (Bevy `ImageNode`): content, such as an item icon. The look of boxes (frames,
+// 9-slice) comes from panel styles instead. Image is a cooked texture key ("game://ui/icons/sword.png").
+struct ImageNodeComponent {
+    std::string Image;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Moves, scales and turns a Node and everything under it after layout (Bevy `UiTransform`), about the Node's center;
+// layout, clipping and the other nodes do not move. A scale that differs per axis under a turned parent is drawn
+// without the shear it would make.
+struct UiTransformComponent {
+    // Reference pixels, right and down.
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    // Clockwise.
+    core::Degrees Rotation{};
+
+    bool operator==(const UiTransformComponent&) const noexcept = default;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// How opaque a Node and everything under it draw: 0 invisible, 1 as their styles say.
+struct UiOpacityComponent {
+    f32 Value = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class UiEasing : u8 {
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+};
+
+// Eases changes instead of showing them at once: a new UiTransform or UiOpacity value, and new colors from switching
+// this Node's panel or text style, move from what shows to the new value over DurationSec of the UI clock (which runs
+// while the game is paused).
+struct UiTransitionComponent {
+    f32 DurationSec = 0.2f;
+    UiEasing Easing = UiEasing::EaseOut;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What a UiTransition eases.
+struct UiTransitionValues {
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Degrees Rotation{};
+    f32 Opacity = 1.0f;
+    // Panel fill and border, text color; a style without one is the same color with alpha 0.
+    core::Vec4 FillColor{0.0f};
+    core::Vec4 BorderColor{0.0f};
+    core::Vec4 TextColor{0.0f};
+
+    bool operator==(const UiTransitionValues&) const noexcept = default;
+};
+
+// Where a UiTransition is: easing from From to To since StartSec (UI clock). Shown is what draws this frame. Runtime
+// only: ui.transition writes it.
+struct UiTransitionRuntimeComponent {
+    using RuntimeOf = UiTransitionComponent;
+    using WriteKey = UiWriteKey;
+
+    UiTransitionValues From;
+    UiTransitionValues To;
+    UiTransitionValues Shown;
+    f64 StartSec = 0.0;
+    // False until the first frame, which shows To at once.
+    bool Started = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -228,27 +337,10 @@ struct UiTextArgs {
 // placeholders. There is no field for the text itself, so every string players read can be translated. The Node
 // sizes itself to the text unless its style gives a size; a Text node lays out no children.
 struct TextComponent {
-    std::string Key;
+    core::StringId Key;
     UiTextArgs Args{};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// The font of a Text (Bevy `TextFont`). Glyphs the font lacks come from the engine's default font.
-struct TextFontComponent {
-    // A font file (OpenType or TrueType) under engine:// or game://.
-    std::string Font = "engine://fonts/pretendard/Pretendard-Regular.otf";
-    // Em size in reference pixels (UiScale applies).
-    f32 SizePixels = 32.0f;
-    // Distance between baselines, in ems.
-    f32 LineHeightFactor = 1.25f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-// Color of a Text's glyphs (Bevy `TextColor`): sRGB and alpha, 0..1.
-struct TextColorComponent {
-    core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};
+    // A text style (UiStyles::TextStyles): font, size and color.
+    core::StringId Style;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -294,6 +386,73 @@ struct TextRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Where a bound value comes from (UiBind, UiList): a reflected field of a game resource, written
+// "InteractionPrompt.text" (the resource's name, then the field's JSON key), or, inside a UiList template, the list
+// item: "item" for the whole item, "item.name" for a member of an object item.
+struct UiBindSource {
+    core::StringId Resource;
+    // A JSON key; empty for a whole list item.
+    std::string Field;
+
+    bool operator==(const UiBindSource&) const = default;
+};
+
+// The Resource of a source that names the list item.
+inline constexpr core::StringId UiListItemSource = "item"_id;
+
+// What a binding writes on its own entity.
+enum class UiBindTarget : u8 {
+    // One value of Text.Args ("Text.args.<name>"): a string, number or boolean.
+    TextArg,
+    // "Text.key" and "Text.style": a string.
+    TextKey,
+    TextStyle,
+    // "Panel.style": a string.
+    PanelStyle,
+    // "ImageNode.image": a string.
+    Image,
+    // "Visibility.value": a boolean, true shows (Inherited) and false hides.
+    Visibility,
+};
+
+// One copy from the game to the UI, written {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.
+struct UiBinding {
+    UiBindTarget To = UiBindTarget::TextArg;
+    // The argument name of a TextArg target.
+    std::string ArgName;
+    UiBindSource From;
+
+    bool operator==(const UiBinding&) const = default;
+};
+
+// Copies game values into this entity's UI fields every frame (ui.bind), so game code never touches UI entities.
+// Loading a screen checks that every source exists and fits its target.
+struct UiBindComponent {
+    std::vector<UiBinding> Bindings;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A list as long as a game array: one copy of Template (a .ui.json file with one root entity) for each item of From,
+// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name").
+struct UiListComponent {
+    UiBindSource From;
+    std::string Template;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The items a UiList made, in item order. Runtime only: the UI world's list step writes it.
+struct UiListRuntimeComponent {
+    using RuntimeOf = UiListComponent;
+    using WriteKey = UiWriteKey;
+
+    std::vector<world::EntityRef> Items;
+    u32 ItemCount = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 }  // namespace plana::ui
 
 namespace plana::core {
@@ -304,6 +463,24 @@ struct FieldCodec<ui::UiLength> {
 
     [[nodiscard]] static Json ToJson(const ui::UiLength& Value);
     [[nodiscard]] static Result<ui::UiLength> FromJson(const Json& Value);
+};
+
+// "Resource.field", or "item" / "item.field".
+template <>
+struct FieldCodec<ui::UiBindSource> {
+    static constexpr FieldKind Kind = FieldKind::String;
+
+    [[nodiscard]] static Json ToJson(const ui::UiBindSource& Value);
+    [[nodiscard]] static Result<ui::UiBindSource> FromJson(const Json& Value);
+};
+
+// {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.
+template <>
+struct FieldCodec<ui::UiBinding> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const ui::UiBinding& Value);
+    [[nodiscard]] static Result<ui::UiBinding> FromJson(const Json& Value);
 };
 
 template <>

@@ -53,6 +53,8 @@ struct LaunchOptions {
     std::string GameContentRootDirectory;  // --game-content-root
     std::string CaptureDirectory;  // --capture-dir
     bool EnableHotReload = true;  // --no-hot-reload
+    std::string UiLanguage;  // --language; empty = the project's default language
+    bool UiPseudoLocalized = false;  // --pseudo-localize
 
     // --frames: measured frames, 0 = run until closed. Unset: 1 headless, 0 in a window or with --mcp/--rpc/--rpc-file,
     // unset with --write-movie (GetMovieFrames).

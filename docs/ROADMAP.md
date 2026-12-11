@@ -296,14 +296,21 @@ flowchart TB
   UI용 스케줄러를 따로 두지 않고, 엔진 시스템 통일에서 단계 목록과 시계를 받도록 일반화한 `SystemScheduler`를 씁니다.
 - **게임과 잇는 길은 둘 (확정)**: 게임 코드는 UI 엔티티를 만지지 않습니다.
   게임 -> UI: 게임 시스템은 화면 모델, 곧 리플렉션되는 기존 `GameResource`(예: `InteractionPrompt`)를 씁니다.
-  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.Args` 같은 UI 필드, `from`은 `InteractionPrompt.Text` 같은 리소스 필드)이고, 매 프레임 리플렉션으로 값을 복사합니다.
-  길이가 바뀌는 목록은 `UiList`(`from`, 항목마다 찍어 내는 템플릿 `.ui.json`인 `template`)로 그립니다.
+  `.ui.json`의 `UiBind` 컴포넌트는 `{to, from}` 목록(`to`는 `Text.args.<이름>`, `Text.key`, `Text.style`, `Panel.style`, `Visibility.value`, `from`은 `InteractionPrompt.text`처럼 리소스 이름과 필드의 JSON 키)이고, 매 프레임 리플렉션으로 값을 복사합니다.
+  길이가 바뀌는 목록은 `UiList`(`from`은 배열 필드, `template`은 항목마다 찍어 내는 루트 하나짜리 `.ui.json`)로 그리고, 템플릿 안의 바인딩은 `item`(항목 전체)이나 `item.<키>`(객체 항목의 멤버)를 읽습니다.
   UI -> 게임: 버튼의 `UiAction`(`name`)이 다음 틱에 게임 `World`로 `UiActionRequest`를 보내고, 게임 모듈은 받을 이름을 `RegisterUiAction`으로 등록합니다.
   없는 리소스·필드, 타입 불일치, 등록되지 않은 액션 이름은 화면을 불러올 때와 `Hot Reload` 때 오류이고, 실패한 `Hot Reload`는 이전 화면을 유지합니다.
   `Hot Reload`는 UI 엔티티를 이름으로 맞춰 포커스와 스크롤 위치를 유지합니다.
-- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`, `BackgroundColor`, `BorderColor`, `Text`/`TextFont`/`TextColor`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
+- **Bevy UI 이름 (확정)**: 컴포넌트와 리소스는 Bevy UI 이름을 따릅니다: `Node`, `Text`/`TextLayout`, `ImageNode`, `Button`, `Interaction`, `InputFocus` 리소스, `ZIndex`, `ScrollPosition`, 게임 월드와 같은 `Visibility`/`ChildOf`.
   시스템 단계는 Focus -> Prepare -> Layout -> PostLayout -> Stack 순서입니다.
-  Bevy와 다른 점은 별도 UI 월드, 배치 결과 `ComputedNode` 대신 엔진 상태 규칙의 `NodeRuntime`, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
+  Bevy와 다른 점은 별도 UI 월드, 색·글꼴·크기를 노드에 두지 않고 스타일 이름으로 고르는 것(`Text.Style`, `Panel`), 배치 결과 `ComputedNode` 대신 엔진 상태 규칙의 `NodeRuntime`, `UiBind`/`UiList`, 옵저버 대신 `UiActionRequest`, 필수 컴포넌트가 빠진 엔티티를 거부하는 것(`Text`는 `Node`가 필요)입니다.
+- **스타일 (확정)**: 화면은 모양을 스타일 이름으로만 고르고(CommonUI처럼), 색·글꼴·글자 크기·테두리 색을 노드에 직접 두는 필드는 없습니다.
+  `ui/styles.json`에 이름 붙은 색상표(`palette`), 글자 스타일(`text_styles`: 글꼴·크기·줄 간격·색), 패널 스타일(`panel_styles`: 채움·테두리 색), 버튼 스타일(`button_styles`: 보통·호버·누름·비활성마다 패널과 글자 스타일)을 두고, 스타일은 색을 색상표 이름으로만 씁니다.
+  `engine://ui/styles.json`이 기본 묶음이고 `game://ui/styles.json`이 같은 이름을 덮어쓰며, 둘 다 `Hot Reload`됩니다.
+  화면이 없는 스타일 이름을 쓰면 불러오기 오류이고, 화면이 쓰는 스타일을 지운 스타일 파일은 거부되어 이전 스타일이 남습니다.
+  배치(크기·여백·테두리 두께·둥근 모서리)는 노드마다 둡니다.
+  실행 중 모양을 바꾸려면 스타일 이름을 바꿉니다.
+  패널 스타일은 9-slice 이미지(`image`, 이미지 픽셀 단위 `slice_pixels`, `image_color`)도 그리고, 스크롤 막대 스타일은 스크롤 입력과 함께 늘립니다 (완료: 색상표, 글자·패널·버튼 스타일, 패널 이미지)
 - **구현** (근거: [RUNTIME_UI_ARCHITECTURE_RESEARCH.md](research/RUNTIME_UI_ARCHITECTURE_RESEARCH.md))
   - **모듈 경계 (확정)**: `plana::ui`는 따로 된 모듈이고 등록 함수 하나(Bevy `UiPlugin`처럼)로 붙으며, 그 함수는 `plana::runtime`만 부름.
     이를 건너뛰는 Headless·서버 빌드에는 UI가 없음.
@@ -311,6 +318,10 @@ flowchart TB
     DLL 플러그인은 쓰지 않음
   - 배치는 Yoga(flexbox, MIT), 글자는 FreeType + HarfBuzz 셰이핑 + SDF 아틀라스(한글 표시, 입력기 제외) (완료)
   - `Text`는 문자열 표 키(`Key`)와 `{이름}` 자리에 들어갈 인수(`Args`)만 담고 글자 자체를 담는 필드가 없어, 플레이어가 읽는 모든 문자열이 번역 대상임 (완료)
+  - 현지화: 언어마다 `engine://loc/<언어>.json`과 `game://loc/<언어>.json` 문자열 표(같은 키는 게임 것이 이김)를 읽고, 실행 중 언어를 바꾸면(`UiWorld::SetLanguage`, `--language`) 모든 `Text`를 다시 셰이핑함.
+    기본 언어에 없는 키는 오류(키를 그대로 보임), 다른 언어에 없는 키는 기본 언어로 대체하고 키마다 경고 한 번.
+    게임은 `plana_project.json`에 지원 언어 `languages`와 그중 기본 언어 `default_language`를 반드시 적고, 시작 언어는 플레이어가 고른 언어, OS 언어(지원 목록에 있는 첫 언어, 언어 부분만 맞아도 됨), 기본 언어 순서로 고름.
+    의사 현지화(`--pseudo-localize`)는 모든 문자열을 40% 늘려 `[ ]`로 감싸고, `scripts/check_localization.py`(CTest `plana_localization_check`)가 기본 언어에 없는 화면 키와 다른 언어의 키를 오류로, 덜 번역된 키와 안 쓰는 키를 목록으로 냄 (완료)
   - 기본 글꼴은 Pretendard(OFL 1.1, `content/fonts/pretendard/`)이고, 글꼴에 없는 글리프는 기본 글꼴에서 가져옴.
     줄바꿈은 공백과 한글·한자 글자 사이(`WordOrCharacter`), 아무 글자 사이, 줄바꿈 문자에서만 중 고르고, 정렬은 왼쪽·가운데·오른쪽 (완료)
   - 글자 아틀라스는 쓰이는 글리프만 채우고(한글), 가득 차면 비우고 그 프레임의 글자를 다시 배치함 (완료).
@@ -318,12 +329,13 @@ flowchart TB
   - 2D 그리기 목록은 DevTools와 같은 하나(`core::UiDrawList`)를 쓰고, `plana::ui`가 `plana::render`를 참조하지 않도록 `core`에 둠 (완료)
     `RenderGraph` 최종 오버레이 패스에서 Bindless 합성(둥근 모서리·그라디언트·블러는 단계적으로)
   - 그리기 목록 명령은 맨 삼각형이 아니라 모양·효과 종류와 그 값(둥근 사각형 SDF, 테두리, 그라디언트, 이미지, SDF 글자, 이후 블러·글로우·사용자 셰이더)을 담아, 나중 효과가 셰이더 하나씩으로 붙음
-  - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고, `UiTransition`이 움직임
+  - `UiTransform`(Bevy 이름): 배치 뒤에 적용하는 크기·회전·이동으로 다시 배치하지 않고(자식도 함께, 잘라내기는 배치 상자 기준), `UiOpacity`는 자식까지 곱해지며, `UiTransition`이 움직임 (완료)
   - 글자 단계는 글리프별 배치 결과(위치)를 컴포넌트 데이터로 내놓아 글자별 색·흔들림·타자기 효과를 붙일 수 있게 함
   - 화면 스택: 메모·인벤토리·메뉴 같은 화면 전체는 게임의 `OpenScreen`/`CloseScreen` 요청으로 열고 닫고, 상호작용 안내·조준점 같은 작은 HUD 조각은 바인딩된 `Visibility`로 보이고 숨김.
     화면마다 `input_mode`(`menu`는 게임 입력을 막고 `game`은 표시만)와 초기 포커스를 두고, 화면을 닫으면 포커스를 복원함.
     UI가 `InputFrame`을 먼저 보고 남은 입력만 게임에 가며, UI 이동은 `ui_*` 액션(기존 `ui_confirm`/`ui_cancel`과 방향)만 씀
   - `UiTransition`: 호버·누름 상태 변화와 화면 열기·닫기 페이드·슬라이드를 UI 시계로 진행.
+    `UiTransform`·`UiOpacity` 값과 스타일을 바꿔 생긴 색 변화를 `DurationSec`·`Easing`으로 이어 주고, 도중에 바뀌면 지금 보이는 값에서 다시 시작함 (완료; 호버·누름과 화면 열기·닫기는 그 단계에서 붙임)
     Headless 테스트는 UI 시계를 직접 정해 애니메이션 중간 프레임 Golden도 결정적으로 비교
   - 에이전트 `ui.*` 명령(조회·포커스·실행·캡처)
   - 해상도 대응: 길이는 1920×1080 기준 픽셀이고 `UiScale`이 화면에 맞춰 가로·세로 중 작은 비율 × 사용자 UI 크기로 늘이며, 남는 축은 퍼센트·flex가 채움.
@@ -332,7 +344,7 @@ flowchart TB
     씬 불러오기 코드(`SceneSerializer`)로 읽어 틀린 파일은 화면을 그대로 둔 채 거부하고, 같은 파일을 다시 읽으면 uuid로 엔티티를 맞춰 제자리에서 바꿈(`Hot Reload`) (완료)
   - 성능 기준: 노드 1000개 첫 배치·변화 없는 프레임·바뀐 프레임 시간과 글자 노드 500개의 첫 프레임·변화 없는 프레임 시간을 `tests/ui/TestUiPerf.cpp`가 재고 Release 빌드에서 측정값의 1.5배를 넘으면 실패 (완료)
 - **진행 순서**: 엔진 시스템 통일 다음에 시작합니다.
-  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> `UiBind`/`UiList` -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 -> 샘플 화면 -> `UiTransition`.
+  그리기 목록을 `core::UiDrawList`로 옮기기 (완료) -> `ui` 모듈 + `UiWorld` + `Node` + Yoga + 사각형 그리기 + Headless Golden (완료) -> 글자 (완료) -> `.ui.json` 불러오기·검사·`Hot Reload` (완료) -> 현지화 (완료) -> 스타일 (완료) -> `UiBind`/`UiList` (완료) -> `Button`/`Interaction`/`InputFocus`/`UiAction` -> 화면 스택 -> 에이전트 `ui.*` -> `ImageNode` + 스크롤·잘라내기 (완료: 입력 없이 `ScrollPosition`으로) -> 샘플 화면 -> `UiTransform`·`UiTransition` (완료).
   조준점은 글자 단계 직후 First Person Sample에서 먼저 써 볼 수 있습니다.
 - **화면**: 상호작용 안내("문 열기"), 메모 읽기, 인벤토리, 시작·일시정지·설정 메뉴, First Person Sample 조준점.
   체력·탄약 같은 전투 HUD는 M24에서 넣습니다.

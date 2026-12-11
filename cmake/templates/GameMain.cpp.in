@@ -20,6 +20,8 @@ int main(int Argc, char** Argv) {
         .MaxContacts = @PLANA_GP_MAX_CONTACTS@u,
         .UiReferenceWidthPixels = @PLANA_GP_UI_REFERENCE_WIDTH_PIXELS@u,
         .UiReferenceHeightPixels = @PLANA_GP_UI_REFERENCE_HEIGHT_PIXELS@u,
+        .Languages = {@PLANA_GP_LANGUAGES@},
+        .DefaultLanguage = "@PLANA_GP_DEFAULT_LANGUAGE@",
     };
 #if defined(PLANA_SHIPPING)
     return plana::launch::RunGame(Argc, Argv, Module, Project);

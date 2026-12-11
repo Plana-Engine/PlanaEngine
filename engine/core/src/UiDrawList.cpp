@@ -1,26 +1,73 @@
 #include "plana/core/UiDrawList.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+
 namespace plana::core {
+
+namespace {
+
+// A UiDrawTransform with its sine and cosine worked out once for all the vertices of one shape; the untransformed
+// shapes (nearly all) skip the arithmetic.
+class VertexPlacer {
+public:
+    explicit VertexPlacer(const UiDrawTransform& InTransform)
+        : Transform(InTransform)
+        , Cos(std::cos(InTransform.Rotation.Value))
+        , Sin(std::sin(InTransform.Rotation.Value))
+        , Identity(
+              InTransform.Rotation.Value == 0.0f && InTransform.Scale == Vec2{1.0f, 1.0f} &&
+              InTransform.From == InTransform.To
+          ) {}
+
+    [[nodiscard]] Vec2 Apply(Vec2 Point) const noexcept {
+        if (Identity) {
+            return Point;
+        }
+        const Vec2 Scaled = Transform.Scale * (Point - Transform.From);
+        return Transform.To + Vec2{(Scaled.x * Cos) - (Scaled.y * Sin), (Scaled.x * Sin) + (Scaled.y * Cos)};
+    }
+
+private:
+    UiDrawTransform Transform;
+    f32 Cos;
+    f32 Sin;
+    bool Identity;
+};
+
+}  // namespace
+
+Vec2 UiDrawTransform::Apply(Vec2 Point) const noexcept {
+    return VertexPlacer(*this).Apply(Point);
+}
 
 void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     const Vec2 Min = Options.Rect.Min;
     const Vec2 Max = Options.Rect.Min + Options.Rect.Size;
     const u32 Color = Options.FillColorRgba8;
+    const VertexPlacer Turn(
+        UiDrawTransform{
+            .From = Min + (Options.Rect.Size * 0.5f),
+            .To = Min + (Options.Rect.Size * 0.5f),
+            .Rotation = Options.Rect.Rotation,
+        }
+    );
 
     const auto FirstVertex = static_cast<i32>(Vertices.size());
     const auto FirstIndex = static_cast<u32>(Indices.size());
-    Vertices.push_back(UiVertex{.Position = Min, .Uv = Options.UvMin, .ColorRgba8 = Color});
+    Vertices.push_back(UiVertex{.Position = Turn.Apply(Min), .Uv = Options.UvMin, .ColorRgba8 = Color});
     Vertices.push_back(
         UiVertex{
-            .Position = Vec2{Max.x, Min.y},
+            .Position = Turn.Apply(Vec2{Max.x, Min.y}),
             .Uv = Vec2{Options.UvMax.x, Options.UvMin.y},
             .ColorRgba8 = Color,
         }
     );
-    Vertices.push_back(UiVertex{.Position = Max, .Uv = Options.UvMax, .ColorRgba8 = Color});
+    Vertices.push_back(UiVertex{.Position = Turn.Apply(Max), .Uv = Options.UvMax, .ColorRgba8 = Color});
     Vertices.push_back(
         UiVertex{
-            .Position = Vec2{Min.x, Max.y},
+            .Position = Turn.Apply(Vec2{Min.x, Max.y}),
             .Uv = Vec2{Options.UvMin.x, Options.UvMax.y},
             .ColorRgba8 = Color,
         }
@@ -40,10 +87,83 @@ void UiDrawList::AddRect(const UiRectDrawOptions& Options) {
     );
 }
 
+void UiDrawList::AddNineSlice(const UiNineSliceDrawOptions& Options) {
+    if (Options.Size.x <= 0.0f || Options.Size.y <= 0.0f || Options.ImageSizePixels.x <= 0.0f ||
+        Options.ImageSizePixels.y <= 0.0f) {
+        return;
+    }
+    // Corner sizes in display pixels; when two corners do not fit side by side, both shrink by the same factor.
+    Vec4 Corners = Options.SliceImagePixels * Options.Scale;
+    const f32 FitX = Corners.x + Corners.z > Options.Size.x ? Options.Size.x / (Corners.x + Corners.z) : 1.0f;
+    const f32 FitY = Corners.y + Corners.w > Options.Size.y ? Options.Size.y / (Corners.y + Corners.w) : 1.0f;
+    Corners.x *= FitX;
+    Corners.z *= FitX;
+    Corners.y *= FitY;
+    Corners.w *= FitY;
+    const std::array<f32, 4> Xs = {
+        Options.Min.x,
+        Options.Min.x + Corners.x,
+        Options.Min.x + Options.Size.x - Corners.z,
+        Options.Min.x + Options.Size.x,
+    };
+    const std::array<f32, 4> Ys = {
+        Options.Min.y,
+        Options.Min.y + Corners.y,
+        Options.Min.y + Options.Size.y - Corners.w,
+        Options.Min.y + Options.Size.y,
+    };
+    const VertexPlacer Place(Options.Transform);
+    const Vec4 Slice = Options.SliceImagePixels;
+    const std::array<f32, 4> Us = {
+        0.0f,
+        std::clamp(Slice.x / Options.ImageSizePixels.x, 0.0f, 1.0f),
+        std::clamp(1.0f - (Slice.z / Options.ImageSizePixels.x), 0.0f, 1.0f),
+        1.0f,
+    };
+    const std::array<f32, 4> Vs = {
+        0.0f,
+        std::clamp(Slice.y / Options.ImageSizePixels.y, 0.0f, 1.0f),
+        std::clamp(1.0f - (Slice.w / Options.ImageSizePixels.y), 0.0f, 1.0f),
+        1.0f,
+    };
+
+    const auto FirstVertex = static_cast<i32>(Vertices.size());
+    const auto FirstIndex = static_cast<u32>(Indices.size());
+    // A 4x4 grid of vertices, row by row.
+    for (usize Row = 0; Row < 4; ++Row) {
+        for (usize Column = 0; Column < 4; ++Column) {
+            Vertices.push_back(
+                UiVertex{
+                    .Position = Place.Apply(Vec2{Xs[Column], Ys[Row]}),
+                    .Uv = Vec2{Us[Column], Vs[Row]},
+                    .ColorRgba8 = Options.ColorRgba8,
+                }
+            );
+        }
+    }
+    for (u32 Row = 0; Row < 3; ++Row) {
+        for (u32 Column = 0; Column < 3; ++Column) {
+            const u32 TopLeft = (Row * 4u) + Column;
+            Indices.insert(Indices.end(), {TopLeft, TopLeft + 1u, TopLeft + 5u, TopLeft, TopLeft + 5u, TopLeft + 4u});
+        }
+    }
+    Commands.push_back(
+        UiDrawCommand{
+            .FirstIndex = FirstIndex,
+            .IndexCount = 54u,
+            .VertexOffset = FirstVertex,
+            .Scissor = Options.Scissor.value_or(UiScissor{.Width = DisplayWidth, .Height = DisplayHeight}),
+            .BindlessTextureIndex = Options.BindlessTextureIndex,
+            .Kind = UiShapeKind::Triangles,
+        }
+    );
+}
+
 void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     if (Options.Quads.empty()) {
         return;
     }
+    const VertexPlacer Place(Options.Transform);
     const auto FirstVertex = static_cast<i32>(Vertices.size());
     const auto FirstIndex = static_cast<u32>(Indices.size());
     const u32 Color = Options.ColorRgba8;
@@ -51,13 +171,21 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     for (const UiQuad& Quad : Options.Quads) {
         const Vec2 Min = Quad.Min + Options.Offset;
         const Vec2 Max = Min + Quad.Size;
-        Vertices.push_back(UiVertex{.Position = Min, .Uv = Quad.UvMin, .ColorRgba8 = Color});
+        Vertices.push_back(UiVertex{.Position = Place.Apply(Min), .Uv = Quad.UvMin, .ColorRgba8 = Color});
         Vertices.push_back(
-            UiVertex{.Position = Vec2{Max.x, Min.y}, .Uv = Vec2{Quad.UvMax.x, Quad.UvMin.y}, .ColorRgba8 = Color}
+            UiVertex{
+                .Position = Place.Apply(Vec2{Max.x, Min.y}),
+                .Uv = Vec2{Quad.UvMax.x, Quad.UvMin.y},
+                .ColorRgba8 = Color,
+            }
         );
-        Vertices.push_back(UiVertex{.Position = Max, .Uv = Quad.UvMax, .ColorRgba8 = Color});
+        Vertices.push_back(UiVertex{.Position = Place.Apply(Max), .Uv = Quad.UvMax, .ColorRgba8 = Color});
         Vertices.push_back(
-            UiVertex{.Position = Vec2{Min.x, Max.y}, .Uv = Vec2{Quad.UvMin.x, Quad.UvMax.y}, .ColorRgba8 = Color}
+            UiVertex{
+                .Position = Place.Apply(Vec2{Min.x, Max.y}),
+                .Uv = Vec2{Quad.UvMin.x, Quad.UvMax.y},
+                .ColorRgba8 = Color,
+            }
         );
         Indices.insert(Indices.end(), {Base, Base + 1u, Base + 2u, Base, Base + 2u, Base + 3u});
         Base += 4u;

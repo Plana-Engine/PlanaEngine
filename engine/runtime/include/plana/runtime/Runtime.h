@@ -102,6 +102,11 @@ inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
 
 struct RuntimeConfig {
     std::string InstanceName = "plana-0";
+    // The language the UI shows (a code such as "en", its loc/<code>.json string tables); empty shows the default
+    // language.
+    std::string UiLanguage;
+    // Every UI string 40% longer and between [ ], to find text that would not fit a longer language.
+    bool UiPseudoLocalized = false;
     RuntimeMode Mode = RuntimeMode::Headless;
     GraphicsMode Graphics = GraphicsMode::Auto;
     bool EnableGpuValidation = true;

@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <format>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -824,6 +827,36 @@ WindowSafeArea Platform::GetWindowSafeArea() const noexcept {
     }
 #endif
     return Impl->Config.Window.HeadlessSafeArea;
+}
+
+std::vector<std::string> Platform::GetPreferredLanguages() const {
+    std::vector<std::string> Languages;
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (!Impl || Impl->SdlWindow == nullptr) {
+        return Languages;
+    }
+    i32 Count = 0;
+    SDL_Locale** Locales = SDL_GetPreferredLocales(&Count);
+    if (Locales == nullptr) {
+        return Languages;
+    }
+    for (i32 Index = 0; Index < Count; ++Index) {
+        const SDL_Locale* Locale = Locales[Index];
+        if (Locale == nullptr || Locale->language == nullptr) {
+            continue;
+        }
+        std::string Code = Locale->language;
+        if (Locale->country != nullptr && Locale->country[0] != '\0') {
+            Code = std::format("{}-{}", Code, Locale->country);
+        }
+        std::ranges::transform(Code, Code.begin(), [](char Character) {
+            return static_cast<char>(std::tolower(static_cast<u8>(Character)));
+        });
+        Languages.push_back(std::move(Code));
+    }
+    SDL_free(static_cast<void*>(Locales));
+#endif
+    return Languages;
 }
 
 void* Platform::GetNativeWindowHandle() const noexcept {

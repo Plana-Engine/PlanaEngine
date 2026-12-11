@@ -13,6 +13,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "UiWriteKey.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemWorld.h"
@@ -79,8 +80,9 @@ using LayoutWorld = world::SystemWorld<
         UiTime,
         TextComponent,
         TextRuntimeComponent,
-        TextFontComponent,
-        TextLayoutComponent>,
+        TextLayoutComponent,
+        ScrollPositionComponent,
+        UiStyles>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
@@ -395,6 +397,10 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
     YGNodeStyleSetAlignSelf(Node, ToYoga(Style.AlignSelf));
     YGNodeStyleSetAlignContent(Node, ToYoga(Style.AlignContent));
     YGNodeStyleSetJustifyContent(Node, ToYoga(Style.JustifyContent));
+    // Scroll lets the children keep their size past the box; Clip only cuts what is drawn.
+    const bool Scrolls = Style.OverflowX == UiOverflow::Scroll || Style.OverflowY == UiOverflow::Scroll;
+    const bool Clips = Style.OverflowX != UiOverflow::Visible || Style.OverflowY != UiOverflow::Visible;
+    YGNodeStyleSetOverflow(Node, Scrolls ? YGOverflowScroll : (Clips ? YGOverflowHidden : YGOverflowVisible));
     ApplyEdges(Node, Style, Factor);
     ApplySizes(Node, Style, Factor);
 }
@@ -514,10 +520,21 @@ void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextServic
             }
             return;
         }
-        const auto* Font = World.TryGet<TextFontComponent>(Entity);
+        const TextComponent* Source = World.TryGet<TextComponent>(Entity);
+        const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
+        if (Style == nullptr) {
+            // Screen files cannot name a missing style; this is a code or agent edit, so the text is not shown.
+            if (Source != nullptr && Text.ReportOnce("text style", Source->Style)) {
+                PLANA_LOG_ERROR(Ui, "Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
+            }
+            if (YGNodeHasMeasureFunc(Node)) {
+                YGNodeSetMeasureFunc(Node, nullptr);
+                YGNodeSetContext(Node, nullptr);
+            }
+            return;
+        }
         const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entity);
-        const TextFontComponent DefaultFont{};
-        const TextFontComponent& UsedFont = Font != nullptr ? *Font : DefaultFont;
+        const UiTextStyle& UsedFont = *Style;
         UiTextService::Entry& Item = Text.Shape(Entity, Resolved->String, UsedFont.Font, Frame);
         const u64 Revision = Item.ShapeRevision;
         const f32 EmPixels = UsedFont.SizePixels * Factor;
@@ -556,10 +573,74 @@ bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
 
 struct PlaceFrame {
     world::EntityId Entity{};
+    // Where the parent's top-left is, its scroll already taken off.
     core::Vec2 ParentPositionPixels{0.0f, 0.0f};
+    core::Vec2 ClipMinPixels{0.0f, 0.0f};
+    core::Vec2 ClipMaxPixels{0.0f, 0.0f};
     bool ParentShown = true;
     bool ParentDisplayed = true;
 };
+
+// How far the children of Node reach from its padding box's top-left, the padding on the far sides included.
+core::Vec2 MeasureContent(const LayoutTree& Tree, UiLayoutService& Layout, world::EntityId Entity, YGNodeRef Node) {
+    core::Vec2 Far{0.0f, 0.0f};
+    for (const world::EntityId Child : Tree.Children.at(Entity.Pack64())) {
+        YGNodeRef ChildNode = Layout.Find(Child)->Node;
+        if (YGNodeStyleGetDisplay(ChildNode) == YGDisplayNone) {
+            continue;
+        }
+        Far.x = std::max(
+            Far.x,
+            YGNodeLayoutGetLeft(ChildNode) + YGNodeLayoutGetWidth(ChildNode) +
+                YGNodeLayoutGetMargin(ChildNode, YGEdgeRight)
+        );
+        Far.y = std::max(
+            Far.y,
+            YGNodeLayoutGetTop(ChildNode) + YGNodeLayoutGetHeight(ChildNode) +
+                YGNodeLayoutGetMargin(ChildNode, YGEdgeBottom)
+        );
+    }
+    return core::Vec2{
+        Far.x - YGNodeLayoutGetBorder(Node, YGEdgeLeft) + YGNodeLayoutGetPadding(Node, YGEdgeRight),
+        Far.y - YGNodeLayoutGetBorder(Node, YGEdgeTop) + YGNodeLayoutGetPadding(Node, YGEdgeBottom),
+    };
+}
+
+// The clip area of a Node's children: its own, cut on each clipping axis by its padding box.
+void ClipChildren(const NodeComponent& Style, const NodeRuntimeComponent& Placed, PlaceFrame& Child) {
+    const core::Vec2 PaddingMin = Placed.PositionPixels + core::Vec2{Placed.BorderPixels.x, Placed.BorderPixels.y};
+    const core::Vec2 PaddingMax =
+        Placed.PositionPixels + Placed.SizePixels - core::Vec2{Placed.BorderPixels.z, Placed.BorderPixels.w};
+    if (Style.OverflowX != UiOverflow::Visible) {
+        Child.ClipMinPixels.x = std::max(Child.ClipMinPixels.x, PaddingMin.x);
+        Child.ClipMaxPixels.x = std::min(Child.ClipMaxPixels.x, PaddingMax.x);
+    }
+    if (Style.OverflowY != UiOverflow::Visible) {
+        Child.ClipMinPixels.y = std::max(Child.ClipMinPixels.y, PaddingMin.y);
+        Child.ClipMaxPixels.y = std::min(Child.ClipMaxPixels.y, PaddingMax.y);
+    }
+}
+
+// The scroll a Scroll Node applies: its ScrollPosition (reference pixels) in display pixels, kept within how far the
+// content reaches past the padding box. Zero on an axis that does not scroll.
+core::Vec2 ApplyScroll(
+    const NodeComponent& Style,
+    const NodeRuntimeComponent& Placed,
+    const ScrollPositionComponent* Scroll,
+    f32 Factor
+) {
+    if (Scroll == nullptr) {
+        return core::Vec2{0.0f, 0.0f};
+    }
+    const core::Vec2 Visible = Placed.SizePixels -
+        core::Vec2{Placed.BorderPixels.x + Placed.BorderPixels.z, Placed.BorderPixels.y + Placed.BorderPixels.w};
+    const core::Vec2 Reach = glm::max(Placed.ContentSizePixels - Visible, core::Vec2{0.0f, 0.0f});
+    const core::Vec2 Wanted = Scroll->OffsetPixels * Factor;
+    return core::Vec2{
+        Style.OverflowX == UiOverflow::Scroll ? std::clamp(Wanted.x, 0.0f, Reach.x) : 0.0f,
+        Style.OverflowY == UiOverflow::Scroll ? std::clamp(Wanted.y, 0.0f, Reach.y) : 0.0f,
+    };
+}
 
 // Writes NodeRuntime of Root and everything below it, positions made absolute from Origin.
 void PlaceTree(
@@ -568,9 +649,12 @@ void PlaceTree(
     const LayoutTree& Tree,
     world::EntityId Root,
     core::Vec2 Origin,
+    core::Vec2 DisplayPixels,
     f32 Factor
 ) {
-    std::vector<PlaceFrame> Stack{PlaceFrame{.Entity = Root, .ParentPositionPixels = Origin}};
+    std::vector<PlaceFrame> Stack{
+        PlaceFrame{.Entity = Root, .ParentPositionPixels = Origin, .ClipMaxPixels = DisplayPixels},
+    };
     while (!Stack.empty()) {
         const PlaceFrame Frame = Stack.back();
         Stack.pop_back();
@@ -601,16 +685,23 @@ void PlaceTree(
         const bool Shown =
             Displayed && IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
         Placed->Shown = Shown;
+        Placed->ClipMinPixels = Frame.ClipMinPixels;
+        Placed->ClipMaxPixels = Frame.ClipMaxPixels;
         const std::vector<world::EntityId>& Children = Tree.Children.at(Frame.Entity.Pack64());
+        Placed->ContentSizePixels = MeasureContent(Tree, Layout, Frame.Entity, Node);
+        Placed->ScrollOffsetPixels =
+            ApplyScroll(*Style, *Placed, World.TryGet<ScrollPositionComponent>(Frame.Entity), Factor);
+        PlaceFrame ChildFrame{
+            .ParentPositionPixels = Position - Placed->ScrollOffsetPixels,
+            .ClipMinPixels = Frame.ClipMinPixels,
+            .ClipMaxPixels = Frame.ClipMaxPixels,
+            .ParentShown = Shown,
+            .ParentDisplayed = Displayed,
+        };
+        ClipChildren(*Style, *Placed, ChildFrame);
         for (const world::EntityId Child : std::views::reverse(Children)) {
-            Stack.push_back(
-                PlaceFrame{
-                    .Entity = Child,
-                    .ParentPositionPixels = Position,
-                    .ParentShown = Shown,
-                    .ParentDisplayed = Displayed,
-                }
-            );
+            ChildFrame.Entity = Child;
+            Stack.push_back(ChildFrame);
         }
     }
 }
@@ -636,7 +727,15 @@ void LayoutSystem(LayoutWorld& World) {
         std::max(0.0f, static_cast<f32>(Display.HeightPixels) - SafeArea.TopPixels - SafeArea.BottomPixels);
     for (const world::EntityId Root : Tree.Roots) {
         YGNodeCalculateLayout(Layout.Find(Root)->Node, AvailableWidth, AvailableHeight, YGDirectionLTR);
-        PlaceTree(World, Layout, Tree, Root, Origin, Scale.Factor);
+        PlaceTree(
+            World,
+            Layout,
+            Tree,
+            Root,
+            Origin,
+            core::Vec2{static_cast<f32>(Display.WidthPixels), static_cast<f32>(Display.HeightPixels)},
+            Scale.Factor
+        );
     }
 }
 

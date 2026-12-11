@@ -78,6 +78,9 @@ public:
     // The window's safe area now (Headless: WindowDescription::HeadlessSafeArea).
     [[nodiscard]] WindowSafeArea GetWindowSafeArea() const noexcept;
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
+    // The OS's preferred UI languages, most wanted first, as lowercase codes ("ko-kr", "en"). Window mode only: empty
+    // headless, so headless results never depend on the machine, and when the OS does not say.
+    [[nodiscard]] std::vector<std::string> GetPreferredLanguages() const;
 
     // Locks the mouse for look controls (window mode): the cursor hides and stays in the window, and mouse motion
     // keeps arriving as InputFrame::LookDelta even at the screen edge. Losing focus or minimizing unlocks it.

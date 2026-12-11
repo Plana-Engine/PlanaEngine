@@ -1,14 +1,17 @@
 #include "plana/runtime/Runtime.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <format>
 #include <limits>
 #include <memory>
+#include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
@@ -556,6 +559,19 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                     }
                     return Bytes;
                 },
+                .ResolveImage = [this](std::string_view Path) -> std::optional<ui::UiImageInfo> {
+                    const std::optional<render::UiImageTextureInfo> Image = Self->RendererLayer->ResolveUiImage(Path);
+                    if (!Image) {
+                        return std::nullopt;
+                    }
+                    return ui::UiImageInfo{
+                        .BindlessTextureIndex = Image->BindlessTextureIndex,
+                        .SizePixels =
+                            core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+                    };
+                },
+                .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
+                .DefaultLanguage = Self->Config.Project.DefaultLanguage,
             });
             if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
                 PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
@@ -564,6 +580,37 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             if (auto* Scale = CandidateUi->GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
+            }
+            CandidateUi->SetGameWorld(&Self->ActiveWorld);
+            if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
+                PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
+            }
+            // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
+            const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
+            const ui::UiStartLanguage Start = ui::PickStartLanguage(
+                ui::UiStartLanguageOptions{
+                    .Chosen = Self->Config.UiLanguage,
+                    .OsLanguages = OsLanguages,
+                    .SupportedLanguages = Self->Config.Project.Languages,
+                    .DefaultLanguage = Self->Config.Project.DefaultLanguage,
+                }
+            );
+            PLANA_LOG_INFO(Runtime, "UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));
+            if (const core::Result<void> Shown = CandidateUi->SetLanguage(Start.Language); !Shown) {
+                PLANA_LOG_ERROR(
+                    Runtime,
+                    "UI language '{}': {}; texts show their keys",
+                    Start.Language,
+                    Shown.error().Message
+                );
+            }
+            CandidateUi->SetPseudoLocalized(Self->Config.UiPseudoLocalized);
+            if (Self->Config.EnableHotReload) {
+                for (const std::string_view StylePath : ui::UiStyleFiles) {
+                    if (const std::string Physical = Self->Vfs.ResolveReadPath(StylePath); !Physical.empty()) {
+                        (void)Self->Watcher.WatchFile(StylePath, Physical);
+                    }
+                }
             }
             const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
             Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);

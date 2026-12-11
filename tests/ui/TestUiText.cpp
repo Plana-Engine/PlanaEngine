@@ -31,6 +31,7 @@ struct TextTestWorld {
     explicit TextTestWorld(u32 AtlasSizePixels = 2048)
         : Ui(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader(), .GlyphAtlasSizePixels = AtlasSizePixels}) {
         REQUIRE(ui::RegisterUi(Ui));
+        REQUIRE(Ui.LoadStyles());
         // A root fills the display; its children keep the size of their text.
         ui::NodeComponent RootNode{};
         RootNode.Width = ui::UiLength::Percent(100.0f);
@@ -69,7 +70,10 @@ struct TextTestWorld {
         const world::EntityId Entity = Target.Spawn();
         Target.AddOrReplace<ui::NodeComponent>(Entity, Node);
         Target.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Target.MakeRef(Root)});
-        Target.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key, .Args = std::move(Args)});
+        Target.AddOrReplace<ui::TextComponent>(
+            Entity,
+            ui::TextComponent{.Key = core::StringId::FromText(Key), .Args = std::move(Args), .Style = "body"_id}
+        );
         Target.AddOrReplace<ui::TextLayoutComponent>(Entity, Layout);
         return Entity;
     }
@@ -128,11 +132,12 @@ TEST_CASE("Text args read and write as an object of strings, numbers and boolean
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(Nested));
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
 
-    // Text has no field for the words themselves: only a key and its arguments.
+    // Text has no field for the words themselves or their look: a key, its arguments and a style name.
     const core::TypeDescriptor& Text = ui::TextComponent::DescribeType();
-    REQUIRE(Text.Fields.size() == 2u);
+    REQUIRE(Text.Fields.size() == 3u);
     CHECK(Text.Fields[0].JsonKey == "key");
     CHECK(Text.Fields[1].JsonKey == "args");
+    CHECK(Text.Fields[2].JsonKey == "style");
 }
 
 TEST_CASE("Text reads its string from the string table and fills in its arguments", "[ui][text]") {
@@ -169,7 +174,7 @@ TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "
     const ui::TextRuntimeComponent& One = Test.Laid(Line);
     CHECK(One.LineCount == 1u);
     CHECK(One.Glyphs.size() == 17u);
-    // TextFont default: 32 px, lines 1.25 em apart.
+    // The engine's body style: 32 px, lines 1.25 em apart.
     CHECK(One.SizePixels.y == Approx(40.0f));
     CHECK(Test.Placed(Line).SizePixels.x >= One.SizePixels.x);
     CHECK(Test.Placed(Line).SizePixels.x <= One.SizePixels.x + 1.0f);
@@ -236,7 +241,9 @@ TEST_CASE("Text scales with UiScale and its font size", "[ui][text]") {
     Test.Update();
     const f32 Width = Test.Laid(Label).SizePixels.x;
 
-    Test.Entities().AddOrReplace<ui::TextFontComponent>(Label, ui::TextFontComponent{.SizePixels = 64.0f});
+    // Switching the style is how a text changes its look.
+    Test.Entities().TryGet<ui::TextComponent>(Label)->Style =
+        test::AddTextStyle(Test.Ui, "big", ui::UiTextStyle{.SizePixels = 64.0f});
     Test.Update();
     CHECK(Test.Laid(Label).SizePixels.x == Approx(Width * 2.0f));
 
@@ -251,10 +258,8 @@ TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font"
     TextTestWorld Test;
     Test.SetStrings(R"({"label": "Missing 폰트 42"})");
     const world::EntityId Label = Test.SpawnText("label");
-    Test.Entities().AddOrReplace<ui::TextFontComponent>(
-        Label,
-        ui::TextFontComponent{.Font = "engine://fonts/missing/Missing.otf"}
-    );
+    Test.Entities().TryGet<ui::TextComponent>(Label)->Style =
+        test::AddTextStyle(Test.Ui, "missing_font", ui::UiTextStyle{.Font = "engine://fonts/missing/Missing.otf"});
     Test.Update();
     CHECK(Test.Laid(Label).LineCount == 1u);
     CHECK(Test.Laid(Label).Glyphs.size() == 11u);
@@ -274,7 +279,7 @@ TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][tex
     for (usize Frame = 0; Frame * 6u + 6u <= SyllableCount && !Emptied; ++Frame) {
         const std::u8string Six = Syllables.substr(Frame * 18u, 18u);
         ui::UiStringTable Table;
-        Table.Strings["text"] = std::string(Six.begin(), Six.end());
+        Table.Strings["text"_id] = std::string(Six.begin(), Six.end());
         Test.Entities().SetResource(std::move(Table));
         Test.Update();
         // Every glyph of the frame is drawn, whether or not the atlas was emptied for it.
@@ -295,10 +300,10 @@ TEST_CASE("A Text node lays out no children and its text draws over its backgrou
     TextTestWorld Test;
     Test.SetStrings(R"({"label": "확인"})");
     const world::EntityId Label = Test.SpawnText("label");
-    Test.Entities().AddOrReplace<ui::BackgroundColorComponent>(Label, ui::BackgroundColorComponent{});
+    Test.Entities().AddOrReplace<ui::PanelComponent>(Label, ui::PanelComponent{.Style = "panel"_id});
     const world::EntityId Child = Test.Entities().Spawn();
     Test.Entities().AddOrReplace<ui::NodeComponent>(Child, ui::NodeComponent{});
-    Test.Entities().AddOrReplace<ui::BackgroundColorComponent>(Child, ui::BackgroundColorComponent{});
+    Test.Entities().AddOrReplace<ui::PanelComponent>(Child, ui::PanelComponent{.Style = "panel"_id});
     Test.Entities().AddOrReplace<world::ChildOfComponent>(
         Child,
         world::ChildOfComponent{.Parent = Test.Entities().MakeRef(Label)}
