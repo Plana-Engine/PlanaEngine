@@ -431,7 +431,10 @@ core::Result<void> SpringBoneTuningStore::FromJson(const core::Json& Root) {
     return {};
 }
 
-bool SpringBoneTuningStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
+core::Result<void> SpringBoneTuningStore::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalPath
+) const {
     const std::string Dump = core::ToCanonicalJsonText(SerializeParamsToJson(Params));
     return Vfs.WriteTextAtomic(LogicalPath, Dump);
 }

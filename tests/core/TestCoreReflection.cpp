@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <cstring>
 #include <filesystem>
 #include <optional>
@@ -322,6 +323,36 @@ TEST_CASE(
 
     Vfs.Shutdown();
     std::filesystem::remove_all(TemporaryDirectory, Ec);
+}
+
+TEST_CASE(
+    "VirtualFileSystem refuses writes that name no mount instead of using the working directory",
+    "[platform][vfs]"
+) {
+    const plana::test::ScopedTemporaryDirectory Content("plana_vfs_bare_write");
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Content.Path.generic_string()}));
+
+    const auto RequireRefused = [&Vfs](std::string_view Path, std::string_view Reason) {
+        const plana::core::Result<void> Written = Vfs.WriteTextAtomic(Path, "{}");
+        REQUIRE_FALSE(Written);
+        CHECK(Written.error().Code == plana::core::ErrorCode::Refused);
+        CHECK_THAT(Written.error().Message, Catch::Matchers::ContainsSubstring(std::string(Reason)));
+    };
+    // Bare relative paths, unmounted leading folders and content roots spelled without '://' never become
+    // working-directory paths.
+    RequireRefused("plana_bare_write_test.json", "names no mount");
+    RequireRefused("plana_bare_write_test/config.json", "names no mount");
+    RequireRefused("engine/plana_bare_write_test.json", "names no mount");
+    CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test.json"));
+    CHECK_FALSE(std::filesystem::exists(std::filesystem::current_path() / "plana_bare_write_test"));
+    CHECK(Vfs.ResolveWritePath("plana_bare_write_test.json").empty());
+    // An alias that is not mounted, or mounted read-only, has no writable location either.
+    RequireRefused("nowhere://plana_bare_write_test.json", "no writable location");
+
+    // The same file written through its mount lands in the content root.
+    REQUIRE(Vfs.WriteTextAtomic("engine://plana_bare_write_test.json", "{}"));
+    CHECK(std::filesystem::exists(Content.Path / "plana_bare_write_test.json"));
 }
 
 TEST_CASE("Test temp paths are unique per test process and keep their stem and extension", "[core][tests][tempdir]") {

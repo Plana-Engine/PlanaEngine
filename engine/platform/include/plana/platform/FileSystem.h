@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -23,14 +24,16 @@ struct VfsConfig {
     // when a source checkout is found above the executable, else '<executable dir>/captures'. A source
     // checkout also gets a read-only 'golden' mount on '<repo>/tests/golden'.
     std::string CaptureDirectory{};
+    // Reads may use absolute paths and paths relative to the working directory; writes only absolute paths.
     bool AllowPhysicalPathFallback = true;
 };
 
 // Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
 // preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths always name
 // their root: 'engine://' is the root content/ folder and 'game://' the active game project's
-// games/<name>/content/ folder. A relative path without a prefix never reaches a content root (it is only a
-// working-directory path when AllowPhysicalPathFallback is on), and reads/writes that use one log it once.
+// games/<name>/content/ folder. A relative path without a prefix never reaches a content root: a read takes it
+// as a working-directory path when AllowPhysicalPathFallback is on (and logs once when nothing is there), a write
+// refuses it.
 // Read operations (Exists, GetFileSize, ReadText, ReadBytes, ReadRange) are thread-safe for
 // concurrent JobSystem async asset streaming.
 class VirtualFileSystem {
@@ -90,8 +93,11 @@ public:
         usize& OutBytesRead
     ) const;
 
-    [[nodiscard]] bool WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);
-    [[nodiscard]] bool WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes);
+    // Writes land only in a writable mount ('engine://x', 'game://x', 'cooked/x') or, with
+    // AllowPhysicalPathFallback, at an absolute path. A relative path that names no mount is refused
+    // (core::ErrorCode::Refused), never written relative to the working directory.
+    core::Result<void> WriteTextAtomic(std::string_view LogicalOrPhysicalPath, std::string_view Text);
+    core::Result<void> WriteBytesAtomic(std::string_view LogicalOrPhysicalPath, std::span<const u8> Bytes);
 
     [[nodiscard]] core::Json Inspect() const;
 

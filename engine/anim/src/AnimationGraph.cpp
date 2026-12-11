@@ -500,7 +500,10 @@ core::Json AnimationGraphStore::ToJson() const {
     };
 }
 
-bool AnimationGraphStore::SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const {
+core::Result<void> AnimationGraphStore::SaveToFile(
+    platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalPath
+) const {
     return Vfs.WriteTextAtomic(LogicalPath, core::ToCanonicalJsonText(ToJson()));
 }
 
