@@ -201,7 +201,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         INFO(Keys);
         REQUIRE(HasRow("DevTools", Keys));
     }
-    // The function keys run what the owner picked (F5 reload, F6 debug drawing, F7 / F9 step back / forward, F8 stop).
+    // The function keys run what the owner picked (F5 reload, F6 debug drawing, F7 / F9 step back / forward, F8 play /
+    // pause).
     const auto RowStartsWith = [&](std::string_view Keys, std::string_view ActionStart) {
         return std::ranges::any_of(Rows, [&](const plana::devtools::ShortcutInfo& Row) {
             return Row.Group == "DevTools" && Row.Keys == Keys && Row.Action.starts_with(ActionStart);
@@ -210,7 +211,8 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
     REQUIRE(RowStartsWith("F5", "Reload all"));
     REQUIRE(RowStartsWith("F6", "Debug drawing"));
     REQUIRE(RowStartsWith("F7", "Step back 1 tick"));
-    REQUIRE(RowStartsWith("F8", "Stop"));
+    REQUIRE(RowStartsWith("F8", "Play / pause"));
+    REQUIRE(RowStartsWith("Escape", "Stop"));
     REQUIRE(RowStartsWith("F9", "Step 1 tick"));
     for (const std::string_view Keys : {"Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7"}) {
         INFO(Keys);
@@ -473,7 +475,7 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
-    // Stop (F8) while playing: the scene file reopens, paused, and the state is Editing again.
+    // Stop (Esc) while playing: the scene file reopens, paused, and the state is Editing again.
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(2) == 2);
     Session.InjectStopKey();

@@ -548,7 +548,7 @@ struct DevToolsSession::ImplState {
         (void)LoadSceneAndResetSelection(ScenePath);
     }
 
-    // F8 / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
+    // Esc / Stop: back to the scene as its file has it, paused. Until the planned edit/play separation keeps
     // a copy of the world from Play, this reopens the file, so unsaved scene edits ask first.
     void StopPlay() {
         ViewportFocused = false;
@@ -1268,7 +1268,7 @@ struct DevToolsSession::ImplState {
     static constexpr ImVec4 PausedColor{0.90f, 0.62f, 0.15f, 1.0f};
 
     // Play / Pause, Stop and Step buttons with the current state in the Menu Bar, as on an editor's toolbar. They run
-    // the same commands as their keys (Alt+P, F8, F9).
+    // the same commands as their keys (F8, Esc, F9).
     void DrawPlayControls() {
         ImGui::Separator();
         const DevToolsPlayState State = CurrentPlayState();
@@ -1289,7 +1289,7 @@ struct DevToolsSession::ImplState {
                 TransportIcon::Stop,
                 Neutral,
                 std::format(
-                    "Stop: end play and reopen the scene as its file has it, paused ({} or Esc)",
+                    "Stop: end play and reopen the scene as its file has it, paused ({})",
                     ShortcutLabel(DevToolsCommand::StopPlay)
                 )
             )) {

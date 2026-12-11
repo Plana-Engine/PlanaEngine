@@ -72,9 +72,9 @@ struct DevToolsShortcut {
 // InTextInput work while a text box has focus.
 // Function keys belong to the engine and DevTools, never to games (input_actions files reject them): F1 help, F2
 // rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
-// stop, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts "Window"
-// row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break play /
-// pause, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
+// play / pause, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts
+// "Window" row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break
+// play / pause too, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
 // Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
 inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ShowShortcuts,
@@ -107,9 +107,8 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Repeat = true,
      .Planned = true,
      .Action = "Step back 1 tick (needs tick snapshots)"},
-    {.Command = DevToolsCommand::StopPlay,
-     .Chord = {.Key = ImGuiKey_F8},
-     .Action = "Stop: reopen the scene from its file, paused (back to editing)"},
+    // F8 freezes the scene where it is to look around it; F8 again plays on.
+    {.Command = DevToolsCommand::TogglePause, .Chord = {.Key = ImGuiKey_F8}, .Action = "Play / pause simulation"},
     // Esc stops play as in Unreal's Play In Editor; while the scene is not played it only takes the input back from
     // the game. Shipping games keep Esc.
     {.Command = DevToolsCommand::StopPlay,
@@ -119,7 +118,7 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
      .Chord = {.Key = ImGuiKey_F9},
      .Repeat = true,
      .Action = "Step 1 tick (pauses first; hold to repeat)"},
-    // Unreal's Play key.
+    // Unreal's Play key, as a second binding (the menus show the first row of a command).
     {.Command = DevToolsCommand::TogglePause,
      .Chord = {.Key = ImGuiKey_P, .Alt = true},
      .Action = "Play / pause simulation"},
