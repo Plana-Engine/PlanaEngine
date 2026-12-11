@@ -54,12 +54,33 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
 }
 
-// Blends a state change (inertialization): fades the offset from the pose last shown (FrozenTransitionPose)
-// to the new state's pose.
+// Starts the transition decided this tick and fades its offset (inertialization): a state change goes from the pose
+// last shown (FrozenTransitionPose) to the new state's pose; a clip switch (EvaluationWorkItem::PendingClipTransition)
+// from the pose last shown to this tick's pose, with the destination clip's own motion. Both reach the pose below the
+// transition complete, so layers sampled in it (the landing clip) are on both sides.
 void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
 
+    if (Item.PendingClipTransition && !Run.PendingInertialization) {
+        AnimationWorkerScratch& Scratch = WorkerScratch();
+        StepPoseBack(
+            Scratch.TransitionClipNow,
+            Scratch.TransitionClipPrevious,
+            Item.MeshRun->LocalPoses,
+            Scratch.PoseC
+        );
+        BeginPoseInertialization(
+            Scratch.TransitionSource,
+            Scratch.TransitionSourcePrevious,
+            Item.MeshRun->LocalPoses,
+            SafeDeltaSec,
+            Run.Inertialization,
+            Scratch.PoseC
+        );
+        Run.MotionMatching.OwnsTransition = true;
+    }
+    Item.PendingClipTransition = false;
     if (Run.PendingInertialization) {
         BeginPoseInertialization(
             Run.FrozenTransitionPose,

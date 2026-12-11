@@ -728,6 +728,10 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
         std::string::npos
     );
     CHECK(
+        JumpingError(R"("air_clip": "engine://a/air", "air_rise_speed_mps": 0)").find("air_rise_speed_mps") !=
+        std::string::npos
+    );
+    CHECK(
         JumpingError(R"("land_clip": "engine://a/land", "land_contact_sec": -0.1)").find("land_contact_sec") !=
         std::string::npos
     );
