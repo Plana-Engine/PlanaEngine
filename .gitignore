@@ -47,6 +47,3 @@ Thumbs.db
 # Each game project's own local-only assets and cooker output (games/<name>/content/{local,cooked}/).
 /games/*/content/local
 /games/*/content/cooked/
-
-# Python bytecode caches written when scripts import each other
-__pycache__/
