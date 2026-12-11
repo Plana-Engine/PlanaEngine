@@ -527,6 +527,10 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<ScrollPositionComponent>();
     RegisterScreenComponent.operator()<ImageNodeComponent>();
+    RegisterScreenComponent.operator()<UiTransformComponent>();
+    RegisterScreenComponent.operator()<UiOpacityComponent>();
+    RegisterScreenComponent.operator()<UiTransitionComponent>();
+    (void)Entities.RegisterComponent<UiTransitionRuntimeComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
     RegisterScreenComponent.operator()<TextLayoutComponent>();
     RegisterScreenComponent.operator()<UiBindComponent>();
@@ -558,6 +562,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
         return Added;
     }
     if (core::Result<void> Added = AddLayoutSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = AddTransitionSystems(Systems); !Added) {
         return Added;
     }
     if (core::Result<void> Added = AddStackSystems(Systems); !Added) {

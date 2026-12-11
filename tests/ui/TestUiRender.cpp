@@ -401,3 +401,85 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     );
     Engine.Shutdown();
 }
+
+TEST_CASE(
+    "UI transforms: panels faded to 0, 50 and 100% and a turned, scaled card",
+    "[ui][render][golden][transform]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-transform", "", 480, 270);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI transform golden");
+    }
+    test::TurnOffAntiAliasingForGolden(Engine);
+    ui::UiWorld* Ui = Engine.GetUi();
+    REQUIRE(Ui != nullptr);
+    world::World& Entities = Ui->GetWorld();
+    ui::UiStringTable Table;
+    Table.Strings["card.title"_id] = "PLANA 카드";
+    Entities.SetResource(std::move(Table));
+
+    HudBuilder Builder{.Entities = Entities, .Colored = {}};
+    ui::NodeComponent Root{};
+    Root.Width = ui::UiLength::Percent(100.0f);
+    Root.Height = ui::UiLength::Percent(100.0f);
+    Root.Padding = AllEdges(120.0f);
+    Root.ColumnGap = ui::UiLength::Px(80.0f);
+    Root.AlignItems = ui::UiAlignItems::Center;
+    const core::Vec4 Background{0.05f, 0.06f, 0.08f, 1.0f};
+    const world::EntityId Screen = Builder.Add(Root, {}, Background);
+    const core::Vec4 Faded{0.95f, 0.75f, 0.2f, 1.0f};
+    std::array<world::EntityId, 3> Fades{};
+    const std::array<f32, 3> Opacities = {0.0f, 0.5f, 1.0f};
+    for (usize Index = 0; Index < Fades.size(); ++Index) {
+        ui::NodeComponent Node{};
+        Node.Width = ui::UiLength::Px(240.0f);
+        Node.Height = ui::UiLength::Px(240.0f);
+        Node.FlexShrinkFactor = 0.0f;
+        Fades[Index] = Builder.Add(Node, Screen, Faded);
+        Entities.AddOrReplace<ui::UiOpacityComponent>(Fades[Index], ui::UiOpacityComponent{.Value = Opacities[Index]});
+    }
+
+    // A rounded, bordered card with a title, turned 20 degrees clockwise and drawn 1.25 times its size.
+    ui::NodeComponent CardNode{};
+    CardNode.Width = ui::UiLength::Px(560.0f);
+    CardNode.Height = ui::UiLength::Px(320.0f);
+    CardNode.FlexShrinkFactor = 0.0f;
+    CardNode.Padding = AllEdges(40.0f);
+    CardNode.Border = {.LeftPixels = 12.0f, .RightPixels = 12.0f, .TopPixels = 12.0f, .BottomPixels = 12.0f};
+    CardNode.BorderRadiusPixels = core::Vec4{48.0f};
+    const world::EntityId Card =
+        Builder.Add(CardNode, Screen, core::Vec4{0.2f, 0.35f, 0.7f, 1.0f}, core::Vec4{0.9f, 0.9f, 1.0f, 1.0f});
+    Entities.AddOrReplace<ui::UiTransformComponent>(
+        Card,
+        ui::UiTransformComponent{.Scale = core::Vec2{1.25f, 1.25f}, .Rotation = core::Degrees{20.0f}}
+    );
+    const world::EntityId Title = Builder.Add(ui::NodeComponent{}, Card, std::nullopt);
+    const core::StringId TitleStyle =
+        test::AddTextStyle(*Ui, "card.title", ui::UiTextStyle{.SizePixels = 80.0f, .Color = {1.0f, 1.0f, 1.0f, 1.0f}});
+    Entities.AddOrReplace<ui::TextComponent>(Title, ui::TextComponent{.Key = "card.title"_id, .Style = TitleStyle});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+    render::ImageRgba8 Captured{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+    const auto CenterOf = [&](world::EntityId Entity) {
+        const auto* Placed = Entities.TryGet<ui::NodeRuntimeComponent>(Entity);
+        REQUIRE(Placed != nullptr);
+        return Placed->DrawCenterPixels;
+    };
+    const auto PixelAtCenter = [&](world::EntityId Entity) {
+        const core::Vec2 Center = CenterOf(Entity);
+        return PixelAt(Captured, static_cast<u32>(Center.x), static_cast<u32>(Center.y));
+    };
+    CHECK(IsNearColor(PixelAtCenter(Fades[0]), Background));
+    CHECK(IsNearColor(PixelAtCenter(Fades[2]), Faded));
+    CHECK(Entities.TryGet<ui::NodeRuntimeComponent>(Fades[1])->DrawOpacity == 0.5f);
+    (void)test::SaveTestImage("ui_transform_fade", Captured);
+    test::CheckGoldenImage(
+        "ui_transform_fade.png",
+        Captured,
+        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
+    Engine.Shutdown();
+}

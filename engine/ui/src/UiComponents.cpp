@@ -325,6 +325,10 @@ const core::TypeDescriptor& NodeRuntimeComponent::DescribeType() {
             .Field("ClipMaxPixels", &NodeRuntimeComponent::ClipMaxPixels, Shown, "Bottom-right of the drawn area")
             .Field("ContentSizePixels", &NodeRuntimeComponent::ContentSizePixels, Shown, "Extent of the children")
             .Field("ScrollOffsetPixels", &NodeRuntimeComponent::ScrollOffsetPixels, Shown, "Applied scroll")
+            .Field("DrawCenterPixels", &NodeRuntimeComponent::DrawCenterPixels, Shown, "Center after UiTransforms")
+            .Field("DrawScale", &NodeRuntimeComponent::DrawScale, Shown)
+            .Field("DrawRotation", &NodeRuntimeComponent::DrawRotation, Shown)
+            .Field("DrawOpacity", &NodeRuntimeComponent::DrawOpacity, Shown)
             .Build();
     return Description;
 }
@@ -357,6 +361,52 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
         core::TypeBuilder<ImageNodeComponent>("ImageNode", "An image stretched over the Node's box")
             .Requires<NodeComponent>()
             .Field("Image", &ImageNodeComponent::Image, core::FieldFlags::Default, "Cooked texture key")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTransformComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTransformComponent>("UiTransform", "Moves, scales and turns a Node after layout")
+            .Requires<NodeComponent>()
+            .Field(
+                "TranslationPixels",
+                &UiTransformComponent::TranslationPixels,
+                core::FieldFlags::Default,
+                "Reference pixels, right and down"
+            )
+            .Field("Scale", &UiTransformComponent::Scale)
+            .Field("Rotation", &UiTransformComponent::Rotation, core::FieldFlags::Default, "Clockwise")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiOpacityComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiOpacityComponent>("UiOpacity", "How opaque a Node and its children draw")
+            .Requires<NodeComponent>()
+            .Field("Value", &UiOpacityComponent::Value, core::FieldFlags::Default, "0 invisible, 1 opaque")
+            .Range(0.0, 1.0)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTransitionComponent>("UiTransition", "Eases transform, opacity and style color changes")
+            .Requires<NodeComponent>()
+            .Field("DurationSec", &UiTransitionComponent::DurationSec, core::FieldFlags::Default, "UI clock seconds")
+            .Range(0.001, 60.0)
+            .EnumField("Easing", &UiTransitionComponent::Easing)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiTransitionRuntimeComponent>("UiTransitionRuntime", "Where a UiTransition is")
+            .MarkRuntimeOnly()
+            .Field("StartSec", &UiTransitionRuntimeComponent::StartSec, core::FieldFlags::Inspectable)
             .Build();
     return Description;
 }

@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 
 #include "plana/core/UiDrawList.h"
 
@@ -119,4 +120,43 @@ TEST_CASE("UiDrawList::AddNineSlice shrinks corners that do not fit", "[core][ui
     List.AddNineSlice(core::UiNineSliceDrawOptions{.Size = core::Vec2{0.0f, 10.0f}});
     List.AddNineSlice(core::UiNineSliceDrawOptions{.Size = core::Vec2{10.0f, 10.0f}, .ImageSizePixels = {}});
     CHECK(List.Commands.size() == 1u);
+}
+
+TEST_CASE("UiDrawTransform scales and turns about From and lands it on To", "[core][ui]") {
+    const core::UiDrawTransform Identity{};
+    CHECK(Identity.Apply(core::Vec2{3.0f, 4.0f}) == core::Vec2{3.0f, 4.0f});
+
+    // A quarter turn clockwise on screen (+Y down): right goes to down.
+    const core::UiDrawTransform Turn{
+        .From = core::Vec2{10.0f, 10.0f},
+        .To = core::Vec2{100.0f, 50.0f},
+        .Scale = core::Vec2{2.0f, 2.0f},
+        .Rotation = core::ToRadians(core::Degrees{90.0f}),
+    };
+    CHECK(Turn.Apply(core::Vec2{10.0f, 10.0f}) == core::Vec2{100.0f, 50.0f});
+    const core::Vec2 Right = Turn.Apply(core::Vec2{11.0f, 10.0f});
+    CHECK(std::abs(Right.x - 100.0f) < 1e-4f);
+    CHECK(std::abs(Right.y - 52.0f) < 1e-4f);
+}
+
+TEST_CASE("UiDrawList::AddRect turns its corners by the rectangle's rotation", "[core][ui]") {
+    core::UiDrawList List{};
+    List.DisplayWidth = 320;
+    List.DisplayHeight = 240;
+    List.AddRect(
+        core::UiRectDrawOptions{
+            .Rect = {
+                .Min = core::Vec2{10.0f, 20.0f},
+                .Size = core::Vec2{40.0f, 20.0f},
+                .Rotation = core::ToRadians(core::Degrees{90.0f})
+            },
+        }
+    );
+    REQUIRE(List.Vertices.size() == 4u);
+    // The top-left corner, 20 left and 10 above the center (30, 30), turns to 10 right and 20 above it.
+    CHECK(std::abs(List.Vertices[0].Position.x - 40.0f) < 1e-4f);
+    CHECK(std::abs(List.Vertices[0].Position.y - 10.0f) < 1e-4f);
+    // The command keeps the unturned rectangle and its rotation for the shader.
+    CHECK(List.Commands[0].Rect.Min == core::Vec2{10.0f, 20.0f});
+    CHECK(List.Commands[0].Rect.Rotation.Value == core::ToRadians(core::Degrees{90.0f}).Value);
 }

@@ -13,7 +13,7 @@ struct OverlayPushConstants {
     float BorderWidth;
     uint BorderColorRgba8;
     uint GradientEndColorRgba8;
-    uint Reserved0;
+    float RectRotationRadians;
 };
 
 // core::UiShapeKind
@@ -58,7 +58,11 @@ float RoundedRectDistance(float2 Offset, float2 HalfSize, float4 Radii) {
 
 float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
     const float2 HalfSize = Push.RectSize * 0.5;
-    const float2 Offset = Input.DisplayPosition - (Push.RectMin + HalfSize);
+    // In the rectangle's own frame: turned back by its rotation about its center.
+    const float2 Turned = Input.DisplayPosition - (Push.RectMin + HalfSize);
+    const float Cos = cos(Push.RectRotationRadians);
+    const float Sin = sin(Push.RectRotationRadians);
+    const float2 Offset = float2(Turned.x * Cos + Turned.y * Sin, Turned.y * Cos - Turned.x * Sin);
 
     float4 Fill = Input.Color;
     if (any(Push.GradientDirection != 0.0)) {

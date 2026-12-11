@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -203,6 +204,12 @@ struct NodeRuntimeComponent {
     // ScrollPosition, kept between zero and how far the children reach past the box.
     core::Vec2 ContentSizePixels{0.0f, 0.0f};
     core::Vec2 ScrollOffsetPixels{0.0f, 0.0f};
+    // Where the Node draws after the UiTransforms and UiOpacity of it and its parents (ui.stack): its center, its
+    // scale and turn, and how opaque it is. Layout and clipping use the box above, untouched by them.
+    core::Vec2 DrawCenterPixels{0.0f, 0.0f};
+    core::Vec2 DrawScale{1.0f, 1.0f};
+    core::Radians DrawRotation{};
+    f32 DrawOpacity = 1.0f;
     // Draw order among every shown node (0 first, drawn under the rest).
     u32 StackIndex = 0;
 
@@ -230,6 +237,75 @@ struct ScrollPositionComponent {
 // 9-slice) comes from panel styles instead. Image is a cooked texture key ("game://ui/icons/sword.png").
 struct ImageNodeComponent {
     std::string Image;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Moves, scales and turns a Node and everything under it after layout (Bevy `UiTransform`), about the Node's center;
+// layout, clipping and the other nodes do not move. A scale that differs per axis under a turned parent is drawn
+// without the shear it would make.
+struct UiTransformComponent {
+    // Reference pixels, right and down.
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    // Clockwise.
+    core::Degrees Rotation{};
+
+    bool operator==(const UiTransformComponent&) const noexcept = default;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// How opaque a Node and everything under it draw: 0 invisible, 1 as their styles say.
+struct UiOpacityComponent {
+    f32 Value = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+enum class UiEasing : u8 {
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+};
+
+// Eases changes instead of showing them at once: a new UiTransform or UiOpacity value, and new colors from switching
+// this Node's panel or text style, move from what shows to the new value over DurationSec of the UI clock (which runs
+// while the game is paused).
+struct UiTransitionComponent {
+    f32 DurationSec = 0.2f;
+    UiEasing Easing = UiEasing::EaseOut;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What a UiTransition eases.
+struct UiTransitionValues {
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Degrees Rotation{};
+    f32 Opacity = 1.0f;
+    // Panel fill and border, text color; a style without one is the same color with alpha 0.
+    core::Vec4 FillColor{0.0f};
+    core::Vec4 BorderColor{0.0f};
+    core::Vec4 TextColor{0.0f};
+
+    bool operator==(const UiTransitionValues&) const noexcept = default;
+};
+
+// Where a UiTransition is: easing from From to To since StartSec (UI clock). Shown is what draws this frame. Runtime
+// only: ui.transition writes it.
+struct UiTransitionRuntimeComponent {
+    using RuntimeOf = UiTransitionComponent;
+    using WriteKey = UiWriteKey;
+
+    UiTransitionValues From;
+    UiTransitionValues To;
+    UiTransitionValues Shown;
+    f64 StartSec = 0.0;
+    // False until the first frame, which shows To at once.
+    bool Started = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

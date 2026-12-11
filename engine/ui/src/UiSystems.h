@@ -108,5 +108,6 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
+[[nodiscard]] core::Result<void> AddTransitionSystems(UiScheduler& Systems);
 
 }  // namespace plana::ui

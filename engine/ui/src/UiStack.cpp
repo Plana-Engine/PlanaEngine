@@ -27,11 +27,76 @@ using StackWorld = world::SystemWorld<
         TextComponent,
         TextRuntimeComponent,
         ImageNodeComponent,
+        UiTransformComponent,
+        UiOpacityComponent,
+        UiTransitionRuntimeComponent,
         UiStyles,
         UiViewport,
         UiScale,
         UiTextService>,
     world::Writes<NodeRuntimeComponent, UiDrawOutput, UiImageService>>;
+
+// Where a Node draws once the UiTransforms and UiOpacity of it and its parents apply. Children are placed relative to
+// LayoutCenter, the center layout gave their parent.
+struct DrawPlace {
+    core::Vec2 LayoutCenter{0.0f, 0.0f};
+    core::Vec2 DrawCenter{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Radians Rotation{};
+    f32 Opacity = 1.0f;
+
+    [[nodiscard]] core::UiDrawTransform Transform() const {
+        return core::UiDrawTransform{.From = LayoutCenter, .To = DrawCenter, .Scale = Scale, .Rotation = Rotation};
+    }
+};
+
+core::Vec2 Rotate(core::Vec2 Point, core::Radians Angle) {
+    const f32 Cos = std::cos(Angle.Value);
+    const f32 Sin = std::sin(Angle.Value);
+    return core::Vec2{(Point.x * Cos) - (Point.y * Sin), (Point.x * Sin) + (Point.y * Cos)};
+}
+
+// What the Node itself asks for: its transition's shown values, else its UiTransform and UiOpacity.
+const UiTransitionValues* FindTransitionShown(StackWorld& World, world::EntityId Entity) {
+    const auto* State = World.TryGet<UiTransitionRuntimeComponent>(Entity);
+    return State != nullptr && State->Started ? &State->Shown : nullptr;
+}
+
+DrawPlace PlaceNode(
+    StackWorld& World,
+    world::EntityId Entity,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Parent
+) {
+    core::Vec2 TranslationPixels{0.0f, 0.0f};
+    core::Vec2 Scale{1.0f, 1.0f};
+    core::Degrees Rotation{};
+    f32 Opacity = 1.0f;
+    if (const UiTransitionValues* Shown = FindTransitionShown(World, Entity); Shown != nullptr) {
+        TranslationPixels = Shown->TranslationPixels;
+        Scale = Shown->Scale;
+        Rotation = Shown->Rotation;
+        Opacity = Shown->Opacity;
+    } else {
+        if (const auto* Transform = World.TryGet<UiTransformComponent>(Entity); Transform != nullptr) {
+            TranslationPixels = Transform->TranslationPixels;
+            Scale = Transform->Scale;
+            Rotation = Transform->Rotation;
+        }
+        if (const auto* Own = World.TryGet<UiOpacityComponent>(Entity); Own != nullptr) {
+            Opacity = Own->Value;
+        }
+    }
+    const core::Vec2 LayoutCenter = Placed.PositionPixels + (Placed.SizePixels * 0.5f);
+    const core::Vec2 Moved = LayoutCenter + (TranslationPixels * World.GetResource<UiScale>().Factor);
+    return DrawPlace{
+        .LayoutCenter = LayoutCenter,
+        .DrawCenter = Parent.DrawCenter + Rotate(Parent.Scale * (Moved - Parent.LayoutCenter), Parent.Rotation),
+        .Scale = Parent.Scale * Scale,
+        .Rotation = Parent.Rotation + core::ToRadians(Rotation),
+        .Opacity = Parent.Opacity * std::clamp(Opacity, 0.0f, 1.0f),
+    };
+}
 
 u32 PackColor(const core::Vec4& Color) {
     const auto Channel = [](f32 Value, u32 Shift) {
@@ -94,6 +159,7 @@ void DrawPanelImage(
     StackWorld& World,
     const UiPanelStyle& Style,
     const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
     const core::UiScissor& Scissor,
     core::UiDrawList& Out
 ) {
@@ -108,55 +174,73 @@ void DrawPanelImage(
             .SliceImagePixels = Style.SlicePixels,
             .ImageSizePixels = Image->SizePixels,
             .Scale = World.GetResource<UiScale>().Factor,
-            .ColorRgba8 = PackColor(Style.ImageColor),
+            .ColorRgba8 = PackColor(Style.ImageColor * core::Vec4(1.0f, 1.0f, 1.0f, Place.Opacity)),
             .BindlessTextureIndex = Image->BindlessTextureIndex,
+            .Transform = Place.Transform(),
             .Scissor = Scissor,
         }
     );
+}
+
+// The Node's box where it draws: scaled about its new center and turned by Rotation.
+core::UiRect PlacedRect(const NodeRuntimeComponent& Placed, const DrawPlace& Place) {
+    const core::Vec2 Size = Placed.SizePixels * Place.Scale;
+    const f32 Shrink = std::min(Place.Scale.x, Place.Scale.y);
+    return core::UiRect{
+        .Min = Place.DrawCenter - (Size * 0.5f),
+        .Size = Size,
+        .CornerRadii = Placed.BorderRadiusPixels * Shrink,
+        .Rotation = Place.Rotation,
+    };
 }
 
 void DrawNode(
     StackWorld& World,
     world::EntityId Entity,
     const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
     const core::UiScissor& Scissor,
     core::UiDrawList& Out
 ) {
     const UiStyles& Styles = World.GetResource<UiStyles>();
+    const UiTransitionValues* Shown = FindTransitionShown(World, Entity);
+    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
     const auto* Panel = World.TryGet<PanelComponent>(Entity);
     // A missing style draws nothing: screen files cannot name one.
     const UiPanelStyle* PanelStyle = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr;
-    const std::optional<core::Vec4> Background = PanelStyle != nullptr ? PanelStyle->BackgroundColor : std::nullopt;
-    const std::optional<core::Vec4> BorderColor = PanelStyle != nullptr ? PanelStyle->BorderColor : std::nullopt;
+    std::optional<core::Vec4> Background = PanelStyle != nullptr ? PanelStyle->BackgroundColor : std::nullopt;
+    std::optional<core::Vec4> BorderColor = PanelStyle != nullptr ? PanelStyle->BorderColor : std::nullopt;
+    if (Shown != nullptr && Panel != nullptr) {
+        // A color fading out after a style switch still draws until it is gone.
+        Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
+        BorderColor = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
+    }
     // One border width for the whole box: the shader draws an even border, so the widest side sets it.
     const f32 BorderWidth = BorderColor.has_value()
-        ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w})
+        ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
+            std::min(Place.Scale.x, Place.Scale.y)
         : 0.0f;
     if (Background.has_value() || BorderWidth > 0.0f) {
+        core::UiRect Rect = PlacedRect(Placed, Place);
+        Rect.BorderWidth = BorderWidth;
+        Rect.BorderColorRgba8 = BorderColor.has_value() ? PackColor(*BorderColor * Fade) : 0u;
         Out.AddRect(
             core::UiRectDrawOptions{
-                .Rect =
-                    {.Min = Placed.PositionPixels,
-                     .Size = Placed.SizePixels,
-                     .CornerRadii = Placed.BorderRadiusPixels,
-                     .BorderWidth = BorderWidth,
-                     .BorderColorRgba8 = BorderColor.has_value() ? PackColor(*BorderColor) : 0u},
-                .FillColorRgba8 = Background.has_value() ? PackColor(*Background) : 0u,
+                .Rect = Rect,
+                .FillColorRgba8 = Background.has_value() ? PackColor(*Background * Fade) : 0u,
                 .Scissor = Scissor,
             }
         );
     }
     if (PanelStyle != nullptr && !PanelStyle->Image.empty()) {
-        DrawPanelImage(World, *PanelStyle, Placed, Scissor, Out);
+        DrawPanelImage(World, *PanelStyle, Placed, Place, Scissor, Out);
     }
     if (const auto* Image = World.TryGet<ImageNodeComponent>(Entity); Image != nullptr && !Image->Image.empty()) {
         if (const UiImageInfo* Found = World.GetResource<UiImageService>().Find(Image->Image); Found != nullptr) {
             Out.AddRect(
                 core::UiRectDrawOptions{
-                    .Rect =
-                        {.Min = Placed.PositionPixels,
-                         .Size = Placed.SizePixels,
-                         .CornerRadii = Placed.BorderRadiusPixels},
+                    .Rect = PlacedRect(Placed, Place),
+                    .FillColorRgba8 = PackColor(Fade),
                     .BindlessTextureIndex = Found->BindlessTextureIndex,
                     .Scissor = Scissor,
                 }
@@ -167,6 +251,7 @@ void DrawNode(
     const auto* Source = World.TryGet<TextComponent>(Entity);
     const UiTextStyle* TextStyle = Source != nullptr ? Styles.FindText(Source->Style) : nullptr;
     if (Text != nullptr && !Text->Glyphs.empty() && TextStyle != nullptr) {
+        const core::Vec4 TextColor = Shown != nullptr ? Shown->TextColor : TextStyle->Color;
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,
@@ -175,8 +260,9 @@ void DrawNode(
                         Placed.BorderPixels.x + Placed.PaddingPixels.x,
                         Placed.BorderPixels.y + Placed.PaddingPixels.y,
                     },
-                .ColorRgba8 = PackColor(TextStyle->Color),
+                .ColorRgba8 = PackColor(TextColor * Fade),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
+                .Transform = Place.Transform(),
                 .Scissor = Scissor,
             }
         );
@@ -192,23 +278,41 @@ void StackSystem(StackWorld& World) {
     Out.DisplayHeight = Display.HeightPixels;
 
     const StackTree Tree = CollectStackTree(World);
-    // Depth first, parents under their children, siblings in ZIndex order.
-    std::vector<world::EntityId> Pending(Tree.Roots.rbegin(), Tree.Roots.rend());
+    // Depth first, parents under their children, siblings in ZIndex order; each with where its parent draws.
+    struct PendingNode {
+        world::EntityId Entity;
+        DrawPlace Parent;
+    };
+    std::vector<PendingNode> Pending;
+    for (auto Root = Tree.Roots.rbegin(); Root != Tree.Roots.rend(); ++Root) {
+        Pending.push_back(PendingNode{.Entity = *Root, .Parent = {}});
+    }
     u32 NextIndex = 0;
     while (!Pending.empty()) {
-        const world::EntityId Entity = Pending.back();
+        const PendingNode Item = Pending.back();
         Pending.pop_back();
-        auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+        auto* Placed = World.TryGet<NodeRuntimeComponent>(Item.Entity);
+        const DrawPlace Place = Placed != nullptr ? PlaceNode(World, Item.Entity, *Placed, Item.Parent) : Item.Parent;
+        if (Placed != nullptr) {
+            Placed->DrawCenterPixels = Place.DrawCenter;
+            Placed->DrawScale = Place.Scale;
+            Placed->DrawRotation = Place.Rotation;
+            Placed->DrawOpacity = Place.Opacity;
+        }
         // A hidden node still walks its children: one marked Visible draws.
         if (Placed != nullptr && Placed->Shown) {
             Placed->StackIndex = NextIndex++;
-            // Outside its clip area (scrolled away, or past a clipping parent) a node draws nothing.
-            if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed)) {
-                DrawNode(World, Entity, *Placed, *Scissor, Out);
+            // Outside its clip area (scrolled away, or past a clipping parent) or fully transparent, a node draws
+            // nothing.
+            if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed);
+                Scissor.has_value() && Place.Opacity > 0.0f) {
+                DrawNode(World, Item.Entity, *Placed, Place, *Scissor, Out);
             }
         }
-        if (const auto Found = Tree.Children.find(Entity.Pack64()); Found != Tree.Children.end()) {
-            Pending.insert(Pending.end(), Found->second.rbegin(), Found->second.rend());
+        if (const auto Found = Tree.Children.find(Item.Entity.Pack64()); Found != Tree.Children.end()) {
+            for (auto Child = Found->second.rbegin(); Child != Found->second.rend(); ++Child) {
+                Pending.push_back(PendingNode{.Entity = *Child, .Parent = Place});
+            }
         }
     }
 }

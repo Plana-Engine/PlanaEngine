@@ -658,7 +658,8 @@ struct OverlayPushConstants {
     f32 BorderWidth = 0.0f;
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
-    u32 Reserved0 = 0;
+    // UiRect::Rotation: the shader turns pixels back by it to measure the rectangle.
+    f32 RectRotationRadians = 0.0f;
 };
 static_assert(sizeof(OverlayPushConstants) == 80, "OverlayPushConstants must match Overlay2D.slang");
 
