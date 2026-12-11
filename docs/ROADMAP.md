@@ -126,7 +126,7 @@ flowchart TB
 ### M11: Particle System (완료)
 - 콘텐츠 루트 `particles/`의 `.particle.json` 이펙트(이미터별 `spawn`/`init`/`update`/`render` 모듈 목록, 값 표기 4종, 이름 붙은 파라미터, 노드 그래프·식 언어 없음), `ParticleEffect` 컴포넌트와 `ParticleBurstRequest`·`ParticlePlayRequest`.
   파티클 하나하나는 엔티티가 아니라 GPU 시뮬레이션·정렬 버퍼에 있는 화면 표시 전용 캐시라 결정성·저장·네트워크 대상이 아닙니다.
-- 조명 받는·가산 파티클, 소프트 파티클, 플립북·리본·메시 파티클, 해 그림자·클러스터 광원, 반투명 메시와의 정렬, 볼류메트릭 안개, 깊이 버퍼 충돌, 핫 리로드, 측정 씬 `particle_benchmark`과 쇼케이스 `particle_showcase`.
+- 조명 받는·가산 파티클, 소프트 파티클, 플립북·리본·메시 파티클, 해 그림자·클러스터 광원, 반투명 메시와의 정렬, 볼류메트릭 안개, 깊이 버퍼 충돌, 핫 리로드, 쇼케이스 씬 `particle_showcase`.
   다른 엔진 조사는 [PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md).
 - **완료 조건 밖 후보**: 화면 밖에서도 되는 충돌(거리장·물리 형상), 이벤트·서브 이미터, 빛을 내는 파티클, 왜곡, 거리별 LOD.
   날씨 파티클과 데칼은 M28입니다.
