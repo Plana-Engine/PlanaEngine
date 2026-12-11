@@ -28,7 +28,7 @@ std::string GetCookerUsageText() {
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
-           "                             or one .vmd motion (baked at 60 Hz onto --model)\n"
+           "                             or one .vmd motion (baked at 60 keys a second onto --model)\n"
            "                             or one .png/.jpg/.tga image (cooked to an sRGB color texture)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"

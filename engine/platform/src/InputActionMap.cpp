@@ -429,7 +429,9 @@ core::Vec2 InputActionMap::CombineLook(
     if (!Bindings.CameraLook) {
         return core::Vec2{0.0f, 0.0f};
     }
-    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * 60.0f) : 1.0f;
+    // GamepadLookSensitivity is the look a full stick gives per 1/LookReferenceHz s, so it turns as fast at any rate.
+    constexpr f32 LookReferenceHz = 60.0f;
+    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
     core::Vec2 CombinedLook =
         Frame.LookDelta + ShapedRightStick * (GamepadCurve.GamepadLookSensitivity * 12.0f * DeltaScale);
     if (GamepadCurve.InvertLookY) {

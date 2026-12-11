@@ -44,11 +44,11 @@ struct SpringBoneTuningParams {
     // Share of the swing difference to its side neighbors a linked strand closes per reference-rate step.
     f32 SideShare = 0.85f;
 
-    // Per fixed tick: character root motion beyond these limits is carried by the spring state instead
-    // of turning into inertia; beyond the teleport distance the simulation snaps back to the rest pose.
-    f32 InertiaClampDistanceM = 0.25f;
-    f32 InertiaClampAngleDeg = 25.0f;
-    f32 TeleportResetDistanceM = 2.0f;
+    // Character root motion faster than these limits is carried by the spring state instead of turning into
+    // inertia; beyond the teleport speed the simulation snaps back to the rest pose.
+    f32 InertiaClampSpeedMps = 15.0f;
+    f32 InertiaClampTurnRateDegPerSec = 1500.0f;
+    f32 TeleportResetSpeedMps = 120.0f;
     f32 MaxTailSpeedMps = 12.0f;
     // Fraction of a chain anchor's animated motion that turns into swing (KawaiiPhysics' 1 - WorldDamping). The
     // anchor is the nearest unsimulated ancestor of the chain (the head for hair, the hips for a skirt); the rest of

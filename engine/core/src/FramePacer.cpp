@@ -19,7 +19,7 @@ constexpr f64 HitchTicks = 4.0;
 }  // namespace
 
 FramePacer::FramePacer(f64 InTickSec) noexcept
-    : TickSec(InTickSec > 0.0 ? InTickSec : (1.0 / 60.0)) {}
+    : TickSec(InTickSec > 0.0 ? InTickSec : DefaultFixedTickSec) {}
 
 void FramePacer::Reset() noexcept {
     AverageSec = 0.0;

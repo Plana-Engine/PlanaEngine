@@ -1163,6 +1163,18 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     ApplyTeleportAndVelocityRequests(Sim, TargetWorld);
 }
 
+namespace {
+
+// Jolt stays stable with collision steps of up to 1/60 s and asks for one collision step per started 1/60 s of a
+// longer update (Jolt's HelloWorld sample), so ticks slower than 60 Hz split their update.
+i32 JoltCollisionSteps(f64 StepSec) noexcept {
+    constexpr f64 MaxStableCollisionStepHz = 60.0;
+    constexpr f64 RoundingSlack = 1.0e-9;
+    return std::max(1, static_cast<i32>(std::ceil(StepSec * MaxStableCollisionStepHz - RoundingSlack)));
+}
+
+}  // namespace
+
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
     if (!IsInitialized() || FixedDeltaSec <= 0.0) {
@@ -1178,8 +1190,12 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     }
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
 
-    const JPH::EPhysicsUpdateError Error =
-        Sim.JoltSystem.Update(static_cast<f32>(FixedDeltaSec), 1, Sim.TempAllocator.get(), &Sim.JobAdapter);
+    const JPH::EPhysicsUpdateError Error = Sim.JoltSystem.Update(
+        static_cast<f32>(FixedDeltaSec),
+        JoltCollisionSteps(FixedDeltaSec),
+        Sim.TempAllocator.get(),
+        &Sim.JobAdapter
+    );
     Sim.JobAdapter.WaitForDispatchedJobs();
     if (Error != JPH::EPhysicsUpdateError::None) {
         PLANA_LOG_WARN(Physics, "Jolt PhysicsSystem::Update reported warning mask 0x{:X}", static_cast<u32>(Error));

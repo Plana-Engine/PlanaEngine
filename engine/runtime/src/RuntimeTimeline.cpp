@@ -20,6 +20,7 @@
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/ClipChannels.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -154,7 +155,7 @@ struct TimelineTick {
     std::optional<f32> SeekTimeSec
 ) {
     const u64 ClockFrames = (Clock != nullptr) ? Clock->Frames : 0u;
-    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
+    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : core::AudioSampleRateHz;
 
     // Length: the longest of the clips and the music (in timeline time, so the offset shifts the music's end).
     f64 AudioEndSec = 0.0;
@@ -352,7 +353,7 @@ void StepTimelines(TimelineWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
     const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
-    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : 48000u;
+    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : core::AudioSampleRateHz;
     const bool SyncAssets = Timelines.LoadsAssetsSync();
     std::set<world::EntityId> Alive;
 

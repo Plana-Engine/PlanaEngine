@@ -12,6 +12,7 @@
 #include "JoltHeaders.h"
 #include "JoltJobSystemAdapter.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Timer.h"
@@ -368,7 +369,7 @@ struct JoltSimulationState {
     std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f64 LastFixedDeltaSec = 1.0 / 60.0;
+    f64 LastFixedDeltaSec = core::DefaultFixedTickSec;
     u64 StepsExecuted = 0;
 
     [[nodiscard]] SurfaceType ResolveSubShapeSurface(const JPH::Body& Body, const JPH::SubShapeID& SubShapeId) const;

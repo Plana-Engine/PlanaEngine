@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/render/CameraData.h"
@@ -233,7 +234,7 @@ using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescripti
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
-    f32 DeltaSec = 1.0f / 60.0f;
+    f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     CameraData Camera{};
     // Changes whenever the view jumps instead of moving (a camera cut, a teleport, or another camera becoming
     // active). On a change the renderer drops TAA / fog / auto-exposure history, uses the current camera as the

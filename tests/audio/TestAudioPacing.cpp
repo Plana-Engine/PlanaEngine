@@ -199,6 +199,15 @@ TEST_CASE("Audio pace scale steers the ring toward its target level", "[audio]")
     CHECK(JustOutside < 1.001);
 }
 
+TEST_CASE("Audio ring target holds three ticks at slow tick rates and 50 ms at fast ones", "[audio]") {
+    CHECK(audio::ComputeTargetBufferedFrames(1.0 / 60.0) == 2400u);
+    CHECK(audio::ComputeTargetBufferedFrames(1.0 / 30.0) == 4800u);
+    CHECK(audio::ComputeTargetBufferedFrames(1.0 / 20.0) == 7200u);
+    CHECK(audio::ComputeTargetBufferedFrames(1.0 / 120.0) == audio::MinTargetBufferedFrames);
+    CHECK(audio::ComputeTargetBufferedFrames(0.0) == audio::MinTargetBufferedFrames);
+    CHECK(audio::MinTargetBufferedFrames == 2400u);
+}
+
 TEST_CASE("Device clock paces ticks: 4 minutes stay within one tick of the target latency", "[audio]") {
     // Sound cards run up to a few tenths of a percent off the OS clock in either direction.
     static constexpr std::array<f64, 3> Drifts = {-0.005, 0.0, 0.005};

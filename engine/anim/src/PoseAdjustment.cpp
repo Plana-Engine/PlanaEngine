@@ -376,10 +376,11 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
 
 // Follows the probed ground under each foot. Ground that rises or falls smoothly (a slope) is followed almost at once;
 // where the probe steps (a stair edge) the shown ground keeps its height and eases to the new one on a critically
-// damped spring, so the foot moves up onto the next tread instead of snapping.
+// damped spring, so the foot moves up onto the next tread instead of snapping. The probe counts as a slope while it
+// moves no faster than MaxSlopeProbeSpeedMps.
 void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
     constexpr f32 HalfLifeSec = 0.04f;
-    constexpr f32 StepPerTickM = 0.06f;
+    constexpr f32 MaxSlopeProbeSpeedMps = 3.6f;
     constexpr f32 SlopeHalfLifeSec = 0.01f;
     LocomotionAdjustmentState& State = Item.Carried->Locomotion;
     if (!HasFootPlacement(Item)) {
@@ -400,7 +401,7 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
             // Offset of the shown ground from the probe, kept in place in the world when the probe steps.
             core::Vec3 Offset{0.0f, State.FootGroundM[Foot] - RiseM - TargetM[Foot], 0.0f};
             const f32 ProbeStepM = TargetM[Foot] + RiseM - State.FootProbeM[Foot];
-            if (std::abs(ProbeStepM) <= StepPerTickM) {
+            if (std::abs(ProbeStepM) <= MaxSlopeProbeSpeedMps * DeltaSec) {
                 Offset.y += ProbeStepM * (1.0f - std::exp2(-DeltaSec / SlopeHalfLifeSec));
             }
             core::Vec3 Velocity{0.0f, State.FootGroundVelocityMps[Foot], 0.0f};

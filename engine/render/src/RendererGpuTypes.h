@@ -6,6 +6,7 @@
 #include <array>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/EngineRates.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/render/ShaderInterop.h"
@@ -331,7 +332,7 @@ struct ExposurePushConstants {
     f32 MinLogLum = -8.0f;
     f32 InverseLogLumRange = 1.0f / 14.0f;
     f32 LogLumRange = 14.0f;
-    f32 DeltaSec = 1.0f / 60.0f;
+    f32 DeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     f32 AdaptationSpeed = 3.0f;
     f32 TargetExposureScale = 1.0f;
     u32 AutoExposureEnabled = 1;

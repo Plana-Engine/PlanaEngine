@@ -28,7 +28,7 @@ void UpdateAudio(AudioUpdateWorld& World) {
     // (paused, slow motion, fast forward) would under- or overfill the output ring: it plays silence until real time
     // resumes. The clock and timelines advance the same either way.
     if (Audio.IsDeviceRunning()) {
-        Audio.SetOutputSuspended(!Time.RealTime, audio::AudioPacerConfig{}.TargetBufferedFrames);
+        Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
     }
     world::AudioClock& Clock = World.GetResource<world::AudioClock>();
     u64 Frames = Clock.TakeTickFrames(Time.DeltaSec);
