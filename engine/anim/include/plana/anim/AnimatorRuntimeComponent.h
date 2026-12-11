@@ -9,7 +9,6 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TurnAround.h"
-#include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -29,15 +28,12 @@ struct AnimatorRuntimeComponent {
     using WriteKey = AnimationWriteKey;
     using RuntimeOf = SkinnedMeshComponent;
 
-    // Posture the character's physics puts it in (written by runtime.humanoid_post_physics from its CharacterController
-    // or Ragdoll; Grounded without either): Grounded, Jumping, Ragdoll, GetUpFront or GetUpBack.
-    LocomotionAnimationState LocomotionState = LocomotionAnimationState::Grounded;
     // The one-shot action playing (AnimationActionRequest), empty when none, and whether a request asked to start it
     // again from the beginning.
     std::string ActionStateName;
     bool ActionRestart = false;
-    // The state anim.state plays this tick, resolved from LocomotionState, ActionStateName and the Animator's
-    // CustomStateName (TargetCustomStateName is set only for CustomState).
+    // The state anim.state plays this tick, resolved from the posture (LocomotionInputRuntimeComponent),
+    // ActionStateName and the Animator's CustomStateName (TargetCustomStateName is set only for CustomState).
     LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
     std::string TargetCustomStateName;
     // The one-shot upper-body layer playing (AnimationUpperBodyActionRequest), empty when none, and the upper-body
@@ -53,16 +49,6 @@ struct AnimatorRuntimeComponent {
     f32 NormalizedPhase = 0.0f;
     f32 UpperBodyTimeSec = 0.0f;
 
-    // The character's movement this tick, copied from its CharacterController by runtime.humanoid_post_physics:
-    // planar speed, character-local velocity [x, z] driving the 2D blend space (core::Axis: forward -Z, right +X),
-    // the direction it is asked to go (length 0 = no input, up to 1) and the ground rules its mover follows (zero
-    // when nothing moves it by them; motion matching steps them forward to predict the path).
-    f32 LocomotionSpeedMps = 0.0f;
-    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
-    core::Vec2 LocalMoveInput{0.0f, 0.0f};
-    core::GroundMoveLimits LocalMoveLimits{};
-    // The character's mover crouches (AnimationMovementRequest::Crouching), for CrouchPoseComponent.
-    bool Crouching = false;
     // Auto-blink phase of the ExpressionComponent (seconds into the blink interval).
     f32 BlinkTimerSec = 0.0f;
 
@@ -130,6 +116,7 @@ struct AnimatorRuntimeComponent {
 void ResolveTargetState(
     const AnimatorComponent& Animator,
     const AnimationGraphPlayerComponent* GraphPlayer,
+    LocomotionAnimationState Posture,
     AnimatorRuntimeComponent& Run
 );
 

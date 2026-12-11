@@ -169,6 +169,14 @@ struct EvaluateSampleInput {
     f32 PlaybackScale = 1.0f;
 };
 
+// An entity's locomotion input, or standing still and Grounded before runtime.humanoid_post_physics first wrote it.
+[[nodiscard]] inline const LocomotionInputRuntimeComponent& LocomotionInputOr(
+    const LocomotionInputRuntimeComponent* Input
+) {
+    static const LocomotionInputRuntimeComponent Standing{};
+    return Input != nullptr ? *Input : Standing;
+}
+
 struct EvaluationWorkItem {
     world::EntityId Entity{};
     f32 EffectiveDeltaSec = 0.0f;
@@ -180,6 +188,9 @@ struct EvaluationWorkItem {
     const FootPlacementComponent* FootComponent = nullptr;
     // What the runtime foot probe solved last; null until it ran (then foot placement is off this tick).
     const FootPlacementRuntimeComponent* FootRun = nullptr;
+    // How the character's physics leaves it (posture, movement); LocomotionInputOr's default until runtime first wrote
+    // it.
+    const LocomotionInputRuntimeComponent* Input = nullptr;
     const FootLockComponent* FootLock = nullptr;
     const LocomotionLeanComponent* Lean = nullptr;
     const StrideWarpingComponent* StrideWarping = nullptr;

@@ -362,7 +362,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         REQUIRE(Engine.StepFrame());
         if (RagdollRunOf(WorldRef, Hero).IsRecovering()) {
             SawRecoveryPhase = true;
-            const auto AnimationState = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->LocomotionState;
+            const auto AnimationState = WorldRef.TryGet<anim::LocomotionInputRuntimeComponent>(Hero)->Posture;
             CHECK(
                 (AnimationState == anim::LocomotionAnimationState::GetUpFront ||
                  AnimationState == anim::LocomotionAnimationState::GetUpBack)

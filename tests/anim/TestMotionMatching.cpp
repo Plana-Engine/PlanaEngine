@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
@@ -873,7 +874,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = Rotation;
-        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
         // [x, z] in the character frame: forward is -Z.
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
@@ -1129,12 +1130,12 @@ TEST_CASE(
         const f32 HeightM = InAir ? AirTimeSec * (JumpUpMps - 0.5f * GravityMps2 * AirTimeSec) : 0.0f;
         auto* Transform = World.TryGet<world::TransformComponent>(Entity);
         Transform->Position = core::WorldPosition64{0.0, HeightM, -Distance};
-        auto& Motion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;
-        Motion.LocomotionState =
-            InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
+        Motion.OnGround = !InAir;
+        Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
         World.ClearMessages(plana::world::WaitingMessages::Deliver);
         Animation.Step(World, Assets, Jobs, DeltaSec, true);
 

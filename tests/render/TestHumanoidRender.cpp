@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -249,13 +250,14 @@ TEST_CASE(
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);
             WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
             Animation.StartTimeSec = static_cast<f32>(Index % 10) * 0.08f;
-            auto& Run = WorldRef.AddOrReplace<anim::AnimatorRuntimeComponent>(
+            WorldRef.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,
                 Entity,
                 anim::MakeAnimatorRuntime(&Animation)
             );
-            Run.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
-            Run.LocomotionSpeedMps = 2.5f;
+            auto& Motion = WorldRef.AddOrReplace<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
+            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
+            Motion.LocomotionSpeedMps = 2.5f;
 
             auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);
             Expression.Happy = 0.65f;

@@ -199,7 +199,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
                     .Source = {},
                     .EventName = "UpperBodyFinished:" + Action,
                     .NormalizedPhase = 1.0f,
-                    .LocomotionSpeedMps = Run.LocomotionSpeedMps,
+                    .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
                 }
             );
             if (Run.UpperBodyActionName == Action) {
@@ -246,7 +246,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .DeltaSec = Advancing ? Item.EffectiveDeltaSec : 0.0f,
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
             Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
-        .Crouching = Item.Carried->Crouching,
+        .Crouching = Item.Input->Crouching,
         .UsesClipContacts = Item.Carried->PoseOutput.UsesClipContacts,
         .ClipContacts = Item.Carried->PoseOutput.ClipContacts,
         .PoseJumpCount = Item.Carried->PoseOutput.PoseJumpCount,

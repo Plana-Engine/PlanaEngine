@@ -205,7 +205,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
 
     // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
-    auto& VroidMotion = World.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity);
+    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();

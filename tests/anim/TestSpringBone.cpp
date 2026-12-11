@@ -15,6 +15,7 @@
 
 #include "AnimationWriteKey.h"
 #include "PlayerInputGameModule.h"
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -1805,11 +1806,12 @@ TEST_CASE(
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
             W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
-            auto& Motion = W.AddOrReplace<anim::AnimatorRuntimeComponent>(
+            W.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,
                 Entity,
                 anim::MakeAnimatorRuntime(&Animator)
             );
+            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
             Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
             auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
