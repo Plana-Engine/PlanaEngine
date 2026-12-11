@@ -104,7 +104,7 @@ core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
 using enum LaunchFlagGroup;
 
 // The option table: the one definition of every command-line option, in --help order.
-constexpr std::array<LaunchFlag, 35> LaunchFlagTable = {
+constexpr std::array<LaunchFlag, 36> LaunchFlagTable = {
     LaunchFlag{
         .Name = "--window",
         .ValueName = "",
