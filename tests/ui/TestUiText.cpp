@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -17,6 +18,12 @@ using namespace plana;
 using Catch::Approx;
 
 namespace {
+
+core::Json ParseJson(std::string_view Text) {
+    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    REQUIRE(Parsed.has_value());
+    return Parsed.value_or(core::Json());
+}
 
 struct TextTestWorld {
     ui::UiWorld Ui;
@@ -41,9 +48,8 @@ struct TextTestWorld {
     }
 
     void SetStrings(const char* JsonText) {
-        const std::optional<core::Json> Parsed = core::Json::Parse(JsonText);
-        REQUIRE(Parsed);
-        core::Result<ui::UiStringTable> Table = ui::UiStringTable::FromJson(*Parsed);
+        const core::Json Parsed = ParseJson(JsonText);
+        core::Result<ui::UiStringTable> Table = ui::UiStringTable::FromJson(Parsed);
         REQUIRE(Table);
         Entities().SetResource(std::move(*Table));
     }
@@ -106,9 +112,8 @@ f32 RightmostGlyph(const ui::TextRuntimeComponent& Text) {
 }  // namespace
 
 TEST_CASE("Text args read and write as an object of strings, numbers and booleans", "[ui][text]") {
-    const std::optional<core::Json> Parsed = core::Json::Parse(R"({"ammo": 12, "name": "레아", "ready": true})");
-    REQUIRE(Parsed);
-    core::Result<ui::UiTextArgs> Read = core::FieldCodec<ui::UiTextArgs>::FromJson(*Parsed);
+    const core::Json Parsed = ParseJson(R"({"ammo": 12, "name": "레아", "ready": true})");
+    core::Result<ui::UiTextArgs> Read = core::FieldCodec<ui::UiTextArgs>::FromJson(Parsed);
     REQUIRE(Read);
     const ui::UiTextArgs& Args = *Read;
     REQUIRE(Args.Values.size() == 3u);
@@ -117,11 +122,10 @@ TEST_CASE("Text args read and write as an object of strings, numbers and boolean
     CHECK(ui::UiTextArgs::FormatValue(*Args.Find("name")) == "레아");
     CHECK(ui::UiTextArgs::FormatValue(*Args.Find("ready")) == "true");
     CHECK(ui::UiTextArgs::FormatValue(core::Json(1.5)) == "1.5");
-    CHECK(core::FieldCodec<ui::UiTextArgs>::ToJson(Args) == *Parsed);
+    CHECK(core::FieldCodec<ui::UiTextArgs>::ToJson(Args) == Parsed);
 
-    const std::optional<core::Json> Nested = core::Json::Parse(R"({"list": [1, 2]})");
-    REQUIRE(Nested);
-    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(*Nested));
+    const core::Json Nested = ParseJson(R"({"list": [1, 2]})");
+    CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(Nested));
     CHECK_FALSE(core::FieldCodec<ui::UiTextArgs>::FromJson(core::Json("text")));
 
     // Text has no field for the words themselves: only a key and its arguments.
@@ -149,9 +153,8 @@ TEST_CASE("Text reads its string from the string table and fills in its argument
     Test.Update();
     CHECK(Test.Laid(Ammo).String == "탄약 11 / 30");
 
-    const std::optional<core::Json> Bad = core::Json::Parse(R"({"hud.count": 3})");
-    REQUIRE(Bad);
-    CHECK_FALSE(ui::UiStringTable::FromJson(*Bad));
+    const core::Json Bad = ParseJson(R"({"hud.count": 3})");
+    CHECK_FALSE(ui::UiStringTable::FromJson(Bad));
 }
 
 TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "[ui][text]") {
