@@ -109,13 +109,13 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
 
     std::vector<std::pair<world::EntityId, MoverMoveRequest>> Moves;
-    for (MoverMoveRequest& Move : World.TakeRequests<MoverMoveRequest>()) {
+    for (const MoverMoveRequest& Move : World.TakeRequests<MoverMoveRequest>()) {
         const world::EntityId Mover = World.Resolve(Move.Mover);
         if (World.TryGet<KinematicMoverComponent>(Mover) == nullptr) {
             PLANA_LOG_WARN(Gameplay, "MoverMoveRequest dropped: entity {} is not a KinematicMover", Move.Mover.Id.ToString());
             continue;
         }
-        Moves.emplace_back(Mover, std::move(Move));
+        Moves.emplace_back(Mover, Move);
     }
 
     World.Each<world::TransformComponent, KinematicMoverComponent, KinematicMoverRuntimeComponent>(
