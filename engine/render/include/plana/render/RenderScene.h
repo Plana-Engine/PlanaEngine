@@ -128,6 +128,8 @@ struct RenderLocalLight {
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     // Unit world-space direction the spot light shines toward (entity local -Z, core::Axis::Forward).
     core::Vec3 Direction = core::Axis::Forward;
+    // Unit world-space right of the spot light (entity local +X): the cookie's +U axis.
+    core::Vec3 Right = core::Axis::Right;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 Intensity = 1.0f;
     f32 RangeM = 8.0f;
@@ -136,6 +138,8 @@ struct RenderLocalLight {
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
     bool ToonKeyLight = false;
+    // Cooked texture key of the spot light's cookie; empty = none.
+    std::string CookieTexturePath;
     u64 EntityId = 0;
 };
 

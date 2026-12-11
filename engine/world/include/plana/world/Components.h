@@ -419,6 +419,9 @@ struct SpotLightComponent {
     // Toon characters take their ramp / face shadow direction from this light instead of the sun (first enabled
     // one in entity order).
     bool ToonKeyLight = false;
+    // Cooked texture key of a light cookie (gobo) projected along the cone, its square fitted around the outer cone
+    // with the image's top toward the entity's local +Y; its color multiplies the light. Empty = no cookie.
+    std::string CookieTexturePath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

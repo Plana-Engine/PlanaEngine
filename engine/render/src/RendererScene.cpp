@@ -784,6 +784,19 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
 }
 
+core::Vec4 Renderer::ImplState::MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction) {
+    const core::Vec3 Across = Light.Right - Direction * glm::dot(Light.Right, Direction);
+    const f32 LengthSquared = glm::dot(Across, Across);
+    const core::Vec3 Right = (LengthSquared > 1e-8f) ? Across / std::sqrt(LengthSquared) : core::Axis::Right;
+    u32 Texture = rhi::Device::InvalidBindlessIndex;
+    if (!Light.CookieTexturePath.empty() && Assets != nullptr) {
+        Texture = AssetCache.ResolveTexture(*Assets, Light.CookieTexturePath, true);
+    }
+    // Index + 1 as a float (exact below 2^24 slots), so 0 means no cookie.
+    const f32 TextureSlot = Texture == rhi::Device::InvalidBindlessIndex ? 0.0f : static_cast<f32>(Texture + 1u);
+    return core::Vec4{Right, TextureSlot};
+}
+
 void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
     VolumetricFog.CpuFogParams.BeamCount = 0;
     const RenderVolumetricSettings& Fog = ActiveScene.Volumetrics;
@@ -845,12 +858,15 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
                 .PositionAndRange = core::Vec4{Position, Range},
                 .RadianceAndType = core::Vec4{Light.Color * std::max(Light.Intensity, 0.0f), IsSpot ? 1.0f : 0.0f},
                 .DirectionAndCosOuter = core::Vec4{Direction, CosOuter},
-                .SpotParams = core::Vec4{
-                    CosInner,
-                    1.0f / std::max(CosInner - CosOuter, 1.0e-4f),
-                    Light.VolumetricScale,
-                    -1.0f,
-                },
+                .SpotParams =
+                    core::Vec4{
+                        CosInner,
+                        1.0f / std::max(CosInner - CosOuter, 1.0e-4f),
+                        Light.VolumetricScale,
+                        -1.0f,
+                    },
+                .CookieRightAndTexture =
+                    IsSpot ? MakeCookieRightAndTexture(Light, Direction) : core::Vec4{1.0f, 0.0f, 0.0f, 0.0f},
             }
         );
         LightClusterSphere Sphere{.ViewCenter = Position, .Radius = Range};
