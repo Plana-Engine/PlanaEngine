@@ -62,7 +62,7 @@ EntityId World::Spawn(std::string_view Name) {
     return SpawnUnchecked(Name, TakeSeededUuid());
 }
 
-EntityId World::SpawnAtRuntime(std::string_view Name, core::Uuid Id) {
+EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey& /*Key*/, std::string_view Name, core::Uuid Id) {
     const EntityId Entity = SpawnWithUuid(Name, Id);
     if (!Entity.IsValid()) {
         return Entity;

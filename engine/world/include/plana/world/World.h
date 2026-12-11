@@ -169,9 +169,10 @@ public:
     // nothing when Id is zero or an alive entity already has it: two entities never share a Uuid, and an existing
     // entity is never reused by accident.
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
-    // SpawnWithUuid for an entity the engine makes while the game runs (a joining player's Player): it is marked
-    // RuntimeSpawnedComponent, so scene saves leave it out.
-    [[nodiscard]] EntityId SpawnAtRuntime(std::string_view Name, core::Uuid Id);
+    // SpawnWithUuid for an entity the runtime makes while the game runs (a joining player's Player): it is marked
+    // RuntimeSpawnedComponent, so scene saves leave it out. Only the runtime holds the key; game code spawns with
+    // Commands, whose prefab instances are marked the same way.
+    [[nodiscard]] EntityId SpawnAtRuntime(const runtime::RuntimeWriteKey& Key, std::string_view Name, core::Uuid Id);
     // True when the running game made Entity (RuntimeSpawnedComponent), so no scene file holds it.
     [[nodiscard]] bool IsSpawnedAtRuntime(EntityId Entity) const noexcept;
     // Destroys Entity and every descendant (each entity whose ChildOf chain leads to it), like

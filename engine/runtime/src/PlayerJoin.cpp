@@ -2,6 +2,7 @@
 
 #include <format>
 
+#include "RuntimeWriteKey.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/Player.h"
@@ -23,6 +24,7 @@ world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
     }
     // The slot names the Player's Uuid, so every run, replay and peer gives a slot's Player the same one.
     const world::EntityId Entity = TargetWorld.SpawnAtRuntime(
+        RuntimeWrite,
         std::format("PlayerSlot{}", Slot),
         core::Uuid::FromName(std::format("plana://player_slot/{}", Slot))
     );
