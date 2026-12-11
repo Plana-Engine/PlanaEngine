@@ -34,6 +34,7 @@
 #include "plana/core/Types.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsTypes.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
@@ -1958,6 +1959,81 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
             plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)
         );
         CHECK(Result["request_schemas"].Contains("AnimationActionRequest"));
+    }
+}
+
+TEST_CASE("world_write_message reaches the next tick and world_read_messages reads it back", "[agent][world]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    {
+        AgentSceneFixture Fixture("plana_agent_messages");
+        REQUIRE(Fixture.Start());
+        plana::agent::AgentDispatcher Dispatcher(Fixture.Engine);
+        plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
+        const plana::world::EntityId Mover = LiveWorld.FindEntityByName("Mover");
+        const std::string MoverUuid = LiveWorld.GetUuid(Mover).ToString();
+        plana::core::Json Result;
+        plana::i32 ErrorCode = 0;
+        std::string Error;
+
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_write_message",
+                {{"type", "CollisionMessage"}, {"fields", {{"entity_a", MoverUuid}, {"is_trigger_overlap", true}}}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
+        CHECK(Result["written"] == true);
+        REQUIRE(Fixture.Engine.StepFrame());
+
+        // The tick's readers saw it: it is among the tick's messages, its entity resolving to the Mover.
+        bool SawWritten = false;
+        for (const plana::physics::CollisionMessage& Contact :
+             LiveWorld.ReadMessages<plana::physics::CollisionMessage>()) {
+            SawWritten = SawWritten || (Contact.IsTriggerOverlap && LiveWorld.Resolve(Contact.EntityA) == Mover);
+        }
+        CHECK(SawWritten);
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_read_messages",
+                {{"type", "CollisionMessage"}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
+        bool ReadBack = false;
+        for (const plana::core::Json& Message : Result["messages"].Elements()) {
+            ReadBack = ReadBack || Message["entity_a"] == MoverUuid;
+        }
+        CHECK(ReadBack);
+
+        // An unknown type names the registered ones; an unknown field is refused.
+        CHECK_FALSE(
+            plana::test::InvokeTool(Dispatcher, "world_read_messages", {{"type", "Hit"}}, Result, ErrorCode, Error)
+        );
+        CHECK(Error.find("AnimationNotifyMessage") != std::string::npos);
+        CHECK_FALSE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_write_message",
+                {{"type", "CollisionMessage"}, {"fields", {{"entity", MoverUuid}}}},
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
+        CHECK_FALSE(
+            plana::test::InvokeTool(Dispatcher, "world_write_message", {{"type", "Hit"}}, Result, ErrorCode, Error)
+        );
+
+        REQUIRE(
+            plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)
+        );
+        CHECK(Result["message_schemas"].Contains("CollisionMessage"));
     }
 }
 

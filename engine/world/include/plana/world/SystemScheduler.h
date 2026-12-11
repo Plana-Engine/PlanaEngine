@@ -105,10 +105,9 @@ concept NamedResource = requires {
 // scene JSON key), a named World resource, an engine service (plana/world/EngineService.h) or a message
 // (plana/world/Message.h).
 template <typename AccessType>
-concept DeclarableAccess =
-    NamedResource<AccessType> || EngineService<AccessType> || NamedMessage<AccessType> || requires {
-        { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
-    };
+concept DeclarableAccess = NamedResource<AccessType> || EngineService<AccessType> || requires {
+    { AccessType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
+};
 
 // The components and resources one system reads or writes. Made only from types (world::Access<...>()), so a
 // declaration cannot name something that does not exist or misspell it.
@@ -146,16 +145,14 @@ private:
             return AccessType::ResourceName;
         } else if constexpr (EngineService<AccessType>) {
             return AccessType::ServiceName;
-        } else if constexpr (NamedMessage<AccessType>) {
-            return AccessType::MessageName;
         } else {
             return AccessType::DescribeType().Name;
         }
     }
     template <DeclarableAccess AccessType>
     void AddMessage() {
-        if constexpr (NamedMessage<AccessType>) {
-            AddUnique(MessageList, AccessType::MessageName);
+        if constexpr (ReflectableMessage<AccessType>) {
+            AddUnique(MessageList, AccessType::DescribeType().Name);
         }
     }
     void Add(std::string_view Name);

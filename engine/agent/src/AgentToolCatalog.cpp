@@ -304,6 +304,43 @@ std::vector<AgentToolSpecification> BuildToolCatalogForWorld(const world::World&
             },
         }
     );
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Query,
+            .Name = "world_read_messages",
+            .Description =
+                "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
+                "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
+                "with sim_step, then read; each tick starts empty. world_query include_schemas lists every message "
+                "type and its fields under message_schemas",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties", {{"type", {{"type", "string"}}}}},
+                {"required", {"type"}},
+            },
+        }
+    );
+
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "world_write_message",
+            .Description =
+                "Make something happen as if a system had written it: a message every reader of the next tick sees "
+                "(type CollisionMessage, fields {entity_a: <uuid>, entity_b: <uuid>, is_trigger_overlap: true}). "
+                "Nothing is saved to the scene. world_query include_schemas lists every message type and its "
+                "fields under message_schemas",
+            .InputSchema = {
+                {"type", "object"},
+                {"properties",
+                 {
+                     {"type", {{"type", "string"}}},
+                     {"fields", {{"type", "object"}}},
+                 }},
+                {"required", {"type"}},
+            },
+        }
+    );
 
     Tools.push_back(
         AgentToolSpecification{

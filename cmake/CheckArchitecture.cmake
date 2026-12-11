@@ -705,9 +705,9 @@ endif()
 # AGENTS.md rule `names`: a type's suffix says what kind of data it is (Config = what a system is created
 # with, Params = tuning profile values, Settings = per-frame values the renderer or debug draw reads, Description =
 # creation or binary record description, Options = inputs of one call or command line, State = mutable runtime
-# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest, Resource = game
-# resource). Synonyms of these suffixes are not used, and only components, tuning Params, requests and game resources
-# are reflected.
+# state, Info = read-only query result, Request = one-shot command sent with World::SendRequest, Message = event
+# written with World::WriteMessage, Resource = game resource). Synonyms of these suffixes are not used, and only
+# components, tuning Params, requests, messages and game resources are reflected.
 set(TYPE_SUFFIX_ERRORS "")
 set(TYPE_SUFFIX_SYNONYM_REGEX
     "(struct|class)[ \t]+[A-Z][A-Za-z0-9]*(Parameters|Param|Configuration|Cfg|Setting|Prefs|Opts|Option|Props)[ \t\r\n{:;]")
@@ -728,10 +728,11 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
         string(REGEX MATCH "${REFLECTED_TYPE_REGEX}" UNUSED "${REFLECTED_MATCH}")
         set(REFLECTED_TYPE "${CMAKE_MATCH_1}")
         # `Self` is the alias the profiled look tuning types (ToonTuningParams, ...) use for themselves.
-        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Resource)$" AND NOT REFLECTED_TYPE STREQUAL "Self"
+        if(NOT REFLECTED_TYPE MATCHES "(Component|Params|Request|Message|Resource)$"
+           AND NOT REFLECTED_TYPE STREQUAL "Self"
            AND NOT RELATIVE_FILE MATCHES "^engine/core/")
             list(APPEND TYPE_SUFFIX_ERRORS
-                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request and game *Resource types are reflected")
+                "  - ${FILE_PATH}: reflects ${REFLECTED_TYPE}; only *Component, tuning *Params, *Request, *Message and game *Resource types are reflected")
         endif()
     endforeach()
 endforeach()

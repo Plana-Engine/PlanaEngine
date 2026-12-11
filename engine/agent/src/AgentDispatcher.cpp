@@ -194,6 +194,12 @@ core::Result<core::Json> AgentDispatcher::RunTool(std::string_view Method, const
     if (Method == "world_send_request") {
         return HandleWorldSendRequest(Params);
     }
+    if (Method == "world_read_messages") {
+        return HandleWorldReadMessages(Params);
+    }
+    if (Method == "world_write_message") {
+        return HandleWorldWriteMessage(Params);
+    }
     if (Method == "sim_set_speed") {
         return HandleSimSetSpeed(Params);
     }
