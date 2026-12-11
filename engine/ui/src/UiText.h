@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plana/core/Math.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiComponents.h"
@@ -118,7 +119,7 @@ public:
     void SetAtlasTexture(u32 BindlessTextureIndex) noexcept;
 
     // True the first time a missing key is reported for Language, so each is logged once.
-    [[nodiscard]] bool ReportOnce(std::string_view Language, std::string_view Key);
+    [[nodiscard]] bool ReportOnce(std::string_view Language, core::StringId Key);
 
     [[nodiscard]] usize GetFontCount() const noexcept;
     [[nodiscard]] usize GetAtlasGlyphCount() const noexcept;

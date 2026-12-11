@@ -12,9 +12,9 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <set>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 #include "UiWriteKey.h"
@@ -130,7 +130,7 @@ struct UiTextService::Impl {
     std::vector<LoadedFont> Fonts;
     hb_buffer_t* Buffer = nullptr;
     std::unordered_map<u64, Entry> Entries;
-    std::unordered_set<std::string> ReportedKeys;
+    std::set<std::pair<std::string, core::StringId>, std::less<>> ReportedKeys;
 
     u32 AtlasSize = 0;
     std::vector<u8> AtlasPixels;
@@ -490,8 +490,8 @@ void UiTextService::SetAtlasTexture(u32 BindlessTextureIndex) noexcept {
     Self->AtlasTexture = BindlessTextureIndex;
 }
 
-bool UiTextService::ReportOnce(std::string_view Language, std::string_view Key) {
-    return Self->ReportedKeys.insert(std::format("{}\n{}", Language, Key)).second;
+bool UiTextService::ReportOnce(std::string_view Language, core::StringId Key) {
+    return Self->ReportedKeys.emplace(std::string(Language), Key).second;
 }
 
 usize UiTextService::GetFontCount() const noexcept {
@@ -578,7 +578,7 @@ using TextResolveWorld = world::SystemWorld<
 // Key's string in the shown language, else in the default language (a warning, once per language and key), else
 // nullptr (an error, once per key: every key needs a string in the default language). Quiet before any language is set.
 const std::string* FindKeyString(
-    std::string_view Key,
+    core::StringId Key,
     const UiStringTable& Table,
     const UiLocale& Locale,
     UiTextService& Service
@@ -591,7 +591,7 @@ const std::string* FindKeyString(
             PLANA_LOG_WARN(
                 Ui,
                 "Text key '{}' has no '{}' string; showing the default language's ('{}')",
-                Key,
+                Key.GetText(),
                 Locale.Language,
                 Locale.DefaultLanguage
             );
@@ -602,7 +602,7 @@ const std::string* FindKeyString(
         PLANA_LOG_ERROR(
             Ui,
             "Text key '{}' has no string in the default language '{}'; add it to its loc table",
-            Key,
+            Key.GetText(),
             Locale.DefaultLanguage
         );
     }
@@ -632,9 +632,9 @@ void SubstituteArgs(std::string_view Pattern, const UiTextArgs& Args, std::strin
 
 // Pseudo-localization: Text between [ ] and padded with '~' to 40% more characters than it had.
 void PseudoLocalize(std::string& Text) {
-    const auto Characters = static_cast<usize>(
-        std::ranges::count_if(Text, [](char Byte) { return (static_cast<u8>(Byte) & 0xC0u) != 0x80u; })
-    );
+    const auto Characters = static_cast<usize>(std::ranges::count_if(Text, [](char Byte) {
+        return (static_cast<u8>(Byte) & 0xC0u) != 0x80u;
+    }));
     const usize Target = (Characters * 14 + 9) / 10;
     const usize Padding = Target > Characters + 2 ? Target - Characters - 2 : 0;
     Text = std::format("[{}{}]", Text, std::string(Padding, '~'));
@@ -656,7 +656,7 @@ void TextResolveSystem(TextResolveWorld& World) {
         if (const std::string* Pattern = FindKeyString(Text.Key, Table, Locale, Service); Pattern != nullptr) {
             SubstituteArgs(*Pattern, Text.Args, Resolved);
         } else {
-            Resolved = Text.Key;
+            Resolved = Text.Key.GetText();
         }
         if (Locale.PseudoLocalized) {
             PseudoLocalize(Resolved);

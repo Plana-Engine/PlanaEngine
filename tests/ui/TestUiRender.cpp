@@ -207,9 +207,9 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
     REQUIRE(Ui != nullptr);
     world::World& Entities = Ui->GetWorld();
     ui::UiStringTable Table;
-    Table.Strings["hud.title"] = "PlanaEngine 한글 UI";
-    Table.Strings["hud.health"] = "체력 {hp} / {max}";
-    Table.Strings["hud.story"] = "다람쥐 헌 쳇바퀴에 타고파. The quick brown fox jumps over the lazy dog 0123456789";
+    Table.Strings["hud.title"_id] = "PlanaEngine 한글 UI";
+    Table.Strings["hud.health"_id] = "체력 {hp} / {max}";
+    Table.Strings["hud.story"_id] = "다람쥐 헌 쳇바퀴에 타고파. The quick brown fox jumps over the lazy dog 0123456789";
     Entities.SetResource(std::move(Table));
 
     ui::NodeComponent Root{};
@@ -223,7 +223,7 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
     const auto AddText = [&](const char* Key, f32 SizePixels, ui::UiJustifyText Justify, core::Vec4 Color) {
         ui::NodeComponent Node{};
         const world::EntityId Entity = Builder.Add(Node, Screen, std::nullopt);
-        Entities.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key});
+        Entities.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = core::StringId::FromText(Key)});
         Entities.AddOrReplace<ui::TextFontComponent>(Entity, ui::TextFontComponent{.SizePixels = SizePixels});
         Entities.AddOrReplace<ui::TextLayoutComponent>(Entity, ui::TextLayoutComponent{.Justify = Justify});
         Entities.AddOrReplace<ui::TextColorComponent>(Entity, ui::TextColorComponent{.Color = Color});

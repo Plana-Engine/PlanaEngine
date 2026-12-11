@@ -19,6 +19,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -411,6 +412,24 @@ struct FieldCodec<Uuid> {
             return Fail(ErrorCode::InvalidData, "invalid UUID format (expected 8-4-4-4-12 hex)");
         }
         return Parsed;
+    }
+};
+
+// Written as its text; reading records the text (StringId::FromText). "" is the empty id.
+template <>
+struct FieldCodec<StringId> {
+    static constexpr FieldKind Kind = FieldKind::String;
+
+    [[nodiscard]] static Json ToJson(const StringId& Value) {
+        return std::string(Value.GetText());
+    }
+
+    [[nodiscard]] static Result<StringId> FromJson(const Json& Value) {
+        const std::string* Text = Value.AsString();
+        if (Text == nullptr) {
+            return Fail(ErrorCode::InvalidData, "expected name string");
+        }
+        return StringId::FromText(*Text);
     }
 };
 

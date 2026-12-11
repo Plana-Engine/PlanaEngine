@@ -8,6 +8,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 
@@ -228,7 +229,7 @@ struct UiTextArgs {
 // placeholders. There is no field for the text itself, so every string players read can be translated. The Node
 // sizes itself to the text unless its style gives a size; a Text node lays out no children.
 struct TextComponent {
-    std::string Key;
+    core::StringId Key;
     UiTextArgs Args{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

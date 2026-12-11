@@ -75,7 +75,10 @@ struct LocaleTestWorld {
         const world::EntityId Entity = Target.Spawn();
         Target.AddOrReplace<ui::NodeComponent>(Entity, ui::NodeComponent{});
         Target.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Target.MakeRef(Root)});
-        Target.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key, .Args = std::move(Args)});
+        Target.AddOrReplace<ui::TextComponent>(
+            Entity,
+            ui::TextComponent{.Key = core::StringId::FromText(Key), .Args = std::move(Args)}
+        );
         return Entity;
     }
 
@@ -174,13 +177,15 @@ TEST_CASE("A language that cannot load is refused and the shown one stays", "[ui
 }
 
 TEST_CASE("A read error other than a missing file is refused", "[ui][locale]") {
-    ui::UiWorld Ui(ui::UiWorldConfig{
-        .ReadFile = [](std::string_view Path) -> core::Result<std::vector<u8>> {
-            return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", Path));
-        },
-        .GlyphAtlasSizePixels = 256,
-        .DefaultLanguage = "ko",
-    });
+    ui::UiWorld Ui(
+        ui::UiWorldConfig{
+            .ReadFile = [](std::string_view Path) -> core::Result<std::vector<u8>> {
+                return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", Path));
+            },
+            .GlyphAtlasSizePixels = 256,
+            .DefaultLanguage = "ko",
+        }
+    );
     REQUIRE(ui::RegisterUi(Ui));
     const core::Result<void> Shown = Ui.SetLanguage("ko");
     REQUIRE_FALSE(Shown);
@@ -225,12 +230,14 @@ TEST_CASE("Pseudo-localization makes every string 40% longer between brackets", 
 TEST_CASE("The start language is the chosen one, else the OS's, else the default", "[ui][locale]") {
     const std::vector<std::string> Supported = {"ko", "en", "pt-br"};
     const auto Pick = [&Supported](std::string_view Chosen, std::vector<std::string> Os) {
-        return ui::PickStartLanguage(ui::UiStartLanguageOptions{
-            .Chosen = Chosen,
-            .OsLanguages = Os,
-            .SupportedLanguages = Supported,
-            .DefaultLanguage = "ko",
-        });
+        return ui::PickStartLanguage(
+            ui::UiStartLanguageOptions{
+                .Chosen = Chosen,
+                .OsLanguages = Os,
+                .SupportedLanguages = Supported,
+                .DefaultLanguage = "ko",
+            }
+        );
     };
     const ui::UiStartLanguage Chosen = Pick("en", {"ko-kr"});
     CHECK(Chosen.Language == "en");

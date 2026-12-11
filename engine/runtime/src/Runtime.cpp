@@ -573,12 +573,14 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             // Headless runs see no OS languages, so they start in the chosen or default language on every machine.
             const std::vector<std::string> OsLanguages = Self->PlatformLayer.GetPreferredLanguages();
             const std::array<std::string, 1> SupportedLanguages = {std::string(ui::EngineContentLanguage)};
-            const ui::UiStartLanguage Start = ui::PickStartLanguage(ui::UiStartLanguageOptions{
-                .Chosen = Self->Config.UiLanguage,
-                .OsLanguages = OsLanguages,
-                .SupportedLanguages = SupportedLanguages,
-                .DefaultLanguage = ui::EngineContentLanguage,
-            });
+            const ui::UiStartLanguage Start = ui::PickStartLanguage(
+                ui::UiStartLanguageOptions{
+                    .Chosen = Self->Config.UiLanguage,
+                    .OsLanguages = OsLanguages,
+                    .SupportedLanguages = SupportedLanguages,
+                    .DefaultLanguage = ui::EngineContentLanguage,
+                }
+            );
             PLANA_LOG_INFO(Runtime, "UI language '{}' ({})", Start.Language, core::EnumName(Start.Source));
             if (const core::Result<void> Shown = CandidateUi->SetLanguage(Start.Language); !Shown) {
                 PLANA_LOG_ERROR(

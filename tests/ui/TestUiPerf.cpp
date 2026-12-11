@@ -128,7 +128,7 @@ namespace {
 void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
     world::World& Entities = Ui.GetWorld();
     ui::UiStringTable Table;
-    Table.Strings["item"] = "아이템 {index} x {count}";
+    Table.Strings["item"_id] = "아이템 {index} x {count}";
     Entities.SetResource(std::move(Table));
     ui::NodeComponent RootNode{};
     RootNode.Width = ui::UiLength::Percent(100.0f);
@@ -143,7 +143,7 @@ void BuildTextNodes(ui::UiWorld& Ui, u32 Count) {
             Label,
             world::ChildOfComponent{.Parent = Entities.MakeRef(Root)}
         );
-        ui::TextComponent Text{.Key = "item"};
+        ui::TextComponent Text{.Key = "item"_id};
         Text.Args.Set("index", core::Json(Index));
         Text.Args.Set("count", core::Json(Index % 7u));
         Entities.AddOrReplace<ui::TextComponent>(Label, std::move(Text));

@@ -69,7 +69,10 @@ struct TextTestWorld {
         const world::EntityId Entity = Target.Spawn();
         Target.AddOrReplace<ui::NodeComponent>(Entity, Node);
         Target.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Target.MakeRef(Root)});
-        Target.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key, .Args = std::move(Args)});
+        Target.AddOrReplace<ui::TextComponent>(
+            Entity,
+            ui::TextComponent{.Key = core::StringId::FromText(Key), .Args = std::move(Args)}
+        );
         Target.AddOrReplace<ui::TextLayoutComponent>(Entity, Layout);
         return Entity;
     }
@@ -274,7 +277,7 @@ TEST_CASE("A full glyph atlas is emptied and every text placed again", "[ui][tex
     for (usize Frame = 0; Frame * 6u + 6u <= SyllableCount && !Emptied; ++Frame) {
         const std::u8string Six = Syllables.substr(Frame * 18u, 18u);
         ui::UiStringTable Table;
-        Table.Strings["text"] = std::string(Six.begin(), Six.end());
+        Table.Strings["text"_id] = std::string(Six.begin(), Six.end());
         Test.Entities().SetResource(std::move(Table));
         Test.Update();
         // Every glyph of the frame is drawn, whether or not the atlas was emptied for it.

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <format>
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -34,11 +33,8 @@ bool IsLanguageCode(std::string_view Code) {
 }
 
 // One language's strings: its engine table, then its game table over it. NotFound when neither file exists.
-core::Result<std::map<std::string, std::string, std::less<>>> LoadLanguageStrings(
-    const UiFileReader& ReadFile,
-    std::string_view Language
-) {
-    std::map<std::string, std::string, std::less<>> Strings;
+core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::string_view Language) {
+    UiStrings Strings;
     bool AnyTable = false;
     for (const std::string_view Root : {"engine://", "game://"}) {
         const std::string Path = std::format("{}loc/{}.json", Root, Language);
@@ -65,7 +61,10 @@ core::Result<std::map<std::string, std::string, std::less<>>> LoadLanguageString
     if (!AnyTable) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("language '{0}' has no string table: neither engine://loc/{0}.json nor game://loc/{0}.json exists", Language)
+            std::format(
+                "language '{0}' has no string table: neither engine://loc/{0}.json nor game://loc/{0}.json exists",
+                Language
+            )
         );
     }
     return Strings;
@@ -245,10 +244,7 @@ core::Result<void> UiWorld::SetLanguage(std::string_view Language) {
     if (Language != Self->DefaultLanguage) {
         auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->DefaultLanguage);
         if (!Fallback) {
-            return core::Fail(
-                Fallback.error().Code,
-                std::format("default language: {}", Fallback.error().Message)
-            );
+            return core::Fail(Fallback.error().Code, std::format("default language: {}", Fallback.error().Message));
         }
         Loaded.FallbackStrings = std::move(*Fallback);
     }
@@ -309,7 +305,7 @@ core::Result<UiStringTable> UiStringTable::FromJson(const core::Json& Table) {
         if (Text == nullptr) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("string table key '{}': not a string", Key));
         }
-        Out.Strings.emplace(Key, *Text);
+        Out.Strings.emplace(core::StringId::FromText(Key), *Text);
     }
     return Out;
 }
@@ -339,7 +335,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
     (void)Entities.SetResource(UiStringTable{});
-    (void)Entities.SetResource(UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false});
+    (void)Entities.SetResource(
+        UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
+    );
     Entities.SetService(Ui.Self->Layout);
     Entities.SetService(Ui.Self->Text);
 

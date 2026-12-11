@@ -1,16 +1,17 @@
 #pragma once
 
 #include <functional>
-#include <map>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/world/SystemScheduler.h"
@@ -112,13 +113,16 @@ struct UiDrawOutput {
 
 // The strings Text keys name: key to string, "{name}" marking where a Text's argument goes. Set by
 // UiWorld::SetLanguage from the language's string table files.
+// Strings by key.
+using UiStrings = std::unordered_map<core::StringId, std::string, core::StringIdHasher>;
+
 struct UiStringTable {
     static constexpr std::string_view ResourceName = "UiStringTable";
 
     // The shown language's strings.
-    std::map<std::string, std::string, std::less<>> Strings;
+    UiStrings Strings;
     // The default language's, for a key the shown language lacks; empty when the default language is shown.
-    std::map<std::string, std::string, std::less<>> FallbackStrings;
+    UiStrings FallbackStrings;
 
     // Reads a string table file: one JSON object of keys and strings ({"hud.ammo": "탄약 {ammo}"}).
     [[nodiscard]] static core::Result<UiStringTable> FromJson(const core::Json& Table);
@@ -223,10 +227,11 @@ public:
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
     // The path of the screen loaded last; empty before the first.
     [[nodiscard]] const std::string& GetScreenPath() const noexcept;
-    // Shows Language (a code such as "ko" or "en-us"): loads engine://loc/<Language>.json and game://loc/<Language>.json
-    // (the game's string wins for a key both have), and the default language's as the fallback. Every text resolves
-    // and is shaped again on the next Update. The default language needs at least one of its two files; another
-    // language's keys missing there fall back with a warning. On an error the shown language stays.
+    // Shows Language (a code such as "ko" or "en-us"): loads engine://loc/<Language>.json and
+    // game://loc/<Language>.json (the game's string wins for a key both have), and the default language's as the
+    // fallback. Every text resolves and is shaped again on the next Update. The default language needs at least one of
+    // its two files; another language's keys missing there fall back with a warning. On an error the shown language
+    // stays.
     [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
     void SetPseudoLocalized(bool PseudoLocalized);
 
