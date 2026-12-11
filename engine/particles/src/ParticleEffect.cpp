@@ -3,8 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -373,10 +377,29 @@ bool ReadSpawn(
     return true;
 }
 
+// The "type" of an "init" module, written as the enumerator name.
+enum class ParticleStartModule : u8 {
+    Lifetime,
+    SpawnSphere,
+    ConeVelocity,
+    Size,
+    Color,
+    Rotation,
+};
+
+// The "type" of an "update" module, written as the enumerator name.
+enum class ParticleUpdateModule : u8 {
+    Acceleration,
+    Drag,
+    SizeOverLife,
+    ColorOverLife,
+    DepthCollision,
+};
+
 bool ReadStartModule(
     ParseContext& Context,
     const core::Json& Module,
-    std::string_view Type,
+    ParticleStartModule Type,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
@@ -386,69 +409,72 @@ bool ReadStartModule(
     const auto At = [&](std::string_view Key) {
         return std::format("{}.{}", Where, Key);
     };
-    if (Type == "Lifetime") {
-        return Fields({"sec"}) &&
-            ReadRange(Context, Module["sec"], At("sec"), &ParticleEmitterDescription::LifetimeSec, Emitter);
-    }
-    if (Type == "SpawnSphere") {
-        return Fields({"radius_m"}) &&
-            ReadScalar(
-                   Context,
-                   Module["radius_m"],
-                   At("radius_m"),
-                   &ParticleEmitterDescription::SpawnSphereRadiusM,
-                   Emitter
-            );
-    }
-    if (Type == "ConeVelocity") {
-        f32 AngleDeg = 0.0f;
-        if (!Fields({"angle_deg", "speed_mps"}) ||
-            !ReadNumber(Context, Module["angle_deg"], At("angle_deg"), AngleDeg) ||
-            !ReadRange(Context, Module["speed_mps"], At("speed_mps"), &ParticleEmitterDescription::SpeedMps, Emitter)) {
-            return false;
+    switch (Type) {
+        case ParticleStartModule::Lifetime: {
+            return Fields({"sec"}) &&
+                ReadRange(Context, Module["sec"], At("sec"), &ParticleEmitterDescription::LifetimeSec, Emitter);
         }
-        if (AngleDeg < 0.0f || AngleDeg > 180.0f) {
-            return Context.Fail(At("angle_deg"), "expected 0 to 180");
+        case ParticleStartModule::SpawnSphere: {
+            return Fields({"radius_m"}) &&
+                ReadScalar(
+                       Context,
+                       Module["radius_m"],
+                       At("radius_m"),
+                       &ParticleEmitterDescription::SpawnSphereRadiusM,
+                       Emitter
+                );
         }
-        Emitter.ConeAngleDeg = core::Degrees{AngleDeg};
-        return true;
+        case ParticleStartModule::ConeVelocity: {
+            f32 AngleDeg = 0.0f;
+            if (!Fields({"angle_deg", "speed_mps"}) ||
+                !ReadNumber(Context, Module["angle_deg"], At("angle_deg"), AngleDeg) ||
+                !ReadRange(
+                    Context,
+                    Module["speed_mps"],
+                    At("speed_mps"),
+                    &ParticleEmitterDescription::SpeedMps,
+                    Emitter
+                )) {
+                return false;
+            }
+            if (AngleDeg < 0.0f || AngleDeg > 180.0f) {
+                return Context.Fail(At("angle_deg"), "expected 0 to 180");
+            }
+            Emitter.ConeAngleDeg = core::Degrees{AngleDeg};
+            return true;
+        }
+        case ParticleStartModule::Size: {
+            return Fields({"m"}) &&
+                ReadRange(Context, Module["m"], At("m"), &ParticleEmitterDescription::SizeM, Emitter);
+        }
+        case ParticleStartModule::Color: {
+            return Fields({"color"}) && ReadColorRange(Context, Module["color"], At("color"), Emitter);
+        }
+        case ParticleStartModule::Rotation: {
+            return Fields({"angle_deg", "speed_deg_per_sec"}) &&
+                ReadRange(
+                       Context,
+                       Module["angle_deg"],
+                       At("angle_deg"),
+                       &ParticleEmitterDescription::RotationDeg,
+                       Emitter
+                ) &&
+                ReadRange(
+                       Context,
+                       Module["speed_deg_per_sec"],
+                       At("speed_deg_per_sec"),
+                       &ParticleEmitterDescription::RotationSpeedDegPerSec,
+                       Emitter
+                );
+        }
     }
-    if (Type == "Size") {
-        return Fields({"m"}) && ReadRange(Context, Module["m"], At("m"), &ParticleEmitterDescription::SizeM, Emitter);
-    }
-    if (Type == "Color") {
-        return Fields({"color"}) && ReadColorRange(Context, Module["color"], At("color"), Emitter);
-    }
-    if (Type == "Rotation") {
-        return Fields({"angle_deg", "speed_deg_per_sec"}) &&
-            ReadRange(
-                   Context,
-                   Module["angle_deg"],
-                   At("angle_deg"),
-                   &ParticleEmitterDescription::RotationDeg,
-                   Emitter
-            ) &&
-            ReadRange(
-                   Context,
-                   Module["speed_deg_per_sec"],
-                   At("speed_deg_per_sec"),
-                   &ParticleEmitterDescription::RotationSpeedDegPerSec,
-                   Emitter
-            );
-    }
-    return Context.Fail(
-        std::format("{}.type", Where),
-        std::format(
-            "unknown init module '{}' (known: Lifetime, SpawnSphere, ConeVelocity, Size, Color, Rotation)",
-            Type
-        )
-    );
+    return false;
 }
 
 bool ReadUpdateModule(
     ParseContext& Context,
     const core::Json& Module,
-    std::string_view Type,
+    ParticleUpdateModule Type,
     std::string_view Where,
     ParticleEmitterDescription& Emitter
 ) {
@@ -458,85 +484,106 @@ bool ReadUpdateModule(
     const auto At = [&](std::string_view Key) {
         return std::format("{}.{}", Where, Key);
     };
-    if (Type == "Acceleration") {
-        return Fields({"mps2"}) && ReadVector3(Context, Module["mps2"], At("mps2"), Emitter.AccelerationMps2);
-    }
-    if (Type == "Drag") {
-        if (!Fields({"per_sec"}) ||
-            !ReadScalar(Context, Module["per_sec"], At("per_sec"), &ParticleEmitterDescription::DragPerSec, Emitter)) {
-            return false;
+    switch (Type) {
+        case ParticleUpdateModule::Acceleration: {
+            return Fields({"mps2"}) && ReadVector3(Context, Module["mps2"], At("mps2"), Emitter.AccelerationMps2);
         }
-        return Emitter.DragPerSec >= 0.0f || Context.Fail(At("per_sec"), "expected >= 0");
-    }
-    if (Type == "SizeOverLife") {
-        return Fields({"scale"}) && ReadCurve(Context, Module["scale"], At("scale"), Emitter.SizeOverLife);
-    }
-    if (Type == "ColorOverLife") {
-        return Fields({"color"}) && ReadGradient(Context, Module["color"], At("color"), Emitter.ColorOverLife);
-    }
-    if (Type == "DepthCollision") {
-        ParticleDepthCollision& Collision = Emitter.DepthCollision;
-        if (!Fields({"bounce", "friction", "lifetime_loss", "surface_thickness_m"}) ||
-            !ReadNumber(Context, Module["bounce"], At("bounce"), Collision.Bounce) ||
-            !ReadNumber(Context, Module["friction"], At("friction"), Collision.Friction) ||
-            !ReadNumber(Context, Module["lifetime_loss"], At("lifetime_loss"), Collision.LifetimeLoss) ||
-            !ReadNumber(
-                Context,
-                Module["surface_thickness_m"],
-                At("surface_thickness_m"),
-                Collision.SurfaceThicknessM
-            )) {
-            return false;
-        }
-        for (const auto& [Key, Value] : {
-                 std::pair{"bounce", Collision.Bounce},
-                 std::pair{"friction", Collision.Friction},
-                 std::pair{"lifetime_loss", Collision.LifetimeLoss},
-             }) {
-            if (!(Value >= 0.0f && Value <= 1.0f)) {
-                return Context.Fail(At(Key), "expected 0 to 1");
+        case ParticleUpdateModule::Drag: {
+            if (!Fields({"per_sec"}) ||
+                !ReadScalar(
+                    Context,
+                    Module["per_sec"],
+                    At("per_sec"),
+                    &ParticleEmitterDescription::DragPerSec,
+                    Emitter
+                )) {
+                return false;
             }
+            return Emitter.DragPerSec >= 0.0f || Context.Fail(At("per_sec"), "expected >= 0");
         }
-        if (!(Collision.SurfaceThicknessM > 0.0f)) {
-            return Context.Fail(At("surface_thickness_m"), "expected > 0");
+        case ParticleUpdateModule::SizeOverLife: {
+            return Fields({"scale"}) && ReadCurve(Context, Module["scale"], At("scale"), Emitter.SizeOverLife);
         }
-        Collision.Enabled = true;
-        return true;
+        case ParticleUpdateModule::ColorOverLife: {
+            return Fields({"color"}) && ReadGradient(Context, Module["color"], At("color"), Emitter.ColorOverLife);
+        }
+        case ParticleUpdateModule::DepthCollision: {
+            ParticleDepthCollision& Collision = Emitter.DepthCollision;
+            if (!Fields({"bounce", "friction", "lifetime_loss", "surface_thickness_m"}) ||
+                !ReadNumber(Context, Module["bounce"], At("bounce"), Collision.Bounce) ||
+                !ReadNumber(Context, Module["friction"], At("friction"), Collision.Friction) ||
+                !ReadNumber(Context, Module["lifetime_loss"], At("lifetime_loss"), Collision.LifetimeLoss) ||
+                !ReadNumber(
+                    Context,
+                    Module["surface_thickness_m"],
+                    At("surface_thickness_m"),
+                    Collision.SurfaceThicknessM
+                )) {
+                return false;
+            }
+            for (const auto& [Key, Value] : {
+                     std::pair{"bounce", Collision.Bounce},
+                     std::pair{"friction", Collision.Friction},
+                     std::pair{"lifetime_loss", Collision.LifetimeLoss},
+                 }) {
+                if (!(Value >= 0.0f && Value <= 1.0f)) {
+                    return Context.Fail(At(Key), "expected 0 to 1");
+                }
+            }
+            if (!(Collision.SurfaceThicknessM > 0.0f)) {
+                return Context.Fail(At("surface_thickness_m"), "expected > 0");
+            }
+            Collision.Enabled = true;
+            return true;
+        }
     }
-    return Context.Fail(
-        std::format("{}.type", Where),
-        std::format(
-            "unknown update module '{}' (known: Acceleration, Drag, SizeOverLife, ColorOverLife, DepthCollision)",
-            Type
-        )
-    );
+    return false;
 }
 
-// "init" or "update": a list of modules, each type at most once.
-template <typename ReadModule>
+// The enumerator names of ModuleType, for an error message: "Lifetime, SpawnSphere, ...".
+template <typename ModuleType>
+std::string ListModuleNames() {
+    std::string Names;
+    for (const ModuleType Module : core::EnumValues<ModuleType>) {
+        Names += Names.empty() ? "" : ", ";
+        Names += core::EnumName(Module);
+    }
+    return Names;
+}
+
+// "init" or "update": a list of modules, each type at most once. StageName names the stage in error messages.
+template <typename ModuleType, typename ReadModule>
 bool ReadStage(
     ParseContext& Context,
     const core::Json& Stage,
     std::string_view Where,
+    std::string_view StageName,
     ParticleEmitterDescription& Emitter,
     ReadModule Read
 ) {
     if (!Stage.IsArray()) {
         return Context.Fail(Where, R"(expected a list of modules [{"type": ...}, ...])");
     }
-    std::vector<std::string> Seen;
+    std::vector<ModuleType> Seen;
     for (usize Index = 0; Index < Stage.Size(); ++Index) {
         const std::string ModuleWhere = std::format("{}[{}]", Where, Index);
         const core::Json& Module = Stage[Index];
         if (!Module.IsObject() || !Module.Contains("type") || !Module["type"].IsString()) {
             return Context.Fail(ModuleWhere, R"(expected a module {"type": ...})");
         }
-        const std::string Type = *Module["type"].AsString();
-        if (std::ranges::find(Seen, Type) != Seen.end()) {
-            return Context.Fail(ModuleWhere, std::format("module '{}' is listed twice", Type));
+        const std::string_view TypeName = *Module["type"].AsString();
+        const std::optional<ModuleType> Type = core::EnumFromName<ModuleType>(TypeName);
+        if (!Type) {
+            return Context.Fail(
+                std::format("{}.type", ModuleWhere),
+                std::format("unknown {} module '{}' (known: {})", StageName, TypeName, ListModuleNames<ModuleType>())
+            );
         }
-        Seen.push_back(Type);
-        if (!Read(Context, Module, Type, ModuleWhere, Emitter)) {
+        if (std::ranges::find(Seen, *Type) != Seen.end()) {
+            return Context.Fail(ModuleWhere, std::format("module '{}' is listed twice", TypeName));
+        }
+        Seen.push_back(*Type);
+        if (!Read(Context, Module, *Type, ModuleWhere, Emitter)) {
             return false;
         }
     }
@@ -790,9 +837,23 @@ bool ReadEmitter(
     }
     if (!((!Value.Contains("spawn") || ReadSpawn(Context, Value["spawn"], std::format("{}.spawn", Where), Emitter)) &&
           (!Value.Contains("init") ||
-           ReadStage(Context, Value["init"], std::format("{}.init", Where), Emitter, ReadStartModule)) &&
+           ReadStage<ParticleStartModule>(
+               Context,
+               Value["init"],
+               std::format("{}.init", Where),
+               "init",
+               Emitter,
+               ReadStartModule
+           )) &&
           (!Value.Contains("update") ||
-           ReadStage(Context, Value["update"], std::format("{}.update", Where), Emitter, ReadUpdateModule)) &&
+           ReadStage<ParticleUpdateModule>(
+               Context,
+               Value["update"],
+               std::format("{}.update", Where),
+               "update",
+               Emitter,
+               ReadUpdateModule
+           )) &&
           ReadRender(Context, Value["render"], std::format("{}.render", Where), Emitter))) {
         return false;
     }
