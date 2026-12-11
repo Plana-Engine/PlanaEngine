@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 #include <utility>
 
 #include "UiSystems.h"
 #include "UiText.h"
 #include "plana/core/Profiler.h"
 #include "plana/ui/UiComponents.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneSerializer.h"
 #include "plana/world/SystemSchedulerImpl.h"
 #include "plana/world/World.h"
 
@@ -26,7 +29,45 @@ struct UiWorld::Impl {
     UiLayoutService Layout;
     UiTextService Text;
     core::UiDrawList NoDrawList;
+    // Components a screen file may hold: the UI's own and the hierarchy and visibility the game World shares.
+    std::set<std::string, std::less<>> ScreenComponents;
+    std::string ScreenPath;
+    core::Json ScreenJson;
 };
+
+namespace {
+
+// A screen file's header and that every component of every entity is one a screen may hold.
+core::Result<void> CheckScreenFile(const core::Json& Screen, const std::set<std::string, std::less<>>& Allowed) {
+    if (!Screen.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "a screen file is one JSON object");
+    }
+    const std::string* Name = Screen["screen"].AsString();
+    if (Name == nullptr || Name->empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, R"(a screen file names its screen: "screen": "pause_menu")");
+    }
+    for (const std::string_view SceneOnly : {"scene_name", "required_game_module"}) {
+        if (Screen.Contains(SceneOnly)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("'{}' belongs to scenes, not screens", SceneOnly)
+            );
+        }
+    }
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        for (const auto& [Component, Fields] : Entity["components"].Members()) {
+            if (!Allowed.contains(Component)) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("'{}' is not a UI component: a screen holds only UI components", Component)
+                );
+            }
+        }
+    }
+    return {};
+}
+
+}  // namespace
 
 UiWorld::UiWorld(UiWorldConfig Config)
     : Self(std::make_unique<Impl>(std::move(Config))) {}
@@ -76,6 +117,32 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     return true;
 }
 
+core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& Screen) {
+    if (Self->ScreenComponents.empty()) {
+        return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
+    }
+    if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents); !Checked) {
+        return core::Fail(Checked.error().Code, std::format("screen '{}': {}", Path, Checked.error().Message));
+    }
+    // The scene loader reads the screen's name as the world's scene name.
+    core::Json AsScene = Screen;
+    AsScene["scene_name"] = Screen["screen"];
+    const bool Reload = Path == Self->ScreenPath;
+    const core::Result<void> Loaded = Reload
+        ? world::SceneSerializer::HotReloadFromJson(Self->Entities, AsScene, &Self->ScreenJson)
+        : world::SceneSerializer::FromJson(Self->Entities, AsScene);
+    if (!Loaded) {
+        return core::Fail(Loaded.error().Code, std::format("screen '{}': {}", Path, Loaded.error().Message));
+    }
+    Self->ScreenPath = std::string(Path);
+    Self->ScreenJson = std::move(AsScene);
+    return {};
+}
+
+const std::string& UiWorld::GetScreenPath() const noexcept {
+    return Self->ScreenPath;
+}
+
 const core::UiDrawList& UiWorld::GetDrawList() const noexcept {
     const UiDrawOutput* Output = Self->Entities.TryGetResource<UiDrawOutput>();
     return Output != nullptr ? Output->DrawList : Self->NoDrawList;
@@ -123,16 +190,23 @@ core::Result<UiStringTable> UiStringTable::FromJson(const core::Json& Table) {
 
 core::Result<void> RegisterUi(UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
-    (void)Entities.RegisterComponent<NodeComponent>();
+    std::set<std::string, std::less<>>& ScreenComponents = Ui.Self->ScreenComponents;
+    const auto RegisterScreenComponent = [&]<typename ComponentType>() {
+        (void)Entities.RegisterComponent<ComponentType>();
+        ScreenComponents.insert(ComponentType::DescribeType().Name);
+    };
+    RegisterScreenComponent.operator()<NodeComponent>();
     (void)Entities.RegisterComponent<NodeRuntimeComponent>();
-    (void)Entities.RegisterComponent<BackgroundColorComponent>();
-    (void)Entities.RegisterComponent<BorderColorComponent>();
-    (void)Entities.RegisterComponent<ZIndexComponent>();
-    (void)Entities.RegisterComponent<TextComponent>();
-    (void)Entities.RegisterComponent<TextFontComponent>();
-    (void)Entities.RegisterComponent<TextColorComponent>();
-    (void)Entities.RegisterComponent<TextLayoutComponent>();
+    RegisterScreenComponent.operator()<BackgroundColorComponent>();
+    RegisterScreenComponent.operator()<BorderColorComponent>();
+    RegisterScreenComponent.operator()<ZIndexComponent>();
+    RegisterScreenComponent.operator()<TextComponent>();
+    RegisterScreenComponent.operator()<TextFontComponent>();
+    RegisterScreenComponent.operator()<TextColorComponent>();
+    RegisterScreenComponent.operator()<TextLayoutComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
+    ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
+    ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
     (void)Entities.SetResource(UiTime{});
     (void)Entities.SetResource(UiViewport{});
     (void)Entities.SetResource(UiScale{});
