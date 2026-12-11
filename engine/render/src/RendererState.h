@@ -15,6 +15,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -839,10 +840,15 @@ struct Renderer::ImplState {
         std::array<rhi::BufferHandle, FrameRingSlots> OverlayIndexBuffers{};
         usize OverlayVertexCapacity = 0;
         usize OverlayIndexCapacity = 0;
+        // What SetUiDrawList submitted, per UiDrawLayer.
+        std::array<core::UiDrawList, 2> PendingLayers{};
+        // Both layers in one list for the frame's buffers (game first), made by PrepareDebugLinesAndOverlay.
         core::UiDrawList PendingOverlay{};
+        usize PendingGameCommandCount = 0;
+        std::array<core::Vec2, 2> PendingDisplaySizes{};
         std::vector<core::UiDrawCommand> ActiveOverlayCommands;
-        u32 ActiveOverlayDisplayW = 0;
-        u32 ActiveOverlayDisplayH = 0;
+        usize ActiveGameCommandCount = 0;
+        std::array<core::Vec2, 2> ActiveDisplaySizes{};
     };
     OverlayState Overlay{};
 
@@ -1260,8 +1266,20 @@ struct Renderer::ImplState {
     void AddSelectionOutlinePass(FrameState& F);
     // Debug lines drawn onto ViewportColor.
     void AddDebugLinePass(FrameState& F);
-    // 2D overlay / Dear ImGui composition pass.
+    // Appends the game layer and then the tools layer to Overlay.PendingOverlay, offsetting the tools commands past the
+    // game's vertices and indices, and empties the layers for the next frame.
+    void MergeUiDrawLayers();
+    // The 2D draw lists: the game UI onto the game image, then DevTools (Dear ImGui) over the window.
     void AddOverlayCompositionPass(FrameState& F);
+    // Draws Commands (display pixels of a DisplaySize display) onto a target of OutW x OutH.
+    void DrawUiCommands(
+        rhi::CommandList& PassCommand,
+        std::span<const core::UiDrawCommand> Commands,
+        core::Vec2 DisplaySize,
+        u32 OutW,
+        u32 OutH,
+        u64 UploadedIndexCount
+    );
     // Buffers every PBR geometry pass reads.
     void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const;
 };

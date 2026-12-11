@@ -109,7 +109,7 @@ TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor"
 
     render::ImageRgba8 Background{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Background, true));
-    Engine.GetRenderer()->SetUiDrawList(MakeShapes());
+    Engine.GetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, MakeShapes());
     render::ImageRgba8 Shapes{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shapes, true));
     REQUIRE(Shapes.Width == Width);

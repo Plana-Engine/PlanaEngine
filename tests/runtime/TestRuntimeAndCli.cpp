@@ -569,6 +569,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.interaction",
         }
     );
     CHECK(
@@ -651,7 +652,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "runtime.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
-            "world.sync_camera_transforms"
+            "world.sync_camera_transforms",
+            "gameplay.interaction"
         }
     );
     CHECK(EngineRuntime.StepFrame());
