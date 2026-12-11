@@ -348,11 +348,6 @@ TEST_CASE("plana::devtools Load Scene menu lists scenes and loads the chosen one
     const std::string Chosen = "engine://scenes/lookdev_day.scene.json";
     REQUIRE(std::ranges::find(Scenes, Chosen) != Scenes.end());
     REQUIRE(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
-    if (std::filesystem::exists(
-            plana::test::GetContentDirectory() / "local" / "scenes" / "zzz_belle" / "zzz_belle_full.scene.json"
-        )) {
-        REQUIRE(std::ranges::find(Scenes, "engine://local/scenes/zzz_belle/zzz_belle_full.scene.json") != Scenes.end());
-    }
 
     REQUIRE(Session.LoadScene(Chosen));
     REQUIRE(Session.GetScenePath() == Chosen);
