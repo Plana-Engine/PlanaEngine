@@ -54,7 +54,10 @@ const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<MoverMoveRequest>("MoverMoveRequest", "Moves a kinematic mover to an offset from its rest pose")
+        core::TypeBuilder<MoverMoveRequest>(
+            "MoverMoveRequest",
+            "Moves a kinematic mover to an offset from its rest pose"
+        )
             .Field("Mover", &MoverMoveRequest::Mover, core::FieldFlags::Default, "Uuid of the KinematicMover entity")
             .Field(
                 "OffsetM",
@@ -95,7 +98,11 @@ using KinematicMoverWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<MoverMoveRequest>>;
 
-void StartMove(KinematicMoverRuntimeComponent& Mover, const world::TransformComponent& Transform, const MoverMoveRequest& Move) {
+void StartMove(
+    KinematicMoverRuntimeComponent& Mover,
+    const world::TransformComponent& Transform,
+    const MoverMoveRequest& Move
+) {
     Mover.FromPosition = Transform.Position;
     Mover.FromRotation = Transform.Rotation;
     Mover.ToPosition = Mover.RestPosition.Translated(Move.OffsetM);
@@ -112,7 +119,11 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
     for (const MoverMoveRequest& Move : World.TakeRequests<MoverMoveRequest>()) {
         const world::EntityId Mover = World.Resolve(Move.Mover);
         if (World.TryGet<KinematicMoverComponent>(Mover) == nullptr) {
-            PLANA_LOG_WARN(Gameplay, "MoverMoveRequest dropped: entity {} is not a KinematicMover", Move.Mover.Id.ToString());
+            PLANA_LOG_WARN(
+                Gameplay,
+                "MoverMoveRequest dropped: entity {} is not a KinematicMover",
+                Move.Mover.Id.ToString()
+            );
             continue;
         }
         Moves.emplace_back(Mover, Move);

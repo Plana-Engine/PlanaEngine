@@ -1,7 +1,5 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <glm/gtc/quaternion.hpp>
-
 #include <utility>
 
 #include "TestConsoleSilence.h"
