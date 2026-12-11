@@ -120,16 +120,16 @@ inline constexpr std::array<DevToolsShortcut, 23> DevToolsShortcuts = {{
     {.Command = DevToolsCommand::ToggleDebugDraw,
      .Chord = {.Key = ImGuiKey_F7},
      .Action = "Debug drawing on / off (View > Show: colliders, skeleton, ...)"},
-    // As in Unreal's Play In Editor: the game keeps running while the viewer camera (Runtime::SetViewerCameraEnabled)
-    // replaces the game camera and the mouse is free to pick; pressed again, the player gets control back.
+    // As in Unreal's Play In Editor: the game keeps running while a free-fly viewer replaces the game camera and the
+    // mouse is free to pick; pressed again, the player gets control back. Needs a viewer camera apart from the game's.
     {.Command = DevToolsCommand::ToggleEject,
      .Chord = {.Key = ImGuiKey_F8},
      .Planned = true,
      .Action = "Eject from the player / possess it again"},
     {.Command = DevToolsCommand::PlaySlower, .Chord = {.Key = ImGuiKey_Minus, .Ctrl = true}, .Action = "Play slower"},
     {.Command = DevToolsCommand::PlayFaster, .Chord = {.Key = ImGuiKey_Equal, .Ctrl = true}, .Action = "Play faster"},
-    // Planned with the edit command layer (one command for people and the AI, one undo history); it moves the viewer
-    // camera (Runtime::SetViewerCameraEnabled).
+    // Planned with the edit command layer (one command for people and the AI, one undo history) and a
+    // viewer camera DevTools can move.
     {.Command = DevToolsCommand::FocusSelection,
      .Chord = {.Key = ImGuiKey_F},
      .Planned = true,
