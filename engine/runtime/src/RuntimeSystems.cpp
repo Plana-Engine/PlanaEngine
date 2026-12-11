@@ -23,6 +23,7 @@
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/CameraRigSystems.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -68,6 +69,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
+    AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
     AddModule(AddRenderExtractSystems(Self->Systems));
@@ -85,6 +87,7 @@ bool Runtime::RegisterEngineSystems() {
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
         "runtime.root_motion_handoff",
         "runtime.ragdoll_activation",
+        "gameplay.kinematic_mover",
         "world.apply_commands",
         "physics.sync_from_world",
         "physics.step",

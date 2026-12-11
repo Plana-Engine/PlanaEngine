@@ -3,6 +3,7 @@ add_library(plana_gameplay STATIC
     src/CameraRigSystems.cpp
     src/GameInspect.cpp
     src/GameModule.cpp
+    src/KinematicMover.cpp
     src/Player.cpp
     src/PlayerCharacterInput.cpp
 )
