@@ -849,6 +849,13 @@ struct Renderer::ImplState {
         std::vector<core::UiDrawCommand> ActiveOverlayCommands;
         usize ActiveGameCommandCount = 0;
         std::array<core::Vec2, 2> ActiveDisplaySizes{};
+        // Textures of the game UI (CreateUiTexture), by bindless index.
+        struct UiTexture {
+            rhi::TextureHandle Texture{};
+            u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
+            usize SizeBytes = 0;
+        };
+        std::vector<UiTexture> UiTextures;
     };
     OverlayState Overlay{};
 

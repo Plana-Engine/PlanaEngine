@@ -39,6 +39,7 @@ enum class LogCategory : u8 {
     Cli,
     Cooker,
     DevTools,
+    Ui,
     Game,
     Test,
     Count,

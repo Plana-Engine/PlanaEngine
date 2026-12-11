@@ -194,3 +194,60 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
     );
     Engine.Shutdown();
 }
+
+TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][render][golden][text]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-text", "", 320, 180);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI text golden");
+    }
+    test::TurnOffAntiAliasingForGolden(Engine);
+    ui::UiWorld* Ui = Engine.GetUi();
+    REQUIRE(Ui != nullptr);
+    world::World& Entities = Ui->GetWorld();
+    ui::UiStringTable Table;
+    Table.Strings["hud.title"] = "PlanaEngine 한글 UI";
+    Table.Strings["hud.health"] = "체력 {hp} / {max}";
+    Table.Strings["hud.story"] = "다람쥐 헌 쳇바퀴에 타고파. The quick brown fox jumps over the lazy dog 0123456789";
+    Entities.SetResource(std::move(Table));
+
+    ui::NodeComponent Root{};
+    Root.Width = ui::UiLength::Percent(100.0f);
+    Root.Height = ui::UiLength::Percent(100.0f);
+    Root.FlexDirection = ui::UiFlexDirection::Column;
+    Root.Padding = AllEdges(64.0f);
+    Root.RowGap = ui::UiLength::Px(32.0f);
+    HudBuilder Builder{.Entities = Entities, .Colored = {}};
+    const world::EntityId Screen = Builder.Add(Root, {}, core::Vec4{0.08f, 0.09f, 0.12f, 1.0f});
+    const auto AddText = [&](const char* Key, f32 SizePixels, ui::UiJustifyText Justify, core::Vec4 Color) {
+        ui::NodeComponent Node{};
+        const world::EntityId Entity = Builder.Add(Node, Screen, std::nullopt);
+        Entities.AddOrReplace<ui::TextComponent>(Entity, ui::TextComponent{.Key = Key});
+        Entities.AddOrReplace<ui::TextFontComponent>(Entity, ui::TextFontComponent{.SizePixels = SizePixels});
+        Entities.AddOrReplace<ui::TextLayoutComponent>(Entity, ui::TextLayoutComponent{.Justify = Justify});
+        Entities.AddOrReplace<ui::TextColorComponent>(Entity, ui::TextColorComponent{.Color = Color});
+        return Entity;
+    };
+    (void)AddText("hud.title", 120.0f, ui::UiJustifyText::Center, {1.0f, 1.0f, 1.0f, 1.0f});
+    const world::EntityId Health = AddText("hud.health", 72.0f, ui::UiJustifyText::Right, {0.4f, 0.95f, 0.5f, 1.0f});
+    auto* HealthText = Entities.TryGet<ui::TextComponent>(Health);
+    HealthText->Args.Set("hp", core::Json(87));
+    HealthText->Args.Set("max", core::Json(100));
+    const world::EntityId Story = AddText("hud.story", 80.0f, ui::UiJustifyText::Left, {0.95f, 0.85f, 0.4f, 1.0f});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+
+    render::ImageRgba8 Frame{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Frame, true));
+    // The background and one draw per text.
+    CHECK(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls == 4u);
+    const auto* StoryText = Entities.TryGet<ui::TextRuntimeComponent>(Story);
+    REQUIRE(StoryText != nullptr);
+    CHECK(StoryText->LineCount >= 2u);
+    test::CheckGoldenImage(
+        "ui_text_mixed.png",
+        Frame,
+        Engine.GetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
+    Engine.Shutdown();
+}
