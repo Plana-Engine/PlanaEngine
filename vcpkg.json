@@ -16,7 +16,15 @@
   },
   "dependencies": [
     "catch2",
+    {
+      "name": "freetype",
+      "default-features": false
+    },
     "glm",
+    {
+      "name": "harfbuzz",
+      "default-features": false
+    },
     {
       "name": "joltphysics",
       "features": [

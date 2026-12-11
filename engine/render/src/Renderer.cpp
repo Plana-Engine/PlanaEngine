@@ -168,6 +168,7 @@ void Renderer::Shutdown() {
     Impl->Overlay.OverlayVertexBuffers = {};
     Impl->Overlay.OverlayIndexBuffers = {};
     Impl->Overlay.DebugLineBuffers = {};
+    Impl->Overlay.UiTextures.clear();
     Impl->FrameBuffers.InstanceCapacity = 0;
     Impl->FrameBuffers.BonePaletteCapacity = 0;
     Impl->FrameBuffers.ActiveMorphCapacity = 0;
@@ -234,6 +235,43 @@ const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() co
 
 void Renderer::SetUiDrawList(UiDrawLayer Layer, core::UiDrawList DrawList) {
     Impl->Overlay.PendingLayers[static_cast<usize>(Layer)] = std::move(DrawList);
+}
+
+u32 Renderer::CreateUiTexture(u32 Width, u32 Height) {
+    rhi::Device& Device = Impl->RhiDevice;
+    const rhi::TextureHandle Texture = Device.CreateTexture(
+        rhi::TextureDescription{
+            .Width = Width,
+            .Height = Height,
+            .PixelFormat = rhi::Format::R8Unorm,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = "UiTexture",
+        }
+    );
+    if (!Texture.IsValid()) {
+        return core::UiNoTexture;
+    }
+    // Cleared once so the texture is readable before its first upload.
+    const std::vector<u8> Blank(static_cast<usize>(Width) * Height, u8{0});
+    if (!Device.UploadTextureData(Texture, Blank.data(), Blank.size(), rhi::ResourceState::ShaderRead)) {
+        Device.DestroyTexture(Texture);
+        return core::UiNoTexture;
+    }
+    const u32 BindlessIndex = Device.RegisterBindlessTexture(Texture, Impl->LinearClampSampler);
+    Impl->Overlay.UiTextures.push_back({.Texture = Texture, .BindlessIndex = BindlessIndex, .SizeBytes = Blank.size()});
+    return BindlessIndex;
+}
+
+bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels) {
+    for (const ImplState::OverlayState::UiTexture& Entry : Impl->Overlay.UiTextures) {
+        if (Entry.BindlessIndex == BindlessTextureIndex) {
+            // An immediate submit waits for the frames before it, so no frame in flight reads the texture meanwhile.
+            return Pixels.size() == Entry.SizeBytes &&
+                Impl->RhiDevice
+                    .UploadTextureData(Entry.Texture, Pixels.data(), Pixels.size(), rhi::ResourceState::ShaderRead);
+        }
+    }
+    return false;
 }
 
 void Renderer::SetViewportCompositionMode(bool Enabled) noexcept {

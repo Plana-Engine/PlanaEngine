@@ -2,6 +2,7 @@ add_library(plana_ui STATIC
     src/UiComponents.cpp
     src/UiLayout.cpp
     src/UiStack.cpp
+    src/UiText.cpp
     src/UiWorld.cpp
 )
 add_library(plana::ui ALIAS plana_ui)
@@ -21,4 +22,7 @@ target_link_libraries(plana_ui
         plana::compiler_options
         # Hidden behind the layout system (src/UiLayout.cpp).
         yoga::yogacore
+        # Hidden behind the text service (src/UiText.cpp).
+        Freetype::Freetype
+        harfbuzz::harfbuzz
 )

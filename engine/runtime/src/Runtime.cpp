@@ -548,7 +548,15 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (CandidateRenderer->Initialize(RenderConfig)) {
             Self->RendererLayer = std::move(CandidateRenderer);
             WatchShaderSources();
-            auto CandidateUi = std::make_unique<ui::UiWorld>();
+            auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
+                .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
+                    std::vector<u8> Bytes;
+                    if (!Self->Vfs.ReadBytes(Path, Bytes)) {
+                        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' did not read", Path));
+                    }
+                    return Bytes;
+                },
+            });
             if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
                 PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
                 return AbortInitialize();
@@ -557,6 +565,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
+            const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
+            Self->GlyphAtlasTexture = Self->RendererLayer->CreateUiTexture(Atlas.WidthPixels, Atlas.HeightPixels);
+            CandidateUi->SetGlyphAtlasTexture(Self->GlyphAtlasTexture);
+            Self->UploadedGlyphAtlasRevision = Atlas.Revision;
             Self->Ui = std::move(CandidateUi);
         } else if (RequireGraphics) {
             PLANA_LOG_ERROR(Runtime, "Required Vulkan 1.3 Renderer failed to initialize");
@@ -1054,9 +1066,18 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
             .BottomPixels = static_cast<f32>(Safe.BottomPixels),
         },
     };
-    if (Self->Ui->Update(Options)) {
-        Target.SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
+    if (!Self->Ui->Update(Options)) {
+        return;
     }
+    // New glyphs: the whole atlas goes up again (it changes only when text shows characters it has not drawn yet).
+    if (const ui::UiGlyphAtlasInfo Atlas = Self->Ui->GetGlyphAtlas();
+        Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
+        if (!Target.UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+            PLANA_LOG_WARN(Runtime, "UI glyph atlas upload failed: new glyphs draw blank this frame");
+        }
+        Self->UploadedGlyphAtlasRevision = Atlas.Revision;
+    }
+    Target.SetUiDrawList(render::UiDrawLayer::Game, Self->Ui->GetDrawList());
 }
 
 void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
