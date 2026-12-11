@@ -415,7 +415,7 @@ public:
                 SawResolvedInput = SawResolvedInput ||
                     !World.GetResource<plana::gameplay::PlayerInputs>()
                          .ForPlayer(plana::gameplay::PlayerComponent{})
-                         .ActiveContext.empty();
+                         .ActiveContext.IsEmpty();
                 AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
             });
         };

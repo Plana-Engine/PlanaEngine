@@ -32,6 +32,8 @@
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 
+using plana::operator""_id;
+
 // Input recording and replay (ARCHITECTURE 3.6, Input Replay): the per-tick log and its file form, and a replay of
 // the Third Person Sample ending in the recorded state, in the same engine and in a new one.
 
@@ -43,9 +45,9 @@ using namespace plana;
     platform::ResolvedInputActions Actions{};
     Actions.MoveVector = core::Vec2{0.0f, ForwardAxis};
     Actions.LookDelta = core::Vec2{0.25f, -0.1f};
-    Actions.ActionDown["sprint"] = true;
-    Actions.ActionDown["crouch"] = false;
-    Actions.Axes["throttle"] = 0.3f;
+    Actions.ActionDown["sprint"_id] = true;
+    Actions.ActionDown["crouch"_id] = false;
+    Actions.Axes["throttle"_id] = 0.3f;
     return Actions;
 }
 
@@ -55,8 +57,8 @@ using namespace plana;
 }
 
 // Held actions only: the log keeps the true entries, which is all IsActionDown can tell apart.
-[[nodiscard]] std::vector<std::string> TrueNames(const std::unordered_map<std::string, bool>& Map) {
-    std::vector<std::string> Names;
+[[nodiscard]] std::vector<core::StringId> TrueNames(const platform::InputNameMap<bool>& Map) {
+    std::vector<core::StringId> Names;
     for (const auto& [Name, Value] : Map) {
         if (Value) {
             Names.push_back(Name);
@@ -137,8 +139,8 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
     Log.Reset(0);
     const platform::ResolvedInputActions Walk = MakeWalk(1.0f);
     platform::ResolvedInputActions Jump = MakeWalk(0.7f);
-    Jump.ActionPressed["jump"] = true;
-    Jump.ActiveContext = "Vehicle";
+    Jump.ActionPressed["jump"_id] = true;
+    Jump.ActiveContext = "Vehicle"_id;
     Jump.UiOverlayActive = true;
     // JSON numbers cannot keep -0, so the log stores +0 (the runtime clears -0 from live ticks too).
     platform::ResolvedInputActions NegativeZero{};
@@ -237,7 +239,7 @@ TEST_CASE("Input tick log stores runs of equal ticks and reads them back bit for
         platform::ResolvedInputActions Read{};
         f64 DeltaSec = 0.0;
         Script.ReadTick(120, Read, DeltaSec);
-        CHECK(Read.ActionPressed.at("jump"));
+        CHECK(Read.ActionPressed.at("jump"_id));
         CHECK(DeltaSec == TickSec);
     }
 }

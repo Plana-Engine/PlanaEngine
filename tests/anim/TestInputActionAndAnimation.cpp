@@ -24,6 +24,8 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
+using plana::operator""_id;
+
 TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
     using namespace plana;
 
@@ -32,7 +34,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     platform::InputActionMap ActionMap;
     REQUIRE(ActionMap.LoadFromFile(Vfs, "engine://config/input_actions.json"));
-    CHECK(ActionMap.GetActiveContext() == "Default");
+    CHECK(ActionMap.GetActiveContext() == "Default"_id);
 
     // Shipped FreeCamera context binds Unreal-style viewport fly keys (queried without switching context).
     {
@@ -41,21 +43,21 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
             Frame.SetKeyDown(Key, true);
             return Frame;
         };
-        CHECK(ActionMap.IsContextActionDown("FreeCamera", "fly_up", KeyFrame(platform::KeyCode::KeyE)));
-        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera", "fly_down", KeyFrame(platform::KeyCode::KeyE)));
-        CHECK(ActionMap.IsContextActionDown("FreeCamera", "fly_down", KeyFrame(platform::KeyCode::KeyQ)));
-        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera", "fly_up", KeyFrame(platform::KeyCode::KeyQ)));
+        CHECK(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_up"_id, KeyFrame(platform::KeyCode::KeyE)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_down"_id, KeyFrame(platform::KeyCode::KeyE)));
+        CHECK(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_down"_id, KeyFrame(platform::KeyCode::KeyQ)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_up"_id, KeyFrame(platform::KeyCode::KeyQ)));
         for (const platform::KeyCode Key :
              {platform::KeyCode::Numpad9,
               platform::KeyCode::PageUp,
               platform::KeyCode::Numpad7,
               platform::KeyCode::PageDown}) {
-            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera", "fly_up", KeyFrame(Key)));
-            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera", "fly_down", KeyFrame(Key)));
+            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_up"_id, KeyFrame(Key)));
+            CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_down"_id, KeyFrame(Key)));
         }
-        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera", "fly_up", KeyFrame(platform::KeyCode::Space)));
-        CHECK_FALSE(ActionMap.IsContextActionDown("MissingContext", "fly_up", KeyFrame(platform::KeyCode::KeyE)));
-        CHECK(ActionMap.GetActiveContext() == "Default");
+        CHECK_FALSE(ActionMap.IsContextActionDown("FreeCamera"_id, "fly_up"_id, KeyFrame(platform::KeyCode::Space)));
+        CHECK_FALSE(ActionMap.IsContextActionDown("MissingContext"_id, "fly_up"_id, KeyFrame(platform::KeyCode::KeyE)));
+        CHECK(ActionMap.GetActiveContext() == "Default"_id);
     }
 
     // 1. Sub-deadzone stick noise must collapse to exact zero.
@@ -90,10 +92,10 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.ComputeKeyTransitions({});
 
     const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Frame1);
-    CHECK(FootResolved.ActiveContext == "Default");
+    CHECK(FootResolved.ActiveContext == "Default"_id);
     CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
-    CHECK(FootResolved.WasActionPressed("jump"));
-    CHECK(FootResolved.WasActionPressed("interact"));
+    CHECK(FootResolved.WasActionPressed("jump"_id));
+    CHECK(FootResolved.WasActionPressed("interact"_id));
 
     // Move keys alone produce the move vector (no analog input).
     platform::InputFrame KeyMoveFrame{};
@@ -106,23 +108,26 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
 
     // 3. Register a custom game-defined context ("CustomMount") via data-driven API & evaluate axes/actions.
     platform::InputContextBindings CustomContext{};
-    CustomContext.Actions["boost"] = {platform::KeyCode::KeyB, platform::KeyCode::GamepadEast};
+    CustomContext.Actions["boost"_id] = {platform::KeyCode::KeyB, platform::KeyCode::GamepadEast};
     platform::InputAxisBinding ForwardAxis{};
     ForwardAxis.UseRightTrigger = true;
     ForwardAxis.MinValue = 0.0f;
     ForwardAxis.MaxValue = 1.0f;
-    CustomContext.Axes["throttle"] = ForwardAxis;
+    CustomContext.Axes["throttle"_id] = ForwardAxis;
     platform::InputAxisBinding TurnAxis{};
     TurnAxis.UseLeftStickX = true;
     TurnAxis.UseSignedAxisCurve = true;
     TurnAxis.MinValue = -1.0f;
     TurnAxis.MaxValue = 1.0f;
-    CustomContext.Axes["turn"] = TurnAxis;
-    ActionMap.RegisterContext("CustomMount", std::move(CustomContext));
+    CustomContext.Axes["turn"_id] = TurnAxis;
+    ActionMap.RegisterContext("CustomMount"_id, std::move(CustomContext));
     // Sorted, so the DevTools Shortcuts window lists contexts in a stable order.
-    REQUIRE(ActionMap.ListContextNames() == std::vector<std::string>{"CustomMount", "Default", "FreeCamera", "Ui"});
+    REQUIRE(
+        ActionMap.ListContextNames() ==
+        std::vector<core::StringId>{"CustomMount"_id, "Default"_id, "FreeCamera"_id, "Ui"_id}
+    );
 
-    ActionMap.SetActiveContext("CustomMount");
+    ActionMap.SetActiveContext("CustomMount"_id);
     platform::InputFrame Frame2{};
     Frame2.Tick = 2;
     Frame2.DeltaSec = 1.0f / 60.0f;
@@ -133,26 +138,26 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame2.ComputeKeyTransitions({});
 
     const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Frame2);
-    CHECK(CustomResolved.ActiveContext == "CustomMount");
-    CHECK(CustomResolved.GetAxis("throttle") > 0.75f);
-    CHECK(CustomResolved.GetAxis("turn") < -0.45f);
-    CHECK(CustomResolved.IsActionDown("boost"));
+    CHECK(CustomResolved.ActiveContext == "CustomMount"_id);
+    CHECK(CustomResolved.GetAxis("throttle"_id) > 0.75f);
+    CHECK(CustomResolved.GetAxis("turn"_id) < -0.45f);
+    CHECK(CustomResolved.IsActionDown("boost"_id));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
 
     // 4. The "Ui" context: gameplay axes and the camera stop, ui_confirm routes.
-    ActionMap.SetActiveContext("Ui");
+    ActionMap.SetActiveContext("Ui"_id);
     platform::InputFrame Frame3 = Frame2;
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
     Frame3.ComputeKeyTransitions({});
     const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Frame3);
-    CHECK(UiBlocked.ActiveContext == "Ui");
-    CHECK(UiBlocked.GetAxis("throttle") == 0.0f);
-    CHECK(UiBlocked.GetAxis("turn") == 0.0f);
-    CHECK_FALSE(UiBlocked.IsActionDown("boost"));
-    CHECK(UiBlocked.WasActionPressed("ui_confirm"));
+    CHECK(UiBlocked.ActiveContext == "Ui"_id);
+    CHECK(UiBlocked.GetAxis("throttle"_id) == 0.0f);
+    CHECK(UiBlocked.GetAxis("turn"_id) == 0.0f);
+    CHECK_FALSE(UiBlocked.IsActionDown("boost"_id));
+    CHECK(UiBlocked.WasActionPressed("ui_confirm"_id));
     CHECK(UiBlocked.LookDelta.x == 0.0f);
-    ActionMap.SetActiveContext("CustomMount");
+    ActionMap.SetActiveContext("CustomMount"_id);
 
     // 5. Transactional live JSON patch & invalid rollback.
     const u64 PreviousRevision = ActionMap.GetRevision();
@@ -175,11 +180,11 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
                 {"max_value", 1.0f}}}}}}}}},
     };
     REQUIRE(ActionMap.PatchFromJson(ValidPatch));
-    CHECK(ActionMap.GetActiveContext() == "Default");
+    CHECK(ActionMap.GetActiveContext() == "Default"_id);
     CHECK(ActionMap.GetGamepadCurve().RadialDeadzone == Catch::Approx(0.18f));
 
     // 6. Verify arbitrary raw KeyCode bindings (KeyI, Digit1, Tab, Equals/Minus) evaluate and round-trip cleanly.
-    ActionMap.SetActiveContext("RpgMenu");
+    ActionMap.SetActiveContext("RpgMenu"_id);
     platform::InputFrame RawKeyFrame{};
     RawKeyFrame.Tick = 3;
     RawKeyFrame.DeltaSec = 1.0f / 60.0f;
@@ -188,18 +193,18 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     RawKeyFrame.SetKeyDown(platform::KeyCode::Equals, true);
     RawKeyFrame.ComputeKeyTransitions({});
     const platform::ResolvedInputActions RpgResolved = ActionMap.Evaluate(RawKeyFrame);
-    CHECK(RpgResolved.IsActionDown("inventory"));
-    CHECK(RpgResolved.WasActionPressed("inventory"));
-    CHECK(RpgResolved.WasActionPressed("choice_1"));
-    CHECK_FALSE(RpgResolved.IsActionDown("quick_menu"));
-    CHECK(RpgResolved.GetAxis("zoom") == Catch::Approx(1.0f));
+    CHECK(RpgResolved.IsActionDown("inventory"_id));
+    CHECK(RpgResolved.WasActionPressed("inventory"_id));
+    CHECK(RpgResolved.WasActionPressed("choice_1"_id));
+    CHECK_FALSE(RpgResolved.IsActionDown("quick_menu"_id));
+    CHECK(RpgResolved.GetAxis("zoom"_id) == Catch::Approx(1.0f));
 
     platform::InputActionMap RoundTripMap;
     REQUIRE(RoundTripMap.FromJson(ActionMap.ToJson()));
-    RoundTripMap.SetActiveContext("RpgMenu");
+    RoundTripMap.SetActiveContext("RpgMenu"_id);
     const platform::ResolvedInputActions RoundTripResolved = RoundTripMap.Evaluate(RawKeyFrame);
-    CHECK(RoundTripResolved.IsActionDown("inventory"));
-    CHECK(RoundTripResolved.GetAxis("zoom") == Catch::Approx(1.0f));
+    CHECK(RoundTripResolved.IsActionDown("inventory"_id));
+    CHECK(RoundTripResolved.GetAxis("zoom"_id) == Catch::Approx(1.0f));
 }
 
 TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][agent]") {
@@ -207,60 +212,60 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
 
     platform::InputActionMap ActionMap;
     platform::InputContextBindings VehicleContext{};
-    VehicleContext.Actions["handbrake"] = {platform::KeyCode::Space, platform::KeyCode::GamepadEast};
+    VehicleContext.Actions["handbrake"_id] = {platform::KeyCode::Space, platform::KeyCode::GamepadEast};
     platform::InputAxisBinding Throttle{};
     Throttle.PositiveKeys = {platform::KeyCode::KeyW};
     Throttle.UseRightTrigger = true;
     Throttle.MinValue = 0.0f;
     Throttle.MaxValue = 1.0f;
-    VehicleContext.Axes["throttle"] = Throttle;
+    VehicleContext.Axes["throttle"_id] = Throttle;
     platform::InputAxisBinding Steer{};
     Steer.PositiveKeys = {platform::KeyCode::KeyD};
     Steer.NegativeKeys = {platform::KeyCode::KeyA};
-    VehicleContext.Axes["steer"] = Steer;
-    ActionMap.RegisterContext("Vehicle", std::move(VehicleContext));
+    VehicleContext.Axes["steer"_id] = Steer;
+    ActionMap.RegisterContext("Vehicle"_id, std::move(VehicleContext));
 
     // Active context ("Default") wins; the binding is written into the frame.
     platform::InputFrame Frame{};
-    const core::Result<std::string> JumpContext = ActionMap.ApplyActionToFrame("jump", Frame);
+    const core::Result<core::StringId> JumpContext = ActionMap.ApplyActionToFrame("jump"_id, Frame);
     REQUIRE(JumpContext);
-    CHECK(*JumpContext == "Default");
+    CHECK(*JumpContext == "Default"_id);
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // A name only another context defines still resolves (staged before a context switch).
-    const core::Result<std::string> HandbrakeContext = ActionMap.ApplyActionToFrame("handbrake", Frame);
+    const core::Result<core::StringId> HandbrakeContext = ActionMap.ApplyActionToFrame("handbrake"_id, Frame);
     REQUIRE(HandbrakeContext);
-    CHECK(*HandbrakeContext == "Vehicle");
+    CHECK(*HandbrakeContext == "Vehicle"_id);
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     // Analog channel keeps fractional values; values are clamped to the axis range.
-    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 0.4f, Frame));
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle"_id, 0.4f, Frame));
     CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
     platform::InputFrame Clamped{};
-    REQUIRE(ActionMap.ApplyAxisToFrame("throttle", 3.0f, Clamped));
+    REQUIRE(ActionMap.ApplyAxisToFrame("throttle"_id, 3.0f, Clamped));
     CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
 
     // Digital-only axis falls back to the first positive / negative key.
     platform::InputFrame SteerFrame{};
-    REQUIRE(ActionMap.ApplyAxisToFrame("steer", -0.7f, SteerFrame));
+    REQUIRE(ActionMap.ApplyAxisToFrame("steer"_id, -0.7f, SteerFrame));
     CHECK(SteerFrame.IsKeyDown(platform::KeyCode::KeyA));
     CHECK_FALSE(SteerFrame.IsKeyDown(platform::KeyCode::KeyD));
 
-    ActionMap.SetActiveContext("Vehicle");
+    ActionMap.SetActiveContext("Vehicle"_id);
     const platform::ResolvedInputActions Resolved = ActionMap.Evaluate(Frame);
-    CHECK(Resolved.IsActionDown("handbrake"));
-    CHECK(Resolved.GetAxis("throttle") == Catch::Approx(0.4f));
+    CHECK(Resolved.IsActionDown("handbrake"_id));
+    CHECK(Resolved.GetAxis("throttle"_id) == Catch::Approx(0.4f));
     const plana::core::Json Last = ActionMap.InspectLastResolved();
     CHECK(Last["active_context"] == "Vehicle");
     CHECK(Last["axes"]["throttle"].AsF32().value_or(0.0f) == Catch::Approx(0.4f));
 
     // Unknown names fail and list what exists.
     platform::InputFrame Untouched{};
-    const core::Result<std::string> UnknownAction = ActionMap.ApplyActionToFrame("teleport", Untouched);
+    const core::Result<core::StringId> UnknownAction = ActionMap.ApplyActionToFrame("teleport"_id, Untouched);
     REQUIRE_FALSE(UnknownAction);
     CHECK(UnknownAction.error().Code == core::ErrorCode::NotFound);
     CHECK(UnknownAction.error().Message.find("Vehicle:handbrake") != std::string::npos);
-    const core::Result<std::string> UnknownAxis = ActionMap.ApplyAxisToFrame("altitude", 1.0f, Untouched);
+    const core::Result<core::StringId> UnknownAxis = ActionMap.ApplyAxisToFrame("altitude"_id, 1.0f, Untouched);
     REQUIRE_FALSE(UnknownAxis);
     CHECK(UnknownAxis.error().Code == core::ErrorCode::NotFound);
     CHECK(UnknownAxis.error().Message.find("Vehicle:throttle") != std::string::npos);
@@ -519,30 +524,30 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
 
     plana::platform::InputActionMap ActionMap;
     plana::platform::InputContextBindings Mount{};
-    Mount.Actions["boost"] = {plana::platform::KeyCode::KeyB};
+    Mount.Actions["boost"_id] = {plana::platform::KeyCode::KeyB};
     plana::platform::InputAxisBinding Throttle{};
     Throttle.UseRightTrigger = true;
-    Mount.Axes["throttle"] = Throttle;
-    ActionMap.RegisterContext("Mount", std::move(Mount));
+    Mount.Axes["throttle"_id] = Throttle;
+    ActionMap.RegisterContext("Mount"_id, std::move(Mount));
 
     const plana::platform::ResolvedInputActions Resolved = ActionMap.Evaluate(plana::platform::InputFrame{});
     // Names of an inactive context are known: they read as released / 0 without an assert.
-    CHECK_FALSE(Resolved.IsActionDown("boost"));
-    CHECK(Resolved.GetAxis("throttle") == 0.0f);
-    CHECK_FALSE(Resolved.WasActionPressed("jump"));
+    CHECK_FALSE(Resolved.IsActionDown("boost"_id));
+    CHECK(Resolved.GetAxis("throttle"_id) == 0.0f);
+    CHECK_FALSE(Resolved.WasActionPressed("jump"_id));
     CHECK(Messages.empty());
 
     // A typo is reported instead of silently reading as released / 0.
-    CHECK_FALSE(Resolved.IsActionDown("bost"));
-    CHECK(Resolved.GetAxis("throtle") == 0.0f);
+    CHECK_FALSE(Resolved.IsActionDown("bost"_id));
+    CHECK(Resolved.GetAxis("throtle"_id) == 0.0f);
     REQUIRE(Messages.size() == 2u);
     CHECK(Messages[0].find("bost") != std::string::npos);
     CHECK(Messages[1].find("throtle") != std::string::npos);
 
     // A Hot Reload of the bindings file keeps contexts registered from code (a game's context never vanishes).
     REQUIRE(ActionMap.FromJson(plana::core::Json{{"contexts", plana::core::Json::MakeObject()}}));
-    CHECK(ActionMap.HasContext("Mount"));
-    CHECK(ActionMap.HasContext("Default"));
+    CHECK(ActionMap.HasContext("Mount"_id));
+    CHECK(ActionMap.HasContext("Default"_id));
 
     plana::core::ResetAssertionHandler();
 #else

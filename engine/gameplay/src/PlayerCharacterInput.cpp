@@ -66,17 +66,17 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             }
         }
         MoveIntent->MoveInput = Input.MoveVector;
-        MoveIntent->Crouch = Input.IsActionDown("crouch");
+        MoveIntent->Crouch = Input.IsActionDown("crouch"_id);
         // The capsule in use is last tick's (physics switches it after this system).
         const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
         if (CharacterRun != nullptr && CharacterRun->UsingCrouchShape) {
             MoveIntent->MoveSpeedMps = Control->CrouchSpeedMps;
-        } else if (Input.IsActionDown("sprint")) {
+        } else if (Input.IsActionDown("sprint"_id)) {
             MoveIntent->MoveSpeedMps = Control->SprintSpeedMps;
         } else {
             MoveIntent->MoveSpeedMps = Control->WalkSpeedMps;
         }
-        if (Input.WasActionPressed("jump")) {
+        if (Input.WasActionPressed("jump"_id)) {
             World.SendRequest(physics::CharacterJumpRequest{.Target = World.MakeRef(Entity)});
         }
     });

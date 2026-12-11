@@ -54,7 +54,7 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
     Self->Particles.Clear();
-    Self->InputActions.SetActiveContext("Default");
+    Self->InputActions.SetActiveContext(platform::DefaultInputContext);
     Self->SceneEdits.Clear();
     Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
@@ -231,7 +231,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
     Self->Particles.Clear();
-    Self->InputActions.SetActiveContext("Default");
+    Self->InputActions.SetActiveContext(platform::DefaultInputContext);
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;

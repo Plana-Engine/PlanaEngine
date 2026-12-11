@@ -21,6 +21,8 @@
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
+using plana::operator""_id;
+
 // Game rules belong to game modules: an engine Runtime without one never runs game logic, and a game's own
 // input contexts decide what the character reads.
 
@@ -45,14 +47,14 @@ TEST_CASE(
 
         bool OnInitialize(gameplay::GameModuleContext& Context) override {
             platform::InputContextBindings Bindings{};
-            Bindings.Actions["inventory"] = {platform::KeyCode::KeyI};
-            Bindings.Actions["choice_1"] = {platform::KeyCode::Digit1};
-            Context.InputContexts.RegisterContext("Dialogue", std::move(Bindings));
+            Bindings.Actions["inventory"_id] = {platform::KeyCode::KeyI};
+            Bindings.Actions["choice_1"_id] = {platform::KeyCode::Digit1};
+            Context.InputContexts.RegisterContext("Dialogue"_id, std::move(Bindings));
             return true;
         }
 
         void OnSceneLoaded(gameplay::GameModuleContext& Context) override {
-            Context.InputContexts.SetActiveContext("Dialogue");
+            Context.InputContexts.SetActiveContext("Dialogue"_id);
         }
 
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
@@ -76,8 +78,8 @@ TEST_CASE(
                 World.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
                     const platform::ResolvedInputActions& Input =
                         World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
-                    SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory");
-                    SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1");
+                    SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory"_id);
+                    SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1"_id);
                 });
             });
         }
@@ -333,6 +335,6 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     CHECK(Twice.error().Message == "system 'stage_game.tick' is already registered");
 
     gameplay::PlayerInputs Inputs{};
-    Inputs.Slots[2].ActiveContext = "Driving";
-    CHECK(Inputs.ForPlayer(gameplay::PlayerComponent{.Slot = 2}).ActiveContext == "Driving");
+    Inputs.Slots[2].ActiveContext = "Driving"_id;
+    CHECK(Inputs.ForPlayer(gameplay::PlayerComponent{.Slot = 2}).ActiveContext == "Driving"_id);
 }

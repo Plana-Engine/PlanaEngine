@@ -9,24 +9,24 @@
 
 namespace plana::gameplay {
 
-void GameInputContexts::RegisterContext(std::string Name, platform::InputContextBindings Bindings) {
+void GameInputContexts::RegisterContext(core::StringId Name, platform::InputContextBindings Bindings) {
     if (Map != nullptr) {
-        Map->RegisterContext(std::move(Name), std::move(Bindings));
+        Map->RegisterContext(Name, std::move(Bindings));
     }
 }
 
-bool GameInputContexts::HasContext(std::string_view Name) const {
+bool GameInputContexts::HasContext(core::StringId Name) const {
     return Map != nullptr && Map->HasContext(Name);
 }
 
-void GameInputContexts::SetActiveContext(std::string_view Name) {
+void GameInputContexts::SetActiveContext(core::StringId Name) {
     if (Map != nullptr) {
         Map->SetActiveContext(Name);
     }
 }
 
-std::string GameInputContexts::GetActiveContext() const {
-    return Map != nullptr ? Map->GetActiveContext() : std::string{};
+core::StringId GameInputContexts::GetActiveContext() const {
+    return Map != nullptr ? Map->GetActiveContext() : core::StringId{};
 }
 
 GameSystemRegistrar::GameSystemRegistrar(

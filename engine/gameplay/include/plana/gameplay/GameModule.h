@@ -46,10 +46,11 @@ public:
     explicit GameInputContexts(platform::InputActionMap& InMap) noexcept
         : Map(&InMap) {}
 
-    void RegisterContext(std::string Name, platform::InputContextBindings Bindings);
-    [[nodiscard]] bool HasContext(std::string_view Name) const;
-    void SetActiveContext(std::string_view Name);
-    [[nodiscard]] std::string GetActiveContext() const;
+    void RegisterContext(core::StringId Name, platform::InputContextBindings Bindings);
+    [[nodiscard]] bool HasContext(core::StringId Name) const;
+    void SetActiveContext(core::StringId Name);
+    // The empty id without an input map.
+    [[nodiscard]] core::StringId GetActiveContext() const;
 
 private:
     platform::InputActionMap* Map = nullptr;

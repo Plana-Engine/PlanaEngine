@@ -5,14 +5,13 @@
 // Consecutive ticks with the same input and time are stored once with a count, in memory and in the file.
 // File format and replay rules: ARCHITECTURE 3.6 (Input Replay).
 
-#include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 
@@ -55,7 +54,7 @@ private:
         f64 SimDeltaSec = 0.0;
         core::Vec2 MoveVector{0.0f, 0.0f};
         core::Vec2 LookDelta{0.0f, 0.0f};
-        u32 Context = 0;
+        core::StringId Context;
         bool UiOverlayActive = false;
         // Ranges of NameList (held and pressed action names) and AxisList.
         u32 FirstDown = 0;
@@ -66,25 +65,22 @@ private:
         u32 AxisCount = 0;
     };
 
-    [[nodiscard]] u32 InternName(const std::string& Name);
-    // Fills the Pending* lists and PendingRun (without ranges) from one tick, names sorted by index.
+    // Fills the Pending* lists and PendingRun (without ranges) from one tick, names sorted by id.
     void StagePending(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     [[nodiscard]] bool PendingEqualsLastRun() const;
     void PushPendingRun(u64 Count);
 
-    std::vector<std::string> Names;
-    std::unordered_map<std::string, u32> NameIndices;
     std::vector<Run> Runs;
-    std::vector<u32> NameList;
-    std::vector<std::pair<u32, f32>> AxisList;
+    std::vector<core::StringId> NameList;
+    std::vector<std::pair<core::StringId, f32>> AxisList;
     u64 TickCount = 0;
     u64 MaxTickCount = 0;
 
     // Scratch for Append, kept to avoid allocating every tick.
     Run PendingRun{};
-    std::vector<u32> PendingDown;
-    std::vector<u32> PendingPressed;
-    std::vector<std::pair<u32, f32>> PendingAxes;
+    std::vector<core::StringId> PendingDown;
+    std::vector<core::StringId> PendingPressed;
+    std::vector<std::pair<core::StringId, f32>> PendingAxes;
 };
 
 }  // namespace plana::runtime

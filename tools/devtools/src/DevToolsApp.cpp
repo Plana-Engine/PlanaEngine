@@ -1723,7 +1723,7 @@ struct DevToolsSession::ImplState {
                 const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    RuntimePtr->GetInputActionMap().GetActiveContext().c_str(),
+                    std::string(RuntimePtr->GetInputActionMap().GetActiveContext().GetText()).c_str(),
                     PhysicsRef.GetActiveBodyCount(),
                     PhysicsRef.GetTotalBodyCount(),
                     PhysicsRef.GetLastStepContactCount()
