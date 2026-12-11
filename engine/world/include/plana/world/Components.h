@@ -430,6 +430,26 @@ struct SpotLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Projected decal: a texture laid onto the surfaces inside a box around the entity (SizeM along local +X, +Y and Z),
+// projected along local -Z with the image's top toward local +Y. Where its alpha covers, the texture's color times
+// Color replaces the surface's base color (scaled by Opacity), and RoughnessBlend moves the surface's roughness toward
+// Roughness (wet or polished patches). Surfaces turned away from the projection fade out between FadeStartAngleDeg
+// and FadeEndAngleDeg. A higher SortOrder lies on top; equal orders keep entity order.
+struct DecalComponent {
+    bool Enabled = true;
+    std::string BaseColorTexturePath;
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Opacity = 1.0f;
+    f32 Roughness = 0.5f;
+    f32 RoughnessBlend = 0.0f;
+    core::Vec3 SizeM{1.0f, 1.0f, 0.5f};
+    core::Degrees FadeStartAngleDeg{60.0f};
+    core::Degrees FadeEndAngleDeg{80.0f};
+    i32 SortOrder = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Box reflection / light probe: captures the static scene around the entity position into cubemaps, which replace
 // the sky IBL for diffuse and specular light inside the box (box-projected reflections, fading out over
 // BlendDistanceM at the box faces). The box is axis-aligned; entity rotation and scale are ignored. Characters are

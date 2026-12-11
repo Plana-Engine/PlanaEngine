@@ -123,6 +123,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::EnvironmentComponent,
         world::PointLightComponent,
         world::SpotLightComponent,
+        world::DecalComponent,
         world::ReflectionProbeComponent,
         physics::ColliderComponent,
         physics::RigidBodyComponent,

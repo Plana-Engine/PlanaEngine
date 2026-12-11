@@ -93,6 +93,18 @@ if(EXISTS "${_plana_default_gltf}")
         "${CMAKE_SOURCE_DIR}/content/models/pbr_material_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/*"
     )
+    # Engine sample decal textures (content/decals/<name>.png -> cooked key engine://decals/<name>).
+    file(GLOB _plana_decal_textures "${CMAKE_SOURCE_DIR}/content/decals/*.png")
+    set(_plana_decal_texture_commands "")
+    foreach(_plana_decal_texture IN LISTS _plana_decal_textures)
+        get_filename_component(_plana_decal_texture_name "${_plana_decal_texture}" NAME_WE)
+        list(APPEND _plana_decal_texture_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_decal_texture}"
+                --output "${_plana_cooked_dir}"
+                --prefix "engine://decals/${_plana_decal_texture_name}"
+        )
+    endforeach()
     # Engine particle textures (content/particles/textures/<name>.png -> cooked key engine://particles/textures/<name>).
     file(GLOB _plana_particle_textures "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
     set(_plana_particle_texture_commands "")
@@ -169,6 +181,7 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_stage_timeline_vmd}"
             --model "${_plana_stage_timeline_rig}"
             --output "${_plana_cooked_dir}"
+        ${_plana_decal_texture_commands}
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
         ${_plana_light_profile_commands}
@@ -189,6 +202,7 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_stage_timeline_vmd}"
             "${_plana_stage_timeline_rig}"
             ${_plana_default_gltf_deps}
+            ${_plana_decal_textures}
             ${_plana_particle_textures}
             ${_plana_light_cookies}
             ${_plana_light_profiles}

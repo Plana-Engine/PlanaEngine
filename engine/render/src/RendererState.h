@@ -793,6 +793,17 @@ struct Renderer::ImplState {
     };
     LightClusterState LightClusters{};
 
+    // Projected decals of this frame (DecalPlan.h order), binned into the local light cluster grid.
+    struct DecalState {
+        LightClusterResult ClusterScratch{};
+        std::vector<GpuDecal> CpuDecals;
+        std::vector<LightClusterSphere> CpuSpheres;
+        RingStorageBuffer<FrameRingSlots> DecalRing;
+        RingStorageBuffer<FrameRingSlots> ClusterGridRing;
+        RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+    };
+    DecalState Decals{};
+
     // Volumetric fog: froxel in-scatter (ping-pong history) + integrated volume, per-frame params ring, spot beams.
     struct VolumetricFogState {
         std::array<rhi::BufferHandle, 2> FogScatter{};
@@ -1011,6 +1022,8 @@ struct Renderer::ImplState {
     // Builds the camera-relative light list and its clusters for this frame and fills the Globals light block.
     // No local lights: LocalLightCount stays 0 and nothing is uploaded.
     [[nodiscard]] bool PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
+    // After PrepareLocalLights (same cluster grid): uploads this frame's decals and sets the Globals decal block.
+    [[nodiscard]] bool PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals);
 
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
     void ReadParticleLiveCounts(u32 RingSlot);

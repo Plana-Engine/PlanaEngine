@@ -288,6 +288,37 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DecalComponent>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const world::DecalComponent& Decal) {
+            const core::Vec3 HalfExtents = glm::abs(Decal.SizeM * TickTransform.Scale) * 0.5f;
+            if (!Decal.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
+                return;
+            }
+            const world::GlobalTransformComponent Transform = ResolveDrawTransform(Context, Entity, TickTransform);
+            const core::Degrees FadeEnd = std::clamp(Decal.FadeEndAngleDeg, core::Degrees{0.0f}, core::Degrees{90.0f});
+            const core::Degrees FadeStart = std::min(std::max(Decal.FadeStartAngleDeg, core::Degrees{0.0f}), FadeEnd);
+            Scene.Decals.push_back(
+                render::RenderDecal{
+                    .WorldPosition = Transform.Position,
+                    .Right = Transform.GetRight(),
+                    .Up = Transform.GetUp(),
+                    .Forward = Transform.GetForward(),
+                    .HalfExtentsM = HalfExtents,
+                    .BaseColorTexturePath = Decal.BaseColorTexturePath,
+                    .Color = glm::max(Decal.Color, core::Vec3{0.0f}),
+                    .Opacity = std::clamp(Decal.Opacity, 0.0f, 1.0f),
+                    .Roughness = std::clamp(Decal.Roughness, 0.0f, 1.0f),
+                    .RoughnessBlend = std::clamp(Decal.RoughnessBlend, 0.0f, 1.0f),
+                    .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
+                    .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
+                    .SortOrder = Decal.SortOrder,
+                    .EntityId = Entity.Pack64(),
+                }
+            );
+        }
+    );
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::ReflectionProbeComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,

@@ -145,6 +145,30 @@ struct RenderLocalLight {
     u64 EntityId = 0;
 };
 
+// Projected decal extracted from DecalComponent (enabled, with a box of non-zero size). The box is centered on
+// WorldPosition with HalfExtentsM along Right, Up and Forward; the base color texture is projected along Forward with
+// its top toward Up.
+struct RenderDecal {
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
+    // Unit world-space axes of the box (entity local +X, +Y and -Z).
+    core::Vec3 Right = core::Axis::Right;
+    core::Vec3 Up = core::Axis::Up;
+    core::Vec3 Forward = core::Axis::Forward;
+    core::Vec3 HalfExtentsM{0.5f, 0.5f, 0.25f};
+    // Cooked texture key; empty = the decal covers its whole box with Color.
+    std::string BaseColorTexturePath;
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 Opacity = 1.0f;
+    f32 Roughness = 0.5f;
+    f32 RoughnessBlend = 0.0f;
+    // Cosines of the angle between a surface's normal and the way back toward the decal where it starts and ends
+    // fading.
+    f32 CosFadeStart = 0.5f;
+    f32 CosFadeEnd = 0.17f;
+    i32 SortOrder = 0;
+    u64 EntityId = 0;
+};
+
 // Most keys of a particle size curve or color gradient (particles::ParticleCurveMaxKeys).
 inline constexpr usize RenderParticleCurveMaxKeys = 8;
 
@@ -255,6 +279,8 @@ struct RenderScene {
     std::vector<RenderLocalLight> LocalLights;
     RenderLocalLightSettings LocalLightSettings{};
     RenderVolumetricSettings Volumetrics{};
+    std::vector<RenderDecal> Decals;
+    RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PreviousBoneMatrices;

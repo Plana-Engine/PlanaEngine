@@ -673,8 +673,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.RunScreenReflections ? Targets.ScreenReflectionBindless[1] : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
     OrderTransparentRuns(F);
-    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) ||
-        !PrepareParticles(Camera, RingSlot)) {
+    if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
+        !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
     // After PrepareParticles, which decides whether the mesh particle instances get filled in this frame.

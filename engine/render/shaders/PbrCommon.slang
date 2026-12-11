@@ -270,6 +270,11 @@ public struct GpuSceneGlobals {
     public uint FogIntegratedBindless;
     public uint FogReserved0;
     public uint FogReserved1;
+    // Clustered decals (Decals.slang): same cluster grid as the local lights. DecalCount == 0 skips decals.
+    public uint DecalBufferBindless;
+    public uint DecalClusterGridBindless;
+    public uint DecalClusterIndexBindless;
+    public uint DecalCount;
 };
 
 // Matches GpuOcclusionCullParams in RendererGpuTypes.h: per-frame inputs of OcclusionCulling.slang.
@@ -311,6 +316,17 @@ public struct GpuLocalLight {
     public float4 CookieRightAndTexture;
     // x = IES profile bindless texture index + 1 (0 = no profile), yzw unused
     public float4 IesProfile;
+};
+
+// Matches GpuDecal in RendererGpuTypes.h (96 bytes). Positions are camera-relative; each axis is divided by the box's
+// half size along it.
+public struct GpuDecal {
+    public float4 RightAndTexture; // xyz = +X / half width, w = base color bindless index + 1 (0 = whole box)
+    public float4 Up;              // xyz = +Y / half height
+    public float4 Forward;         // xyz = projection direction / half depth
+    public float4 Center;          // xyz = box center
+    public float4 ColorAndOpacity;
+    public float4 Params;          // x = roughness, y = roughness blend, z = cos fade start, w = cos fade end
 };
 
 // Matches GpuLocalShadow in RendererGpuTypes.h (80 bytes).

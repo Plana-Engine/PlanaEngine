@@ -181,6 +181,9 @@ void Renderer::Shutdown() {
     Impl->Shadows.LocalShadowViews.clear();
     Impl->LightClusters.ClusterGridRing.Reset();
     Impl->LightClusters.ClusterIndexRing.Reset();
+    Impl->Decals.DecalRing.Reset();
+    Impl->Decals.ClusterGridRing.Reset();
+    Impl->Decals.ClusterIndexRing.Reset();
     Impl->VolumetricFog.FogParamsRing.Reset();
     Impl->VolumetricFog.FogScatter = {};
     Impl->VolumetricFog.FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
