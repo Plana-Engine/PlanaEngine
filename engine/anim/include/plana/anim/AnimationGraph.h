@@ -151,7 +151,7 @@ public:
     // the store keeps its previous profiles then. A missing file is NotFound.
     [[nodiscard]] core::Result<void> LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
     [[nodiscard]] core::Result<void> FromJsonText(std::string_view JsonText);
-    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+    core::Result<void> SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
     // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
     [[nodiscard]] core::Json ToJson() const;
 

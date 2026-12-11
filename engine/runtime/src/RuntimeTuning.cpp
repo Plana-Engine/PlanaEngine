@@ -84,10 +84,7 @@ void Runtime::RegisterCoreTuningDomains() {
         };
         SpringBoneEntry.SaveToFileFunction =
             [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) -> core::Result<void> {
-            if (!Self->Animation.GetSpringBoneTuning().SaveToFile(VfsRef, Path)) {
-                return core::Fail(core::ErrorCode::IoFailed, "failed saving spring_bone tuning");
-            }
-            return {};
+            return Self->Animation.GetSpringBoneTuning().SaveToFile(VfsRef, Path);
         };
         SpringBoneEntry.ResetToDefaultsFunction = [this]() {
             Self->Animation.GetSpringBoneTuning().ResetDefaults();

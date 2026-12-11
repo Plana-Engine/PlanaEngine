@@ -66,7 +66,7 @@ public:
     [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
     [[nodiscard]] bool FromJsonText(std::string_view JsonText);
     [[nodiscard]] core::Result<void> FromJson(const core::Json& Root);
-    [[nodiscard]] bool SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
+    core::Result<void> SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
 
     // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
     [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& Patch);

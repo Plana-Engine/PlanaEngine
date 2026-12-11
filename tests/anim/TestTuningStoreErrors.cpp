@@ -48,6 +48,13 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
     CHECK(Bad.error().Code == plana::core::ErrorCode::InvalidData);
     CHECK_THAT(Bad.error().Message, ContainsSubstring("engine://config/bad_graph.json: "));
 
+    // Saving goes through a mount; a path that names none is refused.
+    REQUIRE(Store.SaveToFile(Vfs, "engine://config/saved_graph.json"));
+    CHECK(Vfs.Exists("engine://config/saved_graph.json"));
+    const plana::core::Result<void> Unmounted = Store.SaveToFile(Vfs, "saved_graph.json");
+    REQUIRE_FALSE(Unmounted);
+    CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
+
     CHECK_THAT(GraphRefusal("{ not json"), ContainsSubstring("not valid JSON"));
     CHECK_THAT(
         GraphRefusal(R"({"profiles": {"default": {"locomotion_blend_space_2d": 3}}})"),
@@ -125,6 +132,14 @@ TEST_CASE("Spring bone tuning refuses bad values and names the key", "[anim][spr
     );
 
     plana::anim::SpringBoneTuningStore Store;
+    const plana::test::ScopedTemporaryDirectory Folder("spring_bone_files");
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    REQUIRE(Store.SaveToFile(Vfs, "engine://config/spring_bone.json"));
+    const plana::core::Result<void> Unmounted = Store.SaveToFile(Vfs, "spring_bone.json");
+    REQUIRE_FALSE(Unmounted);
+    CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
+
     const plana::core::Result<void> NotObject = Store.FromJson(Json::MakeArray());
     REQUIRE_FALSE(NotObject);
     CHECK_THAT(NotObject.error().Message, ContainsSubstring("root must be a JSON object"));

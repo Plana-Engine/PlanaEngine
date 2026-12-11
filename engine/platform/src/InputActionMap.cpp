@@ -687,8 +687,9 @@ core::Result<void> InputActionMap::LoadFromFile(const VirtualFileSystem& Vfs, st
 }
 
 core::Result<void> InputActionMap::SaveToFile(VirtualFileSystem& Vfs, std::string_view LogicalOrPhysicalPath) const {
-    if (!Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()))) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("failed writing '{}'", LogicalOrPhysicalPath));
+    if (core::Result<void> Written = Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(ToJson()));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("input bindings"));
     }
     return {};
 }

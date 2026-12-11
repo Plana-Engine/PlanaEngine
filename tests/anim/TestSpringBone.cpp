@@ -1572,6 +1572,8 @@ TEST_CASE(
     const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("spring_bone");
     REQUIRE(Domain != nullptr);
     CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
+    REQUIRE(Domain->SaveToFileFunction);
+    CHECK(Domain->SaveToFileFunction(Engine.GetVfs(), "engine://config/spring_bone_saved.json"));
     const anim::SpringBoneTuningStore& Store = Engine.GetAnimationEngine().GetSpringBoneTuning();
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));

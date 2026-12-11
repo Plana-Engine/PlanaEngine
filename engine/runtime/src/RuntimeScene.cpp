@@ -158,11 +158,10 @@ core::Result<void> Runtime::SaveScene(
     }
     std::vector<world::PrefabPatchBack> Prefabs = *std::move(Taken);
     for (const world::PrefabPatchBack& Patch : Prefabs) {
-        if (!Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile))) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("failed to write prefab file '{}'", Patch.Prefab.GetPath())
-            );
+        if (core::Result<void> Written =
+                Self->Vfs.WriteTextAtomic(Patch.Prefab.GetPath(), core::ToCanonicalJsonText(Patch.NewFile));
+            !Written) {
+            return core::Fail(std::move(Written).error().WithContext("prefab"));
         }
         if (core::Result<void> Reloaded =
                 Self->ActiveWorld.GetPrefabs().Reload(Self->ActiveWorld, Patch.Prefab, Patch.NewFile);
@@ -174,11 +173,9 @@ core::Result<void> Runtime::SaveScene(
 
     std::vector<core::Uuid> Skipped;
     Self->SceneEdits.ApplyTo(Root, Skipped);
-    if (!Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root))) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("failed to write scene file '{}'", LogicalOrPhysicalPath)
-        );
+    if (core::Result<void> Written = Self->Vfs.WriteTextAtomic(LogicalOrPhysicalPath, core::ToCanonicalJsonText(Root));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("scene"));
     }
     const bool SavedToLoadedFile = !LoadedPath.empty() &&
         (LoadedPath == LogicalOrPhysicalPath ||

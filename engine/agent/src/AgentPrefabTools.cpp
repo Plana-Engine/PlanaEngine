@@ -355,8 +355,10 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     if (UndoJournal != nullptr) {
         UndoJournal->BeforePrefabFileWrite(Physical);
     }
-    if (!TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab))) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("could not write '{}'", PathText));
+    if (core::Result<void> Written =
+            TargetRuntime.GetVfs().WriteTextAtomic(PathText, core::ToCanonicalJsonText(Prefab));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
     // The file must read back as a valid prefab before the selection becomes an instance of it.
     if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, Spawn.Prefab); !ReadBack) {
