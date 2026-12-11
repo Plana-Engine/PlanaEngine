@@ -71,12 +71,13 @@ f64 MeasureUpdateMs(ui::UiWorld& Ui) {
     return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
 }
 
-// Budget: 1.5x the best of several runs measured on the reference PC (Windows Release: first layout 1.8 ms, frame
-// with nothing changed 0.5 ms, frame after 50 panels changed width 1.2 ms). Checked only in optimized builds: Debug and
-// sanitizer builds run many times slower and only log their times.
-constexpr f64 FirstLayoutBudgetMs = 1.8 * 1.5;
-constexpr f64 UnchangedFrameBudgetMs = 0.5 * 1.5;
-constexpr f64 ChangedFrameBudgetMs = 1.2 * 1.5;
+// Budget: 1.5x the slowest time seen on a CI Windows runner (hosted runners differ about 2x from run to run: first
+// layout 1.8 to 3.2 ms, frame with nothing changed 0.5 to 1.0 ms, frame after 50 panels changed width 1.2 to 2.1 ms).
+// Losing Yoga's cache or redoing the tree every frame costs several times more, which this still catches. Checked only
+// in optimized builds: Debug and sanitizer builds run many times slower and only log their times.
+constexpr f64 FirstLayoutBudgetMs = 3.2 * 1.5;
+constexpr f64 UnchangedFrameBudgetMs = 1.0 * 1.5;
+constexpr f64 ChangedFrameBudgetMs = 2.1 * 1.5;
 
 }  // namespace
 
