@@ -24,10 +24,13 @@ inline constexpr u32 MaxPlayerSlots = 4;
 // character dies, respawns or is swapped, game code points Controlled at the new one, and the player's input, camera
 // and game-wide progress stay with the player. Slot 0 is this machine's keyboard, mouse and pad; the other slots get
 // their input from Runtime::SubmitPlayerInput (another pad, the network, an agent). A game reads a player's input with
-// PlayerInputs::ForPlayer(Player).
+// PlayerInputs::ForPlayer(Player). Runtime only: no scene holds a Player; the engine makes one when the player joins
+// (plana/gameplay/PlayerSpawn.h).
 struct PlayerComponent {
     u32 Slot = 0;
-    // Unset while the player steers nothing (dead and waiting, in a menu, spectating).
+    // The entity the player steers. "Controls nothing" has one meaning: Resolve(Controlled) is invalid, whether the ref
+    // is unset or names a despawned entity (dead and waiting, in a menu, spectating). Readers always go through
+    // Resolve; none checks IsSet() on its own.
     world::EntityRef Controlled{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -49,6 +52,7 @@ struct PlayerInputs {
     }
 };
 
+// Player and PlayerStart (plana/gameplay/PlayerSpawn.h).
 void RegisterPlayerComponents(world::World& TargetWorld);
 
 // The player (PlayerComponent) whose Controlled is Entity; an invalid id when no player steers it. With two players
@@ -62,6 +66,19 @@ template <typename SourceType>
     }
     SourceWorld.template Each<PlayerComponent>([&](world::EntityId PlayerEntity, const PlayerComponent& Player) {
         if (!Found.IsValid() && SourceWorld.Resolve(Player.Controlled) == Entity) {
+            Found = PlayerEntity;
+        }
+    });
+    return Found;
+}
+
+// The Player of Slot; an invalid id while that slot has not joined. SourceWorld is a World or a system view that
+// reads PlayerComponent.
+template <typename SourceType>
+[[nodiscard]] world::EntityId FindPlayerOfSlot(const SourceType& SourceWorld, u32 Slot) {
+    world::EntityId Found{};
+    SourceWorld.template Each<PlayerComponent>([&](world::EntityId PlayerEntity, const PlayerComponent& Player) {
+        if (!Found.IsValid() && Player.Slot == Slot) {
             Found = PlayerEntity;
         }
     });

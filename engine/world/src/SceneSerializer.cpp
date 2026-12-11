@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -106,11 +107,57 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
 
 [[nodiscard]] core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity, const std::string& UuidText) {
     core::Json Full = SourceWorld.SerializeEntity(Entity);
+    core::Json Components = SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"]);
+    SceneSerializer::ClearRuntimeLinks(SourceWorld, Components);
     return core::Json{
         {"uuid", UuidText},
         {"name", Full.StringOr("name")},
-        {"components", SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"])},
+        {"components", std::move(Components)},
     };
+}
+
+// Replaces every string in Value that is one of RuntimeUuids with the unset Uuid. Links are reflected as Uuid strings
+// (FieldCodec<EntityRef>), and no other field holds a string equal to a live entity's Uuid.
+void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& RuntimeUuids, const std::string& Unset) {
+    if (const std::string* Text = Value.AsString(); Text != nullptr) {
+        if (RuntimeUuids.contains(*Text)) {
+            Value = Unset;
+        }
+        return;
+    }
+    for (core::Json& Element : Value.Elements()) {
+        ClearLinksIn(Element, RuntimeUuids, Unset);
+    }
+    std::vector<std::string> Keys;
+    for (const auto& [Key, Member] : std::as_const(Value).Members()) {
+        Keys.push_back(Key);
+    }
+    for (const std::string& Key : Keys) {
+        ClearLinksIn(Value[Key], RuntimeUuids, Unset);
+    }
+}
+
+// A scene entry's components may not hold a runtime-only component (a Player): the engine makes those while the game
+// runs.
+[[nodiscard]] core::Result<void> CheckNoRuntimeOnlyComponents(
+    const World& Registry,
+    const core::Uuid& Id,
+    const core::Json& Components
+) {
+    for (const core::TypeDescriptor* Description : Registry.GetRegisteredComponents()) {
+        if (Description->RuntimeOnly && Components.Contains(Description->Name)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "entity {} holds the runtime-only component {}, which the engine makes while the game runs and "
+                    "a scene never holds; run scripts/migrate_scenes.py on the scene",
+                    Id.ToString(),
+                    Description->Name
+                )
+            );
+        }
+    }
+    return {};
 }
 
 [[nodiscard]] bool IsInstanceRootComponent(std::string_view ComponentName) {
@@ -177,7 +224,7 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     std::vector<SortedEntityRecord> Sorted;
     Sorted.reserve(Alive.size());
     for (const EntityId Entity : Alive) {
-        if (InstanceMembers.contains(SourceWorld.GetUuid(Entity))) {
+        if (InstanceMembers.contains(SourceWorld.GetUuid(Entity)) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
             continue;
         }
         Sorted.push_back(
@@ -206,6 +253,16 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
     }
     Root["entities"] = std::move(EntitiesArray);
     return Root;
+}
+
+void SceneSerializer::ClearRuntimeLinks(const World& SourceWorld, core::Json& Components) {
+    std::unordered_set<std::string> RuntimeUuids;
+    SourceWorld.Each<RuntimeSpawnedComponent>([&](EntityId Entity, const RuntimeSpawnedComponent& /*Marker*/) {
+        RuntimeUuids.insert(SourceWorld.GetUuid(Entity).ToString());
+    });
+    if (!RuntimeUuids.empty()) {
+        ClearLinksIn(Components, RuntimeUuids, core::Uuid{}.ToString());
+    }
 }
 
 core::Json SceneSerializer::SceneComponentsOf(
@@ -254,6 +311,9 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             );
         }
         if (core::Result<void> Checked = CheckInstanceRootEntry(Entry.Id, *Entry.Components); !Checked) {
+            return Checked;
+        }
+        if (core::Result<void> Checked = CheckNoRuntimeOnlyComponents(Staging, Entry.Id, *Entry.Components); !Checked) {
             return Checked;
         }
 

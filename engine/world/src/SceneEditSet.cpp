@@ -15,12 +15,14 @@ namespace {
 [[nodiscard]] core::Json MakeEntry(const World& SourceWorld, EntityId Entity) {
     const core::Json Full = SourceWorld.SerializeEntity(Entity);
     const core::Json* Components = Full.Find("components");
+    core::Json SceneComponents = Components != nullptr
+        ? SceneSerializer::SceneComponentsOf(SourceWorld, Entity, *Components)
+        : core::Json::MakeObject();
+    SceneSerializer::ClearRuntimeLinks(SourceWorld, SceneComponents);
     return core::Json{
         {"uuid", SourceWorld.GetUuid(Entity).ToString()},
         {"name", Full.StringOr("name")},
-        {"components",
-         Components != nullptr ? SceneSerializer::SceneComponentsOf(SourceWorld, Entity, *Components)
-                               : core::Json::MakeObject()},
+        {"components", std::move(SceneComponents)},
     };
 }
 
@@ -28,12 +30,17 @@ namespace {
 
 void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
-    if (!SourceWorld.IsAlive(Entity)) {
+    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
+    if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
+    // Destroyed and spawned again under the same uuid (prefab_create turns an entity into a prefab instance): the
+    // file entry is replaced, and destroying it again still removes it from the file.
+    const bool ReplacesFileEntry = Edits.Destroyed || Edits.ReplacesFileEntry;
     Edits = EntityEdits{};
     Edits.Spawned = true;
+    Edits.ReplacesFileEntry = ReplacesFileEntry;
     Edits.Header = MakeEntry(SourceWorld, Entity);
 }
 
@@ -44,7 +51,8 @@ void SceneEditSet::RecordFields(
     std::span<const std::string> Fields
 ) {
     ++RecordCount;
-    if (!SourceWorld.IsAlive(Entity)) {
+    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
+    if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
     // Every Serializable component, an instance root's prefab components too: saving moves those to the prefab file.
@@ -55,7 +63,8 @@ void SceneEditSet::RecordFields(
     if (WholePointer == nullptr) {
         return;  // Runtime-only component or no Serializable field: nothing a scene file stores.
     }
-    const core::Json& Whole = *WholePointer;
+    core::Json Whole = *WholePointer;
+    SceneSerializer::ClearRuntimeLinks(SourceWorld, Whole);
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
     Edits.RemovedComponents.erase(ComponentName);
@@ -75,7 +84,8 @@ void SceneEditSet::RecordFields(
 
 void SceneEditSet::RecordName(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
-    if (!SourceWorld.IsAlive(Entity)) {
+    // An entity the running game made is in no scene file (World::IsSpawnedAtRuntime).
+    if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
     const core::Json Entry = MakeEntry(SourceWorld, Entity);
@@ -100,7 +110,7 @@ void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::str
 void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid) {
     ++RecordCount;
     const auto Found = Entities.find(EntityUuid);
-    if (Found != Entities.end() && Found->second.Spawned) {
+    if (Found != Entities.end() && Found->second.Spawned && !Found->second.ReplacesFileEntry) {
         Entities.erase(Found);  // Spawned and destroyed before saving: the file never had it.
         return;
     }

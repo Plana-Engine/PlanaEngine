@@ -50,11 +50,9 @@ TEST_CASE(
             Bindings.Actions["inventory"_id] = {platform::KeyCode::KeyI};
             Bindings.Actions["choice_1"_id] = {platform::KeyCode::Digit1};
             Context.InputContexts.RegisterContext("Dialogue"_id, std::move(Bindings));
-            return true;
-        }
-
-        void OnSceneLoaded(gameplay::GameModuleContext& Context) override {
+            // Loading the initial scene keeps the context the game picked.
             Context.InputContexts.SetActiveContext("Dialogue"_id);
+            return true;
         }
 
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
@@ -216,11 +214,13 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
     world::World& World = Engine.GetWorld();
 
-    // Character A is the scene's VrmHeroine, steered by PlayerSlot0. Character B gets a slot 1 player; a third player
-    // steers nothing, and character C has the usual controls but no player.
+    // Character A is the scene's VrmHeroine, steered by PlayerSlot0 (which joined when the scene loaded). Character B
+    // gets a slot 1 player; a third player steers nothing, and character C has the usual controls but no player.
     const world::EntityId CharacterA = World.FindEntityByName("VrmHeroine");
     REQUIRE(CharacterA.IsValid());
-    REQUIRE(gameplay::FindControllingPlayer(World, CharacterA) == World.FindEntityByName("PlayerSlot0"));
+    auto* const PlayerA = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+    REQUIRE(PlayerA != nullptr);
+    PlayerA->Controlled = World.MakeRef(CharacterA);
     const auto SpawnCharacter = [&World](std::string_view Name, f64 X) {
         const world::EntityId Entity = World.Spawn(Name);
         World.AddOrReplace<world::TransformComponent>(Entity).Position = core::WorldPosition64{X, 1.0, 6.0};

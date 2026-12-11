@@ -24,7 +24,12 @@ public:
     // (core::Axis::Forward; v4 faced +Z, so the step turns the whole scene 180 degrees about +Y).
     static constexpr i32 CurrentSchemaVersion = 5;
 
+    // Every entity the scene holds: entities the running game made (World::IsSpawnedAtRuntime) are left out and links
+    // to them are saved unset.
     [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
+    // Unsets every link in Components (a scene entry's "components", or one component's fields) that names an entity
+    // the running game made: a scene never links to what it does not hold.
+    static void ClearRuntimeLinks(const World& SourceWorld, core::Json& Components);
     // The components a scene entry of Entity holds, from its serialized components: all of them, or only Transform,
     // ChildOf and Prefab for a prefab instance root (loading brings in the rest from the prefab).
     [[nodiscard]] static core::Json SceneComponentsOf(

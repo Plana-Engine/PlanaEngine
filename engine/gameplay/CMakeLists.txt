@@ -7,6 +7,7 @@ add_library(plana_gameplay STATIC
     src/Interaction.cpp
     src/KinematicMover.cpp
     src/Player.cpp
+    src/PlayerSpawn.cpp
     src/PlayerCharacterInput.cpp
 )
 add_library(plana::gameplay ALIAS plana_gameplay)

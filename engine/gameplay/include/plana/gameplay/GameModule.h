@@ -19,6 +19,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputActionMap.h"
@@ -37,9 +38,9 @@ class TuningDomainRegistry;
 
 namespace plana::gameplay {
 
-// The part of InputActionMap game code may use: register its own contexts and pick the active one. Input is read
-// only through the PlayerInputs resource (PlayerInputs::ForPlayer); loading or saving bindings and evaluating frames
-// stay with the engine.
+// The part of InputActionMap game code may use: register its own contexts and pick the active one (in
+// IGameModule::OnInitialize; loading a scene keeps it). Input is read only through the PlayerInputs resource
+// (PlayerInputs::ForPlayer); loading or saving bindings and evaluating frames stay with the engine.
 class GameInputContexts {
 public:
     GameInputContexts() = default;
@@ -107,7 +108,7 @@ private:
     physics::PhysicsWorld* World = nullptr;
 };
 
-// Non-owning engine service view exposed to IGameModule outside its systems (initialize, scene loaded, shutdown)
+// Non-owning engine service view exposed to IGameModule outside its systems (initialize, shutdown)
 // without creating a reverse dependency on plana::runtime (respects VerifyModuleDag.cmake). It carries no World:
 // game systems reach components only through their GameWorld, and Inspect reads a const World.
 // No file system access: game state lives in components and Tuning, never in files the game writes itself.
@@ -169,9 +170,10 @@ template <typename ReadList, typename WriteList, typename SendList>
 inline constexpr bool IsGameWorld<world::SystemWorld<ReadList, WriteList, SendList, world::Takes<>>> =
     std::is_same_v<GameWorld<ReadList, WriteList, SendList>, world::SystemWorld<ReadList, WriteList, SendList>>;
 
-// Name and order of a system that runs once when the game enters or leaves a state (GameSystemRegistrar::AddOnEnter /
-// AddOnExit). Its stage is always StateTransition; After/Before order it among the other systems of that stage.
-struct StateSystemPlacement {
+// Name and order of a system that runs once on an event: the game entering or leaving a state
+// (GameSystemRegistrar::AddOnEnter / AddOnExit, always in the StateTransition stage) or a player joining
+// (AddOnPlayerJoined, always at the start of the Input stage). After/Before order it among the other systems there.
+struct EventSystemPlacement {
     std::string Name{};
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
@@ -185,8 +187,10 @@ struct StateSystemPlacement {
 //   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
 //       RecordFinishedRunners);
 // A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
-// the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage; these run on paused ticks
-// too, so a state an agent changes while paused is entered fully).
+// the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
+// AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other
+// Input systems. These event systems run on paused ticks too, so a state an agent changes or a scene it loads while
+// paused is entered fully.
 class GameSystemRegistrar {
 public:
     // States is the game's GameStateResource, or nullptr for a game without one.
@@ -221,7 +225,7 @@ public:
         requires std::is_enum_v<StateEnum>
     [[nodiscard]] core::Result<void> AddOnEnter(
         StateEnum State,
-        StateSystemPlacement Placement,
+        EventSystemPlacement Placement,
         std::function<void(GameWorldType&)> Run
     ) {
         return AddChecked<GameWorldType>(
@@ -236,7 +240,7 @@ public:
         requires std::is_enum_v<StateEnum>
     [[nodiscard]] core::Result<void> AddOnExit(
         StateEnum State,
-        StateSystemPlacement Placement,
+        EventSystemPlacement Placement,
         std::function<void(GameWorldType&)> Run
     ) {
         return AddChecked<GameWorldType>(
@@ -246,12 +250,51 @@ public:
         );
     }
 
+    // Runs the system once for each player that joined (JoinedPlayers), at the start of the next tick's Input stage,
+    // with that player's PlayerComponent, which controls nothing yet: the place to give it a character
+    // (FindPlayerStart, Commands::SpawnPrefab, then Controlled; plana/gameplay/PlayerSpawn.h).
+    template <typename GameWorldType>
+    [[nodiscard]] core::Result<void> AddOnPlayerJoined(
+        EventSystemPlacement Placement,
+        std::function<void(GameWorldType&, PlayerComponent&)> Run
+    ) {
+        static_assert(
+            IsGameWorld<GameWorldType>,
+            "a game system's view is a gameplay::GameWorld<world::Reads<...>, world::Writes<...>>"
+        );
+        static_assert(
+            GameWorldType::template CanWrite<PlayerComponent>,
+            "an AddOnPlayerJoined system gets the joined player to change: list gameplay::PlayerComponent in its "
+            "Writes<>"
+        );
+        if (!Run) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("game system '{}' has no Run function", Placement.Name)
+            );
+        }
+        return AddErased(
+            ToPlayerJoined(std::move(Placement)),
+            RunCondition{.When = RunWhen::OnPlayerJoined},
+            GameWorldType::ReadAccess().With(world::SystemAccess::Of<JoinedPlayers>()),
+            GameWorldType::WriteAccess(),
+            GameWorldType::SendAccess(),
+            [Body = std::move(Run)](world::World& Target) {
+                GameWorldType View(Target);
+                ForEachJoinedPlayer(Target, [&](PlayerComponent& Player) {
+                    Body(View, Player);
+                });
+            }
+        );
+    }
+
 private:
     enum class RunWhen : u8 {
         Always,
         InState,
         OnEnter,
         OnExit,
+        OnPlayerJoined,
     };
     struct RunCondition {
         RunWhen When = RunWhen::Always;
@@ -287,7 +330,10 @@ private:
         );
     }
 
-    [[nodiscard]] static world::SystemPlacement ToStateTransition(StateSystemPlacement Placement, RunWhen When);
+    [[nodiscard]] static world::SystemPlacement ToStateTransition(EventSystemPlacement Placement, RunWhen When);
+    [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
+    // Calls Function with the PlayerComponent of every player in JoinedPlayers, in join order.
+    static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
 
     using ErasedRun = std::function<void(world::World&)>;
     [[nodiscard]] core::Result<void> AddErased(
@@ -360,11 +406,6 @@ public:
     [[nodiscard]] virtual bool OnInitialize(GameModuleContext& Context) {
         (void)Context;
         return true;
-    }
-
-    // Called after a scene finishes loading (initial or runtime LoadScene).
-    virtual void OnSceneLoaded(GameModuleContext& Context) {
-        (void)Context;
     }
 
     // Called once during Runtime::Initialize, after the engine systems are registered, to add the
