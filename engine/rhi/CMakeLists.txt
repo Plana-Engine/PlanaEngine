@@ -8,6 +8,7 @@ add_library(plana_rhi STATIC
     src/DevicePipelines.cpp
     src/DeviceResources.cpp
     src/DeviceSwapchain.cpp
+    src/ShaderCache.cpp
     src/ShaderCompiler.cpp
     src/VmaUsage.cpp
 )
