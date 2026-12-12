@@ -12,14 +12,13 @@
 #include <vector>
 
 #include "plana/core/Types.h"
-#include "plana/core/Uuid.h"
 #include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::rhi::shader_cache {
 
 struct SourceFile {
     std::string Path;
-    core::Uuid ContentHash;
+    u64 ContentHash = 0;
 };
 
 struct Entry {
@@ -29,7 +28,7 @@ struct Entry {
     ShaderReflection Reflection;
 };
 
-[[nodiscard]] core::Uuid HashText(std::string_view Text) noexcept;
+[[nodiscard]] u64 HashText(std::string_view Text) noexcept;
 
 // The cache file of Request in Directory; SlangBuildTag keeps results of another Slang build apart.
 [[nodiscard]] std::filesystem::path EntryPath(
@@ -46,6 +45,6 @@ struct Entry {
 [[nodiscard]] bool Store(const std::filesystem::path& Path, const Entry& Value);
 
 // The hash of a source file's bytes; std::nullopt when it cannot be read.
-[[nodiscard]] std::optional<core::Uuid> HashFile(const std::filesystem::path& Path);
+[[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path);
 
 }  // namespace plana::rhi::shader_cache

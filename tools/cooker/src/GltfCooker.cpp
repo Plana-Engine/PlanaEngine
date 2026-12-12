@@ -52,7 +52,6 @@
 #include "plana/cooker/TextureCooker.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/ContentHash.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -575,7 +574,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
                 GatherSlice[TIndex] = Input.MorphDeltas[static_cast<usize>(TIndex) * Input.Vertices.size() + VIndex];
             }
             const std::span<const u8> RawBytes = core::BytesOfArray(GatherSlice);
-            SourceVertexMorphHashes[VIndex] = core::ComputeContentHash128(RawBytes);
+            SourceVertexMorphHashes[VIndex] = asset::ComputeContentHash128(RawBytes);
         }
     }
 

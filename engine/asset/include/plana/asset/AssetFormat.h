@@ -475,6 +475,7 @@ struct AssetChunkWriteInput {
     std::span<const u8> Payload;
 };
 
+[[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
 [[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept;
 
 // Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.

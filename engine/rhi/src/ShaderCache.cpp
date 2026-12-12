@@ -7,10 +7,10 @@
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/ContentHash.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 
 namespace plana::rhi::shader_cache {
@@ -66,12 +66,8 @@ struct FileHeader {
     core::Json ReflectionJson;
     core::JsonObjectReader Reader(*Root, "shader_cache");
     Reader.ReadArray("sources", Parsed.Sources, [](core::JsonObjectReader& Item, SourceFile& Out) {
-        std::string Hash;
         Item.ReadRequired("path", Out.Path);
-        Item.ReadRequired("hash", Hash);
-        if (!core::Uuid::TryParse(Hash, Out.ContentHash)) {
-            Out.ContentHash = {};
-        }
+        Item.ReadRequired("hash", Out.ContentHash);
     });
     Reader.ReadRaw("reflection", ReflectionJson);
     if (!Reader.Finish()) {
@@ -87,16 +83,16 @@ struct FileHeader {
 
 }  // namespace
 
-core::Uuid HashText(std::string_view Text) noexcept {
-    return core::ComputeContentHash128(core::TextBytes(Text));
+u64 HashText(std::string_view Text) noexcept {
+    return core::HashString64(Text);
 }
 
-std::optional<core::Uuid> HashFile(const std::filesystem::path& Path) {
+std::optional<u64> HashFile(const std::filesystem::path& Path) {
     const std::optional<std::vector<u8>> Bytes = ReadWholeFile(Path);
     if (!Bytes) {
         return std::nullopt;
     }
-    return core::ComputeContentHash128(*Bytes);
+    return HashText(core::AsText(*Bytes));
 }
 
 std::filesystem::path EntryPath(
@@ -111,13 +107,13 @@ std::filesystem::path EntryPath(
         Request.SourcePath,
         Request.EntryPoint,
         core::EnumName(Request.Stage),
-        Request.SourcePath.empty() ? HashText(Request.SourceCode).ToString() : std::string{}
+        Request.SourcePath.empty() ? std::to_string(HashText(Request.SourceCode)) : std::string{}
     );
     for (const std::string& SearchPath : Request.SearchPaths) {
         Key += SearchPath;
         Key += '\n';
     }
-    return Directory / (HashText(Key).ToString() + ".shader");
+    return Directory / std::format("{:016x}.shader", HashText(Key));
 }
 
 std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource) {
@@ -132,7 +128,7 @@ std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& M
     }
     for (usize Index = 1; Index < Parsed->Sources.size(); ++Index) {
         const SourceFile& Source = Parsed->Sources[Index];
-        const std::optional<core::Uuid> Current = HashFile(platform::Utf8ToPath(Source.Path));
+        const std::optional<u64> Current = HashFile(platform::Utf8ToPath(Source.Path));
         if (!Current || *Current != Source.ContentHash) {
             return std::nullopt;
         }
@@ -143,7 +139,7 @@ std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& M
 bool Store(const std::filesystem::path& Path, const Entry& Value) {
     core::Json Sources = core::Json::MakeArray();
     for (const SourceFile& Source : Value.Sources) {
-        Sources.PushBack({{"path", Source.Path}, {"hash", Source.ContentHash.ToString()}});
+        Sources.PushBack({{"path", Source.Path}, {"hash", Source.ContentHash}});
     }
     const std::string JsonText =
         core::ToCompactJsonText(core::Json{{"sources", Sources}, {"reflection", Value.Reflection.ToJson()}});

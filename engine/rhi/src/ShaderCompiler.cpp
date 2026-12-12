@@ -207,7 +207,7 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
         if (Path.lexically_normal() == MainPath) {
             continue;
         }
-        const std::optional<core::Uuid> Hash = shader_cache::HashFile(Path);
+        const std::optional<u64> Hash = shader_cache::HashFile(Path);
         if (!Hash) {
             return true;
         }
