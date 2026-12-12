@@ -1,0 +1,27 @@
+add_library(plana_render_extract STATIC
+    src/CameraLensSystems.cpp
+    src/HumanoidDebugDraw.cpp
+    src/RenderExtract.cpp
+    src/RenderLookTuning.cpp
+)
+add_library(plana::render_extract ALIAS plana_render_extract)
+plana_optimize_in_debug(plana_render_extract)
+
+target_include_directories(plana_render_extract
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(plana_render_extract
+    PUBLIC
+        plana::core
+        plana::platform
+        plana::render
+        plana::world
+    PRIVATE
+        plana::asset
+        plana::particles
+        plana::physics
+        plana::anim
+        plana::gameplay
+)

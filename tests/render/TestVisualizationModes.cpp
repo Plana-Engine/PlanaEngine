@@ -19,8 +19,8 @@
 #include "plana/core/Reflection.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -32,7 +32,8 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] const core::FieldDescriptor& VisualizationField() {
-    const core::FieldDescriptor* Field = runtime::RenderTuningParams::DescribeType().FindField("visualization_mode");
+    const core::FieldDescriptor* Field =
+        render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode");
     REQUIRE(Field != nullptr);
     return *Field;
 }
@@ -70,9 +71,11 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
     }
 
     world::World Target;
-    Target.RegisterTuning<runtime::RenderTuningParams>();
+    Target.RegisterTuning<render_extract::RenderTuningParams>();
     REQUIRE(Target.PatchTuning("render", core::Json{{"visualization_mode", "Wireframe"}}));
-    CHECK(Target.GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Wireframe);
+    CHECK(
+        Target.GetTuning<render_extract::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Wireframe
+    );
     CHECK(Target.TuningToJson("render")["visualization_mode"] == "Wireframe");
     CHECK_FALSE(Target.PatchTuning("render", core::Json{{"visualization_mode", "ShaderComplexity"}}));
 }
@@ -165,7 +168,8 @@ TEST_CASE(
     );
     CHECK(Result["visualization_mode"] == "Wireframe");
     CHECK(
-        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+        Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().VisualizationMode ==
+        render::VisualizationMode::Lit
     );
     std::string MetadataText;
     REQUIRE(render::ReadPngCaptureMetadata(*Result["output_path"].AsString(), MetadataText));
@@ -183,7 +187,8 @@ TEST_CASE(
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
     CHECK(
-        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+        Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().VisualizationMode ==
+        render::VisualizationMode::Lit
     );
 
     const rhi::ValidationStats Validation = TargetRenderer->GetDevice().GetValidationStats();

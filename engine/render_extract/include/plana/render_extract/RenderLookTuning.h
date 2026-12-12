@@ -17,7 +17,7 @@ namespace plana::platform {
 class VirtualFileSystem;
 }
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
 // Engine-wide render settings every scene shares (tuning resource "render", `content/config/render.json`): tone
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
@@ -224,4 +224,4 @@ private:
     std::string LastError;
 };
 
-}  // namespace plana::runtime
+}  // namespace plana::render_extract

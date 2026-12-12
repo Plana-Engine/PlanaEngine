@@ -28,7 +28,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"

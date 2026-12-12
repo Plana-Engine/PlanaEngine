@@ -13,13 +13,9 @@
 #include "plana/world/Components.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
-// The camera lens systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
-//   runtime.camera_lens (Input): gives every DepthOfField camera its focus pull state, in the fixed tick because a
-//   per-frame stage may not add components (runtime.camera_focus updates it every rendered frame).
-//   runtime.camera_focus (RenderSync): advances every DepthOfFieldRuntimeComponent's smoothed focus distance once per
-//   rendered frame (a camera cut snaps it).
+// Adds render_extract.camera_lens and render_extract.camera_focus (listed in RenderExtract.h).
 [[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
 // The view-axis distance from the camera to its DepthOfField.FocusTarget entity; a humanoid's focus point is its face
@@ -69,4 +65,4 @@ template <typename SourceType>
     return true;
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::render_extract

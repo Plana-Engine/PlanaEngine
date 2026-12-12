@@ -17,8 +17,8 @@
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -180,11 +180,11 @@ void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
     });
     for (const world::EntityId Entity : Environments) {
         if (Profile.empty()) {
-            (void)World.Remove<runtime::FogComponent>(Entity);
+            (void)World.Remove<render_extract::FogComponent>(Entity);
             continue;
         }
         REQUIRE(FogPresets().Contains(Profile));
-        World.AddOrReplace<runtime::FogComponent>(Entity);
+        World.AddOrReplace<render_extract::FogComponent>(Entity);
         REQUIRE(World.ApplyEntityComponentsJson(Entity, core::Json{{"Fog", FogPresets()[Profile]}}));
     }
 }
@@ -266,7 +266,7 @@ struct LightStepResponse {
 }  // namespace
 
 TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime][volumetrics]") {
-    runtime::FogComponent Params{};
+    render_extract::FogComponent Params{};
 
     render::RenderVolumetricSettings Settings{};
     Params.ApplyTo(Settings);
@@ -282,13 +282,13 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
     CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
     // Out-of-range values are refused when written (the field ranges), whoever writes them.
-    const core::TypeDescriptor& Descriptor = runtime::FogComponent::DescribeType();
+    const core::TypeDescriptor& Descriptor = render_extract::FogComponent::DescribeType();
     for (const core::Json& BadPatch : {
              core::Json{{"froxel_slices", 4}},
              core::Json{{"anisotropy", 0.99}},
              core::Json{{"temporal_blend", 1.0}},
          }) {
-        runtime::FogComponent Bad = Params;
+        render_extract::FogComponent Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch));
     }
 }
