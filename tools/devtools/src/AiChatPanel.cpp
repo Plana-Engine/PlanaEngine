@@ -21,6 +21,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
@@ -257,29 +258,33 @@ bool AiChatPanel::StartChat() {
         IpcServer->GetDispatcher().SetRebuildRestartSwitch(RebuildRestart);
     }
 
-    const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
-#if defined(_WIN32)
-    const std::filesystem::path PlanaExecutable = ExecutableDirectory / "plana.exe";
-#else
-    const std::filesystem::path PlanaExecutable = ExecutableDirectory / "plana";
-#endif
+    agent::AiChatConfig Config;
+    Config.Agent = Agents[SelectedAgent];
+    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(GetExecutableDirectory());
+    Config.WorkingDirectory =
+        RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
+    // The AI reaches this engine through the repository's MCP relay, the same one agent sessions opened apart use.
+    const std::filesystem::path RelayScript =
+        std::filesystem::path(Config.WorkingDirectory) / "scripts" / "plana_mcp.py";
+    std::string Python = platform::FindExecutableOnPath("python");
+    if (Python.empty()) {
+        Python = platform::FindExecutableOnPath("python3");
+    }
     std::error_code FileError;
-    if (!std::filesystem::is_regular_file(PlanaExecutable, FileError)) {
+    if (Python.empty() || !std::filesystem::is_regular_file(RelayScript, FileError)) {
         Chat.AddNote(
             agent::AiChatEntryKind::Error,
             std::format(
-                "'{}' is missing (build target plana_cli): the AI cannot reach this game",
-                PlanaExecutable.string()
+                "The AI cannot reach this game: it needs Python on PATH and '{}' (an engine repository build)",
+                platform::PathToUtf8(RelayScript)
             )
         );
     }
-
-    agent::AiChatConfig Config;
-    Config.Agent = Agents[SelectedAgent];
-    const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
-    Config.WorkingDirectory =
-        RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
-    Config.McpServers = {agent::MakeEngineMcpServer(PlanaExecutable.string(), IpcServer->GetBoundPort())};
+    Config.McpServers = {agent::MakeEngineMcpServer(
+        Python.empty() ? "python" : Python,
+        platform::PathToUtf8(RelayScript),
+        IpcServer->GetBoundPort()
+    )};
     Config.ResumeSessionId = SavedSessionId;
     Config.Instructions = std::string(ChatInstructions);
     if (const core::Result<void> Started = Chat.Start(Config); !Started) {

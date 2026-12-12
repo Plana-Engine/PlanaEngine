@@ -7,7 +7,6 @@
 #include <string_view>
 
 #include "JsonRpcErrorCodes.h"
-#include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
@@ -125,13 +124,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
 }  // namespace
 
 McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
-    : LocalDispatcher(&InDispatcher)
-    , ToolCatalog(InDispatcher.BuildToolCatalog()) {}
-
-McpServerBridge::McpServerBridge(AgentIpcClient& InRemoteClient, McpReconnect InReconnect)
-    : RemoteClient(&InRemoteClient)
-    , Reconnect(InReconnect)
-    , ToolCatalog(AgentDispatcher::BuildDefaultToolCatalog()) {}
+    : Dispatcher(InDispatcher) {}
 
 core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     if (!Message.IsObject()) {
@@ -151,9 +144,6 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
 
     // Standard MCP notifications do not emit responses.
     if (!HasId || Method.starts_with("notifications/")) {
-        if (Method == "notifications/initialized") {
-            InitializedHandshake = true;
-        }
         return core::Json{};
     }
 
@@ -170,11 +160,32 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
         return HandleToolsCall(IdValue, Params);
     }
 
-    // Convenience: also permit directPlana RPC method calls over the same channel.
-    if (LocalDispatcher != nullptr) {
-        return LocalDispatcher->ExecuteRequest(Message);
+    // Agent RPC methods work over the same channel.
+    return Dispatcher.ExecuteRequest(Message);
+}
+
+std::string McpServerBridge::HandleMessageText(std::string_view MessageText) {
+    const std::optional<core::Json> Parsed = core::Json::Parse(MessageText);
+    if (!Parsed.has_value()) {
+        return Dispatcher.ExecuteRequestText(MessageText);
     }
-    return MakeMcpError(IdValue, RpcMethodNotFound, std::format("Method '{}' not found", Method));
+    const std::string* Method =
+        (Parsed->IsObject() && Parsed->Contains("method")) ? (*Parsed)["method"].AsString() : nullptr;
+    const bool IsMcpMethod = Method != nullptr &&
+        (*Method == "initialize" || *Method == "ping" || *Method == "tools/list" || *Method == "tools/call" ||
+         Method->starts_with("notifications/"));
+    if (!IsMcpMethod) {
+        return Dispatcher.ExecuteRequestText(MessageText);
+    }
+    const core::Json Response = HandleMessage(*Parsed);
+    return Response.IsNull() ? std::string{} : core::ToCompactJsonText(Response);
+}
+
+core::Json McpServerBridge::DescribeServer() const {
+    return core::Json{
+        {"instructions", std::string(AgentConventionText)},
+        {"tools", BuildToolList()},
+    };
 }
 
 i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
@@ -200,7 +211,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
             Output.flush();
         }
 
-        if (LocalDispatcher != nullptr && LocalDispatcher->IsQuitRequested()) {
+        if (Dispatcher.IsQuitRequested()) {
             break;
         }
     }
@@ -208,8 +219,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     return 0;
 }
 
-core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::Json& Params) {
-    InitializedHandshake = true;
+core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::Json& Params) const {
     std::string NegotiatedVersion = DefaultMcpProtocolVersion;
     if (Params.Contains("protocolVersion") && Params["protocolVersion"].IsString()) {
         NegotiatedVersion = *Params["protocolVersion"].AsString();
@@ -234,8 +244,12 @@ core::Json McpServerBridge::HandleInitialize(const core::Json& Id, const core::J
 }
 
 core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
+    return MakeMcpResult(Id, core::Json{{"tools", BuildToolList()}});
+}
+
+core::Json McpServerBridge::BuildToolList() const {
     core::Json ToolsArray = core::Json::MakeArray();
-    for (const AgentToolSpecification& Specification : ToolCatalog) {
+    for (const AgentToolSpecification& Specification : Dispatcher.BuildToolCatalog()) {
         ToolsArray.PushBack({
             {"name", std::string(Specification.Name)},
             {"description", Specification.Description},
@@ -247,7 +261,7 @@ core::Json McpServerBridge::HandleToolsList(const core::Json& Id) const {
              }},
         });
     }
-    return MakeMcpResult(Id, core::Json{{"tools", std::move(ToolsArray)}});
+    return ToolsArray;
 }
 
 core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Json& Params) {
@@ -264,34 +278,11 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     bool IsError = false;
     std::string ErrorMessage;
 
-    if (LocalDispatcher != nullptr) {
-        if (core::Result<core::Json> Called = LocalDispatcher->InvokeMethod(ToolName, Arguments); !Called) {
-            IsError = true;
-            ErrorMessage = std::move(Called).error().Message;
-        } else {
-            ToolResult = *std::move(Called);
-        }
-    } else if (
-        RemoteClient != nullptr && Reconnect == McpReconnect::RunningEngine && !RemoteClient->IsConnected() &&
-        !RemoteClient->ConnectToRunningEngine()
-    ) {
+    if (core::Result<core::Json> Called = Dispatcher.InvokeMethod(ToolName, Arguments); !Called) {
         IsError = true;
-        ErrorMessage = RemoteClient->GetLastError();
-    } else if (RemoteClient != nullptr) {
-        const core::Result<core::Json> Answer = RemoteClient->Call(ToolName, Arguments);
-        const core::Json RpcResponse = Answer.has_value() ? *Answer : core::Json();
-        if (!Answer) {
-            IsError = true;
-            ErrorMessage = Answer.error().Message;
-        } else if (RpcResponse.Contains("error") && RpcResponse["error"].IsObject()) {
-            IsError = true;
-            ErrorMessage = RpcResponse["error"].StringOr("message", "Remote RPC error");
-        } else if (RpcResponse.Contains("result")) {
-            ToolResult = RpcResponse["result"];
-        }
+        ErrorMessage = std::move(Called).error().Message;
     } else {
-        IsError = true;
-        ErrorMessage = "No active PlanaEngine dispatcher or remote IPC connection";
+        ToolResult = *std::move(Called);
     }
 
     if (IsError) {

@@ -10,8 +10,9 @@
 
 namespace plana::agent {
 
-// Loopback TCP JSON-RPC 2.0 client for CLI attach, MCP remote bridging, and multi-instance tests.
-// Connect authenticates with the server's token (discovery order in AgentAuth.h).
+// Loopback TCP JSON-RPC 2.0 client of AgentIpcServer, for tests that drive engines over the wire (agents reach a
+// running engine through scripts/plana_mcp.py). Connect authenticates with the server's token (discovery order in
+// AgentAuth.h).
 class AgentIpcClient {
 public:
     AgentIpcClient();
@@ -20,16 +21,13 @@ public:
     AgentIpcClient(const AgentIpcClient&) = delete;
     AgentIpcClient& operator=(const AgentIpcClient&) = delete;
 
-    // Token sent by Connect instead of PLANA_AGENT_TOKEN / the token file (CLI `--agent-token`).
+    // Token sent by Connect instead of PLANA_AGENT_TOKEN / the token file.
     void SetAuthToken(std::string Token);
     // Directory searched for `<port>.token`; empty uses GetDefaultAgentTokenDirectory().
     void SetTokenDirectory(std::string Directory);
 
     // Opens the connection and sends `agent.auth`; false (with GetLastError) when either step fails.
     [[nodiscard]] bool Connect(u16 Port, std::string_view Host = "127.0.0.1");
-    // Connects to the newest running engine announced in the token directory (ListAnnouncedAgentPorts), skipping
-    // files a crashed engine left; false (with GetLastError) when no engine is running. `plana --connect-running`.
-    [[nodiscard]] bool ConnectToRunningEngine();
     // Opens the TCP connection only. The server answers nothing but `agent.auth` on it (protocol tests).
     [[nodiscard]] bool ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
     void Disconnect();
