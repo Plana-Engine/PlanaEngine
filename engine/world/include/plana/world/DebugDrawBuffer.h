@@ -16,8 +16,9 @@ namespace plana::world {
 
 // Which debug lines are drawn (DevTools View > Show, tuning_patch "debug_draw"): a World tuning resource
 // (world::TuningResource, content/config/debug_draw.json). Each module's Extract system reads its own switches and
-// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, runtime.locomotion_debug_draw, and the
-// extraction itself for the origin axes.
+// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, runtime.locomotion_debug_draw,
+// gameplay.player_start_debug_draw, and the extraction itself for the origin axes. DevTools turns PlayerStarts on when
+// it opens (an editor shows where players start); a game run without DevTools draws none of them.
 struct DebugDrawParams {
     static constexpr std::string_view TuningName = "debug_draw";
 
@@ -28,6 +29,7 @@ struct DebugDrawParams {
     bool PhysicsConstraints = false;
     bool HumanoidSkeleton = false;
     bool Locomotion = false;
+    bool PlayerStarts = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

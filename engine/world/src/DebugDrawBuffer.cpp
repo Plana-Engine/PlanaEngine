@@ -51,6 +51,13 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
                 "Each character's move input, predicted and playing motion matching paths, body offset from the "
                 "capsule, pinned feet and foot IK targets"
             )
+            .Field(
+                "PlayerStarts",
+                &Self::PlayerStarts,
+                core::FieldFlags::Default,
+                "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
+                "and an arrow toward its facing"
+            )
             .Build();
     return Descriptor;
 }

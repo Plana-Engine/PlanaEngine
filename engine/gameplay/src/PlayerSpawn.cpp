@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "PlayerStartDebugDraw.h"
+
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/world/World.h"
@@ -70,8 +72,17 @@ std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
 }
 
 core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem({.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input}, &EndPlayerJoins)
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input}, &EndPlayerJoins)
+        world::MakeSystem(
+            {.Name = "gameplay.player_start_debug_draw", .Stage = world::SystemStage::Extract},
+            &EmitPlayerStartDebugDraw
+        )
     );
 }
 
