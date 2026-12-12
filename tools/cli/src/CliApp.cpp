@@ -7,6 +7,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -365,10 +366,10 @@ i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runt
         const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
         return RunCli(ArgViews, GameModule, Project);
     } catch (const std::exception& Ex) {
-        std::fprintf(stderr, "[FATAL][Cli] Unhandled exception: %s\n", Ex.what());
+        std::println(stderr, "[FATAL][Cli] Unhandled exception: {}", Ex.what());
         return 1;
     } catch (...) {
-        std::fprintf(stderr, "[FATAL][Cli] Unhandled unknown exception\n");
+        std::println(stderr, "[FATAL][Cli] Unhandled unknown exception");
         return 1;
     }
 }
