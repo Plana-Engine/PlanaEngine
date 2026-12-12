@@ -9,11 +9,17 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
+
 namespace plana::world {
 
 // The fixed tick being simulated (stages Input..StateTransition). Set before each tick's first stage.
 struct FixedTime {
     static constexpr std::string_view ResourceName = "FixedTime";
+    // The runtime's clock: no system writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = runtime::RuntimeWriteKey;
 
     // Number of this tick, counted from 0 since the runtime started.
     u64 Tick = 0;
@@ -38,6 +44,8 @@ struct FixedTime {
 // The rendered frame (stage FrameUpdate). Set before FrameUpdate runs.
 struct FrameTime {
     static constexpr std::string_view ResourceName = "FrameTime";
+    // The runtime's clock: no system writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = runtime::RuntimeWriteKey;
 
     // Number of this rendered frame.
     u64 Frame = 0;
@@ -48,8 +56,11 @@ struct FrameTime {
     f64 GameDeltaSec = 0.0;
     // Where this frame falls between the previous fixed tick (0) and the latest one (1): render extraction draws
     // GlobalTransforms and the camera blended from GlobalTransformRuntimeComponent by it. 1 (the latest tick
-    // as is) while paused, during a replay, and on the deterministic clock with one tick per frame.
+    // as is) while paused, during a replay, and on the deterministic clock with one tick per frame, and for a capture
+    // of the latest tick (Runtime::BuildWorldRenderScene).
     f64 InterpolationAlpha = 1.0;
+    // RuntimeStats::SimTicksExecuted: the tick the world state this frame draws is from.
+    u64 LatestTick = 0;
 };
 
 }  // namespace plana::world

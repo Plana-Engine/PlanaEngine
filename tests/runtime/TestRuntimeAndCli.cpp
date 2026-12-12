@@ -621,6 +621,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::Extract) ==
         Names{
+            "gameplay.drawn_camera",
             "render_extract.view",
             "physics.debug_draw",
             "anim.skeleton_debug_draw",
