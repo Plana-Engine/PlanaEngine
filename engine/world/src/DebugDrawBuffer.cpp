@@ -5,8 +5,55 @@
 #include <cmath>
 
 #include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::world {
+
+const core::TypeDescriptor& DebugDrawParams::DescribeType() {
+    using Self = DebugDrawParams;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<Self>("DebugDrawParams", "Which debug lines the viewport draws")
+            .Field(
+                "WorldOriginAxes",
+                &Self::WorldOriginAxes,
+                core::FieldFlags::Default,
+                "RGB axes at the world origin (0,0,0)"
+            )
+            .Field("PhysicsColliders", &Self::PhysicsColliders, core::FieldFlags::Default, "Jolt collider wireframes")
+            .Field(
+                "PhysicsContacts",
+                &Self::PhysicsContacts,
+                core::FieldFlags::Default,
+                "Jolt collision contact points and normals"
+            )
+            .Field(
+                "PhysicsVelocities",
+                &Self::PhysicsVelocities,
+                core::FieldFlags::Default,
+                "Linear velocity vectors of dynamic bodies and characters"
+            )
+            .Field(
+                "PhysicsConstraints",
+                &Self::PhysicsConstraints,
+                core::FieldFlags::Default,
+                "Physics constraint wireframes"
+            )
+            .Field(
+                "HumanoidSkeleton",
+                &Self::HumanoidSkeleton,
+                core::FieldFlags::Default,
+                "Humanoid skeleton joints, bone sockets and foot IK probes"
+            )
+            .Field(
+                "Locomotion",
+                &Self::Locomotion,
+                core::FieldFlags::Default,
+                "Each character's move input, predicted and playing motion matching paths, body offset from the "
+                "capsule, pinned feet and foot IK targets"
+            )
+            .Build();
+    return Descriptor;
+}
 
 void DebugDrawBuffer::AddLine(
     const core::WorldPosition64& Start,

@@ -2,6 +2,7 @@ add_library(plana_runtime STATIC
     src/AudioSystems.cpp
     src/HumanoidRuntimeBridge.cpp
     src/InputTickLog.cpp
+    src/LocomotionDebugDraw.cpp
     src/PlayerJoin.cpp
     src/Runtime.cpp
     src/RuntimeCamera.cpp

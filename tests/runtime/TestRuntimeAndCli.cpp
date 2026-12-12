@@ -618,7 +618,16 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "particles.frame",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Extract) == Names{"render_extract.extract"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::Extract) ==
+        Names{
+            "render_extract.view",
+            "physics.debug_draw",
+            "anim.skeleton_debug_draw",
+            "runtime.locomotion_debug_draw",
+            "render_extract.extract",
+        }
+    );
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
     REQUIRE(EngineRuntime.StepFrame());
