@@ -1,6 +1,8 @@
 #include "plana/render/Renderer.h"
 
 #include "RendererState.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::render {
 
@@ -42,7 +44,11 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    if (!Impl->Compiler.Initialize()) {
+    // Compiled shaders are kept next to the executable, so each build (and worktree) has its own.
+    const rhi::ShaderCompilerConfig CompilerConfig{
+        .CacheDirectory = platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
+    };
+    if (!Impl->Compiler.Initialize(CompilerConfig)) {
         Impl->RhiDevice.Shutdown();
         return false;
     }

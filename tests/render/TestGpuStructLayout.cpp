@@ -95,7 +95,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::rhi::ShaderCompiler Compiler;
-    REQUIRE(Compiler.Initialize());
+    REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 
     // Same declarations as PbrLit.slang; the body touches every buffer so none can be dropped from the layout.
     const char* ProbeSource = R"(
