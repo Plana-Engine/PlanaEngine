@@ -45,6 +45,13 @@ class FakeEngine:
             threading.Thread(target=self.answer, args=(connection,), daemon=True).start()
 
     def answer(self, connection):
+        try:
+            self.answer_lines(connection)
+        except OSError:
+            # The connection was dropped (close()), as when an engine stops.
+            pass
+
+    def answer_lines(self, connection):
         authenticated = False
         with connection, connection.makefile("rb") as reader:
             for line in reader:
@@ -65,6 +72,12 @@ class FakeEngine:
 
     def close(self):
         """Stops listening and drops its connections, as a closing or restarting engine does."""
+        # On Linux closing a socket does not wake the thread blocked in accept(), which keeps it listening; shutting it
+        # down first does (Windows refuses shutdown on a listening socket, where close alone is enough).
+        try:
+            self.listener.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.listener.close()
         for connection in self.connections:
             try:

@@ -166,8 +166,11 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
 
 std::string McpServerBridge::HandleMessageText(std::string_view MessageText) {
     const std::optional<core::Json> Parsed = core::Json::Parse(MessageText);
+    if (!Parsed.has_value()) {
+        return Dispatcher.ExecuteRequestText(MessageText);
+    }
     const std::string* Method =
-        (Parsed && Parsed->IsObject() && Parsed->Contains("method")) ? (*Parsed)["method"].AsString() : nullptr;
+        (Parsed->IsObject() && Parsed->Contains("method")) ? (*Parsed)["method"].AsString() : nullptr;
     const bool IsMcpMethod = Method != nullptr &&
         (*Method == "initialize" || *Method == "ping" || *Method == "tools/list" || *Method == "tools/call" ||
          Method->starts_with("notifications/"));
