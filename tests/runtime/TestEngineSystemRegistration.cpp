@@ -84,7 +84,7 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
 
     CheckEveryNameTaken(
         &render_extract::AddRenderExtractSystems,
-        {"render_extract.camera_lens", "render_extract.camera_focus", "render_extract.view", "render_extract.extract"}
+        {"render_extract.camera_focus", "render_extract.view", "render_extract.extract"}
     );
     CheckEveryNameTaken(
         &runtime::AddHumanoidSystems,

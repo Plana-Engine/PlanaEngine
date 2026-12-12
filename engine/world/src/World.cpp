@@ -528,16 +528,6 @@ void World::ApplyComponentEdits() {
                 Edit.Apply(*this);
             }
         }
-        // Engine state follows its game component (RuntimeOf) in the same sync point.
-        for (const RuntimePair& Pair : RuntimePairs) {
-            IComponentPool& Input = *Pools[Pair.InputPool];
-            IComponentPool& Runtime = *Pools[Pair.RuntimePool];
-            if (Input.Contains(Entity) && !Runtime.Contains(Entity)) {
-                (void)Runtime.EmplaceDefault(Entity);
-            } else if (!Input.Contains(Entity) && Runtime.Contains(Entity)) {
-                (void)Runtime.Remove(Entity);
-            }
-        }
     }
 }
 
@@ -589,6 +579,21 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         Target.Pools.push_back(std::move(Cloned));
         Target.PoolsByType.emplace(TypeKey, PoolIndex);
         Target.PoolsByName.emplace(Name, PoolIndex);
+        Target.RuntimeFollowers.emplace_back();
+    }
+    // The same engine state follows the same components there.
+    for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
+        const auto TargetInput = Target.PoolsByType.find(Pools[InputPool]->GetTypeIndex());
+        for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
+            const auto TargetRuntime = Target.PoolsByType.find(Pools[RuntimePool]->GetTypeIndex());
+            if (TargetInput == Target.PoolsByType.end() || TargetRuntime == Target.PoolsByType.end()) {
+                continue;  // The target has another type under that name.
+            }
+            const std::vector<usize>& Followers = Target.RuntimeFollowers[TargetInput->second];
+            if (std::ranges::find(Followers, TargetRuntime->second) == Followers.end()) {
+                Target.AddRuntimeFollower(TargetInput->second, TargetRuntime->second);
+            }
+        }
     }
 }
 
@@ -673,6 +678,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
         if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, RequiredFlag); !Patched) {
             return Patched;
         }
+        MatchRuntimeFollowers(PoolsByName.at(ComponentName), Entity);
     }
     MatchGlobalTransform(Entity);
     return {};
@@ -702,11 +708,31 @@ core::Result<void> World::RemoveEntityComponentsByName(
         ResolvedPools.push_back(Pool);
     }
 
-    for (IComponentPool* Pool : ResolvedPools) {
-        (void)Pool->Remove(Entity);
+    for (usize Index = 0; Index < ResolvedPools.size(); ++Index) {
+        (void)ResolvedPools[Index]->Remove(Entity);
+        MatchRuntimeFollowers(PoolsByName.at(ComponentNames[Index]), Entity);
     }
     MatchGlobalTransform(Entity);
     return {};
+}
+
+void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
+    const bool HasInput = Pools[InputPool]->Contains(Entity);
+    for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
+        if (HasInput) {
+            (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+        } else {
+            (void)Pools[RuntimePool]->Remove(Entity);
+        }
+    }
+}
+
+void World::AddRuntimeFollower(usize InputPool, usize RuntimePool) {
+    RuntimeFollowers[InputPool].push_back(RuntimePool);
+    const std::span<const EntityId> Holders = Pools[InputPool]->GetDenseEntities();
+    for (const EntityId Entity : std::vector<EntityId>(Holders.begin(), Holders.end())) {
+        (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+    }
 }
 
 void World::MatchGlobalTransform(EntityId Entity) {
@@ -736,6 +762,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobalVisibility) {
         (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
     }
+    MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(GlobalTransformComponent))), Entity);
 }
 
 void World::SyncTransforms() {
