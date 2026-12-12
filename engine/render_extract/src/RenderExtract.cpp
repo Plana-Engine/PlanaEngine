@@ -841,12 +841,8 @@ void AppendSkinnedMeshObjects(
         Motion.RecordMorphWeights(PoseKey, std::move(Recorded));
     }
 
-    f32 RagdollBoundsOverride = 0.0f;
-    if (const auto* Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(PoseOwner);
-        Ragdoll != nullptr && (Ragdoll->IsPhysicsActive() || Ragdoll->IsRecovering())) {
-        RagdollBoundsOverride =
-            Ragdoll->IsPhysicsActive() ? Ragdoll->CurrentBoundsRadiusM : std::max(1.85f, Ragdoll->CurrentBoundsRadiusM);
-    }
+    const auto* Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(PoseOwner);
+    const f32 RagdollBoundsOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
 
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{};
