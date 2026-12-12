@@ -438,10 +438,8 @@ set(EXCEPTION_TRY_ALLOWLIST
     "engine/core/src/Log.cpp=1"
     # std::rethrow_exception to name an uncaught exception.
     "engine/platform/src/CrashHandler.cpp=1"
-    # Process entry points.
-    "engine/launch/src/Launch.cpp=1"
-    "tools/cli/src/CliApp.cpp=1"
-    "tools/cooker/src/Main.cpp=1"
+    # Process entry points (core::RunEntryPoint).
+    "engine/core/include/plana/core/EntryPoint.h=1"
 )
 set(EXCEPTION_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)

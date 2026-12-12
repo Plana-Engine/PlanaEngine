@@ -1,7 +1,6 @@
 #include "plana/cli/CliApp.h"
 
 #include <cstdio>
-#include <exception>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -16,6 +15,7 @@
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EntryPoint.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -360,20 +360,11 @@ i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runt
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
-    try {
+    return core::RunEntryPoint("Cli", [&] {
         const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
         const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
         return RunCli(ArgViews, GameModule, Project);
-    } catch (const std::exception& Ex) {
-        // fputs, not std::println: the fatal path must not throw or allocate.
-        std::fputs("[FATAL][Cli] Unhandled exception: ", stderr);
-        std::fputs(Ex.what(), stderr);
-        std::fputs("\n", stderr);
-        return 1;
-    } catch (...) {
-        std::fputs("[FATAL][Cli] Unhandled unknown exception\n", stderr);
-        return 1;
-    }
+    });
 }
 
 }  // namespace plana::cli
