@@ -78,7 +78,11 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
 
 std::string Runtime::ComputeSimulationStateHash() const {
     const world::World& SimWorld = Self->ActiveWorld;
-    const std::vector<std::string> PerFrameComponents = Self->Systems.GetStageWrites(world::SystemStage::RenderSync);
+    // Components the per-frame stages write follow the rendered frames, not the simulation.
+    std::vector<std::string> PerFrameComponents = Self->Systems.GetStageWrites(world::SystemStage::FrameUpdate);
+    for (std::string& Component : Self->Systems.GetStageWrites(world::SystemStage::Extract)) {
+        PerFrameComponents.push_back(std::move(Component));
+    }
     u64 Hash = 0xCBF29CE484222325ULL;
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
         if (SimWorld.Has<world::FreeFlyCameraComponent>(Entity)) {

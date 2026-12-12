@@ -60,7 +60,7 @@ public:
         u32 DurationFrames = 1
     );
 
-    // Ages transient primitives after RenderSync extraction and removes expired entries.
+    // Ages transient primitives after the extraction (render_extract.extract) and removes expired entries.
     void EndFrame();
 
     void Clear() noexcept;

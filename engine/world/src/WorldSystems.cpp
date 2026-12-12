@@ -49,7 +49,7 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
-            {.Name = "world.sync_frame_transforms", .Stage = SystemStage::RenderSync},
+            {.Name = "world.sync_frame_transforms", .Stage = SystemStage::FrameUpdate},
             &SyncTransformsSystem,
             WorldWrite
         ));
@@ -57,7 +57,7 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
-            {.Name = "world.select_active_camera", .Stage = SystemStage::RenderSync},
+            {.Name = "world.select_active_camera", .Stage = SystemStage::FrameUpdate},
             &SelectActiveCameraSystem
         ));
         !Added) {

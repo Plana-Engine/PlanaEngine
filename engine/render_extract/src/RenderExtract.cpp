@@ -1120,12 +1120,17 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
     }
 }
 
-// The RenderScene ExtractRenderScene returns, read through the extraction's view.
+// The RenderScene of the world poses and active camera as they are (camera-relative), read through the extraction's
+// view.
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 // render_extract.extract
 void ExtractForRenderer(RenderExtractWorld& World) {
-    const RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
+    RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
+    if (const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions()) {
+        Extractor.KeepCapturedScene(ExtractWorldRenderScene(World, *Capture));
+        return;
+    }
     if (!Extractor.IsGraphicsActive()) {
         World.GetResource<world::DebugDrawBuffer>().EndFrame();
         return;
@@ -1157,15 +1162,8 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "render_extract.extract", .Stage = world::SystemStage::RenderSync},
-            &ExtractForRenderer
-        )
+        world::MakeSystem({.Name = "render_extract.extract", .Stage = world::SystemStage::Extract}, &ExtractForRenderer)
     );
-}
-
-render::RenderScene ExtractRenderScene(world::World& World, const RenderExtractOptions& Options) {
-    return ExtractWorldRenderScene(RenderExtractWorld(World), Options);
 }
 
 namespace {

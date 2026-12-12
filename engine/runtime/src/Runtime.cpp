@@ -750,7 +750,11 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
     (void)UpdateActiveCamera();
-    return render_extract::ExtractRenderScene(Self->ActiveWorld, Options);
+    // The Extract stage alone: what is drawn, made from the world as it is, without moving the frame on.
+    Self->Extractor.BeginCapture(Options);
+    world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
+    (void)RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    return Self->Extractor.EndCapture().value_or(render::RenderScene{});
 }
 
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {

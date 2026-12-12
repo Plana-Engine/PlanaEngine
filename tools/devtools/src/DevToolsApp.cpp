@@ -381,7 +381,7 @@ struct DevToolsSession::ImplState {
     bool Initialized = false;
     bool DockLayoutBuilt = false;
     u64 InputCallbackId = 0;
-    u64 RenderSyncCallbackId = 0;
+    u64 BeforeRenderCallbackId = 0;
 
     rhi::SamplerHandle UiLinearSampler{};
     std::unordered_map<i32, ManagedImGuiTexture> ManagedTextures;
@@ -1093,7 +1093,7 @@ struct DevToolsSession::ImplState {
         ImGui::EndMenu();
     }
 
-    // Presses Chord as a user would; OnRenderSyncStage releases it on the next frame.
+    // Presses Chord as a user would; OnBeforeRender releases it on the next frame.
     void InjectKeyPress(KeyChord Chord) {
         if (Context == nullptr) {
             return;
@@ -1825,8 +1825,8 @@ struct DevToolsSession::ImplState {
         ImGui::End();
     }
 
-    void OnRenderSyncStage(const runtime::FrameContext& FrameContext) {
-        PLANA_PROFILE_SCOPE("DevToolsSession::OnRenderSyncStage");
+    void OnBeforeRender(const runtime::FrameContext& FrameContext) {
+        PLANA_PROFILE_SCOPE("DevToolsSession::OnBeforeRender");
         if (!Initialized || RuntimePtr == nullptr || RuntimePtr->GetRenderer() == nullptr) {
             return;
         }
@@ -2141,10 +2141,10 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
             Impl->OnInputStage(Frame);
         }
     );
-    Impl->RenderSyncCallbackId = TargetRuntime.RegisterFrameHook(
+    Impl->BeforeRenderCallbackId = TargetRuntime.RegisterFrameHook(
         runtime::FrameHookPoint::BeforeRender,
         [this](const runtime::FrameContext& Context) {
-            Impl->OnRenderSyncStage(Context);
+            Impl->OnBeforeRender(Context);
         }
     );
 
@@ -2166,9 +2166,9 @@ void DevToolsSession::Shutdown() {
 
     if (Impl->RuntimePtr != nullptr) {
         Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
-        Impl->RuntimePtr->UnregisterFrameHook(Impl->RenderSyncCallbackId);
+        Impl->RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
         Impl->InputCallbackId = 0;
-        Impl->RenderSyncCallbackId = 0;
+        Impl->BeforeRenderCallbackId = 0;
         Impl->RuntimePtr->GetPlatform().SetNativeEventCallback(nullptr, nullptr);
         Impl->SetImmersive(false);
         Impl->RuntimePtr->GetPlatform().SetFullScreenKeyEnabled(true);

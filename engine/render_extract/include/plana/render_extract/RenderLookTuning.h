@@ -23,8 +23,8 @@ namespace plana::render_extract {
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
 // and the viewport debug views.
 // The scene's toon look and fog are the ToonComponent and FogComponent on its environment entity; the camera's own
-// exposure, lens and post-processing are components on the camera entity. RenderSync copies all of them into
-// render::RenderScene each frame.
+// exposure, lens and post-processing are components on the camera entity. render_extract.extract copies all of them
+// into render::RenderScene each frame.
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
