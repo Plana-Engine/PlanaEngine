@@ -141,15 +141,9 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     Handle = nullptr;
 }
 
-[[nodiscard]] bool CreateInheritablePipe(HANDLE& OutRead, HANDLE& OutWrite, bool ParentReads) {
-    SECURITY_ATTRIBUTES Attributes{};
-    Attributes.nLength = sizeof(Attributes);
-    Attributes.bInheritHandle = TRUE;
-    if (CreatePipe(&OutRead, &OutWrite, &Attributes, 0) == FALSE) {
-        return false;
-    }
-    // Only the child's end stays inheritable.
-    return SetHandleInformation(ParentReads ? OutRead : OutWrite, HANDLE_FLAG_INHERIT, 0) != FALSE;
+// A pipe whose two ends stay in this process; CreateProcessWithStandardHandles hands the child its end.
+[[nodiscard]] bool CreatePrivatePipe(HANDLE& OutRead, HANDLE& OutWrite) {
+    return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
 }
 
 }  // namespace
@@ -185,42 +179,12 @@ struct ChildProcess::ImplState {
             CloseHandleIfValid(ChildOutputWrite);
             CloseHandleIfValid(ChildErrorWrite);
         };
-        if (!CreateInheritablePipe(ChildInputRead, InputWrite, false) ||
-            !CreateInheritablePipe(OutputRead, ChildOutputWrite, true) ||
-            !CreateInheritablePipe(ErrorRead, ChildErrorWrite, true)) {
+        if (!CreatePrivatePipe(ChildInputRead, InputWrite) || !CreatePrivatePipe(OutputRead, ChildOutputWrite) ||
+            !CreatePrivatePipe(ErrorRead, ChildErrorWrite)) {
             std::string Message = std::format("CreatePipe failed (error {})", GetLastError());
             CloseChildEnds();
             return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
-
-        // Inherit only the three pipe ends, not every inheritable handle this process happens to hold.
-        std::array<HANDLE, 3> InheritedHandles{ChildInputRead, ChildOutputWrite, ChildErrorWrite};
-        SIZE_T AttributeBytes = 0;
-        (void)InitializeProcThreadAttributeList(nullptr, 1, 0, &AttributeBytes);
-        std::vector<std::byte> AttributeStorage(AttributeBytes);
-        auto* AttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(AttributeStorage.data());
-        if (InitializeProcThreadAttributeList(AttributeList, 1, 0, &AttributeBytes) == FALSE ||
-            UpdateProcThreadAttribute(
-                AttributeList,
-                0,
-                PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                static_cast<void*>(InheritedHandles.data()),
-                sizeof(HANDLE) * InheritedHandles.size(),
-                nullptr,
-                nullptr
-            ) == FALSE) {
-            std::string Message = std::format("process attribute list failed (error {})", GetLastError());
-            CloseChildEnds();
-            return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
-        }
-
-        STARTUPINFOEXW Startup{};
-        Startup.StartupInfo.cb = sizeof(Startup);
-        Startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        Startup.StartupInfo.hStdInput = ChildInputRead;
-        Startup.StartupInfo.hStdOutput = ChildOutputWrite;
-        Startup.StartupInfo.hStdError = ChildErrorWrite;
-        Startup.lpAttributeList = AttributeList;
 
         // Batch scripts (npm installs `claude.cmd`) cannot be started directly; cmd.exe runs them.
         const std::string Extension =
@@ -237,30 +201,20 @@ struct ChildProcess::ImplState {
             Application = Utf8ToWide(Request.ExecutablePath);
             CommandLine = Utf8ToWide(BuildWindowsCommandLine(Request));
         }
-        const std::wstring Directory = Utf8ToWide(WorkingDirectory);
 
-        PROCESS_INFORMATION Info{};
-        const BOOL Created = CreateProcessW(
-            Application.c_str(),
-            CommandLine.data(),
-            nullptr,
-            nullptr,
-            TRUE,
-            CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-            nullptr,
-            Directory.empty() ? nullptr : Directory.c_str(),
-            &Startup.StartupInfo,
-            &Info
+        const core::Result<PROCESS_INFORMATION> Created = CreateProcessWithStandardHandles(
+            Request.ExecutablePath,
+            Application,
+            CommandLine,
+            CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+            Utf8ToWide(WorkingDirectory),
+            StandardHandles{.Input = ChildInputRead, .Output = ChildOutputWrite, .Error = ChildErrorWrite}
         );
-        const DWORD CreateError = GetLastError();
-        DeleteProcThreadAttributeList(AttributeList);
         CloseChildEnds();
-        if (Created == FALSE) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, CreateError)
-            );
+        if (!Created) {
+            return core::Fail(Created.error());
         }
+        const PROCESS_INFORMATION& Info = *Created;
 
         // Kill-on-close job: the child and everything it starts die with this process.
         Job = CreateJobObjectW(nullptr, nullptr);
