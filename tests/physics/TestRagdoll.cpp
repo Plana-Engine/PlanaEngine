@@ -77,6 +77,23 @@ const plana::physics::CharacterControllerRuntimeComponent& CharacterRunOf(
 
 }  // namespace
 
+TEST_CASE("A ragdoll widens the drawn mesh's culling bounds only while it moves the limbs", "[physics][ragdoll]") {
+    using plana::physics::RagdollState;
+    plana::physics::RagdollRuntimeComponent Ragdoll{.CurrentBoundsRadiusM = 1.4f};
+
+    // Standing or animated: the mesh's own bounds.
+    CHECK(Ragdoll.GetDrawBoundsRadiusM() == 0.0f);
+    // Simulating: the limbs' reach.
+    Ragdoll.State = RagdollState::ActivePhysics;
+    CHECK(Ragdoll.GetDrawBoundsRadiusM() == 1.4f);
+    // Getting up: at least the recovering radius, more when the limbs reached further.
+    Ragdoll.State = RagdollState::RecoveringBack;
+    CHECK(Ragdoll.GetDrawBoundsRadiusM() == plana::physics::RagdollRecoveringBoundsRadiusM);
+    Ragdoll.State = RagdollState::RecoveringFront;
+    Ragdoll.CurrentBoundsRadiusM = 2.5f;
+    CHECK(Ragdoll.GetDrawBoundsRadiusM() == 2.5f);
+}
+
 TEST_CASE(
     "Ragdoll anatomical T-pose elbow hinge limits & rig-independent prone/supine GetUp on MPFB2 and VRM",
     "[physics][ragdoll]"

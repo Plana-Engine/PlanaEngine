@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <string>
@@ -39,6 +40,8 @@ struct RagdollLimbPose {
 
 // Culling sphere radius around the entity while the ragdoll is not simulating (standing pose).
 inline constexpr f32 RagdollDefaultBoundsRadiusM = 1.25f;
+// Smallest culling sphere radius while the character gets up (limbs swing out of the standing bounds).
+inline constexpr f32 RagdollRecoveringBoundsRadiusM = 1.85f;
 
 struct PhysicsWriteKey;
 
@@ -110,6 +113,16 @@ struct RagdollRuntimeComponent {
 
     [[nodiscard]] bool IsRecovering() const noexcept {
         return State == RagdollState::RecoveringFront || State == RagdollState::RecoveringBack;
+    }
+
+    // The culling sphere radius the drawn mesh needs while the ragdoll moves it out of its standing bounds: the limbs'
+    // reach while simulating, at least RagdollRecoveringBoundsRadiusM while getting up, 0 (the mesh's own bounds)
+    // otherwise.
+    [[nodiscard]] f32 GetDrawBoundsRadiusM() const noexcept {
+        if (IsPhysicsActive()) {
+            return CurrentBoundsRadiusM;
+        }
+        return IsRecovering() ? std::max(RagdollRecoveringBoundsRadiusM, CurrentBoundsRadiusM) : 0.0f;
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

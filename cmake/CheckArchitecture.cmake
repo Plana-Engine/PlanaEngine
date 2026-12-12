@@ -3,7 +3,7 @@
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # engine timer/job/file/process/platform headers or engine log macros in games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
-# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests.
+# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests, and the feature-module headers render_extract includes.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -787,6 +787,34 @@ if(WRITE_OWNER_ERRORS)
     string(JOIN "\n" WRITE_OWNER_TEXT ${WRITE_OWNER_ERRORS})
     message(FATAL_ERROR
         "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
+endif()
+
+# AGENTS.md rule `write-owner`, the owner test (ARCHITECTURE 3.5): render_extract copies what the owner modules
+# computed into the RenderScene and computes nothing others also need. From the feature modules it includes only their
+# data headers (*Component.h, *Components.h), so their systems, services and helpers (a physics raycast, a camera rig
+# sweep, a debug line emitter) cannot be called from it; a value it needs is computed by its owner and kept on a
+# component or resource. The one service it reads is ParticleSimulation: particles are visual only, and the service
+# holds the instances drawn this frame (plana/particles/ParticleSimulation.h).
+set(EXTRACT_OWNER_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(NOT RELATIVE_FILE MATCHES "^engine/render_extract/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" INCLUDE_LINES REGEX "^#include \"plana/(anim|physics|particles|gameplay|audio|ui|ai)/")
+    foreach(INCLUDE_LINE IN LISTS INCLUDE_LINES)
+        string(REGEX REPLACE "^#include \"([^\"]+)\".*$" "\\1" INCLUDED "${INCLUDE_LINE}")
+        if(NOT INCLUDED MATCHES "Components?\\.h$" AND NOT INCLUDED STREQUAL "plana/particles/ParticleSimulation.h")
+            list(APPEND EXTRACT_OWNER_ERRORS "  - ${RELATIVE_FILE}: includes ${INCLUDED}")
+        endif()
+    endforeach()
+endforeach()
+if(EXTRACT_OWNER_ERRORS)
+    string(JOIN "\n" EXTRACT_OWNER_TEXT ${EXTRACT_OWNER_ERRORS})
+    message(FATAL_ERROR
+        "render_extract reads only the feature modules' data headers (*Component.h, *Components.h); compute the value "
+        "in its owner module's system and keep it on a component or resource (AGENTS.md rule `write-owner`, the owner "
+        "test in ARCHITECTURE 3.5):\n${EXTRACT_OWNER_TEXT}")
 endif()
 
 # AGENTS.md rule `tests-with-every-change`: tests make temp files and folders only through tests/support
