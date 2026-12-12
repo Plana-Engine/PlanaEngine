@@ -66,8 +66,22 @@ struct Error {
     }
 };
 
-// The failure side of a Result while it is being returned; make it with core::Fail.
-using Unexpected = std::unexpected<Error>;
+template <typename T>
+class Result;
+
+// The failure side of a Result while it is being returned. Only core::Fail makes one and only Result reads it, so a
+// std::unexpected or a bare Error does not compile as a failure.
+class Unexpected final {
+    explicit Unexpected(Error InFailure)
+        : Failure(std::move(InFailure)) {}
+
+    friend Unexpected Fail(ErrorCode Code, std::string Message);
+    friend Unexpected Fail(Error Failure);
+    template <typename T>
+    friend class Result;
+
+    Error Failure;
+};
 
 [[nodiscard]] inline Unexpected Fail(ErrorCode Code, std::string Message) {
     return Unexpected(Error{.Code = Code, .Message = std::move(Message)});
@@ -101,7 +115,7 @@ public:
         : Storage(std::in_place, std::forward<ValueType>(InValue)) {}
 
     Result(Unexpected InFailure)  // implicit: core::Fail converts, like std::unexpected
-        : Storage(std::move(InFailure)) {}
+        : Storage(std::unexpect, std::move(InFailure.Failure)) {}
 
     [[nodiscard]] bool has_value() const {  // NOLINT(readability-identifier-naming): std::expected name
         return Storage.has_value();
