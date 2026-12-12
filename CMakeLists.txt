@@ -162,7 +162,10 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     unset(_plana_clang_tidy_version)
     unset(_plana_clang_tidy_help)
     if(MSVC)
-        list(APPEND _plana_tidy_args "--extra-arg=/EHsc" "--extra-arg=/clang:-Wno-unused-command-line-argument")
+        # clang-cl does not understand the -std:c++23 that CMake passes to cl.exe and would parse as C++14, so name
+        # the language standard for clang-tidy directly.
+        list(APPEND _plana_tidy_args "--extra-arg=/EHsc" "--extra-arg=/clang:-std=c++23"
+            "--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
         # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
         # reported as clang-diagnostic-unknown-warning-option errors.
@@ -251,7 +254,7 @@ endfunction()
 add_library(plana_compiler_options INTERFACE)
 add_library(plana::compiler_options ALIAS plana_compiler_options)
 
-target_compile_features(plana_compiler_options INTERFACE cxx_std_20)
+target_compile_features(plana_compiler_options INTERFACE cxx_std_23)
 
 target_compile_definitions(plana_compiler_options INTERFACE
     GLM_FORCE_RADIANS

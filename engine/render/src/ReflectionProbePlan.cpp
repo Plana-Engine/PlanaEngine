@@ -20,7 +20,7 @@ namespace {
 
 std::vector<u32> OrderReflectionProbes(std::span<const RenderReflectionProbe> Probes) {
     std::vector<u32> Order(Probes.size());
-    std::iota(Order.begin(), Order.end(), 0u);
+    std::ranges::iota(Order, 0u);
     const auto Volume = [&](u32 Index) {
         const core::Vec3& Half = Probes[Index].HalfExtentsM;
         return Half.x * Half.y * Half.z;
