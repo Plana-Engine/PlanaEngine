@@ -1,8 +1,10 @@
 #include "plana/platform/Process.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <format>
+#include <vector>
 
 #include "ProcessSpawn.h"
 #include "plana/core/Types.h"
@@ -79,6 +81,97 @@ std::wstring Utf8ToWide(std::string_view Text) {
     return Out;
 }
 
+core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
+    std::string_view DisplayPath,
+    const std::wstring& Application,
+    std::wstring& CommandLine,
+    DWORD CreationFlags,
+    const std::wstring& Directory,
+    const StandardHandles& Handles
+) {
+    // Inheritable duplicates of the given handles: the attribute list accepts only inheritable handles, and the
+    // originals keep whatever inheritance they had.
+    HANDLE Self = GetCurrentProcess();
+    std::array<HANDLE, 3> Duplicates{nullptr, nullptr, nullptr};
+    std::vector<HANDLE> InheritedHandles;
+    InheritedHandles.reserve(Duplicates.size());
+    const std::array<HANDLE, 3> Sources{Handles.Input, Handles.Output, Handles.Error};
+    for (std::size_t Index = 0; Index < Sources.size(); ++Index) {
+        if (Sources[Index] == nullptr || Sources[Index] == INVALID_HANDLE_VALUE ||
+            DuplicateHandle(Self, Sources[Index], Self, &Duplicates[Index], 0, TRUE, DUPLICATE_SAME_ACCESS) == FALSE) {
+            Duplicates[Index] = nullptr;
+            continue;
+        }
+        InheritedHandles.push_back(Duplicates[Index]);
+    }
+    const auto CloseDuplicates = [&Duplicates] {
+        for (HANDLE& Duplicate : Duplicates) {
+            if (Duplicate != nullptr) {
+                CloseHandle(Duplicate);
+                Duplicate = nullptr;
+            }
+        }
+    };
+
+    SIZE_T AttributeBytes = 0;
+    (void)InitializeProcThreadAttributeList(nullptr, 1, 0, &AttributeBytes);
+    std::vector<std::byte> AttributeStorage(AttributeBytes);
+    auto* AttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(AttributeStorage.data());
+    if (InitializeProcThreadAttributeList(AttributeList, 1, 0, &AttributeBytes) == FALSE) {
+        std::string Message = std::format("process attribute list failed (error {})", GetLastError());
+        CloseDuplicates();
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
+    }
+    // An empty list hands the child no handle at all (an empty attribute value is refused, so none is set).
+    if (!InheritedHandles.empty() &&
+        UpdateProcThreadAttribute(
+            AttributeList,
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            static_cast<void*>(InheritedHandles.data()),
+            sizeof(HANDLE) * InheritedHandles.size(),
+            nullptr,
+            nullptr
+        ) == FALSE) {
+        std::string Message = std::format("process attribute list failed (error {})", GetLastError());
+        DeleteProcThreadAttributeList(AttributeList);
+        CloseDuplicates();
+        return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
+    }
+
+    STARTUPINFOEXW Startup{};
+    Startup.StartupInfo.cb = sizeof(Startup);
+    Startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    Startup.StartupInfo.hStdInput = Duplicates[0];
+    Startup.StartupInfo.hStdOutput = Duplicates[1];
+    Startup.StartupInfo.hStdError = Duplicates[2];
+    Startup.lpAttributeList = AttributeList;
+
+    PROCESS_INFORMATION Info{};
+    const BOOL Created = CreateProcessW(
+        Application.c_str(),
+        CommandLine.data(),
+        nullptr,
+        nullptr,
+        !InheritedHandles.empty() ? TRUE : FALSE,
+        CreationFlags | EXTENDED_STARTUPINFO_PRESENT,
+        nullptr,
+        Directory.empty() ? nullptr : Directory.c_str(),
+        &Startup.StartupInfo,
+        &Info
+    );
+    const DWORD CreateError = GetLastError();
+    DeleteProcThreadAttributeList(AttributeList);
+    CloseDuplicates();
+    if (Created == FALSE) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("CreateProcessW failed for '{}' (error {})", DisplayPath, CreateError)
+        );
+    }
+    return Info;
+}
+
 namespace {
 
 [[nodiscard]] std::string WideToUtf8(std::wstring_view Text) {
@@ -140,36 +233,24 @@ core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
-    const std::wstring Application = Utf8ToWide(Request.ExecutablePath);
     std::wstring CommandLine = Utf8ToWide(BuildWindowsCommandLine(Request));
-
-    STARTUPINFOW Startup{};
-    Startup.cb = sizeof(Startup);
-    Startup.dwFlags = STARTF_USESTDHANDLES;
-    Startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    Startup.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-    Startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-
-    PROCESS_INFORMATION Info{};
-    if (CreateProcessW(
-            Application.c_str(),
-            CommandLine.data(),
-            nullptr,
-            nullptr,
-            TRUE,
-            0,
-            nullptr,
-            nullptr,
-            &Startup,
-            &Info
-        ) == FALSE) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("CreateProcessW failed for '{}' (error {})", Request.ExecutablePath, GetLastError())
-        );
+    const core::Result<PROCESS_INFORMATION> Started = CreateProcessWithStandardHandles(
+        Request.ExecutablePath,
+        Utf8ToWide(Request.ExecutablePath),
+        CommandLine,
+        0,
+        {},
+        StandardHandles{
+            .Input = GetStdHandle(STD_INPUT_HANDLE),
+            .Output = GetStdHandle(STD_OUTPUT_HANDLE),
+            .Error = GetStdHandle(STD_ERROR_HANDLE),
+        }
+    );
+    if (!Started) {
+        return core::Fail(Started.error());
     }
-    CloseHandle(Info.hThread);
-    CloseHandle(Info.hProcess);
+    CloseHandle(Started->hThread);
+    CloseHandle(Started->hProcess);
     return {};
 }
 
