@@ -92,4 +92,32 @@ void Runtime::RegisterCoreTuningDomains() {
     }
 }
 
+core::Result<core::Json> Runtime::PatchTuning(
+    std::string_view Domain,
+    const core::Json& Patch,
+    std::string_view ProfileName
+) {
+    core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch, ProfileName);
+    if (Patched) {
+        core::Json Change{{"domain", Domain}, {"patch", Patch}};
+        if (!ProfileName.empty()) {
+            Change["profile"] = ProfileName;
+        }
+        RecordTuningChange(std::move(Change));
+    }
+    return Patched;
+}
+
+core::Result<void> Runtime::ReplaceTuning(std::string_view Domain, const core::Json& FileJson) {
+    const world::TuningDomainEntry* const Entry = Self->TuningRegistry.Find(Domain);
+    if (Entry == nullptr || !Entry->FromJsonFunction) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("tuning '{}' cannot be replaced here", Domain));
+    }
+    if (core::Result<void> Replaced = Entry->FromJsonFunction(FileJson); !Replaced) {
+        return Replaced;
+    }
+    RecordTuningChange(core::Json{{"domain", Domain}, {"replace", FileJson}});
+    return {};
+}
+
 }  // namespace plana::runtime

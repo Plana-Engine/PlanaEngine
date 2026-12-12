@@ -1688,13 +1688,28 @@ struct DevToolsSession::ImplState {
         }
     }
 
+    // A profile's fields of a tuning domain; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
+    void DrawTuningFields(const world::TuningDomainEntry& Entry, std::string_view ProfileName) {
+        const std::optional<core::Json> Edited = Entry.EditCopyFunction(ProfileName, [&](void* MutablePtr) {
+            return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
+        });
+        if (!Edited.has_value()) {
+            return;
+        }
+        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Entry.Name, *Edited, ProfileName)) {
+            DirtyTuningDomains.insert(Entry.Name);
+        } else {
+            StatusBanner = std::format("{}: {}", Entry.Name, Patched.error().Message);
+        }
+    }
+
     void DrawTuningWindow() {
         if (!Config.ShowTuning) {
             return;
         }
         if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
             for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
-                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditProfileFunction) {
+                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditCopyFunction) {
                     continue;
                 }
                 const char* HeaderLabel = Entry.Name.c_str();
@@ -1708,20 +1723,12 @@ struct DevToolsSession::ImplState {
                     const std::vector<std::string> ProfileNames = Entry.ListProfileNamesFunction();
                     for (const std::string& ProfileName : ProfileNames) {
                         if (ImGui::TreeNode(ProfileName.c_str())) {
-                            if (Entry.EditProfileFunction(ProfileName, [&](void* MutablePtr) {
-                                    return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
-                                })) {
-                                DirtyTuningDomains.insert(Entry.Name);
-                            }
+                            DrawTuningFields(Entry, ProfileName);
                             ImGui::TreePop();
                         }
                     }
                 } else {
-                    if (Entry.EditProfileFunction("", [&](void* MutablePtr) {
-                            return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
-                        })) {
-                        DirtyTuningDomains.insert(Entry.Name);
-                    }
+                    DrawTuningFields(Entry, "");
                 }
                 if (!Entry.ConfigPath.empty() && Entry.SaveToFileFunction) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);

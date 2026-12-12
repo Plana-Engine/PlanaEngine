@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 #include <string>
 
 #include "TestTemporaryPath.h"
@@ -185,10 +186,18 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Domain->PatchFromJsonFunction(Json{{"lod_half_rate_distance_m", 30.0}}, {}));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();
-        CHECK(Domain->EditProfileFunction({}, [](void* Values) {
+        // A DevTools field edit only gives back the edited copy's fields; they change the values as a patch.
+        const std::optional<Json> Edited = Domain->EditCopyFunction({}, [](void* Values) {
             static_cast<AnimationTuningParams*>(Values)->LodHalfRateDistanceM = 40.0f;
             return true;
+        });
+        REQUIRE(Edited.has_value());
+        CHECK(Distance() == Approx(30.0f));
+        CHECK(Target.GetResourceRevision<AnimationTuningParams>() == Revision);
+        CHECK_FALSE(Domain->EditCopyFunction({}, [](void*) {
+            return false;
         }));
+        REQUIRE(Domain->PatchFromJsonFunction(Edited.value_or(Json{}), {}));
         CHECK(Distance() == Approx(40.0f));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();
