@@ -60,7 +60,7 @@ public:
 #endif
     }
 
-    [[nodiscard]] bool Initialize(const PlatformConfig& Config);
+    [[nodiscard]] core::Result<void> Initialize(const PlatformConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;

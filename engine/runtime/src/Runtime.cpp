@@ -300,20 +300,20 @@ const RuntimeStats& Runtime::GetStats() const noexcept {
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool Runtime::Initialize(const RuntimeConfig& InConfig) {
+core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     if (Self->Initialized) {
-        return true;
+        return {};
     }
 
     if (InConfig.Project.FixedTickHz < MinFixedTickHz || InConfig.Project.FixedTickHz > MaxFixedTickHz) {
-        PLANA_LOG_ERROR(
-            Runtime,
-            "Fixed tick rate {} Hz is outside {}..{} Hz",
+        const std::string Reason = std::format(
+            "fixed tick rate {} Hz is outside {}..{} Hz",
             InConfig.Project.FixedTickHz,
             MinFixedTickHz,
             MaxFixedTickHz
         );
-        return false;
+        PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Reason);
+        return core::Fail(core::ErrorCode::InvalidData, Reason);
     }
 
     Self->Config = InConfig;
@@ -343,13 +343,14 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     // Every failure below unwinds through this one rollback, which tears down exactly the stages
     // that came up (in reverse order), so a failed Initialize leaves the Runtime re-initializable.
     InitializationRollback Rollback{};
-    const auto AbortInitialize = [this, &Rollback]() {
+    const auto AbortInitialize = [this, &Rollback](core::Error Failure) -> core::Result<void> {
         RollBackInitialize(Rollback);
-        return false;
+        PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+        return core::Fail(std::move(Failure));
     };
 
     if (!Self->Vfs.Initialize(VfsConfig)) {
-        return AbortInitialize();
+        return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the virtual file system did not start"});
     }
     Rollback.VfsUp = true;
     Self->Watcher.Clear();
@@ -361,14 +362,14 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
     if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, Self->Config.AssetManifestPath)) {
-        return AbortInitialize();
+        return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
     }
     Rollback.AssetsUp = true;
     if (Self->Config.EnableHotReload && !Self->Config.AssetManifestPath.empty()) {
         const std::string ManifestPhysics = Self->Vfs.ResolveReadPath(Self->Config.AssetManifestPath);
         if (!ManifestPhysics.empty()) {
             Self->WatchedManifestLogicalPath = Self->Config.AssetManifestPath;
-            (void)Self->Watcher.WatchFile(Self->WatchedManifestLogicalPath, ManifestPhysics);
+            WatchForHotReload(Self->Watcher, Self->WatchedManifestLogicalPath, ManifestPhysics);
         }
     }
 
@@ -382,7 +383,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         .MaxContactConstraints = Project.MaxContacts,
     };
     if (!Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig)) {
-        return AbortInitialize();
+        return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the physics world did not start"});
     }
     Rollback.PhysicsUp = true;
 
@@ -390,9 +391,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
     // resource starts at frame 0 with the engine.
     {
-        if (const core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
-            PLANA_LOG_ERROR(Runtime, "Audio engine failed to initialize: {}", AudioUp.error().Message);
-            return AbortInitialize();
+        if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
+            return AbortInitialize(std::move(AudioUp).error().WithContext("audio engine"));
         }
         Rollback.AudioUp = true;
         Self->ActiveWorld.SetResource(world::AudioClock{.SampleRate = Self->Audio.GetSampleRate()});
@@ -448,13 +448,13 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (Self->Config.EnableHotReload) {
             const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
             if (!ConfigFilePath.empty()) {
-                (void)Self->Watcher.WatchFile(Entry.ConfigPath, ConfigFilePath);
+                WatchForHotReload(Self->Watcher, Entry.ConfigPath, ConfigFilePath);
             }
         }
     }
 
-    if (!RegisterEngineSystems()) {
-        return AbortInitialize();
+    if (core::Result<void> Registered = RegisterEngineSystems(); !Registered) {
+        return AbortInitialize(std::move(Registered).error());
     }
 
     const bool WantWindowGraphics =
@@ -472,8 +472,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         PlatformConfig.Window.VulkanSurface = true;
     }
 
-    if (!Self->PlatformLayer.Initialize(PlatformConfig)) {
-        return AbortInitialize();
+    if (core::Result<void> PlatformUp = Self->PlatformLayer.Initialize(PlatformConfig); !PlatformUp) {
+        return AbortInitialize(std::move(PlatformUp).error().WithContext("platform"));
     }
     Rollback.PlatformUp = true;
 
@@ -515,9 +515,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
                 .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
                 .DefaultLanguage = Self->Config.Project.DefaultLanguage,
             });
-            if (const core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
-                PLANA_LOG_ERROR(Runtime, "UI registration failed: {}", Registered.error().Message);
-                return AbortInitialize();
+            if (core::Result<void> Registered = ui::RegisterUi(*CandidateUi); !Registered) {
+                return AbortInitialize(std::move(Registered).error().WithContext("UI registration"));
             }
             if (auto* Scale = CandidateUi->GetWorld().TryGetResource<ui::UiScale>(); Scale != nullptr) {
                 Scale->ReferenceWidthPixels = static_cast<f32>(Self->Config.Project.UiReferenceWidthPixels);
@@ -550,7 +549,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             if (Self->Config.EnableHotReload) {
                 for (const std::string_view StylePath : ui::UiStyleFiles) {
                     if (const std::string Physical = Self->Vfs.ResolveReadPath(StylePath); !Physical.empty()) {
-                        (void)Self->Watcher.WatchFile(StylePath, Physical);
+                        WatchForHotReload(Self->Watcher, StylePath, Physical);
                     }
                 }
             }
@@ -560,8 +559,9 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
             Self->UploadedGlyphAtlasRevision = Atlas.Revision;
             Self->Ui = std::move(CandidateUi);
         } else if (RequireGraphics) {
-            PLANA_LOG_ERROR(Runtime, "Required Vulkan 1.3 Renderer failed to initialize");
-            return AbortInitialize();
+            return AbortInitialize(
+                {.Code = core::ErrorCode::DeviceLost, .Message = "the required Vulkan 1.3 renderer did not start"}
+            );
         } else {
             PLANA_LOG_WARN(Runtime, "Vulkan 1.3 Renderer unavailable; continuing without GPU rendering");
         }
@@ -581,15 +581,12 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
-        if (const core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
-            PLANA_LOG_ERROR(
-                Runtime,
-                "Failed to load initial scene '{}': {}",
-                Self->Config.InitialScenePath,
-                Loaded.error().Message
-            );
+        if (core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
+            core::Error Failure =
+                std::move(Loaded).error().WithContext(std::format("initial scene '{}'", Self->Config.InitialScenePath));
+            PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
             Shutdown();
-            return false;
+            return core::Fail(std::move(Failure));
         }
     }
 
@@ -607,7 +604,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         Self->Config.GetFixedTimestepSec(),
         Self->Config.RandomSeed
     );
-    return true;
+    return {};
 }
 
 void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {

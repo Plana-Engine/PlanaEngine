@@ -224,8 +224,14 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->FullReloadRequested = false;
-    const bool ManifestReloaded =
-        !Self->WatchedManifestLogicalPath.empty() && Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
+    bool ManifestReloaded = false;
+    if (!Self->WatchedManifestLogicalPath.empty()) {
+        const core::Result<void> Manifest = Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
+        ManifestReloaded = Manifest.has_value();
+        if (!Manifest) {
+            PLANA_LOG_WARN(Runtime, "Reload all kept the old asset manifest: {}", Manifest.error().Message);
+        }
+    }
     PLANA_LOG_INFO(
         Runtime,
         "Reload all: {} changed file(s) reloaded, asset manifest {}",

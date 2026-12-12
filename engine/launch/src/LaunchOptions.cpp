@@ -728,8 +728,8 @@ bool StartRuntime(
     gameplay::IGameModule* GameModule,
     const runtime::GameProjectConfig& Project
 ) {
+    // Initialize logs why it failed.
     if (!EngineRuntime.Initialize(BuildRuntimeConfig(Options, GameModule, Project))) {
-        PLANA_LOG_ERROR(Launch, "Failed to initialize the runtime");
         return false;
     }
     if (Options.SceneFilePath.empty()) {

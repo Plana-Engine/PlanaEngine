@@ -32,6 +32,12 @@
 
 namespace plana::runtime {
 
+void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath) {
+    if (const core::Result<void> Watched = Watcher.WatchFile(LogicalPath, PhysicalPath); !Watched) {
+        PLANA_LOG_WARN(Runtime, "Hot reload does not watch '{}': {}", LogicalPath, Watched.error().Message);
+    }
+}
+
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     std::string Text;
     if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
@@ -78,7 +84,7 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     if (Self->Config.EnableHotReload && !LogicalPath.empty()) {
         const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath);
         if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
+            WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
     // The scene is ready: this machine's player joins (the game's AddOnPlayerJoined systems run at the next tick).
@@ -217,7 +223,7 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
         (void)Self->Vfs.ReadText(LogicalOrPhysicalPath, Self->LastLoadedSceneText);
         const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
         if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(Self->WatchedSceneLogicalPath, Physical);
+            WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
 }
@@ -268,7 +274,7 @@ void Runtime::WatchShaderSources() {
     for (const std::filesystem::path& Source : Sources) {
         const std::string Logical =
             "shaders/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
-        (void)Self->ShaderWatcher.WatchFile(Logical, Source.string());
+        WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO(Runtime, "Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
 }
@@ -319,7 +325,7 @@ core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
         }
         Self->WatchedUiScreenLogicalPath = std::string(Path);
         if (const std::string Physical = Self->Vfs.ResolveReadPath(Path); !Physical.empty()) {
-            (void)Self->Watcher.WatchFile(Path, Physical);
+            WatchForHotReload(Self->Watcher, Path, Physical);
         }
     }
     return {};
@@ -336,7 +342,7 @@ u32 Runtime::PollHotReload() {
     for (const std::string& FirstReadPath : FirstReadPaths) {
         const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
         if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(FirstReadPath, Physical);
+            WatchForHotReload(Self->Watcher, FirstReadPath, Physical);
         }
     }
 
@@ -399,10 +405,12 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
             }
         } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
-            if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
+            if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN(Runtime, "Asset manifest reload kept the old routes: {}", Manifest.error().Message);
             }
         } else if (Self->Particles.GetEffects().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied = Self->Particles.GetEffects().FromJson(Event.LogicalPath, Parsed)) {
