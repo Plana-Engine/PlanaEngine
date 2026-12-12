@@ -144,8 +144,8 @@ void SplitRootFields(
     }
     for (const auto& [FieldKey, Value] : Fields.Members()) {
         const std::string* const Target = Value.AsString();
-        const bool LinksOut = IsReferenceField(Source, Component, FieldKey) &&
-            (Target == nullptr || !Members.contains(*Target));
+        const bool LinksOut =
+            IsReferenceField(Source, Component, FieldKey) && (Target == nullptr || !Members.contains(*Target));
         (LinksOut ? OutStay : OutToPrefab)[Component][FieldKey] = Value;
     }
 }
@@ -487,7 +487,10 @@ core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceE
         core::Uuid Id{};
         const EntityId Entity = core::Uuid::TryParse(UuidText, Id) ? Target.FindEntityByUuid(Id) : EntityId{};
         if (!Entity.IsValid()) {
-            return core::Fail(core::ErrorCode::NotFound, std::format("instance entity {} is not in the scene", UuidText));
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("instance entity {} is not in the scene", UuidText)
+            );
         }
         const core::Json* const NameJson = Item.Find("name");
         if (const std::string* const Name = NameJson != nullptr ? NameJson->AsString() : nullptr) {

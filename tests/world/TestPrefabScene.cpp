@@ -93,7 +93,8 @@ constexpr const char* TargetUuid = "5f6a7b8c-9dae-4fb0-9c12-4d5e6f708192";
         {"uuid", FirstRootUuid},
         {"name", "SpotterA"},
         {"components",
-         {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}, {"Prefab", {{"path", "game://prefabs/spotter.prefab.json"}}}}},
+         {{"Transform", {{"position", {1.0, 0.0, 0.0}}}},
+          {"Prefab", {{"path", "game://prefabs/spotter.prefab.json"}}}}},
     };
     if (FocusTarget != nullptr) {
         Entry["components"]["DepthOfField"] = {{"focus_target", FocusTarget}};
@@ -255,7 +256,9 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(Reloaded, Scene, &Before));
     const plana::world::EntityId ReloadedSpotter = Reloaded.FindEntityByUuid(ParseUuid(FirstRootUuid));
     REQUIRE(ReloadedSpotter.IsValid());
-    CHECK(Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->FocusTarget.Id == ParseUuid(TargetUuid));
+    CHECK(
+        Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->FocusTarget.Id == ParseUuid(TargetUuid)
+    );
     CHECK(Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->ApertureFStop == 4.0f);
 
     // Other values of the same component stay the prefab's: the scene cannot change them.
@@ -267,8 +270,7 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
     CHECK_THAT(Refused.error().Message, ContainsSubstring("DepthOfField.aperture_f_stop"));
     plana::core::Json Empty = MakeSpotterEntry(nullptr);
     Empty["components"]["DepthOfField"] = plana::core::Json::MakeObject();
-    const plana::core::Result<void> EmptyRefused =
-        plana::world::SceneSerializer::FromJson(World, MakeScene({Empty}));
+    const plana::core::Result<void> EmptyRefused = plana::world::SceneSerializer::FromJson(World, MakeScene({Empty}));
     REQUIRE_FALSE(EmptyRefused);
     CHECK_THAT(EmptyRefused.error().Message, ContainsSubstring("must name the reference fields"));
 }

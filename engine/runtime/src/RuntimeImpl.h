@@ -172,7 +172,8 @@ struct Runtime::Impl {
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
-        // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after loading.
+        // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
+        // loading.
         core::Json StartInstanceEdits;
         // Domain name -> SnapshotFunction() of every tuning domain that has one.
         core::Json Tuning;

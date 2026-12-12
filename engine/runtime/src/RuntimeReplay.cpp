@@ -244,8 +244,7 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         !Require("scene_path", IsString, "a string (empty when the scene had no file)") ||
         !Require("start_scene", IsObject, "a scene object") ||
         !Require("start_instance_edits", IsObject, "an object (uuid -> edits)") ||
-        !Require("tuning", IsObject, "an object") ||
-        !Require("world_seed", IsWholeNumber, "a whole number") ||
+        !Require("tuning", IsObject, "an object") || !Require("world_seed", IsWholeNumber, "a whole number") ||
         !Require(
             "fixed_timestep_sec",
             [](const core::Json& Value) {

@@ -290,7 +290,11 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
 
 std::string CheckPrefabPathForm(std::string_view Path) {
     // engine://local/prefabs/ holds the prefabs of gitignored local scenes (AGENTS.md rule local-only-content).
-    constexpr std::array<std::string_view, 3> Folders = {"engine://prefabs/", "game://prefabs/", "engine://local/prefabs/"};
+    constexpr std::array<std::string_view, 3> Folders = {
+        "engine://prefabs/",
+        "game://prefabs/",
+        "engine://local/prefabs/"
+    };
     const auto Folder = std::ranges::find_if(Folders, [Path](std::string_view Prefix) {
         return Path.starts_with(Prefix);
     });

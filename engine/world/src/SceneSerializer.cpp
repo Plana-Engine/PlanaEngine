@@ -600,7 +600,8 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
     for (const EntityId Root : NewInstanceRoots) {
         const auto Found = NewInstanceReferences.find(TargetWorld.GetUuid(Root));
-        const core::Json SceneReferences = Found != NewInstanceReferences.end() ? Found->second : core::Json::MakeObject();
+        const core::Json SceneReferences =
+            Found != NewInstanceReferences.end() ? Found->second : core::Json::MakeObject();
         if (const core::Result<void> Expanded = ExpandPrefabInstance(TargetWorld, Root, SceneReferences); !Expanded) {
             return core::Fail(
                 Expanded.error().WithContext(std::format("entity {}", TargetWorld.GetUuid(Root).ToString()))

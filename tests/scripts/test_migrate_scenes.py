@@ -630,7 +630,6 @@ class MigrateScenesTest(unittest.TestCase):
             },
         )
 
-
     def test_split_moves_every_inline_entity_into_a_prefab(self):
         camera, target, crate_a, crate_b, sun, lamp, bulb = (
             "00000000-0000-4000-8000-00000000000" + str(index) for index in range(1, 8)
@@ -651,15 +650,17 @@ class MigrateScenesTest(unittest.TestCase):
         }
         files = migrate_scenes.split_into_prefabs(scene, Path("tests/scenes/yard.scene.json"))
         by_name = {path.name: document for path, document in files.items()}
-        self.assertEqual(sorted(by_name), ["cam.prefab.json", "crate.prefab.json", "hero.prefab.json", "lights.prefab.json"])
+        self.assertEqual(
+            sorted(by_name), ["cam.prefab.json", "crate.prefab.json", "hero.prefab.json", "lights.prefab.json"]
+        )
         entries = {entry["name"]: entry for entry in scene["entities"]}
         self.assertTrue(all("Prefab" in entry["components"] for entry in entries.values()))
 
         # A link stays in the scene on the referrer's instance; its prefab cannot know the target, and both keep uuids.
         self.assertEqual(entries["Cam"]["uuid"], camera)
         self.assertEqual(entries["Cam"]["components"]["DepthOfField"], {"focus_target": target})
-        cam_root = by_name["cam.prefab.json"]["entities"][0]
-        self.assertEqual(cam_root["components"]["DepthOfField"]["focus_target"], migrate_scenes.ZERO_UUID)
+        camera_root = by_name["cam.prefab.json"]["entities"][0]
+        self.assertEqual(camera_root["components"]["DepthOfField"]["focus_target"], migrate_scenes.ZERO_UUID)
         self.assertEqual(entries["Hero"]["uuid"], target)
 
         # Root-only entities that match apart from placement share one prefab; each instance keeps its placement.

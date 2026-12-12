@@ -28,10 +28,10 @@ namespace plana::world {
 class World;
 
 // Where a `.prefab.json` lives: `engine://prefabs/<name>.prefab.json` or `game://prefabs/<name>.prefab.json`
-// (subfolders allowed; the prefabs of gitignored local scenes in `engine://local/prefabs/`). Game C++ code never spells this: it names prefabs through the generated list
-// `plana/games/<game>/Prefabs.h` (cmake/GeneratePrefabNames.cmake, built from the prefabs/ folders), so a wrong name
-// fails to compile. Scene files and agents write the path string; a wrong one fails to load with a message that says
-// why.
+// (subfolders allowed; the prefabs of gitignored local scenes in `engine://local/prefabs/`). Game C++ code never spells
+// this: it names prefabs through the generated list `plana/games/<game>/Prefabs.h` (cmake/GeneratePrefabNames.cmake,
+// built from the prefabs/ folders), so a wrong name fails to compile. Scene files and agents write the path string; a
+// wrong one fails to load with a message that says why.
 class PrefabPath {
 public:
     PrefabPath() = default;

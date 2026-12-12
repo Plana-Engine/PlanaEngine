@@ -50,10 +50,11 @@ struct PrefabPatchBack {
 // prefab files they came from, one PrefabPatchBack per changed file (sorted by path). Every field change, added or
 // removed component, name or tag of an entity inside an instance goes to its entity in the file, and so does a
 // deleted entity (with its children); on an instance root only what the instance itself owns stays in Edits (its
-// placement, ChildOf, Prefab, name, tag and the reference fields that link out of the instance). Links to entities of the same instance become prefab-local uuids. The
-// files are read through Vfs as they are on disk. All or nothing: when any changed file would fail the prefab checks
-// (a link out of the instance, an entity the file no longer has), Edits is left unchanged and the error says why.
-// Nothing is written: the caller writes NewFile and reloads the prefab (PrefabLibrary::Reload).
+// placement, ChildOf, Prefab, name, tag and the reference fields that link out of the instance). Links to entities of
+// the same instance become prefab-local uuids. The files are read through Vfs as they are on disk. All or nothing: when
+// any changed file would fail the prefab checks (a link out of the instance, an entity the file no longer has), Edits
+// is left unchanged and the error says why. Nothing is written: the caller writes NewFile and reloads the prefab
+// (PrefabLibrary::Reload).
 [[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,

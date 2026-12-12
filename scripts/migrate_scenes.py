@@ -1018,7 +1018,7 @@ def prefab_folder_of(scene_path: Path) -> tuple[Path, str]:
 
 
 def name_words(name: str) -> list[str]:
-    """"Drop1MRamp" -> ["Drop", "1", "M", "Ramp"]: the words of an entity name, trailing numbers dropped."""
+    """ "Drop1MRamp" -> ["Drop", "1", "M", "Ramp"]: the words of an entity name, trailing numbers dropped."""
     trimmed = re.sub(r"[\d_\s]+$", "", name) or name
     return re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", trimmed) or ["entity"]
 
@@ -1027,7 +1027,7 @@ def shared_name(names: list[str]) -> list[str]:
     """The words every name starts with ("PillarLeft", "PillarRight" -> ["Pillar"]), else the first name's words."""
     words = [name_words(name) for name in names]
     common = []
-    for column in zip(*words):
+    for column in zip(*words, strict=False):
         if any(word != column[0] for word in column):
             break
         common.append(column[0])
@@ -1046,7 +1046,9 @@ def scene_references(components: dict, uuids: set[str]) -> dict[str, dict[str, s
         for field, field_value in value.items():
             if isinstance(field_value, str) and field_value in uuids:
                 references.setdefault(component, {})[field] = field_value
-            elif isinstance(field_value, (dict, list)) and any(uuid_text in json.dumps(field_value) for uuid_text in uuids):
+            elif isinstance(field_value, (dict, list)) and any(
+                uuid_text in json.dumps(field_value) for uuid_text in uuids
+            ):
                 raise ValueError(f"{component}.{field} holds an entity link inside a list or object")
     return references
 
@@ -1095,11 +1097,15 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
 
     references = {entity["uuid"]: scene_references(entity.get("components", {}), uuids) for entity in inline}
     referenced = {target for fields in references.values() for values in fields.values() for target in values.values()}
-    referenced |= {entity["components"]["ChildOf"]["parent"] for entity in entities if "ChildOf" in entity["components"]}
+    referenced |= {
+        entity["components"]["ChildOf"]["parent"] for entity in entities if "ChildOf" in entity["components"]
+    }
 
     def stays_root(entity: dict) -> bool:
         components = set(entity.get("components", {}))
-        return bool(ROOT_ONLY_COMPONENTS & components) or bool(references[entity["uuid"]]) or entity["uuid"] in referenced
+        return (
+            bool(ROOT_ONLY_COMPONENTS & components) or bool(references[entity["uuid"]]) or entity["uuid"] in referenced
+        )
 
     files: dict[Path, dict] = {}
     used_names: set[str] = set()
@@ -1183,6 +1189,7 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
         rewritten.extend(replacement.get(entity["uuid"], [entity]))
     scene["entities"] = rewritten
     return files
+
 
 def migrate(path: Path, backup_directory: Path, into_prefabs: bool = False) -> bool:
     text = path.read_text(encoding="utf-8")
