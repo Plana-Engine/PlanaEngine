@@ -48,6 +48,9 @@ struct AnimatorRuntimeComponent {
     // [0..1] and the upper-body layer time.
     f32 CurrentTimeSec = 0.0f;
     f32 NormalizedPhase = 0.0f;
+    // Whether the clip clock started at the Animator's StartTimeSec (MakeAnimatorRuntime): anim.prepare starts it on
+    // the first tick after the component appears with its SkinnedMesh.
+    bool ClockStarted = false;
     f32 UpperBodyTimeSec = 0.0f;
 
     // Auto-blink phase of the ExpressionComponent (seconds into the blink interval).
@@ -127,6 +130,7 @@ void ResolveTargetState(
     if (Animator != nullptr) {
         Run.CurrentTimeSec = Animator->StartTimeSec;
     }
+    Run.ClockStarted = true;
     return Run;
 }
 

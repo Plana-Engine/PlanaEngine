@@ -725,14 +725,6 @@ bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
         Collider != nullptr && Collider->Enabled;
 }
 
-// Every character and ragdoll carries what physics produces for it in a *RuntimeComponent that only physics
-// writes (AGENTS.md rule `write-owner`).
-void MatchRuntimeComponents(PhysicsSourceWorld TargetWorld) {
-    TargetWorld.MatchRuntimeComponents<RigidBodyRuntimeComponent>();
-    TargetWorld.MatchRuntimeComponents<CharacterControllerRuntimeComponent>();
-    TargetWorld.MatchRuntimeComponents<RagdollRuntimeComponent>();
-}
-
 // TeleportRequest and SetVelocityRequest, last one per entity, in entity order.
 void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     std::map<world::EntityId, TeleportRequest> Teleports;
@@ -833,7 +825,6 @@ void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
-    MatchRuntimeComponents(TargetWorld);
     if (!IsInitialized()) {
         return;
     }

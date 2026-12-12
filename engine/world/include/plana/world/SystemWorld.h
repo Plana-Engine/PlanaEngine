@@ -191,13 +191,6 @@ public:
         World::EachIn<ComponentTypes...>(*Target, Forward);
     }
 
-    // Engine state that follows a game component (World::MatchRuntimeComponents): RuntimeType in Writes<>, the game
-    // component it follows in Reads<>.
-    template <RuntimeComponent RuntimeType>
-        requires(CanWrite<RuntimeType> && CanRead<typename RuntimeType::RuntimeOf>)
-    void MatchRuntimeComponents() const {
-        Target->template MatchRuntimeComponentsOf<RuntimeType>();
-    }
     // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (World::RuntimeOf), or nullptr.
     template <RuntimeComponent RuntimeType>
         requires(CanWrite<RuntimeType> && CanRead<typename RuntimeType::RuntimeOf>)

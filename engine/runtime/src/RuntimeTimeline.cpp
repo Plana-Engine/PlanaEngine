@@ -345,7 +345,6 @@ void DriveTimelineLight(
 
 // Every directional light shines its own color and rotation unless a timeline keys it again this tick.
 void ClearTimelineLightKeys(TimelineWorld& World) {
-    World.MatchRuntimeComponents<world::DirectionalLightRuntimeComponent>();
     World.Each<world::DirectionalLightRuntimeComponent>([](world::EntityId /*Entity*/,
                                                            world::DirectionalLightRuntimeComponent& Light) {
         Light.ColorKeyed = false;
@@ -371,7 +370,6 @@ void StepTimelines(TimelineWorld& World) {
     }
 
     ClearTimelineLightKeys(World);
-    World.MatchRuntimeComponents<world::TimelineRuntimeComponent>();
     std::vector<world::EntityId> TimelineEntities;
     World.Each<world::TimelineComponent>([&](world::EntityId Entity, const world::TimelineComponent& /*Timeline*/) {
         TimelineEntities.push_back(Entity);

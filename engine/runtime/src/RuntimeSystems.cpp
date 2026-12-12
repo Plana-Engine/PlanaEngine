@@ -92,7 +92,6 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "audio.update",
         "gameplay.end_player_joins",
         "runtime.timeline",
-        "render_extract.camera_lens",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
         "runtime.root_motion_handoff",

@@ -531,6 +531,7 @@ const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
             .Field("TargetUpperBodyWeight", &AnimatorRuntimeComponent::TargetUpperBodyWeight, TelemetryFlags)
             .Field("CurrentTimeSec", &AnimatorRuntimeComponent::CurrentTimeSec, TelemetryFlags)
             .Field("NormalizedPhase", &AnimatorRuntimeComponent::NormalizedPhase, TelemetryFlags)
+            .Field("ClockStarted", &AnimatorRuntimeComponent::ClockStarted, TelemetryFlags)
             .Field("UpperBodyTimeSec", &AnimatorRuntimeComponent::UpperBodyTimeSec, TelemetryFlags)
             .Field("BlinkTimerSec", &AnimatorRuntimeComponent::BlinkTimerSec, TelemetryFlags)
             .Field("ExternalDriveApplied", &AnimatorRuntimeComponent::ExternalDriveApplied, TelemetryFlags)

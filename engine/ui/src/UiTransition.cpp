@@ -94,7 +94,6 @@ TargetValues ReadTarget(TransitionWorld& World, world::EntityId Entity) {
 
 void TransitionSystem(TransitionWorld& World) {
     PLANA_PROFILE_SCOPE("ui.transition");
-    World.MatchRuntimeComponents<UiTransitionRuntimeComponent>();
     const f64 Now = World.GetResource<UiTime>().ElapsedSec;
     World.Each<UiTransitionComponent>([&](world::EntityId Entity, const UiTransitionComponent& Transition) {
         auto* State = World.TryGet<UiTransitionRuntimeComponent>(Entity);
