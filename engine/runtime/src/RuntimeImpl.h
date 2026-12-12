@@ -78,7 +78,6 @@ struct Runtime::Impl {
     ToonTuningStore ToonTuning;
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
-    EnvironmentTuningStore EnvironmentTuning;
     // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
     // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
     // snapshot.
@@ -156,7 +155,6 @@ struct Runtime::Impl {
         .RendererLayer = RendererLayer,
         .ToonTuning = ToonTuning,
         .PostProcessTuning = PostProcessTuning,
-        .EnvironmentTuning = EnvironmentTuning,
         .MaterialOverrides = MaterialOverrides,
         .FreeCameraEnabled = FreeCameraEnabled,
         .ViewerCamera = ViewerCamera,

@@ -24,9 +24,9 @@ namespace plana::runtime {
 // Engine-wide render settings every scene shares (tuning resource "render", `content/config/render.json`): tone
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
 // and the viewport debug views.
-// The scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
-// "environment"); the camera's own exposure and lens are components on the camera entity. RenderSync copies all of
-// them into render::RenderScene each frame.
+// The scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon") and in
+// the FogComponent on the environment entity; the camera's own exposure and lens are components on the camera entity.
+// RenderSync copies all of them into render::RenderScene each frame.
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
@@ -176,10 +176,9 @@ struct PostProcessTuningParams {
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 
-// Volumetric fog / light scattering profile ("environment" tuning domain,
-// `content/config/environment.json`). Scenes pick a profile through
-// world::EnvironmentComponent::FogProfile. Later atmosphere / time-of-day settings extend this domain.
-struct EnvironmentTuningParams {
+// Volumetric fog / light scattering of a scene: a component on its environment entity (the one with
+// world::EnvironmentComponent). No component = no fog.
+struct FogComponent {
     bool FogEnabled = false;
     f32 FogDensity = 0.0f;
     f32 HeightFogDensity = 0.0f;
@@ -200,10 +199,6 @@ struct EnvironmentTuningParams {
     render::SpotBeamMethod BeamMethod = render::SpotBeamMethod::Analytic;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static core::Result<void> Validate(const EnvironmentTuningParams& Params);
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "environment";
-    }
 
     void ApplyTo(render::RenderVolumetricSettings& Settings) const;
 };

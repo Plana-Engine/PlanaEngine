@@ -10,6 +10,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
@@ -32,10 +33,160 @@ using namespace plana;
     return plana::test::MakeGpuSceneConfig("plana-volumetrics", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json");
 }
 
+// Fog values these tests switch between (the scenes' fog presets; "" = no Fog component, no fog).
+[[nodiscard]] const core::Json& FogPresets() {
+    static const core::Json Presets = plana::test::ParseJsonText(R"({
+  "light_haze": {
+    "ambient_radiance": [
+      0.01,
+      0.012,
+      0.018
+    ],
+    "anisotropy": 0.35,
+    "fog_density": 0.012,
+    "fog_enabled": true,
+    "froxel_slices": 96,
+    "froxel_tile_size_pixels": 8,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.025,
+    "height_fog_falloff": 0.5,
+    "local_light_scatter_scale": 3.0,
+    "max_distance_m": 60.0,
+    "spot_beams_enabled": false,
+    "sun_scatter_scale": 1.0,
+    "temporal_blend": 0.85
+  },
+  "stage_haze": {
+    "ambient_radiance": [
+      0.01,
+      0.012,
+      0.018
+    ],
+    "anisotropy": 0.35,
+    "fog_density": 0.05,
+    "fog_enabled": true,
+    "froxel_slices": 96,
+    "froxel_tile_size_pixels": 8,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.05,
+    "height_fog_falloff": 0.4,
+    "local_light_scatter_scale": 3.0,
+    "max_distance_m": 40.0,
+    "spot_beams_enabled": false,
+    "sun_scatter_scale": 1.0,
+    "temporal_blend": 0.85
+  },
+  "stage_haze_beams": {
+    "ambient_radiance": [
+      0.01,
+      0.012,
+      0.018
+    ],
+    "anisotropy": 0.35,
+    "beam_max_lights": 16,
+    "beam_method": "Raymarch",
+    "beam_steps": 24,
+    "fog_density": 0.05,
+    "fog_enabled": true,
+    "froxel_slices": 64,
+    "froxel_tile_size_pixels": 16,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.05,
+    "height_fog_falloff": 0.4,
+    "local_light_scatter_scale": 3.0,
+    "max_distance_m": 40.0,
+    "spot_beams_enabled": true,
+    "sun_scatter_scale": 1.0,
+    "temporal_blend": 0.85
+  },
+  "stage_haze_beams_analytic": {
+    "ambient_radiance": [
+      0.01,
+      0.012,
+      0.018
+    ],
+    "anisotropy": 0.35,
+    "beam_max_lights": 16,
+    "beam_method": "Analytic",
+    "beam_steps": 24,
+    "fog_density": 0.05,
+    "fog_enabled": true,
+    "froxel_slices": 64,
+    "froxel_tile_size_pixels": 16,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.05,
+    "height_fog_falloff": 0.4,
+    "local_light_scatter_scale": 3.0,
+    "max_distance_m": 40.0,
+    "spot_beams_enabled": true,
+    "sun_scatter_scale": 1.0,
+    "temporal_blend": 0.85
+  },
+  "stage_show": {
+    "ambient_radiance": [
+      0.008,
+      0.01,
+      0.016
+    ],
+    "anisotropy": 0.4,
+    "beam_max_lights": 8,
+    "beam_method": "Analytic",
+    "beam_steps": 24,
+    "fog_density": 0.035,
+    "fog_enabled": true,
+    "froxel_slices": 96,
+    "froxel_tile_size_pixels": 8,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.04,
+    "height_fog_falloff": 0.35,
+    "local_light_scatter_scale": 2.0,
+    "max_distance_m": 40.0,
+    "spot_beams_enabled": true,
+    "sun_scatter_scale": 1.0,
+    "temporal_blend": 0.85
+  },
+  "street_night_beams": {
+    "ambient_radiance": [
+      0.0005,
+      0.0006,
+      0.001
+    ],
+    "anisotropy": 0.4,
+    "beam_max_lights": 8,
+    "beam_method": "Analytic",
+    "beam_steps": 24,
+    "fog_density": 0.02,
+    "fog_enabled": true,
+    "froxel_slices": 96,
+    "froxel_tile_size_pixels": 8,
+    "height_fog_base_y": 0.0,
+    "height_fog_density": 0.02,
+    "height_fog_falloff": 0.35,
+    "local_light_scatter_scale": 2.0,
+    "max_distance_m": 40.0,
+    "spot_beams_enabled": true,
+    "sun_scatter_scale": 0.05,
+    "temporal_blend": 0.85
+  }
+})");
+    return Presets;
+}
+
 void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
-    Engine.GetWorld().Each<world::EnvironmentComponent>([&](world::EntityId, world::EnvironmentComponent& Environment) {
-        Environment.FogProfile = core::StringId::FromText(Profile);
+    world::World& World = Engine.GetWorld();
+    std::vector<world::EntityId> Environments;
+    World.Each<world::EnvironmentComponent>([&](world::EntityId Entity, const world::EnvironmentComponent&) {
+        Environments.push_back(Entity);
     });
+    for (const world::EntityId Entity : Environments) {
+        if (Profile.empty()) {
+            (void)World.Remove<runtime::FogComponent>(Entity);
+            continue;
+        }
+        REQUIRE(FogPresets().Contains(Profile));
+        World.AddOrReplace<runtime::FogComponent>(Entity);
+        REQUIRE(World.ApplyEntityComponentsJson(Entity, core::Json{{"Fog", FogPresets()[Profile]}}));
+    }
 }
 
 // Beam region: the air column under the overhead spot (x 0 m, y 1.5..3 m) against the night sky.
@@ -114,9 +265,8 @@ struct LightStepResponse {
 
 }  // namespace
 
-TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime][volumetrics]") {
-    runtime::EnvironmentTuningParams Params{};
-    CHECK(runtime::EnvironmentTuningParams::Validate(Params));
+TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime][volumetrics]") {
+    runtime::FogComponent Params{};
 
     render::RenderVolumetricSettings Settings{};
     Params.ApplyTo(Settings);
@@ -132,13 +282,13 @@ TEST_CASE("Environment look profiles validate fog parameters", "[render][runtime
     CHECK(Settings.BeamMethod == render::SpotBeamMethod::Raymarch);
 
     // Out-of-range values are refused when written (the field ranges), whoever writes them.
-    const core::TypeDescriptor& Descriptor = runtime::EnvironmentTuningParams::DescribeType();
+    const core::TypeDescriptor& Descriptor = runtime::FogComponent::DescribeType();
     for (const core::Json& BadPatch : {
              core::Json{{"froxel_slices", 4}},
              core::Json{{"anisotropy", 0.99}},
              core::Json{{"temporal_blend", 1.0}},
          }) {
-        runtime::EnvironmentTuningParams Bad = Params;
+        runtime::FogComponent Bad = Params;
         CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch));
     }
 }
@@ -151,8 +301,6 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"_id));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze"_id));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -211,8 +359,6 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"_id));
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_show"_id));
 
     const auto Capture = [&](const std::string& Profile) {
         SetFogProfile(Engine, Profile);
@@ -416,7 +562,6 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     REQUIRE(Engine.RenderAndCaptureOffscreen(Clear, true));
     const double ClearBeam = Measure(Clear).Beam;
 
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"_id));
     SetFogProfile(Engine, "stage_haze_beams_analytic");
     const auto CaptureBeam = [&](bool CastShadows) {
         World.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Spot) {
@@ -482,7 +627,6 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
 
     // A moving performer gives TAA no history to average the shadow dither over, so measure the frames right after
     // the haze appears.
-    REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams_analytic"_id));
     SetFogProfile(Engine, "");
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     SetFogProfile(Engine, "stage_haze_beams_analytic");
@@ -524,7 +668,6 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     }};
     double RaymarchGain = 0.0;
     for (const MethodCase& Case : Cases) {
-        REQUIRE(Engine.GetEnvironmentTuning().HasProfile(core::StringId::FromText(Case.Profile)));
         SetFogProfile(Engine, Case.Profile);
         REQUIRE(Engine.StepFrames(8) == 8ULL);
         const core::Json VolumeJson = TargetRenderer->Inspect()["volumetrics"];
