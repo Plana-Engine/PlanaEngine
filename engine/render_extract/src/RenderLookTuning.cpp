@@ -1,4 +1,4 @@
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
 namespace {
 
@@ -747,4 +747,4 @@ core::Json RenderLookLutCache::Inspect() const {
     };
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::render_extract

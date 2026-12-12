@@ -1,4 +1,4 @@
-// runtime.render_extract: extracts the world into a render::RenderScene (RenderExtract.h).
+// render_extract.extract: extracts the world into a render::RenderScene (RenderExtract.h).
 
 #include <algorithm>
 #include <chrono>
@@ -14,9 +14,8 @@
 #include <vector>
 
 #include "CameraLensSystems.h"
-#include "HumanoidRuntimeBridge.h"
-#include "RenderExtract.h"
-#include "RuntimeImpl.h"
+#include "HumanoidDebugDraw.h"
+#include "RenderExtractWorld.h"
 #include "SceneToon.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -25,14 +24,13 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
-#include "plana/rhi/Device.h"
-#include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
+#include "plana/world/World.h"
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
 namespace {
 
@@ -123,12 +121,62 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     }
     const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
     PLANA_LOG_ERROR(
-        Runtime,
+        Render,
         "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
         "to pose it; it is not drawn until then",
         (Name != nullptr) ? Name->Name : std::string{},
         MeshAssetPath
     );
+}
+
+[[nodiscard]] std::string LookupExpectedSkeletonForMesh(
+    const asset::AssetManager& Assets,
+    std::string_view MeshLogicalPath
+) {
+    if (MeshLogicalPath.empty()) {
+        return {};
+    }
+    if (const asset::CookedModelEntry* DirectModel = Assets.FindModelPrefab(MeshLogicalPath)) {
+        if (!DirectModel->SkeletonLogicalPath.empty()) {
+            return DirectModel->SkeletonLogicalPath;
+        }
+    }
+    const usize Slash = MeshLogicalPath.rfind('/');
+    if (Slash != std::string_view::npos && Slash > 0u) {
+        const std::string_view Prefix = MeshLogicalPath.substr(0u, Slash);
+        if (const asset::CookedModelEntry* ParentModel = Assets.FindModelPrefab(Prefix)) {
+            for (const asset::CookedModelNodeDescription& Node : ParentModel->Nodes) {
+                if (Node.MeshLogicalPath == MeshLogicalPath && !Node.SkeletonLogicalPath.empty()) {
+                    return Node.SkeletonLogicalPath;
+                }
+            }
+            if (!ParentModel->SkeletonLogicalPath.empty()) {
+                return ParentModel->SkeletonLogicalPath;
+            }
+        }
+    }
+    return {};
+}
+
+// Whether a skinned part mesh is content-hash compatible with an owner entity's skeleton.
+bool IsPartMeshCompatibleWithSkeleton(
+    const asset::AssetManager& Assets,
+    std::string_view PartMeshLogicalPath,
+    std::string_view OwnerSkeletonLogicalPath
+) {
+    if (PartMeshLogicalPath.empty() || OwnerSkeletonLogicalPath.empty()) {
+        return true;
+    }
+    const std::string PartSkeletonKey = LookupExpectedSkeletonForMesh(Assets, PartMeshLogicalPath);
+    if (PartSkeletonKey.empty()) {
+        return true;
+    }
+    const std::string PartSkeletonCooked = Assets.ResolveCookedPath(PartSkeletonKey);
+    const std::string OwnerSkeletonCooked = Assets.ResolveCookedPath(OwnerSkeletonLogicalPath);
+    if (PartSkeletonCooked.empty() || OwnerSkeletonCooked.empty()) {
+        return true;
+    }
+    return PartSkeletonCooked == OwnerSkeletonCooked;
 }
 
 // FrameTime::InterpolationAlpha of the frame being rendered (1 before the first frame sets it).
@@ -709,7 +757,7 @@ bool ResolveSkinnedPoseOwner(
             } else {
                 const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
                 PLANA_LOG_WARN(
-                    Runtime,
+                    Render,
                     "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );
@@ -862,7 +910,7 @@ void AppendSkinnedMeshObjects(
     if (!world::IsShown(Context.ActiveWorld, Entity)) {
         return;
     }
-    PLANA_PROFILE_SCOPE("Runtime::BuildSkeletalRenderObjects");
+    PLANA_PROFILE_SCOPE("RenderExtract::BuildSkeletalRenderObjects");
     if (Mesh.MeshAssetPath.empty()) {
         return;
     }
@@ -1072,14 +1120,17 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
     }
 }
 
-// runtime.render_extract
+// The RenderScene ExtractRenderScene returns, read through the extraction's view.
+render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
+
+// render_extract.extract
 void ExtractForRenderer(RenderExtractWorld& World) {
     const RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     if (!Extractor.IsGraphicsActive()) {
         World.GetResource<world::DebugDrawBuffer>().EndFrame();
         return;
     }
-    render::RenderScene Built = ExtractRenderScene(
+    render::RenderScene Built = ExtractWorldRenderScene(
         World,
         {
             .CommitMotionHistory = true,
@@ -1094,34 +1145,44 @@ void ExtractForRenderer(RenderExtractWorld& World) {
 
 }  // namespace
 
+void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
+    TargetWorld.RegisterTuning<RenderTuningParams>();
+    TargetWorld.RegisterComponent<PostProcessComponent>();
+    TargetWorld.RegisterComponent<FogComponent>();
+    TargetWorld.RegisterComponent<ToonComponent>();
+}
+
 core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
+    if (core::Result<void> Added = AddCameraLensSystems(Systems); !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.render_extract", .Stage = world::SystemStage::RenderSync},
+            {.Name = "render_extract.extract", .Stage = world::SystemStage::RenderSync},
             &ExtractForRenderer
         )
     );
 }
 
-render::RenderScene Runtime::BuildWorldRenderScene(const RenderExtractOptions& Options) {
-    Self->ActiveWorld.SyncTransforms();
-    (void)UpdateActiveCamera();
-    return ExtractRenderScene(RenderExtractWorld(Self->ActiveWorld), Options);
+render::RenderScene ExtractRenderScene(world::World& World, const RenderExtractOptions& Options) {
+    return ExtractWorldRenderScene(RenderExtractWorld(World), Options);
 }
 
+namespace {
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
+render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
     const bool WaitForAssets = Options.WaitForAssets;
-    PLANA_PROFILE_SCOPE("Runtime::ExtractWorldRenderScene");
+    PLANA_PROFILE_SCOPE("RenderExtract::ExtractWorldRenderScene");
 
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
     const RenderExtractor::Sources& From = Extractor.GetSources();
     const RenderTuningParams& RenderParams = World.GetResource<RenderTuningParams>();
 
     render::RenderScene Scene{};
-    Scene.FrameIndex = From.Stats.FramesExecuted;
-    Scene.SimTick = From.Stats.SimTicksExecuted;
-    Scene.DeltaSec = static_cast<f32>(From.Config.GetFixedTimestepSec());
+    Scene.FrameIndex = From.FramesExecuted;
+    Scene.SimTick = From.SimTicksExecuted;
+    Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = From.MaterialOverrides;
 
@@ -1139,7 +1200,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
         .InterpolationAlpha = Options.InterpolateBetweenTicks ? FrameInterpolationAlpha(World) : 1.0,
-        .LatestTick = From.Stats.SimTicksExecuted,
+        .LatestTick = From.SimTicksExecuted,
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
@@ -1155,7 +1216,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     if (CameraTickTransform != nullptr && Camera != nullptr) {
         // The free-fly camera moves every frame on the wall clock (not in ticks) outside the deterministic clock, so it
         // is drawn where it is.
-        const bool DeterministicClock = From.Config.DeterministicClock && From.Config.Mode == RuntimeMode::Headless;
+        const bool DeterministicClock = From.Config.DeterministicClock;
         const bool CameraMovesPerFrame = !DeterministicClock && From.FreeCameraEnabled &&
             Context.ActiveWorld.Has<world::FreeFlyCameraComponent>(CameraEntity);
         world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
@@ -1199,8 +1260,9 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         Scene.Camera.NearPlane = Projection.NearPlaneM;
         Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
 
-        // Lens / focus: Bokeh is on while the camera has DepthOfField, focused at the smoothed runtime.camera_focus
-        // distance when evaluated, else the raw target or manual distance (first frame, direct captures).
+        // Lens / focus: Bokeh is on while the camera has DepthOfField, focused at the smoothed
+        // render_extract.camera_focus distance when evaluated, else the raw target or manual distance (first frame,
+        // direct captures).
         if (const auto* Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(CameraEntity);
             Lens != nullptr) {
             Scene.PostProcess.DepthOfField.Enabled = true;
@@ -1262,7 +1324,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     Scene.Toon = SceneToon.ToRenderSettings();
     CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
-        .Resolve(From.Vfs, CameraPostProcess, From.Stats.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
+        .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     // Volumetric fog: the environment entity's FogComponent (none = off).
     Fog.ApplyTo(Scene.Volumetrics);
 
@@ -1280,4 +1342,6 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     return Scene;
 }
 
-}  // namespace plana::runtime
+}  // namespace
+
+}  // namespace plana::render_extract

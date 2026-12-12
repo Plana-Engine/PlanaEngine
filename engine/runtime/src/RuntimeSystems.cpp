@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "AudioSystems.h"
-#include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
@@ -66,7 +65,6 @@ bool Runtime::RegisterEngineSystems() {
     Self->ActiveWorld.SetService(Self->Extractor);
     AddModule(world::AddWorldSystems(Self->Systems));
     AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio));
-    AddModule(AddCameraLensSystems(Self->Systems));
     AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
@@ -77,7 +75,7 @@ bool Runtime::RegisterEngineSystems() {
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
-    AddModule(AddRenderExtractSystems(Self->Systems));
+    AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
@@ -90,7 +88,7 @@ bool Runtime::RegisterEngineSystems() {
         "audio.update",
         "gameplay.end_player_joins",
         "runtime.timeline",
-        "runtime.camera_lens",
+        "render_extract.camera_lens",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
         "runtime.root_motion_handoff",
@@ -123,9 +121,9 @@ bool Runtime::RegisterEngineSystems() {
          "runtime.scene_load",
          "world.sync_frame_transforms",
          "world.select_active_camera",
-         "runtime.camera_focus",
+         "render_extract.camera_focus",
          "particles.frame",
-         "runtime.render_extract"}
+         "render_extract.extract"}
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));
 

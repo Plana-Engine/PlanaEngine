@@ -88,7 +88,8 @@ constexpr ImVec4 QuestionColor{1.00f, 0.80f, 0.30f, 1.00f};
     return GetUndoDirectory(StateDirectory) / "pending_notice.txt";
 }
 
-// The chosen agent and its conversation, kept so the next DevTools run continues it.
+// The chosen agent and its conversation: the next DevTools run keeps the agent, a rebuild and restart also the
+// conversation.
 struct SavedChat {
     std::string AgentId;
     std::string SessionId;
@@ -174,6 +175,14 @@ AiChatPanel::AiChatPanel(runtime::Runtime& TargetRuntime, std::filesystem::path 
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
+    // Only a rebuild and restart continues the conversation; any other start opens an empty chat (with the same
+    // agent), so the undoable file changes of the earlier conversation are forgotten too.
+    ContinueSavedChat = PendingRestartResult.has_value();
+    if (!ContinueSavedChat) {
+        std::error_code Error;
+        std::filesystem::remove_all(GetUndoDirectory(StateDirectory), Error);
+        return;
+    }
     // File changes of earlier replies stay undoable after a restart (world edits do not: the scene restarted).
     for (agent::AiChatCodeCheckpoint& Checkpoint :
          agent::ReadAiChatCodeCheckpoints(platform::PathToUtf8(GetUndoDirectory(StateDirectory)))) {
@@ -233,12 +242,10 @@ void AiChatPanel::LoadAgents() {
         Agents = agent::GetBuiltinAiChatAgents();
     }
     const SavedChat Saved = ReadSavedChat(StateDirectory);
-    SavedSessionId = Saved.SessionId;
     const auto Found = std::ranges::find(Agents, Saved.AgentId, &agent::AiChatAgentConfig::Id);
     SelectedAgent = (Found != Agents.end()) ? static_cast<std::size_t>(Found - Agents.begin()) : 0u;
-    if (Found == Agents.end()) {
-        SavedSessionId.clear();  // the conversation belonged to an agent that is no longer listed
-    }
+    // A conversation of an agent that is no longer listed is not continued either.
+    SavedSessionId = (ContinueSavedChat && Found != Agents.end()) ? Saved.SessionId : std::string();
 }
 
 bool AiChatPanel::StartChat() {

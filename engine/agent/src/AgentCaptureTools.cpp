@@ -16,7 +16,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -70,7 +70,7 @@ public:
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
         if (Active && CurrentMode() != Previous) {
-            (void)Target.PatchTuning(runtime::RenderTuningParams::TuningName, core::Json{{ModeKey, Previous}});
+            (void)Target.PatchTuning(render_extract::RenderTuningParams::TuningName, core::Json{{ModeKey, Previous}});
         }
     }
 
@@ -81,7 +81,7 @@ public:
         }
         core::Json Before = CurrentMode();
         if (const core::Result<core::Json> Patched = Target.PatchTuning(
-                runtime::RenderTuningParams::TuningName,
+                render_extract::RenderTuningParams::TuningName,
                 core::Json{{ModeKey, Params["visualization_mode"]}}
             );
             !Patched) {
@@ -99,13 +99,13 @@ private:
     static constexpr std::string_view ModeKey = "visualization_mode";
 
     [[nodiscard]] core::Json CurrentMode() const {
-        return Target.GetWorld().TuningToJson(runtime::RenderTuningParams::TuningName)[ModeKey];
+        return Target.GetWorld().TuningToJson(render_extract::RenderTuningParams::TuningName)[ModeKey];
     }
 
     static std::string ListModeNames() {
         std::string Names;
         if (const core::FieldDescriptor* Field =
-                runtime::RenderTuningParams::DescribeType().FindField("visualization_mode")) {
+                render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode")) {
             for (const core::EnumEntry& Option : Field->EnumOptions) {
                 Names += Names.empty() ? Option.Name : ", " + Option.Name;
             }
@@ -326,7 +326,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
         {"visualization_mode",
-         TargetRuntime.GetWorld().TuningToJson(runtime::RenderTuningParams::TuningName)["visualization_mode"]},
+         TargetRuntime.GetWorld().TuningToJson(render_extract::RenderTuningParams::TuningName)["visualization_mode"]},
     };
 
     if (Params.Contains("golden_path") && Params["golden_path"].IsString() &&

@@ -9,7 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "RenderExtract.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
@@ -30,8 +29,9 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderExtract.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/InputTickLog.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
@@ -131,7 +131,7 @@ struct Runtime::Impl {
     core::Vec2 PendingRigLook{0.0f, 0.0f};
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
-    ViewerCameraState ViewerCamera;
+    render_extract::ViewerCameraState ViewerCamera;
     bool SimulationInputSuppressed = false;
     bool SimulationPaused = false;
     // RequestFullReload: the next Input stage polls Hot Reload by content and reloads the asset manifest.
@@ -142,11 +142,15 @@ struct Runtime::Impl {
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
 
-    // runtime.render_extract's service: the look stores and config it reads, and its caches between frames.
-    RenderExtractor Extractor{RenderExtractor::Sources{
-        .Config = Config,
+    // What render_extract.extract reads of Config, set by Initialize.
+    render_extract::RenderExtractConfig ExtractConfig;
+    // render_extract.extract's service: the config and counts it reads, and its caches between frames.
+    render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
+        .Config = ExtractConfig,
         .Vfs = Vfs,
-        .Stats = Stats,
+        .FramesExecuted = Stats.FramesExecuted,
+        .SimTicksExecuted = Stats.SimTicksExecuted,
+        .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
         .MaterialOverrides = MaterialOverrides,

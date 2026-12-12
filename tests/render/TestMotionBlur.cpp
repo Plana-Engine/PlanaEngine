@@ -9,8 +9,8 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 
 using namespace plana;
 
@@ -97,8 +97,8 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
 }
 
 TEST_CASE("The PostProcess component validates and applies motion blur settings", "[render][runtime][motionblur]") {
-    const core::TypeDescriptor& Descriptor = runtime::PostProcessComponent::DescribeType();
-    runtime::PostProcessComponent Post{};
+    const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
+    render_extract::PostProcessComponent Post{};
     CHECK_FALSE(Post.MotionBlurEnabled);
     REQUIRE(Descriptor.PatchFromJson(
         &Post,

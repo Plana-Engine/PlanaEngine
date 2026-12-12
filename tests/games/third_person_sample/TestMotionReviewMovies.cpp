@@ -29,7 +29,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/platform/Process.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/world/Components.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR)
