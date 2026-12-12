@@ -14,7 +14,6 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
-#include "plana/physics/SurfaceType.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -191,7 +190,6 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     }
     const std::vector<const core::TypeDescriptor*> MessageTypes = Engine.GetWorld().GetMessageTypes();
     Types.insert(Types.end(), MessageTypes.begin(), MessageTypes.end());
-    Types.push_back(&physics::SurfaceMaterialParams::DescribeType());
     Types.push_back(&platform::GamepadCurveParams::DescribeType());
 
     std::set<std::string, std::less<>> Seen;

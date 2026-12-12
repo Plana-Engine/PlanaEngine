@@ -41,7 +41,8 @@ using PrepareSystemWorld = world::SystemWorld<
         world::ChildOfComponent,
         world::FixedTime,
         world::ActiveCamera,
-        AnimationTuningParams>,
+        AnimationTuningParams,
+        SpringBoneTuningParams>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,

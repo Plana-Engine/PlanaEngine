@@ -17,7 +17,6 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTuning.h"
-#include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -28,7 +27,6 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
-#include "plana/physics/SurfaceType.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/RenderLookTuning.h"
@@ -1088,24 +1086,12 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "environment.json") {
                 CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "surface_materials.json") {
-                plana::physics::SurfaceMaterialTable Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                CheckSameTuningValues(plana::physics::SurfaceMaterialTable{}.ToJson(), Store.ToJson());
             } else if (FileName == "input_actions.json") {
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
             } else if (FileName == "ragdoll.json") {
                 CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "spring_bone.json") {
-                plana::anim::SpringBoneTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                plana::core::Json CodeValues = plana::anim::SpringBoneTuningStore{}.Inspect();
-                plana::core::Json FileValues = Store.Inspect();
-                REQUIRE(CodeValues.Erase("revision"));
-                REQUIRE(FileValues.Erase("revision"));
-                CheckSameTuningValues(CodeValues, FileValues);
             } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

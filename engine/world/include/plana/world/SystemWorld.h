@@ -232,6 +232,12 @@ public:
     TryGetResource() const noexcept {
         return Target->template TryGetResource<ResourceType>();
     }
+    // Raised by every change of a tuning resource this system reads, so a cache built from it rebuilds on a change.
+    template <TuningResource TuningType>
+        requires CanRead<TuningType>
+    [[nodiscard]] u64 GetResourceRevision() const noexcept {
+        return Target->template GetResourceRevision<TuningType>();
+    }
 
     // Deterministic random numbers with no carried state, so replays, rewinds and every network peer draw the same
     // values: the stream depends only on the world seed, the tick, the entity and Salt (pick a different Salt per use,

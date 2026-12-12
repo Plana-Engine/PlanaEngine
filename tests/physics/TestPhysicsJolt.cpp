@@ -129,13 +129,12 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
-    // Live patch SurfaceMaterialTable and Inspect JSON telemetry.
-    REQUIRE(
-        Physics.GetSurfaceMaterialTable().PatchFromJson(plana::core::Json{{"Asphalt", {{"traction_scale", 1.25f}}}})
-    );
+    // Live patch the surface_materials tuning resource and Inspect JSON telemetry.
+    REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"asphalt_traction_scale", 1.25f}}));
     CHECK(
-        Physics.GetSurfaceMaterialTable().Get(plana::physics::SurfaceType::Asphalt).TractionScale ==
-        Catch::Approx(1.25f)
+        SimWorld.GetTuning<plana::physics::SurfaceMaterialsTuningParams>()
+            .Get(plana::physics::SurfaceType::Asphalt)
+            .TractionScale == Catch::Approx(1.25f)
     );
 
     const plana::core::Json Inspected = Physics.Inspect();

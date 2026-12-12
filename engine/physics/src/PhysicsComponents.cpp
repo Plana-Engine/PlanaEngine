@@ -208,7 +208,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "FrictionOverride",
                 &ColliderComponent::FrictionOverride,
                 core::FieldFlags::Default,
-                "Explicit friction (>= 0) or -1.0 to inherit from SurfaceMaterialTable"
+                "Explicit friction (>= 0) or -1.0 to inherit from the surface_materials tuning"
             )
             .AtLeast(-1.0)
             .Step(0.01)
@@ -216,7 +216,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "RestitutionOverride",
                 &ColliderComponent::RestitutionOverride,
                 core::FieldFlags::Default,
-                "Explicit restitution [0..1] or -1.0 to inherit from SurfaceMaterialTable"
+                "Explicit restitution [0..1] or -1.0 to inherit from the surface_materials tuning"
             )
             .Range(-1.0, 1.0)
             .Step(0.01)

@@ -62,68 +62,6 @@ void Runtime::RegisterCoreTuningDomains() {
     }
 
     {
-        world::TuningDomainEntry SpringBoneEntry{};
-        SpringBoneEntry.Name = "spring_bone";
-        SpringBoneEntry.InspectFunction = [this]() {
-            return Self->Animation.GetSpringBoneTuning().Inspect();
-        };
-        SpringBoneEntry.FromJsonFunction = [this](const core::Json& Root) {
-            return Self->Animation.GetSpringBoneTuning().FromJson(Root);
-        };
-        SpringBoneEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            return Self->Animation.GetSpringBoneTuning().PatchFromJson(Patch);
-        };
-        SpringBoneEntry.LoadFromFileFunction =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) -> core::Result<void> {
-            if (!Self->Animation.GetSpringBoneTuning().LoadFromFile(VfsRef, Path)) {
-                return core::Fail(core::ErrorCode::InvalidData, "failed loading spring_bone tuning");
-            }
-            return {};
-        };
-        SpringBoneEntry.SaveToFileFunction =
-            [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) -> core::Result<void> {
-            return Self->Animation.GetSpringBoneTuning().SaveToFile(VfsRef, Path);
-        };
-        SpringBoneEntry.ResetToDefaultsFunction = [this]() {
-            Self->Animation.GetSpringBoneTuning().ResetDefaults();
-        };
-        SpringBoneEntry.GetRevisionFunction = [this]() {
-            return Self->Animation.GetSpringBoneTuning().GetRevision();
-        };
-        Self->TuningRegistry.RegisterDomain(std::move(SpringBoneEntry));
-    }
-
-    {
-        world::TuningDomainEntry SurfacesEntry{};
-        SurfacesEntry.Name = "surface_materials";
-        SurfacesEntry.InspectFunction = [this]() {
-            return Self->Physics.GetSurfaceMaterialTable().Inspect();
-        };
-        SurfacesEntry.FromJsonFunction = [this](const core::Json& Root) {
-            return Self->Physics.GetSurfaceMaterialTable().FromJson(Root);
-        };
-        SurfacesEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            return Self->Physics.GetSurfaceMaterialTable().PatchFromJson(Patch);
-        };
-        SurfacesEntry.LoadFromFileFunction = [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            return Self->Physics.GetSurfaceMaterialTable().LoadFromFile(VfsRef, Path);
-        };
-        SurfacesEntry.SaveToFileFunction = [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            return Self->Physics.GetSurfaceMaterialTable().SaveToFile(VfsRef, Path);
-        };
-        SurfacesEntry.ResetToDefaultsFunction = [this]() {
-            Self->Physics.GetSurfaceMaterialTable().ResetDefaults();
-        };
-        SurfacesEntry.GetRevisionFunction = [this]() {
-            return Self->Physics.GetSurfaceMaterialTable().GetRevision();
-        };
-        SurfacesEntry.SnapshotFunction = [this]() {
-            return Self->Physics.GetSurfaceMaterialTable().ToJson();
-        };
-        Self->TuningRegistry.RegisterDomain(std::move(SurfacesEntry));
-    }
-
-    {
         world::TuningDomainEntry InputEntry{};
         InputEntry.Name = "input_actions";
         InputEntry.InspectFunction = [this]() {

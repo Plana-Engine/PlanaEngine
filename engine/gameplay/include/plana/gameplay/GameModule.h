@@ -94,9 +94,6 @@ public:
         return World->IsBodyActive(Entity);
     }
 
-    [[nodiscard]] const physics::SurfaceMaterialTable& GetSurfaceMaterialTable() const noexcept {
-        return std::as_const(*World).GetSurfaceMaterialTable();
-    }
     [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
         return std::as_const(*World).GetCharacterTuning();
     }
