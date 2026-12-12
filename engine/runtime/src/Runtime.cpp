@@ -290,8 +290,6 @@ const ToonTuningStore& Runtime::GetToonTuning() const noexcept {
     return Self->ToonTuning;
 }
 
-}
-
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
     return Self->CameraRig;
 }
