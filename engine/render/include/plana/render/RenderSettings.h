@@ -2,8 +2,8 @@
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
 // local light and volumetric fog settings). The runtime fills them each frame from the engine-wide render settings
-// and budgets ("render", runtime::RenderTuningParams), the scene's look profiles ("post_process", "toon") and its fog
-// (runtime::FogComponent). Nothing else writes them.
+// and budgets ("render", runtime::RenderTuningParams), the scene's toon look profile ("toon"), its fog
+// (runtime::FogComponent) and the camera's post-processing (runtime::PostProcessComponent). Nothing else writes them.
 
 #include <array>
 #include <memory>
@@ -181,9 +181,9 @@ struct RenderPostProcessSettings {
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
     f32 CameraExposureEv100 = 0.0f;
-    // Stops on top of the camera's EV100 pre-exposure (positive = brighter), from the scene's post_process profile.
-    // Manual mode applies it directly; auto mode adds it to the metered target and clamps the result to [Min, Max]
-    // stops.
+    // Stops on top of the camera's EV100 pre-exposure (positive = brighter), from the active camera's PostProcess
+    // component. Manual mode applies it directly; auto mode adds it to the metered target and clamps the result to
+    // [Min, Max] stops.
     f32 ExposureCompensationEv = 0.0f;
     // log2(0.15): auto exposure never darkens below 0.15x the camera exposure.
     f32 AutoExposureMinCompensationEv = -2.737f;

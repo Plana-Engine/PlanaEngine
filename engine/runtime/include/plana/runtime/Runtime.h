@@ -432,8 +432,6 @@ public:
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
-    [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
-    [[nodiscard]] const PostProcessTuningStore& GetPostProcessTuning() const noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;

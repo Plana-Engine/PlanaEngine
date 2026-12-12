@@ -40,6 +40,7 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
+    TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
@@ -279,14 +280,6 @@ ToonTuningStore& Runtime::GetToonTuning() noexcept {
 
 const ToonTuningStore& Runtime::GetToonTuning() const noexcept {
     return Self->ToonTuning;
-}
-
-PostProcessTuningStore& Runtime::GetPostProcessTuning() noexcept {
-    return Self->PostProcessTuning;
-}
-
-const PostProcessTuningStore& Runtime::GetPostProcessTuning() const noexcept {
-    return Self->PostProcessTuning;
 }
 
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
@@ -1022,7 +1015,6 @@ core::Json Runtime::Inspect() const {
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
-        {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},

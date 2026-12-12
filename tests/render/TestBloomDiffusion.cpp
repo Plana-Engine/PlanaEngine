@@ -147,26 +147,25 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Post-process profiles validate and apply bloom diffusion settings", "[render][runtime][bloom]") {
-    runtime::PostProcessTuningStore Post;
-    REQUIRE(Post.FromJson(
+TEST_CASE("The PostProcess component validates and applies bloom diffusion settings", "[render][runtime][bloom]") {
+    const core::TypeDescriptor& Descriptor = runtime::PostProcessComponent::DescribeType();
+    runtime::PostProcessComponent Post{};
+    CHECK(Post.BloomDiffusionStrength == 0.0f);
+    REQUIRE(Descriptor.PatchFromJson(
+        &Post,
         core::Json{
-            {"profiles",
-             {{"default", core::Json::MakeObject()},
-              {"dreamy",
-               {{"bloom_enabled", true},
-                {"bloom_diffusion_strength", 0.4},
-                {"bloom_diffusion_scatter_fraction", 0.6}}}}}
+            {"bloom_enabled", true},
+            {"bloom_diffusion_strength", 0.4},
+            {"bloom_diffusion_scatter_fraction", 0.6}
         }
     ));
-    CHECK(Post.GetProfile("default"_id).BloomDiffusionStrength == 0.0f);
 
     render::RenderPostProcessSettings Applied{};
-    Post.GetProfile("dreamy"_id).ApplyTo(Applied);
+    Post.ApplyTo(Applied);
     CHECK(Applied.Bloom.Enabled);
     CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
     CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);
 
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_strength", 1.5}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_strength", 1.5}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}));
 }

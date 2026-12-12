@@ -1148,6 +1148,8 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     std::optional<world::GlobalTransformComponent> DrawnGameCamera;
+    // The active camera's post-processing (none = the component defaults); the viewer camera draws with it too.
+    PostProcessComponent CameraPostProcess{};
     const auto* CameraTickTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(CameraEntity);
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
     if (CameraTickTransform != nullptr && Camera != nullptr) {
@@ -1225,6 +1227,10 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
             CameraExposure != nullptr) {
             Scene.PostProcess.CameraExposureEv100 = CameraExposure->Ev100;
         }
+        if (const auto* const CameraPost = Context.ActiveWorld.TryGet<PostProcessComponent>(CameraEntity);
+            CameraPost != nullptr) {
+            CameraPostProcess = *CameraPost;
+        }
     }
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera, DrawnGameCamera);
@@ -1237,13 +1243,11 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
     core::StringId ToonProfileName;
-    core::StringId PostProcessProfileName;
     FogComponent Fog{};
     Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId Entity,
                                                               const world::EnvironmentComponent& Environment) {
         if (!FoundEnvironment) {
             ToonProfileName = Environment.ToonProfile;
-            PostProcessProfileName = Environment.PostProcessProfile;
             if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(Entity)) {
                 Fog = *EntityFog;
             }
@@ -1255,14 +1259,13 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         }
     });
 
-    // Look profiles: Toon character shading + cinematic post-processing ("toon" / "post_process"
-    // tuning domains, zero-restart Hot Reload).
+    // Toon character shading look profile ("toon" tuning domain, zero-restart Hot Reload) and the camera's
+    // post-processing.
     const ToonTuningParams& ToonParams = From.ToonTuning.GetProfile(ToonProfileName);
     Scene.Toon = ToonParams.ToRenderSettings(From.ToonTuning.GetRevision());
-    const PostProcessTuningParams& PostParams = From.PostProcessTuning.GetProfile(PostProcessProfileName);
-    PostParams.ApplyTo(Scene.PostProcess);
+    CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
-        .Resolve(From.Vfs, PostParams, From.PostProcessTuning.GetRevision(), Scene.PostProcess.ColorGrading);
+        .Resolve(From.Vfs, CameraPostProcess, From.Stats.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     // Volumetric fog: the environment entity's FogComponent (none = off).
     Fog.ApplyTo(Scene.Volumetrics);
 
