@@ -124,7 +124,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "The usual player controls steer only PlayerCharacterControl characters, at its walk, sprint or crouch speed",
+    "The usual player controls steer only the character a player controls, at its walk, sprint or crouch speed",
     "[gameplay][input]"
 ) {
     using namespace plana;
@@ -143,13 +143,13 @@ TEST_CASE(
 
     const world::EntityId Player = World.FindEntityByName("VrmHeroine");
     REQUIRE(Player.IsValid());
-    auto* Control = World.TryGet<gameplay::PlayerCharacterControlComponent>(Player);
+    auto* Control = World.TryGet<physics::CharacterControllerComponent>(Player);
     REQUIRE(Control != nullptr);
     Control->WalkSpeedMps = 1.0f;
     Control->SprintSpeedMps = 3.0f;
     Control->CrouchSpeedMps = 0.5f;
 
-    // A character without PlayerCharacterControl is steered by other game code: the player's input leaves it alone.
+    // A character no player controls is steered by other game code: the player's input leaves it alone.
     const world::EntityId Other = World.Spawn("OtherCharacter");
     World.AddOrReplace<world::TransformComponent>(Other).Position = core::WorldPosition64{6.0, 1.0, 6.0};
     World.AddOrReplace<physics::CharacterControllerComponent>(Other);
@@ -211,7 +211,7 @@ TEST_CASE(
     world::World& World = Engine.GetWorld();
 
     // Character A is the scene's VrmHeroine, steered by PlayerSlot0 (which joined when the scene loaded). Character B
-    // gets a slot 1 player; a third player steers nothing, and character C has the usual controls but no player.
+    // gets a slot 1 player; a third player steers nothing, and character C has no player.
     const world::EntityId CharacterA = World.FindEntityByName("VrmHeroine");
     REQUIRE(CharacterA.IsValid());
     auto* const PlayerA = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
@@ -222,7 +222,6 @@ TEST_CASE(
         World.AddOrReplace<world::TransformComponent>(Entity).Position = core::WorldPosition64{X, 1.0, 6.0};
         World.AddOrReplace<physics::CharacterControllerComponent>(Entity);
         World.AddOrReplace<physics::CharacterMoveInputComponent>(Entity);
-        World.AddOrReplace<gameplay::PlayerCharacterControlComponent>(Entity);
         return Entity;
     };
     const world::EntityId CharacterB = SpawnCharacter("CharacterB", 6.0);

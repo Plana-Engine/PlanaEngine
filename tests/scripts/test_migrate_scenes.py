@@ -340,7 +340,7 @@ class MigrateScenesTest(unittest.TestCase):
         scene = {
             "schema_version": 5,
             "entities": [
-                {"name": "Steered", "uuid": steered, "components": {"PlayerCharacterControl": {}}},
+                {"name": "Steered", "uuid": steered, "components": {"CharacterMoveInput": {}}},
                 {"name": "Host", "components": {"Player": {"slot": 0, "controlled": steered}}},
                 {"name": "Guest", "components": {"Player": {"slot": 1}}},
             ],
@@ -348,11 +348,46 @@ class MigrateScenesTest(unittest.TestCase):
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual([entity["name"] for entity in scene["entities"]], ["Steered"])
-        self.assertEqual(scene["entities"][0]["components"], {"PlayerCharacterControl": {}})
+        self.assertEqual(scene["entities"][0]["components"], {"CharacterMoveInput": {}})
         before = json.dumps(scene, sort_keys=True)
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
+    def test_character_profile_and_player_speeds_become_controller_fields(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "CharacterController": {"enabled": True, "tuning_profile": "third_person"},
+                        "PlayerCharacterControl": {"walk_speed_mps": 2.0},
+                    }
+                },
+                {"components": {"CharacterController": {"tuning_profile": "default"}}},
+                {"components": {"CharacterController": {"jump_takeoff_delay_sec": 0.2}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.character_controller_fields(scene)
+        self.assertEqual(
+            [entity["components"] for entity in scene["entities"]],
+            [
+                {
+                    "CharacterController": {
+                        "enabled": True,
+                        "ground_acceleration_mps2": 12.0,
+                        "ground_deceleration_mps2": 13.0,
+                        "jump_takeoff_delay_sec": 0.13,
+                        "walk_speed_mps": 2.0,
+                    }
+                },
+                {"CharacterController": {}},
+                {"CharacterController": {"jump_takeoff_delay_sec": 0.2}},
+            ],
+        )
+        unknown = {"entities": [{"components": {"CharacterController": {"tuning_profile": "no_such"}}}]}
+        with self.assertRaises(ValueError):
+            migrate_scenes.character_controller_fields(unknown)
 
     def test_free_fly_camera_is_on_while_present(self):
         scene = {

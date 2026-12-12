@@ -164,8 +164,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake` (`throw`/`try` allowlist, `OutError` parameters, nlohmann/json outside `engine/core/src`).
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
-- **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`, a profiled domain's default profile; its other named profiles live only there; change both in one commit; a new config file joins the audit).
-  Details: ARCHITECTURE 3.3 (`ProfileTuningStore`).
+- **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`; change both in one commit; a new config file joins the audit).
+  Values that differ per kind of entity are component fields, kept in its prefab, never a tuning domain or a named profile.
+  Details: ARCHITECTURE 3.3 (`world::TuningResource`).
   **Checked:** CTest static config audit.
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (animation_graph) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch, and a `switch` over an engine enum lists every enumerator with no `default:`.

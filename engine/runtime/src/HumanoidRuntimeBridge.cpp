@@ -166,8 +166,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
             const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
             Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
         }
-        Input.LocalMoveLimits =
-            physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
+        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
         const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, &CharacterRun);
         Input.Posture = Body.Posture;

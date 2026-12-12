@@ -71,10 +71,6 @@ public:
         return World->IsBodyActive(Entity);
     }
 
-    [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
-        return std::as_const(*World).GetCharacterTuning();
-    }
-
 private:
     physics::PhysicsWorld* World = nullptr;
 };

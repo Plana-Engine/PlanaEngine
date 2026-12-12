@@ -8,9 +8,7 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
     if (!World.GetResource<world::DebugDrawParams>().PlayerStarts) {
         return;
     }
-    const physics::CharacterTuningStore& CharacterTuning =
-        World.GetResource<physics::PhysicsWorld>().GetCharacterTuning();
-    const physics::CharacterTuningParams& Shape = CharacterTuning.GetProfile(CharacterTuning.GetDefaultProfileName());
+    const physics::CharacterControllerComponent Shape{};
     const f32 Radius = Shape.CapsuleRadiusM;
     const f32 CylinderHalfHeight = Shape.StandingCapsuleHalfHeightM;
     const core::Vec4 Color{0.35f, 0.55f, 1.0f, 1.0f};

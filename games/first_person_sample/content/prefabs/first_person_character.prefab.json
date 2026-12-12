@@ -9,13 +9,7 @@
         "CharacterMoveInput": {},
         "Transform": {},
         "CharacterController": {
-          "enabled": true,
-          "tuning_profile": "default"
-        },
-        "PlayerCharacterControl": {
-          "crouch_speed_mps": 1.6,
-          "sprint_speed_mps": 4.0,
-          "walk_speed_mps": 1.6
+          "enabled": true
         }
       }
     }

@@ -297,9 +297,8 @@ public:
 
 struct TrackedCharacterRecord {
     world::EntityId Entity{};
-    core::StringId ProfileName;
-    CharacterTuningParams ActiveTuning{};
-    u64 AppliedTuningRevision = 0;
+    // The component the CharacterVirtual was last set up from; a changed one is applied again.
+    CharacterControllerComponent ActiveTuning{};
 
     JPH::Ref<JPH::CharacterVirtual> Character;
     JPH::RefConst<JPH::Shape> StandingShape;
@@ -383,7 +382,6 @@ struct PhysicsWorld::ImplState {
     // The surface_materials tuning resource as the last sync_from_world read it, for this tick's step.
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
-    CharacterTuningStore CharacterTuning;
     std::unique_ptr<JoltSimulationState> Sim;
 };
 
@@ -399,11 +397,7 @@ using CharacterSourceWorld = world::SystemWorld<
         CharacterControllerRuntimeComponent,
         CharacterExternalControlComponent>,
     world::Writes<>>;
-void SyncCharactersFromWorld(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    CharacterSourceWorld TargetWorld
-);
+void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld TargetWorld);
 // What StepCharacters touches: move input and requests in, the character's runtime state out.
 using CharacterStepWorld = world::SystemWorld<
     world::Reads<

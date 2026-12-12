@@ -696,14 +696,6 @@ void PhysicsWorld::DestroyAllBodies() {
     Sim.LastContacts.clear();
 }
 
-CharacterTuningStore& PhysicsWorld::GetCharacterTuning() noexcept {
-    return Impl->CharacterTuning;
-}
-
-const CharacterTuningStore& PhysicsWorld::GetCharacterTuning() const noexcept {
-    return Impl->CharacterTuning;
-}
-
 namespace {
 
 // TransformMovedByPhysics for a World or a system view that reads the components it checks.
@@ -848,7 +840,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     Sim.StartedRagdolls.clear();
 
-    SyncCharactersFromWorld(*Impl, Sim, TargetWorld);
+    SyncCharactersFromWorld(Sim, TargetWorld);
     SyncRagdollsFromWorld(*this, Sim, TargetWorld, FixedDeltaSec);
 
     Impl->Surfaces = TargetWorld.GetResource<SurfaceMaterialsTuningParams>();
@@ -1774,7 +1766,6 @@ core::Json PhysicsWorld::Inspect() const {
         {"ragdolls", InspectRagdolls(Sim)},
         {"last_step_contacts", Sim.LastContacts.size()},
         {"surface_revision", Impl->SurfacesRevision},
-        {"character_tuning_revision", Impl->CharacterTuning.GetRevision()},
     };
 }
 
@@ -1812,7 +1803,6 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         CharacterIt != Sim.CharactersByEntity.end() && CharacterIt->second != nullptr) {
         const TrackedCharacterRecord& CharacterRecord = *CharacterIt->second;
         Out["character"] = {
-            {"profile", CharacterRecord.ProfileName.GetText()},
             {"state", core::EnumName(CharacterRecord.CachedState)},
             {"grounded", CharacterRecord.CachedGrounded},
             {"applied_crouch_shape", CharacterRecord.AppliedCrouchShape},

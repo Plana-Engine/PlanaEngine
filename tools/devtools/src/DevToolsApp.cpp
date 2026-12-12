@@ -1688,15 +1688,15 @@ struct DevToolsSession::ImplState {
         }
     }
 
-    // A profile's fields of a tuning domain; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
-    void DrawTuningFields(const world::TuningDomainEntry& Entry, std::string_view ProfileName) {
-        const std::optional<core::Json> Edited = Entry.EditCopyFunction(ProfileName, [&](void* MutablePtr) {
+    // A tuning domain's fields; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
+    void DrawTuningFields(const world::TuningDomainEntry& Entry) {
+        const std::optional<core::Json> Edited = Entry.EditCopyFunction({}, [&](void* MutablePtr) {
             return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
         });
         if (!Edited.has_value()) {
             return;
         }
-        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Entry.Name, *Edited, ProfileName)) {
+        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Entry.Name, *Edited)) {
             DirtyTuningDomains.insert(Entry.Name);
         } else {
             StatusBanner = std::format("{}: {}", Entry.Name, Patched.error().Message);
@@ -1719,17 +1719,7 @@ struct DevToolsSession::ImplState {
                     continue;
                 }
                 ImGui::PushID(Entry.Name.c_str());
-                if (Entry.ListProfileNamesFunction) {
-                    const std::vector<std::string> ProfileNames = Entry.ListProfileNamesFunction();
-                    for (const std::string& ProfileName : ProfileNames) {
-                        if (ImGui::TreeNode(ProfileName.c_str())) {
-                            DrawTuningFields(Entry, ProfileName);
-                            ImGui::TreePop();
-                        }
-                    }
-                } else {
-                    DrawTuningFields(Entry, "");
-                }
+                DrawTuningFields(Entry);
                 if (!Entry.ConfigPath.empty() && Entry.SaveToFileFunction) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {

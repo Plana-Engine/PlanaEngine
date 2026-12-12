@@ -1,20 +1,20 @@
 #pragma once
 
 // One locomotion variant of the Third Person Sample player for the motion quality test (TestMotionQuality.cpp): which
-// fields of the player's components it changes (profiles, transition half-life) and which tuning fields it patches,
-// read from a <id>.variant.json file. The committed setups live in tests/games/third_person_sample/motion_variants/;
-// experiments live anywhere else (scratch/variants/<date>/) and run with
-// PLANA_MOTION_VARIANTS_DIR.
+// fields of the player's components it changes (graph profile, turn speed, transition half-life) and which tuning
+// fields it patches, read from a <id>.variant.json file. The committed setups live in
+// tests/games/third_person_sample/motion_variants/; experiments live anywhere else (scratch/variants/<date>/) and run
+// with PLANA_MOTION_VARIANTS_DIR.
 //
 //   {
 //       "title": "Hybrid, softer capsule turn",
 //       "player_components": {                            // the agent's entity_patch on the player
 //           "AnimationGraphPlayer": {"profile": "hybrid_o3de"}, "Animator": {"transition_half_life_sec": 0.1},
-//           "CharacterController": {"tuning_profile": "motion_matching_o3de"}
+//           "CharacterController": {"turn_speed_deg_per_sec": 450.0}
 //       },
 //       "flat_only": true,                                // skip stairs and slopes
 //       "tuning_patches": [                               // the agent's tuning_patch, applied in order
-//           {"domain": "character", "fields": {"turn_speed_deg_per_sec": 450.0}}   // no profile: the player's
+//           {"domain": "animation_graph", "fields": {"blend_weight_half_life_sec": 0.1}}  // no profile: the player's
 //       ]
 //   }
 
@@ -32,7 +32,6 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
-#include "plana/physics/CharacterComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
@@ -46,8 +45,7 @@ inline constexpr usize MaxMotionVariantsPerRun = 10;
 
 struct MotionTuningPatch {
     std::string Domain;
-    // Empty: for "character" and "animation_graph", the profile the player uses (after player_components); for
-    // other domains, their default profile.
+    // Empty: for "animation_graph", the profile the player uses (after player_components); other domains have none.
     std::string Profile;
     core::Json Fields = core::Json::MakeObject();
 };
@@ -161,16 +159,13 @@ struct MotionVariant {
         return false;
     }
     const auto* GraphPlayer = World.TryGet<anim::AnimationGraphPlayerComponent>(Player);
-    const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Player);
-    if (GraphPlayer == nullptr || Character == nullptr) {
-        OutError = "the player needs an AnimationGraphPlayer and a CharacterController";
+    if (GraphPlayer == nullptr) {
+        OutError = "the player needs an AnimationGraphPlayer";
         return false;
     }
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
         std::string Profile = Patch.Profile;
-        if (Profile.empty() && Patch.Domain == "character") {
-            Profile = Character->TuningProfile.GetText();
-        } else if (Profile.empty() && Patch.Domain == "animation_graph") {
+        if (Profile.empty() && Patch.Domain == "animation_graph") {
             Profile = GraphPlayer->Profile;
         }
         if (const core::Result<core::Json> Patched =

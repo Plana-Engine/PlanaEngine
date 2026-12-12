@@ -82,7 +82,7 @@ struct RootMotionDelta {
     core::Vec3 LocalTranslationDelta{0.0f, 0.0f, 0.0f};
     f32 YawDeltaRad = 0.0f;
     // How far the pose itself turned (a motion matching clip's own root turn), apart from Active root motion: a
-    // character whose facing follows the animation (CharacterTuningParams::TurnFollowsAnimationBlend) turns by it.
+    // character whose facing follows the animation (CharacterController turn_follows_animation_blend) turns by it.
     bool TurnActive = false;
     f32 TurnYawDeltaRad = 0.0f;
 };
