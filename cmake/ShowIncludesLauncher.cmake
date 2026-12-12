@@ -37,7 +37,7 @@ if(NOT EXISTS "${_plana_showincludes_exe}" OR "${_plana_showincludes_source}" IS
         try_compile(_plana_showincludes_built
             SOURCES "${_plana_showincludes_source}"
             COMPILE_DEFINITIONS /utf-8 /W4 /EHsc
-            CXX_STANDARD 20
+            CXX_STANDARD 23
             CXX_STANDARD_REQUIRED ON
             COPY_FILE "${_plana_showincludes_exe}"
             OUTPUT_VARIABLE _plana_showincludes_log

@@ -9,7 +9,7 @@ target_include_directories(miniaudio_backend
     PUBLIC
         "${PLANA_MINIAUDIO_INCLUDE_DIR}"
 )
-target_compile_features(miniaudio_backend PUBLIC cxx_std_20)
+target_compile_features(miniaudio_backend PUBLIC cxx_std_23)
 # No resource manager (it starts decoding job threads), no encoders (the cooker encodes Opus with libopus).
 # PLANA_HEADLESS_ONLY builds have no device backend at all, so they cannot open a sound card.
 target_compile_definitions(miniaudio_backend

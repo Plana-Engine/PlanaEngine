@@ -8,7 +8,7 @@ target_include_directories(stb_vorbis_backend
     PRIVATE
         "${Stb_INCLUDE_DIR}"
 )
-target_compile_features(stb_vorbis_backend PUBLIC cxx_std_20)
+target_compile_features(stb_vorbis_backend PUBLIC cxx_std_23)
 set_target_properties(stb_vorbis_backend PROPERTIES CXX_CLANG_TIDY "")
 if(MSVC)
     target_compile_options(stb_vorbis_backend PRIVATE /W0 /utf-8)

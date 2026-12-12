@@ -251,7 +251,7 @@ endfunction()
 add_library(plana_compiler_options INTERFACE)
 add_library(plana::compiler_options ALIAS plana_compiler_options)
 
-target_compile_features(plana_compiler_options INTERFACE cxx_std_20)
+target_compile_features(plana_compiler_options INTERFACE cxx_std_23)
 
 target_compile_definitions(plana_compiler_options INTERFACE
     GLM_FORCE_RADIANS
