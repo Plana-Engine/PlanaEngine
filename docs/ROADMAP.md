@@ -94,7 +94,7 @@ flowchart TB
 - 얇은 `plana::rhi` 위 Vulkan 1.3(Dynamic Rendering·Sync2·Bindless·VMA, vcpkg로 SDK 없이 재현), Slang → SPIR-V, Render Graph v1, Headless 오프스크린 렌더 + 골든 이미지 비교(SSIM/RMSE), Validation Layers 에러 0건.
 
 ### M2: Declarative World, ECS & Agent Control Plane (완료)
-- 인스턴스 소유 ECS와 리플렉션, 결정적 고정 틱, `.scene.json`, `RenderSync` 추출, JSON-RPC 에이전트 서버 + MCP 브리지, 씬·`Tuning` JSON `Hot Reload`.
+- 인스턴스 소유 ECS와 리플렉션, 결정적 고정 틱, `.scene.json`, `Extract` 단계 추출, JSON-RPC 에이전트 서버 + MCP 브리지, 씬·`Tuning` JSON `Hot Reload`.
   AI가 MCP만으로 배치 → 캡처 → 검증하는 E2E 통과.
 
 ### M3: 3D PBR Renderer & Async Asset Pipeline (완료)

@@ -307,7 +307,7 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     world::SystemScheduler Scheduler;
     gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
     const core::Result<void> PerFrame = Registrar.Add<PlayerOnlyWorld>(
-        {.Name = "stage_game.draw", .Stage = world::SystemStage::RenderSync},
+        {.Name = "stage_game.draw", .Stage = world::SystemStage::FrameUpdate},
         ReadNothing
     );
     REQUIRE_FALSE(PerFrame);

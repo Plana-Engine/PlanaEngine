@@ -249,13 +249,13 @@ TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][wo
     const auto Noop = [](world::SystemContext& /*Context*/) {};
     REQUIRE(Scheduler.AddSystem(
         {.Name = "test.a",
-         .Stage = world::SystemStage::RenderSync,
+         .Stage = world::SystemStage::FrameUpdate,
          .Writes = world::Access<world::CameraComponent, world::TransformComponent>(),
          .Run = Noop}
     ));
     REQUIRE(Scheduler.AddSystem(
         {.Name = "test.b",
-         .Stage = world::SystemStage::RenderSync,
+         .Stage = world::SystemStage::FrameUpdate,
          .Writes = world::Access<world::CameraComponent>(),
          .Run = Noop}
     ));
@@ -265,7 +265,7 @@ TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][wo
          .Writes = world::Access<plana::physics::RigidBodyComponent>(),
          .Run = Noop}
     ));
-    CHECK(Scheduler.GetStageWrites(world::SystemStage::RenderSync) == std::vector<std::string>{"Camera", "Transform"});
+    CHECK(Scheduler.GetStageWrites(world::SystemStage::FrameUpdate) == std::vector<std::string>{"Camera", "Transform"});
     CHECK(Scheduler.GetStageWrites(world::SystemStage::Physics) == std::vector<std::string>{"RigidBody"});
     CHECK(Scheduler.GetStageWrites(world::SystemStage::Animation).empty());
 }

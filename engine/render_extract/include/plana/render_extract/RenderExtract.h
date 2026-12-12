@@ -7,15 +7,17 @@
 // cannot include world: the module DAG refuses it).
 //   render_extract.camera_lens (Input): gives every DepthOfField camera its focus pull state, in the fixed tick because
 //   a per-frame stage may not add components (render_extract.camera_focus updates it every rendered frame).
-//   render_extract.camera_focus (RenderSync): advances every DepthOfFieldRuntimeComponent's smoothed focus distance
+//   render_extract.camera_focus (FrameUpdate): advances every DepthOfFieldRuntimeComponent's smoothed focus distance
 //   once per rendered frame (a camera cut snaps it).
-//   render_extract.extract (RenderSync, last): the scene of this frame to the renderer; without a renderer only the
+//   render_extract.extract (Extract, last): the scene of this frame to the renderer; without a renderer only the
 //   debug draw ages.
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -124,6 +126,27 @@ public:
         From.RendererLayer->SetRenderScene(std::move(Scene));
     }
 
+    // A capture outside the frame (Runtime::BuildWorldRenderScene runs the Extract stage alone): the next
+    // render_extract.extract builds the scene with Options and keeps it for EndCapture instead of handing it to the
+    // renderer.
+    void BeginCapture(const RenderExtractOptions& Options) noexcept {
+        CaptureOptions = Options;
+        CapturedScene.reset();
+    }
+    // The scene the capture built (nullopt when the Extract stage did not run), and the next run draws the frame
+    // again.
+    [[nodiscard]] std::optional<render::RenderScene> EndCapture() noexcept {
+        CaptureOptions.reset();
+        return std::exchange(CapturedScene, std::nullopt);
+    }
+    // render_extract.extract: the options of the capture in progress, if one is.
+    [[nodiscard]] const std::optional<RenderExtractOptions>& GetCaptureOptions() const noexcept {
+        return CaptureOptions;
+    }
+    void KeepCapturedScene(render::RenderScene Scene) noexcept {
+        CapturedScene = std::move(Scene);
+    }
+
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;
@@ -133,12 +156,9 @@ public:
 
 private:
     Sources From;
+    std::optional<RenderExtractOptions> CaptureOptions;
+    std::optional<render::RenderScene> CapturedScene;
 };
-
-// The RenderScene of the world poses and active camera as they are (camera-relative): what render_extract.extract
-// hands the renderer, and Runtime::BuildWorldRenderScene for tools and tests. World holds the RenderExtractor
-// service.
-[[nodiscard]] render::RenderScene ExtractRenderScene(world::World& World, const RenderExtractOptions& Options);
 
 // The systems listed at the top of this file; the runtime's stage table orders them.
 [[nodiscard]] core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems);

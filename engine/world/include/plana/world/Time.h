@@ -35,7 +35,7 @@ struct FixedTime {
     }
 };
 
-// The rendered frame (stage RenderSync). Set before RenderSync runs.
+// The rendered frame (stage FrameUpdate). Set before FrameUpdate runs.
 struct FrameTime {
     static constexpr std::string_view ResourceName = "FrameTime";
 
