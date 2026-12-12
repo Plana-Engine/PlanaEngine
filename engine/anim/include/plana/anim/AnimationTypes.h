@@ -128,6 +128,10 @@ struct AnimationWorkerScratch {
     std::vector<u8> VisitState;
     // Motion matching search: source clips not eligible this search (MotionGaitQuery::ExcludedSources).
     std::vector<u8> ExcludedMotionSources;
+    // Set by SampleClipRetargeted each time it retargets a clip from another skeleton. A retargeted pose writes only
+    // the humanoid bones and leaves an MMD rig's IK goal bones at bind, so the pose evaluation clears this before
+    // sampling an entity's pose and keeps that pose's MMD IK chains off when it was set.
+    bool SampledRetargetedClip = false;
 };
 
 }  // namespace plana::anim
