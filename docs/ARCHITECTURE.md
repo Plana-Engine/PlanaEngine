@@ -203,7 +203,6 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   `Vk*` 타입은 `engine/rhi/src` 밖으로 나가지 않고(AGENTS.md 규칙 `vulkan-in-rhi`), GPU 자원과 Bindless 슬롯은 Timeline Semaphore에 맞춘 지연 삭제 큐로 해제합니다.
   스왑체인 없는 Headless 모드로 Linux CI(Lavapipe)에서도 렌더 회귀 테스트를 돌립니다.
 - **셰이더 & 바이너리 규약**: 셰이더는 Slang(→ SPIR-V) 하나입니다.
-  컴파일한 셰이더(SPIR-V와 리플렉션)는 실행 파일 옆 `shader_cache/`에 남기고, 컴파일 때 읽은 모든 소스 파일의 내용 해시가 같은 동안만 다시 씁니다(`rhi::ShaderCompilerConfig`).
   C++과 Slang이 함께 쓰는 비트·슬롯 상수와 GPU 구조체는 `plana/render/ShaderInterop.h`에 한 번 정의하고 `[render][guardrails]` 테스트가 Slang 쪽과 이름·값·오프셋을 대조합니다.
   재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
 - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다.
