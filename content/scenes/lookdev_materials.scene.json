@@ -13,6 +13,16 @@
         "Exposure": {
           "ev100": 14.0
         },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
         "Projection": {
           "far_plane_m": 300.0,
           "fov_y_deg": 40.0,
@@ -34,6 +44,16 @@
         },
         "Exposure": {
           "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
         },
         "Projection": {
           "far_plane_m": 300.0,
@@ -57,6 +77,16 @@
         "Exposure": {
           "ev100": 14.0
         },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
         "Projection": {
           "far_plane_m": 300.0,
           "fov_y_deg": 45.0,
@@ -78,6 +108,16 @@
         },
         "Exposure": {
           "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
         },
         "Projection": {
           "far_plane_m": 300.0,
@@ -105,7 +145,6 @@
         },
         "Environment": {
           "ground_color": [0.2, 0.18, 0.17],
-          "post_process_profile": "character_showcase",
           "sky_horizon_color": [0.62, 0.76, 0.94],
           "sky_luminance_nits": 20000.0,
           "sky_zenith_color": [0.12, 0.3, 0.7],

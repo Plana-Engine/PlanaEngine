@@ -687,6 +687,66 @@ def tag_component(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+# The profiles of the removed "post_process" tuning domain (content/config/post_process.json when the profiles became
+# the PostProcess component), each written over the component defaults.
+OLD_POST_PROCESS_PROFILES: dict[str, dict] = {
+    "character_closeup": {
+        "ao_enabled": True,
+        "bloom_enabled": True,
+        "bloom_intensity": 0.08,
+        "bloom_threshold": 1.0,
+        "color_grading_enabled": True,
+        "dof_max_coc_radius_pixels": 14.0,
+        "highlight_tint": [1.04, 1.01, 0.96],
+        "saturation": 1.06,
+        "shadow_tint": [0.95, 0.97, 1.06],
+    },
+    "character_showcase": {
+        "ao_enabled": True,
+        "bloom_enabled": True,
+        "bloom_intensity": 0.08,
+        "bloom_threshold": 1.0,
+        "color_grading_enabled": True,
+        "highlight_tint": [1.04, 1.01, 0.96],
+        "saturation": 1.06,
+        "shadow_tint": [0.95, 0.97, 1.06],
+    },
+    "outdoor_day": {"exposure_compensation_ev": 1.0},
+    "stage_show": {
+        "ao_enabled": True,
+        "bloom_enabled": True,
+        "bloom_intensity": 0.1,
+        "bloom_threshold": 1.0,
+        "color_grading_enabled": True,
+        "contrast": 1.06,
+        "dof_max_coc_radius_pixels": 10.0,
+        "saturation": 1.1,
+    },
+}
+
+
+def post_process_component(scene: dict) -> None:
+    """The Environment field post_process_profile named a profile of the "post_process" tuning domain; post-processing
+    is now the PostProcess component on each camera, with the profile's values (no profile or "default": the component
+    defaults, so no component). A file whose profile has values but no camera is refused, so nothing is lost."""
+    profile = ""
+    for entity in scene.get("entities", []):
+        environment = entity.get("components", {}).get("Environment")
+        if isinstance(environment, dict) and "post_process_profile" in environment:
+            profile = profile or environment.pop("post_process_profile")
+    if profile in ("", "default"):
+        return
+    if profile not in OLD_POST_PROCESS_PROFILES:
+        raise ValueError(f"post_process_profile '{profile}' is no profile the post_process domain had")
+    cameras = [entity for entity in scene.get("entities", []) if "Camera" in entity.get("components", {})]
+    if not cameras:
+        raise ValueError(f"post_process_profile '{profile}' has no camera to carry its PostProcess component")
+    for camera in cameras:
+        components = camera["components"]
+        components.setdefault("PostProcess", dict(OLD_POST_PROCESS_PROFILES[profile]))
+        camera["components"] = dict(sorted(components.items()))
+
+
 # Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
 DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion", "RenderInterpolation")
 
@@ -727,6 +787,7 @@ STEPS = [
     bone_socket_children,
     directional_light_rotation,
     tag_component,
+    post_process_component,
     drop_removed_components,
 ]
 

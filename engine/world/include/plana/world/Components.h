@@ -276,10 +276,9 @@ struct EnvironmentComponent {
     // Physical light units (ARCHITECTURE 3.3): brightness in cd/m2 of the visible sky and of the ambient (IBL)
     // light it casts; exposed by the camera's EV100 like every light.
     f32 SkyLuminanceNits = 28000.0f;
-    // Named look profiles resolved by the runtime "toon" / "post_process" / "environment" tuning domains
-    // (empty = each domain's default profile).
+    // Named look profiles resolved by the runtime "toon" / "environment" tuning domains (empty = each domain's default
+    // profile). Post-processing is the runtime::PostProcessComponent on the camera.
     core::StringId ToonProfile;
-    core::StringId PostProcessProfile;
     core::StringId FogProfile;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -328,9 +327,9 @@ struct ExposureComponent {
 };
 
 // Thin-lens focus of a CameraComponent entity (Bevy `DepthOfField`): Bokeh depth of field is on while the active camera
-// has this component (the "post_process" look profile only sets its maximum blur). A set FocusTarget is kept in focus
-// (humanoids: face center) while the camera or the target moves; unset, or when the target is missing, the focus sits
-// at FocusDistanceM.
+// has this component (the camera's PostProcess component only sets its maximum blur). A set FocusTarget is kept in
+// focus (humanoids: face center) while the camera or the target moves; unset, or when the target is missing, the focus
+// sits at FocusDistanceM.
 struct DepthOfFieldComponent {
     f32 FocusDistanceM = 2.0f;
     f32 ApertureFStop = 2.0f;

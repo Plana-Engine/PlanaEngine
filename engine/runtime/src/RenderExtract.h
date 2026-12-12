@@ -65,7 +65,6 @@ public:
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
         const ToonTuningStore& ToonTuning;
-        const PostProcessTuningStore& PostProcessTuning;
         const EnvironmentTuningStore& EnvironmentTuning;
         // Runtime::SetMaterialOverrides; replaced, never mutated in place.
         const std::shared_ptr<const render::MaterialOverrideMap>& MaterialOverrides;
@@ -126,6 +125,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::ExposureComponent,
         world::DepthOfFieldComponent,
         world::DepthOfFieldRuntimeComponent,
+        PostProcessComponent,
         world::MeshComponent,
         world::MaterialOverrideComponent,
         anim::SkinnedMeshComponent,

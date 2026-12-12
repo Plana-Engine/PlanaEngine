@@ -24,8 +24,8 @@ namespace plana::runtime {
 // Engine-wide render settings every scene shares (tuning resource "render", `content/config/render.json`): tone
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
 // and the viewport debug views.
-// The scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
-// "environment"); the camera's own exposure and lens are components on the camera entity. RenderSync copies all of
+// The scene's look lives in the profiles it picks through world::EnvironmentComponent ("toon", "environment"); the
+// camera's own exposure, lens and post-processing are components on the camera entity. RenderSync copies all of
 // them into render::RenderScene each frame.
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
@@ -34,7 +34,7 @@ struct RenderTuningParams {
     render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Fxaa;
 
     // Auto exposure meters the frame and moves it toward mid gray, within [Min, Max] stops around the camera's EV100
-    // plus the post_process profile's ExposureCompensationEv.
+    // plus the active camera's PostProcessComponent::ExposureCompensationEv.
     bool AutoExposureEnabled = true;
     f32 AutoExposureMinCompensationEv = -2.737f;
     f32 AutoExposureMaxCompensationEv = 2.0f;
@@ -74,8 +74,8 @@ struct RenderTuningParams {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 
-    // Fills the engine-wide fields of the frame's post-process settings (not the profile ones: ApplyTo of
-    // PostProcessTuningParams).
+    // Fills the engine-wide fields of the frame's post-process settings (not the camera's ones: ApplyTo of
+    // PostProcessComponent).
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 
@@ -118,17 +118,16 @@ struct ToonTuningParams {
     [[nodiscard]] render::RenderToonSettings ToRenderSettings(u64 Revision) const;
 };
 
-// Declarative cinematic post-processing look profile ("post_process" tuning domain,
-// `content/config/post_process.json`): Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space
-// AO. Scenes pick a profile through world::EnvironmentComponent::PostProcessProfile.
-struct PostProcessTuningParams {
+// Cinematic post-processing of a camera: Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space AO.
+// A component on the camera entity; the active camera's is drawn (none = these defaults).
+struct PostProcessComponent {
     // The one exposure compensation, in stops on top of the camera's EV100 (positive = brighter). Auto exposure
-    // (RenderTuningParams) pulls every scene's average to mid gray; a bright outdoor scene raises this to look like
+    // (RenderTuningParams) pulls every scene's average to mid gray; a bright outdoor camera raises this to look like
     // daylight.
     f32 ExposureCompensationEv = 0.0f;
 
     // Bokeh depth of field is on while the active camera has a world::DepthOfFieldComponent, which also holds the lens
-    // (focus distance / target, aperture, sensor); the profile sets only how far it may blur.
+    // (focus distance / target, aperture, sensor); this sets only how far it may blur.
     f32 DofMaxCocRadiusPixels = 14.0f;
 
     // Camera and object motion blur (render::RenderMotionBlurSettings documents each value).
@@ -150,6 +149,8 @@ struct PostProcessTuningParams {
     core::Vec3 ShadowTint{1.0f, 1.0f, 1.0f};
     core::Vec3 MidtoneTint{1.0f, 1.0f, 1.0f};
     core::Vec3 HighlightTint{1.0f, 1.0f, 1.0f};
+    // The shadow / midtone pivot stays below 0.5 and the midtone / highlight pivot at or above it (field ranges), so
+    // they never cross.
     f32 ShadowMidPivot = 0.25f;
     f32 MidHighlightPivot = 0.65f;
     f32 Saturation = 1.0f;
@@ -167,10 +168,6 @@ struct PostProcessTuningParams {
     u32 AoStepsPerSlice = 4;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static core::Result<void> Validate(const PostProcessTuningParams& Params);
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "post_process";
-    }
 
     // Fills exposure / DoF / bloom / grading settings; the LUT strip itself is resolved by RenderLookLutCache.
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
@@ -208,7 +205,7 @@ struct EnvironmentTuningParams {
     void ApplyTo(render::RenderVolumetricSettings& Settings) const;
 };
 
-// Traits binding a look parameter struct (ToonTuningParams / PostProcessTuningParams) to the shared
+// Traits binding a look parameter struct (ToonTuningParams / EnvironmentTuningParams) to the shared
 // world::ProfileTuningStore. Look files may omit fields and profiles: missing fields fall back to
 // the struct defaults on every load.
 template <typename ParamsType>
@@ -227,7 +224,7 @@ struct ProfiledLookTraits {
     }
 };
 
-// ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in
+// ToonTuningStore and EnvironmentTuningStore are declared in
 // RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
@@ -239,14 +236,14 @@ struct CubeLutStrip {
 };
 [[nodiscard]] core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText);
 
-// Resolves PostProcessTuningParams::LutPath into a shared LUT strip, re-reading the `.cube` file
-// whenever the path or the owning tuning revision changes (zero-restart LUT hot reload).
+// Resolves PostProcessComponent::LutPath into a shared LUT strip, re-reading the `.cube` file whenever the path or
+// the runtime's hot reload count (RuntimeStats::HotReloadEventsApplied) changes (zero-restart LUT hot reload).
 class RenderLookLutCache {
 public:
     void Resolve(
         const platform::VirtualFileSystem& Vfs,
-        const PostProcessTuningParams& Params,
-        u64 TuningRevision,
+        const PostProcessComponent& Params,
+        u64 HotReloadCount,
         render::RenderColorGradingSettings& OutGrading
     );
 
@@ -254,7 +251,7 @@ public:
 
 private:
     std::string LoadedPath;
-    u64 LoadedTuningRevision = 0;
+    u64 LoadedHotReloadCount = 0;
     u64 LutRevision = 0;
     u32 LutSize = 0;
     std::shared_ptr<const std::vector<u8>> Strip;

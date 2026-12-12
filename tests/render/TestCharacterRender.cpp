@@ -202,12 +202,11 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    // 1. Shipped config profiles were loaded and selected by EnvironmentComponent.
+    // 1. Shipped toon profiles were loaded and selected by EnvironmentComponent; post-processing is the camera's.
     CHECK(Engine.GetTuningDomainRegistry().HasDomain("toon"));
-    CHECK(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
+    CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
     CHECK(Engine.GetToonTuning().HasProfile("closeup"_id));
     CHECK(Engine.GetToonTuning().HasProfile("daylight"_id));
-    CHECK(Engine.GetPostProcessTuning().HasProfile("character_closeup"_id));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
@@ -239,11 +238,11 @@ TEST_CASE(
         {"shading_rim_strength", 0.0},
     };
     REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup"));
-    const core::Json PostPatch{{"bloom_enabled", false}};
-    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("post_process", PostPatch, "character_closeup"));
-    // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
     REQUIRE(ShowcaseCamera.IsValid());
+    REQUIRE(Engine.GetWorld()
+                .ApplyEntityComponentsJson(ShowcaseCamera, core::Json{{"PostProcess", {{"bloom_enabled", false}}}}));
+    // Depth of field is on while the camera has DepthOfField: removing the component turns it off.
     REQUIRE(Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -548,35 +547,41 @@ TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUT
     REQUIRE(Reloaded.FromJson(Toon.ToJson()));
     CHECK(Reloaded.ToJson() == Toon.ToJson());
 
-    runtime::PostProcessTuningStore Post;
-    REQUIRE(Post.FromJson(
+    const core::TypeDescriptor& PostDescriptor = runtime::PostProcessComponent::DescribeType();
+    runtime::PostProcessComponent Post{};
+    REQUIRE(PostDescriptor.PatchFromJson(
+        &Post,
         core::Json{
-            {"profiles",
-             {{"default", core::Json::MakeObject()},
-              {"cine",
-               {{"exposure_compensation_ev", 0.75},
-                {"dof_max_coc_radius_pixels", 10.0},
-                {"bloom_mip_count", 4},
-                {"ao_enabled", true},
-                {"ao_radius_m", 0.5}}}}}
+            {"exposure_compensation_ev", 0.75},
+            {"dof_max_coc_radius_pixels", 10.0},
+            {"bloom_mip_count", 4},
+            {"ao_enabled", true},
+            {"ao_radius_m", 0.5},
         }
     ));
-    // Depth of field is switched by the camera's DepthOfField component, not by a look profile.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"dof_enabled", true}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"bloom_mip_count", 9}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"mid_highlight_pivot", 0.1}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_slice_count", 0}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"ao_radius_m", 0.0}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"exposure_compensation_ev", 9.0}}));
+    // Depth of field is switched by the camera's DepthOfField component, not by the PostProcess component.
+    for (const core::Json& BadPatch : {
+             core::Json{{"dof_enabled", true}},
+             core::Json{{"bloom_mip_count", 9}},
+             core::Json{{"ao_slice_count", 0}},
+             core::Json{{"ao_radius_m", 0.0}},
+             core::Json{{"exposure_compensation_ev", 9.0}},
+             // The two grading pivots cannot cross: each keeps to its side of 0.5.
+             core::Json{{"mid_highlight_pivot", 0.4}},
+             core::Json{{"shadow_mid_pivot", 0.5}},
+         }) {
+        runtime::PostProcessComponent Bad = Post;
+        CHECK_FALSE(PostDescriptor.PatchFromJson(&Bad, BadPatch));
+    }
 
     render::RenderPostProcessSettings Applied{};
-    Applied.ExposureCompensationEv = 0.5f;  // The profile is the one source: its value replaces this one.
-    Post.GetProfile("cine"_id).ApplyTo(Applied);
+    Applied.ExposureCompensationEv = 0.5f;  // The component is the one source: its value replaces this one.
+    Post.ApplyTo(Applied);
     CHECK(Applied.ExposureCompensationEv == Catch::Approx(0.75f));
     CHECK_FALSE(Applied.DepthOfField.Enabled);
     CHECK(Applied.DepthOfField.MaxCocRadiusPixels == Catch::Approx(10.0f));
     // Lens state is owned by world::DepthOfFieldComponent, so focus keys are rejected as unknown fields.
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"DofFocusDistanceM", 1.0}}));
+    CHECK_FALSE(PostDescriptor.PatchFromJson(&Post, core::Json{{"DofFocusDistanceM", 1.0}}));
     CHECK(Applied.Bloom.MipCount == 4u);
     CHECK(Applied.AmbientOcclusion.Enabled);
     CHECK(Applied.AmbientOcclusion.RadiusM == Catch::Approx(0.5f));
@@ -628,7 +633,7 @@ TEST_CASE(
     ));
     REQUIRE(Vfs.WriteTextAtomic("engine://looks/broken.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
 
-    runtime::PostProcessTuningParams Params;
+    runtime::PostProcessComponent Params;
     Params.ColorGradingEnabled = true;
     Params.LutPath = "engine://looks/identity.cube";
     runtime::RenderLookLutCache Cache;

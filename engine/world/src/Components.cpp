@@ -304,12 +304,6 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "Character Toon look profile name ('toon' tuning domain)"
             )
             .Field(
-                "PostProcessProfile",
-                &EnvironmentComponent::PostProcessProfile,
-                core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                "Post-processing look profile name ('post_process' tuning domain)"
-            )
-            .Field(
                 "FogProfile",
                 &EnvironmentComponent::FogProfile,
                 core::FieldFlags::Default | core::FieldFlags::LiveTunable,

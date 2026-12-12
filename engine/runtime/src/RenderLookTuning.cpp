@@ -8,6 +8,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/Components.h"
 #include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::runtime {
@@ -434,17 +435,18 @@ render::RenderToonSettings ToonTuningParams::ToRenderSettings(u64 Revision) cons
 }
 
 // ------------------------------------------------------------------------------------------------
-// PostProcessTuningParams
+// PostProcessComponent
 // ------------------------------------------------------------------------------------------------
 
-const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
-    using Self = PostProcessTuningParams;
+const core::TypeDescriptor& PostProcessComponent::DescribeType() {
+    using Self = PostProcessComponent;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "PostProcessTuningParams",
-            "Cinematic post-processing look (Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color grading + "
-            "3D LUT, screen-space AO)."
+            "PostProcess",
+            "Cinematic post-processing of the camera (Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color "
+            "grading + 3D LUT, screen-space AO)."
         )
+            .Requires<world::CameraComponent>()
             .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
             .Range(-8.0, 8.0)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
@@ -476,9 +478,9 @@ const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
             .Field("MidtoneTint", &Self::MidtoneTint)
             .Field("HighlightTint", &Self::HighlightTint)
             .Field("ShadowMidPivot", &Self::ShadowMidPivot)
-            .AtLeast(0.001)
+            .Range(0.001, 0.499)
             .Field("MidHighlightPivot", &Self::MidHighlightPivot)
-            .AtMost(0.999)
+            .Range(0.5, 0.999)
             .Field("Saturation", &Self::Saturation)
             .Range(0.0, 4.0)
             .Field("Contrast", &Self::Contrast)
@@ -501,16 +503,7 @@ const core::TypeDescriptor& PostProcessTuningParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<void> PostProcessTuningParams::Validate(const PostProcessTuningParams& Params) {
-    // Single-field bounds are the .Range / .AtLeast / .AtMost declarations above; only relations between fields are
-    // here.
-    if (Params.MidHighlightPivot <= Params.ShadowMidPivot) {
-        return core::Fail(core::ErrorCode::InvalidData, "post_process MidHighlightPivot must be above ShadowMidPivot");
-    }
-    return {};
-}
-
-void PostProcessTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
+void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ExposureCompensationEv = ExposureCompensationEv;
 
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
@@ -724,8 +717,8 @@ core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
 
 void RenderLookLutCache::Resolve(
     const platform::VirtualFileSystem& Vfs,
-    const PostProcessTuningParams& Params,
-    u64 TuningRevision,
+    const PostProcessComponent& Params,
+    u64 HotReloadCount,
     render::RenderColorGradingSettings& OutGrading
 ) {
     if (!Params.ColorGradingEnabled || Params.LutPath.empty()) {
@@ -734,9 +727,9 @@ void RenderLookLutCache::Resolve(
         return;
     }
 
-    if (Params.LutPath != LoadedPath || TuningRevision != LoadedTuningRevision) {
+    if (Params.LutPath != LoadedPath || HotReloadCount != LoadedHotReloadCount) {
         LoadedPath = Params.LutPath;
-        LoadedTuningRevision = TuningRevision;
+        LoadedHotReloadCount = HotReloadCount;
         LastError.clear();
 
         std::string CubeText;
@@ -773,7 +766,5 @@ core::Json RenderLookLutCache::Inspect() const {
 }  // namespace plana::runtime
 
 template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonTuningParams>>;
-template class plana::world::ProfileTuningStore<
-    plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessTuningParams>>;
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;

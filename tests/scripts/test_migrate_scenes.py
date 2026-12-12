@@ -44,6 +44,26 @@ class MigrateScenesTest(unittest.TestCase):
         migrate_scenes.rename_fields(scene)
         self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {}, "ThirdPersonCamera": {}})
 
+    def test_post_process_profiles_become_camera_components(self):
+        environment = {"components": {"Environment": {"post_process_profile": "outdoor_day"}}}
+        camera = {"components": {"Camera": {"is_active": True}}}
+        scene = {"entities": [environment, camera]}
+        migrate_scenes.post_process_component(scene)
+        self.assertEqual(environment["components"]["Environment"], {})
+        self.assertEqual(camera["components"]["PostProcess"], {"exposure_compensation_ev": 1.0})
+
+        plain_camera = {"components": {"Camera": {}}}
+        migrate_scenes.post_process_component(
+            {"entities": [{"components": {"Environment": {"post_process_profile": "default"}}}, plain_camera]}
+        )
+        self.assertNotIn("PostProcess", plain_camera["components"])
+        for refused in (
+            {"entities": [{"components": {"Environment": {"post_process_profile": "nope"}}}, plain_camera]},
+            {"entities": [{"components": {"Environment": {"post_process_profile": "stage_show"}}}]},
+        ):
+            with self.assertRaises(ValueError):
+                migrate_scenes.post_process_component(refused)
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):
