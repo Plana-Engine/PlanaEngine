@@ -116,7 +116,8 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
 // component, engine resource or engine service; it takes no requests. The tick's time is the world::FixedTime resource,
 // input the PlayerInputs resource and scene queries the GamePhysics service, each declared in Reads<> like every other
 // thing the system touches. Game systems run only on ticks that advance time: a paused tick (or a simulation speed of
-// 0) skips them, so FixedTime::DeltaSec is always > 0 and no "am I paused?" check is needed.
+// 0) skips them, so FixedTime::DeltaSec is > 0 and no "am I paused?" check is needed. The one exception is a state that
+// pauses the game: its own systems run with a DeltaSec of 0 (GameSystemRegistrar).
 template <typename ReadList, typename WriteList, typename SendList = world::Sends<>>
 using GameWorld = typename CheckedGameWorld<ReadList, WriteList, SendList>::Type;
 
@@ -146,9 +147,10 @@ struct EventSystemPlacement {
 // A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
 // the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
 // AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other
-// Input systems. These event systems run on paused ticks too, so a state an agent changes or a scene it loads while
-// paused is entered fully. While a paused state pauses the game, that state's AddInState systems run too (a pause menu
-// that reads Esc), with no time passing.
+// Input systems.
+// A paused tick runs no game logic: while DevTools or an agent holds the game, players do not join and the state does
+// not change; both wait for the next tick that moves. While a paused state pauses the game, only what belongs to it
+// runs, with no time passing: its AddInState systems (a pause menu that reads Esc) and the systems for leaving it.
 class GameSystemRegistrar {
 public:
     // States is the game's GameStateResource, or nullptr for a game without one.
@@ -208,8 +210,8 @@ public:
         );
     }
 
-    // Runs the system once for each player that joined (JoinedPlayers), at the start of the next tick's Input stage,
-    // with that player's PlayerComponent, which controls nothing yet: the place to give it a character
+    // Runs the system once for each player that joined (JoinedPlayers), at the start of the next moving tick's Input
+    // stage, with that player's PlayerComponent, which controls nothing yet: the place to give it a character
     // (FindPlayerStart, Commands::SpawnPrefab, then Controlled; plana/gameplay/PlayerSpawn.h).
     template <typename GameWorldType>
     [[nodiscard]] core::Result<void> AddOnPlayerJoined(

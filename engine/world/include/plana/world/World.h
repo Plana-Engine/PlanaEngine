@@ -523,8 +523,9 @@ public:
     // one queue type (EventQueue). One system takes each request type (its view's Takes<>; SystemScheduler::Build
     // refuses a second), and the scheduler runs that stage's senders (Sends<>) before it, so it takes a request in the
     // tick it was sent; one sent later (a later stage, outside the tick) waits for the next tick, and one still untaken
-    // after that is dropped and logged when the fixed tick ends (EndRequestTick), so no request goes stale. Lasting
-    // state (an emitter that keeps emitting) is a component field instead. Clear() drops pending requests.
+    // after that is dropped and logged when the fixed tick ends (EndRequestTick; paused ticks do not count), so no
+    // request goes stale. Lasting state (an emitter that keeps emitting) is a component field instead. Clear() drops
+    // pending requests.
 
     // Makes the type sendable by name before anything sent or took it; the consuming module calls it where it
     // registers its components.

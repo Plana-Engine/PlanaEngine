@@ -93,8 +93,6 @@ core::Result<void> GameSystemRegistrar::AddErased(
         );
     }
     const bool StateHook = Condition.When == RunWhen::OnEnter || Condition.When == RunWhen::OnExit;
-    // Event systems run on paused ticks too (see GameSystemRegistrar).
-    const bool RunsWhenPaused = StateHook || Condition.When == RunWhen::OnPlayerJoined;
     const bool InGameState = Condition.When == RunWhen::InState || StateHook;
     if (Placement.Stage == world::SystemStage::StateTransition && !StateHook) {
         return core::Fail(
@@ -129,29 +127,29 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
-    EngineDescription.Run =
-        [Body = std::move(Run), Condition, RunsWhenPaused, InGameState](world::SystemContext& RunContext) {
-            const world::World& Target = *RunContext.TargetWorld;
-            const auto* const Time = Target.TryGetResource<world::FixedTime>();
-            if (Time == nullptr) {
+    EngineDescription.Run = [Body = std::move(Run), Condition, InGameState](world::SystemContext& RunContext) {
+        const world::World& Target = *RunContext.TargetWorld;
+        const auto* const Time = Target.TryGetResource<world::FixedTime>();
+        if (Time == nullptr) {
+            return;
+        }
+        // A paused tick runs no game logic; one the game's own state pauses runs only what belongs to that state
+        // (the state check below), so the state can end.
+        if (Time->IsPausedByTools() || (Time->PausedByGame && !InGameState)) {
+            return;
+        }
+        if (InGameState) {
+            const auto* const State = Target.TryGetResource<GameStateResource>();
+            const core::StringId* const Compared = (State == nullptr) ? nullptr
+                : (Condition.When == RunWhen::InState)                ? &State->Current
+                : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
+                                                                      : &State->Exited;
+            if (Compared == nullptr || *Compared != Condition.State) {
                 return;
             }
-            const bool RunsOnThisPause = RunsWhenPaused || (Time->PausedByGame && Condition.When == RunWhen::InState);
-            if (Time->IsPaused() && !RunsOnThisPause) {
-                return;
-            }
-            if (InGameState) {
-                const auto* const State = Target.TryGetResource<GameStateResource>();
-                const core::StringId* const Compared = (State == nullptr) ? nullptr
-                    : (Condition.When == RunWhen::InState)                ? &State->Current
-                    : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
-                                                                          : &State->Exited;
-                if (Compared == nullptr || *Compared != Condition.State) {
-                    return;
-                }
-            }
-            Body(*RunContext.TargetWorld);
-        };
+        }
+        Body(*RunContext.TargetWorld);
+    };
     return Systems->AddSystem(std::move(EngineDescription));
 }
 core::Json IGameModule::Inspect(const world::World& SourceWorld) const {

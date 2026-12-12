@@ -22,9 +22,13 @@ namespace {
     return Taken;
 }
 
-using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<JoinedPlayers>>;
+using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<world::FixedTime>, world::Writes<JoinedPlayers>>;
 
 void EndPlayerJoins(EndPlayerJoinsWorld& World) {
+    // The game's joined systems did not run on a paused tick: the players wait for the next tick that moves.
+    if (World.GetResource<world::FixedTime>().IsPaused()) {
+        return;
+    }
     if (auto* const Joined = World.TryGetResource<JoinedPlayers>()) {
         Joined->Players.clear();
     }

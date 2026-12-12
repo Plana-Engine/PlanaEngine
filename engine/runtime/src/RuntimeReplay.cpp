@@ -152,8 +152,8 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending) {
-        // Paused ticks before the first one that moves time only set the scene up (a joining player's character):
-        // a replay loads the scene and does the same in its first tick, so the recording starts after them.
+        // Paused ticks run no game logic (the joining player gets its character on the first tick that moves), so the
+        // recording starts with that tick: a replay loads the scene and does the same.
         if (SimDeltaSec == 0.0) {
             return;
         }
