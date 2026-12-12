@@ -129,7 +129,7 @@ constexpr usize RibCJoint = 8;
 [[nodiscard]] anim::SpringBoneTuningParams MakeCalmTuning() {
     anim::SpringBoneTuningParams Tuning{};
     Tuning.Wind.Strength = 0.0f;
-    Tuning.Wind.GustAmplitude = 0.0f;
+    Tuning.Wind.GustStrength = 0.0f;
     return Tuning;
 }
 
@@ -734,7 +734,7 @@ TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[a
         SolverHarness Harness(Description);
         Harness.Tuning.Wind.Direction = core::Vec3{1.0f, 0.0f, 0.0f};
         Harness.Tuning.Wind.Strength = 1.0f;
-        Harness.Tuning.Wind.GustAmplitude = 0.5f;
+        Harness.Tuning.Wind.GustStrength = 0.5f;
         for (i32 Tick = 0; Tick < 240; ++Tick) {
             Harness.Tick();
         }
@@ -764,9 +764,9 @@ TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[a
         anim::SpringBoneWindParams Wind{};
         Wind.Direction = core::Vec3{2.0f, 0.0f, 0.0f};
         Wind.Strength = 0.5f;
-        Wind.GustAmplitude = 0.25f;
+        Wind.GustStrength = 0.25f;
         Wind.GustFrequencyHz = 0.5f;
-        Wind.SpatialPhasePerMeter = 1.0f;
+        Wind.SpatialPhasePerM = 1.0f;
 
         const core::DVec3 PositionA{10.0, 1.5, -4.0};
         const core::Vec3 Sample1 = anim::EvaluateSpringBoneWind(Wind, 3.25, PositionA);
@@ -818,7 +818,7 @@ TEST_CASE("SpringBone tails never end inside sphere or capsule colliders", "[ani
         SolverHarness Harness(Description);
         Harness.Tuning.Wind.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
         Harness.Tuning.Wind.Strength = 0.15f;
-        Harness.Tuning.Wind.GustAmplitude = 0.3f;
+        Harness.Tuning.Wind.GustStrength = 0.3f;
         CHECK(Harness.Rig.Colliders.size() == 1u);
 
         OutMinClearance = 1.0e9f;
@@ -1031,11 +1031,12 @@ TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share"
     // The entity multiplier scales the tuning share.
     CHECK(PeakLag(0.4f, 0.5f) == Catch::Approx(Fifth).epsilon(1.0e-4));
 
-    anim::SpringBoneTuningStore Store;
-    REQUIRE(Store.FromJsonText(R"({"inertia": {"anchor_inertia_scale": 0.25}})"));
-    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(0.25f));
-    REQUIRE(Store.FromJsonText(R"({"inertia": {"anchor_inertia_scale": 3.0}})"));
-    CHECK(Store.GetParams().AnchorInertiaScale == Catch::Approx(1.0f));
+    world::World Tunings;
+    Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
+    REQUIRE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 0.25}}));
+    CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"anchor_inertia_scale", 3.0}}));
+    CHECK(Tunings.GetTuning<anim::SpringBoneTuningParams>().AnchorInertiaScale == Catch::Approx(0.25f));
 }
 
 TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone]") {
@@ -1131,9 +1132,13 @@ TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springb
     CHECK(LooseNeighbor < 1.0e-4f);
     CHECK(LinkedNeighbor > 0.002f);
 
-    anim::SpringBoneTuningStore Store;
-    REQUIRE(Store.FromJsonText(R"({"multipliers": {"side_share": 3.0}})"));
-    CHECK(Store.GetParams().SideShare == Catch::Approx(1.0f));
+    world::World Tunings;
+    Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"side_share_fraction", 3.0}}));
+    CHECK(
+        Tunings.GetTuning<anim::SpringBoneTuningParams>().SideShareFraction ==
+        anim::SpringBoneTuningParams{}.SideShareFraction
+    );
 }
 
 TEST_CASE("SpringBone colliders only push out penetration beyond the bind-pose overlap", "[anim][springbone]") {
@@ -1467,78 +1472,50 @@ TEST_CASE("SpringBone zero-dt evaluations never change later ticks", "[anim][spr
     CHECK_FALSE(Early.State.SimInitialized);
 }
 
-TEST_CASE("SpringBoneTuningStore load, patch, validation, and shipped config defaults", "[anim][springbone][tuning]") {
-    anim::SpringBoneTuningStore Store;
+TEST_CASE(
+    "The spring_bone tuning resource takes patches of its fields and refuses bad values",
+    "[anim][springbone][tuning]"
+) {
+    world::World Tunings;
+    Tunings.RegisterTuning<anim::SpringBoneTuningParams>();
     const anim::SpringBoneTuningParams Defaults{};
-    const u64 InitialRevision = Store.GetRevision();
-
-    // The shipped JSON mirrors the built-in defaults (no balance constants hidden in C++).
-    platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = test::GetContentDirectory().string()}));
-    REQUIRE(Store.LoadFromFile(Vfs, "engine://config/spring_bone.json"));
-    CHECK(Store.GetRevision() == InitialRevision + 1u);
-    const anim::SpringBoneTuningParams& Loaded = Store.GetParams();
-    CHECK(Loaded.Enabled == Defaults.Enabled);
-    CHECK(Loaded.Substeps == Defaults.Substeps);
-    CHECK(Loaded.MaxCatchUpTicks == Defaults.MaxCatchUpTicks);
-    CHECK(Loaded.CollisionIterations == Defaults.CollisionIterations);
-    CHECK(Loaded.MaxJointsPerEntity == Defaults.MaxJointsPerEntity);
-    CHECK(Loaded.ReferenceRateHz == Defaults.ReferenceRateHz);
-    CHECK(Loaded.StiffnessScale == Defaults.StiffnessScale);
-    CHECK(Loaded.GravityScale == Defaults.GravityScale);
-    CHECK(Loaded.DragScale == Defaults.DragScale);
-    CHECK(Loaded.HitRadiusScale == Defaults.HitRadiusScale);
-    CHECK(Loaded.InertiaClampSpeedMps == Defaults.InertiaClampSpeedMps);
-    CHECK(Loaded.InertiaClampTurnRateDegPerSec == Defaults.InertiaClampTurnRateDegPerSec);
-    CHECK(Loaded.TeleportResetSpeedMps == Defaults.TeleportResetSpeedMps);
-    CHECK(Loaded.MaxTailSpeedMps == Defaults.MaxTailSpeedMps);
-    CHECK(Loaded.Wind.Direction == Defaults.Wind.Direction);
-    CHECK(Loaded.Wind.Strength == Defaults.Wind.Strength);
-    CHECK(Loaded.Wind.GustAmplitude == Defaults.Wind.GustAmplitude);
-    CHECK(Loaded.Wind.GustFrequencyHz == Defaults.Wind.GustFrequencyHz);
-    CHECK(Loaded.Wind.SpatialPhasePerMeter == Defaults.Wind.SpatialPhasePerMeter);
-    Vfs.Shutdown();
+    const auto& Params = Tunings.GetTuning<anim::SpringBoneTuningParams>();
+    const u64 InitialRevision = Tunings.GetResourceRevision<anim::SpringBoneTuningParams>();
 
     // Merge-patch keeps untouched fields.
-    REQUIRE(Store.PatchFromJson(
-        core::Json{{"solver", {{"substeps", 4}}}, {"wind", {{"strength", 0.8}, {"direction", {0.0, 0.0, -1.0}}}}}
+    REQUIRE(Tunings.PatchTuning(
+        "spring_bone",
+        core::Json{{"substeps", 4}, {"wind_strength", 0.8}, {"wind_direction", {0.0, 0.0, -1.0}}}
     ));
-    CHECK(Store.GetRevision() == InitialRevision + 2u);
-    CHECK(Store.GetParams().Substeps == 4u);
-    CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.8f));
-    CHECK(Store.GetParams().Wind.Direction.z == Catch::Approx(-1.0f));
-    CHECK(Store.GetParams().Wind.GustAmplitude == Defaults.Wind.GustAmplitude);
-    CHECK(Store.GetParams().CollisionIterations == Defaults.CollisionIterations);
+    CHECK(Tunings.GetResourceRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
+    CHECK(Params.Substeps == 4u);
+    CHECK(Params.Wind.Strength == Catch::Approx(0.8f));
+    CHECK(Params.Wind.Direction.z == Catch::Approx(-1.0f));
+    CHECK(Params.Wind.GustStrength == Defaults.Wind.GustStrength);
+    CHECK(Params.CollisionIterations == Defaults.CollisionIterations);
 
-    // Invalid patches are rejected atomically.
-    const core::Result<void> Refused = Store.PatchFromJson(core::Json{{"solver", {{"substeps", "many"}}}});
+    // Invalid patches, out-of-range values included, are refused whole.
+    const core::Result<void> Refused = Tunings.PatchTuning("spring_bone", core::Json{{"substeps", "many"}});
     REQUIRE_FALSE(Refused);
     CHECK(Refused.error().Code == core::ErrorCode::InvalidData);
-    CHECK(Refused.error().Message.find("solver.substeps") != std::string::npos);
-    CHECK_FALSE(Store.PatchFromJson(core::Json{{"wind", {{"direction", {1.0, 2.0}}}}}));
-    CHECK_FALSE(Store.PatchFromJson(core::Json{{"inertia", 3}}));
-    CHECK_FALSE(Store.PatchFromJson(core::Json::MakeArray()));
-    CHECK(Store.GetRevision() == InitialRevision + 2u);
-    CHECK(Store.GetParams().Substeps == 4u);
+    CHECK(Refused.error().Message.find("substeps") != std::string::npos);
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_direction", {1.0, 2.0}}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"wind_strength", 0.1}, {"substeps", 999}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json{{"collision_iterations", -3}}));
+    CHECK_FALSE(Tunings.PatchTuning("spring_bone", core::Json::MakeArray()));
+    CHECK(Tunings.GetResourceRevision<anim::SpringBoneTuningParams>() == InitialRevision + 1u);
+    CHECK(Params.Substeps == 4u);
+    CHECK(Params.Wind.Strength == Catch::Approx(0.8f));
 
-    // Out-of-range values are clamped to safe solver limits.
-    REQUIRE(Store.PatchFromJson(core::Json{{"solver", {{"substeps", 999}, {"collision_iterations", -3}}}}));
-    CHECK(Store.GetParams().Substeps == 8u);
-    CHECK(Store.GetParams().CollisionIterations == 0u);
+    // The saved values load back the same.
+    world::World Copy;
+    Copy.RegisterTuning<anim::SpringBoneTuningParams>();
+    REQUIRE(Copy.ReplaceTuning("spring_bone", Tunings.TuningToJson("spring_bone")));
+    CHECK(Copy.GetTuning<anim::SpringBoneTuningParams>().Substeps == 4u);
+    CHECK(Copy.GetTuning<anim::SpringBoneTuningParams>().Wind.Direction.z == Catch::Approx(-1.0f));
 
-    // Inspect() -> FromJsonText() round trip.
-    const core::Json Inspected = Store.Inspect();
-    CHECK(Inspected["revision"] == Store.GetRevision());
-    CHECK(Inspected["wind"]["strength"].AsF32().value_or(0.0f) == Catch::Approx(0.8f));
-    anim::SpringBoneTuningStore Copy;
-    REQUIRE(Copy.FromJsonText(core::ToCompactJsonText(Inspected)));
-    CHECK(Copy.GetParams().Substeps == 8u);
-    CHECK(Copy.GetParams().Wind.Direction.z == Catch::Approx(-1.0f));
-    CHECK_FALSE(Copy.FromJsonText("[1, 2, 3]"));
-    CHECK_FALSE(Copy.FromJsonText("{ not json"));
-
-    Store.ResetDefaults();
-    CHECK(Store.GetParams().Substeps == Defaults.Substeps);
+    REQUIRE(Tunings.ReplaceTuning("spring_bone", core::Json::MakeObject()));
+    CHECK(Params.Substeps == Defaults.Substeps);
 }
 
 TEST_CASE(
@@ -1557,7 +1534,7 @@ TEST_CASE(
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
         Out << plana::core::ToCanonicalJsonText(Root) << "\n";
     };
-    WriteConfig(core::Json{{"schema_version", 1}, {"solver", {{"substeps", 3}}}, {"wind", {{"strength", 0.33}}}});
+    WriteConfig(core::Json{{"schema_version", 1}, {"values", {{"substeps", 3}, {"wind_strength", 0.33}}}});
 
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config{};
@@ -1575,35 +1552,36 @@ TEST_CASE(
     CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
     REQUIRE(Domain->SaveToFileFunction);
     CHECK(Domain->SaveToFileFunction(Engine.GetVfs(), "engine://config/spring_bone_saved.json"));
-    const anim::SpringBoneTuningStore& Store = Engine.GetAnimationEngine().GetSpringBoneTuning();
-    CHECK(Store.GetParams().Substeps == 3u);
-    CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
+    const auto& Params = Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
+    const auto Revision = [&Engine] {
+        return Engine.GetWorld().GetResourceRevision<anim::SpringBoneTuningParams>();
+    };
+    CHECK(Params.Substeps == 3u);
+    CHECK(Params.Wind.Strength == Catch::Approx(0.33f));
 
     // 2. Agent JSON-RPC tuning_patch / subsystem_inspect tuning go through the TuningDomainRegistry.
     agent::AgentDispatcher Dispatcher(Engine);
-    const u64 RevisionBeforePatch = Store.GetRevision();
+    const u64 RevisionBeforePatch = Revision();
     const core::Json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "tuning_patch"},
-        {"params",
-         {{"domain", "spring_bone"},
-          {"patch", {{"wind", {{"gust_amplitude", 0.6}}}, {"multipliers", {{"stiffness", 1.5}}}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind_gust_strength", 0.6}, {"stiffness_scale", 1.5}}}}},
     });
     REQUIRE(GoodPatch.Contains("result"));
-    CHECK(Store.GetParams().Wind.GustAmplitude == Catch::Approx(0.6f));
-    CHECK(Store.GetParams().StiffnessScale == Catch::Approx(1.5f));
-    CHECK(Store.GetParams().Substeps == 3u);
-    CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
+    CHECK(Params.Wind.GustStrength == Catch::Approx(0.6f));
+    CHECK(Params.StiffnessScale == Catch::Approx(1.5f));
+    CHECK(Params.Substeps == 3u);
+    CHECK(Revision() == RevisionBeforePatch + 1u);
 
     const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind", {{"strength", "gale"}}}}}}},
+        {"params", {{"domain", "spring_bone"}, {"patch", {{"wind_strength", "gale"}}}}},
     });
     CHECK(BadPatch.Contains("error"));
-    CHECK(Store.GetRevision() == RevisionBeforePatch + 1u);
+    CHECK(Revision() == RevisionBeforePatch + 1u);
 
     const core::Json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -1612,39 +1590,46 @@ TEST_CASE(
         {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(GetResponse.Contains("result"));
-    CHECK(core::ToCompactJsonText(GetResponse["result"]["spring_bone"]).find("gust_amplitude") != std::string::npos);
+    CHECK(
+        core::ToCompactJsonText(GetResponse["result"]["spring_bone"]).find("wind_gust_strength") != std::string::npos
+    );
 
-    CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
+    // Animation reports the revision its last tick ran with.
+    REQUIRE(Engine.StepFrame());
+    CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Revision());
 
     // 3. Editing the file on disk is applied without restart.
-    const u64 RevisionBeforeReload = Store.GetRevision();
+    const u64 RevisionBeforeReload = Revision();
     WriteConfig(
         core::Json{
             {"schema_version", 1},
-            {"enabled", true},
-            {"solver", {{"substeps", 5}, {"collision_iterations", 3}}},
-            {"wind", {{"strength", 0.91}, {"direction", {0.0, 0.0, 1.0}}}},
-            {"inertia", {{"teleport_reset_speed_mps", 450.0}}},
+            {"values",
+             {{"enabled", true},
+              {"substeps", 5},
+              {"collision_iterations", 3},
+              {"wind_strength", 0.91},
+              {"wind_direction", {0.0, 0.0, 1.0}},
+              {"teleport_reset_speed_mps", 450.0}}},
         }
     );
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().HotReloadEventsApplied >= 1u);
-    CHECK(Store.GetRevision() > RevisionBeforeReload);
-    CHECK(Store.GetParams().Substeps == 5u);
-    CHECK(Store.GetParams().CollisionIterations == 3u);
-    CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.91f));
-    CHECK(Store.GetParams().Wind.Direction.z == Catch::Approx(1.0f));
-    CHECK(Store.GetParams().TeleportResetSpeedMps == Catch::Approx(450.0f));
+    CHECK(Revision() > RevisionBeforeReload);
+    CHECK(Params.Substeps == 5u);
+    CHECK(Params.CollisionIterations == 3u);
+    CHECK(Params.Wind.Strength == Catch::Approx(0.91f));
+    CHECK(Params.Wind.Direction.z == Catch::Approx(1.0f));
+    CHECK(Params.TeleportResetSpeedMps == Catch::Approx(450.0f));
     // A full file reload replaces the previous live patch (stiffness multiplier back to default).
-    CHECK(Store.GetParams().StiffnessScale == Catch::Approx(1.0f));
+    CHECK(Params.StiffnessScale == Catch::Approx(1.0f));
 
     // A malformed edit is ignored and the last good values stay live.
     {
         std::ofstream Out(ConfigPath, std::ios::binary | std::ios::trunc);
-        Out << "{ \"solver\": { \"substeps\": \"broken-but-valid-json\" } }\n";
+        Out << "{ \"schema_version\": 1, \"values\": { \"substeps\": \"broken-but-valid-json\" } }\n";
     }
     REQUIRE(Engine.StepFrame());
-    CHECK(Store.GetParams().Substeps == 5u);
+    CHECK(Params.Substeps == 5u);
 
     Engine.Shutdown();
     std::filesystem::remove_all(TemporaryContent, Ec);
@@ -1768,15 +1753,16 @@ TEST_CASE(
         REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
 
         // Gusty cross wind so every chain keeps moving and pressing against its body colliders.
-        REQUIRE(OutEngine.GetAnimationEngine().GetSpringBoneTuning().PatchFromJson(
+        REQUIRE(OutEngine.PatchTuning(
+            "spring_bone",
             core::Json{
-                {"solver", {{"substeps", 3}, {"collision_iterations", 2}}},
-                {"wind",
-                 {{"direction", {0.7, -0.15, -1.0}},
-                  {"strength", 0.55},
-                  {"gust_amplitude", 0.9},
-                  {"gust_frequency_hz", 0.8},
-                  {"spatial_phase_per_m", 1.9}}},
+                {"substeps", 3},
+                {"collision_iterations", 2},
+                {"wind_direction", {0.7, -0.15, -1.0}},
+                {"wind_strength", 0.55},
+                {"wind_gust_strength", 0.9},
+                {"wind_gust_frequency_hz", 0.8},
+                {"wind_spatial_phase_per_m", 1.9},
             }
         ));
 

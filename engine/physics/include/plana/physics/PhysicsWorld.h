@@ -65,7 +65,8 @@ using PhysicsSourceWorld = world::SystemWorld<
         ColliderComponent,
         CharacterControllerComponent,
         CharacterExternalControlComponent,
-        RagdollComponent>,
+        RagdollComponent,
+        SurfaceMaterialsTuningParams>,
     world::Writes<
         world::TransformComponent,
         RigidBodyRuntimeComponent,
@@ -130,9 +131,6 @@ public:
     // Resets all Jolt bodies, characters, ragdolls and contact queues while keeping configuration. The Jolt
     // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
-
-    [[nodiscard]] SurfaceMaterialTable& GetSurfaceMaterialTable() noexcept;
-    [[nodiscard]] const SurfaceMaterialTable& GetSurfaceMaterialTable() const noexcept;
 
     [[nodiscard]] CharacterTuningStore& GetCharacterTuning() noexcept;
     [[nodiscard]] const CharacterTuningStore& GetCharacterTuning() const noexcept;

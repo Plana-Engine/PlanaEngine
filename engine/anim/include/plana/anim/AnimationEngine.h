@@ -138,7 +138,8 @@ using AnimationPrepareWorld = world::SystemWorld<
         world::TransformComponent,
         world::GlobalTransformComponent,
         world::BoneSocketComponent,
-        world::ChildOfComponent>,
+        world::ChildOfComponent,
+        SpringBoneTuningParams>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
@@ -204,10 +205,6 @@ public:
 
     [[nodiscard]] AnimationGraphStore& GetAnimationGraphStore() noexcept;
     [[nodiscard]] const AnimationGraphStore& GetAnimationGraphStore() const noexcept;
-
-    // Global SpringBone secondary physics tuning (tuning domain "spring_bone").
-    [[nodiscard]] SpringBoneTuningStore& GetSpringBoneTuning() noexcept;
-    [[nodiscard]] const SpringBoneTuningStore& GetSpringBoneTuning() const noexcept;
 
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;

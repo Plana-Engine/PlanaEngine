@@ -380,7 +380,9 @@ struct JoltSimulationState {
 
 struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
-    SurfaceMaterialTable Surfaces;
+    // The surface_materials tuning resource as the last sync_from_world read it, for this tick's step.
+    SurfaceMaterialsTuningParams Surfaces{};
+    u64 SurfacesRevision = 0;
     CharacterTuningStore CharacterTuning;
     std::unique_ptr<JoltSimulationState> Sim;
 };

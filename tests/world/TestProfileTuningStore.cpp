@@ -8,7 +8,6 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/CharacterComponents.h"
-#include "plana/physics/SurfaceType.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -209,19 +208,6 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         Target.RegisterTuning<AnimationTuningParams>();
         CHECK(Distance() == Approx(60.0f));
         CHECK(Target.GetTunings().size() == 1u);
-    }
-
-    SECTION("physics surfaces") {
-        plana::physics::SurfaceMaterialTable Table;
-        REQUIRE(Table.FromJson(Json{{"schema_version", 1}, {"surfaces", {{"Ice", {{"friction", 0.05}}}}}}));
-        CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.05f));
-        CHECK_FALSE(Table.FromJson(Json::MakeArray()));
-        CHECK_FALSE(Table.FromJson(Json{{"schema_version", 2}}));
-        CHECK_FALSE(Table.FromJson(Json{{"Ice", {{"friction", 0.1}}}}));
-        CHECK_FALSE(Table.PatchFromJson(Json::MakeArray()));
-        CHECK_FALSE(Table.PatchFromJson(Json{{"surfaces", {{"Ice", {{"friction", 0.1}}}}}}));
-        REQUIRE(Table.PatchFromJson(Json{{"Ice", {{"friction", 0.1}}}}));
-        CHECK(Table.Get(plana::physics::SurfaceType::Ice).Friction == Approx(0.1f));
     }
 
     SECTION("animation graph") {

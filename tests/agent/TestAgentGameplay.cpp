@@ -94,7 +94,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     }
     // Domains without profiles take their fields the same way.
     for (const core::Json& AcceptedParams : {
-             core::Json{{"domain", "surface_materials"}, {"patch", {{"Ice", {{"friction", 0.05f}}}}}},
+             core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
              core::Json{{"domain", "input_actions"}, {"patch", {{"default_context", "Default"}}}},
          }) {
         const core::Json Accepted = Dispatcher.ExecuteRequest({

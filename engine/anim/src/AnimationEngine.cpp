@@ -102,9 +102,9 @@ struct AnimationEngine::ImplState {
     std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
     AnimationGraphStore Graphs;
-    SpringBoneTuningStore SpringTuning;
-    // Tuning snapshot shared read-only by the worker jobs of the current Step().
+    // The spring_bone tuning resource as the last prepare read it, shared read-only by that tick's worker jobs.
     SpringBoneTuningParams SpringTuningSnapshot{};
+    u64 SpringTuningRevision = 0;
     f64 SpringSimTimeSec = 0.0;
     u32 LastSpringEntities = 0;
     u32 LastSpringJoints = 0;
@@ -811,6 +811,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<AnimatorRuntimeComponent>();
     TargetWorld.RegisterComponent<SkinnedMeshRuntimeComponent>();
     TargetWorld.RegisterComponent<SpringBoneRuntimeComponent>();
+    TargetWorld.RegisterTuning<SpringBoneTuningParams>();
     TargetWorld.RegisterRequest<AnimationActionRequest>();
     TargetWorld.RegisterRequest<AnimationUpperBodyActionRequest>();
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
@@ -847,14 +848,6 @@ AnimationGraphStore& AnimationEngine::GetAnimationGraphStore() noexcept {
 
 const AnimationGraphStore& AnimationEngine::GetAnimationGraphStore() const noexcept {
     return Impl->Graphs;
-}
-
-SpringBoneTuningStore& AnimationEngine::GetSpringBoneTuning() noexcept {
-    return Impl->SpringTuning;
-}
-
-const SpringBoneTuningStore& AnimationEngine::GetSpringBoneTuning() const noexcept {
-    return Impl->SpringTuning;
 }
 
 void AnimationEngine::SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept {
@@ -974,7 +967,8 @@ void AnimationEngine::Prepare(
     if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
         Impl->SpringSimTimeSec += static_cast<f64>(DeltaSec);
     }
-    Impl->SpringTuningSnapshot = Impl->SpringTuning.GetParams();
+    Impl->SpringTuningSnapshot = TargetWorld.GetResource<SpringBoneTuningParams>();
+    Impl->SpringTuningRevision = TargetWorld.GetResourceRevision<SpringBoneTuningParams>();
     Impl->SpringEntities = 0;
     Impl->SpringJoints = 0;
     Impl->SpringJointsOverBudget = 0;
@@ -1340,8 +1334,8 @@ core::Json AnimationEngine::Inspect() const {
         {"last_step_ms", Impl ? Impl->LastStepDurationMs : 0.0},
         {"spring_bones",
          {
-             {"enabled", Impl ? Impl->SpringTuning.GetParams().Enabled : false},
-             {"tuning_revision", Impl ? Impl->SpringTuning.GetRevision() : 0ULL},
+             {"enabled", Impl ? Impl->SpringTuningSnapshot.Enabled : false},
+             {"tuning_revision", Impl ? Impl->SpringTuningRevision : 0ULL},
              {"last_simulated_entities", Impl ? Impl->LastSpringEntities : 0u},
              {"last_simulated_joints", Impl ? Impl->LastSpringJoints : 0u},
              {"last_joints_over_budget", Impl ? Impl->LastSpringJointsOverBudget : 0u},
@@ -1567,8 +1561,8 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         Out["spring_bones"] = {
             {"has_component", SpringComponent != nullptr},
             {"enabled",
-             SpringComponent != nullptr && SpringComponent->Enabled && Impl->SpringTuning.GetParams().Enabled &&
-                 AvatarHasSprings},
+             SpringComponent != nullptr && SpringComponent->Enabled &&
+                 TargetWorld.GetTuning<SpringBoneTuningParams>().Enabled && AvatarHasSprings},
             {"avatar_spring_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.Springs.size() : 0ULL},
             {"avatar_joint_count", AvatarHasSprings ? EffectiveState->Avatar->SpringBones.TotalJointCount() : 0u},
             {"chain_count", SpringRig.ChainCount},
@@ -1580,7 +1574,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
             {"last_penetrations", SpringSim.LastPenetrations},
             {"last_angle_clamps", SpringSim.LastAngleClamps},
             {"last_max_angular_speed_rad_per_s", SpringSim.LastMaxAngularSpeedRadPerSec},
-            {"tuning_revision", Impl->SpringTuning.GetRevision()},
+            {"tuning_revision", TargetWorld.GetResourceRevision<SpringBoneTuningParams>()},
         };
     }
 

@@ -572,6 +572,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<CharacterControllerRuntimeComponent>();
     TargetWorld.RegisterComponent<RagdollComponent>();
     TargetWorld.RegisterComponent<RagdollRuntimeComponent>();
+    TargetWorld.RegisterTuning<SurfaceMaterialsTuningParams>();
     TargetWorld.RegisterRequest<CharacterJumpRequest>();
     TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
     TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
@@ -587,7 +588,7 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     auto NewSim = std::make_unique<JoltSimulationState>();
     NewSim->Jobs = &InJobSystem;
     NewSim->Assets = InAssetManager;
-    NewSim->AppliedSurfaceRevision = Impl->Surfaces.GetRevision();
+    NewSim->AppliedSurfaceRevision = Impl->SurfacesRevision;
 
     for (u8 SurfIndex = 0; SurfIndex < static_cast<u8>(SurfaceType::Count); ++SurfIndex) {
         NewSim->JoltMaterials[SurfIndex] = new SurfacePhysicsMaterial(static_cast<SurfaceType>(SurfIndex));
@@ -693,14 +694,6 @@ void PhysicsWorld::DestroyAllBodies() {
     Sim.BodiesByEntity.clear();
     Sim.ContactCollector.ClearPending();
     Sim.LastContacts.clear();
-}
-
-SurfaceMaterialTable& PhysicsWorld::GetSurfaceMaterialTable() noexcept {
-    return Impl->Surfaces;
-}
-
-const SurfaceMaterialTable& PhysicsWorld::GetSurfaceMaterialTable() const noexcept {
-    return Impl->Surfaces;
 }
 
 CharacterTuningStore& PhysicsWorld::GetCharacterTuning() noexcept {
@@ -867,8 +860,10 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     SyncCharactersFromWorld(*Impl, Sim, TargetWorld);
     SyncRagdollsFromWorld(*this, Sim, TargetWorld, FixedDeltaSec);
 
+    Impl->Surfaces = TargetWorld.GetResource<SurfaceMaterialsTuningParams>();
+    Impl->SurfacesRevision = TargetWorld.GetResourceRevision<SurfaceMaterialsTuningParams>();
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->Surfaces.GetRevision());
+    const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->SurfacesRevision);
 
     // Remove standalone bodies whose ColliderComponent was disabled/removed or entity died.
     std::vector<world::EntityId> Stale;
@@ -1149,7 +1144,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     if (AddedNewBodies && Sim.BodiesByEntity.size() >= 32u) {
         Sim.JoltSystem.OptimizeBroadPhase();
     }
-    Sim.AppliedSurfaceRevision = Impl->Surfaces.GetRevision();
+    Sim.AppliedSurfaceRevision = Impl->SurfacesRevision;
 
     // After the bodies exist, so a body spawned earlier this tick can be teleported too.
     ApplyTeleportAndVelocityRequests(Sim, TargetWorld);
@@ -1787,7 +1782,7 @@ core::Json PhysicsWorld::Inspect() const {
         {"characters", InspectCharacters(Sim)},
         {"ragdolls", InspectRagdolls(Sim)},
         {"last_step_contacts", Sim.LastContacts.size()},
-        {"surface_revision", Impl->Surfaces.GetRevision()},
+        {"surface_revision", Impl->SurfacesRevision},
         {"character_tuning_revision", Impl->CharacterTuning.GetRevision()},
     };
 }
