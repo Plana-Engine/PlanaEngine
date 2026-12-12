@@ -23,7 +23,9 @@ namespace plana::world {
 class World;
 
 // The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
-// Input..StateTransition run once per fixed simulation tick; RenderSync and Render run once per rendered frame.
+// Input..StateTransition run once per fixed simulation tick; FrameUpdate, Extract and Render run once per rendered
+// frame. A capture outside the frame (Runtime::BuildWorldRenderScene) runs Extract alone, so Extract systems only read
+// the world as it is and write what is drawn from it, while what moves on with each frame belongs in FrameUpdate.
 enum class SystemStage : u8 {
     Input = 0,
     PrePhysics = 1,
@@ -34,8 +36,12 @@ enum class SystemStage : u8 {
     // Game flow state changes (plana/gameplay/GameState.h): the last fixed-tick stage, so a tick's systems all ran in
     // one state and the next tick starts in the new one.
     StateTransition = 6,
-    RenderSync = 7,
-    Render = 8,
+    // What moves on with each rendered frame (the frame's transforms and active camera, the focus pull, particle
+    // time).
+    FrameUpdate = 7,
+    // What is drawn this frame, made from the world as it is; the render extraction runs last.
+    Extract = 8,
+    Render = 9,
 };
 
 // What drives a stage: the fixed simulation tick or the rendered frame (the caller of RunStage keeps to it).
@@ -63,7 +69,8 @@ struct StageRules {
         case SystemStage::Animation:
         case SystemStage::StateTransition:
             return StageRules{.Clock = StageClock::FixedTick, .ChangesStructure = true};
-        case SystemStage::RenderSync:
+        case SystemStage::FrameUpdate:
+        case SystemStage::Extract:
         case SystemStage::Render:
             return StageRules{.Clock = StageClock::Frame, .ChangesStructure = false};
     }

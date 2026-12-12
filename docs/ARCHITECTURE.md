@@ -158,7 +158,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`RenderSync` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`Extract` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
@@ -206,7 +206,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   C++과 Slang이 함께 쓰는 비트·슬롯 상수와 GPU 구조체는 `plana/render/ShaderInterop.h`에 한 번 정의하고 `[render][guardrails]` 테스트가 Slang 쪽과 이름·값·오프셋을 대조합니다.
   재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
 - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다.
-  `plana::render_extract`가 `RenderSync` 단계에서 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다(Bevy의 렌더 추출과 같은 나눔: `render`는 GPU만, `render_extract`는 월드를 읽음).
+  `plana::render_extract`가 `Extract` 단계에서 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다(Bevy의 렌더 추출과 같은 나눔: `render`는 GPU만, `render_extract`는 월드를 읽음).
   그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경)의 컴포넌트는 `plana::world`에, 파티클 이펙트는 `plana::particles`에 있고, 렌더러는 스냅샷 타입만 압니다.
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다.
@@ -231,8 +231,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **`plana::world`가 담는 것**: ECS(`World`, 컴포넌트 풀, `EntityRef`, World 리소스, 요청), `SystemScheduler`, 씬 직렬화와 변경 세트(`SceneEditSet`), `Tuning` 스토어, 그리고 월드를 모르는 모듈(`plana::render`, `plana::audio`)이 스냅샷으로 받을 데이터의 컴포넌트입니다.
   월드를 직접 읽는 모듈(`plana::physics`, `plana::anim`)의 컴포넌트는 그 모듈에 있습니다.
   파티클 이펙트 파일 읽기와 이미터 방출 계산(`ParticleSimulation`)은 `plana::particles`에 있습니다.
-- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → StateTransition → RenderSync → Render` 아홉 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
-  `Input`~`StateTransition`은 고정 틱마다, `RenderSync`·`Render`는 렌더 프레임마다 돕니다.
+- **고정 단계 & 시스템 스케줄러** `[완료]`: 단계는 `Input → PrePhysics → Physics → TransformSync → PostPhysics → Animation → StateTransition → FrameUpdate → Extract → Render` 열 개로 고정이며, 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
+  `Input`~`StateTransition`은 고정 틱마다, `FrameUpdate`·`Extract`·`Render`는 렌더 프레임마다 돕니다.
+  `FrameUpdate`는 프레임마다 진행되는 것(프레임 변환, 활성 카메라, 초점 당김, 파티클 시간), `Extract`는 지금 월드만 보고 그릴 것을 만드는 것이고, 프레임 밖 캡처(`Runtime::BuildWorldRenderScene`)는 `Extract`만 돌려 화면과 같은 시스템으로 그립니다(Bevy의 PostUpdate·ExtractSchedule 나눔).
   느린 프레임 뒤에는 밀린 틱을 정해진 개수(`RuntimeConfig::MaxTicksPerFrame`)까지만 따라잡고 나머지 시간은 버려, 한 번 느려진 게임이 따라잡느라 더 느려지는 악순환을 막습니다.
   엔진과 게임 로직은 모두 `<module>.<system>` 이름의 시스템이고, 시스템은 뷰 하나(`world::SystemWorld<Reads<...>, Writes<...>, Sends<...>, Takes<...>>`, 게임은 같은 뷰에 게임 규칙을 더한 `gameplay::GameWorld`)를 받는 자유 함수입니다(AGENTS.md 규칙 `scheduled-systems`).
   뷰는 선언한 컴포넌트·리소스·엔진 서비스·요청만 내주고, 스케줄러의 접근 목록도 그 선언에서 나옵니다.
@@ -273,7 +274,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   - **알림**: 훅·옵저버는 게임 코드에도 엔진 모듈에도 없고, 새로 들어온 것과 사라진 것은 쿼리와 값 비교로 알아챕니다.
     엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
-- **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `RenderSync` 단계에서 `RenderScene`과 함께 추출합니다.
+- **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Extract` 단계에서 `RenderScene`과 함께 추출합니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
   코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
@@ -311,7 +312,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   화면에 쓰는 카메라는 `IsActive`인 카메라 중 `Order`가 가장 큰 하나이고, `Runtime`이 틱 시작·렌더 추출 직전에 `world::SelectActiveCamera`로 골라 `ActiveCamera` World 리소스에 둡니다(`plana/world/ActiveCamera.h`).
   카메라를 고르는 곳은 여기 하나이고, 렌더 추출·애니메이션 LOD·자유 카메라·캡처는 이 리소스만 읽습니다.
 - **광원 물리 단위 (Physical Light Units)** `[완료]`: 방향광은 lux, 점·스포트는 루멘, 하늘은 cd/m², 노출은 카메라 EV100입니다.
-  `RenderSync`가 노출을 광원 값에 미리 곱해 넘기므로 렌더러와 셰이더는 단위를 모릅니다.
+  `Extract`가 노출을 광원 값에 미리 곱해 넘기므로 렌더러와 셰이더는 단위를 모릅니다.
   장면이 어둡거나 밝으면 광원 값 → 카메라 노출 → 노출 보정(`post_process` 프로필) → Toon·후처리 프로필 순서로 고칩니다.
   셰이더·조명 변경의 전후 비교: [LOOKDEV.md](LOOKDEV.md).
 - **월드 파티션 & 스트리밍** `[예정 M26]`: 공간을 2D/3D 그리드 셀(Cell) 단위로 분할하여 플레이어/카메라 이동에 따라 비동기 로드·언로드 및 HLOD(Hierarchical LOD) 전환을 수행합니다.
@@ -332,7 +333,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
   그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).
   엔티티별 재질·색·UV는 `MaterialOverride`, 옷 파츠가 몸의 포즈를 따라가는 일은 `LeaderPose`입니다.
-  `RenderSync`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
+  `Extract`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
   `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 프로필을 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
 - **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 여덟 개가 이 순서로 돕니다.
@@ -435,13 +436,13 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드·같은 플랫폼 결정성은 리플레이·테스트용으로 계속 유지).
     예측·보간 등 넷코드 자체는 M23, 관심 영역(AOI) 선별 복제는 M26 스트리밍과 함께 정합니다.
   - **지금부터 지키는 3대 원칙** (넷코드가 없어도 저장·프리팹·리와인드·리플레이에 똑같이 필요):
-    1. **게임 상태는 고정 틱에서만 바뀌고, 렌더링은 읽기만 합니다**: 시뮬레이션 상태(게임플레이·물리·네트워크가 읽는 모든 것)는 `SystemScheduler`의 고정 틱 시스템에서만 바꾸고(AGENTS.md 규칙 `scheduled-systems`), `RenderSync`는 읽기 전용 추출입니다.
+    1. **게임 상태는 고정 틱에서만 바뀌고, 렌더링은 읽기만 합니다**: 시뮬레이션 상태(게임플레이·물리·네트워크가 읽는 모든 것)는 `SystemScheduler`의 고정 틱 시스템에서만 바꾸고(AGENTS.md 규칙 `scheduled-systems`), `Extract`는 읽기 전용 추출입니다.
        엔진·게임 시스템이 읽는 시간은 `FixedTime`(고정 틱)과 `FrameTime`(렌더 프레임) World 리소스뿐입니다(`plana/world/Time.h`, Bevy `Time<Fixed>`·`Time`).
        프레임마다 도는 예외는 화면 쪽 상태(자유 카메라, 카메라 초점)와 아무것도 되읽지 않는 표시 전용 캐시(파티클)뿐입니다.
        시스템 밖에서 월드를 바꾸는 길은 에이전트 명령과 DevTools 조정뿐이며, 둘 다 틱 사이 프레임 경계에서 적용되는 저작 변경이라 게임 코드가 따라 할 패턴이 아닙니다.
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
        틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
-       틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `RenderSync`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
+       틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `Extract`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.

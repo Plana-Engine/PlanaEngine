@@ -260,7 +260,7 @@ struct RenderReflectionProbe {
 // MaterialBinaryDescription that replaces the cooked one while drawing. Texture references stay the cooked ones.
 using MaterialOverrideMap = std::map<std::string, asset::MaterialBinaryDescription, std::less<>>;
 
-// Immutable per-frame snapshot extracted during SystemStage::RenderSync.
+// Immutable per-frame snapshot extracted during SystemStage::Extract.
 struct RenderScene {
     u64 FrameIndex = 0;
     u64 SimTick = 0;
