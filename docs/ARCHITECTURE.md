@@ -379,6 +379,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   같은 씬을 한 명이든 여럿이든, 다시 하기든 그대로 쓰고 나중에 접속한 플레이어도 같은 길로 들어오게 하려는 구조입니다.
   씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템(일시정지 중에도 돔)에서 캐릭터를 줍니다.
   스폰하는 길은 하나입니다: `FindPlayerStart`로 빈 자리를 찾고, 다른 스폰과 같은 `Commands::SpawnPrefab`으로 만들고, 게임이 `Player.Controlled`와 카메라 리그의 `Target`을 같은 곳에서 함께 씁니다.
+  `PlayerStart`가 없는 씬(무대·룩데브처럼 보기만 하는 씬)은 정상이라 로그 없이 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않으며, 다른 자리로 대신 놓지 않습니다.
   "조종하는 것이 없음"은 `Resolve(Controlled)`가 무효라는 한 가지 뜻입니다(비어 있든, 사라진 엔티티를 가리키든).
   씬에 놓인 캐릭터는 아무도 조종하지 않고, 엔진은 씬 캐릭터를 자동으로 조종시키지 않습니다.
   실행 중에 만들어진 엔티티(`RuntimeSpawned`: 프리팹 스폰과 엔진의 플레이어)는 씬 저장에서 빠지고, 그들을 가리키는 링크는 빈 값으로 저장됩니다.
