@@ -817,7 +817,7 @@ public:
         Config.GameModule = &Module;
         Config.Window.Width = 640;
         Config.Window.Height = 360;
-        Initialized = Engine.Initialize(Config);
+        Initialized = Engine.Initialize(Config).has_value();
         if (Initialized) {
             Dispatcher.emplace(Engine);
         }

@@ -1029,7 +1029,9 @@ bool AssetManager::Initialize(
     Impl->Initialized.store(true, std::memory_order_release);
 
     if (!ManifestLogicalPath.empty() && InVfs.Exists(ManifestLogicalPath)) {
-        (void)ReloadManifest(ManifestLogicalPath);
+        if (const core::Result<void> Loaded = ReloadManifest(ManifestLogicalPath); !Loaded) {
+            PLANA_LOG_ERROR(Asset, "{}; cooked assets do not load", Loaded.error().Message);
+        }
     }
     return true;
 }
@@ -1069,14 +1071,17 @@ bool AssetManager::IsInitialized() const noexcept {
     return Impl && Impl->Initialized.load(std::memory_order_acquire);
 }
 
-bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
+core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
     if (!IsInitialized() || ManifestLogicalPath.empty()) {
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "the asset manager reloads a manifest only once initialized");
     }
 
     std::string RawText;
     if (!Impl->Vfs->ReadText(ManifestLogicalPath, RawText)) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format("asset manifest '{}' could not be read", ManifestLogicalPath)
+        );
     }
 
     const core::Json Root = core::Json::Parse(RawText).value_or(core::Json());
@@ -1084,14 +1089,15 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
     u32 SchemaVersion = 0;
     Reader.Read("schema_version", SchemaVersion);
     if (!Reader.HasError() && SchemaVersion != AssetManifestSchemaVersion) {
-        PLANA_LOG_ERROR(
-            Asset,
-            "Asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
-            ManifestLogicalPath,
-            SchemaVersion,
-            AssetManifestSchemaVersion
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            std::format(
+                "asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
+                ManifestLogicalPath,
+                SchemaVersion,
+                AssetManifestSchemaVersion
+            )
         );
-        return false;
     }
 
     std::unordered_map<std::string, std::string> NewRoutes;
@@ -1103,8 +1109,7 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         ReadManifestModels(Models, NewModels);
     });
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
-        PLANA_LOG_ERROR(Asset, "Malformed asset manifest '{}': {}", ManifestLogicalPath, Read.error().Message);
-        return false;
+        return core::Fail(Read.error().WithContext(std::format("malformed asset manifest '{}'", ManifestLogicalPath)));
     }
 
     {
@@ -1129,7 +1134,7 @@ bool AssetManager::ReloadManifest(std::string_view ManifestLogicalPath) {
         Impl->Animations.PurgeFailed();
     }
 
-    return true;
+    return {};
 }
 
 core::JobHandle AssetManager::ReadChunkAsync(

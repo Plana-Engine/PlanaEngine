@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -206,5 +207,9 @@ struct Runtime::Impl {
     ReplayState Replay;
     bool Initialized = false;
 };
+
+// Watches one file for hot reload. A file that cannot be watched is logged and stays unwatched: hot reload is a
+// convenience and never stops the engine.
+void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 
 }  // namespace plana::runtime
