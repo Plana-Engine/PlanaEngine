@@ -1,6 +1,6 @@
 # 광원 물리 단위(룩스·루멘·칸델라, EV100 노출) 도입 검토
 
-기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/runtime/include/plana/runtime/RenderLookTuning.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
+기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/render_extract/include/plana/render_extract/RenderLookTuning.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
 
 > 이 문서는 **참고 자료**이고 결정 문서가 아니다.
 > 도입 여부는 ROADMAP과 해당 PR에서 정한다.

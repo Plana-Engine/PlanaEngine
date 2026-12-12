@@ -21,7 +21,7 @@
 #include "plana/core/Math.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/RenderScene.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 
 using namespace plana;
 using Catch::Approx;
@@ -115,7 +115,7 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][pl
 }
 
 TEST_CASE("Toon look component and render settings share one set of shading defaults", "[core][render][toon]") {
-    const runtime::ToonComponent Look{};
+    const render_extract::ToonComponent Look{};
     const render::RenderToonSettings Settings = Look.ToRenderSettings();
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));
     CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
@@ -126,8 +126,8 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Fallback.RampRows[0].DeepShadowTint == Look.RampDefault.DeepShadowTint);
 
     // Scene files keep flat keys for the shared fields.
-    const core::TypeDescriptor& Descriptor = runtime::ToonComponent::DescribeType();
-    runtime::ToonComponent Edited{};
+    const core::TypeDescriptor& Descriptor = render_extract::ToonComponent::DescribeType();
+    render_extract::ToonComponent Edited{};
     REQUIRE(Descriptor.PatchFromJson(
         &Edited,
         core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}

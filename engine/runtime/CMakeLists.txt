@@ -1,11 +1,8 @@
 add_library(plana_runtime STATIC
     src/AudioSystems.cpp
-    src/CameraLensSystems.cpp
     src/HumanoidRuntimeBridge.cpp
     src/InputTickLog.cpp
     src/PlayerJoin.cpp
-    src/RenderLookTuning.cpp
-    src/RenderSync.cpp
     src/Runtime.cpp
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
@@ -32,6 +29,7 @@ target_link_libraries(plana_runtime
         plana::core
         plana::platform
         plana::render
+        plana::render_extract
         plana::world
     PRIVATE
         plana::rhi

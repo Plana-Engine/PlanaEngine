@@ -18,7 +18,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
@@ -222,7 +222,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Position.X == 3.0);
         CHECK(Position.Y == 2.0);
         CHECK(Position.Z == 1.0);
-        const auto& Tuning = Fixture.Engine.GetWorld().GetTuning<runtime::RenderTuningParams>();
+        const auto& Tuning = Fixture.Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
         CHECK(Tuning.ToneMapper == render::ToneMapOperator::Aces);
         CHECK(Tuning.VisualizationMode == render::VisualizationMode::WorldNormal);
         // A restored view is live state: scene_save must not pick it up.

@@ -39,11 +39,8 @@
 namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterTuning<RenderTuningParams>();
+    render_extract::RenderExtractor::RegisterComponents(TargetWorld);
     TargetWorld.RegisterTuning<platform::InputBindingsParams>();
-    TargetWorld.RegisterComponent<PostProcessComponent>();
-    TargetWorld.RegisterComponent<FogComponent>();
-    TargetWorld.RegisterComponent<ToonComponent>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
@@ -81,7 +78,7 @@ void Runtime::SetViewerCameraEnabled(bool Enabled) noexcept {
 }
 
 ViewerCameraInfo Runtime::GetViewerCameraInfo() const noexcept {
-    const ViewerCameraState& Viewer = Self->ViewerCamera;
+    const render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     return ViewerCameraInfo{
         .Enabled = Viewer.Enabled,
         .Placed = Viewer.Placed,
@@ -314,6 +311,10 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
 
     Self->Config = InConfig;
+    Self->ExtractConfig = render_extract::RenderExtractConfig{
+        .DeterministicClock = InConfig.DeterministicClock && InConfig.Mode == RuntimeMode::Headless,
+        .FixedTimestepSec = InConfig.GetFixedTimestepSec(),
+    };
     Self->Stats = RuntimeStats{};
     Self->FrameHooks.clear();
     Self->BoundaryHooks.clear();
@@ -744,6 +745,12 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
     std::erase_if(Self->BoundaryHooks, [HookId](const Impl::BoundaryHookEntry& Item) {
         return Item.Id == HookId;
     });
+}
+
+render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
+    Self->ActiveWorld.SyncTransforms();
+    (void)UpdateActiveCamera();
+    return render_extract::ExtractRenderScene(Self->ActiveWorld, Options);
 }
 
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {

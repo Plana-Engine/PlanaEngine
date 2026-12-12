@@ -11,8 +11,8 @@
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -65,12 +65,13 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
     std::vector<world::EntityId> Hazed;
-    Engine.GetWorld().Each<runtime::FogComponent>([&](world::EntityId Entity, const runtime::FogComponent&) {
+    Engine.GetWorld().Each<render_extract::FogComponent>([&](world::EntityId Entity,
+                                                             const render_extract::FogComponent&) {
         Hazed.push_back(Entity);
     });
     REQUIRE_FALSE(Hazed.empty());
     for (const world::EntityId Entity : Hazed) {
-        REQUIRE(Engine.GetWorld().Remove<runtime::FogComponent>(Entity));
+        REQUIRE(Engine.GetWorld().Remove<render_extract::FogComponent>(Entity));
     }
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);

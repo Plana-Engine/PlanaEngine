@@ -27,6 +27,7 @@ target_link_libraries(plana_devtools_lib
         plana::physics
         plana::anim
         plana::gameplay
+        plana::render_extract
         plana::agent
         imgui::imgui
         SDL3::SDL3

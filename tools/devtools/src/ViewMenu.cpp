@@ -13,7 +13,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -62,22 +62,22 @@ KeyChord ModeChord(const VisualizationMenuEntry& Entry) {
     return {.Key = Entry.Key, .Alt = true};
 }
 
-const runtime::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) {
-    return Engine.GetWorld().GetTuning<runtime::RenderTuningParams>();
+const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) {
+    return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
 }
 
 // The DevTools edit of the "render" tuning domain, sent through Runtime::PatchTuning like its Tuning panel fields.
-void EditRender(runtime::Runtime& Engine, const std::function<void(runtime::RenderTuningParams&)>& Edit) {
-    runtime::RenderTuningParams Copy = RenderParams(Engine);
+void EditRender(runtime::Runtime& Engine, const std::function<void(render_extract::RenderTuningParams&)>& Edit) {
+    render_extract::RenderTuningParams Copy = RenderParams(Engine);
     Edit(Copy);
     (void)Engine.PatchTuning(
-        runtime::RenderTuningParams::TuningName,
-        runtime::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable)
+        render_extract::RenderTuningParams::TuningName,
+        render_extract::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable)
     );
 }
 
 const core::FieldDescriptor* FindVisualizationField() {
-    return runtime::RenderTuningParams::DescribeType().FindField("visualization_mode");
+    return render_extract::RenderTuningParams::DescribeType().FindField("visualization_mode");
 }
 
 const char* ModeName(VisualizationMode Mode) {
@@ -95,7 +95,7 @@ void SetMode(runtime::Runtime& Engine, VisualizationMode Mode) {
     if (RenderParams(Engine).VisualizationMode == Mode) {
         return;
     }
-    EditRender(Engine, [Mode](runtime::RenderTuningParams& Params) {
+    EditRender(Engine, [Mode](render_extract::RenderTuningParams& Params) {
         Params.VisualizationMode = Mode;
     });
 }
@@ -144,10 +144,10 @@ void DrawVisualizationModeItems(runtime::Runtime& Engine) {
     }
 }
 
-void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool runtime::RenderTuningParams::* Flag) {
+void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool render_extract::RenderTuningParams::* Flag) {
     bool Value = RenderParams(Engine).*Flag;
     if (ImGui::MenuItem(Label, nullptr, &Value)) {
-        EditRender(Engine, [Flag, Value](runtime::RenderTuningParams& Params) {
+        EditRender(Engine, [Flag, Value](render_extract::RenderTuningParams& Params) {
             Params.*Flag = Value;
         });
     }
@@ -164,7 +164,7 @@ void DrawViewMenu(runtime::Runtime& Engine) {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Show")) {
-        using Params = runtime::RenderTuningParams;
+        using Params = render_extract::RenderTuningParams;
         ShowFlagItem(Engine, "Physics Colliders", &Params::DrawPhysicsColliders);
         ShowFlagItem(Engine, "Physics Contacts", &Params::DrawPhysicsContacts);
         ShowFlagItem(Engine, "Physics Velocities", &Params::DrawPhysicsVelocities);
@@ -178,7 +178,7 @@ void DrawViewMenu(runtime::Runtime& Engine) {
 }
 
 void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden) {
-    const runtime::RenderTuningParams& Current = RenderParams(Engine);
+    const render_extract::RenderTuningParams& Current = RenderParams(Engine);
     const DebugDrawFlags Shown{
         .PhysicsColliders = Current.DrawPhysicsColliders,
         .PhysicsContacts = Current.DrawPhysicsContacts,
@@ -200,7 +200,7 @@ void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden) {
         Next.PhysicsColliders = true;
         Next.HumanoidSkeleton = true;
     }
-    EditRender(Engine, [&Next](runtime::RenderTuningParams& Params) {
+    EditRender(Engine, [&Next](render_extract::RenderTuningParams& Params) {
         Params.DrawPhysicsColliders = Next.PhysicsColliders;
         Params.DrawPhysicsContacts = Next.PhysicsContacts;
         Params.DrawPhysicsVelocities = Next.PhysicsVelocities;
