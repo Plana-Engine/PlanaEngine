@@ -70,6 +70,7 @@
     },
     "Jumping": {
       "clip": "engine://models/mpfb2_human/anim_Jump",
+      "enter_half_life_sec": 0.03,
       "extract_root_motion": false,
       "fall_start_sec": 0.63,
       "looping": false,
@@ -79,8 +80,7 @@
     "Rolling": {
       "clip": "engine://models/mpfb2_human/anim_RollRootMotion",
       "extract_root_motion": true,
-      "looping": false,
-      "on_finish": "Grounded"
+      "looping": false
     }
   },
   "turn_around": {

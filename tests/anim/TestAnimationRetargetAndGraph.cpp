@@ -426,6 +426,51 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     Jobs.Shutdown();
 }
 
+TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a clip that has none", "[anim][agent]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-action-chain";
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Engine.GetAnimationEngine().GetAnimationGraphs(),
+            Engine.GetVfs(),
+            test::BlendSpaceGraph,
+            core::Json{{"states", {{"Rolling", {{"on_finish", "GetUpBack"}}}}}}
+        )
+    );
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+
+    world::World& WorldRef = Engine.GetWorld();
+    const world::EntityId Hero = WorldRef.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
+    std::vector<std::string> Played;
+    for (i32 Tick = 0; Tick < 600 && (Played.empty() || !Played.back().empty()); ++Tick) {
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+        const std::string& Action = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->ActionStateName;
+        if (Played.empty() || Played.back() != Action) {
+            Played.push_back(Action);
+        }
+    }
+    CHECK(Played == std::vector<std::string>{"Rolling", "GetUpBack", ""});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(
+        WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->ActiveState == anim::LocomotionAnimationState::Grounded
+    );
+}
+
 TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning", "[anim][agent][tuning]") {
     using namespace plana;
 
@@ -469,7 +514,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(std::cmp_less(HipsIndex, HeroModelMatrices.size()));
     CHECK(std::abs(HeroModelMatrices[static_cast<usize>(HipsIndex)][3].z) < 0.12f);
 
-    // 1b. Non-looping "Rolling" state with "on_finish": "Grounded" must automatically exit to
+    // 1b. The non-looping "Rolling" action has no on_finish: it must automatically exit to
     // Grounded once clip duration elapses (without getting stuck forever)!
     REQUIRE(Engine.StepFrames(36) == 36ULL);
     const auto* HeroRun = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero);

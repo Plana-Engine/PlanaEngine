@@ -73,15 +73,15 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
     return Query;
 }
 
-// Motion matching has no cycle phase: a footstep is the other foot becoming the lower one (by more than 1 cm), which
-// fires the profile's locomotion_notifies marked with that foot. ModelMatrices is the pose just sampled.
+// Motion matching has no cycle phase: a footstep is the other foot becoming the lower one, which fires
+// the graph's locomotion_notifies marked with that foot. ModelMatrices is the pose just sampled.
 void EmitMotionMatchingFootsteps(
     EvaluationWorkItem& Item,
     std::span<const core::Mat4> ModelMatrices,
     f32 SafeDeltaSec
 ) {
-    constexpr f32 SwitchMarginM = 0.01f;
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const f32 SwitchMarginM = Item.MotionSettings->FootstepMarginM;
     const std::array<i32, 2> Feet{Item.State->Joints.LeftFoot, Item.State->Joints.RightFoot};
     if (Feet[0] < 0 || Feet[1] < 0 || std::cmp_greater_equal(std::max(Feet[0], Feet[1]), ModelMatrices.size())) {
         return;
@@ -280,13 +280,15 @@ void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 // the capsule would pick shuffling turn-on-spot frames instead of a calm stance, so the offset fades out as the
 // predicted path shortens.
 void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectoryQuery& Trajectory) {
-    // Predicted travel over the whole path below which the character counts as coming to rest.
-    constexpr f32 RestingTravelM = 0.5f;
     const MotionMatchingState& Motion = Item.Carried->MotionMatching;
     if (!Motion.HasRootFollow || Item.MotionSettings->RootFollowHalfLifeSec <= 0.0f) {
         return;
     }
-    const f32 Moving = std::clamp(glm::length(Trajectory.PositionsM.back()) / RestingTravelM, 0.0f, 1.0f);
+    const f32 Moving = std::clamp(
+        glm::length(Trajectory.PositionsM.back()) / std::max(1e-3f, Item.MotionSettings->RestingTravelM),
+        0.0f,
+        1.0f
+    );
     const core::Vec3 Offset =
         glm::inverse(Item.EntityWorldRotation) * core::Vec3{Motion.RootOffsetM.x, 0.0f, Motion.RootOffsetM.y} * Moving;
     const core::Quat UndoYaw = glm::angleAxis(-Motion.RootYawOffsetRad * Moving, core::Vec3{0.0f, 1.0f, 0.0f});
@@ -405,7 +407,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
             Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
         }
         if (Settings.PhaseMismatchCost > 0.0f) {
-            Gait.Phase = WantedMotionPhase(Trajectory);
+            Gait.Phase = WantedMotionPhase(Trajectory, Settings.Phases);
             Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
         }
         std::vector<u8>& Excluded = WorkerScratch().ExcludedMotionSources;
@@ -607,7 +609,6 @@ FootPoseFeature MeasureFootPose(
 
 // The clip that turns the way the character goes and the entry time whose feet are closest to the pose shown.
 void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
-    constexpr f32 EntryWindowSec = 0.3f;
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -628,7 +629,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
         if (core::WrapSignedRad(MiddleYaw - StartYaw) * Sign <= 0.0f) {
             continue;
         }
-        const auto EntrySteps = static_cast<i32>(std::min(EntryWindowSec, ClipSec * 0.4f) / EntryStepSec);
+        const auto EntrySteps = static_cast<i32>(std::min(Settings.EntryWindowSec, ClipSec * 0.4f) / EntryStepSec);
         for (i32 Step = 1; Step < EntrySteps; ++Step) {
             const f32 TimeSec = static_cast<f32>(Step) * EntryStepSec;
             SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
@@ -825,7 +826,6 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
 // feet are counts: the character starts to walk with one foot planted and the other passing it.
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
-    constexpr f32 TurningStartRad = 0.35f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
     usize Strongest = Item.GraphSamples2D.size();
@@ -874,7 +874,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
             // Foot 0 is the left foot; [x, z] x is the character's right (core::Axis::Right).
             const usize Outer = Intent.x < 0.0f ? 0u : 1u;
             // A start that turns steps out with the foot on that side, so the legs do not cross.
-            if (std::abs(RemainingTurnRad(Intent)) > TurningStartRad &&
+            if (std::abs(RemainingTurnRad(Intent)) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
                 glm::dot(Candidate.VelocitiesMps[Outer], core::Axis::Forward) <=
                     glm::dot(Candidate.VelocitiesMps[1u - Outer], core::Axis::Forward)) {
                 continue;
@@ -935,7 +935,8 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     const bool RootOnCapsule = !Motion.HasRootFollow ||
         (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
          std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
-    const bool Steady = IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg)) && RootOnCapsule;
+    const bool Steady =
+        IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) && RootOnCapsule;
     Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + SafeDeltaSec : 0.0f;
     const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
     if (WantBlend == Motion.SteadyGaitBlend) {
@@ -987,7 +988,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         const f32 GoalErrorRad = core::WrapSignedRad(
             core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
-        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > glm::radians(40.0f);
+        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
             Run.TurnAround = TurnAroundState{};
             MatchPhaseToShownPose(Item, SafeDeltaSec);
@@ -1020,8 +1021,7 @@ std::array<bool, 2> FindClipContacts(
     AnimationWorkerScratch& Scratch
 ) {
     constexpr f32 StepSec = 1.0f / ClipProbeRateHz;
-    constexpr f32 MaxSpeedMps = 0.7f;
-    constexpr f32 MaxBallHeightM = 0.07f;
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const auto& Joints = Item.State->Joints;
     const std::array<i32, 2> Balls{
         Joints.LeftToes >= 0 ? Joints.LeftToes : Joints.LeftFoot,
@@ -1046,7 +1046,8 @@ std::array<bool, 2> FindClipContacts(
     std::array<bool, 2> Contacts{};
     for (usize Foot = 0; Foot < Contacts.size(); ++Foot) {
         const core::Vec3 Moved = Now[Foot] - Before[Foot];
-        Contacts[Foot] = Now[Foot].y <= MaxBallHeightM && std::hypot(Moved.x, Moved.z) <= MaxSpeedMps * StepSec;
+        Contacts[Foot] = Now[Foot].y <= Settings.ContactHeightM &&
+            std::hypot(Moved.x, Moved.z) <= Settings.ContactSpeedMps * StepSec;
     }
     return Contacts;
 }
@@ -1058,11 +1059,10 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     if (!Turn.Active) {
         if (Turn.OwnsTransition) {
             // Stride warping was off during the turn: bring it back over the blend instead of in one tick.
-            constexpr f32 ReturnSec = 0.25f;
             Item.Carried->PoseOutput.ClipSpeedMps = std::lerp(
                 Item.Input->LocomotionSpeedMps,
                 Item.Carried->PoseOutput.ClipSpeedMps,
-                glm::smoothstep(0.0f, ReturnSec, Turn.ElapsedSec)
+                glm::smoothstep(0.0f, Item.Graph->TurnAround.StrideReturnSec, Turn.ElapsedSec)
             );
         }
         return;
@@ -1096,7 +1096,7 @@ void SampleAnimationGraphPose(
     f32& RootPreviousEvaluationTime,
     f32& RootCurrentEvaluationTime,
     bool& RootLooping,
-    bool& CheckStateOnFinish
+    bool& CheckActionFinish
 ) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
@@ -1235,7 +1235,9 @@ void SampleAnimationGraphPose(
         RootPreviousEvaluationTime = PreviousStateTime;
         RootCurrentEvaluationTime = Run.StateLocalTimeSec;
         RootLooping = Item.ActiveStateLooping;
-        CheckStateOnFinish = !Item.ActiveStateLooping && !Item.ActiveStateOnFinish.empty();
+        CheckActionFinish = !Item.ActiveStateLooping && !Run.ActionStateName.empty() &&
+            Run.ActiveState == LocomotionAnimationState::CustomState &&
+            Run.ActiveCustomStateName == Run.ActionStateName;
         if (Item.ActiveStateClip.Clip) {
             State.LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
         }

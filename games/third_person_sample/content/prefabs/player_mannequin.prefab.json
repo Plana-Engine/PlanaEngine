@@ -17,7 +17,6 @@
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,
-          "takeoff_transition_half_life_sec": 0.03,
           "upper_body_action": "",
           "upper_body_weight": 0.0
         },

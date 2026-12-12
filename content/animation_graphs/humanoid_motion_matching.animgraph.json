@@ -110,6 +110,7 @@
       "air_rise_speed_mps": 5.4,
       "air_start_sec": 0.13,
       "clip": "engine://models/mpfb2_human/anim_JumpCMU13_41_Takeoff",
+      "enter_half_life_sec": 0.03,
       "extract_root_motion": false,
       "fall_start_sec": 0.13,
       "land_blend_out_sec": 0.25,
@@ -124,8 +125,7 @@
     "Rolling": {
       "clip": "engine://models/mpfb2_human/anim_RollRootMotion",
       "extract_root_motion": true,
-      "looping": false,
-      "on_finish": "Grounded"
+      "looping": false
     }
   },
   "upper_body_layers": {

@@ -71,8 +71,9 @@ struct AnimatorRuntimeComponent {
     // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
     i32 StateMovingClip = -1;
     // Landing clip playing since touchdown: its time, and which (-1 = the standing one, else MovingLandClips index);
-    // LandingTimeSec < 0 = none.
+    // LandingTimeSec < 0 = none. LandingStateKey: the state it belongs to (GraphStateKey).
     f32 LandingTimeSec = -1.0f;
+    std::string LandingStateKey;
     i32 LandingMovingClip = -1;
     std::string ActiveUpperBodyAction;
 

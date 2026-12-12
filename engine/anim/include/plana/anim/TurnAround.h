@@ -26,6 +26,15 @@ struct TurnAroundDescription {
     core::Degrees MinAngleDeg{130.0f};
     // Offsets to the pose shown before the turn (and before the walk cycle after it) halve every this many seconds.
     f32 BlendHalfLifeSec = 0.1f;
+    // The turn enters its clip where the feet are closest to the pose shown, within this long from the clip's start.
+    f32 EntryWindowSec = 0.3f;
+    // The turn ends early once the wanted direction is this far from where it turns to.
+    core::Degrees CancelAngleDeg{40.0f};
+    // A foot of the clip stands while its ball is at most this high and slower than this on the clip's own ground.
+    f32 ContactSpeedMps = 0.7f;
+    f32 ContactHeightM = 0.07f;
+    // Stride warping, off during the turn, comes back over this long after it.
+    f32 StrideReturnSec = 0.25f;
 
     [[nodiscard]] bool IsEnabled() const noexcept {
         return !Clips.empty();

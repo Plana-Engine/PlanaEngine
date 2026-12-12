@@ -114,7 +114,8 @@ anim::MotionDatabase BuildWalkerDatabase(
         Durations,
         Variants,
         Sampler,
-        anim::MotionFeatureWeights{}
+        anim::MotionFeatureWeights{},
+        anim::MotionPhaseRules{}
     );
 }
 
@@ -154,17 +155,19 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     };
     // Walking or strafing straight on, and standing still.
     // Walking (forward is -Z in the character frame) or strafing straight on, and standing still.
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad));
-    CHECK(anim::IsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::IsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
     // Setting off, stopping, turning the facing, and swinging the travel around.
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
     // A slight drift stays steady; a wider limit lets a gentle curve through.
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f)));
+    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(
+        anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f), anim::MotionPhaseRules{})
+    );
 }
 
 TEST_CASE("Motion database search finds the clip that matches the requested path", "[anim][motionmatching]") {
@@ -737,6 +740,21 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
             .find("moving_land_clips") != std::string::npos
     );
 
+    CHECK(RejectMessage(R"({"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Grounded"}}})")
+              .contains("states.Roll.on_finish"));
+    CHECK(RejectMessage(R"({"states": {"Roll": {"clip": "engine://a/roll", "enter_half_life_sec": -1}}})")
+              .contains("states.Roll.enter_half_life_sec"));
+    const core::Result<anim::AnimationGraph> Chained = anim::ParseAnimationGraph(
+        plana::test::ParseJsonText(
+            R"({"states": {"Roll": {"clip": "engine://a/roll", "on_finish": "Sit", "enter_half_life_sec": 0.03},
+                       "Sit": {"clip": "engine://a/sit", "looping": true}}})"
+        )
+    );
+    REQUIRE(Chained);
+    CHECK(Chained->StateClips.at("Roll").OnFinishState == "Sit");
+    CHECK(Chained->StateClips.at("Roll").EnterHalfLifeSec == Approx(0.03f));
+    CHECK(Chained->StateClips.at("Sit").EnterHalfLifeSec == 0.0f);
+
     // Accepted air and landing clips.
     const core::Result<anim::AnimationGraph> Jumps = anim::ParseAnimationGraph(
         plana::test::ParseJsonText(
@@ -1170,7 +1188,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         }
         Roots.push_back(anim::MotionRoot{.PositionM = core::Vec3{0.0f, 0.0f, -Z}});
     }
-    const std::vector<anim::MotionPhase> Phases = anim::LabelMotionPhases(Roots, RateHz);
+    const std::vector<anim::MotionPhase> Phases = anim::LabelMotionPhases(Roots, RateHz, anim::MotionPhaseRules{});
     REQUIRE(Phases.size() == Roots.size());
     const auto At = [&](f32 TimeSec) {
         return Phases[static_cast<usize>(std::lround(TimeSec * RateHz))];
@@ -1180,11 +1198,14 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
     CHECK(At(2.0f) == anim::MotionPhase::Moving);
     CHECK(At(2.7f) == anim::MotionPhase::Stopping);
     CHECK(At(3.5f) == anim::MotionPhase::Idle);
-    CHECK(anim::LabelMotionPhases(std::span<const anim::MotionRoot>{}, RateHz).empty());
+    CHECK(anim::LabelMotionPhases(std::span<const anim::MotionRoot>{}, RateHz, anim::MotionPhaseRules{}).empty());
 
     // The wanted phase comes from the predicted path: standing, speeding up from rest, slowing to a stop, cruising.
     const auto Wanted = [](core::Vec2 Current, core::Vec2 Desired) {
-        return anim::WantedMotionPhase(anim::PredictMotionTrajectory(Current, Desired, 0.25f, 0.0f, 0.3f));
+        return anim::WantedMotionPhase(
+            anim::PredictMotionTrajectory(Current, Desired, 0.25f, 0.0f, 0.3f),
+            anim::MotionPhaseRules{}
+        );
     };
     CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, 0.0f}) == anim::MotionPhase::Idle);
     CHECK(Wanted(core::Vec2{0.0f, 0.0f}, core::Vec2{0.0f, -1.5f}) == anim::MotionPhase::Starting);

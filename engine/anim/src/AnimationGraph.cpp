@@ -50,7 +50,7 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
     Reader.Read("gait_from_speed", Parsed.GaitFromSpeed);
     Reader.Read("gait_flight_also_runs", Parsed.GaitFlightAlsoRuns);
     MotionFeatureWeights& Weights = Parsed.Weights;
-    const std::array<std::pair<std::string_view, f32*>, 29> NonNegativeValues{{
+    const std::array<std::pair<std::string_view, f32*>, 34> NonNegativeValues{{
         {"search_interval_sec", &Parsed.SearchIntervalSec},
         {"min_cost_improvement", &Parsed.MinCostImprovement},
         {"upper_body_jump_half_life_sec", &Parsed.UpperBodyJumpHalfLifeSec},
@@ -80,6 +80,11 @@ core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Ob
         {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
         {"past_trajectory_weight", &Weights.PastTrajectoryWeight},
+        {"standing_speed_mps", &Parsed.Phases.StandingSpeedMps},
+        {"phase_window_sec", &Parsed.Phases.WindowSec},
+        {"starting_speed_ratio", &Parsed.Phases.StartingSpeedRatio},
+        {"resting_travel_m", &Parsed.RestingTravelM},
+        {"footstep_margin_m", &Parsed.FootstepMarginM},
     }};
     for (const auto& [Key, Value] : NonNegativeValues) {
         Reader.Read(Key, *Value);
@@ -103,6 +108,21 @@ core::Result<TurnAroundDescription> ParseTurnAround(const core::Json& Object, co
     Reader.Read("min_speed_mps", Parsed.MinSpeedMps);
     Reader.Read("min_angle_deg", Parsed.MinAngleDeg.Value);
     Reader.Read("blend_half_life_sec", Parsed.BlendHalfLifeSec);
+    Reader.Read("entry_window_sec", Parsed.EntryWindowSec);
+    Reader.Read("cancel_angle_deg", Parsed.CancelAngleDeg.Value);
+    Reader.Read("contact_speed_mps", Parsed.ContactSpeedMps);
+    Reader.Read("contact_height_m", Parsed.ContactHeightM);
+    Reader.Read("stride_return_sec", Parsed.StrideReturnSec);
+    for (const auto& [Key, Value] :
+         {std::pair{"entry_window_sec", Parsed.EntryWindowSec},
+          std::pair{"cancel_angle_deg", Parsed.CancelAngleDeg.Value},
+          std::pair{"contact_speed_mps", Parsed.ContactSpeedMps},
+          std::pair{"contact_height_m", Parsed.ContactHeightM},
+          std::pair{"stride_return_sec", Parsed.StrideReturnSec}}) {
+        if (Value <= 0.0f) {
+            Reader.Fail(Key, "must be > 0");
+        }
+    }
     if (Parsed.DurationSec < 0.05f) {
         Reader.Fail("duration_sec", "must be >= 0.05");
     }
@@ -183,6 +203,13 @@ core::Result<void> ParseStates(const core::Json& Object, const std::string& Path
         Reader.Read("looping", Description.Looping);
         Reader.Read("extract_root_motion", Description.ExtractRootMotion);
         Reader.Read("on_finish", Description.OnFinishState);
+        if (!Description.OnFinishState.empty() && Object.Find(Description.OnFinishState) == nullptr) {
+            Reader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
+        }
+        Reader.Read("enter_half_life_sec", Description.EnterHalfLifeSec);
+        if (Description.EnterHalfLifeSec < 0.0f) {
+            Reader.Fail("enter_half_life_sec", "must be >= 0");
+        }
         Reader.Read("moving_clips", Description.MovingClips);
         Reader.Read("moving_speed_mps", Description.MovingSpeedMps);
         Reader.Read("fall_start_sec", Description.FallStartSec);
@@ -294,6 +321,10 @@ core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root) {
     Reader.Read("blend_weight_half_life_sec", Parsed.BlendWeightHalfLifeSec);
     if (Parsed.BlendWeightHalfLifeSec < 0.0f) {
         Reader.Fail("blend_weight_half_life_sec", "must be >= 0");
+    }
+    Reader.Read("first_step_turn_deg", Parsed.FirstStepTurnDeg.Value);
+    if (Parsed.FirstStepTurnDeg.Value < 0.0f) {
+        Reader.Fail("first_step_turn_deg", "must be >= 0");
     }
     const core::Json* Samples = Reader.Find("locomotion_blend_space_2d");
     const core::Json* Notifies = Reader.Find("locomotion_notifies");

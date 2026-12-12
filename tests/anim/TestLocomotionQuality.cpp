@@ -1185,6 +1185,15 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    // The Animator's half-life is what this measures: the jump state brings none of its own.
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Animation.GetAnimationGraphs(),
+            Vfs,
+            test::BlendSpaceGraph,
+            core::Json{{"states", {{"Jumping", {{"enter_half_life_sec", 0.0}}}}}}
+        )
+    );
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);

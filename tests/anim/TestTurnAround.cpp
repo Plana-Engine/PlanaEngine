@@ -62,6 +62,9 @@ TEST_CASE("Turn-around settings are read and reject bad values", "[anim][turnaro
     CHECK(Settings.MinSpeedMps == Catch::Approx(1.5f));
     CHECK_FALSE(With({{"duration_sec", 0.0}}));
     CHECK_FALSE(With({{"min_angle_deg", -1.0}}));
+    CHECK_FALSE(With({{"entry_window_sec", 0.0}}));
+    REQUIRE(With({{"cancel_angle_deg", 60.0}}));
+    CHECK(With({{"cancel_angle_deg", 60.0}})->TurnAround.CancelAngleDeg.Value == Catch::Approx(60.0f));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)

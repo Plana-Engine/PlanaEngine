@@ -40,6 +40,48 @@ struct FootLockComponent {
     // at a time. 0 leaves the feet where they stopped.
     f32 SettleStepDistanceM = 0.05f;
 
+    // A pinned foot stays pinned up to this many times ContactSpeedMps, so it does not flicker at the threshold.
+    f32 LockedSpeedRatio = 1.5f;
+    // A foot planted by its clip's own contacts may trail its clip pose by this many times UnlockDistanceM.
+    f32 ClipContactReachRatio = 2.5f;
+
+    // A free foot gets its whole swing clearance at this many times ContactSpeedMps; the lift follows on a short
+    // spring.
+    f32 FullSwingSpeedRatio = 3.0f;
+    f32 LiftHalfLifeSec = 0.025f;
+    // A foot under the floor rises out of it this fast: a fast foot swept through the floor (a pivot) is only a few
+    // ticks low, too short for the lift spring.
+    f32 OutOfFloorHalfLifeSec = 0.008f;
+    // The lift answers the height a sinking foot will have this much later, or a fast swing scrapes the ground first.
+    f32 LiftLookaheadSec = 0.05f;
+
+    // Settling step after a stop: starts once the character stood still this long, takes a base time plus a time per
+    // metre it travels, and lifts the foot by the swing clearance.
+    f32 StandingSpeedMps = 0.1f;
+    f32 SettleDelaySec = 0.1f;
+    f32 SettleBaseSec = 0.24f;
+    f32 SettleSecPerM = 0.6f;
+    // The foot rises during the first share of the step and lands during the last; it starts to travel once mostly up
+    // and arrives as it touches down.
+    f32 SettleLiftFraction = 0.35f;
+    f32 SettleTravelStartFraction = 0.25f;
+
+    // A foot pinned while the body stands turns flat (and back when the body moves) with this half-life.
+    f32 FlattenHalfLifeSec = 0.06f;
+    // The hips sink so a leg reaching such a foot keeps this share of its length (a slightly bent knee).
+    f32 PinnedReachRatio = 0.985f;
+    f32 PinnedHipsHalfLifeSec = 0.05f;
+    // A foot caught while still moving comes to rest with this half-life instead of stopping in one tick.
+    f32 PinStopHalfLifeSec = 0.025f;
+
+    // After a motion matching jump a foot that landed less than MinStanceSec before stays until it stood that long (a
+    // sprint step stands about 0.1 s). A foot planted longer stays JumpHoldSec if the other foot stands (with both feet
+    // in the air, a jump to a frame between steps, holding one only trades the drag for a hover) and while the clip's
+    // foot is closer than JumpHoldReachM to the pin (a farther foot belongs to another step).
+    f32 MinStanceSec = 0.1f;
+    f32 JumpHoldSec = 0.1f;
+    f32 JumpHoldReachM = 0.08f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -54,6 +96,11 @@ struct LocomotionLeanComponent {
     f32 LeanHalfLifeSec = 0.12f;
     // Share of the steepness of a climb (slope or stairs) added as lean toward it.
     f32 UphillFraction = 0.35f;
+    // The steepness is averaged over the steps of a staircase with this half-life, counts up to MaxUphillDeg, and the
+    // lean grows with the speed up to UphillFullSpeedMps.
+    f32 UphillHalfLifeSec = 0.15f;
+    core::Degrees MaxUphillDeg{40.0f};
+    f32 UphillFullSpeedMps = 1.0f;
     // Share of the lean taken by the lower spine; the chest takes the rest.
     f32 SpineFraction = 0.6f;
     // Share of the sideways lean (into a turn) that tilts the whole body about the floor under the hips, as a body
@@ -72,6 +119,8 @@ struct StrideWarpingComponent {
     f32 MaxStrideRatio = 1.5f;
     // Below this character speed the stride is left alone.
     f32 MinSpeedMps = 0.3f;
+    // The stride length follows the speed with this half-life.
+    f32 HalfLifeSec = 0.06f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -108,6 +157,8 @@ struct CrouchPoseComponent {
     core::Degrees SpineBendDeg{32.0f};
     // Share of the spine bend the neck takes back, so the character looks ahead.
     f32 HeadUpFraction = 0.75f;
+    // The arms turn back by this many times the spine bend: they hang a little ahead of the bent back.
+    f32 ArmHangRatio = 1.3f;
     // Half of the way down (or up) is done after this many seconds.
     f32 HalfLifeSec = 0.07f;
 

@@ -190,9 +190,6 @@ std::vector<u8> LabelRunning(const SampledClip& Track, f32 SampleRateHz) {
     return Running;
 }
 
-// Below this planar root speed a take stands (labels and wanted phase alike).
-constexpr f32 StandingSpeedMps = 0.2f;
-
 // Raw feature row of one sample. StrideScale stretches the horizontal travel (feet and hips velocities, future
 // positions) the way stride warping will when the variant plays.
 void WriteRawFeatures(const SampledClip& Track, usize Sample, f32 SampleRateHz, f32 StrideScale, f32* Out) noexcept {
@@ -379,6 +376,7 @@ MotionDatabase BuildMotionDatabase(
     std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
+    const MotionPhaseRules& PhaseRules,
     f32 SampleRateHz
 ) {
     MotionDatabase Database;
@@ -425,7 +423,7 @@ MotionDatabase BuildMotionDatabase(
                 continue;
             }
             const std::vector<u8> Running = LabelRunning(Track, Database.SampleRateHz);
-            const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz);
+            const std::vector<MotionPhase> Phases = LabelMotionPhases(Track.Roots, Database.SampleRateHz, PhaseRules);
             for (usize Sample = 0; Sample + HorizonSamples < Track.Hips.size(); ++Sample) {
                 Database.FrameRunning.push_back(Running[Sample]);
                 {
@@ -470,9 +468,11 @@ MotionDatabase BuildMotionDatabase(
     return Database;
 }
 
-std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz) {
-    // A take sets off for this long after standing and comes to a stop over this long before it.
-    constexpr f32 PhaseWindowSec = 0.8f;
+std::vector<MotionPhase> LabelMotionPhases(
+    std::span<const MotionRoot> Roots,
+    f32 SampleRateHz,
+    const MotionPhaseRules& Rules
+) {
     const usize Count = Roots.size();
     std::vector<MotionPhase> Phases(Count, MotionPhase::Moving);
     if (Count < 2 || SampleRateHz <= 0.0f) {
@@ -484,9 +484,9 @@ std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f3
         const usize After = std::min(Count - 1, Sample + 1);
         const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
         const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
-        Standing[Sample] = SpeedMps < StandingSpeedMps ? 1 : 0;
+        Standing[Sample] = SpeedMps < Rules.StandingSpeedMps ? 1 : 0;
     }
-    const auto Window = static_cast<usize>(std::lround(PhaseWindowSec * SampleRateHz));
+    const auto Window = static_cast<usize>(std::lround(Rules.WindowSec * SampleRateHz));
     // Samples since the last standing sample (forward pass) and until the next one (backward pass).
     constexpr usize Never = std::numeric_limits<usize>::max();
     std::vector<usize> SinceStanding(Count, Never);
@@ -517,25 +517,26 @@ std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f3
     return Phases;
 }
 
-std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept {
-    // Setting off: the first segment is slower than this share of the last one.
-    constexpr f32 StartingSpeedShare = 0.6f;
+std::optional<MotionPhase> WantedMotionPhase(
+    const MotionTrajectoryQuery& Trajectory,
+    const MotionPhaseRules& Rules
+) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
     const f32 FirstSpeedMps = glm::length(Trajectory.PositionsM[0]) / MotionTrajectoryTimesSec[0];
     const f32 LastSpeedMps = glm::length(Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1]) /
         (MotionTrajectoryTimesSec[Last] - MotionTrajectoryTimesSec[Last - 1]);
-    if (LastSpeedMps < StandingSpeedMps) {
-        return FirstSpeedMps < StandingSpeedMps ? MotionPhase::Idle : MotionPhase::Stopping;
+    if (LastSpeedMps < Rules.StandingSpeedMps) {
+        return FirstSpeedMps < Rules.StandingSpeedMps ? MotionPhase::Idle : MotionPhase::Stopping;
     }
-    if (FirstSpeedMps < StartingSpeedShare * LastSpeedMps) {
+    if (FirstSpeedMps < Rules.StartingSpeedRatio * LastSpeedMps) {
         return MotionPhase::Starting;
     }
     return std::nullopt;
 }
 
-bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept {
+bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const MotionPhaseRules& Rules) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
-    const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory);
+    const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory, Rules);
     if (Phase.has_value()) {
         return *Phase == MotionPhase::Idle;
     }

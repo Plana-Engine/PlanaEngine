@@ -44,7 +44,12 @@ struct AnimationStateClipDescription {
     std::string ClipPath;
     bool Looping = false;
     bool ExtractRootMotion = false;
+    // The graph state a one-shot action (AnimationActionRequest) goes on to when this clip ends. Empty = the action
+    // ends: the character goes back to what its posture and the Animator's player ask for.
     std::string OnFinishState;
+    // Half-life of the blend into this state (0 = Animator.TransitionHalfLifeSec): a short one shows the first frames
+    // of the clip (the push-off crouch of a jump) instead of fading them away.
+    f32 EnterHalfLifeSec = 0.0f;
     // Played instead of ClipPath when the state starts at MovingSpeedMps or faster: the one whose first pose is
     // closest to the feet shown (so a jump leaves from the foot on the ground). Empty = ClipPath at every speed.
     std::vector<std::string> MovingClips;
@@ -61,7 +66,7 @@ struct AnimationStateClipDescription {
     f32 AirBlendSec = 0.1f;
     f32 AirRiseSpeedMps = 5.0f;
     f32 AirFallSpeedMps = 6.0f;
-    // Landing (Jumping state only): on touchdown LandClipPath plays from LandContactSec (its frame of foot contact)
+    // Landing: when the state gives way to Grounded, LandClipPath plays from LandContactSec (its frame of foot contact)
     // over the Grounded pose, fading out over its last LandBlendOutSec. Empty = Grounded takes over at once.
     // MovingLandClips, when set, has one landing clip for each of MovingClips, used with it.
     std::string LandClipPath;
@@ -145,6 +150,12 @@ struct MotionMatchingDescription {
     f32 SteadyGaitTurnDeg = 20.0f;
     f32 SteadyGaitRootOffsetM = 0.15f;
     MotionFeatureWeights Weights{};
+    MotionPhaseRules Phases{};
+    // Predicted travel over the whole path below which the character counts as coming to rest: the shown root's offset
+    // then fades out of the query, so a calm stance is picked instead of shuffling back to the capsule.
+    f32 RestingTravelM = 0.5f;
+    // A footstep is the other foot becoming the lower one by more than this.
+    f32 FootstepMarginM = 0.01f;
 
     [[nodiscard]] bool IsEnabled() const noexcept {
         return !Clips.empty();
@@ -158,6 +169,9 @@ struct AnimationGraph {
     // The blend space's clip weights ease toward their new values with this half-life (two lags in a row), so a
     // sudden speed or direction change never swaps the pose within a tick or two. 0 = follow at once.
     f32 BlendWeightHalfLifeSec = 0.06f;
+    // Walking off from standing starts the walk cycle at the step the standing feet can take; a start that turns at
+    // least this far steps out with the foot on that side, so the legs do not cross.
+    core::Degrees FirstStepTurnDeg{20.0f};
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
     std::map<std::string, AnimationStateClipDescription> StateClips;
     std::map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;

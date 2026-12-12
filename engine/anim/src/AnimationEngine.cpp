@@ -327,7 +327,8 @@ struct AnimationEngine::ImplState {
             Durations,
             Settings.Variants,
             Sampler,
-            Settings.Weights
+            Settings.Weights,
+            Settings.Phases
         ));
         PLANA_LOG_INFO(
             Animation,
@@ -431,10 +432,7 @@ struct AnimationEngine::ImplState {
         bool GraphExtractsRootMotion = false;
         if (GraphPlayer != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
             if (const std::shared_ptr<const AnimationGraph> Graph = Graphs.Get(GraphPlayer->Graph.GetPath())) {
-                const char* StateKey =
-                    (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
-                    ? Run.TargetCustomStateName.c_str()
-                    : core::EnumName(Run.TargetState).data();
+                const std::string StateKey{GraphStateKey(Run.TargetState, Run.TargetCustomStateName)};
                 if (const auto StIt = Graph->StateClips.find(StateKey); StIt != Graph->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
@@ -509,9 +507,15 @@ struct AnimationEngine::ImplState {
             }
             ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
-            if (const auto JumpIt =
-                    Item.Graph->StateClips.find(std::string(core::EnumName(LocomotionAnimationState::Jumping)));
-                JumpIt != Item.Graph->StateClips.end() && !JumpIt->second.LandClipPath.empty()) {
+            // Landing clips: every state's are loaded ahead, so the first touchdown finds them; kept are those of the
+            // landing that plays, else of the state shown.
+            const std::string_view LandingKey = Run.LandingTimeSec >= 0.0f
+                ? std::string_view{Run.LandingStateKey}
+                : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
+            for (const auto& [StateKey, StateClip] : Item.Graph->StateClips) {
+                if (StateClip.LandClipPath.empty()) {
+                    continue;
+                }
                 const auto Resolve = [&](const std::string& ClipPath) {
                     return ResolveClipWithRetarget(
                         Assets,
@@ -522,18 +526,21 @@ struct AnimationEngine::ImplState {
                         WaitForAssets
                     );
                 };
-                Item.LandClip = Resolve(JumpIt->second.LandClipPath);
-                for (const std::string& ClipPath : JumpIt->second.MovingLandClips) {
-                    Item.MovingLandClips.push_back(Resolve(ClipPath));
+                ResolvedClipRef LandClip = Resolve(StateClip.LandClipPath);
+                std::vector<ResolvedClipRef> MovingLandClips;
+                MovingLandClips.reserve(StateClip.MovingLandClips.size());
+                for (const std::string& ClipPath : StateClip.MovingLandClips) {
+                    MovingLandClips.push_back(Resolve(ClipPath));
                 }
-                Item.LandContactSec = JumpIt->second.LandContactSec;
-                Item.LandBlendOutSec = JumpIt->second.LandBlendOutSec;
+                if (StateKey == LandingKey) {
+                    Item.LandClip = std::move(LandClip);
+                    Item.MovingLandClips = std::move(MovingLandClips);
+                    Item.LandContactSec = StateClip.LandContactSec;
+                    Item.LandBlendOutSec = StateClip.LandBlendOutSec;
+                }
             }
             if (Run.TargetState != LocomotionAnimationState::Grounded) {
-                const char* StateKey =
-                    (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
-                    ? Run.TargetCustomStateName.c_str()
-                    : core::EnumName(Run.TargetState).data();
+                const std::string StateKey{GraphStateKey(Run.TargetState, Run.TargetCustomStateName)};
                 if (const auto StIt = Item.Graph->StateClips.find(StateKey); StIt != Item.Graph->StateClips.end()) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
                     Item.ActiveStateClip = ResolveClipWithRetarget(
@@ -547,6 +554,7 @@ struct AnimationEngine::ImplState {
                     Item.ActiveStateLooping = StIt->second.Looping;
                     Item.ActiveStateExtractsRootMotion = StIt->second.ExtractRootMotion;
                     Item.ActiveStateOnFinish = StIt->second.OnFinishState;
+                    Item.ActiveStateEnterHalfLifeSec = StIt->second.EnterHalfLifeSec;
                     Item.MovingStateSpeedMps = StIt->second.MovingSpeedMps;
                     Item.FallStartSec = StIt->second.FallStartSec;
                     Item.AirStartSec = StIt->second.AirStartSec;

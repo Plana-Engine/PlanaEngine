@@ -87,6 +87,8 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "run_clip_path": None,
         "run_reference_speed_mps": None,
         "state_blend_duration": None,
+        # A state of the animation graph says how fast it blends in (enter_half_life_sec).
+        "takeoff_transition_half_life_sec": None,
         "transition_mode": None,
         "walk_clip_path": None,
         "walk_reference_speed_mps": None,

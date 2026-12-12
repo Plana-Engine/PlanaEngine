@@ -59,9 +59,6 @@ struct AnimatorComponent {
     // A state change plays the new state at once and fades out the offset to the old pose
     // (Inertialization.h): the offset halves every this many seconds (about 4 half-lives to vanish; 0 = cut).
     f32 TransitionHalfLifeSec = 0.05f;
-    // Replaces TransitionHalfLifeSec for the change into Jumping when above 0: a short one shows the push-off crouch at
-    // the start of the jump clip instead of fading it away.
-    f32 TakeoffTransitionHalfLifeSec = 0.0f;
 
     // Upper-body masked / additive layer kept on (aiming, carrying): a clip path, or a layer name of the graph profile
     // of an AnimationGraphPlayer. A one-shot layer (a wave, a hit recoil) is an AnimationUpperBodyActionRequest
@@ -101,8 +98,8 @@ struct AnimationGraphPlayerComponent {
 };
 
 // Plays the graph state StateName on Entity once (a roll, a hit reaction, an emote), over the Animator's
-// CustomStateName, then follows the state's on_finish. Leaving the ground (jumping, ragdoll) ends it. Sending the state
-// that is playing starts it again.
+// CustomStateName, then follows the state's on_finish, or goes back when it has none. Leaving the ground (jumping,
+// ragdoll) ends it. Sending the state that is playing starts it again.
 struct AnimationActionRequest {
     world::EntityRef Target{};
     std::string StateName;
@@ -160,6 +157,20 @@ struct FootPlacementComponent {
     core::Degrees KneeSwivelAngleDeg{4.0f};
     f32 MaxSpeedMps = 7.5f;
     f32 BlendOutSpeed = 10.0f;
+
+    // Ground that rises or falls smoothly (a slope) is followed almost at once; where the probe steps (a stair edge)
+    // the shown ground eases to the new height. The probe counts as a slope while it moves no faster than
+    // MaxSlopeProbeSpeedMps.
+    f32 GroundHalfLifeSec = 0.04f;
+    f32 SlopeHalfLifeSec = 0.01f;
+    f32 MaxSlopeProbeSpeedMps = 3.6f;
+    // The hips sink until a leg that reaches its ground uses at most this share of its length, at most
+    // PelvisDropMarginM past MaxPelvisDropM; they follow with PelvisHalfLifeSec, and rise back more slowly between the
+    // steps down a slope (the knee of the standing leg stays a little bent).
+    f32 StraightLegRatio = 0.975f;
+    f32 PelvisDropMarginM = 0.17f;
+    f32 PelvisHalfLifeSec = 0.06f;
+    f32 PelvisRiseHalfLifeSec = 0.12f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

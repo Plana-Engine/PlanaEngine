@@ -81,12 +81,6 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
                 "State change: seconds for the offset to the old pose to halve (0 = cut)"
             )
             .Field(
-                "TakeoffTransitionHalfLifeSec",
-                &AnimatorComponent::TakeoffTransitionHalfLifeSec,
-                core::FieldFlags::Default,
-                "Change into Jumping: replaces TransitionHalfLifeSec when above 0"
-            )
-            .Field(
                 "UpperBodyAction",
                 &AnimatorComponent::UpperBodyAction,
                 ReplicatedDefault,
@@ -243,6 +237,55 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
                 "Blend-out rate when airborne or above max speed (1/s)"
             )
             .AtLeast(0.5)
+            .Field(
+                "GroundHalfLifeSec",
+                &FootPlacementComponent::GroundHalfLifeSec,
+                core::FieldFlags::Default,
+                "A foot eases onto a ground that stepped (a stair edge) with this half-life"
+            )
+            .AtLeast(0.001)
+            .Field(
+                "SlopeHalfLifeSec",
+                &FootPlacementComponent::SlopeHalfLifeSec,
+                core::FieldFlags::Default,
+                "A foot follows ground that rises or falls smoothly (a slope) with this half-life"
+            )
+            .AtLeast(0.001)
+            .Field(
+                "MaxSlopeProbeSpeedMps",
+                &FootPlacementComponent::MaxSlopeProbeSpeedMps,
+                core::FieldFlags::Default,
+                "Probed ground that moves up or down faster than this is a step, not a slope"
+            )
+            .AtLeast(0.0)
+            .Field(
+                "StraightLegRatio",
+                &FootPlacementComponent::StraightLegRatio,
+                core::FieldFlags::Default,
+                "The hips sink until a leg reaching its ground uses at most this share of its length"
+            )
+            .Range(0.5, 1.0)
+            .Field(
+                "PelvisDropMarginM",
+                &FootPlacementComponent::PelvisDropMarginM,
+                core::FieldFlags::Default,
+                "Room below MaxPelvisDropM the smoothed hips may pass through"
+            )
+            .AtLeast(0.0)
+            .Field(
+                "PelvisHalfLifeSec",
+                &FootPlacementComponent::PelvisHalfLifeSec,
+                core::FieldFlags::Default,
+                "Half-life of the spring the hips follow uneven ground with"
+            )
+            .AtLeast(0.001)
+            .Field(
+                "PelvisRiseHalfLifeSec",
+                &FootPlacementComponent::PelvisRiseHalfLifeSec,
+                core::FieldFlags::Default,
+                "The hips rise back between the steps down a slope with this half-life"
+            )
+            .AtLeast(0.001)
             .Build();
     return Description;
 }
