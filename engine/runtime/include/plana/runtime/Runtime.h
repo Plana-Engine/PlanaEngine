@@ -253,7 +253,8 @@ public:
     Runtime(const Runtime&) = delete;
     Runtime& operator=(const Runtime&) = delete;
 
-    [[nodiscard]] bool Initialize(const RuntimeConfig& InConfig);
+    // A failure is logged, says why it failed, and leaves the Runtime ready to initialize again.
+    [[nodiscard]] core::Result<void> Initialize(const RuntimeConfig& InConfig);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
@@ -490,7 +491,7 @@ private:
     void RollBackInitialize(const InitializationRollback& Rollback);
     void RegisterCoreTuningDomains();
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
-    [[nodiscard]] bool RegisterEngineSystems();
+    [[nodiscard]] core::Result<void> RegisterEngineSystems();
     // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();

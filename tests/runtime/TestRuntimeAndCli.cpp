@@ -19,6 +19,7 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestResult.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -343,6 +344,47 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(Accepting.RegisterCalls == 1);
+    }
+#endif
+}
+
+TEST_CASE("Runtime::Initialize says why it did not start", "[runtime]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 2;
+    Config.DeterministicClock = true;
+
+    SECTION("a tick rate out of range") {
+        Config.Project.FixedTickHz = 0u;
+        CHECK(plana::test::FailureMessage(EngineRuntime.Initialize(Config)).find("fixed tick rate 0 Hz") == 0u);
+    }
+    SECTION("a game module that refuses its systems") {
+        LifecycleProbeModule Rejecting(false);
+        Config.GameModule = &Rejecting;
+        CHECK(
+            plana::test::FailureMessage(EngineRuntime.Initialize(Config)) ==
+            "game module 'lifecycle_probe' did not register its systems: lifecycle_probe refuses its systems"
+        );
+    }
+    SECTION("an initial scene that does not load") {
+        Config.InitialScenePath = "engine://scenes/no_such_scene.scene.json";
+        CHECK(
+            plana::test::FailureMessage(EngineRuntime.Initialize(Config))
+                .starts_with("initial scene 'engine://scenes/no_such_scene.scene.json': ")
+        );
+        CHECK_FALSE(EngineRuntime.IsInitialized());
+    }
+#if defined(PLANA_HEADLESS_ONLY)
+    SECTION("window mode in a headless build") {
+        Config.Mode = plana::runtime::RuntimeMode::Window;
+        CHECK(
+            plana::test::FailureMessage(EngineRuntime.Initialize(Config)) ==
+            "platform: window mode needs a build with PLANA_HEADLESS_ONLY=OFF"
+        );
     }
 #endif
 }

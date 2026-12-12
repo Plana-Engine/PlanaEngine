@@ -1406,7 +1406,7 @@ struct AgentSceneFixture {
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         Config.InitialScenePath = "engine://scenes/agent.scene.json";
         Config.DeterministicClock = true;
-        return Engine.Initialize(Config);
+        return Engine.Initialize(Config).has_value();
     }
 
     [[nodiscard]] plana::core::Json ReadSaved() const {

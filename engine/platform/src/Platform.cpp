@@ -308,9 +308,9 @@ Platform::~Platform() {
     }
 }
 
-bool Platform::Initialize(const PlatformConfig& Config) {
+core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
     if (Impl->Initialized) {
-        return true;
+        return {};
     }
 
     Impl->Config = Config;
@@ -331,16 +331,14 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Impl->Height = Config.Window.Height;
         Impl->Initialized = true;
         PLANA_LOG_INFO(Platform, "Initialized Headless platform ({}x{} virtual)", Impl->Width, Impl->Height);
-        return true;
+        return {};
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    PLANA_LOG_ERROR(Platform, "Window mode requested, but binary was built with PLANA_HEADLESS_ONLY=ON");
-    return false;
+    return core::Fail(core::ErrorCode::Unsupported, "window mode needs a build with PLANA_HEADLESS_ONLY=OFF");
 #else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-        PLANA_LOG_ERROR(Platform, "SDL_Init failed: {}", SDL_GetError());
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, std::format("SDL video did not start: {}", SDL_GetError()));
     }
     Impl->SdlInitialized = true;
 
@@ -370,7 +368,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         Flags
     );
     if (Impl->SdlWindow == nullptr) {
-        PLANA_LOG_ERROR(Platform, "SDL_CreateWindow failed: {}", SDL_GetError());
+        const std::string Reason = std::format("the window cannot be created: {}", SDL_GetError());
         Impl->CloseActiveGamepad();
         if (Impl->SdlGamepadInitialized) {
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
@@ -378,7 +376,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
         }
         SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
         Impl->SdlInitialized = false;
-        return false;
+        return core::Fail(core::ErrorCode::DeviceLost, Reason);
     }
 
     i32 ActualWidth = 0;
@@ -395,7 +393,7 @@ bool Platform::Initialize(const PlatformConfig& Config) {
     Impl->Initialized = true;
 
     PLANA_LOG_INFO(Platform, "Initialized SDL3 Window '{}' ({}x{})", Config.Window.Title, Impl->Width, Impl->Height);
-    return true;
+    return {};
 #endif
 }
 

@@ -793,8 +793,7 @@ endif()
 # computed into the RenderScene and computes nothing others also need. From the feature modules it includes only their
 # data headers (*Component.h, *Components.h), so their systems, services and helpers (a physics raycast, a camera rig
 # sweep, a debug line emitter) cannot be called from it; a value it needs is computed by its owner and kept on a
-# component or resource. The one service it reads is ParticleSimulation: particles are visual only, and the service
-# holds the instances drawn this frame (plana/particles/ParticleSimulation.h).
+# component or resource.
 set(EXTRACT_OWNER_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
@@ -804,7 +803,7 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(STRINGS "${FILE_PATH}" INCLUDE_LINES REGEX "^#include \"plana/(anim|physics|particles|gameplay|audio|ui|ai)/")
     foreach(INCLUDE_LINE IN LISTS INCLUDE_LINES)
         string(REGEX REPLACE "^#include \"([^\"]+)\".*$" "\\1" INCLUDED "${INCLUDE_LINE}")
-        if(NOT INCLUDED MATCHES "Components?\\.h$" AND NOT INCLUDED STREQUAL "plana/particles/ParticleSimulation.h")
+        if(NOT INCLUDED MATCHES "Components?\\.h$")
             list(APPEND EXTRACT_OWNER_ERRORS "  - ${RELATIVE_FILE}: includes ${INCLUDED}")
         endif()
     endforeach()

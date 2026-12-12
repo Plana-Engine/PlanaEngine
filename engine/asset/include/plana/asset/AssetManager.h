@@ -11,6 +11,7 @@
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 
@@ -105,7 +106,9 @@ public:
     [[nodiscard]] bool IsInitialized() const noexcept;
 
     // Reloads cooked/asset_manifest.json mapping logical source/hash keys to cooked .passet files.
-    [[nodiscard]] bool ReloadManifest(std::string_view ManifestLogicalPath = "cooked/asset_manifest.json");
+    [[nodiscard]] core::Result<void> ReloadManifest(
+        std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
+    );
 
     // Chunked asynchronous byte range read via VirtualFileSystem::ReadRange on JobSystem workers.
     core::JobHandle ReadChunkAsync(

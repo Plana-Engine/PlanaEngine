@@ -787,6 +787,14 @@ TEST_CASE("SpringBone gravity and deterministic wind field displace chains", "[a
     }
 }
 
+TEST_CASE("SpringBone wind is calm unless a world's tuning turns it on", "[anim][springbone]") {
+    const anim::SpringBoneTuningParams Defaults{};
+    for (const f64 SimTimeSec : {0.0, 1.3, 7.9}) {
+        const core::Vec3 Force = anim::EvaluateSpringBoneWind(Defaults.Wind, SimTimeSec, core::DVec3{2.0, 1.0, -3.0});
+        CHECK(glm::length(Force) == 0.0f);
+    }
+}
+
 TEST_CASE("SpringBone tails never end inside sphere or capsule colliders", "[anim][springbone][collision]") {
     constexpr f32 HitRadius = 0.02f;
     constexpr f32 ColliderRadius = 0.1f;
