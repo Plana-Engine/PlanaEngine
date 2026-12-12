@@ -36,7 +36,8 @@ python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratc
   브라우저가 로컬 파일 픽셀 읽기를 막으면 그 폴더에서 `python -m http.server`로 엽니다.
 - Visualization mode도 함께: `--views Lit,WorldNormal,OrmMaterial,CsmCascades,ScreenOcclusion`
 - 일부만: `--presets night --shots face,feet` (`--shots`를 빼면 씬에 있는 `Shot_*` 카메라를 모두 찍습니다)
-- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch toon '{"ramp_skin_shadow_threshold":0.4}'`, 필드만 적으면 기본 프로필에 들어갑니다).
+- 코드 대신 Tuning 값을 A/B할 때는 같은 빌드에서 `--patch <도메인> '<JSON>'`을 붙여 찍습니다(예: `--patch render '{"auto_exposure_enabled":false}'`).
+  씬의 툰 룩은 환경 엔티티의 `Toon` 컴포넌트이므로 씬 파일에서 바꿔 찍습니다.
   적용한 패치는 `manifest.json`과 페이지 상단에 남습니다.
 - 실행 파일은 `build/windows-debug` → `windows-release` 순서로 찾고, `--exe`로 지정할 수 있습니다.
   전후를 다른 작업 트리에서 빌드했다면 각각 `--exe`를 주면 됩니다.

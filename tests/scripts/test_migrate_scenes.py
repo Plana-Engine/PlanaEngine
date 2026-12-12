@@ -75,6 +75,17 @@ class MigrateScenesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             migrate_scenes.fog_component({"entities": [{"components": {"Environment": {"fog_profile": "nope"}}}]})
 
+    def test_toon_profiles_become_the_toon_component(self):
+        closeup = {"components": {"Environment": {"toon_profile": "closeup", "sky_luminance_nits": 3.0}}}
+        plain = {"components": {"Environment": {"toon_profile": "default"}}}
+        scene = {"entities": [closeup, plain]}
+        migrate_scenes.toon_component(scene)
+        self.assertEqual(closeup["components"]["Environment"], {"sky_luminance_nits": 3.0})
+        self.assertEqual(closeup["components"]["Toon"], migrate_scenes.OLD_TOON_PROFILES["closeup"])
+        self.assertEqual(plain["components"], {"Environment": {}})
+        with self.assertRaises(ValueError):
+            migrate_scenes.toon_component({"entities": [{"components": {"Environment": {"toon_profile": "nope"}}}]})
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):
@@ -371,6 +382,10 @@ class MigrateScenesTest(unittest.TestCase):
             manual["entities"][1]["components"]["DepthOfField"], {"focus_target": migrate_scenes.ZERO_UUID}
         )
         self.assertEqual(unblurred["entities"][1]["components"], {"Camera": {}})
+        # A scene that names no profile (post_process_component already ran on it) keeps its lens.
+        migrated = {"entities": [{"components": {"Environment": {}}}, {"components": {"DepthOfField": {}}}]}
+        migrate_scenes.depth_of_field_presence(migrated)
+        self.assertEqual(migrated["entities"][1]["components"], {"DepthOfField": {}})
 
     def test_animator_mode_becomes_its_player_component(self):
         clip = {"mode": "SingleClip", "clip_asset_path": "a", "looping": False, "animation_graph_profile": "default"}

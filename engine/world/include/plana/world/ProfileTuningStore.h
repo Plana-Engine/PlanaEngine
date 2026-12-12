@@ -20,20 +20,10 @@ namespace plana::world {
 // The name of the one profile a domain's code defines, unless its policy names another.
 inline constexpr core::StringId DefaultTuningProfile = "default"_id;
 
-// Per-domain knobs of a ProfileTuningStore. The defaults are the strict contract (one schema
-// version, a load must define at least one profile).
+// Per-domain knobs of a ProfileTuningStore. A file holds exactly SchemaVersion and at least one profile.
 struct ProfileTuningPolicy {
-    // Written as "schema_version" by ToJson().
+    // Written as "schema_version" by ToJson(); the only version a file may name.
     i32 SchemaVersion = 1;
-    // true: only SchemaVersion is accepted. false: any positive integer is accepted.
-    bool StrictSchemaVersion = true;
-    // true: FromJson rejects a document without profiles. false: it falls back to one
-    // default-named profile holding the fallback parameters.
-    bool RequireProfileOnLoad = true;
-    // true: FromJson patches each profile on top of default-constructed parameters, so a field
-    // removed from the file returns to its default. false: it patches on top of the previously
-    // loaded default profile.
-    bool ResetFallbackOnLoad = false;
     // The one profile the code defines: default-constructed parameters under this name. Every other profile
     // exists only in the domain's JSON file, so no tuning value lives in both C++ and JSON (AGENTS.md rule
     // `tuning-single-source`).
@@ -64,7 +54,7 @@ void WarnUnknownProfileOnce(std::string_view DomainKey, std::string_view Profile
 
 // Named-profile `Tuning` store: a default profile name plus a map of reflected parameter structs,
 // with transactional JSON load/patch, VFS file IO and Inspect(). Every profiled tuning domain
-// (character, ragdoll, camera, toon/environment, game modules) is one instantiation.
+// (character) is one instantiation.
 //
 // `Traits` supplies what differs per domain:
 //   using Params = <reflected struct with static DescribeType()>;

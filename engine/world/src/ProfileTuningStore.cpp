@@ -26,7 +26,7 @@ core::Result<ProfileTuningFile> ReadProfileTuningFile(
                 return core::Fail(core::ErrorCode::InvalidData, "schema_version must be an integer");
             }
             const i32 Version = Value.AsI32().value_or(0);
-            if (Policy.StrictSchemaVersion ? (Version != Policy.SchemaVersion) : (Version < 1)) {
+            if (Version != Policy.SchemaVersion) {
                 return core::Fail(
                     core::ErrorCode::InvalidData,
                     std::format("unsupported {} schema_version {}", Label, Version)
@@ -51,7 +51,7 @@ core::Result<ProfileTuningFile> ReadProfileTuningFile(
             );
         }
     }
-    if (File.Profiles.empty() && Policy.RequireProfileOnLoad) {
+    if (File.Profiles.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{} must contain at least one profile", Label));
     }
     return File;

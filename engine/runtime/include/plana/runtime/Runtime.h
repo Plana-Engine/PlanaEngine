@@ -17,7 +17,6 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/GameProjectConfig.h"
-#include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
 
@@ -430,8 +429,6 @@ public:
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
-    [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
-    [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;

@@ -693,7 +693,9 @@ struct Renderer::ImplState {
         u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
         u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
         u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
-        u64 UploadedToonRampRevision = 0;
+        // The ramp rows the atlas was baked from, and how many bakes there were (inspect).
+        std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
+        u64 ToonRampBakeCount = 0;
         u64 UploadedLutRevision = 0;
         u32 UploadedLutSize = 0;
         // Tony McMapface display-transform LUT (RGBA16F strip), loaded once from the shader directory.

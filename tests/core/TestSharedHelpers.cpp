@@ -114,28 +114,30 @@ TEST_CASE("Atomic file writes replace the file and keep UTF-8 names", "[core][pl
     std::filesystem::remove_all(Directory, Ec);
 }
 
-TEST_CASE("Toon look profile and render settings share one set of shading defaults", "[core][render][toon]") {
-    const runtime::ToonTuningParams Look{};
-    const render::RenderToonSettings Settings = Look.ToRenderSettings(7u);
+TEST_CASE("Toon look component and render settings share one set of shading defaults", "[core][render][toon]") {
+    const runtime::ToonComponent Look{};
+    const render::RenderToonSettings Settings = Look.ToRenderSettings();
     CHECK(Settings.Shading.AmbientScale == Approx(Look.Shading.AmbientScale));
     CHECK(Settings.Shading.EyeParallaxDepth == Approx(Look.Shading.EyeParallaxDepth));
-    CHECK(Settings.RampRevision == 7u);
 
-    // A renderer used without a look profile starts from the profile's default ramp row.
+    // A renderer used without a look component starts from the component's default ramp row.
     const render::RenderToonSettings Fallback{};
     CHECK(Fallback.RampRows[0].ShadowSoftness == Approx(Look.RampDefault.ShadowSoftness));
     CHECK(Fallback.RampRows[0].DeepShadowTint == Look.RampDefault.DeepShadowTint);
 
-    // The look file keeps flat keys for the shared fields.
-    runtime::ToonTuningStore Store;
-    REQUIRE(Store.PatchFromJson(core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}));
-    CHECK(Store.GetProfile({}).Shading.AmbientScale == Approx(0.5f));
-    CHECK(Store.GetProfile({}).RampSkin.ShadowThreshold == Approx(0.4f));
-    const core::Json Saved = Store.ToJson();
-    const core::Json& Profile = Saved["profiles"]["default"];
-    CHECK(Profile["shading_ambient_scale"].AsF32().value_or(0.0f) == Approx(0.5f));
-    CHECK(Profile["ramp_skin_shadow_threshold"].AsF32().value_or(0.0f) == Approx(0.4f));
-    CHECK(Profile.Contains("ramp_hair_deep_shadow_tint"));
-    CHECK_FALSE(Profile.Contains("Shading"));
-    CHECK_FALSE(Profile.Contains("RampSkin"));
+    // Scene files keep flat keys for the shared fields.
+    const core::TypeDescriptor& Descriptor = runtime::ToonComponent::DescribeType();
+    runtime::ToonComponent Edited{};
+    REQUIRE(Descriptor.PatchFromJson(
+        &Edited,
+        core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold", 0.4}}
+    ));
+    CHECK(Edited.Shading.AmbientScale == Approx(0.5f));
+    CHECK(Edited.RampSkin.ShadowThreshold == Approx(0.4f));
+    const core::Json Saved = Descriptor.ToJson(&Edited);
+    CHECK(Saved["shading_ambient_scale"].AsF32().value_or(0.0f) == Approx(0.5f));
+    CHECK(Saved["ramp_skin_shadow_threshold"].AsF32().value_or(0.0f) == Approx(0.4f));
+    CHECK(Saved.Contains("ramp_hair_deep_shadow_tint"));
+    CHECK_FALSE(Saved.Contains("Shading"));
+    CHECK_FALSE(Saved.Contains("RampSkin"));
 }

@@ -9,7 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "LookTuningServices.h"
 #include "RenderExtract.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
@@ -75,8 +74,6 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    ToonTuningStore ToonTuning;
-    runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
     // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
     // snapshot.
@@ -152,7 +149,6 @@ struct Runtime::Impl {
         .Stats = Stats,
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
-        .ToonTuning = ToonTuning,
         .MaterialOverrides = MaterialOverrides,
         .FreeCameraEnabled = FreeCameraEnabled,
         .ViewerCamera = ViewerCamera,

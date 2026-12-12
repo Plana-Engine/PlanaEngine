@@ -297,12 +297,6 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
                 "casts "
                 "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
             )
-            .Field(
-                "ToonProfile",
-                &EnvironmentComponent::ToonProfile,
-                core::FieldFlags::Default | core::FieldFlags::LiveTunable,
-                "Character Toon look profile name ('toon' tuning domain)"
-            )
             .Build();
     return Description;
 }

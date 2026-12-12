@@ -43,7 +43,7 @@ bool Renderer::ImplState::ReplaceLutTexture(
 }
 
 void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
-    if (LookTextures.ToonRampAtlasTexture.IsValid() && LookTextures.UploadedToonRampRevision == Toon.RampRevision) {
+    if (LookTextures.ToonRampAtlasTexture.IsValid() && LookTextures.BakedToonRampRows == Toon.RampRows) {
         return;
     }
     const auto SmoothStep = [](f32 Edge0, f32 Edge1, f32 Value) {
@@ -81,7 +81,8 @@ void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
             Pixels,
             "ToonRampLutAtlas"
         )) {
-        LookTextures.UploadedToonRampRevision = Toon.RampRevision;
+        LookTextures.BakedToonRampRows = Toon.RampRows;
+        ++LookTextures.ToonRampBakeCount;
     }
 }
 

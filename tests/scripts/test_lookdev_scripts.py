@@ -67,7 +67,7 @@ class LookDevGeneratorsTest(unittest.TestCase):
 class LookDevCaptureTest(unittest.TestCase):
     def test_commands_switch_cameras_and_capture_every_combination(self):
         args = argparse.Namespace(
-            patch=[["toon", "{}"]],
+            patch=[["render", "{}"]],
             presets=["day", "night"],
             shots=["full", "kit"],
             views=["Lit", "WorldNormal"],

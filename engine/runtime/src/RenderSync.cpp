@@ -15,9 +15,9 @@
 
 #include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
-#include "LookTuningServices.h"
 #include "RenderExtract.h"
 #include "RuntimeImpl.h"
+#include "SceneToon.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -726,7 +726,7 @@ bool ResolveSkinnedPoseOwner(
 // (core::Axis: face forward, right, up) lifted to the face center. Leaves the outputs unchanged without a head.
 void ComputeFaceFrame(
     RenderExtractContext& Context,
-    const ToonTuningParams& ToonParams,
+    const ToonComponent& SceneToon,
     world::EntityId PoseOwner,
     const world::GlobalTransformComponent* EffectiveTransform,
     bool& HasFaceFrame,
@@ -759,14 +759,14 @@ void ComputeFaceFrame(
             const f32 ScaleY = std::max(std::abs(EffectiveTransform->Scale.y), 1e-4f);
             if (UpLength > 1e-6f) {
                 const core::Vec3 CenterOffset =
-                    core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (ToonParams.Shading.FaceCenterHeightM * ScaleY);
+                    core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (SceneToon.Shading.FaceCenterHeightM * ScaleY);
                 FaceCenterWorld = EffectiveTransform->Position;
                 FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
                 FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
                 FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
                 FaceForward = BindToCurrent * core::Axis::Forward;
                 FaceRight = BindToCurrent * core::Axis::Right;
-                FaceRadius = ToonParams.Shading.FaceRadiusM * ScaleY;
+                FaceRadius = SceneToon.Shading.FaceRadiusM * ScaleY;
                 HasFaceFrame = true;
             }
         }
@@ -845,7 +845,7 @@ void AppendSkinnedPartMorphs(
 void AppendSkinnedMeshObjects(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
-    const ToonTuningParams& ToonParams,
+    const ToonComponent& SceneToon,
     std::unordered_map<u64, SharedBonePaletteSlice>& SharedPalettesByOwner,
     world::EntityId Entity,
     const world::GlobalTransformComponent& Transform,
@@ -914,10 +914,10 @@ void AppendSkinnedMeshObjects(
     core::WorldPosition64 FaceCenterWorld{};
     core::Vec3 FaceForward = core::Axis::Forward;
     core::Vec3 FaceRight = core::Axis::Right;
-    f32 FaceRadius = ToonParams.Shading.FaceRadiusM;
+    f32 FaceRadius = SceneToon.Shading.FaceRadiusM;
     ComputeFaceFrame(
         Context,
-        ToonParams,
+        SceneToon,
         PoseOwner,
         EffectiveTransform,
         HasFaceFrame,
@@ -993,7 +993,7 @@ void AppendSkinnedMeshObjects(
 void ExtractSkinnedMeshes(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
-    const ToonTuningParams& ToonParams
+    const ToonComponent& SceneToon
 ) {
     std::unordered_map<u64, SharedBonePaletteSlice> SharedPalettesByOwner;
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::MeshComponent, anim::SkinnedMeshComponent>(
@@ -1004,7 +1004,7 @@ void ExtractSkinnedMeshes(
             AppendSkinnedMeshObjects(
                 Context,
                 Motion,
-                ToonParams,
+                SceneToon,
                 SharedPalettesByOwner,
                 Entity,
                 Transform,
@@ -1214,7 +1214,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
                         Context.ActiveWorld,
                         *CameraTransform,
                         *Lens,
-                        From.ToonTuning.GetProfile({}).Shading.FaceCenterHeightM,
+                        FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM,
                         FocusDistance
                     );
                 }
@@ -1242,12 +1242,10 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
-    core::StringId ToonProfileName;
     FogComponent Fog{};
     Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId Entity,
                                                               const world::EnvironmentComponent& Environment) {
         if (!FoundEnvironment) {
-            ToonProfileName = Environment.ToonProfile;
             if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(Entity)) {
                 Fog = *EntityFog;
             }
@@ -1259,10 +1257,9 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
         }
     });
 
-    // Toon character shading look profile ("toon" tuning domain, zero-restart Hot Reload) and the camera's
-    // post-processing.
-    const ToonTuningParams& ToonParams = From.ToonTuning.GetProfile(ToonProfileName);
-    Scene.Toon = ToonParams.ToRenderSettings(From.ToonTuning.GetRevision());
+    // The scene's toon look (its environment entity's ToonComponent) and the camera's post-processing.
+    const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
+    Scene.Toon = SceneToon.ToRenderSettings();
     CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.Stats.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
@@ -1273,7 +1270,7 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     Motion.BeginExtraction();
 
     ExtractRigidMeshes(Context, Motion);
-    ExtractSkinnedMeshes(Context, Motion, ToonParams);
+    ExtractSkinnedMeshes(Context, Motion, SceneToon);
 
     if (Options.CommitMotionHistory) {
         Motion.Commit();
