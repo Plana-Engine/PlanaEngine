@@ -251,13 +251,11 @@ TEST_CASE("Asset containers say why they cannot be written or read", "[asset]") 
     // The message of reading Valid's bytes after Change edits their header and first chunk entry.
     const auto ReadChanged = [&Valid](auto Change, plana::usize KeepBytes = ~plana::usize{0}) {
         std::vector<plana::u8> Bytes = Valid->Bytes;
-        AssetContainerHeader Header{};
-        AssetChunkEntry Entry{};
-        std::memcpy(&Header, Bytes.data(), sizeof(Header));
-        std::memcpy(&Entry, Bytes.data() + sizeof(Header), sizeof(Entry));
+        AssetContainerHeader Header = plana::core::ReadPod<AssetContainerHeader>(Bytes).value();
+        AssetChunkEntry Entry = plana::core::ReadPod<AssetChunkEntry>(Bytes, sizeof(Header)).value();
         Change(Header, Entry);
-        std::memcpy(Bytes.data(), &Header, sizeof(Header));
-        std::memcpy(Bytes.data() + sizeof(Header), &Entry, sizeof(Entry));
+        plana::core::WriteBytes(Bytes, 0u, plana::core::BytesOf(Header));
+        plana::core::WriteBytes(Bytes, sizeof(Header), plana::core::BytesOf(Entry));
         Bytes.resize(std::min(KeepBytes, Bytes.size()));
         return plana::test::FailureMessage(ParseAssetContainerDirectory(Bytes));
     };
