@@ -75,6 +75,11 @@ class MigrateScenesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             migrate_scenes.fog_component({"entities": [{"components": {"Environment": {"fog_profile": "nope"}}}]})
 
+    def test_ragdolls_drop_their_tuning_profile(self):
+        scene = {"entities": [{"components": {"Ragdoll": {"enabled": True, "tuning_profile": "default"}}}]}
+        migrate_scenes.rename_fields(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"Ragdoll": {"enabled": True}})
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):

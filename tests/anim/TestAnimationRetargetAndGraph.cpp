@@ -517,7 +517,8 @@ TEST_CASE(
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
-    // 2. AgentDispatcher "ragdoll" and "animation_graph" live tuning domains + entity_inspect.
+    // 2. AgentDispatcher: the ragdoll body values on the entity (entity_patch), the "animation_graph" live tuning
+    // domain, entity_inspect.
     agent::AgentDispatcher Dispatcher(Engine);
     const core::Json EntityInspect = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -816,25 +817,22 @@ TEST_CASE(
         {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(AllResponse.Contains("result"));
-    CHECK(AllResponse["result"].Contains("ragdoll"));
+    CHECK_FALSE(AllResponse["result"].Contains("ragdoll"));
     CHECK(AllResponse["result"].Contains("animation_graph"));
 
-    const core::Json BadRagdollPatch = Dispatcher.ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 2},
-        {"method", "tuning_patch"},
-        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", -20.0f}}}}},
-    });
-    CHECK(BadRagdollPatch.Contains("error"));
-
-    const core::Json GoodRagdollPatch = Dispatcher.ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 3},
-        {"method", "tuning_patch"},
-        {"params", {{"domain", "ragdoll"}, {"patch", {{"total_mass_kg", 84.0f}}}}},
-    });
-    REQUIRE(GoodRagdollPatch.Contains("result"));
-    CHECK(Engine.GetPhysicsWorld().GetRagdollTuning().GetProfile("default"_id).TotalMassKg == Catch::Approx(84.0f));
+    const auto PatchHeroRagdoll = [&](f32 TotalMassKg) {
+        return Dispatcher.ExecuteRequest({
+            {"jsonrpc", "2.0"},
+            {"id", 2},
+            {"method", "entity_patch"},
+            {"params",
+             {{"uuid", WorldRef.GetUuid(Hero).ToString()},
+              {"components", {{"Ragdoll", {{"total_mass_kg", TotalMassKg}}}}}}},
+        });
+    };
+    CHECK(PatchHeroRagdoll(-20.0f).Contains("error"));
+    REQUIRE(PatchHeroRagdoll(84.0f).Contains("result"));
+    CHECK(WorldRef.TryGet<physics::RagdollComponent>(Hero)->TotalMassKg == Catch::Approx(84.0f));
 
     const core::Json GoodAnimationPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

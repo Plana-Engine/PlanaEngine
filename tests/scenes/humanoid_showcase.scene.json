@@ -252,8 +252,7 @@
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,
-          "enabled": true,
-          "tuning_profile": "default"
+          "enabled": true
         },
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
@@ -303,8 +302,7 @@
         },
         "Ragdoll": {
           "auto_recover_when_settled": true,
-          "enabled": true,
-          "tuning_profile": "default"
+          "enabled": true
         },
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/ual_mannequin/avatar",

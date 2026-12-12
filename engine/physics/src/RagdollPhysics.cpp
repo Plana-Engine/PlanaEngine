@@ -215,7 +215,7 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
     },
 }};
 
-[[nodiscard]] f32 GetLimbRadius(const RagdollTuningParams& Tuning, usize PartIndex) noexcept {
+[[nodiscard]] f32 GetLimbRadius(const RagdollComponent& Tuning, usize PartIndex) noexcept {
     switch (PartIndex) {
         case 0:
             return Tuning.PelvisRadiusM;
@@ -291,81 +291,6 @@ constexpr std::array<RagdollPartBlueprint, RagdollLimbCount> RagdollBlueprints =
 
 }  // namespace
 
-const core::TypeDescriptor& RagdollTuningParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<RagdollTuningParams>(
-            "RagdollTuningParams",
-            "Declarative Jolt Ragdoll limb dimensions, SwingTwist/Hinge joint limits, and settle "
-            "thresholds."
-        )
-            .Field("TotalMassKg", &RagdollTuningParams::TotalMassKg)
-            .AtLeast(10.0)
-            .Field("LinearDamping", &RagdollTuningParams::LinearDamping)
-            .AtLeast(0.0)
-            .Field("AngularDamping", &RagdollTuningParams::AngularDamping)
-            .AtLeast(0.0)
-            .Field("Friction", &RagdollTuningParams::Friction)
-            .AtLeast(0.0)
-            .Field("Restitution", &RagdollTuningParams::Restitution)
-            .Range(0.0, 1.0)
-            .Field("JointMaxFrictionTorqueNm", &RagdollTuningParams::JointMaxFrictionTorqueNm)
-            .AtLeast(0.0)
-            .Field("PelvisRadiusM", &RagdollTuningParams::PelvisRadiusM)
-            .AtLeast(0.03)
-            .Field("TorsoRadiusM", &RagdollTuningParams::TorsoRadiusM)
-            .AtLeast(0.03)
-            .Field("HeadRadiusM", &RagdollTuningParams::HeadRadiusM)
-            .AtLeast(0.03)
-            .Field("UpperArmRadiusM", &RagdollTuningParams::UpperArmRadiusM)
-            .AtLeast(0.02)
-            .Field("LowerArmRadiusM", &RagdollTuningParams::LowerArmRadiusM)
-            .AtLeast(0.02)
-            .Field("UpperLegRadiusM", &RagdollTuningParams::UpperLegRadiusM)
-            .AtLeast(0.02)
-            .Field("LowerLegRadiusM", &RagdollTuningParams::LowerLegRadiusM)
-            .AtLeast(0.02)
-            .Field("SpineConeDeg", &RagdollTuningParams::SpineConeDeg)
-            .Range(5.0, 120.0)
-            .Field("SpineTwistDeg", &RagdollTuningParams::SpineTwistDeg)
-            .Range(2.0, 90.0)
-            .Field("NeckConeDeg", &RagdollTuningParams::NeckConeDeg)
-            .Range(5.0, 120.0)
-            .Field("NeckTwistDeg", &RagdollTuningParams::NeckTwistDeg)
-            .Range(2.0, 90.0)
-            .Field("ShoulderConeDeg", &RagdollTuningParams::ShoulderConeDeg)
-            .Range(5.0, 120.0)
-            .Field("ShoulderTwistDeg", &RagdollTuningParams::ShoulderTwistDeg)
-            .Range(2.0, 90.0)
-            .Field("ElbowMaxBendDeg", &RagdollTuningParams::ElbowMaxBendDeg)
-            .Range(15.0, 160.0)
-            .Field("HipConeDeg", &RagdollTuningParams::HipConeDeg)
-            .Range(5.0, 120.0)
-            .Field("HipTwistDeg", &RagdollTuningParams::HipTwistDeg)
-            .Range(2.0, 90.0)
-            .Field("KneeMaxBendDeg", &RagdollTuningParams::KneeMaxBendDeg)
-            .Range(15.0, 160.0)
-            .Field("HingeMinAngleDeg", &RagdollTuningParams::HingeMinAngleDeg)
-            .Range(-20.0, 0.0)
-            .Field("HingeFrictionScale", &RagdollTuningParams::HingeFrictionScale)
-            .Range(0.0, 2.0)
-            .Field("TorsoImpulseFraction", &RagdollTuningParams::TorsoImpulseFraction)
-            .Range(0.0, 1.0)
-            .Field("FallbackGroundOffsetM", &RagdollTuningParams::FallbackGroundOffsetM)
-            .AtLeast(0.0)
-            .Field("MinActiveDurationSec", &RagdollTuningParams::MinActiveDurationSec)
-            .AtLeast(0.1)
-            .Field("SettleLinearSpeedMps", &RagdollTuningParams::SettleLinearSpeedMps)
-            .AtLeast(0.05)
-            .Field("SettleAngularSpeedRad", &RagdollTuningParams::SettleAngularSpeedRad)
-            .AtLeast(0.1)
-            .Field("SettleRequiredDurationSec", &RagdollTuningParams::SettleRequiredDurationSec)
-            .AtLeast(0.05)
-            .Field("GetUpDurationSec", &RagdollTuningParams::GetUpDurationSec)
-            .AtLeast(0.1)
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& RagdollComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollComponent>(
@@ -374,8 +299,71 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
         )
             .MarkRootOnly()
             .Field("Enabled", &RagdollComponent::Enabled)
-            .Field("TuningProfile", &RagdollComponent::TuningProfile)
             .Field("AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
+            .Field("TotalMassKg", &RagdollComponent::TotalMassKg)
+            .AtLeast(10.0)
+            .Field("LinearDamping", &RagdollComponent::LinearDamping)
+            .AtLeast(0.0)
+            .Field("AngularDamping", &RagdollComponent::AngularDamping)
+            .AtLeast(0.0)
+            .Field("Friction", &RagdollComponent::Friction)
+            .AtLeast(0.0)
+            .Field("Restitution", &RagdollComponent::Restitution)
+            .Range(0.0, 1.0)
+            .Field("JointMaxFrictionTorqueNm", &RagdollComponent::JointMaxFrictionTorqueNm)
+            .AtLeast(0.0)
+            .Field("PelvisRadiusM", &RagdollComponent::PelvisRadiusM)
+            .AtLeast(0.03)
+            .Field("TorsoRadiusM", &RagdollComponent::TorsoRadiusM)
+            .AtLeast(0.03)
+            .Field("HeadRadiusM", &RagdollComponent::HeadRadiusM)
+            .AtLeast(0.03)
+            .Field("UpperArmRadiusM", &RagdollComponent::UpperArmRadiusM)
+            .AtLeast(0.02)
+            .Field("LowerArmRadiusM", &RagdollComponent::LowerArmRadiusM)
+            .AtLeast(0.02)
+            .Field("UpperLegRadiusM", &RagdollComponent::UpperLegRadiusM)
+            .AtLeast(0.02)
+            .Field("LowerLegRadiusM", &RagdollComponent::LowerLegRadiusM)
+            .AtLeast(0.02)
+            .Field("SpineConeDeg", &RagdollComponent::SpineConeDeg)
+            .Range(5.0, 120.0)
+            .Field("SpineTwistDeg", &RagdollComponent::SpineTwistDeg)
+            .Range(2.0, 90.0)
+            .Field("NeckConeDeg", &RagdollComponent::NeckConeDeg)
+            .Range(5.0, 120.0)
+            .Field("NeckTwistDeg", &RagdollComponent::NeckTwistDeg)
+            .Range(2.0, 90.0)
+            .Field("ShoulderConeDeg", &RagdollComponent::ShoulderConeDeg)
+            .Range(5.0, 120.0)
+            .Field("ShoulderTwistDeg", &RagdollComponent::ShoulderTwistDeg)
+            .Range(2.0, 90.0)
+            .Field("ElbowMaxBendDeg", &RagdollComponent::ElbowMaxBendDeg)
+            .Range(15.0, 160.0)
+            .Field("HipConeDeg", &RagdollComponent::HipConeDeg)
+            .Range(5.0, 120.0)
+            .Field("HipTwistDeg", &RagdollComponent::HipTwistDeg)
+            .Range(2.0, 90.0)
+            .Field("KneeMaxBendDeg", &RagdollComponent::KneeMaxBendDeg)
+            .Range(15.0, 160.0)
+            .Field("HingeMinAngleDeg", &RagdollComponent::HingeMinAngleDeg)
+            .Range(-20.0, 0.0)
+            .Field("HingeFrictionScale", &RagdollComponent::HingeFrictionScale)
+            .Range(0.0, 2.0)
+            .Field("TorsoImpulseFraction", &RagdollComponent::TorsoImpulseFraction)
+            .Range(0.0, 1.0)
+            .Field("FallbackGroundOffsetM", &RagdollComponent::FallbackGroundOffsetM)
+            .AtLeast(0.0)
+            .Field("MinActiveDurationSec", &RagdollComponent::MinActiveDurationSec)
+            .AtLeast(0.1)
+            .Field("SettleLinearSpeedMps", &RagdollComponent::SettleLinearSpeedMps)
+            .AtLeast(0.05)
+            .Field("SettleAngularSpeedRad", &RagdollComponent::SettleAngularSpeedRad)
+            .AtLeast(0.1)
+            .Field("SettleRequiredDurationSec", &RagdollComponent::SettleRequiredDurationSec)
+            .AtLeast(0.05)
+            .Field("GetUpDurationSec", &RagdollComponent::GetUpDurationSec)
+            .AtLeast(0.1)
             .Build();
     return Descriptor;
 }
@@ -396,12 +384,6 @@ const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
             .Field("CurrentBoundsRadiusM", &RagdollRuntimeComponent::CurrentBoundsRadiusM, TelemetryFlags)
             .Build();
     return Descriptor;
-}
-
-core::Result<void> RagdollTuningTraits::Validate(const Params& Candidate) {
-    // Every bound is a single-field .Range / .AtLeast declaration above; no relations between fields to check.
-    (void)Candidate;
-    return {};
 }
 
 void DestroyTrackedRagdoll(JoltSimulationState& Sim, world::EntityId Entity) {
@@ -450,8 +432,8 @@ bool PhysicsWorld::ActivateRagdoll(
     JoltSimulationState& Sim = *Impl->Sim;
     DestroyTrackedRagdoll(Sim, Entity);
 
-    const core::StringId ProfileName = (Ragdoll != nullptr) ? Ragdoll->TuningProfile : world::DefaultTuningProfile;
-    const RagdollTuningParams& Tuning = Impl->RagdollTuning.GetProfile(ProfileName);
+    // An entity without a Ragdoll component falls with the component's default body.
+    const RagdollComponent Tuning = Ragdoll != nullptr ? *Ragdoll : RagdollComponent{};
     const core::WorldPosition64 EntityOrigin = Transform->Position;
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
@@ -464,9 +446,7 @@ bool PhysicsWorld::ActivateRagdoll(
     auto Record = std::make_unique<TrackedRagdollRecord>();
     Record->Entity = Entity;
     Record->GroupId = Sim.NextRagdollGroupId++;
-    Record->ProfileName = ProfileName;
     Record->ActiveTuning = Tuning;
-    Record->AppliedTuningRevision = Impl->RagdollTuning.GetRevision();
     Record->ReferenceHipsHeightM = (Avatar != nullptr && Avatar->ReferenceHipsHeightM > 0.15f)
         ? (Avatar->ReferenceHipsHeightM * AbsoluteScale.y)
         : (0.94f * AbsoluteScale.y);
@@ -802,7 +782,6 @@ std::span<const RagdollLimbPose> PhysicsWorld::FindRagdollLimbPoses(world::Entit
 
 void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
-    PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     RagdollSourceWorld TargetWorld,
     f64 FixedDeltaSec
@@ -846,7 +825,6 @@ void SyncRagdollsFromWorld(
         }
     }
 
-    const u64 StoreRevision = State.RagdollTuning.GetRevision();
     TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>([&](world::EntityId Entity,
                                                                     const RagdollComponent& Ragdoll,
                                                                     RagdollRuntimeComponent& RagdollRun) {
@@ -868,12 +846,10 @@ void SyncRagdollsFromWorld(
         const auto ActiveIt = Sim.RagdollsByEntity.find(Entity);
         if (ActiveIt != Sim.RagdollsByEntity.end() && ActiveIt->second != nullptr) {
             TrackedRagdollRecord& Record = *ActiveIt->second;
-            if (Record.AppliedTuningRevision != StoreRevision || Record.ProfileName != Ragdoll.TuningProfile) {
-                Record.ProfileName = Ragdoll.TuningProfile;
-                Record.ActiveTuning = State.RagdollTuning.GetProfile(Record.ProfileName);
-                Record.AppliedTuningRevision = StoreRevision;
+            if (Record.ActiveTuning != Ragdoll) {
+                Record.ActiveTuning = Ragdoll;
                 if (Record.RagdollInstance != nullptr) {
-                    const RagdollTuningParams& T = Record.ActiveTuning;
+                    const RagdollComponent& T = Record.ActiveTuning;
                     JPH::Ragdoll& Instance = *Record.RagdollInstance;
                     for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
                         const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
@@ -904,7 +880,7 @@ void SyncRagdollsFromWorld(
         } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
             RagdollRun.ActiveTimerSec = std::max(0.0f, RagdollRun.ActiveTimerSec - DeltaSec);
             RagdollRun.RecoveryTimerSec += DeltaSec;
-            const f32 GetUpDuration = State.RagdollTuning.GetProfile(Ragdoll.TuningProfile).GetUpDurationSec;
+            const f32 GetUpDuration = Ragdoll.GetUpDurationSec;
             if (RagdollRun.RecoveryTimerSec >= GetUpDuration) {
                 RagdollRun.State = RagdollState::Inactive;
                 RagdollRun.RecoveryTimerSec = 0.0f;
@@ -1124,7 +1100,6 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* O
         }
         Array.PushBack({
             {"entity_index", Record.Entity.Index},
-            {"profile", Record.ProfileName.GetText()},
             {"group_id", Record.GroupId},
             {"state", StateString},
             {"active_timer_sec", ActiveSec},
@@ -1135,5 +1110,3 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* O
 }
 
 }  // namespace plana::physics
-
-template class plana::world::ProfileTuningStore<plana::physics::RagdollTuningTraits>;
