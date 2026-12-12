@@ -56,7 +56,11 @@ TEST_CASE("A child process that cannot start says why", "[platform][process]") {
 TEST_CASE("A detached process gets this process's standard handles and no other", "[platform][process]") {
     // An inheritable pipe stands for any handle this process holds (an agent server's listen socket): a child that
     // inherited the write end would keep the pipe open while it runs.
-    SECURITY_ATTRIBUTES Inheritable{.nLength = sizeof(SECURITY_ATTRIBUTES), .lpSecurityDescriptor = nullptr, .bInheritHandle = TRUE};
+    SECURITY_ATTRIBUTES Inheritable{
+        .nLength = sizeof(SECURITY_ATTRIBUTES),
+        .lpSecurityDescriptor = nullptr,
+        .bInheritHandle = TRUE
+    };
     HANDLE ReadEnd = nullptr;
     HANDLE WriteEnd = nullptr;
     REQUIRE(CreatePipe(&ReadEnd, &WriteEnd, &Inheritable, 0) != FALSE);
@@ -65,7 +69,10 @@ TEST_CASE("A detached process gets this process's standard handles and no other"
     REQUIRE(std::filesystem::exists(Command));
     // Lives about four seconds, longer than the check below takes.
     const core::Result<void> Launched = platform::LaunchDetachedProcess(
-        platform::ProcessLaunchRequest{.ExecutablePath = Command.string(), .Arguments = {"/c", "ping -n 5 127.0.0.1 >nul"}}
+        platform::ProcessLaunchRequest{
+            .ExecutablePath = Command.string(),
+            .Arguments = {"/c", "ping -n 5 127.0.0.1 >nul"}
+        }
     );
     REQUIRE(Launched);
 
