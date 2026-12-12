@@ -39,7 +39,7 @@ flowchart TB
 
     classDef done fill:#d9f2e3,stroke:#2e8b57,color:#1b4d33
     classDef stage fill:#fff1c9,stroke:#c99a06,color:#5c4500,font-weight:bold
-    class M0,M11,M12,S1,S2 done
+    class M0,M9,M10,M11,M12,S1,S2 done
     class S3,S4,S5 stage
 ```
 
@@ -83,7 +83,7 @@ flowchart TB
 
 ---
 
-## 완료된 마일스톤 (M0~M8, M11, M12, Stage 1, Stage 2)
+## 완료된 마일스톤 (M0~M12, Stage 1, Stage 2)
 아래는 완료 기록의 요약입니다.
 각 모듈의 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)의 해당 모듈 절, 현재 동작은 코드가 기준이고, 자세한 경과는 git 기록에 있습니다.
 
@@ -124,6 +124,20 @@ flowchart TB
 - 과정에서 화면 공간 AO(GTAO)와 태양 접촉 그림자를 넣었고, SpringBone 떨림·치마 관통을 줄였습니다.
 - **이후 마일스톤 반영 후보**: 캐릭터 키에 맞춘 VMD 카메라 크기 보정(M22), MMD 스피어·툰 텍스처 변환과 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기(에셋 파이프라인).
 
+### M9: Play-time Development (완료)
+- 게임을 플레이하다가 멈추지 않고 그 자리에서 고치는 작업 방식: DevTools를 열면 사용자의 로컬 AI 코딩 에이전트(Claude Code, Codex, Gemini CLI, `ai_chat/agents.json`의 ACP 에이전트)와 Agent Client Protocol로 연결된 AI 채팅 창이 뜹니다.
+  엔진은 LLM을 직접 부르지 않고 API 키를 다루지 않으며, 에이전트는 엔진 MCP 브리지로 실행 중인 게임을, 자기 도구로 코드를 고칩니다.
+- 채팅의 권한 선택지 버튼, AI가 C++를 고친 뒤 `engine_rebuild_restart`로 같은 씬·같은 대화로 돌아오는 재빌드 후 재시작(실패하면 이전 실행 파일과 빌드 오류), 가짜 ACP 에이전트로 CI에서 도는 회귀 테스트.
+- 플레이 중 고치기 도구: `log_read`, AI 답변 하나 되돌리기(`Undo`), 느리게·빨리 감기(`sim_set_speed`), 입력 기록과 재생(`replay_save`/`replay_play`), Visualization mode 22종, 오프라인 영상 출력(`plana --write-movie`), AI 직접 플레이 경로(`IGameModule::Inspect()`, `sim_step`의 액션 입력과 `observe`).
+  설계는 ARCHITECTURE 3.6 "DevTools AI 채팅"·"오프라인 영상 출력"·"AI 직접 플레이 경로", 3.2 "Visualization mode".
+
+### M10: Locomotion Animation (완료)
+- 표준 마네킹 이동 애니메이션 세 단계: 클립 데이터(100STYLE 캡처, 사람 보행 수치로 만든 걷기·달리기, 점프 핵심 자세), 보정(관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충), 모션 매칭(`motion_matching`·`motion_matching_o3de` 프로필, CMU 세 단계 점프).
+  저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0, O3DE MotionMatching Gem 샘플 Apache-2.0 OR MIT); 클립별 출처는 `scripts/humanoid_clip_sources.json`.
+- **(확정) 플레이어 기본 방식**: 블렌드 공간(`default` 프로필)이고, 모션 매칭 프로필과 `hybrid_o3de` 프로필(걸음엔 블렌드 공간, 출발·정지·회전엔 모션 매칭)은 실험용입니다.
+- 세 단계가 발 미끄러짐·결정성 CI 테스트를 통과합니다.
+  경계는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드".
+
 ### M11: Particle System (완료)
 - 콘텐츠 루트 `particles/`의 `.particle.json` 이펙트(이미터별 `spawn`/`init`/`update`/`render` 모듈 목록, 값 표기 4종, 이름 붙은 파라미터, 노드 그래프·식 언어 없음), `ParticleEffect` 컴포넌트와 `ParticleBurstRequest`·`ParticlePlayRequest`.
   파티클 하나하나는 엔티티가 아니라 GPU 시뮬레이션·정렬 버퍼에 있는 화면 표시 전용 캐시라 결정성·저장·네트워크 대상이 아닙니다.
@@ -152,75 +166,6 @@ flowchart TB
 - AI 직접 플레이 테스트와 샘플마다 골든 이미지가 CI에서 돌고, 기준 PC Debug 빌드 약 60 FPS, Release Headless 1080p GPU 0.25~0.29ms·VRAM 최대 378MB로 성능 게이트 안입니다.
 - **미룬 것 (확정)**: 조준점은 M16 Runtime UI, 발사·충돌 효과음은 M14 게임 오디오에서 넣습니다.
   편집·제작 불편 목록 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)으로 M21·M22 범위를 다시 정합니다.
-
----
-
-## M9: Play-time Development
-**목표**: 게임을 플레이하다가 멈추지 않고 그 자리에서 고치며 개발합니다.
-중심은 DevTools를 열면 바로 AI와 연결되어 떠 있는 AI 채팅 창이고, AI가 실행 중인 게임을 보고 고치며(월드 편집·튜닝·캡처), 필요하면 C++ 코드를 고쳐 다시 빌드한 뒤 같은 대화로 이어서 작업합니다.
-사람이 코드를 직접 고치지 않는다는 전제(ARCHITECTURE 1장)를 사용자 화면까지 끌어오며, Stage 2 샘플을 이 방식으로 만들며 다듬습니다.
-
-- **AI 채팅 (확정)**
-  - **에이전트 중립 (ACP)**: 엔진은 LLM을 직접 부르지 않고 사용자의 로컬 AI 코딩 에이전트(Claude Code, Codex, Gemini CLI, `ai_chat/agents.json`에 더한 ACP 에이전트)를 자식 프로세스로 띄워 Agent Client Protocol로 대화합니다.
-    인증은 각 에이전트의 사용자 로그인이고 엔진은 API 키를 다루지 않습니다.
-    에이전트는 엔진 MCP 브리지로 실행 중인 게임을 조작하고, 자기 도구로 코드를 고칩니다.
-  - **권한과 저장**: 에이전트가 묻는 동작은 채팅의 선택지 버튼으로 묻고, 세션 모드는 Claude Code의 Auto(권한 판단을 Claude가 맡음)를, 없으면 파일 수정을 묻지 않는 모드를 고릅니다.
-    씬 저장은 지금 규칙대로 사람의 `Ctrl+S`·"저장해" 요청으로만 합니다.
-  - **재빌드 후 재시작**: AI가 C++를 고치고 `engine_rebuild_restart`를 부르면 응답이 끝난 뒤 엔진이 종료되고, 스크립트가 증분 빌드 후 같은 씬·같은 대화로 다시 띄웁니다(실패하면 이전 실행 파일로 돌아와 빌드 오류를 대화에 넣음).
-    그동안 쌓인 사람의 메시지는 재시작 뒤에 보내고, 1분 안에 끝나지 않은 엔진은 스크립트가 멈춘 뒤 그 사실을 대화에 알립니다.
-    Fast Restart(M21) 전까지 씬은 파일 상태로 다시 시작합니다.
-- **진행**: AI 채팅의 채팅·승인·재빌드 후 재시작을 만들었고 가짜 ACP 에이전트로 CI에서 검증합니다.
-  사용자 PC에서 실행기로 연 DevTools의 AI 채팅이 Claude Code와 연결되어 답하는 것을 확인했고, 승인 버튼과 실제 재빌드 후 재시작은 Stage 2 샘플 작업에 쓰며 다듬습니다.
-  완료 조건 중 "둘 이상의 에이전트 비교"는 아직 하지 않았습니다(연결을 확인한 것은 Claude Code뿐이고, Codex·Gemini CLI로 같은 작업을 해 본 기록이 없음).
-  설계는 ARCHITECTURE 3.6 "DevTools AI 채팅".
-- **플레이 중 고치기 도구 (완료)**: 플레이 중 고치기를 돕는 장치는 이 마일스톤에 넣습니다.
-  - **엔진 로그 읽기**: AI가 `log_read`로 최근 경고·오류를 읽고, 채팅은 메시지마다 새 오류·경고 수를 알려 줍니다.
-  - **AI 답변 하나 되돌리기**: 채팅 창 `Undo` 버튼이 마지막 답변의 월드 편집(엔티티·튜닝·재질)과 코드 파일 변경을 되돌립니다.
-    시뮬레이션 진행은 남기고, C++를 되돌리면 재빌드 후 재시작합니다.
-  - **느리게·빨리 감기**: DevTools `Ctrl+-`·`Ctrl+=`(0.1~4배)과 AI의 `sim_set_speed`.
-  - **입력 기록과 재생**: 엔진은 씬이 시작된 뒤의 틱별 입력을 늘 기억합니다.
-    사람이 채팅에 "방금 이상했어"라고 쓰면 AI가 `replay_save`로 파일에 남기고 `replay_play`로 같은 장면을 다시 돌려 보며, 끝 상태가 기록과 같은지 알려 줍니다.
-    같은 파일을 회귀 테스트와 입력 대본으로도 씁니다.
-  - **Visualization mode**: 언리얼 뷰포트 뷰 모드처럼 라이팅만·와이어프레임·LOD·라이트 복잡도 등 22개 모드를 사람(DevTools `View` 메뉴·`Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`)가 함께 씁니다.
-    오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨 표시는 후보입니다.
-    설계는 ARCHITECTURE 3.2 "Visualization mode".
-  - **오프라인 영상 출력**: `plana --write-movie <DIR>`가 결정적 클럭으로 프레임마다 PNG와 정확히 맞는 소리(`audio.wav`)를 저장하고 `scripts/encode_movie.py`가 MP4로 묶습니다(Godot Movie Maker 방식).
-    화면 녹화와 달리 프레임이 빠지지 않고 GPU 없는 CI에서도 확인 영상을 만듭니다.
-    설계는 ARCHITECTURE 3.6 "오프라인 영상 출력".
-  - **AI 직접 플레이 경로**: 게임 규칙 상태 보기(`IGameModule::Inspect()`), `sim_step`의 액션 이름 입력과 `observe`.
-    설계는 ARCHITECTURE 3.6 "AI 직접 플레이 경로".
-  - 설계는 ARCHITECTURE 3.6 "DevTools AI 채팅".
-    더 필요한 장치는 실사용 점검에서 정합니다.
-- **완료 조건 밖 후보: 엔진 내장 실시간 녹화 (`plana::agent`, `plana::render`, `plana::audio`)**: 지금은 `scripts/record_realtime.ps1`이 ffmpeg 화면 캡처 + WASAPI 루프백으로 녹화하고 엔진 끊김과 녹화기 드롭을 구분합니다(Windows 전용, 외부 ffmpeg 필요).
-  원격 확인 요청이 계속 잦으면 엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 `record.start`/`record.stop` 명령으로 옮깁니다.
-- **완료 조건 (Exit Criteria)**
-  - 창 모드 DevTools를 열면 AI 채팅 창이 에이전트와 연결된 채 보이고, 입력 → AI 답이 흘러나오며 표시되고, AI가 MCP 도구로 바꾼 값이 다음 프레임 화면에 반영됨(사용자 손 확인 + 녹화 클립)
-  - 실제 에이전트 대신 정해진 응답을 내는 가짜 ACP 에이전트로 채팅의 메시지 해석·도구 호출 표시·중지·권한 질문·이어 하기를 검사하는 Headless 회귀 테스트 통과(CI에는 AI 로그인 불필요)
-  - 재빌드 후 재시작: 성공하면 같은 씬·같은 대화로 돌아오고, 실패하면 이전 exe로 돌아와 빌드 오류가 대화에 들어가는 흐름을 가짜 빌드 명령으로 검사하는 회귀 테스트 통과
-  - 고른 에이전트가 설치되지 않았거나 로그인하지 않았으면 채팅 패널에 설치·로그인 안내가 뜨고 게임은 그대로 동작
-  - Claude Code·Codex·Gemini CLI 중 둘 이상으로 같은 작업(MCP로 값 바꾸기, C++ 수정 후 재빌드)을 해 보고 차이를 기록(사용자 손 확인)
-
----
-
-## M10: Locomotion Animation
-**목표**: 표준 마네킹의 이동 애니메이션을 AAA 게임 수준(실제 모션 캡처, 끊김 없는 전환, 발 미끄러짐 없음, 입력에 맞춘 모션 매칭)으로 올립니다.
-경계는 ARCHITECTURE의 `plana::anim`과 "표준 휴머노이드"에 있습니다.
-
-- **데이터 (확정)**: 저장소에는 재배포 가능한 모션 캡처만 넣습니다(100STYLE CC BY 4.0, Quaternius UAL CC0, O3DE MotionMatching Gem 샘플 Apache-2.0 OR MIT).
-  LaFAN1·Bandai Namco·Mixamo처럼 비상업·재배포 금지 데이터는 쓰지 않습니다.
-- **1단계 클립 데이터**: 대기·좌우·뒤로·뒤로 돌기는 100STYLE 캡처(`scripts/retarget_humanoid_clips.py`), 앞으로 걷기·달리기는 실제 사람의 보행 수치로 만든 클립(`scripts/author_gait_clips.py`), 점프는 핵심 자세 클립(`scripts/author_jump_clips.py`)이고, 기본 속도는 걷기 1.6 m/s, 질주 4.0 m/s입니다.
-  클립별 출처는 `scripts/humanoid_clip_sources.json`과 `content/models/mpfb2_human/LICENSE.txt`.
-- **2단계 보정**: 관성화 전환, 발 고정, 가속 기울기, 보폭 워핑, 착지 완충.
-- **3단계 모션 매칭**: 애니메이션 그래프 `motion_matching` 프로필(100STYLE 원본 테이크와 좌우 반전 사본, 속도 변형)으로 궤적 예측 + 특징 탐색 재생.
-  `motion_matching_o3de` 프로필은 보정 없이 100STYLE Neutral 원본 테이크 8개와 반전 사본을 쓰고, CMU 질주 테이크와 O3DE 회전 테이크로 빈 곳만 메웁니다(O3DE 회전 테이크는 90° 넘게 돌 때만 탐색, `motion_matching.turn_clips`).
-  점프는 도약·공중·착지 세 단계를 CMU 한 테이크씩에서 가져옵니다(제자리 13_41, 달리기 16_09; 공중 자세는 올라가고 내려가는 속도로 고름, `states.Jumping.air_clip`·`land_clip`).
-  캐릭터 튜닝 `motion_matching_o3de` 프로필(걷기 1.25 m/s, 질주 2.2 m/s, 몸을 먼저 돌린 뒤 가속)과 함께 씁니다.
-- **플레이어 기본 방식 (확정)**: 블렌드 공간(`default` 프로필)이고, 모션 매칭(`motion_matching` 프로필)은 실험용으로 둡니다.
-- **하이브리드 `hybrid_o3de` 프로필**: 예측 경로가 꾸준한 걸음(출발·정지·회전 없음)을 이어 가는 동안은 블렌드 공간이, 출발·정지·회전은 O3DE 모션 매칭이 재생하고, 바뀔 때마다 관성화로 넘어갑니다(`motion_matching.steady_gait_*`).
-  기본 방식으로 바꿀지는 비교 영상을 보고 정합니다.
-- **완료 조건 밖 후보: 소울라이크 락온 이동을 모션 매칭으로**: 평지 이동 다음 단계입니다.
-  모션 매칭이 이동 방향과 따로 바라볼 방향을 받고, 락온 카메라와 대상 고르기(게임플레이)를 더하고, 달리기 속도의 옆걸음·뒷걸음 모션 캡처를 확보합니다(직접 촬영이나 다른 출처, 지금은 걷기 속도의 `StrafeLeft`·`StrafeRight`·`WalkBack`과 O3DE 걷기 구간뿐).
-- **완료 기준**: 세 단계가 CI 테스트(발 미끄러짐, 결정성)를 통과합니다.
 
 ---
 
@@ -577,7 +522,8 @@ flowchart TB
     피해·체력 같은 규칙은 게임 모듈에 둡니다.
   - **지연 보정**: 서버가 쏜 순간의 클라이언트 화면 기준으로 판정하도록 과거 위치를 되돌려 확인합니다(M21 틱 스냅샷 재사용).
   - **피격 반응과 여러 적**: 피격 반응 애니메이션, 여러 적 NPC가 함께 싸우는 M15 AI 확장(공격·포위·후퇴).
-- **완료 조건 밖 후보**: 락온(M10 후보 "소울라이크 락온 이동"), 체력·탄약 HUD(M16).
+- **완료 조건 밖 후보**: 체력·탄약 HUD(M16).
+  소울라이크 락온 이동을 모션 매칭으로: 모션 매칭이 이동 방향과 따로 바라볼 방향을 받고, 락온 카메라와 대상 고르기(게임플레이)를 더하고, 달리기 속도의 옆걸음·뒷걸음 모션 캡처를 확보합니다(지금은 걷기 속도의 `StrafeLeft`·`StrafeRight`·`WalkBack`과 O3DE 걷기 구간뿐).
 - **완료 조건 밖 후보: GPU 스킨 캐시 (`plana::render`, 적 여러 명이 한 화면에 나오기 전에 측정 후 판단)**: 지금은 정점 셰이더가 포워드·외곽선·깊이 프리패스·그림자 캐스케이드마다 스키닝과 모프를 다시 계산합니다.
   패스별 GPU 타임스탬프로 정점 비용을 재고, 크면 컴퓨트로 프레임에 한 번 변형한 버퍼(이전 프레임 결과 포함)를 모든 패스가 읽게 합니다(UE GPU Skin Cache, Godot 4 컴퓨트 스켈레톤).
 - **완료 조건 (Exit Criteria)**
@@ -720,6 +666,16 @@ M26 스트리밍의 고속 주행 검증도 이 차량으로 합니다.
   **착수 조건**: 게임플레이 코드가 늘어 C++ 재빌드 시간이 Fast Restart를 방해하거나, AI 없이 콘텐츠를 직접 짜는 사람이 합류할 때.
   **지금 지킬 준비 원칙**: 게임플레이 로직은 ECS 컴포넌트와 공개 쿼리·`gameplay::*` 공개 API만 씁니다(AGENTS.md 규칙 `multiplayer-ready`와 같은 경계).
   그래야 나중에 같은 표면에 C# 바인딩만 붙이면 됩니다.
+- **AI 채팅 에이전트 비교**: Claude Code·Codex·Gemini CLI 중 둘 이상으로 같은 작업(MCP로 값 바꾸기, C++ 수정 후 재빌드)을 해 보고 차이를 기록합니다(사용자 손 확인).
+  연결을 확인한 것은 Claude Code뿐입니다.
+  **착수 조건**: Claude Code 말고 다른 에이전트로 작업할 때.
+- **엔진 내장 실시간 녹화**: 지금은 `scripts/record_realtime.ps1`이 ffmpeg 화면 캡처 + WASAPI 루프백으로 녹화합니다(Windows 전용, 외부 ffmpeg 필요).
+  엔진이 스왑체인과 믹서 출력을 직접 인코딩하는 `record.start`/`record.stop` 명령으로 옮깁니다.
+  **착수 조건**: 원격 확인 요청이 계속 잦을 때.
+- **Visualization mode 더하기**: 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨 표시.
+  **착수 조건**: 그 문제를 찾아야 하는 일이 생길 때.
+- **`hybrid_o3de`를 플레이어 기본 방식으로**: 걸음엔 블렌드 공간, 출발·정지·회전엔 O3DE 모션 매칭을 쓰는 하이브리드 프로필을 기본으로 바꿀지 정합니다.
+  **착수 조건**: 사용자가 비교 영상을 보고 고를 때.
 - **게임 시스템 묶음**: 게임이 순서 있는 시스템 묶음을 정의하고 묶음 단위 실행 조건을 거는 기능(Bevy `SystemSet`의 `chain` + `run_if`).
   지금은 시스템마다 `After`/`Before`와 상태를 적는 길이 있어, 묶음을 더하면 시스템 순서를 정하는 두 번째 길이 생기므로 두지 않습니다.
   **착수 조건**: 게임 코드에서 같은 단계·순서·상태 지정이 여러 시스템에 거듭 나타날 때.
