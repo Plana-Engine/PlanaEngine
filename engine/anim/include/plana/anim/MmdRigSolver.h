@@ -33,7 +33,7 @@ struct MmdSolveStats {
     f32 MaxIkErrorM = 0.0f;
 };
 
-// IkEnabled: one entry per Skeleton.MmdRig.IkChains (0 = chain off, as VMD IK keys switch it); empty = all on.
+// IkEnabled: exactly one entry per Skeleton.MmdRig.IkChains (0 = chain off, as VMD IK keys switch it).
 // Poses must hold Skeleton.Joints.size() entries.
 void SolveMmdRig(
     const asset::SkeletonAssetData& Skeleton,

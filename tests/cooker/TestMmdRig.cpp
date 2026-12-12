@@ -31,6 +31,8 @@ constexpr u32 Ankle = 3;
 constexpr u32 LegIk = 4;
 constexpr u32 HipTwist = 5;
 constexpr u32 RootFollower = 6;
+// The leg's one IK chain switched on.
+constexpr std::array<u8, 1> IkOn{1u};
 
 // Root at the origin, a 0.45 m thigh and 0.40 m shin hanging from a hip at 0.9 m, the leg IK bone (child of the
 // root) at the ankle, a half-strength rotation follower of the hip and a full translation follower of the root.
@@ -115,7 +117,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
 
     anim::MmdSolveScratch Scratch{};
     anim::MmdSolveStats Stats{};
-    anim::SolveMmdRig(Skeleton, {}, Poses, Scratch, &Stats);
+    anim::SolveMmdRig(Skeleton, IkOn, Poses, Scratch, &Stats);
     CHECK(Stats.IkChainsSolved == 1u);
     CHECK(Stats.IkChainsDisabled == 0u);
     INFO("IK error " << Stats.MaxIkErrorM);
@@ -134,7 +136,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
         std::vector<anim::JointLocalTransform> Again = BindPose(Skeleton);
         Again[LegIk].Translation = Goal;
         anim::MmdSolveScratch OtherScratch{};
-        anim::SolveMmdRig(Skeleton, {}, Again, OtherScratch);
+        anim::SolveMmdRig(Skeleton, IkOn, Again, OtherScratch);
         REQUIRE(Again.size() == Poses.size());
         CHECK(std::memcmp(Again.data(), Poses.data(), Poses.size() * sizeof(anim::JointLocalTransform)) == 0);
     }
@@ -142,7 +144,7 @@ TEST_CASE("MMD leg IK pulls the ankle onto the IK bone with the knee bending ins
     SECTION("a goal out of reach stretches the leg toward it") {
         std::vector<anim::JointLocalTransform> Far = BindPose(Skeleton);
         Far[LegIk].Translation = {0.0f, -1.0f, 0.6f};
-        anim::SolveMmdRig(Skeleton, {}, Far, Scratch, &Stats);
+        anim::SolveMmdRig(Skeleton, IkOn, Far, Scratch, &Stats);
         const core::Vec3 Ankle3 = ModelPosition(Skeleton, Far, Ankle);
         const core::Vec3 HipPosition = ModelPosition(Skeleton, Far, Hip);
         CHECK(glm::distance(Ankle3, HipPosition) > 0.84f);

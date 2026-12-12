@@ -207,6 +207,7 @@ void SampleClipRetargeted(
         return;
     }
 
+    Scratch.SampledRetargetedClip = true;
     // 1. Sample clip onto its authoring SourceSkeleton and evaluate source model-space FK.
     SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSec, Looping, Scratch.SourceLocalPose);
     ComputeModelMatricesScratch(

@@ -6,6 +6,7 @@
 #include <span>
 
 #include "plana/anim/ClipChannels.h"
+#include "plana/core/Assert.h"
 
 namespace plana::anim {
 
@@ -231,6 +232,12 @@ void SolveMmdRig(
         return;
     }
 
+    PLANA_ASSERT(
+        IkEnabled.size() == Rig.IkChains.size(),
+        "SolveMmdRig needs one IK on / off entry per chain ({} given for {} chains)",
+        IkEnabled.size(),
+        Rig.IkChains.size()
+    );
     Scratch.BaseRotation.resize(JointCount);
     Scratch.AppendRotation.assign(JointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.AppendTranslation.assign(JointCount, core::Vec3{0.0f, 0.0f, 0.0f});
@@ -256,7 +263,7 @@ void SolveMmdRig(
         }
         if (const i32 ChainIndex = Scratch.ChainOf[Joint]; ChainIndex >= 0) {
             const auto ChainU = static_cast<usize>(ChainIndex);
-            if (ChainU < IkEnabled.size() && IkEnabled[ChainU] == 0u) {
+            if (IkEnabled[ChainU] == 0u) {
                 ++Stats.IkChainsDisabled;
                 continue;
             }

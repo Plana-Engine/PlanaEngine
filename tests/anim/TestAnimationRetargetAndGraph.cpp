@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -940,4 +941,144 @@ TEST_CASE(
 
     Rebuilt.Shutdown();
     Reference.Shutdown();
+}
+
+TEST_CASE(
+    "A clip retargeted onto an MMD skeleton keeps its legs; the rig's own clip still solves IK",
+    "[anim][retarget][ik]"
+) {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    const auto Joint = [](const char* Name, i32 Parent, core::Vec3 Offset) {
+        return asset::SkeletonJointDescription{.Name = Name, .ParentIndex = Parent, .BindTranslation = Offset};
+    };
+    // Source: hips, thigh, shin, foot. Target: the same leg under an MMD root, with a leg IK bone (child of the root,
+    // at the ankle) whose chain bends the knee and turns the thigh.
+    asset::SkeletonAssetData Source{};
+    Source.ContentHash = core::Uuid{11u, 11u};
+    Source.Joints = {
+        Joint("hips", -1, {0.0f, 0.9f, 0.0f}),
+        Joint("thigh", 0, {0.1f, 0.0f, 0.0f}),
+        Joint("shin", 1, {0.0f, -0.45f, 0.0f}),
+        Joint("foot", 2, {0.0f, -0.40f, 0.0f}),
+    };
+    asset::SkeletonAssetData Target{};
+    Target.ContentHash = core::Uuid{12u, 12u};
+    Target.Joints = {
+        Joint("root", -1, {0.0f, 0.0f, 0.0f}),
+        Joint("hips", 0, {0.0f, 0.9f, 0.0f}),
+        Joint("thigh", 1, {0.1f, 0.0f, 0.0f}),
+        Joint("shin", 2, {0.0f, -0.45f, 0.0f}),
+        Joint("foot", 3, {0.0f, -0.40f, 0.0f}),
+        Joint("leg_ik", 0, {0.1f, 0.05f, 0.0f}),
+    };
+    constexpr u32 TargetThigh = 2u;
+    asset::MmdRigData& Rig = Target.MmdRig;
+    Rig.EvaluationOrder = {0u, 1u, 2u, 3u, 4u, 5u};
+    Rig.IkChains.push_back(
+        asset::MmdIkChainDescription{
+            .IkJoint = 5u,
+            .EffectorJoint = 4u,
+            .LoopCount = 40u,
+            .LimitAngle = 1.0f,
+            .Links = {
+                asset::MmdIkLinkDescription{
+                    .Joint = 3u,
+                    .HasLimit = true,
+                    .LimitMin = {0.0087f, 0.0f, 0.0f},
+                    .LimitMax = {std::numbers::pi_v<f32>, 0.0f, 0.0f},
+                },
+                asset::MmdIkLinkDescription{.Joint = TargetThigh},
+            },
+        }
+    );
+
+    const char* SourceSkeletonPath = "engine://test_mmd_retarget/source_skeleton";
+    const char* TargetSkeletonPath = "engine://test_mmd_retarget/target_skeleton";
+    (void)Assets.RegisterMemorySkeleton(SourceSkeletonPath, Source);
+    (void)Assets.RegisterMemorySkeleton(TargetSkeletonPath, Target);
+    const auto MakeAvatar = [](const char* SkeletonPath, const asset::SkeletonAssetData& Skeleton, i32 Hips) {
+        asset::HumanoidAvatarData Avatar{};
+        Avatar.SkeletonLogicalPath = SkeletonPath;
+        Avatar.ReferenceHipsHeightM = 0.9f;
+        const std::array<asset::HumanoidBoneId, 4> Bones{
+            asset::HumanoidBoneId::Hips,
+            asset::HumanoidBoneId::LeftUpperLeg,
+            asset::HumanoidBoneId::LeftLowerLeg,
+            asset::HumanoidBoneId::LeftFoot,
+        };
+        for (usize Index = 0; Index < Bones.size(); ++Index) {
+            asset::HumanoidBoneMapping& Bone = Avatar.Bones[static_cast<usize>(Bones[Index])];
+            Bone.JointIndex = Hips + static_cast<i32>(Index);
+            Bone.JointName = Skeleton.Joints[static_cast<usize>(Bone.JointIndex)].Name;
+        }
+        return Avatar;
+    };
+    Assets.RegisterMemoryAvatar("engine://test_mmd_retarget/source_avatar", MakeAvatar(SourceSkeletonPath, Source, 0));
+    Assets.RegisterMemoryAvatar("engine://test_mmd_retarget/target_avatar", MakeAvatar(TargetSkeletonPath, Target, 1));
+
+    // A forward kick of the thigh, as a clip of the source skeleton and as one cooked for the target itself.
+    const core::Quat Kick = glm::angleAxis(-0.6f, core::Vec3{1.0f, 0.0f, 0.0f});
+    const auto MakeKickClip = [&Kick](u32 ThighJoint, std::string SourceAvatarPath) {
+        asset::AnimationAssetData Clip{};
+        Clip.ClipName = "Kick";
+        Clip.SourceAvatarPath = std::move(SourceAvatarPath);
+        Clip.DurationSec = 1.0f;
+        Clip.KeyframeTimes = {0.0f, 1.0f};
+        Clip.KeyframeValues = {Kick.x, Kick.y, Kick.z, Kick.w, Kick.x, Kick.y, Kick.z, Kick.w};
+        Clip.Channels.push_back(
+            asset::AnimationChannelBinaryDescription{
+                .TargetJointIndex = ThighJoint,
+                .TargetProperty = asset::AnimationTargetProperty::Rotation,
+                .Interpolation = asset::AnimationInterpolation::Linear,
+                .SampleCount = 2u,
+                .FirstTimeIndex = 0u,
+                .FirstValueIndex = 0u,
+            }
+        );
+        return Clip;
+    };
+    (void)Assets.RegisterMemoryAnimation(
+        "engine://test_mmd_retarget/anim_Retargeted",
+        MakeKickClip(1u, "engine://test_mmd_retarget/source_avatar")
+    );
+    (void)Assets.RegisterMemoryAnimation("engine://test_mmd_retarget/anim_Own", MakeKickClip(TargetThigh, {}));
+
+    const auto ThighRotationPlaying = [&](const char* ClipPath) {
+        anim::AnimationEngine Engine;
+        world::World World;
+        anim::AnimationEngine::RegisterComponents(World);
+        const world::EntityId Entity = World.Spawn("MmdLeg");
+        World.AddOrReplace<world::TransformComponent>(Entity);
+        World.AddOrReplace<world::MeshComponent>(Entity);
+        auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+        Mesh.SkeletonAssetPath = TargetSkeletonPath;
+        Mesh.AvatarAssetPath = "engine://test_mmd_retarget/target_avatar";
+        World.AddOrReplace<anim::AnimatorComponent>(Entity);
+        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = ClipPath;
+        Engine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
+        REQUIRE(Matrices.size() == Target.Joints.size());
+        return glm::quat_cast(Matrices[TargetThigh]);
+    };
+    const auto SameRotation = [](const core::Quat& A, const core::Quat& B) {
+        return std::abs(glm::dot(A, B)) > 0.99999f;
+    };
+
+    // Retargeted: the IK bone stays at bind, so solving its chain would pull the leg straight down again.
+    CHECK(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Retargeted"), Kick));
+    // The rig's own clip (a VMD) leaves its IK chain on, as MMD does: the leg goes back to the IK bone.
+    CHECK_FALSE(SameRotation(ThighRotationPlaying("engine://test_mmd_retarget/anim_Own"), Kick));
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
 }

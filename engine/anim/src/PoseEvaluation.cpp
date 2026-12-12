@@ -148,9 +148,11 @@ void EvaluateAnimatedPose(
     State.LastBlendClips2D.clear();
     State.LastActiveClipPath.clear();
 
-    MmdIkEnabledScratch().clear();
+    // MMD IK chains run by default (MMD's own rule); a clip cooked for this skeleton switches them with its VMD IK
+    // keys, and a pose with any clip retargeted from another skeleton turns them off before solving (below).
+    MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 1u);
+    Scratch.SampledRetargetedClip = false;
     if (Item.ClipPlayer != nullptr) {
-        // VMD IK on / off keys of a clip cooked for this skeleton (not retargeted).
         if (!Skeleton.MmdRig.IkChains.empty() && Item.PlayerClip.Clip && !Item.PlayerClip.RigPair) {
             const asset::AnimationAssetData& Clip = *Item.PlayerClip.Clip;
             const f32 IkTime = ResolveClipTime(Clip, Run.CurrentTimeSec, Item.ClipPlayer->Looping);
@@ -254,8 +256,13 @@ void EvaluateAnimatedPose(
 
     ApplyUpperBodyLayer(Item, SafeDeltaSec);
 
-    // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order.
+    // MMD append bones and IK (PMX-converted skeletons only), in the rig's deform order. A retargeted pose already
+    // holds the leg rotations of its source and leaves the IK goal bones at bind: solving its chains would pull the
+    // legs onto the bind stance.
     if (!Skeleton.MmdRig.IsEmpty()) {
+        if (Scratch.SampledRetargetedClip) {
+            MmdIkEnabledScratch().assign(Skeleton.MmdRig.IkChains.size(), 0u);
+        }
         SolveMmdRig(Skeleton, MmdIkEnabledScratch(), Item.MeshRun->LocalPoses, MmdWorkerScratch(), &State.MmdStats);
     }
     Run.PoseOutput.UsesClipContacts = Run.TurnAround.Active;
