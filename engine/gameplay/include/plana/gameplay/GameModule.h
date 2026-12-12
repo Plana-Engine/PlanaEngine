@@ -22,7 +22,6 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/world/Components.h"
 #include "plana/world/EntityRef.h"
@@ -32,30 +31,7 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
-namespace plana::world {
-class TuningDomainRegistry;
-}  // namespace plana::world
-
 namespace plana::gameplay {
-
-// The part of InputActionMap game code may use: register its own contexts and pick the active one (in
-// IGameModule::OnInitialize; loading a scene keeps it). Input is read only through the PlayerInputs resource
-// (PlayerInputs::ForPlayer); loading or saving bindings and evaluating frames stay with the engine.
-class GameInputContexts {
-public:
-    GameInputContexts() = default;
-    explicit GameInputContexts(platform::InputActionMap& InMap) noexcept
-        : Map(&InMap) {}
-
-    void RegisterContext(core::StringId Name, platform::InputContextBindings Bindings);
-    [[nodiscard]] bool HasContext(core::StringId Name) const;
-    void SetActiveContext(core::StringId Name);
-    // The empty id without an input map.
-    [[nodiscard]] core::StringId GetActiveContext() const;
-
-private:
-    platform::InputActionMap* Map = nullptr;
-};
 
 // The part of PhysicsWorld game code may use: queries only (scene queries, body activity, read-only tuning). Contacts
 // are CollisionMessage messages (ReadMessages on the system's view). Commands are requests
@@ -103,16 +79,6 @@ public:
 
 private:
     physics::PhysicsWorld* World = nullptr;
-};
-
-// Non-owning engine service view exposed to IGameModule outside its systems (initialize, shutdown)
-// without creating a reverse dependency on plana::runtime (respects VerifyModuleDag.cmake). It carries no World:
-// game systems reach components only through their GameWorld, and Inspect reads a const World.
-// No file system access: game state lives in components and Tuning, never in files the game writes itself.
-struct GameModuleContext {
-    GamePhysics Physics{};
-    GameInputContexts InputContexts{};
-    world::TuningDomainRegistry* TuningRegistry = nullptr;
 };
 
 // Engine services (plana/world/EngineService.h) a game system may declare: GamePhysics only. The others (PhysicsWorld,
@@ -363,6 +329,12 @@ public:
     void RegisterGameResource() {
         Target.RegisterGameResource<ResourceType>();
     }
+    // Values the whole game shares (plana/world/TuningResource.h): game systems read them with Reads<T>; they change
+    // only through the tuning domain of the same name, loaded from game://config/<TuningName>.json.
+    template <world::TuningResource TuningType>
+    void RegisterTuning() {
+        Target.RegisterGameTuning<TuningType>();
+    }
     // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
     // A game has one state enum; registering a second is a bug.
     template <typename StateEnum>
@@ -394,15 +366,9 @@ public:
     // mounted as 'game://'.
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
-    // Called during Runtime::Initialize before initial scene deserialization.
+    // Called during Runtime::Initialize before the tuning files load and the initial scene is read.
     virtual void OnRegisterComponents(GameComponentRegistrar& Components) {
         (void)Components;
-    }
-
-    // Called once after core engine subsystems and TuningDomainRegistry are initialized.
-    [[nodiscard]] virtual bool OnInitialize(GameModuleContext& Context) {
-        (void)Context;
-        return true;
     }
 
     // Called once during Runtime::Initialize, after the engine systems are registered, to add the
@@ -417,11 +383,6 @@ public:
     // knows that components alone do not say, e.g. "player is sitting", score, mission step. Called only
     // on request, never per frame; the World is read-only. Default: an empty object.
     [[nodiscard]] virtual core::Json Inspect(const world::World& SourceWorld) const;
-
-    // Called during Runtime::Shutdown before engine subsystems tear down.
-    virtual void OnShutdown(GameModuleContext& Context) {
-        (void)Context;
-    }
 };
 
 }  // namespace plana::gameplay

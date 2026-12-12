@@ -45,16 +45,6 @@ TEST_CASE(
             return "custom_input_module";
         }
 
-        bool OnInitialize(gameplay::GameModuleContext& Context) override {
-            platform::InputContextBindings Bindings{};
-            Bindings.Actions["inventory"_id] = {platform::KeyCode::KeyI};
-            Bindings.Actions["choice_1"_id] = {platform::KeyCode::Digit1};
-            Context.InputContexts.RegisterContext("Dialogue"_id, std::move(Bindings));
-            // Loading the initial scene keeps the context the game picked.
-            Context.InputContexts.SetActiveContext("Dialogue"_id);
-            return true;
-        }
-
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
             // The usual player controls: they must see no move or sprint while "Dialogue" is active.
             if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
@@ -94,6 +84,15 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
+    // A game's input contexts are data: the "Dialogue" context and its choice as the active one, as a game's
+    // input_actions.json would hold them.
+    REQUIRE(Engine.PatchTuning(
+        "input_actions",
+        core::Json{
+            {"default_context", "Dialogue"},
+            {"contexts", {{"Dialogue", {{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}}}}},
+        }
+    ));
 
     // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");

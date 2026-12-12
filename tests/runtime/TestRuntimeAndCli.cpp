@@ -274,32 +274,30 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
 
 namespace {
 
-// Counts lifecycle calls so tests can assert what a failed Runtime::Initialize unwound.
+// Counts system registrations and refuses them when told to, so tests can fail Runtime::Initialize after the game's
+// components are registered.
 class LifecycleProbeModule final : public plana::gameplay::IGameModule {
 public:
-    explicit LifecycleProbeModule(bool InInitializeResult)
-        : InitializeResult(InInitializeResult) {}
+    explicit LifecycleProbeModule(bool InRegisterSucceeds)
+        : RegisterSucceeds(InRegisterSucceeds) {}
 
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "lifecycle_probe";
     }
 
-    bool OnInitialize(plana::gameplay::GameModuleContext& Context) override {
-        (void)Context;
-        ++InitializeCalls;
-        return InitializeResult;
+    plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
+        (void)Systems;
+        ++RegisterCalls;
+        if (!RegisterSucceeds) {
+            return plana::core::Fail(plana::core::ErrorCode::Refused, "lifecycle_probe refuses its systems");
+        }
+        return {};
     }
 
-    void OnShutdown(plana::gameplay::GameModuleContext& Context) override {
-        (void)Context;
-        ++ShutdownCalls;
-    }
-
-    plana::i32 InitializeCalls = 0;
-    plana::i32 ShutdownCalls = 0;
+    plana::i32 RegisterCalls = 0;
 
 private:
-    bool InitializeResult = true;
+    bool RegisterSucceeds = true;
 };
 
 }  // namespace
@@ -314,15 +312,14 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
     Config.WorkerThreads = 2;
     Config.DeterministicClock = true;
 
-    SECTION("a game module that rejects OnInitialize is not shut down, engine subsystems are") {
+    SECTION("a game module whose systems fail to register leaves no engine subsystem running") {
         LifecycleProbeModule Rejecting(false);
         Config.GameModule = &Rejecting;
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(EngineRuntime.GetTuningDomainRegistry().GetEntries().empty());
-        CHECK(Rejecting.InitializeCalls == 1);
-        CHECK(Rejecting.ShutdownCalls == 0);
+        CHECK(Rejecting.RegisterCalls == 1);
 
         LifecycleProbeModule Accepting(true);
         Config.GameModule = &Accepting;
@@ -330,21 +327,20 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         CHECK(EngineRuntime.GetPhysicsWorld().IsInitialized());
         CHECK(EngineRuntime.StepFrame());
         EngineRuntime.Shutdown();
-        CHECK(Accepting.ShutdownCalls == 1);
+        CHECK(Accepting.RegisterCalls == 1);
     }
 
 #if defined(PLANA_HEADLESS_ONLY)
-    SECTION("a failure after the game module initialized shuts the module and physics down") {
+    SECTION("a failure after the game's systems registered shuts physics down") {
         // Window mode cannot come up in a PLANA_HEADLESS_ONLY binary, so the platform stage fails
-        // deterministically after physics and the game module are already initialized.
+        // deterministically after physics and the game's systems are already up.
         LifecycleProbeModule Accepting(true);
         Config.Mode = plana::runtime::RuntimeMode::Window;
         Config.GameModule = &Accepting;
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
-        CHECK(Accepting.InitializeCalls == 1);
-        CHECK(Accepting.ShutdownCalls == 1);
+        CHECK(Accepting.RegisterCalls == 1);
     }
 #endif
 }
@@ -477,7 +473,6 @@ static_assert(!CanResetPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
 static_assert(CanEditCharacterTuning<plana::physics::PhysicsWorld>);
 static_assert(!CanEditCharacterTuning<plana::gameplay::GamePhysics>);
-static_assert(std::is_same_v<decltype(plana::gameplay::GameModuleContext::Physics), plana::gameplay::GamePhysics>);
 
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
 // mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.

@@ -395,13 +395,14 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   게임 모듈이 `OnRegisterComponents`에서 `gameplay::GameComponentRegistrar::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
   반사 타입이라 `Inspect`·지문·세이브·되감기가 이름으로 보고, 씬을 불러오면 기본값으로 돌아갑니다.
   `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
+  게임 전체가 한 벌만 쓰는 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)이고, 게임 모듈에는 초기화·종료 훅이 없습니다(등록 함수, 시스템 등록, `Inspect`뿐).
 - **게임 → 엔진 명령** `[완료]`: 게임 코드가 엔진 기능(애니메이션, 물리, 오디오, UI, 파티클)에 명령하는 방법은 하나입니다.
   계속 유지되는 상태(엔티티에 켜 둔 이펙트, 이후 사운드 이미터·애니메이터 파라미터)는 컴포넌트 필드에 쓰고, 한 번 일어나는 일(이펙트 한 번 재생, 버스트, 효과음 한 번, 공격 트리거)은 요청을 `World::SendRequest`로 보냅니다.
   요청은 `<기능><동작>Request` 이름의 반사(reflection) 가능한 일반 데이터 구조체(`particles::ParticlePlayRequest`, `anim::AnimationActionRequest`, `physics::CharacterJumpRequest`)이고, 대상 엔티티는 `EntityRef`로 적으며, 가져가는 엔진 시스템이 등록해 에이전트도 이름으로 보냅니다(`world_send_request`).
   요청 타입마다 가져가는 시스템은 하나뿐이고(뷰의 `Takes<...>`), 보낸 순서대로 고정 틱 안에서 처리되므로 즉시 호출과 달리 결정적이고 리플레이·네트워크로 그대로 옮길 수 있습니다.
   바로 답이 필요한 조회(레이캐스트, 주변 찾기, 지금 애니메이션 상태)는 읽기 전용 함수를 바로 부릅니다.
   `GamePhysics`는 조회만 하고, 물리가 움직이는 엔티티의 순간 이동은 `physics::TeleportRequest`, 속도 바꾸기는 `physics::SetVelocityRequest`로 보냅니다.
-  `GameModuleContext`에는 즉시 호출하는 명령 퍼사드를 더하지 않습니다.
+  `GamePhysics`에는 즉시 호출하는 명령 퍼사드를 더하지 않습니다.
 - **엔진 → 게임 메시지**: 이번 틱에 일어난 일(물리 접촉 `physics::CollisionMessage`, 애니메이션 알림 `anim::AnimationNotifyMessage`)은 쓰는 시스템이 `World::WriteMessage`로 남기고, 읽는 시스템은 `Reads<...>`에 메시지 타입을 적고 `ReadMessages`로 읽습니다(Bevy `Message`).
   스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두므로 각 메시지를 일어난 틱에 정확히 한 번 보고, 콜백(옵저버)이 아니라 숨은 호출 순서가 생기지 않습니다.
   메시지는 반사 가능한 일반 데이터라 에이전트도 이름으로 읽습니다(`world_read_messages`).
