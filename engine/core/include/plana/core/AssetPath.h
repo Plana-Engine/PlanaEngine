@@ -88,7 +88,10 @@ struct FieldCodec<AssetPath<PathKind>> {
     [[nodiscard]] static Result<AssetPath<PathKind>> FromJson(const Json& Value) {
         const std::string* Text = Value.AsString();
         if (Text == nullptr) {
-            return Fail(ErrorCode::InvalidData, "expected " + std::string(DescribeAssetPathKind(PathKind)) + " path string");
+            return Fail(
+                ErrorCode::InvalidData,
+                "expected " + std::string(DescribeAssetPathKind(PathKind)) + " path string"
+            );
         }
         if (!Text->empty()) {
             if (std::string FormError = CheckAssetPathForm(PathKind, *Text); !FormError.empty()) {
@@ -100,4 +103,3 @@ struct FieldCodec<AssetPath<PathKind>> {
 };
 
 }  // namespace plana::core
-
