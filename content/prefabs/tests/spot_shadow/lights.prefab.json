@@ -1,0 +1,75 @@
+{
+  "scene_name": "lights",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Lights",
+      "uuid": "9383dd3b-e75e-5fc2-8f8d-ee5445e538a2",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "NightSky",
+      "uuid": "17e9e83d-450a-5cb6-9504-5d79b8d79b6e",
+      "components": {
+        "ChildOf": {
+          "parent": "9383dd3b-e75e-5fc2-8f8d-ee5445e538a2"
+        },
+        "DirectionalLight": {
+          "color": [0.55, 0.62, 0.85],
+          "illuminance_lux": 1.92,
+          "shadow_cascade_count": 4,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.03, 0.03, 0.035],
+          "sky_horizon_color": [0.05, 0.06, 0.09],
+          "sky_luminance_nits": 3.84,
+          "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ShadowSpot",
+      "uuid": "dcb5ce49-7e87-55f0-9155-44fd5c13f81d",
+      "components": {
+        "ChildOf": {
+          "parent": "9383dd3b-e75e-5fc2-8f8d-ee5445e538a2"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.9, 0.75],
+          "enabled": true,
+          "inner_cone_deg": 20.0,
+          "intensity_lm": 21700.0,
+          "outer_cone_deg": 30.0,
+          "range_m": 12.0,
+          "toon_key_light": false,
+          "volumetric_scale": 1.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [3.5, 3.0, 0.0],
+          "rotation": [0.7071068, -0.3922323, 0.5883484, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

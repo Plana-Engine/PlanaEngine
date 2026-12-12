@@ -1,0 +1,31 @@
+{
+  "required_game_module": "third_person_sample",
+  "scene_name": "goal_marker",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "GoalMarker",
+      "uuid": "580d4810-7ac1-50fa-8a05-6e883629b1f8",
+      "components": {
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.85, 0.45, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Goal"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

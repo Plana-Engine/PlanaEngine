@@ -1,0 +1,29 @@
+{
+  "scene_name": "showcase_camera",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ShowcaseCamera",
+      "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 46.0,
+          "near_plane_m": 0.1
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

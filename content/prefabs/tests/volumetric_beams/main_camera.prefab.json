@@ -1,0 +1,31 @@
+{
+  "scene_name": "main_camera",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "MainCamera",
+      "uuid": "54efecc3-2715-5351-a5e8-235c01eea831",
+      "components": {
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 5.0
+        },
+        "Projection": {
+          "far_plane_m": 200.0,
+          "fov_y_deg": 50.0,
+          "near_plane_m": 0.1
+        },
+        "Tag": {
+          "tag": "Camera"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

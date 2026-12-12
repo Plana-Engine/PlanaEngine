@@ -1,0 +1,30 @@
+{
+  "scene_name": "sun_and_sky",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "SunAndSky",
+      "uuid": "8e1d6b3f-4a72-4c9b-8d58-2f3a4b5c6d7e",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "illuminance_lux": 94500.0
+        },
+        "Environment": {
+          "ground_color": [0.2, 0.2, 0.2],
+          "sky_horizon_color": [0.55, 0.58, 0.62],
+          "sky_luminance_nits": 27800.0,
+          "sky_zenith_color": [0.35, 0.4, 0.48]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

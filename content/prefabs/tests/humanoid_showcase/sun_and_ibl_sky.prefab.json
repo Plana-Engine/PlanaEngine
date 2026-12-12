@@ -1,0 +1,33 @@
+{
+  "scene_name": "sun_and_ibl_sky",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "SunAndIblSky",
+      "uuid": "73de3057-63bc-5b95-bc9a-49dc55ccb4b7",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.97, 0.92],
+          "illuminance_lux": 94500.0,
+          "shadow_cascade_count": 4,
+          "shadow_max_distance_m": 80.0,
+          "shadow_normal_bias": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.16, 0.15, 0.14],
+          "sky_horizon_color": [0.6, 0.76, 0.95],
+          "sky_luminance_nits": 29200.0,
+          "sky_zenith_color": [0.1, 0.28, 0.7]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

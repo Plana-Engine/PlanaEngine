@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/Prefab.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -164,36 +166,58 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
     return std::ranges::find(PrefabInstanceRootComponents, ComponentName) != PrefabInstanceRootComponents.end();
 }
 
-// An instance root's entry holds only its placement, parent and prefab; the rest comes from the prefab file.
-[[nodiscard]] core::Result<void> CheckInstanceRootEntry(const core::Uuid& Id, const core::Json& Components) {
+// An instance root's entry holds its placement, parent and prefab, and the reference fields of its other components
+// (its links to the rest of the scene); every other value comes from the prefab file.
+[[nodiscard]] core::Result<void> CheckInstanceRootEntry(
+    const World& Source,
+    const core::Uuid& Id,
+    const core::Json& Components
+) {
     if (!Components.Contains("Prefab")) {
         return {};
     }
     for (const auto& [ComponentName, Value] : Components.Members()) {
-        if (!IsInstanceRootComponent(ComponentName)) {
+        if (IsInstanceRootComponent(ComponentName)) {
+            continue;
+        }
+        if (!Value.IsObject() || Value.IsEmpty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format(
-                    "entity {} is a prefab instance root, so it holds only Transform, ChildOf and Prefab, not {} "
-                    "(instance "
-                    "overrides are not supported yet; change the prefab file)",
-                    Id.ToString(),
-                    ComponentName
-                )
+                std::format("entity {}: {} must name the reference fields it sets", Id.ToString(), ComponentName)
             );
+        }
+        for (const auto& [FieldKey, FieldValue] : Value.Members()) {
+            if (!IsReferenceField(Source, ComponentName, FieldKey)) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format(
+                        "entity {} is a prefab instance root, so besides Transform, ChildOf and Prefab it holds only "
+                        "reference fields (links to other entities), not {}.{} (change the prefab file)",
+                        Id.ToString(),
+                        ComponentName,
+                        FieldKey
+                    )
+                );
+            }
         }
     }
     return {};
 }
 
+// Scene references (TakeSceneReferences) of the instance roots a scene holds, by root uuid.
+using SceneReferenceMap = std::unordered_map<core::Uuid, core::Json, core::UuidHasher>;
+
 // Brings in the rest of every prefab instance whose root the scene holds.
-[[nodiscard]] core::Result<void> ExpandPrefabInstances(World& Target) {
+[[nodiscard]] core::Result<void> ExpandPrefabInstances(World& Target, const SceneReferenceMap& References) {
     std::vector<EntityId> Roots;
     Target.Each<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent& /*Marker*/) {
         Roots.push_back(Entity);
     });
+    const core::Json NoReferences = core::Json::MakeObject();
     for (const EntityId Root : Roots) {
-        if (const core::Result<void> Expanded = ExpandPrefabInstance(Target, Root); !Expanded) {
+        const auto Found = References.find(Target.GetUuid(Root));
+        const core::Json& RootReferences = Found != References.end() ? Found->second : NoReferences;
+        if (const core::Result<void> Expanded = ExpandPrefabInstance(Target, Root, RootReferences); !Expanded) {
             return core::Fail(Expanded.error().WithContext(std::format("entity {}", Target.GetUuid(Root).ToString())));
         }
     }
@@ -270,13 +294,29 @@ core::Json SceneSerializer::SceneComponentsOf(
     EntityId Entity,
     const core::Json& SerializedComponents
 ) {
-    if (SourceWorld.TryGet<PrefabComponent>(Entity) == nullptr) {
+    const auto* const Marker = SourceWorld.TryGet<PrefabComponent>(Entity);
+    if (Marker == nullptr) {
         return SerializedComponents;
     }
+    // What the prefab gives the root, to keep only the reference fields this scene set to something else.
+    const std::shared_ptr<const PrefabTemplate> Template = SourceWorld.GetPrefabs().Find(Marker->Path);
+    const core::Json FromPrefab = Template != nullptr
+        ? MakePrefabInstanceEntities(SourceWorld, *Template, SourceWorld.GetUuid(Entity))[0]["components"]
+        : core::Json::MakeObject();
     core::Json Kept = core::Json::MakeObject();
     for (const auto& [ComponentName, Value] : SerializedComponents.Members()) {
         if (IsInstanceRootComponent(ComponentName)) {
             Kept[ComponentName] = Value;
+            continue;
+        }
+        const core::Json* const PrefabValue = FromPrefab.Find(ComponentName);
+        for (const auto& [FieldKey, FieldValue] : Value.Members()) {
+            const core::Json* const PrefabField = PrefabValue != nullptr ? PrefabValue->Find(FieldKey) : nullptr;
+            const bool SameAsPrefab =
+                PrefabField != nullptr ? *PrefabField == FieldValue : FieldValue == core::Uuid{}.ToString();
+            if (IsReferenceField(SourceWorld, ComponentName, FieldKey) && !SameAsPrefab) {
+                Kept[ComponentName][FieldKey] = FieldValue;
+            }
         }
     }
     return Kept;
@@ -297,6 +337,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     Staging.SetRequiredGameModule(Header.RequiredGameModule);
     Staging.GetPrefabs() = TargetWorld.GetPrefabs();
     std::unordered_set<core::Uuid, core::UuidHasher> ExplicitUuids;
+    SceneReferenceMap References;
 
     for (const core::Json& EntryJson : RootJson["entities"].Elements()) {
         core::Result<SceneEntry> Parsed = ParseEntityEntry(EntryJson);
@@ -310,7 +351,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
                 std::format("duplicate entity uuid '{}' in scene", Entry.Id.ToString())
             );
         }
-        if (core::Result<void> Checked = CheckInstanceRootEntry(Entry.Id, *Entry.Components); !Checked) {
+        if (core::Result<void> Checked = CheckInstanceRootEntry(Staging, Entry.Id, *Entry.Components); !Checked) {
             return Checked;
         }
         if (core::Result<void> Checked = CheckNoRuntimeOnlyComponents(Staging, Entry.Id, *Entry.Components); !Checked) {
@@ -320,13 +361,17 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         // Ids are unique (checked above); an entry without one gets the next seeded Uuid, the same on every load.
         const EntityId Created =
             Entry.Id.IsValid() ? Staging.SpawnWithUuid(Entry.Name, Entry.Id) : Staging.Spawn(Entry.Name);
+        core::Json Components = *Entry.Components;
+        if (Components.Contains("Prefab")) {
+            References.emplace(Staging.GetUuid(Created), TakeSceneReferences(Components));
+        }
         if (core::Result<void> Applied =
-                Staging.ApplyEntityComponentsJson(Created, *Entry.Components, core::FieldFlags::Serializable);
+                Staging.ApplyEntityComponentsJson(Created, Components, core::FieldFlags::Serializable);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
     }
-    if (core::Result<void> Expanded = ExpandPrefabInstances(Staging); !Expanded) {
+    if (core::Result<void> Expanded = ExpandPrefabInstances(Staging, References); !Expanded) {
         return Expanded;
     }
 
@@ -378,10 +423,14 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         const SceneEntry& Entry = *Parsed;
         const EntityId Created =
             Entry.Id.IsValid() ? TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id) : TargetWorld.Spawn(Entry.Name);
-        (void)TargetWorld.ApplyEntityComponentsJson(Created, *Entry.Components, core::FieldFlags::Serializable);
+        core::Json Components = *Entry.Components;
+        if (Components.Contains("Prefab")) {
+            (void)TakeSceneReferences(Components);
+        }
+        (void)TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFlags::Serializable);
     }
-    // The staging world expanded the same instances, so this cannot fail.
-    (void)ExpandPrefabInstances(TargetWorld);
+    // The staging world expanded the same instances (same uuids, same references), so this cannot fail.
+    (void)ExpandPrefabInstances(TargetWorld, References);
     // A ChildOf parent nobody has is ignored by SyncTransforms (the entity is placed as a root), so say so.
     TargetWorld.Each<ChildOfComponent>([&TargetWorld](EntityId Entity, const ChildOfComponent& ChildOf) {
         if (ChildOf.Parent.IsSet() && !TargetWorld.FindEntityByUuid(ChildOf.Parent.Id).IsValid()) {
@@ -434,6 +483,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
     TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
     std::unordered_set<core::Uuid, core::UuidHasher> SeenUuids;
     std::vector<EntityId> NewInstanceRoots;
+    SceneReferenceMap NewInstanceReferences;
     const auto Registered = TargetWorld.GetRegisteredComponents();
 
     for (const core::Json& EntryJson : RootJson["entities"].Elements()) {
@@ -480,8 +530,13 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
         if (NewlySpawned || PreviousEntry == nullptr || !PreviousEntry->Contains("components") ||
             !(*PreviousEntry)["components"].IsObject()) {
+            // A new instance root takes its scene references after its prefab's values (ExpandPrefabInstance).
+            core::Json Placement = *Components;
+            if (NewlySpawned && IsInstanceRoot) {
+                NewInstanceReferences.emplace(Id, TakeSceneReferences(Placement));
+            }
             if (core::Result<void> Applied =
-                    TargetWorld.ApplyEntityComponentsJson(Entity, *Components, core::FieldFlags::Serializable);
+                    TargetWorld.ApplyEntityComponentsJson(Entity, Placement, core::FieldFlags::Serializable);
                 !Applied) {
                 return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
             }
@@ -544,7 +599,9 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
     }
 
     for (const EntityId Root : NewInstanceRoots) {
-        if (const core::Result<void> Expanded = ExpandPrefabInstance(TargetWorld, Root); !Expanded) {
+        const auto Found = NewInstanceReferences.find(TargetWorld.GetUuid(Root));
+        const core::Json SceneReferences = Found != NewInstanceReferences.end() ? Found->second : core::Json::MakeObject();
+        if (const core::Result<void> Expanded = ExpandPrefabInstance(TargetWorld, Root, SceneReferences); !Expanded) {
             return core::Fail(
                 Expanded.error().WithContext(std::format("entity {}", TargetWorld.GetUuid(Root).ToString()))
             );

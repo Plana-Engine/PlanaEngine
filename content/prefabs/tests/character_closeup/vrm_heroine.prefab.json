@@ -1,0 +1,48 @@
+{
+  "scene_name": "vrm_heroine",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "VrmHeroine",
+      "uuid": "2f86fc85-25fa-564d-945c-16ca9c929f67",
+      "components": {
+        "AnimationClipPlayer": {
+          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
+          "looping": true
+        },
+        "Animator": {
+          "enable_root_motion": false,
+          "playback_speed": 1.0,
+          "playing": true,
+          "start_time_sec": 0.0
+        },
+        "Expression": {
+          "auto_blink_enabled": false,
+          "blink": 0.0,
+          "happy": 0.35,
+          "relaxed": 0.2
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/vroid_sample_a"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
+          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+        },
+        "SpringBone": {
+          "drag_scale": 1.0,
+          "enabled": true,
+          "gravity_scale": 1.0,
+          "stiffness_scale": 1.0,
+          "wind_scale": 1.0
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

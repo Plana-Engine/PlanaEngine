@@ -1,0 +1,29 @@
+{
+  "scene_name": "main_camera",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "MainCamera",
+      "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "Projection": {
+          "far_plane_m": 2000.0,
+          "fov_y_deg": 55.0,
+          "near_plane_m": 0.1
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

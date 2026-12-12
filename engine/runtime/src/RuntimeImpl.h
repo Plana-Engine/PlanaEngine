@@ -170,8 +170,10 @@ struct Runtime::Impl {
         bool StartPending = true;
         u64 StartTick = 0;
         std::string ScenePath;
-        // The loaded scene file text with the unsaved authored changes (SceneEdits) applied.
+        // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
+        // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after loading.
+        core::Json StartInstanceEdits;
         // Domain name -> SnapshotFunction() of every tuning domain that has one.
         core::Json Tuning;
         u64 WorldSeed = 0;

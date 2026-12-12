@@ -1,5 +1,7 @@
 #include "plana/world/Prefab.h"
 
+#include <algorithm>
+#include <array>
 #include <format>
 #include <ranges>
 #include <unordered_map>
@@ -287,13 +289,16 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
 }  // namespace
 
 std::string CheckPrefabPathForm(std::string_view Path) {
-    constexpr std::string_view EnginePrefix = "engine://prefabs/";
-    constexpr std::string_view GamePrefix = "game://prefabs/";
-    const bool InPrefabsFolder = Path.starts_with(EnginePrefix) || Path.starts_with(GamePrefix);
-    const usize PrefixSize = Path.starts_with(EnginePrefix) ? EnginePrefix.size() : GamePrefix.size();
-    if (!InPrefabsFolder || !Path.ends_with(PrefabFileSuffix) || Path.size() <= PrefixSize + PrefabFileSuffix.size()) {
+    // engine://local/prefabs/ holds the prefabs of gitignored local scenes (AGENTS.md rule local-only-content).
+    constexpr std::array<std::string_view, 3> Folders = {"engine://prefabs/", "game://prefabs/", "engine://local/prefabs/"};
+    const auto Folder = std::ranges::find_if(Folders, [Path](std::string_view Prefix) {
+        return Path.starts_with(Prefix);
+    });
+    if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
+        Path.size() <= Folder->size() + PrefabFileSuffix.size()) {
         return std::format(
-            "'{}' is not a prefab path: prefabs live in engine://prefabs/ or game://prefabs/ and end in {}",
+            "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ "
+            "and end in {}",
             Path,
             PrefabFileSuffix
         );
@@ -583,7 +588,33 @@ core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn
     return {};
 }
 
-core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root) {
+bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey) {
+    const IComponentPool* const Pool = Source.FindPoolByName(Component);
+    if (Pool == nullptr) {
+        return false;
+    }
+    const std::vector<core::FieldDescriptor>& Fields = Pool->GetTypeDescriptor().Fields;
+    return std::ranges::any_of(Fields, [JsonKey](const core::FieldDescriptor& Field) {
+        return Field.JsonKey == JsonKey && Field.Kind == core::FieldKind::Uuid;
+    });
+}
+
+core::Json TakeSceneReferences(core::Json& Components) {
+    core::Json References = core::Json::MakeObject();
+    std::vector<std::string> Moved;
+    for (const auto& [ComponentName, Value] : std::as_const(Components).Members()) {
+        if (std::ranges::find(PrefabInstanceRootComponents, ComponentName) == PrefabInstanceRootComponents.end()) {
+            References[ComponentName] = Value;
+            Moved.push_back(ComponentName);
+        }
+    }
+    for (const std::string& ComponentName : Moved) {
+        (void)Components.Erase(ComponentName);
+    }
+    return References;
+}
+
+core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core::Json& SceneReferences) {
     const auto* const Marker = std::as_const(Target).TryGet<PrefabComponent>(Root);
     if (Marker == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, "entity has no Prefab component");
@@ -615,6 +646,14 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("prefab '{}': root: {}", Template->Path.GetPath(), Applied.error().Message)
+        );
+    }
+    if (const core::Result<void> Linked =
+            Target.ApplyEntityComponentsJson(Root, SceneReferences, core::FieldFlags::Serializable);
+        !Linked) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("prefab '{}': scene references: {}", Template->Path.GetPath(), Linked.error().Message)
         );
     }
     std::vector<EntityId> Created;

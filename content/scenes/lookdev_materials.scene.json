@@ -3,232 +3,11 @@
   "schema_version": 5,
   "entities": [
     {
-      "name": "Shot_Wide",
-      "uuid": "1743d381-b4fd-52ec-bb72-01c178317c43",
+      "name": "Cameras",
+      "uuid": "3de0cc05-c40e-559c-b3ac-de33cd04a742",
       "components": {
-        "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 14.0
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 40.0,
-          "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [0.0, 1.6, -3.6],
-          "rotation": [0.0, 0.0, 0.9885545, 0.1508642],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "Shot_Floor",
-      "uuid": "b05a9fe7-c338-5aba-a470-cbb1bf2c8b17",
-      "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 14.0
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 50.0,
-          "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [1.7, 0.3, -1.7],
-          "rotation": [0.333127, -0.0074718, 0.9426153, 0.0211422],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "Shot_Metals",
-      "uuid": "6bddd06b-8086-5311-8819-a1ce79412621",
-      "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 14.0
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 45.0,
-          "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [0.0, 0.8, -0.55],
-          "rotation": [0.0, 0.0, 0.9804539, 0.1967487],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "Shot_Specials",
-      "uuid": "0c150c9b-54bb-5f47-b87e-e66fb50ce1dd",
-      "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 14.0
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 40.0,
-          "near_plane_m": 0.05
-        },
-        "Transform": {
-          "position": [0.0, 0.62, -1.5],
-          "rotation": [0.0, 0.0, 0.9939362, 0.1099584],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "SunAndSky",
-      "uuid": "a17ce4ec-f8e4-56cd-805c-41dd55b77d1f",
-      "components": {
-        "DirectionalLight": {
-          "color": [1.0, 0.93, 0.82],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 60000.0,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012
-        },
-        "Environment": {
-          "ground_color": [0.2, 0.18, 0.17],
-          "sky_horizon_color": [0.62, 0.76, 0.94],
-          "sky_luminance_nits": 20000.0,
-          "sky_zenith_color": [0.12, 0.3, 0.7]
-        },
-        "Tag": {
-          "tag": "Environment"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.2169821, -0.0755325, -0.919151, -0.3199609],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "SideWallLeft",
-      "uuid": "82752522-e56f-50f5-8ce9-bf364a1f4572",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.55, 0.5, 0.45, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [-2.05, 1.2, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.1, 2.4, 3.0]
-        }
-      }
-    },
-    {
-      "name": "SideWallRight",
-      "uuid": "b6528f4c-063e-5d01-89ec-ddd229b1d636",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.25, 0.3, 0.38, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [2.05, 1.2, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.1, 2.4, 3.0]
-        }
-      }
-    },
-    {
-      "name": "Ground",
-      "uuid": "f8f7719c-ec93-5896-8d57-02823391b901",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.18, 0.18, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
-        },
-        "Transform": {
-          "position": [0.0, -0.052, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [24.0, 1.0, 24.0]
-        }
-      }
-    },
-    {
-      "name": "MaterialKit",
-      "uuid": "3d3f87fe-f850-55b5-801e-d15ae34226ee",
-      "components": {
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/pbr_material_kit"
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/cameras.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -238,18 +17,28 @@
       }
     },
     {
-      "name": "CourtyardProbe",
-      "uuid": "05d9df74-7eba-5a1e-ac0f-c474b27e1fca",
+      "name": "Lights",
+      "uuid": "b18624a8-8168-5a50-bb18-1ed0dc3060f7",
       "components": {
-        "ReflectionProbe": {
-          "blend_distance_m": 0.5,
-          "enabled": true,
-          "half_extents_m": [2.0, 1.3, 1.6],
-          "intensity_scale": 1.0,
-          "recapture_serial": 0
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/lights.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.2, 0.0],
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Props",
+      "uuid": "596fefb8-f8a2-5aeb-9ed2-263e6bcf8ea7",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/props.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

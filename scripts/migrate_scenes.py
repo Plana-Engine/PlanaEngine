@@ -9,18 +9,24 @@ in another way, adds its step here in the same commit and never deletes it.
     python scripts/migrate_scenes.py content/local/scenes
     python scripts/migrate_scenes.py path/to/file.scene.json
     python scripts/migrate_scenes.py path/to/generate_my_scenes.py   (asset fields written as literals in a generator)
+    python scripts/migrate_scenes.py --into-prefabs path/to/file.scene.json   (also move inline entities into prefabs)
+
+Committed scenes hold only prefab instances (CTest plana_committed_scenes_are_prefab_instances_test); --into-prefabs
+moves the entities a scene writes inline into prefab files next to it (split_into_prefabs).
 
 A generator that builds asset keys some other way (variables, f-strings) is not rewritten: check it by hand.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
 import shutil
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -961,14 +967,239 @@ STEPS = [
 ]
 
 
-def migrate(path: Path, backup_directory: Path) -> bool:
+# Components that only a root entity may hold (TypeBuilder::MarkRootOnly in the engine): an entity with one of them
+# becomes the root of its own prefab instead of a child of a bundle.
+ROOT_ONLY_COMPONENTS = {
+    "Animator",
+    "CharacterController",
+    "Collider",
+    "FirstPersonCamera",
+    "Fog",
+    "Player",
+    "PlayerCharacterControl",
+    "PlayerStart",
+    "Ragdoll",
+    "RigidBody",
+    "ThirdPersonCamera",
+    "Toon",
+}
+# Bundle kinds, by the first component an entity holds in this order; the rest go to "props".
+BUNDLE_KINDS = [
+    ("Camera", "cameras"),
+    ("DirectionalLight", "lights"),
+    ("PointLight", "lights"),
+    ("SpotLight", "lights"),
+    ("ReflectionProbe", "lights"),
+    ("ParticleEffect", "effects"),
+    ("Environment", "environment"),
+    ("Mesh", "props"),
+]
+IDENTITY_TRANSFORM = {"position": [0.0, 0.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}
+PREFAB_NAMESPACE = uuid.UUID("6f1d4f5e-5a7b-4c0e-9a51-2c4b8f1e7d33")
+
+
+def prefab_folder_of(scene_path: Path) -> tuple[Path, str]:
+    """Where the prefabs a scene is split into live: (folder on disk, its content path).
+
+    A scene under a content folder writes to that folder's prefabs/<scene>/ (game:// for a game project's content,
+    engine:// otherwise; content/local/scenes/x to the gitignored content/local/prefabs/x/). A scene outside every
+    content folder (tests/scenes) writes to the engine content's prefabs/tests/<scene>/.
+    """
+    absolute = scene_path.resolve()
+    scene_name = absolute.name.removesuffix(".scene.json")
+    content = next((parent for parent in absolute.parents if parent.name == "content"), None)
+    if content is None:
+        return ROOT / "content" / "prefabs" / "tests" / scene_name, f"engine://prefabs/tests/{scene_name}/"
+    scheme = "game://" if (content.parent / "plana_project.json").exists() else "engine://"
+    relative = absolute.relative_to(content)
+    if relative.parts[0] == "local":
+        return content / "local" / "prefabs" / scene_name, f"engine://local/prefabs/{scene_name}/"
+    return content / "prefabs" / scene_name, f"{scheme}prefabs/{scene_name}/"
+
+
+def name_words(name: str) -> list[str]:
+    """"Drop1MRamp" -> ["Drop", "1", "M", "Ramp"]: the words of an entity name, trailing numbers dropped."""
+    trimmed = re.sub(r"[\d_\s]+$", "", name) or name
+    return re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", trimmed) or ["entity"]
+
+
+def shared_name(names: list[str]) -> list[str]:
+    """The words every name starts with ("PillarLeft", "PillarRight" -> ["Pillar"]), else the first name's words."""
+    words = [name_words(name) for name in names]
+    common = []
+    for column in zip(*words):
+        if any(word != column[0] for word in column):
+            break
+        common.append(column[0])
+    return common or words[0]
+
+
+def scene_references(components: dict, uuids: set[str]) -> dict[str, dict[str, str]]:
+    """The reference fields of components that name another entity of the scene: {component: {field: uuid}}.
+
+    Only a component's own fields are links here; a uuid nested deeper is refused (no such field exists yet).
+    """
+    references: dict[str, dict[str, str]] = {}
+    for component, value in components.items():
+        if component == "ChildOf" or not isinstance(value, dict):
+            continue
+        for field, field_value in value.items():
+            if isinstance(field_value, str) and field_value in uuids:
+                references.setdefault(component, {})[field] = field_value
+            elif isinstance(field_value, (dict, list)) and any(uuid_text in json.dumps(field_value) for uuid_text in uuids):
+                raise ValueError(f"{component}.{field} holds an entity link inside a list or object")
+    return references
+
+
+def without_references(components: dict, references: dict[str, dict[str, str]]) -> dict:
+    """Components with every reference field unset: a prefab cannot know the entities of the scene it is placed in."""
+    stripped = copy.deepcopy(components)
+    for component, fields in references.items():
+        for field in fields:
+            stripped[component][field] = ZERO_UUID
+    return stripped
+
+
+def prefab_document(scene: dict, name: str, entities: list[dict]) -> dict:
+    document = {key: value for key, value in scene.items() if key != "entities"}
+    document["scene_name"] = name
+    document["entities"] = entities
+    return document
+
+
+def instance_entry(uuid_text: str, name: str, transform: dict, path: str, references: dict) -> dict:
+    components = {"Prefab": {"path": path}, "Transform": copy.deepcopy(transform)}
+    components.update(copy.deepcopy(references))
+    return {"name": name, "uuid": uuid_text, "components": components}
+
+
+def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
+    """A scene holds only prefab instances: every entity written inline moves into a prefab file.
+
+    An entity that must stay a root keeps its own instance, sharing one prefab with every such entity whose components
+    match apart from Transform and reference fields (the instance keeps the entity's uuid, name, Transform and
+    reference fields). That is an entity with a root-only component, one with reference fields (only an instance root's
+    scene entry can set them) and one a reference names (its uuid must stay). The others go into bundle prefabs, one per
+    kind (lights, cameras, ...), as children of an unmoved root that keep their names and placement; a kind with one
+    entity becomes a prefab of that entity. Returns the new prefab files; the scene is rewritten in place.
+    """
+    entities = scene.get("entities", [])
+    inline = [entity for entity in entities if "Prefab" not in entity.get("components", {})]
+    if not inline:
+        return {}
+    folder, content_path = prefab_folder_of(scene_path)
+    scene_name = scene_path.name.removesuffix(".scene.json")
+    uuids = {entity["uuid"] for entity in entities}
+    if any("ChildOf" in entity.get("components", {}) for entity in inline):
+        raise ValueError(f"{scene_path}: an entity written inline has a parent; move the pair into a prefab by hand")
+
+    references = {entity["uuid"]: scene_references(entity.get("components", {}), uuids) for entity in inline}
+    referenced = {target for fields in references.values() for values in fields.values() for target in values.values()}
+    referenced |= {entity["components"]["ChildOf"]["parent"] for entity in entities if "ChildOf" in entity["components"]}
+
+    def stays_root(entity: dict) -> bool:
+        components = set(entity.get("components", {}))
+        return bool(ROOT_ONLY_COMPONENTS & components) or bool(references[entity["uuid"]]) or entity["uuid"] in referenced
+
+    files: dict[Path, dict] = {}
+    used_names: set[str] = set()
+
+    def file_name(words: list[str]) -> str:
+        base = "_".join(word.lower() for word in words)
+        name = base
+        index = 2
+        while name in used_names:
+            name = f"{base}_{index}"
+            index += 1
+        used_names.add(name)
+        return name
+
+    def prefab_components(entity: dict) -> dict:
+        components = without_references(entity["components"], references[entity["uuid"]])
+        components["Transform"] = copy.deepcopy(IDENTITY_TRANSFORM)
+        return components
+
+    replacement: dict[str, list[dict]] = {}
+
+    # Roots: one prefab per set of components apart from Transform and reference fields.
+    roots = [entity for entity in inline if stays_root(entity)]
+    names_of_signature: dict[str, list[str]] = {}
+    for entity in roots:
+        names_of_signature.setdefault(json.dumps(prefab_components(entity), sort_keys=True), []).append(entity["name"])
+    shared: dict[str, str] = {}
+    for entity in roots:
+        components = prefab_components(entity)
+        signature = json.dumps(components, sort_keys=True)
+        if signature not in shared:
+            words = shared_name(names_of_signature[signature])
+            name = file_name(words)
+            root = {"name": "".join(words), "uuid": str(uuid.uuid5(PREFAB_NAMESPACE, f"{content_path}{name}"))}
+            root["components"] = components
+            files[folder / f"{name}.prefab.json"] = prefab_document(scene, name, [root])
+            shared[signature] = f"{content_path}{name}.prefab.json"
+        transform = entity["components"].get("Transform", IDENTITY_TRANSFORM)
+        replacement[entity["uuid"]] = [
+            instance_entry(entity["uuid"], entity["name"], transform, shared[signature], references[entity["uuid"]])
+        ]
+
+    # The rest: bundles by kind.
+    def kind_of(entity: dict) -> str:
+        components = entity.get("components", {})
+        return next((kind for component, kind in BUNDLE_KINDS if component in components), "props")
+
+    bundles: dict[str, list[dict]] = {}
+    for entity in inline:
+        if not stays_root(entity):
+            bundles.setdefault(kind_of(entity), []).append(entity)
+    for kind, members in bundles.items():
+        first = members[0]
+        if len(members) == 1:
+            name = file_name(name_words(first["name"]))
+            root = {"name": first["name"], "uuid": first["uuid"], "components": prefab_components(first)}
+            files[folder / f"{name}.prefab.json"] = prefab_document(scene, name, [root])
+            transform = first["components"].get("Transform", IDENTITY_TRANSFORM)
+            path = f"{content_path}{name}.prefab.json"
+            replacement[first["uuid"]] = [instance_entry(first["uuid"], first["name"], transform, path, {})]
+            continue
+        name = file_name([kind])
+        root_uuid = str(uuid.uuid5(PREFAB_NAMESPACE, f"{content_path}{name}"))
+        root_name = kind.capitalize()
+        bundle_entities = [
+            {"name": root_name, "uuid": root_uuid, "components": {"Transform": copy.deepcopy(IDENTITY_TRANSFORM)}}
+        ]
+        for member in members:
+            components = copy.deepcopy(member["components"])
+            components["ChildOf"] = {"parent": root_uuid}
+            bundle_entities.append({"name": member["name"], "uuid": member["uuid"], "components": components})
+        files[folder / f"{name}.prefab.json"] = prefab_document(scene, name, bundle_entities)
+        instance_uuid = str(uuid.uuid5(PREFAB_NAMESPACE, f"{scene_name}/{name}"))
+        path = f"{content_path}{name}.prefab.json"
+        replacement[first["uuid"]] = [instance_entry(instance_uuid, root_name, IDENTITY_TRANSFORM, path, {})]
+        for member in members[1:]:
+            replacement[member["uuid"]] = []
+
+    rewritten = []
+    for entity in entities:
+        rewritten.extend(replacement.get(entity["uuid"], [entity]))
+    scene["entities"] = rewritten
+    return files
+
+def migrate(path: Path, backup_directory: Path, into_prefabs: bool = False) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
     for step in STEPS:
         step(scene)
+    prefabs = split_into_prefabs(scene, path) if into_prefabs and path.name.endswith(".scene.json") else {}
     if json.dumps(scene, sort_keys=True) == before:
         return False
+    for prefab_path, prefab in prefabs.items():
+        text = to_canonical_text(prefab)
+        if prefab_path.exists() and prefab_path.read_text(encoding="utf-8") != text:
+            raise ValueError(f"{prefab_path} exists with other content; move it away and migrate again")
+    for prefab_path, prefab in prefabs.items():
+        prefab_path.parent.mkdir(parents=True, exist_ok=True)
+        prefab_path.write_text(to_canonical_text(prefab), encoding="utf-8", newline="\n")
     absolute = path.resolve()
     relative = absolute.relative_to(ROOT) if absolute.is_relative_to(ROOT) else Path(absolute.name)
     backup = backup_directory / relative
@@ -1007,6 +1238,8 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 2
+    into_prefabs = "--into-prefabs" in argv
+    argv = [arg for arg in argv if arg != "--into-prefabs"]
     backup_directory = BACKUP_ROOT / time.strftime("%Y%m%d_%H%M%S")
     changed = 0
     for arg in argv:
@@ -1014,7 +1247,11 @@ def main(argv: list[str]) -> int:
         files = sorted([*root.rglob("*.scene.json"), *root.rglob("*.prefab.json")]) if root.is_dir() else [root]
         for path in files:
             try:
-                if (migrate_generator if path.suffix == ".py" else migrate)(path, backup_directory):
+                if path.suffix == ".py":
+                    migrated = migrate_generator(path, backup_directory)
+                else:
+                    migrated = migrate(path, backup_directory, into_prefabs)
+                if migrated:
                     print(f"migrated {path}")
                     changed += 1
             except (OSError, ValueError) as error:

@@ -112,13 +112,54 @@ struct InstanceEntity {
         !Edits.RemovedComponents.empty();
 }
 
-// Splits the edits of an instance root: what the instance owns (placement, parent, Prefab, name, tag) stays in
-// OutStay, the rest goes to the prefab's root (OutToPrefab).
+// Uuid texts of the entities an instance brings in besides its root: a link to one of them belongs to the prefab.
+using MemberUuidTexts = std::set<std::string, std::less<>>;
+
+[[nodiscard]] MemberUuidTexts ListMemberUuidTexts(const World& Source, const core::Uuid& RootUuid) {
+    MemberUuidTexts Members;
+    for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Source.FindEntityByUuid(RootUuid))) {
+        Members.insert(Member.ToString());
+    }
+    return Members;
+}
+
+// Splits one component's changed fields of an instance root: placement, parent and Prefab whole, and reference fields
+// that link to the rest of the scene (not to an entity of the same instance), stay in the scene (OutStay); every other
+// field goes to the prefab's root.
+void SplitRootFields(
+    const World& Source,
+    const MemberUuidTexts& Members,
+    const std::string& Component,
+    const core::Json& Fields,
+    core::Json& OutStay,
+    core::Json& OutToPrefab
+) {
+    if (IsInstanceRootComponent(Component)) {
+        OutStay[Component] = Fields;
+        return;
+    }
+    // A component added with no field changed is the prefab's; the scene only links.
+    if (Fields.IsEmpty()) {
+        OutToPrefab[Component] = core::Json::MakeObject();
+    }
+    for (const auto& [FieldKey, Value] : Fields.Members()) {
+        const std::string* const Target = Value.AsString();
+        const bool LinksOut = IsReferenceField(Source, Component, FieldKey) &&
+            (Target == nullptr || !Members.contains(*Target));
+        (LinksOut ? OutStay : OutToPrefab)[Component][FieldKey] = Value;
+    }
+}
+
+// Splits the edits of an instance root: what the instance owns (placement, parent, Prefab, name, tag and its reference
+// fields) stays in OutStay, the rest goes to the prefab's root (OutToPrefab).
 void SplitRootEdits(
+    const World& Source,
+    const core::Uuid& RootUuid,
     const SceneEditSet::EntityEdits& Recorded,
     SceneEditSet::EntityEdits& OutStay,
     SceneEditSet::EntityEdits& OutToPrefab
 ) {
+    const MemberUuidTexts Members = ListMemberUuidTexts(Source, RootUuid);
     OutStay.Spawned = Recorded.Spawned;
     OutStay.Header = Recorded.Header;
     if (Recorded.Spawned) {
@@ -126,19 +167,27 @@ void SplitRootEdits(
         // later went in there too.
         if (const core::Json* const Components = Recorded.Header.Find("components")) {
             core::Json Kept = core::Json::MakeObject();
+            core::Json ToPrefab = core::Json::MakeObject();
             for (const auto& [Component, Fields] : Components->Members()) {
-                if (IsInstanceRootComponent(Component)) {
-                    Kept[Component] = Fields;
-                } else {
-                    OutToPrefab.ChangedFields.emplace(Component, Fields);
-                }
+                SplitRootFields(Source, Members, Component, Fields, Kept, ToPrefab);
+            }
+            for (const auto& [Component, Fields] : ToPrefab.Members()) {
+                OutToPrefab.ChangedFields.emplace(Component, Fields);
             }
             OutStay.Header["components"] = std::move(Kept);
         }
         return;
     }
+    core::Json Stay = core::Json::MakeObject();
+    core::Json ToPrefab = core::Json::MakeObject();
     for (const auto& [Component, Fields] : Recorded.ChangedFields) {
-        (IsInstanceRootComponent(Component) ? OutStay : OutToPrefab).ChangedFields.emplace(Component, Fields);
+        SplitRootFields(Source, Members, Component, Fields, Stay, ToPrefab);
+    }
+    for (const auto& [Component, Fields] : Stay.Members()) {
+        OutStay.ChangedFields.emplace(Component, Fields);
+    }
+    for (const auto& [Component, Fields] : ToPrefab.Members()) {
+        OutToPrefab.ChangedFields.emplace(Component, Fields);
     }
     for (const std::string& Component : Recorded.RemovedComponents) {
         (IsInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
@@ -318,7 +367,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         SceneEditSet::EntityEdits Stay;
         SceneEditSet::EntityEdits ToPrefab;
         if (Where.IsRoot) {
-            SplitRootEdits(Recorded, Stay, ToPrefab);
+            SplitRootEdits(Source, Where.RootUuid, Recorded, Stay, ToPrefab);
         } else if (Recorded.Spawned) {
             continue;  // A new entity that only shares a uuid with the instance: a scene entity.
         } else {
@@ -396,6 +445,74 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     }
     Edits = std::move(Remaining);
     return Patches;
+}
+
+core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits) {
+    core::Json Taken = core::Json::MakeObject();
+    const std::map<core::Uuid, SceneEditSet::EntityEdits> Recorded = Edits.GetEntityEdits();
+    for (const auto& [Id, EntityRecorded] : Recorded) {
+        const EntityId Entity = Source.FindEntityByUuid(Id);
+        PrefabInstanceInfo Info;
+        if (EntityRecorded.Spawned || EntityRecorded.Destroyed || !FindPrefabInstanceOf(Source, Entity, Info)) {
+            continue;
+        }
+        SceneEditSet::EntityEdits Stay;
+        SceneEditSet::EntityEdits Moved;
+        if (Info.Root == Entity) {
+            SplitRootEdits(Source, Id, EntityRecorded, Stay, Moved);
+        } else {
+            Moved = EntityRecorded;
+        }
+        if (!HasEdits(Moved)) {
+            continue;
+        }
+        core::Json Item{{"components", core::Json::MakeObject()}, {"removed_components", core::Json::MakeArray()}};
+        if (const core::Json* const Name = Moved.Header.Find("name")) {
+            Item["name"] = *Name;
+        }
+        for (const auto& [Component, Fields] : Moved.ChangedFields) {
+            Item["components"][Component] = Fields;
+        }
+        for (const std::string& Component : Moved.RemovedComponents) {
+            Item["removed_components"].PushBack(Component);
+        }
+        Taken[Id.ToString()] = std::move(Item);
+        Edits.SetEntityEdits(Id, std::move(Stay));
+    }
+    return Taken;
+}
+
+core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits) {
+    for (const auto& [UuidText, Item] : InstanceEdits.Members()) {
+        core::Uuid Id{};
+        const EntityId Entity = core::Uuid::TryParse(UuidText, Id) ? Target.FindEntityByUuid(Id) : EntityId{};
+        if (!Entity.IsValid()) {
+            return core::Fail(core::ErrorCode::NotFound, std::format("instance entity {} is not in the scene", UuidText));
+        }
+        const core::Json* const NameJson = Item.Find("name");
+        if (const std::string* const Name = NameJson != nullptr ? NameJson->AsString() : nullptr) {
+            Target.AddOrReplace<NameComponent>(Entity).Name = *Name;
+        }
+        if (const core::Json* const Components = Item.Find("components")) {
+            if (core::Result<void> Applied =
+                    Target.ApplyEntityComponentsJson(Entity, *Components, core::FieldFlags::Serializable);
+                !Applied) {
+                return core::Fail(Applied.error().WithContext(std::format("instance entity {}", UuidText)));
+            }
+        }
+        std::vector<std::string> Removed;
+        if (const core::Json* const RemovedJson = Item.Find("removed_components")) {
+            for (const core::Json& Component : RemovedJson->Elements()) {
+                if (const std::string* const ComponentName = Component.AsString()) {
+                    Removed.push_back(*ComponentName);
+                }
+            }
+        }
+        if (core::Result<void> Gone = Target.RemoveEntityComponentsByName(Entity, Removed); !Gone) {
+            return core::Fail(Gone.error().WithContext(std::format("instance entity {}", UuidText)));
+        }
+    }
+    return {};
 }
 
 }  // namespace plana::world

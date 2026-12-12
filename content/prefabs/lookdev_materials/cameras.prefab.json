@@ -1,0 +1,158 @@
+{
+  "scene_name": "cameras",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Cameras",
+      "uuid": "7af0b66b-b950-54b0-bb0a-ae3ea2d7150c",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Wide",
+      "uuid": "1743d381-b4fd-52ec-bb72-01c178317c43",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "ChildOf": {
+          "parent": "7af0b66b-b950-54b0-bb0a-ae3ea2d7150c"
+        },
+        "Exposure": {
+          "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [0.0, 1.6, -3.6],
+          "rotation": [0.0, 0.0, 0.9885545, 0.1508642],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Floor",
+      "uuid": "b05a9fe7-c338-5aba-a470-cbb1bf2c8b17",
+      "components": {
+        "Camera": {
+          "is_active": false
+        },
+        "ChildOf": {
+          "parent": "7af0b66b-b950-54b0-bb0a-ae3ea2d7150c"
+        },
+        "Exposure": {
+          "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 50.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [1.7, 0.3, -1.7],
+          "rotation": [0.333127, -0.0074718, 0.9426153, 0.0211422],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Metals",
+      "uuid": "6bddd06b-8086-5311-8819-a1ce79412621",
+      "components": {
+        "Camera": {
+          "is_active": false
+        },
+        "ChildOf": {
+          "parent": "7af0b66b-b950-54b0-bb0a-ae3ea2d7150c"
+        },
+        "Exposure": {
+          "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 45.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [0.0, 0.8, -0.55],
+          "rotation": [0.0, 0.0, 0.9804539, 0.1967487],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Specials",
+      "uuid": "0c150c9b-54bb-5f47-b87e-e66fb50ce1dd",
+      "components": {
+        "Camera": {
+          "is_active": false
+        },
+        "ChildOf": {
+          "parent": "7af0b66b-b950-54b0-bb0a-ae3ea2d7150c"
+        },
+        "Exposure": {
+          "ev100": 14.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 40.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [0.0, 0.62, -1.5],
+          "rotation": [0.0, 0.0, 0.9939362, 0.1099584],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

@@ -19,6 +19,8 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningDomainRegistry.h"
 
@@ -26,7 +28,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 1;
+constexpr u64 ReplaySchemaVersion = 2;  // 2: start_instance_edits
 // One hour of play is kept; a longer session replays its first hour only (scene_reload starts a new recording).
 constexpr f64 MaxRecordingSec = 3600.0;
 // Ticks run per rendered frame while a replay catches up to the part to watch.
@@ -120,8 +122,10 @@ void Runtime::BeginInputRecording() {
         }
     }
     std::vector<core::Uuid> Skipped;
+    world::SceneEditSet Edits = Self->SceneEdits;
+    Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
     core::Json StartScene = Recording.StartScene;
-    Self->SceneEdits.ApplyTo(StartScene, Skipped);
+    Edits.ApplyTo(StartScene, Skipped);
     Recording.StartScene = StartScene;
     Recording.Tuning = core::Json::MakeObject();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
@@ -189,6 +193,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"schema_version", ReplaySchemaVersion},
         {"scene_path", Recording.ScenePath},
         {"start_scene", Recording.StartScene},
+        {"start_instance_edits", Recording.StartInstanceEdits},
         {"tuning", Recording.Tuning},
         {"world_seed", Recording.WorldSeed},
         {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
@@ -237,7 +242,9 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     };
     if (!Require("schema_version", IsWholeNumber, "a whole number") ||
         !Require("scene_path", IsString, "a string (empty when the scene had no file)") ||
-        !Require("start_scene", IsObject, "a scene object") || !Require("tuning", IsObject, "an object") ||
+        !Require("start_scene", IsObject, "a scene object") ||
+        !Require("start_instance_edits", IsObject, "an object (uuid -> edits)") ||
+        !Require("tuning", IsObject, "an object") ||
         !Require("world_seed", IsWholeNumber, "a whole number") ||
         !Require(
             "fixed_timestep_sec",
@@ -315,6 +322,11 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
     if (const core::Result<void> Loaded = LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene));
         !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: start_scene: " + Loaded.error().Message);
+    }
+    if (const core::Result<void> Edited =
+            world::ApplyInstanceEdits(Self->ActiveWorld, Recording["start_instance_edits"]);
+        !Edited) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_instance_edits: " + Edited.error().Message);
     }
     if (Recording.Contains("unrepeated_changes") && Recording["unrepeated_changes"].IsArray() &&
         !Recording["unrepeated_changes"].IsEmpty()) {

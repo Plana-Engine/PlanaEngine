@@ -1,0 +1,72 @@
+{
+  "scene_name": "lights",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Lights",
+      "uuid": "f42524b9-780a-5fd3-bd01-94a587e16745",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "NightSky",
+      "uuid": "11e748b7-6b76-5ef7-94f3-0d6a2685e5bb",
+      "components": {
+        "ChildOf": {
+          "parent": "f42524b9-780a-5fd3-bd01-94a587e16745"
+        },
+        "DirectionalLight": {
+          "color": [0.55, 0.62, 0.85],
+          "illuminance_lux": 1.92,
+          "shadow_cascade_count": 4,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.03, 0.03, 0.035],
+          "sky_horizon_color": [0.05, 0.06, 0.09],
+          "sky_luminance_nits": 3.84,
+          "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ShadowPoint",
+      "uuid": "e38a5975-0280-5b23-9795-db556c9c0190",
+      "components": {
+        "ChildOf": {
+          "parent": "f42524b9-780a-5fd3-bd01-94a587e16745"
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.9, 0.75],
+          "enabled": true,
+          "intensity_lm": 21700.0,
+          "range_m": 10.0,
+          "volumetric_scale": 1.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [2.8, 2.2, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

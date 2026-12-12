@@ -1,0 +1,30 @@
+{
+  "scene_name": "stage_timeline",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "StageTimeline",
+      "uuid": "580b36d4-32ad-5658-bec7-2d7d3ed8dab0",
+      "components": {
+        "Tag": {
+          "tag": "Timeline"
+        },
+        "Timeline": {
+          "audio_offset_sec": 0.0,
+          "audio_path": "engine://audio/stage_timeline_tone.wav",
+          "camera": "00000000-0000-0000-0000-000000000000",
+          "camera_clip_path": "",
+          "clip_path": "engine://motions/stage_timeline_camera",
+          "light": "00000000-0000-0000-0000-000000000000",
+          "performer": "00000000-0000-0000-0000-000000000000",
+          "playing": true
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}
