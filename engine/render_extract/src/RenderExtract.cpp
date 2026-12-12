@@ -20,7 +20,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/particles/ParticleSimulation.h"
+#include "plana/particles/ParticleComponents.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/world/ActiveCamera.h"
@@ -418,13 +418,13 @@ void ExtractInstanceParticles(
     }
 }
 
-void ExtractParticles(render::RenderScene& Scene, const particles::ParticleSimulation& Particles, f32 Exposure) {
-    Scene.ParticleDeltaSec = Particles.GetFrameDeltaSec();
-    Scene.ParticleFrameSerial = Particles.GetFrameSerial();
-    for (const auto& [Id, Instance] : Particles.GetEntityInstances()) {
+void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInstances& Particles, f32 Exposure) {
+    Scene.ParticleDeltaSec = Particles.FrameDeltaSec;
+    Scene.ParticleFrameSerial = Particles.FrameSerial;
+    for (const auto& [Id, Instance] : Particles.EntityInstances) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
-    for (const particles::ParticleEffectInstance& Instance : Particles.GetPlayedInstances()) {
+    for (const particles::ParticleEffectInstance& Instance : Particles.PlayedInstances) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
 }
@@ -1155,7 +1155,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     const f32 Exposure = world::light_units::ExposureFromEv100(Scene.PostProcess.CameraExposureEv100);
 
     ExtractLights(Context, Exposure);
-    ExtractParticles(Scene, World.GetResource<particles::ParticleSimulation>(), Exposure);
+    ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;

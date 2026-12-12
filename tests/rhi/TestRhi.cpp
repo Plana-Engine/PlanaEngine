@@ -32,7 +32,7 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::rhi::ShaderCompiler Compiler;
-    REQUIRE(Compiler.Initialize());
+    REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 
     const char* ComputeShaderSource = R"(
         struct DispatchParams {
@@ -388,7 +388,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
 
     // 2. Verify Compute Shader compilation + Dispatch writing into a Bindless StorageBuffer
     plana::rhi::ShaderCompiler Compiler;
-    REQUIRE(Compiler.Initialize());
+    REQUIRE(Compiler.Initialize(plana::rhi::ShaderCompilerConfig{}));
 
     const char* ComputeSource = R"(
         struct PushData {
