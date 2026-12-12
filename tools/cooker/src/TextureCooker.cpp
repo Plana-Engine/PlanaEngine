@@ -487,15 +487,13 @@ core::Result<CookedTexture> CookDecodedTexture(
     const asset::AssetKind ContainerKind =
         (Semantic == TextureSemantic::HdrEnvironment) ? asset::AssetKind::Environment : asset::AssetKind::Texture;
 
-    if (!asset::SerializeAssetContainer(
-            ContainerKind,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for texture");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(ContainerKind, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("texture container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
     return Result;
 }
 

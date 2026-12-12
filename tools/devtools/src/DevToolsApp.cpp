@@ -391,7 +391,7 @@ struct DevToolsSession::ImplState {
     // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
     bool PlayedSinceOpen = true;
     // The View > Show flags F6 turned off, turned back on by the next F6.
-    DebugDrawFlags HiddenDebugDraw;
+    world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner = "Ready";
     u64 BuiltFrames = 0;

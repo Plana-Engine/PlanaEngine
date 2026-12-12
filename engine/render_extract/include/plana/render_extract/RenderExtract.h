@@ -1,7 +1,7 @@
 #pragma once
 
 // plana::render_extract: the world as the renderer draws it this frame (render::RenderScene). The render module knows
-// no world; this module reads the world (and what physics, animation, gameplay and particles computed) and hands the
+// no world; this module reads the world (and what physics, animation and particles computed) and hands the
 // renderer one read-only snapshot per frame, like Bevy's extract step.
 // Where code goes: it reads world components -> render_extract; it only draws a RenderScene on the GPU -> render (which
 // cannot include world: the module DAG refuses it).
@@ -9,8 +9,10 @@
 //   a per-frame stage may not add components (render_extract.camera_focus updates it every rendered frame).
 //   render_extract.camera_focus (FrameUpdate): advances every DepthOfFieldRuntimeComponent's smoothed focus distance
 //   once per rendered frame (a camera cut snaps it).
-//   render_extract.extract (Extract, last): the scene of this frame to the renderer; without a renderer only the
-//   debug draw ages.
+//   render_extract.view (Extract, after gameplay.drawn_camera): places the viewer camera, and sets where the debug
+//   systems after it see from (world::DebugDrawBuffer::GetViewOrigin).
+//   render_extract.extract (Extract, last): the scene of this frame to the renderer, with the debug lines the Extract
+//   debug systems queued (world::DebugDrawParams); without a renderer only the debug draw ages.
 
 #include <memory>
 #include <optional>
@@ -96,12 +98,8 @@ public:
         const std::unique_ptr<render::Renderer>& RendererLayer;
         // Runtime::SetMaterialOverrides; replaced, never mutated in place.
         const std::shared_ptr<const render::MaterialOverrideMap>& MaterialOverrides;
-        const bool& FreeCameraEnabled;
         // Placed (and only placed) by the extraction; flown by Runtime::ApplyFreeCameraInput.
         ViewerCameraState& ViewerCamera;
-        // Look input the next tick will take (Runtime::Impl::PendingRigLook): the camera drawn between ticks turns by
-        // it.
-        const core::Vec2& PendingRigLook;
     };
 
     explicit RenderExtractor(const Sources& InSources)

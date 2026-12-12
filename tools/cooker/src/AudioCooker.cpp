@@ -249,15 +249,13 @@ core::Result<CookedAudio> CookAudioData(
         {.ChunkId = asset::ChunkAudioSeekTable, .Payload = core::BytesOfArray(SeekTable)},
         {.ChunkId = asset::ChunkAudioPackets, .Param0 = FramesPerPacket, .Param1 = PacketCount, .Payload = Packets},
     }};
-    if (!asset::SerializeAssetContainer(
-            asset::AssetKind::Audio,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "failed to serialize the .paudio container");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Audio, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext(".paudio container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
     Result.TotalFrames = TotalFrames;
     Result.PacketCount = PacketCount;
     Result.PreSkipSamples = static_cast<u32>(PreSkip);

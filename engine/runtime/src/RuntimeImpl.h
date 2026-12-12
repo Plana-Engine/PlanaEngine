@@ -126,9 +126,6 @@ struct Runtime::Impl {
     // Input of the other player slots for the next tick (SubmitPlayerInput); slot 0 stays unused.
     gameplay::PlayerInputs SubmittedPlayerInputs;
     InputLatch Latch;
-    // Look input (InputActionMap::ResolveLookDelta units) the next tick will take: the latched mouse and the right
-    // stick for the part of the tick already elapsed. The first-person camera drawn between ticks turns by it.
-    core::Vec2 PendingRigLook{0.0f, 0.0f};
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;
@@ -154,9 +151,7 @@ struct Runtime::Impl {
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
         .MaterialOverrides = MaterialOverrides,
-        .FreeCameraEnabled = FreeCameraEnabled,
         .ViewerCamera = ViewerCamera,
-        .PendingRigLook = PendingRigLook,
     }};
     std::vector<FrameHookEntry> FrameHooks;
     std::vector<BoundaryHookEntry> BoundaryHooks;

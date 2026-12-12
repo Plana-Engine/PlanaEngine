@@ -14,6 +14,7 @@ add_library(plana_anim STATIC
     src/PoseAdjustment.cpp
     src/PoseEvaluation.cpp
     src/PoseSampling.cpp
+    src/SkeletonDebugDraw.cpp
     src/SpringBoneSolver.cpp
     src/TurnAround.cpp
     src/TwoBoneIk.cpp

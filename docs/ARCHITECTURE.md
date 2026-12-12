@@ -158,7 +158,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`Extract` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | Code that reads world components for drawing goes here, code that only draws goes in `render`; it copies what the owner modules computed and computes nothing others also need (the owner test in 3.5). Render extraction (`Extract` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
@@ -276,6 +276,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Extract` 단계에서 `RenderScene`과 함께 추출합니다.
+  무엇을 그릴지는 `debug_draw` World 튜닝(`world::DebugDrawParams`)이고, 각 모듈이 `Extract` 단계의 자기 시스템(`physics.debug_draw`, `anim.skeleton_debug_draw`, `runtime.locomotion_debug_draw`)으로 버퍼를 채우며, 맨 앞의 `render_extract.view`가 이번 프레임의 시점(멀리 있는 것을 거르는 기준)을 정하고 맨 뒤의 `render_extract.extract`가 버퍼를 읽습니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
   코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
@@ -396,7 +397,11 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 쓰기 열쇠가 있는 컴포넌트를 `Writes`에 적은 뷰는 그 주인 모듈의 열쇠로만 만들어집니다.
   도우미 함수는 더 좁은 뷰를 받고, 넓은 뷰는 그 뷰로 바뀝니다.
   엔진 시스템이 계산해 쓰는 값은 모두 주인 모듈의 `<Name>RuntimeComponent`에 두고, 그 모듈만 가진 쓰기 열쇠로만 쓸 수 있습니다(이름·열쇠·`Transform`과 카메라의 주인 규칙: AGENTS.md 규칙 `write-owner`).
+  엔진이 정하는 World 리소스도 같은 열쇠를 답니다(`using WriteKey = ...;`): 시계(`FixedTime`, `FrameTime`)와 런타임이 넘기는 입력(`gameplay::DrawnCameraInput`)은 어느 시스템도 쓰지 못하고, `ActiveCamera`는 `world.select_active_camera`, `DrawnCamera`는 `gameplay.drawn_camera`만 씁니다.
   값 하나에 쓰는 쪽이 하나여야 되감기·리플레이·복제가 "누가 이 값을 바꿨나"를 따지지 않고, 다른 모듈은 요청으로만 그 값을 움직입니다.
+  어느 모듈이 계산할지는 한 질문으로 정합니다: **이 값을 그리기 말고 다른 쪽(게임 규칙, DevTools·에이전트 조회, 네트워크, 리플레이, 다른 렌더러)도 알아야 하나?**
+  그렇다면 주인 모듈의 시스템이 계산해 자기 컴포넌트·리소스에 둡니다(그릴 카메라는 `gameplay.drawn_camera`, 래그돌이 넓히는 컬링 반경은 `physics::RagdollRuntimeComponent::GetDrawBoundsRadiusM`).
+  `render_extract`에는 그리기만을 위한 변환(틱 사이 보간, 거르기, GPU 형식으로 바꾸기)만 둡니다: 기능 모듈에서는 데이터 헤더(`*Component.h`, `*Components.h`; 화면에만 쓰이는 파티클은 `ParticleSimulation.h`)만 include하므로 그 모듈의 시스템·서비스·도우미를 부를 수 없고, 필요한 값은 주인이 계산해 둡니다(`cmake/CheckArchitecture.cmake`).
   플레이어 입력을 캐릭터에 넣는 일은 게임 코드이고(엔진 도우미 `gameplay::ApplyPlayerCharacterInput`을 게임이 자기 시스템으로 등록), 캐릭터 물리는 이동 방향·속도·숙이기만 받으므로 AI와 네트워크가 같은 입구로 캐릭터를 움직입니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
   게임 모듈이 `OnRegisterComponents`에서 `gameplay::GameComponentRegistrar::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
@@ -444,6 +449,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
        틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `Extract`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
+       섞는 법은 `plana/world/DrawPose.h` 한 곳이고, 활성 카메라를 어디에 그릴지(리그가 아직 틱이 안 가져간 시선만큼 미리 돈 모습 포함)는 `gameplay.drawn_camera`가 `Extract` 맨 앞에서 `world::DrawnCamera`에 씁니다.
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
