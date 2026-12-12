@@ -2,7 +2,7 @@
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
 // local light and volumetric fog settings). The runtime fills them each frame from the engine-wide render settings
-// and budgets ("render", runtime::RenderTuningParams), the scene's toon look profile ("toon"), its fog
+// and budgets ("render", runtime::RenderTuningParams), the scene's toon look (runtime::ToonComponent), its fog
 // (runtime::FogComponent) and the camera's post-processing (runtime::PostProcessComponent). Nothing else writes them.
 
 #include <array>
@@ -204,7 +204,7 @@ struct RenderPostProcessSettings {
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
-// "default" row of runtime::ToonTuningParams (RampDefault), which holds this struct.
+// "default" row of runtime::ToonComponent (RampDefault), which holds this struct.
 struct RenderToonRampRow {
     f32 ShadowThreshold = 0.50f;
     f32 ShadowSoftness = 0.045f;
@@ -212,12 +212,14 @@ struct RenderToonRampRow {
     f32 DeepShadowSoftness = 0.10f;
     core::Vec3 ShadowTint{0.60f, 0.58f, 0.72f};
     core::Vec3 DeepShadowTint{0.40f, 0.38f, 0.55f};
+
+    [[nodiscard]] bool operator==(const RenderToonRampRow&) const = default;
 };
 
 inline constexpr u32 ToonRampRowCount = 8;
 
-// Character shading look values held by both the "toon" tuning profile (runtime::ToonTuningParams) and the per-frame
-// render settings (RenderToonSettings), so the defaults exist once.
+// Character shading look values held by both the scene's runtime::ToonComponent and the per-frame render settings
+// (RenderToonSettings), so the defaults exist once.
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
     // Sky fill added on top of the ramp. Other toon shaders keep it small (UTS / lilToon default 0) because the ramp
@@ -288,17 +290,19 @@ struct ToonShadingParams {
     bool OutlineEnabled = true;
     f32 OutlineWidthPixels = 1.6f;
     f32 OutlineMaxWidthM = 0.004f;
+    // Outlines fade out from OutlineFadeStartM over the next OutlineFadeLengthM (a length, so the end never comes
+    // before the start).
     f32 OutlineFadeStartM = 14.0f;
-    f32 OutlineFadeEndM = 38.0f;
+    f32 OutlineFadeLengthM = 24.0f;
     f32 OutlineDepthBias = 0.0006f;
     core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
 };
 
-// Scene-wide subculture (NPR / PBR hybrid) character shading look extracted from Toon tuning.
+// Scene-wide subculture (NPR / PBR hybrid) character shading look, from the scene's runtime::ToonComponent. The
+// renderer re-bakes its ramp atlas whenever RampRows differ from the ones it baked.
 struct RenderToonSettings {
     ToonShadingParams Shading{};
     std::array<RenderToonRampRow, ToonRampRowCount> RampRows{};
-    u64 RampRevision = 1;
     f32 OutlineReferenceHeightPixels = 1080.0f;
 };
 

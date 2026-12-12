@@ -8,7 +8,6 @@
 #include <string>
 #include <utility>
 
-#include "LookTuningServices.h"
 #include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -18,6 +17,7 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
+#include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemWorld.h"

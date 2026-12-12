@@ -60,8 +60,7 @@
           "ground_color": [0.02, 0.02, 0.025],
           "sky_horizon_color": [0.03, 0.035, 0.06],
           "sky_luminance_nits": 3.07,
-          "sky_zenith_color": [0.005, 0.008, 0.02],
-          "toon_profile": "default"
+          "sky_zenith_color": [0.005, 0.008, 0.02]
         },
         "Fog": {
           "ambient_radiance": [0.008, 0.01, 0.016],

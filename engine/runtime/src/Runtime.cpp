@@ -42,6 +42,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
+    TargetWorld.RegisterComponent<ToonComponent>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
@@ -272,14 +273,6 @@ const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
 
 gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
     return Self->CameraRig;
-}
-
-ToonTuningStore& Runtime::GetToonTuning() noexcept {
-    return Self->ToonTuning;
-}
-
-const ToonTuningStore& Runtime::GetToonTuning() const noexcept {
-    return Self->ToonTuning;
 }
 
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
@@ -1014,7 +1007,6 @@ core::Json Runtime::Inspect() const {
         {"audio", InspectOne("audio")},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
-        {"toon_look", Self->ToonTuning.Inspect()},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},

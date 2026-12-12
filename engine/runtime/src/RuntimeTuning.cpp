@@ -28,7 +28,6 @@ void Runtime::RegisterCoreTuningDomains() {
     world::RegisterWorldTuningDomains(Self->TuningRegistry, Self->ActiveWorld);
 
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
-    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->ToonTuning);
 
     {
         world::TuningDomainEntry AnimationGraphEntry{};

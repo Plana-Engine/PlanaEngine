@@ -114,9 +114,6 @@ core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJs
     ProfileTuningFile File = *std::move(Read);
     ProfileTuningStore Staged = *this;
     Staged.Profiles.clear();
-    if (Traits::Policy.ResetFallbackOnLoad) {
-        Staged.FallbackProfile = ParamsType{};
-    }
     if (!File.DefaultProfile.empty()) {
         Staged.DefaultProfileName = core::StringId::FromText(File.DefaultProfile);
     }
@@ -127,9 +124,6 @@ core::Result<void> ProfileTuningStore<Traits>::FromJson(const core::Json& RootJs
             return core::Fail(std::move(Patched).error().WithContext(std::format("profile '{}'", ProfileName)));
         }
         Staged.Profiles[core::StringId::FromText(ProfileName)] = std::move(Profile);
-    }
-    if (Staged.Profiles.empty()) {
-        Staged.Profiles.emplace(Staged.DefaultProfileName, Staged.FallbackProfile);
     }
     if (const auto DefaultIt = Staged.Profiles.find(Staged.DefaultProfileName); DefaultIt != Staged.Profiles.end()) {
         Staged.FallbackProfile = DefaultIt->second;

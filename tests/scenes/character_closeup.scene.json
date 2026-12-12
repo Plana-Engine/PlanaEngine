@@ -58,11 +58,15 @@
           "ground_color": [0.2, 0.18, 0.17],
           "sky_horizon_color": [0.62, 0.76, 0.94],
           "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.12, 0.3, 0.7],
-          "toon_profile": "closeup"
+          "sky_zenith_color": [0.12, 0.3, 0.7]
         },
         "Tag": {
           "tag": "Environment"
+        },
+        "Toon": {
+          "shading_hair_shadow_offset_pixels": 9.0,
+          "shading_outline_width_pixels": 2.0,
+          "shading_rim_strength": 0.45
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

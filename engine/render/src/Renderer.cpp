@@ -131,7 +131,7 @@ void Renderer::Shutdown() {
     Impl->LookTextures.ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ColorLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LookTextures.UploadedToonRampRevision = 0;
+    Impl->LookTextures.ToonRampBakeCount = 0;
     Impl->LookTextures.UploadedLutRevision = 0;
     Impl->LookTextures.UploadedLutSize = 0;
     Impl->Shadows.ShadowArrayTexture = {};
@@ -665,7 +665,7 @@ core::Json Renderer::Inspect() const {
          }},
         {"toon",
          {
-             {"ramp_atlas_revision", Impl->LookTextures.UploadedToonRampRevision},
+             {"ramp_atlas_bakes", Impl->LookTextures.ToonRampBakeCount},
              {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlasBindless},
              {"matcap_bindless", Impl->LookTextures.ToonMatCapBindless},
              {"prepass_target_valid", Impl->Targets.PrepassDepth.IsValid()},

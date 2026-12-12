@@ -202,11 +202,13 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
-    // 1. Shipped toon profiles were loaded and selected by EnvironmentComponent; post-processing is the camera's.
-    CHECK(Engine.GetTuningDomainRegistry().HasDomain("toon"));
+    // 1. The toon look is the environment entity's Toon component and post-processing the camera's; neither is a
+    // tuning domain.
+    CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("toon"));
     CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
-    CHECK(Engine.GetToonTuning().HasProfile("closeup"_id));
-    CHECK(Engine.GetToonTuning().HasProfile("daylight"_id));
+    const world::EntityId Sky = Engine.GetWorld().FindEntityByName("SunAndIblSky");
+    REQUIRE(Sky.IsValid());
+    REQUIRE(Engine.GetWorld().Has<runtime::ToonComponent>(Sky));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
@@ -231,13 +233,13 @@ TEST_CASE(
     }
     CHECK(FoundFaceFrame);
 
-    // 3. Zero-restart tuning_patch through the registry: outline + rim + see-through off.
+    // 3. Entity patches take effect without a restart: outline + rim + see-through off.
     const core::Json ToonPatch{
         {"shading_outline_enabled", false},
         {"shading_see_through_enabled", false},
         {"shading_rim_strength", 0.0},
     };
-    REQUIRE(Engine.GetTuningDomainRegistry().PatchDomain("toon", ToonPatch, "closeup"));
+    REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", ToonPatch}}));
     const world::EntityId ShowcaseCamera = Engine.GetWorld().FindEntityByName("ShowcaseCamera");
     REQUIRE(ShowcaseCamera.IsValid());
     REQUIRE(Engine.GetWorld()
@@ -255,10 +257,11 @@ TEST_CASE(
     CHECK(TargetRenderer->GetLastFrameStats().OutlineInstances == 0u);
 
     // 4. Invalid patches are rejected atomically.
-    const u64 RevisionBefore = Engine.GetToonTuning().GetRevision();
-    const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}};
-    CHECK_FALSE(Engine.GetTuningDomainRegistry().PatchDomain("toon", BadPatch, "closeup"));
-    CHECK(Engine.GetToonTuning().GetRevision() == RevisionBefore);
+    const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}, {"shading_rim_strength", 0.7}};
+    CHECK_FALSE(Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", BadPatch}}));
+    const auto* const SkyToon = Engine.GetWorld().TryGet<runtime::ToonComponent>(Sky);
+    REQUIRE(SkyToon != nullptr);
+    CHECK(SkyToon->Shading.RimStrength == Catch::Approx(0.0f));
 
     const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
@@ -500,52 +503,51 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
     CHECK(Mesh.Vertices[2].Normal[1] == Catch::Approx(1.0f));  // Shading normals are not modified.
 }
 
-TEST_CASE("Look tuning stores validate, patch atomically, and parse .cube 3D LUTs", "[render][runtime][tuning][toon]") {
-    runtime::ToonTuningStore Toon;
-    const u64 Revision0 = Toon.GetRevision();
-    REQUIRE(
-        Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}})
-    );
-    CHECK(Toon.GetRevision() > Revision0);
-    CHECK(Toon.GetProfile({}).Shading.RimStrength == Catch::Approx(0.9f));
-    REQUIRE(Toon.PatchFromJson(
+TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse", "[render][runtime][tuning][toon]") {
+    const core::TypeDescriptor& ToonDescriptor = runtime::ToonComponent::DescribeType();
+    runtime::ToonComponent Toon{};
+    REQUIRE(ToonDescriptor.PatchFromJson(
+        &Toon,
+        core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}}
+    ));
+    CHECK(Toon.Shading.RimStrength == Catch::Approx(0.9f));
+    REQUIRE(ToonDescriptor.PatchFromJson(
+        &Toon,
         core::Json{{"shading_indirect_max_saturation", 0.3}, {"shading_indirect_max_value_ratio", 1.5}}
     ));
-    CHECK(Toon.GetProfile({}).Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
-    CHECK(Toon.GetProfile({}).Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
-    CHECK(Toon.GetProfile("missing_profile"_id).Shading.RimStrength == Catch::Approx(0.9f));
+    CHECK(Toon.Shading.IndirectMaxSaturation == Catch::Approx(0.3f));
+    CHECK(Toon.Shading.IndirectMaxValueRatio == Catch::Approx(1.5f));
 
-    // Rejected patch leaves the store untouched (range validation + unknown keys).
-    const u64 Revision1 = Toon.GetRevision();
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"ramp_skin_shadow_threshold", 1.5}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_indirect_max_saturation", 1.5}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_self_shadow_skip_m", -0.1}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_light_max", 0.0}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_light_facing", 1.5}}));
-    CHECK_FALSE(Toon.PatchFromJson(
-        core::Json{{"shading_indirect_min_value_ratio", 1.5}, {"shading_indirect_max_value_ratio", 1.0}}
-    ));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"NotAField", 1}}));
-    CHECK_FALSE(Toon.PatchFromJson(core::Json{{"shading_rim_strength", 0.5}}, "x"_id));
-    CHECK(Toon.GetRevision() == Revision1);
-    CHECK_FALSE(Toon.HasProfile("x"_id));
+    // Out-of-range values are refused and leave the component untouched. The indirect value ratios keep to either
+    // side of 1 and the outline fade is a length, so neither pair can cross.
+    const runtime::ToonComponent Before = Toon;
+    for (const core::Json& Bad : {
+             core::Json{{"ramp_skin_shadow_threshold", 1.5}},
+             core::Json{{"shading_indirect_max_saturation", 1.5}},
+             core::Json{{"shading_self_shadow_skip_m", -0.1}},
+             core::Json{{"shading_light_max", 0.0}},
+             core::Json{{"shading_rim_light_facing", 1.5}},
+             core::Json{{"shading_indirect_min_value_ratio", 1.5}},
+             core::Json{{"shading_indirect_max_value_ratio", 0.9}},
+             core::Json{{"shading_outline_fade_length_m", 0.0}},
+             core::Json{{"NotAField", 1}},
+         }) {
+        runtime::ToonComponent Candidate = Toon;
+        CHECK_FALSE(ToonDescriptor.PatchFromJson(&Candidate, Bad));
+    }
+    CHECK(Toon.Shading.RimStrength == Catch::Approx(Before.Shading.RimStrength));
 
-    // Ramp rows map onto the 8 part-role atlas rows.
-    const render::RenderToonSettings Settings = Toon.GetProfile({}).ToRenderSettings(Toon.GetRevision());
-    CHECK(Settings.RampRevision == Toon.GetRevision());
+    // Ramp rows map onto the 8 part-role atlas rows; the outline fade ends at its start plus its length.
+    const render::RenderToonSettings Settings = Toon.ToRenderSettings();
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Face)].ShadowTint.x ==
-        Catch::Approx(Toon.GetProfile({}).RampSkin.ShadowTint.x)
+        Catch::Approx(Toon.RampSkin.ShadowTint.x)
     );
     CHECK(
         Settings.RampRows[static_cast<usize>(asset::MaterialPartRole::Hair)].ShadowThreshold ==
-        Catch::Approx(Toon.GetProfile({}).RampHair.ShadowThreshold)
+        Catch::Approx(Toon.RampHair.ShadowThreshold)
     );
-
-    // JSON round trip preserves every profile.
-    runtime::ToonTuningStore Reloaded;
-    REQUIRE(Reloaded.FromJson(Toon.ToJson()));
-    CHECK(Reloaded.ToJson() == Toon.ToJson());
+    CHECK(Settings.Shading.OutlineFadeLengthM == Catch::Approx(Toon.Shading.OutlineFadeLengthM));
 
     const core::TypeDescriptor& PostDescriptor = runtime::PostProcessComponent::DescribeType();
     runtime::PostProcessComponent Post{};

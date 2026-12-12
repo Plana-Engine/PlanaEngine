@@ -23,7 +23,7 @@ namespace plana::runtime {
 [[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
 // The view-axis distance from the camera to its DepthOfField.FocusTarget entity; a humanoid's focus point is its face
-// center (head joint lifted by FaceCenterHeightM, ToonTuningParams). Source is a World or a system view reading
+// center (head joint lifted by the scene ToonComponent's FaceCenterHeightM). Source is a World or a system view reading
 // GlobalTransform, SkinnedMeshRuntime and LeaderPose.
 template <typename SourceType>
 [[nodiscard]] bool ComputeCameraFocusTargetDistance(

@@ -2,8 +2,8 @@
 
 #include <vector>
 
-#include "LookTuningServices.h"
 #include "RuntimeWriteKey.h"
+#include "SceneToon.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
@@ -28,7 +28,8 @@ using CameraFocusWorld = world::SystemWorld<
         anim::SkinnedMeshRuntimeComponent,
         anim::LeaderPoseComponent,
         world::FrameTime,
-        ToonTuningService>,
+        world::EnvironmentComponent,
+        ToonComponent>,
     world::Writes<world::DepthOfFieldRuntimeComponent>>;
 
 // Runs every rendered frame (also while the simulation is paused), so runtime.render_extract stays a read-only
@@ -36,8 +37,7 @@ using CameraFocusWorld = world::SystemWorld<
 // stage may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
-    const f32 FaceCenterHeightM =
-        World.GetResource<ToonTuningService>().Store->GetProfile({}).Shading.FaceCenterHeightM;
+    const f32 FaceCenterHeightM = FindSceneToon(World).Shading.FaceCenterHeightM;
     World.Each<world::DepthOfFieldComponent, world::GlobalTransformComponent, world::DepthOfFieldRuntimeComponent>(
         [&](world::EntityId Entity,
             const world::DepthOfFieldComponent& Lens,

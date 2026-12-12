@@ -9,7 +9,6 @@
 #include "plana/core/Json.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
@@ -115,27 +114,6 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
         CHECK(Reloaded.ToJson() == Saved);
         CHECK(Reloaded.Inspect().Find("profile_count")->AsI32() == 2);
     }
-}
-
-TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
-    plana::runtime::ToonTuningStore Store;
-
-    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 1);
-    REQUIRE(Store.FromJson(Json{{"schema_version", 7}}));
-    CHECK(Store.HasProfile("default"_id));
-    CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}));
-    CHECK_FALSE(Store.PatchFromJson(Json{{"ramp_default_shadow_threshold", 2.0}}));
-}
-
-TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
-    plana::runtime::ToonTuningStore Store;
-    const float DefaultThreshold = Store.GetProfile({}).RampDefault.ShadowThreshold;
-
-    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", {{"ramp_default_shadow_threshold", 0.25}}}}}}));
-    CHECK(Store.GetProfile({}).RampDefault.ShadowThreshold == Approx(0.25f));
-
-    REQUIRE(Store.FromJson(Json{{"profiles", {{"default", Json::MakeObject()}}}}));
-    CHECK(Store.GetProfile({}).RampDefault.ShadowThreshold == Approx(DefaultThreshold));
 }
 
 TEST_CASE("Tuning stores load only their file format and patch only fields", "[world][tuning]") {
