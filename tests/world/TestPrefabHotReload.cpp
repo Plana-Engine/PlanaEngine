@@ -15,8 +15,8 @@
 namespace {
 
 using Catch::Matchers::ContainsSubstring;
+using plana::core::PrefabPath;
 using plana::world::EntityId;
-using plana::world::PrefabPath;
 using plana::world::World;
 
 constexpr const char* LampUuid = "5b0f7a3c-1d2e-4f60-8a91-0c3d5e7f9b24";
@@ -119,7 +119,7 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version2));
 
     for (const EntityId Root : {First, Second}) {
-        CHECK(Lamps.Read<plana::world::MeshComponent>(Root).MeshAssetPath == "engine://primitives/box");
+        CHECK(Lamps.Read<plana::world::MeshComponent>(Root).MeshAssetPath.GetPath() == "engine://primitives/box");
         const EntityId Shade = Lamps.Part(Root, ShadeUuid);
         CHECK(Lamps.Read<plana::world::NameComponent>(Shade).Name == "Glass");
         CHECK(Lamps.Read<plana::world::MeshComponent>(Shade).CastShadows);
@@ -170,7 +170,7 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
         REQUIRE_FALSE(Refused);
         CHECK_THAT(Refused.error().Message, ContainsSubstring("no_such_field"));
         CHECK(
-            Lamps.Read<plana::world::MeshComponent>(Lamps.Part(Root, ShadeUuid)).MeshAssetPath ==
+            Lamps.Read<plana::world::MeshComponent>(Lamps.Part(Root, ShadeUuid)).MeshAssetPath.GetPath() ==
             "engine://primitives/box"
         );
     }

@@ -251,7 +251,10 @@ TEST_CASE(
     // A scene that does not load leaves the world as it is.
     const world::EntityId Kept = LiveWorld.Spawn("Kept");
     LiveWorld.SendRequest(
-        gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json", .NextState = "Menu"_id}
+        gameplay::SceneLoadRequest{
+            .Path = core::ScenePath("engine://scenes/missing.scene.json"),
+            .NextState = "Menu"_id
+        }
     );
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrame());
@@ -261,7 +264,7 @@ TEST_CASE(
 
     // Two requests in one tick: the last one wins, with a warning.
     const u64 DoubleStart = Engine.GetLogHistory().GetLastSequence();
-    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = "engine://scenes/missing.scene.json"});
+    LiveWorld.SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath("engine://scenes/missing.scene.json")});
     LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Menu"_id});
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrame());

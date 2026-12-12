@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Angle.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -222,7 +223,7 @@ enum class ShadingModelOverride : u8 {
 // the fix. Its material is the mesh's own unless a MaterialOverrideComponent is beside it; whether it is drawn follows
 // VisibilityComponent.
 struct MeshComponent {
-    std::string MeshAssetPath;
+    core::MeshPath MeshAssetPath;
     bool CastShadows = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -230,7 +231,7 @@ struct MeshComponent {
 
 // Per-entity changes to the material a Mesh is drawn with; without this component the mesh's own material, untinted.
 struct MaterialOverrideComponent {
-    std::string MaterialAssetPath;
+    core::MaterialPath MaterialAssetPath;
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
     ShadingModelOverride ShadingModel = ShadingModelOverride::FromMaterial;
@@ -434,11 +435,11 @@ struct SpotLightComponent {
     bool ToonKeyLight = false;
     // Cooked texture key of a light cookie (gobo) projected along the cone, its square fitted around the outer cone
     // with the image's top toward the entity's local +Y; its color multiplies the light. Empty = no cookie.
-    std::string CookieTexturePath;
+    core::TexturePath CookieTexturePath;
     // Cooked key of an IES light profile (a photometric .ies file, cooked to a lookup texture) shaping how bright the
     // light is in each direction: vertical angle 0 along the cone axis, horizontal angle 0 toward local +X. The
     // profile's brightest direction gets the full intensity. Empty = none.
-    std::string IesProfilePath;
+    core::LightProfilePath IesProfilePath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -450,7 +451,7 @@ struct SpotLightComponent {
 // and FadeEndAngleDeg. A higher SortOrder lies on top; equal orders keep entity order.
 struct DecalComponent {
     bool Enabled = true;
-    std::string BaseColorTexturePath;
+    core::TexturePath BaseColorTexturePath;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 Opacity = 1.0f;
     f32 Roughness = 0.5f;

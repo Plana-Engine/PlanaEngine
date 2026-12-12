@@ -31,7 +31,7 @@ TEST_CASE(
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         World.AddOrReplace<anim::SkinnedMeshComponent>(Entity).SkeletonAssetPath =
-            "engine://models/mpfb2_human/skeleton";
+            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
         return Entity;
     };
     const world::EntityId Leader = SpawnMesh("Leader");

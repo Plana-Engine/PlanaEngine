@@ -16,8 +16,9 @@ namespace plana::world {
 
 // Which debug lines are drawn (DevTools View > Show, tuning_patch "debug_draw"): a World tuning resource
 // (world::TuningResource, content/config/debug_draw.json). Each module's Extract system reads its own switches and
-// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, runtime.locomotion_debug_draw, and the
-// extraction itself for the origin axes.
+// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, runtime.locomotion_debug_draw,
+// gameplay.player_start_debug_draw, and the extraction itself for the origin axes. DevTools turns PlayerStarts on when
+// it opens (an editor shows where players start); a game run without DevTools draws none of them.
 struct DebugDrawParams {
     static constexpr std::string_view TuningName = "debug_draw";
 
@@ -28,6 +29,7 @@ struct DebugDrawParams {
     bool PhysicsConstraints = false;
     bool HumanoidSkeleton = false;
     bool Locomotion = false;
+    bool PlayerStarts = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -71,6 +73,28 @@ public:
         f32 Radius,
         const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
         u32 Segments = 16,
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
+
+    // A capsule standing along Rotation's up: a ring and a dome at each end, joined by eight lines.
+    // CylinderHalfHeight leaves the round ends out, like physics' capsules.
+    void AddWireCapsule(
+        const core::WorldPosition64& Center,
+        f32 Radius,
+        f32 CylinderHalfHeight,
+        const core::Quat& Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
+
+    // A line from Start to End with four head strokes around it, so it reads as an arrow from every side.
+    void AddArrow(
+        const core::WorldPosition64& Start,
+        const core::WorldPosition64& End,
+        f32 HeadLength,
+        const core::Vec4& Color = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f},
         bool DepthTest = true,
         u32 DurationFrames = 1
     );

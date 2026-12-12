@@ -119,7 +119,7 @@ struct Stage {
     World.AddOrReplace<world::DirectionalLightComponent>(Out.Sun);
     Out.Timeline = World.Spawn("Timeline");
     auto& Timeline = World.AddOrReplace<world::TimelineComponent>(Out.Timeline);
-    Timeline.ClipPath = ClipPath;
+    Timeline.ClipPath = core::AnimationClipPath(ClipPath);
     Timeline.Camera = World.MakeRef(Out.Camera);
     Timeline.Light = World.MakeRef(Out.Sun);
     return Out;
@@ -307,7 +307,7 @@ TEST_CASE("Timeline seek that pauses also pauses the music", "[runtime][timeline
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
-    GetTimeline(Engine, S).AudioPath = "engine://audio/stage_timeline_tone.wav";
+    GetTimeline(Engine, S).AudioPath = core::SoundPath("engine://audio/stage_timeline_tone.wav");
     GetTimeline(Engine, S).Playing = true;
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     REQUIRE(GetTimelineRun(Engine, S).AudioReady);
@@ -361,7 +361,7 @@ TEST_CASE("Timeline music given as a manifest key plays the cooked stream", "[ru
         Config.ContentRootDirectory = TemporaryContent.generic_string();
         REQUIRE(Engine.Initialize(Config));
         const Stage S = BuildStage(Engine);
-        GetTimeline(Engine, S).AudioPath = Cooked->LogicalKey;
+        GetTimeline(Engine, S).AudioPath = core::SoundPath(Cooked->LogicalKey);
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(30) == 30ULL);
         CHECK(GetTimelineRun(Engine, S).AudioReady);
@@ -408,7 +408,7 @@ TEST_CASE("Timeline music with a negative offset starts that much later", "[runt
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig()));
     const Stage S = BuildStage(Engine);
-    GetTimeline(Engine, S).AudioPath = "engine://audio/stage_timeline_tone.wav";
+    GetTimeline(Engine, S).AudioPath = core::SoundPath("engine://audio/stage_timeline_tone.wav");
     GetTimeline(Engine, S).AudioOffsetSec = -0.5f;
     GetTimeline(Engine, S).Playing = true;
     const auto Cursor = [&Engine]() {
@@ -462,7 +462,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     REQUIRE(Run != nullptr);
     // The drive carries the timeline clip and time, and anim.prepare took it this tick.
     CHECK(Run->ExternalDriveApplied);
-    CHECK(Run->ExternalClipPath == ClipPath);
+    CHECK(Run->ExternalClipPath.GetPath() == ClipPath);
     CHECK(Run->ExternalTimeSec == GetTimelineRun(Engine, S).TimeSec);
     CHECK(World.TakeRequests<anim::AnimationExternalDriveRequest>().empty());
     // What the scene authored is untouched, so removing the timeline hands the dancer back as it was.
@@ -518,11 +518,12 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     const world::EntityId Dancer = World.Spawn("Dancer");
     World.AddOrReplace<world::TransformComponent>(Dancer);
     World.AddOrReplace<world::MeshComponent>(Dancer);
-    World.AddOrReplace<anim::SkinnedMeshComponent>(Dancer).SkeletonAssetPath = "engine://test_timeline/skeleton";
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Dancer).SkeletonAssetPath =
+        core::SkeletonPath("engine://test_timeline/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Dancer);
     World.AddOrReplace<anim::AnimationClipPlayerComponent>(Dancer);
     world::TimelineComponent& Timeline = GetTimeline(Engine, S);
-    Timeline.ClipPath = "engine://test_timeline/dance";
+    Timeline.ClipPath = core::AnimationClipPath("engine://test_timeline/dance");
     Timeline.Performer = World.MakeRef(Dancer);
     Timeline.Playing = true;
 

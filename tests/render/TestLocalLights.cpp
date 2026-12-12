@@ -108,7 +108,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
 
     const auto SetCookie = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.CookieTexturePath = Path;
+            Light.CookieTexturePath = core::TexturePath(Path);
         });
     };
     SetCookie("engine://lights/cookies/window_blinds");
@@ -167,7 +167,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
 
     const auto SetProfile = [&Engine](const std::string& Path) {
         Engine.GetWorld().Each<world::SpotLightComponent>([&Path](world::EntityId, world::SpotLightComponent& Light) {
-            Light.IesProfilePath = Path;
+            Light.IesProfilePath = core::LightProfilePath(Path);
         });
     };
     SetProfile("engine://lights/ies/halo_rings");

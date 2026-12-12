@@ -51,6 +51,13 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
                 "Each character's move input, predicted and playing motion matching paths, body offset from the "
                 "capsule, pinned feet and foot IK targets"
             )
+            .Field(
+                "PlayerStarts",
+                &Self::PlayerStarts,
+                core::FieldFlags::Default,
+                "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
+                "and an arrow toward its facing"
+            )
             .Build();
     return Descriptor;
 }
@@ -160,6 +167,75 @@ void DebugDrawBuffer::AddWireSphere(
             DepthTest,
             DurationFrames
         );
+    }
+}
+
+void DebugDrawBuffer::AddWireCapsule(
+    const core::WorldPosition64& Center,
+    f32 Radius,
+    f32 CylinderHalfHeight,
+    const core::Quat& Rotation,
+    const core::Vec4& Color,
+    bool DepthTest,
+    u32 DurationFrames
+) {
+    constexpr u32 RingSegments = 32;
+    // Lines along the capsule around it: eight, so from any side two of them run close to its outline.
+    constexpr u32 SideCount = 8;
+    const auto AngleAt = [](u32 Step, u32 StepCount) {
+        return glm::two_pi<f32>() * static_cast<f32>(Step) / static_cast<f32>(StepCount);
+    };
+    const auto SideAt = [&Rotation](f32 Angle) {
+        return Rotation * (core::Axis::Right * std::cos(Angle) + core::Axis::Forward * std::sin(Angle));
+    };
+    const core::Vec3 Up = Rotation * core::Axis::Up;
+    const auto Add = [&](const core::Vec3& From, const core::Vec3& To) {
+        AddLine(Center.Translated(From), Center.Translated(To), Color, DepthTest, DurationFrames);
+    };
+    for (const core::Vec3& Outward : {Up, -Up}) {
+        const core::Vec3 End = Outward * CylinderHalfHeight;
+        for (u32 Step = 0; Step < RingSegments; ++Step) {
+            Add(End + SideAt(AngleAt(Step, RingSegments)) * Radius,
+                End + SideAt(AngleAt(Step + 1, RingSegments)) * Radius);
+        }
+        // Quarter circles from the ring to the pole.
+        for (u32 SideIndex = 0; SideIndex < SideCount; ++SideIndex) {
+            const core::Vec3 Side = SideAt(AngleAt(SideIndex, SideCount));
+            const auto PointAt = [&](u32 Step) {
+                const f32 Angle = AngleAt(Step, RingSegments);
+                return End + (Side * std::cos(Angle) + Outward * std::sin(Angle)) * Radius;
+            };
+            for (u32 Step = 0; Step < RingSegments / 4; ++Step) {
+                Add(PointAt(Step), PointAt(Step + 1));
+            }
+        }
+    }
+    for (u32 SideIndex = 0; SideIndex < SideCount; ++SideIndex) {
+        const core::Vec3 Side = SideAt(AngleAt(SideIndex, SideCount)) * Radius;
+        Add(Side - Up * CylinderHalfHeight, Side + Up * CylinderHalfHeight);
+    }
+}
+
+void DebugDrawBuffer::AddArrow(
+    const core::WorldPosition64& Start,
+    const core::WorldPosition64& End,
+    f32 HeadLength,
+    const core::Vec4& Color,
+    bool DepthTest,
+    u32 DurationFrames
+) {
+    AddLine(Start, End, Color, DepthTest, DurationFrames);
+    const core::Vec3 Shaft = static_cast<core::Vec3>(End.OffsetFrom(Start));
+    if (glm::length(Shaft) <= 1e-6f) {
+        return;
+    }
+    const core::Vec3 Direction = glm::normalize(Shaft);
+    const core::Vec3 Helper = std::abs(Direction.y) > 0.99f ? core::Axis::Right : core::Axis::Up;
+    const core::Vec3 Side = glm::normalize(glm::cross(Direction, Helper)) * (HeadLength * 0.4f);
+    const core::Vec3 Above = glm::cross(Side, Direction);
+    const core::WorldPosition64 HeadBase = End.Translated(-Direction * HeadLength);
+    for (const core::Vec3& Stroke : {Side, Above, -Side, -Above}) {
+        AddLine(End, HeadBase.Translated(Stroke), Color, DepthTest, DurationFrames);
     }
 }
 

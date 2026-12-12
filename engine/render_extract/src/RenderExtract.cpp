@@ -286,8 +286,8 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .CastShadows = Light.CastShadows,
                     .VolumetricScale = Light.VolumetricScale,
                     .ToonKeyLight = Light.ToonKeyLight,
-                    .CookieTexturePath = Light.CookieTexturePath,
-                    .IesProfilePath = Light.IesProfilePath,
+                    .CookieTexturePath = Light.CookieTexturePath.GetPath(),
+                    .IesProfilePath = Light.IesProfilePath.GetPath(),
                     .EntityId = Entity.Pack64(),
                 }
             );
@@ -312,7 +312,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .Up = Transform.GetUp(),
                     .Forward = Transform.GetForward(),
                     .HalfExtentsM = HalfExtents,
-                    .BaseColorTexturePath = Decal.BaseColorTexturePath,
+                    .BaseColorTexturePath = Decal.BaseColorTexturePath.GetPath(),
                     .Color = glm::max(Decal.Color, core::Vec3{0.0f}),
                     .Opacity = std::clamp(Decal.Opacity, 0.0f, 1.0f),
                     .Roughness = std::clamp(Decal.Roughness, 0.0f, 1.0f),
@@ -444,7 +444,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
             const world::MeshComponent& Mesh) {
-            if (Mesh.MeshAssetPath.empty() || Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity) ||
+            if (!Mesh.MeshAssetPath.IsSet() || Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity) ||
                 !world::IsShown(Context.ActiveWorld, Entity)) {
                 return;
             }
@@ -461,12 +461,13 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.CastShadows = Mesh.CastShadows;
             Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
 
-            if (const std::optional<render::RenderMeshKind> Primitive = render::FindBuiltinMesh(Mesh.MeshAssetPath)) {
+            if (const std::optional<render::RenderMeshKind> Primitive =
+                    render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
-                    Object.MaterialOverridePath = Material.MaterialAssetPath;
+                    Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
                     Object.WaitForAssetLoad = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
@@ -474,14 +475,14 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 return;
             }
 
-            Object.MaterialOverridePath = Material.MaterialAssetPath;
+            Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
             Object.WaitForAssetLoad = WaitForAssets;
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
-            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
+            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
             if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
-                ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath);
+                ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath.GetPath());
                 return;
             }
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
@@ -501,7 +502,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 return;
             }
 
-            Object.CookedMeshPath = Mesh.MeshAssetPath;
+            Object.CookedMeshPath = Mesh.MeshAssetPath.GetPath();
             PopulatePreviousTransform(Object, 0u);
             CookedMeshObjects.push_back(std::move(Object));
         }
@@ -628,15 +629,15 @@ bool ResolveSkinnedPoseOwner(
         if (Context.ActiveWorld.IsAlive(LeaderEntity) && LeaderEntity != Entity) {
             const auto* LeaderSkeletonMesh = Context.ActiveWorld.TryGet<anim::SkinnedMeshComponent>(LeaderEntity);
             const std::string_view LeaderSkeletonPath = (LeaderSkeletonMesh != nullptr)
-                ? std::string_view(LeaderSkeletonMesh->SkeletonAssetPath)
+                ? std::string_view(LeaderSkeletonMesh->SkeletonAssetPath.GetPath())
                 : std::string_view{};
             bool CompatibleLeader = true;
-            if (!SkeletonMesh.SkeletonAssetPath.empty() && !LeaderSkeletonPath.empty()) {
-                CompatibleLeader = Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath) ==
+            if (SkeletonMesh.SkeletonAssetPath.IsSet() && !LeaderSkeletonPath.empty()) {
+                CompatibleLeader = Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath()) ==
                     Context.Assets.ResolveCookedPath(LeaderSkeletonPath);
-            } else if (!Mesh.MeshAssetPath.empty() && !LeaderSkeletonPath.empty()) {
+            } else if (Mesh.MeshAssetPath.IsSet() && !LeaderSkeletonPath.empty()) {
                 CompatibleLeader =
-                    IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath, LeaderSkeletonPath);
+                    IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath.GetPath(), LeaderSkeletonPath);
             }
             if (CompatibleLeader) {
                 PoseOwner = LeaderEntity;
@@ -651,7 +652,7 @@ bool ResolveSkinnedPoseOwner(
                     "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
                     (EntityName != nullptr) ? EntityName->Name : std::string{}
                 );
-                if (SkeletonMesh.SkeletonAssetPath.empty()) {
+                if (!SkeletonMesh.SkeletonAssetPath.IsSet()) {
                     return false;
                 }
             }
@@ -801,7 +802,7 @@ void AppendSkinnedMeshObjects(
         return;
     }
     PLANA_PROFILE_SCOPE("RenderExtract::BuildSkeletalRenderObjects");
-    if (Mesh.MeshAssetPath.empty()) {
+    if (!Mesh.MeshAssetPath.IsSet()) {
         return;
     }
     const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
@@ -869,7 +870,7 @@ void AppendSkinnedMeshObjects(
         render::RenderObject Object{};
         Object.EntityId = Entity.Pack64();
         Object.CookedMeshPath = std::string(MeshPath);
-        Object.MaterialOverridePath = Material.MaterialAssetPath;
+        Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
         Object.WorldPosition = EffectiveTransform->Position;
         Object.Rotation = EffectiveTransform->Rotation;
         Object.Scale = EffectiveTransform->Scale;
@@ -903,7 +904,7 @@ void AppendSkinnedMeshObjects(
     };
 
     {
-        const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath);
+        const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
         if (Prefab != nullptr && !Prefab->Nodes.empty()) {
             std::vector<std::string_view> EmittedPaths;
             EmittedPaths.reserve(Prefab->Nodes.size());
@@ -918,7 +919,7 @@ void AppendSkinnedMeshObjects(
                 EmitSkinnedPart(Node.MeshLogicalPath);
             }
         } else {
-            EmitSkinnedPart(Mesh.MeshAssetPath);
+            EmitSkinnedPart(Mesh.MeshAssetPath.GetPath());
         }
     }
 }

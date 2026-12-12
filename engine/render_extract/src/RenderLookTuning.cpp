@@ -662,7 +662,7 @@ void RenderLookLutCache::Resolve(
     u64 HotReloadCount,
     render::RenderColorGradingSettings& OutGrading
 ) {
-    if (!Params.ColorGradingEnabled || Params.LutPath.empty()) {
+    if (!Params.ColorGradingEnabled || !Params.LutPath.IsSet()) {
         OutGrading.LutSize = 0;
         OutGrading.LutStripRgba8.reset();
         return;
@@ -674,8 +674,8 @@ void RenderLookLutCache::Resolve(
         LastError.clear();
 
         std::string CubeText;
-        if (!Vfs.ReadText(LoadedPath, CubeText)) {
-            LastError = std::format("failed reading LUT '{}'", LoadedPath);
+        if (!Vfs.ReadText(LoadedPath.GetPath(), CubeText)) {
+            LastError = std::format("failed reading LUT '{}'", LoadedPath.GetPath());
         } else if (core::Result<CubeLutStrip> Parsed = ParseCubeLutToStrip(CubeText); !Parsed) {
             LastError = std::move(Parsed).error().Message;
         } else if (Strip == nullptr || Parsed->Size != LutSize || *Strip != Parsed->StripRgba8) {
@@ -697,7 +697,7 @@ void RenderLookLutCache::Resolve(
 
 core::Json RenderLookLutCache::Inspect() const {
     return core::Json{
-        {"lut_path", LoadedPath},
+        {"lut_path", LoadedPath.GetPath()},
         {"lut_size", LutSize},
         {"lut_revision", LutRevision},
         {"last_error", LastError},

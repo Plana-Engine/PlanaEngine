@@ -679,7 +679,7 @@ TEST_CASE(
 
     render_extract::PostProcessComponent Params;
     Params.ColorGradingEnabled = true;
-    Params.LutPath = "engine://looks/identity.cube";
+    Params.LutPath = core::ColorLutPath("engine://looks/identity.cube");
     render_extract::RenderLookLutCache Cache;
     render::RenderColorGradingSettings Grading;
     Cache.Resolve(Vfs, Params, 1, Grading);
@@ -687,13 +687,13 @@ TEST_CASE(
     CHECK(Grading.LutRevision == 1u);
     REQUIRE(Grading.LutStripRgba8 != nullptr);
 
-    Params.LutPath = "engine://looks/broken.cube";
+    Params.LutPath = core::ColorLutPath("engine://looks/broken.cube");
     Cache.Resolve(Vfs, Params, 2, Grading);
     CHECK(Grading.LutSize == 0u);
     CHECK(Grading.LutStripRgba8 == nullptr);
     CHECK(Cache.Inspect()["last_error"].AsString()->find("rows, expected 8") != std::string::npos);
 
-    Params.LutPath = "engine://looks/missing.cube";
+    Params.LutPath = core::ColorLutPath("engine://looks/missing.cube");
     Cache.Resolve(Vfs, Params, 3, Grading);
     CHECK(Grading.LutStripRgba8 == nullptr);
     CHECK(*Cache.Inspect()["last_error"].AsString() == "failed reading LUT 'engine://looks/missing.cube'");

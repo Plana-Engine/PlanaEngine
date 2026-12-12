@@ -41,19 +41,19 @@ constexpr u32 ThumbnailPixels = 128;
 constexpr f32 TileLabelHeight = 18.0f;
 
 // "game://prefabs/props/lamp.prefab.json" -> "lamp".
-[[nodiscard]] std::string TileLabel(const world::PrefabPath& Prefab) {
+[[nodiscard]] std::string TileLabel(const core::PrefabPath& Prefab) {
     std::string_view Name = Prefab.GetPath();
     if (const usize Slash = Name.rfind('/'); Slash != std::string_view::npos) {
         Name.remove_prefix(Slash + 1u);
     }
-    if (Name.ends_with(world::PrefabFileSuffix)) {
-        Name.remove_suffix(world::PrefabFileSuffix.size());
+    if (Name.ends_with(core::PrefabFileSuffix)) {
+        Name.remove_suffix(core::PrefabFileSuffix.size());
     }
     return std::string(Name);
 }
 
 // "lamp-<path hash>-": every thumbnail of one prefab file starts with this, whatever its content.
-[[nodiscard]] std::string ThumbnailPrefix(const world::PrefabPath& Prefab) {
+[[nodiscard]] std::string ThumbnailPrefix(const core::PrefabPath& Prefab) {
     return std::format("{}-{:08x}-", TileLabel(Prefab), core::HashString64(Prefab.GetPath()) & 0xFFFFFFFFULL);
 }
 
@@ -91,7 +91,7 @@ ContentBrowserPanel::~ContentBrowserPanel() {
 void ContentBrowserPanel::Refresh() {
     Prefabs = world::ListPrefabPaths(RuntimePtr->GetVfs());
     if (!ShowEngineContent) {
-        std::erase_if(Prefabs, [](const world::PrefabPath& Prefab) {
+        std::erase_if(Prefabs, [](const core::PrefabPath& Prefab) {
             return Prefab.GetPath().starts_with("engine://");
         });
     }
@@ -101,7 +101,7 @@ void ContentBrowserPanel::Refresh() {
     std::map<std::string, Thumbnail, std::less<>> Previous = std::move(Thumbnails);
     Thumbnails.clear();
     world::World& WorldRef = RuntimePtr->GetWorld();
-    for (const world::PrefabPath& Prefab : Prefabs) {
+    for (const core::PrefabPath& Prefab : Prefabs) {
         Thumbnail Entry;
         if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab)) {
             const std::string Logical =
@@ -136,7 +136,7 @@ void ContentBrowserPanel::UpdateThumbnails() {
             Thumbnail& Entry = Found->second;
             std::error_code Error;
             if (*ExitCode == 0 && std::filesystem::exists(Entry.ImagePath, Error)) {
-                RemoveOlderThumbnails(Entry.ImagePath, ThumbnailPrefix(world::PrefabPath(RenderingPrefab)));
+                RemoveOlderThumbnails(Entry.ImagePath, ThumbnailPrefix(core::PrefabPath(RenderingPrefab)));
                 Entry.State = ThumbnailState::Waiting;
             } else {
                 Entry.State = ThumbnailState::Failed;
@@ -161,12 +161,12 @@ void ContentBrowserPanel::UpdateThumbnails() {
             Entry.State = UploadThumbnail(Entry) ? ThumbnailState::Ready : ThumbnailState::Failed;
             continue;
         }
-        StartThumbnailRender(world::PrefabPath(Path), Entry);
+        StartThumbnailRender(core::PrefabPath(Path), Entry);
         return;
     }
 }
 
-void ContentBrowserPanel::StartThumbnailRender(const world::PrefabPath& Prefab, Thumbnail& Entry) {
+void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry) {
     const std::filesystem::path ImagePath(Entry.ImagePath);
     std::error_code DirectoryError;
     std::filesystem::create_directories(ImagePath.parent_path(), DirectoryError);
@@ -308,7 +308,7 @@ void ContentBrowserPanel::Draw(bool* Open) {
         const f32 AvailableWidth = ImGui::GetContentRegionAvail().x;
         const i32 Columns = std::max(1, static_cast<i32>((AvailableWidth + Spacing) / (TileSize + Spacing)));
         for (usize Index = 0; Index < Prefabs.size(); ++Index) {
-            const world::PrefabPath& Prefab = Prefabs[Index];
+            const core::PrefabPath& Prefab = Prefabs[Index];
             if (Index % static_cast<usize>(Columns) != 0u) {
                 ImGui::SameLine();
             }
@@ -370,12 +370,12 @@ void ContentBrowserPanel::AcceptViewportDrop(f32 ImageMinX, f32 ImageMinY, f32 I
         const ImVec2 Mouse = ImGui::GetMousePos();
         const f32 NdcX = (((Mouse.x - ImageMinX) / ImageWidth) * 2.0f) - 1.0f;
         const f32 NdcY = 1.0f - (((Mouse.y - ImageMinY) / ImageHeight) * 2.0f);
-        SpawnAtViewportPoint(world::PrefabPath(Path), NdcX, NdcY);
+        SpawnAtViewportPoint(core::PrefabPath(Path), NdcX, NdcY);
     }
     ImGui::EndDragDropTarget();
 }
 
-void ContentBrowserPanel::SpawnAtViewportPoint(const world::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {
+void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {
     const render::Renderer* const TargetRenderer = RuntimePtr->GetRenderer();
     if (TargetRenderer == nullptr) {
         return;

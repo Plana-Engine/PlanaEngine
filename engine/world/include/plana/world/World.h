@@ -48,7 +48,7 @@ public:
     // Spawns a prefab instance at the next sync point; the root's Uuid is taken now from the seeded sequence, so the
     // returned EntityRef resolves once the instance is in (and is the same in a replay). Game code names Prefab with
     // the generated plana/games/<game>/Prefabs.h. A prefab that fails its checks spawns nothing and logs why.
-    EntityRef SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options = {});
+    EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {});
     // Despawns Entity and its descendants at the next sync point; an entity already gone by then is skipped.
     void Despawn(EntityId Entity) {
         if (Entity.IsValid()) {

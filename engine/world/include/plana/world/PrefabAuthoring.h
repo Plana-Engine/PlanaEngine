@@ -28,7 +28,7 @@ class World;
 // The prefab instance an entity belongs to.
 struct PrefabInstanceInfo {
     EntityId Root{};
-    PrefabPath Prefab;
+    core::PrefabPath Prefab;
     // Live instances of that prefab in the world (this one included): how many a saved edit reaches.
     usize LiveInstanceCount = 0;
 };
@@ -39,7 +39,7 @@ struct PrefabInstanceInfo {
 
 // One prefab file that instance edits change when the scene is saved.
 struct PrefabPatchBack {
-    PrefabPath Prefab;
+    core::PrefabPath Prefab;
     // The whole file with the edits in, checked like any prefab file.
     core::Json NewFile;
     // Live instances of the prefab (all of them take the change through hot reload).

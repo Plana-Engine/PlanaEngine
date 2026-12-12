@@ -1,4 +1,5 @@
 add_library(plana_core STATIC
+    src/AssetPath.cpp
     src/Assert.cpp
     src/BuildInfo.cpp
     src/CanonicalJson.cpp

@@ -28,7 +28,7 @@ void TakeSceneLoad(SceneLoadWorld& World) {
             Runtime,
             "{} SceneLoadRequests in one tick; the last one ('{}') wins",
             Requests.size(),
-            Requests.back().Path.empty() ? "current scene" : Requests.back().Path
+            Requests.back().Path.IsSet() ? Requests.back().Path.GetPath() : std::string("current scene")
         );
     }
     World.GetResource<PendingSceneLoad>().Request = std::move(Requests.back());
