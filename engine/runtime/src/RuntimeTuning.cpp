@@ -31,7 +31,6 @@ void Runtime::RegisterCoreTuningDomains() {
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->ToonTuning);
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->PostProcessTuning);
-    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->EnvironmentTuning);
 
     {
         world::TuningDomainEntry AnimationGraphEntry{};

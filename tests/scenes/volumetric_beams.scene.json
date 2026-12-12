@@ -39,11 +39,29 @@
           "shadow_normal_bias": 0.02
         },
         "Environment": {
-          "fog_profile": "stage_haze_beams",
           "ground_color": [0.03, 0.03, 0.035],
           "sky_horizon_color": [0.05, 0.06, 0.09],
           "sky_luminance_nits": 3.84,
           "sky_zenith_color": [0.01, 0.015, 0.04]
+        },
+        "Fog": {
+          "ambient_radiance": [0.01, 0.012, 0.018],
+          "anisotropy": 0.35,
+          "beam_max_lights": 16,
+          "beam_method": "Raymarch",
+          "beam_steps": 24,
+          "fog_density": 0.05,
+          "fog_enabled": true,
+          "froxel_slices": 64,
+          "froxel_tile_size_pixels": 16,
+          "height_fog_base_y": 0.0,
+          "height_fog_density": 0.05,
+          "height_fog_falloff": 0.4,
+          "local_light_scatter_scale": 3.0,
+          "max_distance_m": 40.0,
+          "spot_beams_enabled": true,
+          "sun_scatter_scale": 1.0,
+          "temporal_blend": 0.85
         },
         "Tag": {
           "tag": "Lighting"

@@ -214,7 +214,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
   모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 그림자·화면 공간 반사·데칼·메시 LOD 예산, 뷰포트 디버그 보기)은 World 튜닝 리소스 `"render"`(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
-  씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
+  씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`)은 `Tuning` 프로필(`"toon"`, `"post_process"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 안개는 환경 엔티티의 `Fog` 컴포넌트, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
   카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
   렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
 - **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님).

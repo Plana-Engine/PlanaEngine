@@ -44,6 +44,17 @@ class MigrateScenesTest(unittest.TestCase):
         migrate_scenes.rename_fields(scene)
         self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {}, "ThirdPersonCamera": {}})
 
+    def test_fog_profiles_become_the_fog_component(self):
+        hazy = {"components": {"Environment": {"fog_profile": "stage_show", "sky_luminance_nits": 3.0}}}
+        clear = {"components": {"Environment": {"fog_profile": "default"}}}
+        scene = {"entities": [hazy, clear]}
+        migrate_scenes.fog_component(scene)
+        self.assertEqual(hazy["components"]["Environment"], {"sky_luminance_nits": 3.0})
+        self.assertEqual(hazy["components"]["Fog"], migrate_scenes.OLD_FOG_PROFILES["stage_show"])
+        self.assertEqual(clear["components"], {"Environment": {}})
+        with self.assertRaises(ValueError):
+            migrate_scenes.fog_component({"entities": [{"components": {"Environment": {"fog_profile": "nope"}}}]})
+
     def test_brings_old_schema_versions_to_the_current_one(self):
         crate = {"components": {"Transform": {}}}
         for version in (None, 1, 2):
