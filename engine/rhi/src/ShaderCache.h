@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/ShaderCompiler.h"
 
@@ -41,8 +42,8 @@ struct Entry {
 // other source file still has the hash it was stored with; std::nullopt otherwise (missing, stale or damaged).
 [[nodiscard]] std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource);
 
-// Writes Value to Path (atomically); false when the folder cannot be written.
-[[nodiscard]] bool Store(const std::filesystem::path& Path, const Entry& Value);
+// Writes Value to Path (atomically); fails when the folder cannot be written.
+[[nodiscard]] core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value);
 
 // The hash of a source file's bytes; std::nullopt when it cannot be read.
 [[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path);

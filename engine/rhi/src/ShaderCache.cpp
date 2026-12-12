@@ -136,7 +136,7 @@ std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& M
     return Parsed;
 }
 
-bool Store(const std::filesystem::path& Path, const Entry& Value) {
+core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value) {
     core::Json Sources = core::Json::MakeArray();
     for (const SourceFile& Source : Value.Sources) {
         Sources.PushBack({{"path", Source.Path}, {"hash", Source.ContentHash}});

@@ -183,9 +183,9 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
 }
 
 // Keeps a fresh compile in the cache with every file Slang read for it. A file that cannot be hashed (a module given
-// as text under a made-up path) would make the entry stale at once, so the result is then not kept. False only when
-// the cache folder cannot be written.
-[[nodiscard]] bool StoreInCache(
+// as text under a made-up path) would make the entry stale at once, so the result is then not kept. Fails only
+// when the cache folder cannot be written.
+[[nodiscard]] core::Result<void> StoreInCache(
     const std::filesystem::path& CachePath,
     const shader_cache::SourceFile& MainSource,
     slang::IModule& Module,
@@ -201,7 +201,7 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
     for (SlangInt32 Index = 0; Index < DependencyCount; ++Index) {
         const char* DependencyPath = Module.getDependencyFilePath(Index);
         if (DependencyPath == nullptr) {
-            return true;
+            return {};
         }
         const std::filesystem::path Path = platform::Utf8ToPath(DependencyPath);
         if (Path.lexically_normal() == MainPath) {
@@ -209,7 +209,7 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
         }
         const std::optional<u64> Hash = shader_cache::HashFile(Path);
         if (!Hash) {
-            return true;
+            return {};
         }
         Entry.Sources.push_back({.Path = DependencyPath, .ContentHash = *Hash});
     }
@@ -609,9 +609,12 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     Result.Success = true;
     ++Impl->CompiledCount;
-    if (!CachePath.empty() && !StoreInCache(CachePath, MainSource, *Module, Result) && !Impl->CacheWriteFailed) {
-        Impl->CacheWriteFailed = true;
-        PLANA_LOG_WARN(Rhi, "Could not write the shader cache file '{}'", platform::PathToUtf8(CachePath));
+    if (!CachePath.empty()) {
+        if (const core::Result<void> Stored = StoreInCache(CachePath, MainSource, *Module, Result);
+            !Stored && !Impl->CacheWriteFailed) {
+            Impl->CacheWriteFailed = true;
+            PLANA_LOG_WARN(Rhi, "Could not keep a compiled shader: {}", Stored.error().Message);
+        }
     }
     return Result;
 }
