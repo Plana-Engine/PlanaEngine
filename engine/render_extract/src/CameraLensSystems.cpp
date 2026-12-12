@@ -2,14 +2,14 @@
 
 #include <vector>
 
-#include "RuntimeWriteKey.h"
+#include "RenderExtractWriteKey.h"
 #include "SceneToon.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
 namespace {
 
@@ -32,9 +32,9 @@ using CameraFocusWorld = world::SystemWorld<
         ToonComponent>,
     world::Writes<world::DepthOfFieldRuntimeComponent>>;
 
-// Runs every rendered frame (also while the simulation is paused), so runtime.render_extract stays a read-only
-// snapshot. runtime.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a per-frame
-// stage may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
+// Runs every rendered frame (also while the simulation is paused), so render_extract.extract stays a read-only
+// snapshot. render_extract.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a
+// per-frame stage may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
     const f32 FaceCenterHeightM = FindSceneToon(World).Shading.FaceCenterHeightM;
@@ -68,9 +68,9 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
 core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "runtime.camera_lens", .Stage = world::SystemStage::Input},
+                {.Name = "render_extract.camera_lens", .Stage = world::SystemStage::Input},
                 &MatchCameraLenses,
-                RuntimeWrite
+                RenderExtractWrite
             )
         );
         !Added) {
@@ -78,11 +78,11 @@ core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.camera_focus", .Stage = world::SystemStage::RenderSync},
+            {.Name = "render_extract.camera_focus", .Stage = world::SystemStage::RenderSync},
             &UpdateCameraFocus,
-            RuntimeWrite
+            RenderExtractWrite
         )
     );
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::render_extract

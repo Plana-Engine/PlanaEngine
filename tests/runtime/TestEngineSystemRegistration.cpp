@@ -3,7 +3,6 @@
 #include <string>
 #include <vector>
 
-#include "CameraLensSystems.h"
 #include "HumanoidRuntimeBridge.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -11,6 +10,7 @@
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/render_extract/RenderExtract.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
 #include "plana/world/WorldSystems.h"
@@ -81,7 +81,10 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
         {"particles.step", "particles.frame"}
     );
 
-    CheckEveryNameTaken(&runtime::AddCameraLensSystems, {"runtime.camera_lens", "runtime.camera_focus"});
+    CheckEveryNameTaken(
+        &render_extract::AddRenderExtractSystems,
+        {"render_extract.camera_lens", "render_extract.camera_focus", "render_extract.extract"}
+    );
     CheckEveryNameTaken(
         &runtime::AddHumanoidSystems,
         {"runtime.root_motion_handoff", "runtime.ragdoll_activation", "runtime.humanoid_post_physics"}

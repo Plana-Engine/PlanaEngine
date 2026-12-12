@@ -15,7 +15,7 @@
 #include "plana/core/Log.h"
 #include "plana/platform/Process.h"
 #include "plana/render/Renderer.h"
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::test {

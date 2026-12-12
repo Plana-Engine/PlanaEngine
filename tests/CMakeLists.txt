@@ -23,7 +23,7 @@ plana_add_windows_exe_resources(plana_tests)
 # Shared test helpers live in support/ and are included by bare name (#include "TestGpu.h").
 # render/TestGpuStructLayout.cpp reads the renderer's private GPU struct mirrors (RendererGpuTypes.h), and
 # agent/TestAgentParams.cpp the agent tools' param reader (AgentToolParams.h).
-# engine/<module>/src for anim, physics, gameplay and runtime: their <Module>WriteKey.h, so tests can set engine runtime
+# engine/<module>/src for anim, physics, gameplay, render_extract and runtime: their <Module>WriteKey.h, so tests can set engine runtime
 # state directly (AGENTS.md rule `write-owner`).
 target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"
@@ -32,6 +32,7 @@ target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/anim/src"
     "${CMAKE_SOURCE_DIR}/engine/physics/src"
     "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
+    "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
     "${CMAKE_SOURCE_DIR}/engine/runtime/src"
 )
 
@@ -65,6 +66,7 @@ target_link_libraries(plana_tests_objects
         plana::audio
         plana::ui
         plana::gameplay
+        plana::render_extract
         plana::runtime
         plana::launch
         plana::agent

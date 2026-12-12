@@ -2,8 +2,9 @@
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
 // local light and volumetric fog settings). The runtime fills them each frame from the engine-wide render settings
-// and budgets ("render", runtime::RenderTuningParams), the scene's toon look (runtime::ToonComponent), its fog
-// (runtime::FogComponent) and the camera's post-processing (runtime::PostProcessComponent). Nothing else writes them.
+// and budgets ("render", render_extract::RenderTuningParams), the scene's toon look (render_extract::ToonComponent),
+// its fog (render_extract::FogComponent) and the camera's post-processing (render_extract::PostProcessComponent).
+// Nothing else writes them.
 
 #include <array>
 #include <memory>
@@ -72,7 +73,7 @@ struct RenderEnvironmentSettings {
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBias = 0.025f;
     u32 ShadowCascadeCount = 4;
-    // Per-cascade size in texels (runtime::RenderTuningParams::SunShadowMapResolution).
+    // Per-cascade size in texels (render_extract::RenderTuningParams::SunShadowMapResolution).
     u32 ShadowMapResolution = 2048;
     // Screen-space contact shadow ray length of the sun in meters (world::DirectionalLightComponent); 0 = off.
     f32 ContactShadowLengthM = 0.0f;
@@ -204,7 +205,7 @@ struct RenderPostProcessSettings {
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
-// "default" row of runtime::ToonComponent (RampDefault), which holds this struct.
+// "default" row of render_extract::ToonComponent (RampDefault), which holds this struct.
 struct RenderToonRampRow {
     f32 ShadowThreshold = 0.50f;
     f32 ShadowSoftness = 0.045f;
@@ -218,8 +219,8 @@ struct RenderToonRampRow {
 
 inline constexpr u32 ToonRampRowCount = 8;
 
-// Character shading look values held by both the scene's runtime::ToonComponent and the per-frame render settings
-// (RenderToonSettings), so the defaults exist once.
+// Character shading look values held by both the scene's render_extract::ToonComponent and the per-frame render
+// settings (RenderToonSettings), so the defaults exist once.
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
     // Sky fill added on top of the ramp. Other toon shaders keep it small (UTS / lilToon default 0) because the ramp
@@ -298,7 +299,7 @@ struct ToonShadingParams {
     core::Vec3 OutlineDarkTint{0.28f, 0.22f, 0.26f};
 };
 
-// Scene-wide subculture (NPR / PBR hybrid) character shading look, from the scene's runtime::ToonComponent. The
+// Scene-wide subculture (NPR / PBR hybrid) character shading look, from the scene's render_extract::ToonComponent. The
 // renderer re-bakes its ramp atlas whenever RampRows differ from the ones it baked.
 struct RenderToonSettings {
     ToonShadingParams Shading{};
@@ -329,7 +330,7 @@ enum class SpotBeamMethod : u8 {
     Analytic = 1,
 };
 
-// Volumetric fog and light scattering (runtime::FogComponent on the scene's environment entity). Disabled = no
+// Volumetric fog and light scattering (render_extract::FogComponent on the scene's environment entity). Disabled = no
 // volumetric passes run.
 struct RenderVolumetricSettings {
     bool Enabled = false;

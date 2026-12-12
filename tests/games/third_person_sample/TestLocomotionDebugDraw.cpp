@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "HumanoidRuntimeBridge.h"
+#include "HumanoidDebugDraw.h"
 #include "MotionVariant.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -40,7 +40,7 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
 std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
-    runtime::EmitLocomotionDebugDraw(runtime::LocomotionDebugDrawWorld(World));
+    render_extract::EmitLocomotionDebugDraw(render_extract::LocomotionDebugDrawWorld(World));
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});
 }
 

@@ -8,8 +8,8 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -166,7 +166,7 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
 
 TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
     world::World Target;
-    Target.RegisterTuning<runtime::RenderTuningParams>();
+    Target.RegisterTuning<render_extract::RenderTuningParams>();
     REQUIRE(Target.PatchTuning(
         "render",
         core::Json{
@@ -178,7 +178,7 @@ TEST_CASE("Render tuning applies screen-space reflection settings", "[render][ru
     ));
     // The ray budget and the look's values fill one settings struct.
     render::RenderPostProcessSettings Applied{};
-    Target.GetTuning<runtime::RenderTuningParams>().ApplyTo(Applied);
+    Target.GetTuning<render_extract::RenderTuningParams>().ApplyTo(Applied);
     CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);
     CHECK(Applied.ScreenReflections.MaxRoughness == 0.4f);
     CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
