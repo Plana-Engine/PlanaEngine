@@ -1,6 +1,6 @@
 # AGENTS.md — PlanaEngine AI Agent Engineering Guide
 
-PlanaEngine is a C++20 game engine (CMake + Ninja, vcpkg manifest mode, SDL3, Vulkan 1.3, VMA, Slang) targeting realistic PBR and NPR/Toon visuals.
+PlanaEngine is a C++23 game engine (CMake + Ninja, vcpkg manifest mode, SDL3, Vulkan 1.3, VMA, Slang) targeting realistic PBR and NPR/Toon visuals.
 Only AI agents edit its code.
 
 This file is read in every session, so it holds only the everyday commands and the rules.
