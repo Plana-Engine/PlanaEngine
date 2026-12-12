@@ -24,6 +24,7 @@
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/world/ActiveCamera.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
@@ -89,25 +90,16 @@ render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOv
 
 // What the render extraction stages below read and fill. Extraction only reads the world; its debug-draw buffer and
 // asset loads are the parts it changes.
-// What decides where an entity is drawn this frame (ResolveDrawTransform).
-struct DrawPoses {
-    RenderExtractWorld ActiveWorld;
-    // FrameTime::InterpolationAlpha for the per-frame extraction, 1 (the latest tick as is) otherwise.
-    f64 InterpolationAlpha = 1.0;
-    // RuntimeStats::SimTicksExecuted: the tick the world state is from.
-    u64 LatestTick = 0;
-    // The active camera and where it is drawn, when that is not its blend between ticks (a rig's look turned ahead of
-    // the ticks). Its ChildOf descendants hang on it as drawn (ResolveDrawTransform).
-    std::optional<std::pair<world::EntityId, world::GlobalTransformComponent>> DrawnCamera{};
-};
-
 struct RenderExtractContext {
     RenderExtractWorld ActiveWorld;
     asset::AssetManager& Assets;
     const RenderTuningParams& RenderParams;
     bool WaitForAssets = false;
     render::RenderScene& Scene;
-    DrawPoses Poses;
+    // The frame being drawn (InterpolationAlpha 1 for a capture of the latest tick) and its camera
+    // (gameplay.drawn_camera): where entities are drawn (DrawTransformOf).
+    const world::FrameTime& Time;
+    const world::DrawnCamera& Camera;
     // RenderExtractor::ReportedUnskinnedModels.
     std::unordered_set<std::string>& ReportedUnskinnedModels;
 };
@@ -188,125 +180,14 @@ bool IsPartMeshCompatibleWithSkeleton(
     return PartSkeletonCooked == OwnerSkeletonCooked;
 }
 
-// FrameTime::InterpolationAlpha of the frame being rendered (1 before the first frame sets it).
-f64 FrameInterpolationAlpha(const RenderExtractWorld& ActiveWorld) {
-    const auto* Time = ActiveWorld.TryGetResource<world::FrameTime>();
-    return Time != nullptr ? Time->InterpolationAlpha : 1.0;
-}
-
-// Entity's GlobalTransform blended from where it was when the latest tick started (GlobalTransformRuntimeComponent) by
-// InterpolationAlpha, so a screen faster than the tick rate moves evenly. The tick pose as is when the frame shows the
-// latest tick, when the entity has no record from right before that tick (spawned by it, restored world), or when it
-// jumped (TeleportSerial) or its camera cut (CutSerial) during the tick.
-world::GlobalTransformComponent BlendBetweenTicks(
-    const DrawPoses& Poses,
+// Where Entity is drawn this frame: blended between ticks, hung on a camera drawn ahead of them
+// (plana/world/DrawPose.h).
+world::GlobalTransformComponent DrawTransformOf(
+    const RenderExtractContext& Context,
     world::EntityId Entity,
     const world::GlobalTransformComponent& Current
 ) {
-    if (!(Poses.InterpolationAlpha < 1.0) || Poses.LatestTick == 0u) {
-        return Current;
-    }
-    const auto* Previous = Poses.ActiveWorld.TryGet<world::GlobalTransformRuntimeComponent>(Entity);
-    if (Previous == nullptr || Previous->Tick != Poses.LatestTick - 1u ||
-        Previous->TeleportSerial != Current.TeleportSerial) {
-        return Current;
-    }
-    if (const auto* Camera = Poses.ActiveWorld.TryGet<world::CameraComponent>(Entity);
-        Camera != nullptr && Camera->CutSerial != Previous->CameraCutSerial) {
-        return Current;
-    }
-    const f64 Alpha = std::max(Poses.InterpolationAlpha, 0.0);
-    world::GlobalTransformComponent Drawn = Current;
-    Drawn.Position = Previous->Position.Translated(Current.Position.OffsetFrom(Previous->Position) * Alpha);
-    Drawn.Rotation = core::SlerpShortest(Previous->Rotation, Current.Rotation, static_cast<f32>(Alpha));
-    Drawn.Scale = glm::mix(Previous->Scale, Current.Scale, static_cast<f32>(Alpha));
-    return Drawn;
-}
-
-// The pose Entity is drawn at: its blend between ticks (BlendBetweenTicks), hung on its ChildOf parent as the parent is
-// drawn. A child keeps the pose it has relative to its parent, so whatever draws a parent away from its own blend (the
-// active camera's look, turned ahead of the ticks) carries every descendant with it.
-world::GlobalTransformComponent ResolveDrawTransform(
-    const DrawPoses& Poses,
-    world::EntityId Entity,
-    const world::GlobalTransformComponent& Current,
-    u32 Depth = 0u
-) {
-    if (!Poses.DrawnCamera.has_value()) {
-        return BlendBetweenTicks(Poses, Entity, Current);
-    }
-    if (Entity == Poses.DrawnCamera->first) {
-        return Poses.DrawnCamera->second;
-    }
-    const world::GlobalTransformComponent Blended = BlendBetweenTicks(Poses, Entity, Current);
-    const auto* ChildOf = Poses.ActiveWorld.TryGet<world::ChildOfComponent>(Entity);
-    if (ChildOf == nullptr || Depth >= world::World::MaxTransformParentDepth) {
-        return Blended;
-    }
-    const world::EntityId Parent = Poses.ActiveWorld.Resolve(ChildOf->Parent);
-    const auto* ParentTick = Poses.ActiveWorld.TryGet<world::GlobalTransformComponent>(Parent);
-    if (ParentTick == nullptr || Parent == Entity) {
-        return Blended;
-    }
-    const world::GlobalTransformComponent ParentDrawn = ResolveDrawTransform(Poses, Parent, *ParentTick, Depth + 1u);
-    const world::GlobalTransformComponent ParentBlended = BlendBetweenTicks(Poses, Parent, *ParentTick);
-    if (ParentDrawn.Position == ParentBlended.Position && ParentDrawn.Rotation == ParentBlended.Rotation) {
-        return Blended;
-    }
-    const core::Quat ToParent = glm::inverse(ParentBlended.Rotation);
-    const core::Vec3 Offset = ToParent * core::Vec3{Blended.Position.OffsetFrom(ParentBlended.Position)};
-    world::GlobalTransformComponent Drawn = Blended;
-    Drawn.Position = ParentDrawn.Position.Translated(ParentDrawn.Rotation * Offset);
-    Drawn.Rotation = glm::normalize(ParentDrawn.Rotation * ToParent * Blended.Rotation);
-    return Drawn;
-}
-
-// A first-person camera drawn between ticks looks where the look input no tick has taken yet already turned it
-// (PendingLook, mouse and stick), so turning the view waits for no tick; the tick that takes the input turns the rig
-// the same way. Its position still blends (ResolveDrawTransform). nullopt (draw the blended rotation) for any other
-// camera or when the frame shows the latest tick.
-std::optional<core::Quat> ResolveFirstPersonDrawLook(
-    const DrawPoses& Poses,
-    const gameplay::CameraRigEngine& CameraRig,
-    const core::Vec2& PendingLook,
-    world::EntityId CameraEntity,
-    const world::GlobalTransformComponent& TickTransform
-) {
-    if (!(Poses.InterpolationAlpha < 1.0) || Poses.LatestTick == 0u) {
-        return std::nullopt;
-    }
-    const auto* Local = Poses.ActiveWorld.TryGet<world::TransformComponent>(CameraEntity);
-    const std::optional<core::Quat> Turned =
-        CameraRig.ResolveFirstPersonLook(Poses.ActiveWorld, CameraEntity, PendingLook);
-    if (Local == nullptr || !Turned.has_value()) {
-        return std::nullopt;
-    }
-    // The rig turns the local rotation; a parent's rotation (ChildOf) stays as the tick has it.
-    return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
-}
-
-// A spring-arm camera drawn between ticks orbits by the look input no tick has taken yet, around its focus as drawn
-// this frame, with the arm swept against walls again (gameplay::CameraRigEngine::ResolveThirdPersonView). nullopt in
-// the same cases as ResolveFirstPersonDrawLook. When simulation and rendering run on separate threads (ROADMAP "CPU
-// ?꾨젅??蹂묐젹??), this sweep must not query the physics world the simulation thread is changing.
-std::optional<gameplay::CameraRigView> ResolveThirdPersonDrawView(
-    const DrawPoses& Poses,
-    const gameplay::CameraRigEngine& CameraRig,
-    const physics::PhysicsWorld& Physics,
-    const core::Vec2& PendingLook,
-    world::EntityId CameraEntity
-) {
-    if (!(Poses.InterpolationAlpha < 1.0) || Poses.LatestTick == 0u) {
-        return std::nullopt;
-    }
-    const world::EntityId Pivot = CameraRig.FindThirdPersonPivot(Poses.ActiveWorld, CameraEntity);
-    const auto* PivotTick = Poses.ActiveWorld.TryGet<world::GlobalTransformComponent>(Pivot);
-    if (PivotTick == nullptr) {
-        return std::nullopt;
-    }
-    const core::DVec3 PivotDrawOffset =
-        ResolveDrawTransform(Poses, Pivot, *PivotTick).Position.OffsetFrom(PivotTick->Position);
-    return CameraRig.ResolveThirdPersonView(Poses.ActiveWorld, Physics, CameraEntity, PendingLook, PivotDrawOffset);
+    return world::ResolveDrawTransform(Context.ActiveWorld, Context.Time, &Context.Camera, Entity, Current);
 }
 
 // Sun (first enabled directional light, shining along its entity's forward, with the color and rotation a timeline
@@ -361,8 +242,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
-            const world::GlobalTransformComponent Transform =
-                ResolveDrawTransform(Context.Poses, Entity, TickTransform);
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Point,
@@ -388,8 +268,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
-            const world::GlobalTransformComponent Transform =
-                ResolveDrawTransform(Context.Poses, Entity, TickTransform);
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             const f32 Outer =
                 core::ToRadians(std::clamp(Light.OuterConeDeg, core::Degrees{0.5f}, core::Degrees{89.0f})).Value;
             const f32 Inner = std::min(core::ToRadians(std::max(Light.InnerConeDeg, core::Degrees{0.0f})).Value, Outer);
@@ -423,8 +302,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             if (!Decal.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
                 return;
             }
-            const world::GlobalTransformComponent Transform =
-                ResolveDrawTransform(Context.Poses, Entity, TickTransform);
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
             const core::Degrees FadeEnd = std::clamp(Decal.FadeEndAngleDeg, core::Degrees{0.0f}, core::Degrees{90.0f});
             const core::Degrees FadeStart = std::min(std::max(Decal.FadeStartAngleDeg, core::Degrees{0.0f}), FadeEnd);
             Scene.Decals.push_back(
@@ -571,8 +449,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 return;
             }
             const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
-            const world::GlobalTransformComponent Transform =
-                ResolveDrawTransform(Context.Poses, Entity, TickTransform);
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
 
             render::RenderObject Object{};
             Object.EntityId = Entity.Pack64();
@@ -685,15 +562,15 @@ std::span<const core::Mat4> ResolveDrawPalette(
     std::span<const core::Mat4> Current,
     std::vector<core::Mat4>& Scratch
 ) {
-    if (!(Context.Poses.InterpolationAlpha < 1.0) || Context.Poses.LatestTick == 0u || Current.empty()) {
+    if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
         return Current;
     }
     const auto* Previous = Context.ActiveWorld.TryGet<world::GlobalTransformRuntimeComponent>(PoseOwner);
-    if (Previous == nullptr || Previous->Tick != Context.Poses.LatestTick - 1u ||
+    if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
         Previous->SkinningMatrices.size() != Current.size()) {
         return Current;
     }
-    const auto Alpha = static_cast<f32>(std::max(Context.Poses.InterpolationAlpha, 0.0));
+    const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
     Scratch.resize(Current.size());
     for (usize Joint = 0; Joint < Current.size(); ++Joint) {
         Scratch[Joint] = BlendSkinningMatrix(Previous->SkinningMatrices[Joint], Current[Joint], Alpha);
@@ -936,7 +813,7 @@ void AppendSkinnedMeshObjects(
     }
     // The skeleton pose itself stays the latest tick's; only where the mesh is placed is blended between ticks.
     const world::GlobalTransformComponent DrawnTransform =
-        ResolveDrawTransform(Context.Poses, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
+        DrawTransformOf(Context, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
     EffectiveTransform = &DrawnTransform;
 
     const SharedBonePaletteSlice SharedPalette =
@@ -1115,72 +992,25 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
     }
 }
 
-// render_extract.view, first in the Extract stage: the active camera and where this frame draws it (blended between
-// ticks, a rig's look turned ahead of the ticks, or where it is for a free-fly camera on the wall clock), the viewer
-// camera placed on its first frame, and the debug draw view origin the debug systems after it read. Runs when
-// render_extract.extract draws (a capture, or a frame with the renderer up).
+// render_extract.view, in the Extract stage after gameplay.drawn_camera: the viewer camera placed on its first frame,
+// and the debug draw view origin the debug systems after it read (the viewer camera, else the drawn active camera).
+// Runs when render_extract.extract draws (a capture, or a frame with the renderer up).
 void ResolveFrameView(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions();
-    if (!Capture.has_value() && !Extractor.IsGraphicsActive()) {
+    if (!Extractor.GetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
         return;
     }
-    const RenderExtractor::Sources& From = Extractor.GetSources();
-    const bool Interpolate = Capture.has_value() ? Capture->InterpolateBetweenTicks : true;
-    FrameViewState View{
-        .InterpolationAlpha = Interpolate ? FrameInterpolationAlpha(World) : 1.0,
-        .CameraEntity = world::ActiveCameraOf(World),
-    };
-    const DrawPoses Poses{
-        .ActiveWorld = World,
-        .InterpolationAlpha = View.InterpolationAlpha,
-        .LatestTick = From.SimTicksExecuted,
-    };
-    const world::EntityId CameraEntity = View.CameraEntity;
-    const auto* CameraTickTransform = World.TryGet<world::GlobalTransformComponent>(CameraEntity);
-    if (CameraTickTransform != nullptr && World.Has<world::CameraComponent>(CameraEntity)) {
-        // The free-fly camera moves every frame on the wall clock (not in ticks) outside the deterministic clock, so it
-        // is drawn where it is.
-        const bool DeterministicClock = From.Config.DeterministicClock;
-        const bool CameraMovesPerFrame =
-            !DeterministicClock && From.FreeCameraEnabled && World.Has<world::FreeFlyCameraComponent>(CameraEntity);
-        world::GlobalTransformComponent DrawnCameraTransform = CameraMovesPerFrame
-            ? *CameraTickTransform
-            : ResolveDrawTransform(Poses, CameraEntity, *CameraTickTransform);
-        if (const std::optional<gameplay::CameraRigView> RigView = CameraMovesPerFrame
-                ? std::nullopt
-                : ResolveThirdPersonDrawView(
-                      Poses,
-                      World.GetResource<gameplay::CameraRigEngine>(),
-                      World.GetResource<physics::PhysicsWorld>(),
-                      From.PendingRigLook,
-                      CameraEntity
-                  )) {
-            DrawnCameraTransform.Position = RigView->Position;
-            DrawnCameraTransform.Rotation = RigView->Rotation;
-        } else if (!CameraMovesPerFrame) {
-            DrawnCameraTransform.Rotation = ResolveFirstPersonDrawLook(
-                                                Poses,
-                                                World.GetResource<gameplay::CameraRigEngine>(),
-                                                From.PendingRigLook,
-                                                CameraEntity,
-                                                *CameraTickTransform
-            )
-                                                .value_or(DrawnCameraTransform.Rotation);
-        }
-        const world::GlobalTransformComponent Blended = ResolveDrawTransform(Poses, CameraEntity, *CameraTickTransform);
-        View.CameraDrawnAhead =
-            DrawnCameraTransform.Position != Blended.Position || DrawnCameraTransform.Rotation != Blended.Rotation;
-        View.DrawnGameCamera = DrawnCameraTransform;
-    }
+    const world::DrawnCamera& Camera = World.GetResource<world::DrawnCamera>();
+    const std::optional<world::GlobalTransformComponent> DrawnGameCamera =
+        Camera.Entity.IsValid() ? std::optional{Camera.Pose} : std::nullopt;
     core::WorldPosition64 ViewOrigin =
-        View.DrawnGameCamera.has_value() ? View.DrawnGameCamera->Position : render::CameraData{}.WorldOrigin;
-    if (From.ViewerCamera.Enabled) {
-        PlaceViewerCamera(From.ViewerCamera, View.DrawnGameCamera);
-        ViewOrigin = From.ViewerCamera.Pose.Position;
+        DrawnGameCamera.has_value() ? DrawnGameCamera->Position : render::CameraData{}.WorldOrigin;
+    ViewerCameraState& Viewer = Extractor.GetSources().ViewerCamera;
+    if (Viewer.Enabled) {
+        PlaceViewerCamera(Viewer, DrawnGameCamera);
+        ViewOrigin = Viewer.Pose.Position;
     }
     World.GetResource<world::DebugDrawBuffer>().SetViewOrigin(ViewOrigin);
-    Extractor.FrameView = View;
 }
 
 // The RenderScene of the world poses and active camera as they are (camera-relative), read through the extraction's
@@ -1204,7 +1034,6 @@ void ExtractForRenderer(RenderExtractWorld& World) {
             .CommitMotionHistory = true,
             .AgeDebugPrimitives = true,
             .WaitForAssets = Extractor.WaitsForAssets(),
-            .InterpolateBetweenTicks = true,
         }
     );
     Built.DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
@@ -1266,26 +1095,20 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .RenderParams = RenderParams,
         .WaitForAssets = WaitForAssets,
         .Scene = Scene,
-        .Poses =
-            {.ActiveWorld = World,
-             .InterpolationAlpha = Extractor.FrameView.InterpolationAlpha,
-             .LatestTick = From.SimTicksExecuted},
+        .Time = World.GetResource<world::FrameTime>(),
+        .Camera = World.GetResource<world::DrawnCamera>(),
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
     // Physical light units (ARCHITECTURE 3.3): lux / lumens / nits are pre-exposed with the active camera's EV100
     // here, so the renderer receives display-range values (no camera = the ExposureComponent default EV100).
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
-    const FrameViewState& View = Extractor.FrameView;
-    const world::EntityId CameraEntity = View.CameraEntity;
-    if (View.CameraDrawnAhead && View.DrawnGameCamera.has_value()) {
-        Context.Poses.DrawnCamera.emplace(CameraEntity, *View.DrawnGameCamera);
-    }
+    const world::EntityId CameraEntity = Context.Camera.Entity;
     // The active camera's post-processing (none = the component defaults); the viewer camera draws with it too.
     PostProcessComponent CameraPostProcess{};
     const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
-    if (View.DrawnGameCamera.has_value() && Camera != nullptr) {
-        const world::GlobalTransformComponent* const CameraTransform = &*View.DrawnGameCamera;
+    if (Camera != nullptr) {
+        const world::GlobalTransformComponent* const CameraTransform = &Context.Camera.Pose;
         const auto* Found = Context.ActiveWorld.TryGet<world::ProjectionComponent>(CameraEntity);
         const world::ProjectionComponent Projection = Found != nullptr ? *Found : world::ProjectionComponent{};
         Scene.CameraCutKey = MakeCameraCutKey(CameraEntity, Camera->CutSerial);

@@ -24,7 +24,7 @@ set(_plana_module_dependencies
     "plana::ai|core world physics"
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world particles physics anim ai"
-    "plana::render_extract|core platform asset render world particles physics anim gameplay"
+    "plana::render_extract|core platform asset render world particles physics anim"
     "plana::runtime|core platform asset rhi render world particles physics anim audio gameplay render_extract ui ai net"
     "plana::launch|core runtime"
     "plana::agent|core platform render world gameplay render_extract runtime"

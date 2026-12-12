@@ -22,5 +22,4 @@ target_link_libraries(plana_render_extract
         plana::particles
         plana::physics
         plana::anim
-        plana::gameplay
 )
