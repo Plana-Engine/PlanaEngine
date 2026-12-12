@@ -3,10 +3,12 @@
 #include <array>
 #include <bit>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/core/EngineRates.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 
@@ -33,6 +35,9 @@ inline constexpr u32 MaxMeshLods = 4u;
     return static_cast<u32>(static_cast<u8>(C0)) | (static_cast<u32>(static_cast<u8>(C1)) << 8u) |
         (static_cast<u32>(static_cast<u8>(C2)) << 16u) | (static_cast<u32>(static_cast<u8>(C3)) << 24u);
 }
+
+// The four characters of a MakeFourCC chunk id ("MSHD"), for messages.
+[[nodiscard]] std::string FourCCText(u32 FourCC);
 
 inline constexpr u32 ChunkMeshHeader = MakeFourCC('M', 'S', 'H', 'D');
 inline constexpr u32 ChunkSubmeshTable = MakeFourCC('S', 'U', 'B', 'M');
@@ -478,13 +483,21 @@ struct AssetChunkWriteInput {
 [[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
 [[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept;
 
-// Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash.
-[[nodiscard]] bool SerializeAssetContainer(
+// Most chunks one container holds; the reader refuses a directory claiming more.
+inline constexpr u32 MaxAssetContainerChunks = 4096;
+
+// The packed bytes of a container and their deterministic 128-bit ContentHash (also written in its header).
+struct SerializedAssetContainer {
+    std::vector<u8> Bytes;
+    core::Uuid ContentHash;
+};
+
+// Packs header, 16-byte aligned chunk payloads, and deterministic 128-bit ContentHash. Fails for AssetKind::Unknown
+// and for more than MaxAssetContainerChunks chunks.
+[[nodiscard]] core::Result<SerializedAssetContainer> SerializeAssetContainer(
     AssetKind Kind,
     const core::Uuid& SourceHash,
-    std::span<const AssetChunkWriteInput> Chunks,
-    std::vector<u8>& OutContainerBytes,
-    core::Uuid* OutContentHash = nullptr
+    std::span<const AssetChunkWriteInput> Chunks
 );
 
 // Fills OutDescription from a material header chunk payload (see MaterialBinaryDescriptionMinBytes). Returns false,
@@ -495,12 +508,15 @@ struct AssetChunkWriteInput {
     MaterialBinaryDescription& OutDescription
 ) noexcept;
 
-// Validates magic/schema and parses the chunk table from header+directory prefix bytes.
-[[nodiscard]] bool ParseAssetContainerDirectory(
-    std::span<const u8> PrefixBytes,
-    AssetContainerHeader& OutHeader,
-    std::vector<AssetChunkEntry>& OutChunks
-);
+// A container's header and chunk table.
+struct AssetContainerDirectory {
+    AssetContainerHeader Header;
+    std::vector<AssetChunkEntry> Chunks;
+};
+
+// Validates magic, schema and kind and parses the chunk table from header+directory prefix bytes; the error says
+// which check failed.
+[[nodiscard]] core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<const u8> PrefixBytes);
 
 [[nodiscard]] const AssetChunkEntry* FindChunkEntry(
     std::span<const AssetChunkEntry> Chunks,

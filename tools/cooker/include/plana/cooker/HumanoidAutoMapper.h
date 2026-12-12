@@ -58,7 +58,8 @@ struct VrmExtractedMetadata {
     }
 };
 
-[[nodiscard]] bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, core::Json& OutJson);
+// The JSON part of a .gltf or .glb file, as an object.
+[[nodiscard]] core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
 // bones and expressions of VRM 1.0 (`extensions.VRMC_vrm`) or VRM 0.x (`extensions.VRM`). A wrong type in the parts

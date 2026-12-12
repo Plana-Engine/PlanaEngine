@@ -1,10 +1,13 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,12 +15,14 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/Assert.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
@@ -205,22 +210,336 @@ TEST_CASE("Asset binary format preserves extension headers and Content-Addressed
         {.ChunkId = ChunkIndexU32, .Flags = 2u, .Payload = ChunkB},
     }};
 
-    std::vector<plana::u8> Encoded;
-    plana::core::Uuid ContentHash{};
-    REQUIRE(SerializeAssetContainer(AssetKind::Mesh, SourceHash, Inputs, Encoded, &ContentHash));
-    REQUIRE(ContentHash.IsValid());
+    const plana::core::Result<SerializedAssetContainer> Serialized =
+        SerializeAssetContainer(AssetKind::Mesh, SourceHash, Inputs);
+    REQUIRE(Serialized.has_value());
+    const std::vector<plana::u8>& Encoded = Serialized->Bytes;
+    REQUIRE(Serialized->ContentHash.IsValid());
     REQUIRE(Encoded.size() >= sizeof(AssetContainerHeader) + 2 * sizeof(AssetChunkEntry));
 
-    AssetContainerHeader DecodedHeader{};
-    std::vector<AssetChunkEntry> DecodedChunks;
-    REQUIRE(ParseAssetContainerDirectory(Encoded, DecodedHeader, DecodedChunks));
-    REQUIRE(DecodedHeader.Kind == AssetKind::Mesh);
+    const plana::core::Result<AssetContainerDirectory> Decoded = ParseAssetContainerDirectory(Encoded);
+    REQUIRE(Decoded.has_value());
+    REQUIRE(Decoded->Header.Kind == AssetKind::Mesh);
+    REQUIRE(Decoded->Header.ContentHashHigh == Serialized->ContentHash.High);
+    const std::vector<AssetChunkEntry>& DecodedChunks = Decoded->Chunks;
     REQUIRE(DecodedChunks.size() == 2);
 
     const AssetChunkEntry* FoundA = FindChunkEntry(DecodedChunks, ChunkMeshHeader);
     REQUIRE(FoundA != nullptr);
     REQUIRE(FoundA->SizeBytes == ChunkA.size());
     REQUIRE(Encoded[static_cast<plana::usize>(FoundA->OffsetBytes) + 2u] == 30u);
+}
+
+TEST_CASE("Asset containers say why they cannot be written or read", "[asset]") {
+    using namespace plana::asset;
+    const std::array<plana::u8, 4> Payload{1u, 2u, 3u, 4u};
+    const AssetChunkWriteInput Chunk{.ChunkId = ChunkMeshHeader, .Payload = Payload};
+
+    CHECK(
+        plana::test::FailureMessage(SerializeAssetContainer(AssetKind::Unknown, {}, std::span(&Chunk, 1u))) ==
+        "an asset container needs a kind"
+    );
+    const std::vector<AssetChunkWriteInput> TooMany(MaxAssetContainerChunks + 1u, Chunk);
+    CHECK(
+        plana::test::FailureMessage(SerializeAssetContainer(AssetKind::Mesh, {}, TooMany)) ==
+        "4097 chunks; a container holds at most 4096"
+    );
+
+    const plana::core::Result<SerializedAssetContainer> Valid =
+        SerializeAssetContainer(AssetKind::Mesh, {}, std::span(&Chunk, 1u));
+    REQUIRE(Valid.has_value());
+    // The message of reading Valid's bytes after Change edits their header and first chunk entry.
+    const auto ReadChanged = [&Valid](auto Change, plana::usize KeepBytes = ~plana::usize{0}) {
+        std::vector<plana::u8> Bytes = Valid->Bytes;
+        AssetContainerHeader Header{};
+        AssetChunkEntry Entry{};
+        std::memcpy(&Header, Bytes.data(), sizeof(Header));
+        std::memcpy(&Entry, Bytes.data() + sizeof(Header), sizeof(Entry));
+        Change(Header, Entry);
+        std::memcpy(Bytes.data(), &Header, sizeof(Header));
+        std::memcpy(Bytes.data() + sizeof(Header), &Entry, sizeof(Entry));
+        Bytes.resize(std::min(KeepBytes, Bytes.size()));
+        return plana::test::FailureMessage(ParseAssetContainerDirectory(Bytes));
+    };
+    const auto Unchanged = [](AssetContainerHeader&, AssetChunkEntry&) {};
+
+    CHECK(ReadChanged(Unchanged, 10u) == "shorter than a container header");
+    CHECK(ReadChanged(Unchanged, sizeof(AssetContainerHeader) + 8u) == "the chunk table is cut off");
+    CHECK(ReadChanged([](AssetContainerHeader& Header, AssetChunkEntry&) {
+              Header.Magic = 0u;
+          }) == "not an asset container (wrong magic)");
+    CHECK(ReadChanged([](AssetContainerHeader& Header, AssetChunkEntry&) {
+              Header.SchemaVersion = AssetSchemaVersion + 1u;
+          }).ends_with("cook it again"));
+    CHECK(ReadChanged([](AssetContainerHeader& Header, AssetChunkEntry&) {
+              Header.Kind = AssetKind::Unknown;
+          }) == "kind 'Unknown' with 1 chunks");
+    CHECK(ReadChanged([](AssetContainerHeader& Header, AssetChunkEntry&) {
+              Header.ChunkCount = 5000u;
+          }) == "kind 'Mesh' with 5000 chunks");
+    CHECK(ReadChanged([](AssetContainerHeader&, AssetChunkEntry& Entry) {
+              Entry.SizeBytes = 1u << 20u;
+          }) == "chunk 'MSHD' lies past the end of the container");
+}
+
+namespace {
+
+// The warnings of the Asset log category while it lives; job threads log too, hence the lock.
+class AssetWarnings final {
+public:
+    AssetWarnings() {
+        SinkId = plana::core::Logger::AddSink([this](const plana::core::LogRecord& Record) {
+            if (Record.Category == plana::core::LogCategory::Asset && Record.Level == plana::core::LogLevel::Warn) {
+                const std::scoped_lock Lock(Mutex);
+                Lines.emplace_back(Record.Message);
+            }
+        });
+    }
+    ~AssetWarnings() {
+        plana::core::Logger::RemoveSink(SinkId);
+    }
+    AssetWarnings(const AssetWarnings&) = delete;
+    AssetWarnings& operator=(const AssetWarnings&) = delete;
+
+    // Whether one warning names Key and gives Reason.
+    [[nodiscard]] bool Logged(std::string_view Key, std::string_view Reason) {
+        const std::scoped_lock Lock(Mutex);
+        return std::ranges::any_of(Lines, [&](const std::string& Line) {
+            return Line.find(Key) != std::string::npos && Line.find(Reason) != std::string::npos;
+        });
+    }
+
+private:
+    std::mutex Mutex;
+    std::vector<std::string> Lines;
+    plana::u64 SinkId = 0;
+};
+
+}  // namespace
+
+TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    using plana::core::BytesOfArray;
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_load_errors_test");
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    const plana::core::ScopeExit ShutDown([&] {
+        Assets.Shutdown();
+        Jobs.Shutdown();
+        Vfs.Shutdown();
+    });
+
+    plana::core::Json Manifest = {
+        {"schema_version", AssetManifestSchemaVersion},
+        {"assets", plana::core::Json::MakeObject()},
+    };
+    // Routes engine://test/<Name> to cooked/<Name>.passet; Bytes, when given, are that file.
+    const auto Route = [&](const std::string& Name, std::span<const plana::u8> Bytes = {}) {
+        const std::string CookedPath = "cooked/" + Name + ".passet";
+        if (!Bytes.empty()) {
+            REQUIRE(Vfs.WriteBytesAtomic(CookedPath, Bytes));
+        }
+        Manifest["assets"]["engine://test/" + Name] = {{"cooked_path", CookedPath}};
+        REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCanonicalJsonText(Manifest)));
+        REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
+        return "engine://test/" + Name;
+    };
+    const auto Write = [&](const std::string& Name, AssetKind Kind, std::span<const AssetChunkWriteInput> Chunks) {
+        const plana::core::Result<SerializedAssetContainer> Container =
+            SerializeAssetContainer(Kind, plana::core::Uuid::FromName(Name), Chunks);
+        REQUIRE(Container.has_value());
+        return Route(Name, Container->Bytes);
+    };
+    AssetWarnings Warnings;
+
+    SECTION("container") {
+        const std::string Missing = Route("missing");
+        CHECK_FALSE(Assets.GetMesh(Assets.LoadMeshSync(Missing)));
+        CHECK(Warnings.Logged(Missing, "no such cooked file"));
+
+        const std::array<plana::u8, 30> Short{};
+        const std::string Truncated = Route("truncated", Short);
+        CHECK_FALSE(Assets.GetMesh(Assets.LoadMeshSync(Truncated)));
+        CHECK(Warnings.Logged(Truncated, "shorter than a container header"));
+
+        const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
+        const std::array<AssetChunkWriteInput, 1> SkeletonChunks = {{
+            {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
+        }};
+        const std::string WrongKind = Write("wrong_kind", AssetKind::Skeleton, SkeletonChunks);
+        CHECK_FALSE(Assets.GetMesh(Assets.LoadMeshSync(WrongKind)));
+        CHECK(Warnings.Logged(WrongKind, "a 'Skeleton' container"));
+    }
+
+    SECTION("mesh") {
+        MeshHeaderBinaryDescription MeshHdr{};
+        MeshHdr.TotalVertexCount = 3u;
+        MeshHdr.TotalIndexCount = 3u;
+        MeshHdr.SubmeshCount = 1u;
+        SubmeshBinaryDescription Submesh{};
+        Submesh.VertexCount = 3u;
+        Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = 3u, .ScreenError = 0.0f};
+        const std::vector<PbrStaticVertex> Vertices(3u);
+        const std::vector<plana::u32> Indices = {0u, 1u, 2u};
+        // A mesh container from the header and submesh above; Count chunks of the four, in order.
+        const auto WriteMesh = [&](const std::string& Name, plana::usize Count = 4u) {
+            const std::array<AssetChunkWriteInput, 4> Chunks = {{
+                {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
+                {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
+                {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
+                {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
+            }};
+            return Write(Name, AssetKind::Mesh, std::span(Chunks).first(Count));
+        };
+        const auto Fails = [&](const std::string& Key, std::string_view Reason) {
+            CHECK(Assets.GetMeshState(Assets.LoadMeshSync(Key)) == AssetLoadState::Failed);
+            CHECK(Warnings.Logged(Key, Reason));
+        };
+
+        REQUIRE(Assets.GetMesh(Assets.LoadMeshSync(WriteMesh("good_mesh"))) != nullptr);
+        Fails(WriteMesh("no_indices", 3u), "chunk 'IDX0' is missing");
+
+        const std::array<AssetChunkWriteInput, 1> ShortHeader = {{
+            {.ChunkId = ChunkMeshHeader, .Payload = BytesOfArray(std::span<const plana::u32>(Indices).first(1u))},
+        }};
+        Fails(Write("short_mesh_header", AssetKind::Mesh, ShortHeader), "is shorter than its header");
+
+        MeshHdr.TotalVertexCount = 4u;
+        Fails(WriteMesh("vertex_count"), "not 4 entries");
+        MeshHdr.TotalVertexCount = 3u;
+
+        MeshHdr.BoundingSphere[3] = std::numeric_limits<plana::f32>::infinity();
+        Fails(WriteMesh("mesh_bounds"), "the mesh bounds are not finite");
+        MeshHdr.BoundingSphere[3] = 0.5f;
+
+        Submesh.LodCount = 0u;
+        Fails(WriteMesh("no_lods"), "a submesh has a bad LOD count");
+        Submesh.LodCount = 1u;
+
+        Submesh.Lods[0].IndexCount = 2u;
+        Fails(WriteMesh("index_range"), "submesh LOD 0 has a bad index range");
+        Submesh.Lods[0].IndexCount = 3u;
+
+        MeshHdr.VertexFlags = MeshVertexFlags::HasMorphTargets;
+        Fails(WriteMesh("no_morph_targets"), "morph target count is not 1..512");
+
+        MeshHdr.MorphTargetCount = 1u;
+        const MorphTargetBinaryDescription Target{.DefaultWeight = std::numeric_limits<plana::f32>::quiet_NaN()};
+        const std::vector<MorphDeltaVertexBinary> Deltas(3u);
+        const std::array<AssetChunkWriteInput, 6> MorphChunks = {{
+            {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
+            {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
+            {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
+            {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
+            {.ChunkId = ChunkMorphTargetTable, .Payload = BytesOf(Target)},
+            {.ChunkId = ChunkVertexMorph, .Payload = BytesOfArray(Deltas)},
+        }};
+        Fails(Write("morph_weight", AssetKind::Mesh, MorphChunks), "a morph target weight or delta is not finite");
+    }
+
+    SECTION("texture and material") {
+        TextureHeaderBinaryDescription TextureHdr{};
+        TextureHdr.Width = 2u;
+        TextureHdr.Height = 2u;
+        TextureHdr.PixelFormat = CookedPixelFormat::RGBA8Unorm;
+        const std::array<AssetChunkWriteInput, 1> NoMips = {{
+            {.ChunkId = ChunkTextureHeader, .Payload = BytesOf(TextureHdr)},
+        }};
+        const std::string NoMipKey = Write("no_mips", AssetKind::Texture, NoMips);
+        CHECK_FALSE(Assets.GetTexture(Assets.LoadTextureSync(NoMipKey)));
+        CHECK(Warnings.Logged(NoMipKey, "the texture has no mip chunks"));
+
+        TextureHdr.Width = 0u;
+        const std::string ZeroWidthKey = Write("zero_width", AssetKind::Texture, NoMips);
+        CHECK_FALSE(Assets.GetTexture(Assets.LoadTextureSync(ZeroWidthKey)));
+        CHECK(Warnings.Logged(ZeroWidthKey, "pixel format is out of range"));
+
+        const std::array<plana::u8, 8> ShortMaterial{};
+        const std::array<AssetChunkWriteInput, 1> MaterialChunks = {{
+            {.ChunkId = ChunkMaterialHeader, .Payload = ShortMaterial},
+        }};
+        const std::string MaterialKey = Write("short_material", AssetKind::Material, MaterialChunks);
+        CHECK_FALSE(Assets.GetMaterial(Assets.LoadMaterialSync(MaterialKey)));
+        CHECK(Warnings.Logged(MaterialKey, "a material header of 8 bytes"));
+    }
+
+    SECTION("skeleton") {
+        const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
+        SkeletonJointBinaryDescription Joint{};
+        const auto WriteSkeleton = [&](const std::string& Name) {
+            const std::array<AssetChunkWriteInput, 2> Chunks = {{
+                {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
+                {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(Joint)},
+            }};
+            return Write(Name, AssetKind::Skeleton, Chunks);
+        };
+        REQUIRE(Assets.GetSkeleton(Assets.LoadSkeletonSync(WriteSkeleton("good_skeleton"))) != nullptr);
+
+        Joint.ParentIndex = 0;
+        const std::string OwnParent = WriteSkeleton("own_parent");
+        CHECK_FALSE(Assets.GetSkeleton(Assets.LoadSkeletonSync(OwnParent)));
+        CHECK(Warnings.Logged(OwnParent, "joint 0 has parent 0"));
+
+        Joint.ParentIndex = -1;
+        Joint.BindScale[1] = std::numeric_limits<plana::f32>::quiet_NaN();
+        const std::string BadPose = WriteSkeleton("bad_pose");
+        CHECK_FALSE(Assets.GetSkeleton(Assets.LoadSkeletonSync(BadPose)));
+        CHECK(Warnings.Logged(BadPose, "joint 0 has a bind pose that is not finite"));
+    }
+
+    SECTION("animation") {
+        AnimationHeaderBinaryDescription AnimationHdr{
+            .DurationSec = 1.0f,
+            .ChannelCount = 1u,
+            .TotalTimeFloatCount = 2u,
+            .TotalValueFloatCount = 6u,
+        };
+        AnimationChannelBinaryDescription Channel{};
+        Channel.SampleCount = 2u;
+        std::vector<plana::f32> Times = {0.0f, 1.0f};
+        const std::vector<plana::f32> Values(6u, 0.0f);
+        std::vector<plana::f32> Cuts;
+        const auto WriteAnimation = [&](const std::string& Name) {
+            const std::array<AssetChunkWriteInput, 5> Chunks = {{
+                {.ChunkId = ChunkAnimationHeader, .Payload = BytesOf(AnimationHdr)},
+                {.ChunkId = ChunkAnimationChannels, .Payload = BytesOf(Channel)},
+                {.ChunkId = ChunkAnimationTimes, .Payload = BytesOfArray(Times)},
+                {.ChunkId = ChunkAnimationValues, .Payload = BytesOfArray(Values)},
+                {.ChunkId = ChunkAnimationCuts, .Payload = BytesOfArray(Cuts)},
+            }};
+            return Write(Name, AssetKind::Animation, Chunks);
+        };
+        const auto Fails = [&](const std::string& Key, std::string_view Reason) {
+            CHECK_FALSE(Assets.GetAnimationEngine(Assets.LoadAnimationSync(Key)));
+            CHECK(Warnings.Logged(Key, Reason));
+        };
+        REQUIRE(Assets.GetAnimationEngine(Assets.LoadAnimationSync(WriteAnimation("good_clip"))) != nullptr);
+
+        Channel.SampleCount = 3u;
+        Fails(WriteAnimation("key_range"), "channel 0 has a bad target, arity or key range");
+        Channel.SampleCount = 2u;
+
+        Times = {1.0f, 0.0f};
+        Fails(WriteAnimation("key_order"), "channel 0 has keys out of time order");
+        Times = {0.0f, std::numeric_limits<plana::f32>::infinity()};
+        Fails(WriteAnimation("key_time"), "a key time or value is not finite");
+        Times = {0.0f, 1.0f};
+
+        Cuts = {0.5f, 0.25f};
+        Fails(WriteAnimation("cut_order"), "the cut times are not finite and in order");
+        Cuts.clear();
+
+        AnimationHdr.DurationSec = -1.0f;
+        Fails(WriteAnimation("negative_duration"), "the duration is not a finite, non-negative time");
+    }
 }
 
 TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly", "[asset][cooker]") {
@@ -385,15 +704,14 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
             .Payload = DummyPixels,
         },
     }};
-    std::vector<plana::u8> BadTextureBytes;
-    REQUIRE(
+    const plana::core::Result<plana::asset::SerializedAssetContainer> BadTextureBytesContainer =
         plana::asset::SerializeAssetContainer(
             plana::asset::AssetKind::Texture,
             plana::core::Uuid::FromName("bad_tex"),
-            BadTextureChunks,
-            BadTextureBytes
-        )
-    );
+            BadTextureChunks
+        );
+    REQUIRE(BadTextureBytesContainer.has_value());
+    const std::vector<plana::u8>& BadTextureBytes = BadTextureBytesContainer->Bytes;
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mip.passet", BadTextureBytes));
     RouteCookedFile("engine://test/bad_mip", "cooked/bad_mip.passet");
 
@@ -429,15 +747,14 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
          .Payload =
              std::span<const plana::u8>(reinterpret_cast<const plana::u8*>(BadIndices.data()), sizeof(BadIndices))},
     }};
-    std::vector<plana::u8> BadMeshBytes;
-    REQUIRE(
+    const plana::core::Result<plana::asset::SerializedAssetContainer> BadMeshBytesContainer =
         plana::asset::SerializeAssetContainer(
             plana::asset::AssetKind::Mesh,
             plana::core::Uuid::FromName("bad_mesh"),
-            BadMeshChunks,
-            BadMeshBytes
-        )
-    );
+            BadMeshChunks
+        );
+    REQUIRE(BadMeshBytesContainer.has_value());
+    const std::vector<plana::u8>& BadMeshBytes = BadMeshBytesContainer->Bytes;
     REQUIRE(Vfs.WriteBytesAtomic("cooked/bad_mesh.passet", BadMeshBytes));
     RouteCookedFile("engine://test/bad_mesh", "cooked/bad_mesh.passet");
 
@@ -480,15 +797,14 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
              BrokenRigText.size()
          )},
     }};
-    std::vector<plana::u8> BrokenRigBytes;
-    REQUIRE(
+    const plana::core::Result<plana::asset::SerializedAssetContainer> BrokenRigBytesContainer =
         plana::asset::SerializeAssetContainer(
             plana::asset::AssetKind::Skeleton,
             plana::core::Uuid::FromName("broken_rig"),
-            BrokenRigChunks,
-            BrokenRigBytes
-        )
-    );
+            BrokenRigChunks
+        );
+    REQUIRE(BrokenRigBytesContainer.has_value());
+    const std::vector<plana::u8>& BrokenRigBytes = BrokenRigBytesContainer->Bytes;
     REQUIRE(Vfs.WriteBytesAtomic("cooked/broken_rig.passet", BrokenRigBytes));
     RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
     const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");

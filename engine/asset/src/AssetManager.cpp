@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -19,6 +21,7 @@
 #include "AssetTable.h"
 #include "plana/asset/MmdRig.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
@@ -85,326 +88,352 @@ template <typename ReadFunction>
     return {};
 }
 
-bool ReadContainerHeaderAndDirectory(
+// A cooked container that breaks the format, with what is wrong.
+core::Unexpected Malformed(std::string Message) {
+    return core::Fail(core::ErrorCode::InvalidData, std::move(Message));
+}
+
+template <typename RangeType>
+bool AllFinite(const RangeType& Values) {
+    return std::ranges::all_of(Values, [](f32 Value) {
+        return std::isfinite(Value);
+    });
+}
+
+// The header and chunk table of the cooked container at CookedPath, checked against the file's size and against the
+// kinds the caller reads.
+core::Result<AssetContainerDirectory> ReadContainerDirectory(
     const platform::VirtualFileSystem& Vfs,
     std::string_view CookedPath,
-    AssetContainerHeader& OutHeader,
-    std::vector<AssetChunkEntry>& OutChunks
+    std::initializer_list<AssetKind> ReadKinds
 ) {
     u64 ActualFileBytes = 0;
     if (!Vfs.GetFileSize(CookedPath, ActualFileBytes)) {
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, "no such cooked file");
     }
 
-    // Step 1: Read fixed 64-byte container header via VFS::ReadRange.
+    // Step 1: the fixed 64-byte header, whose chunk count sizes the second read. The count is capped, so a forged one
+    // never allocates more than a full directory; ParseAssetContainerDirectory checks the header itself.
     std::array<u8, sizeof(AssetContainerHeader)> HeaderBuffer{};
     usize BytesRead = 0;
     if (!Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer, BytesRead) ||
         BytesRead != HeaderBuffer.size()) {
-        return false;
+        return Malformed("shorter than a container header");
     }
+    const u32 ProbeChunkCount =
+        core::ReadPod<AssetContainerHeader>(HeaderBuffer).value_or(AssetContainerHeader{}).ChunkCount;
+    const u64 PrefixSize = sizeof(AssetContainerHeader) +
+        static_cast<u64>(std::min(ProbeChunkCount, MaxAssetContainerChunks)) * sizeof(AssetChunkEntry);
 
-    const AssetContainerHeader Probe =
-        core::ReadPod<AssetContainerHeader>(HeaderBuffer).value_or(AssetContainerHeader{});
-    if (Probe.Magic != AssetContainerMagic || Probe.SchemaVersion != AssetSchemaVersion || Probe.ChunkCount > 4096u ||
-        Probe.TotalFileBytes > ActualFileBytes) {
-        return false;
+    // Step 2: header + chunk directory prefix.
+    std::vector<u8> PrefixBytes(static_cast<usize>(std::min(PrefixSize, ActualFileBytes)));
+    if (!Vfs.ReadRange(CookedPath, 0, PrefixBytes.size(), PrefixBytes, BytesRead) || BytesRead != PrefixBytes.size()) {
+        return core::Fail(core::ErrorCode::IoFailed, "the chunk table could not be read");
     }
-
-    // Step 2: Read exact header + chunk directory prefix via VFS::ReadRange.
-    const usize PrefixSize =
-        sizeof(AssetContainerHeader) + static_cast<usize>(Probe.ChunkCount) * sizeof(AssetChunkEntry);
-    if (PrefixSize > ActualFileBytes) {
-        return false;
+    core::Result<AssetContainerDirectory> Directory = ParseAssetContainerDirectory(PrefixBytes);
+    if (!Directory) {
+        return Directory;
     }
-    std::vector<u8> PrefixBytes(PrefixSize);
-    if (!Vfs.ReadRange(CookedPath, 0, PrefixSize, PrefixBytes, BytesRead) || BytesRead != PrefixSize) {
-        return false;
+    const AssetContainerHeader& Header = Directory->Header;
+    if (Header.TotalFileBytes > ActualFileBytes) {
+        return Malformed(
+            std::format("the header claims {} bytes, the file has {}", Header.TotalFileBytes, ActualFileBytes)
+        );
     }
-
-    return ParseAssetContainerDirectory(PrefixBytes, OutHeader, OutChunks) &&
-        OutHeader.TotalFileBytes <= ActualFileBytes;
+    if (std::ranges::find(ReadKinds, Header.Kind) == ReadKinds.end()) {
+        return Malformed(std::format("a '{}' container", core::EnumName(Header.Kind)));
+    }
+    return Directory;
 }
 
-bool ReadSingleChunkRange(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view CookedPath,
-    const AssetChunkEntry& Entry,
-    std::vector<u8>& OutPayload
-) {
-    OutPayload.assign(static_cast<usize>(Entry.SizeBytes), 0u);
-    if (Entry.SizeBytes == 0) {
-        return true;
-    }
-    usize BytesRead = 0;
-    return Vfs.ReadRange(CookedPath, Entry.OffsetBytes, static_cast<usize>(Entry.SizeBytes), OutPayload, BytesRead) &&
-        BytesRead == static_cast<usize>(Entry.SizeBytes);
-}
+// Reads the chunks of one container and keeps the first failure, so a parser reads every table it needs and checks
+// once (Finish), like core::JsonObjectReader. After a failure every read returns an empty value.
+class ContainerChunkReader final {
+public:
+    ContainerChunkReader(
+        const platform::VirtualFileSystem& InVfs,
+        std::string_view InCookedPath,
+        std::span<const AssetChunkEntry> InChunks
+    )
+        : Vfs(InVfs)
+        , CookedPath(InCookedPath)
+        , Chunks(InChunks) {}
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool ParseMeshContainerFromVfs(
-    const platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalKey,
-    std::string_view CookedPath,
-    MeshAssetData& OutMesh
-) {
-    PLANA_PROFILE_SCOPE("Asset::ParseMeshContainer");
-    AssetContainerHeader Header{};
-    std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Mesh) {
-        return false;
+    // The fixed-size struct at the start of the required chunk ChunkId.
+    template <typename PodType>
+    [[nodiscard]] PodType Header(u32 ChunkId) {
+        const std::vector<u8> Bytes = RequiredBytes(ChunkId);
+        const std::optional<PodType> Pod = core::ReadPod<PodType>(Bytes);
+        if (!Pod) {
+            Refuse(std::format("chunk '{}' is shorter than its header", FourCCText(ChunkId)));
+            return PodType{};
+        }
+        return *Pod;
     }
 
-    const AssetChunkEntry* MeshHdrChunk = FindChunkEntry(Chunks, ChunkMeshHeader);
-    const AssetChunkEntry* SubmeshChunk = FindChunkEntry(Chunks, ChunkSubmeshTable);
-    const AssetChunkEntry* VertexBaseChunk = FindChunkEntry(Chunks, ChunkVertexBase);
-    const AssetChunkEntry* IndexChunk = FindChunkEntry(Chunks, ChunkIndexU32);
-    if (MeshHdrChunk == nullptr || SubmeshChunk == nullptr || VertexBaseChunk == nullptr || IndexChunk == nullptr) {
-        return false;
+    // The required chunk ChunkId as exactly Count entries of ElementType.
+    template <typename ElementType>
+    [[nodiscard]] std::vector<ElementType> Array(u32 ChunkId, u64 Count) {
+        const AssetChunkEntry* Entry = Require(ChunkId);
+        if (Entry == nullptr) {
+            return {};
+        }
+        if (Entry->SizeBytes != Count * sizeof(ElementType)) {
+            Refuse(
+                std::format("chunk '{}' holds {} bytes, not {} entries", FourCCText(ChunkId), Entry->SizeBytes, Count)
+            );
+            return {};
+        }
+        return Entries<ElementType>(Payload(*Entry));
     }
 
-    std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *MeshHdrChunk, HdrBytes)) {
-        return false;
-    }
-    const std::optional<MeshHeaderBinaryDescription> ReadMeshHdr = core::ReadPod<MeshHeaderBinaryDescription>(HdrBytes);
-    if (!ReadMeshHdr) {
-        return false;
-    }
-    const MeshHeaderBinaryDescription& MeshHdr = *ReadMeshHdr;
-
-    if (SubmeshChunk->SizeBytes != static_cast<u64>(MeshHdr.SubmeshCount) * sizeof(SubmeshBinaryDescription) ||
-        VertexBaseChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(PbrStaticVertex) ||
-        IndexChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalIndexCount) * sizeof(u32)) {
-        return false;
+    // The whole chunk ChunkId as entries of ElementType; empty when the container has no such chunk.
+    template <typename ElementType>
+    [[nodiscard]] std::vector<ElementType> OptionalArray(u32 ChunkId) {
+        return Entries<ElementType>(OptionalBytes(ChunkId));
     }
 
-    std::vector<u8> SubmeshBytes;
-    std::vector<u8> VertexBytes;
-    std::vector<u8> IndexBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *SubmeshChunk, SubmeshBytes) ||
-        !ReadSingleChunkRange(Vfs, CookedPath, *VertexBaseChunk, VertexBytes) ||
-        !ReadSingleChunkRange(Vfs, CookedPath, *IndexChunk, IndexBytes)) {
-        return false;
+    // The payload of the required chunk ChunkId.
+    [[nodiscard]] std::vector<u8> RequiredBytes(u32 ChunkId) {
+        const AssetChunkEntry* Entry = Require(ChunkId);
+        return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
     }
 
-    OutMesh = MeshAssetData{};
-    OutMesh.LogicalPath = std::string(LogicalKey);
-    OutMesh.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutMesh.Header = MeshHdr;
-
-    if (!core::ReadPodArray(SubmeshBytes, OutMesh.Submeshes) || !core::ReadPodArray(VertexBytes, OutMesh.Vertices) ||
-        !core::ReadPodArray(IndexBytes, OutMesh.Indices)) {
-        return false;
+    // The payload of the chunk ChunkId; empty when the container has no such chunk.
+    [[nodiscard]] std::vector<u8> OptionalBytes(u32 ChunkId) {
+        const AssetChunkEntry* Entry = FindChunkEntry(Chunks, ChunkId);
+        return Entry == nullptr ? std::vector<u8>{} : Payload(*Entry);
     }
 
-    for (f32 Component : MeshHdr.BoundingSphere) {
-        if (!std::isfinite(Component)) {
-            return false;
+    // The payload of Entry, one of this container's chunks (its range lies inside the file: ReadContainerDirectory
+    // checked it).
+    [[nodiscard]] std::vector<u8> Payload(const AssetChunkEntry& Entry) {
+        std::vector<u8> Bytes(Failure ? 0u : static_cast<usize>(Entry.SizeBytes), 0u);
+        usize BytesRead = 0;
+        if (!Bytes.empty() &&
+            (!Vfs.ReadRange(CookedPath, Entry.OffsetBytes, Bytes.size(), Bytes, BytesRead) ||
+             BytesRead != Bytes.size())) {
+            Failure = core::Error{
+                .Code = core::ErrorCode::IoFailed,
+                .Message = std::format("chunk '{}' could not be read", FourCCText(Entry.ChunkId)),
+            };
+            return {};
+        }
+        return Bytes;
+    }
+
+    // Records Message as the failure when Condition is false (only the first failure is kept).
+    void Check(bool Condition, std::string_view Message) {
+        if (!Condition) {
+            Refuse(std::string(Message));
         }
     }
 
-    for (const SubmeshBinaryDescription& Sub : OutMesh.Submeshes) {
-        if (Sub.LodCount == 0 || Sub.LodCount > MaxMeshLods) {
-            return false;
+    [[nodiscard]] core::Result<void> Finish() const {
+        if (Failure) {
+            return core::Fail(*Failure);
         }
-        if (static_cast<u64>(Sub.BaseVertex) + Sub.VertexCount > MeshHdr.TotalVertexCount) {
-            return false;
+        return {};
+    }
+
+private:
+    const AssetChunkEntry* Require(u32 ChunkId) {
+        if (Failure) {
+            return nullptr;
         }
-        for (f32 Component : Sub.BoundingSphere) {
-            if (!std::isfinite(Component)) {
-                return false;
-            }
+        const AssetChunkEntry* Entry = FindChunkEntry(Chunks, ChunkId);
+        if (Entry == nullptr) {
+            Refuse(std::format("chunk '{}' is missing", FourCCText(ChunkId)));
+        }
+        return Entry;
+    }
+
+    template <typename ElementType>
+    std::vector<ElementType> Entries(std::span<const u8> Bytes) {
+        std::vector<ElementType> Elements;
+        if (!core::ReadPodArray(Bytes, Elements)) {
+            Refuse(std::format("a chunk of {} bytes is not whole {}-byte entries", Bytes.size(), sizeof(ElementType)));
+        }
+        return Elements;
+    }
+
+    void Refuse(std::string Message) {
+        if (!Failure) {
+            Failure = core::Error{.Code = core::ErrorCode::InvalidData, .Message = std::move(Message)};
+        }
+    }
+
+    const platform::VirtualFileSystem& Vfs;
+    std::string_view CookedPath;
+    std::span<const AssetChunkEntry> Chunks;
+    std::optional<core::Error> Failure;
+};
+
+// Every submesh's LODs index only its own vertices.
+core::Result<void> CheckSubmeshes(const MeshAssetData& Mesh) {
+    for (const SubmeshBinaryDescription& Sub : Mesh.Submeshes) {
+        if (Sub.LodCount == 0 || Sub.LodCount > MaxMeshLods ||
+            static_cast<u64>(Sub.BaseVertex) + Sub.VertexCount > Mesh.Header.TotalVertexCount ||
+            !AllFinite(Sub.BoundingSphere)) {
+            return Malformed("a submesh has a bad LOD count, vertex range or bounds");
         }
         for (u32 LodIndex = 0; LodIndex < Sub.LodCount; ++LodIndex) {
             const MeshLodSliceBinary& Slice = Sub.Lods[LodIndex];
             if ((Slice.IndexCount % 3u) != 0u ||
-                static_cast<u64>(Slice.FirstIndex) + Slice.IndexCount > MeshHdr.TotalIndexCount) {
-                return false;
+                static_cast<u64>(Slice.FirstIndex) + Slice.IndexCount > Mesh.Header.TotalIndexCount) {
+                return Malformed(std::format("submesh LOD {} has a bad index range", LodIndex));
             }
             for (u32 Offset = 0; Offset < Slice.IndexCount; ++Offset) {
-                if (OutMesh.Indices[Slice.FirstIndex + Offset] >= Sub.VertexCount) {
-                    return false;
+                if (const u32 Index = Mesh.Indices[Slice.FirstIndex + Offset]; Index >= Sub.VertexCount) {
+                    return Malformed(std::format("index {} is past its submesh's {} vertices", Index, Sub.VertexCount));
                 }
             }
         }
     }
+    return {};
+}
 
-    if ((MeshHdr.VertexFlags & MeshVertexFlags::HasExtraStream) != 0) {
-        const AssetChunkEntry* ExtraChunk = FindChunkEntry(Chunks, ChunkVertexExtra);
-        if (ExtraChunk == nullptr ||
-            ExtraChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(ExtraMeshVertex)) {
-            return false;
-        }
-        std::vector<u8> ExtraBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *ExtraChunk, ExtraBytes) ||
-            !core::ReadPodArray(ExtraBytes, OutMesh.ExtraVertices)) {
-            return false;
-        }
+// The morph target tables of a mesh whose header has HasMorphTargets.
+core::Result<void> ReadMorphTargets(ContainerChunkReader& Reader, MeshAssetData& Mesh) {
+    const MeshHeaderBinaryDescription& MeshHdr = Mesh.Header;
+    Reader.Check(MeshHdr.MorphTargetCount > 0 && MeshHdr.MorphTargetCount <= 512u, "morph target count is not 1..512");
+    const std::vector<MorphTargetBinaryDescription> RawTargets =
+        Reader.Array<MorphTargetBinaryDescription>(ChunkMorphTargetTable, MeshHdr.MorphTargetCount);
+    Mesh.MorphDeltas = Reader.Array<MorphDeltaVertexBinary>(
+        ChunkVertexMorph,
+        static_cast<u64>(MeshHdr.MorphTargetCount) * static_cast<u64>(MeshHdr.TotalVertexCount)
+    );
+    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkMorphTargetNames);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return Read;
     }
 
+    Mesh.MorphTargetNames.resize(MeshHdr.MorphTargetCount);
+    Mesh.DefaultMorphWeights.resize(MeshHdr.MorphTargetCount, 0.0f);
+    for (u32 TIndex = 0; TIndex < MeshHdr.MorphTargetCount; ++TIndex) {
+        const MorphTargetBinaryDescription& Description = RawTargets[TIndex];
+        Mesh.DefaultMorphWeights[TIndex] = Description.DefaultWeight;
+        if (Description.NameLength > 0 &&
+            static_cast<u64>(Description.NameOffset) + Description.NameLength <= NameBytes.size()) {
+            Mesh.MorphTargetNames[TIndex] =
+                core::AsText(std::span<const u8>(NameBytes).subspan(Description.NameOffset, Description.NameLength));
+        }
+    }
+    const bool DeltasFinite = std::ranges::all_of(Mesh.MorphDeltas, [](const MorphDeltaVertexBinary& Delta) {
+        return AllFinite(Delta.DeltaPosition) && AllFinite(Delta.DeltaNormal);
+    });
+    if (!AllFinite(Mesh.DefaultMorphWeights) || !DeltasFinite) {
+        return Malformed("a morph target weight or delta is not finite");
+    }
+    return {};
+}
+
+core::Result<MeshAssetData> ParseMeshContainerFromVfs(
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalKey,
+    std::string_view CookedPath
+) {
+    PLANA_PROFILE_SCOPE("Asset::ParseMeshContainer");
+    const core::Result<AssetContainerDirectory> Directory = ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Mesh});
+    if (!Directory) {
+        return core::Fail(Directory.error());
+    }
+
+    MeshAssetData Mesh{};
+    Mesh.LogicalPath = std::string(LogicalKey);
+    Mesh.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    Mesh.Header = Reader.Header<MeshHeaderBinaryDescription>(ChunkMeshHeader);
+    const MeshHeaderBinaryDescription& MeshHdr = Mesh.Header;
+    Mesh.Submeshes = Reader.Array<SubmeshBinaryDescription>(ChunkSubmeshTable, MeshHdr.SubmeshCount);
+    Mesh.Vertices = Reader.Array<PbrStaticVertex>(ChunkVertexBase, MeshHdr.TotalVertexCount);
+    Mesh.Indices = Reader.Array<u32>(ChunkIndexU32, MeshHdr.TotalIndexCount);
+    if ((MeshHdr.VertexFlags & MeshVertexFlags::HasExtraStream) != 0) {
+        Mesh.ExtraVertices = Reader.Array<ExtraMeshVertex>(ChunkVertexExtra, MeshHdr.TotalVertexCount);
+    }
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasSkinning) != 0) {
-        const AssetChunkEntry* SkinChunk = FindChunkEntry(Chunks, ChunkVertexSkin);
-        if (SkinChunk == nullptr ||
-            SkinChunk->SizeBytes != static_cast<u64>(MeshHdr.TotalVertexCount) * sizeof(SkinnedVertexBinary)) {
-            return false;
-        }
-        std::vector<u8> SkinBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *SkinChunk, SkinBytes) ||
-            !core::ReadPodArray(SkinBytes, OutMesh.SkinVertices)) {
-            return false;
-        }
-        for (SkinnedVertexBinary& Sv : OutMesh.SkinVertices) {
-            const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
-                static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
-            if (WeightSum == 0u) {
-                Sv.JointIndices = {0u, 0u, 0u, 0u};
-                Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
-            }
+        Mesh.SkinVertices = Reader.Array<SkinnedVertexBinary>(ChunkVertexSkin, MeshHdr.TotalVertexCount);
+    }
+    const std::vector<u8> MaterialJsonBytes = Reader.OptionalBytes(ChunkMaterialRefTable);
+    Reader.Check(AllFinite(MeshHdr.BoundingSphere), "the mesh bounds are not finite");
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (core::Result<void> Checked = CheckSubmeshes(Mesh); !Checked) {
+        return core::Fail(Checked.error());
+    }
+
+    for (SkinnedVertexBinary& Sv : Mesh.SkinVertices) {
+        const u32 WeightSum = static_cast<u32>(Sv.WeightsUnorm16[0]) + static_cast<u32>(Sv.WeightsUnorm16[1]) +
+            static_cast<u32>(Sv.WeightsUnorm16[2]) + static_cast<u32>(Sv.WeightsUnorm16[3]);
+        if (WeightSum == 0u) {
+            Sv.JointIndices = {0u, 0u, 0u, 0u};
+            Sv.WeightsUnorm16 = {65535u, 0u, 0u, 0u};
         }
     }
 
     if ((MeshHdr.VertexFlags & MeshVertexFlags::HasMorphTargets) != 0) {
-        if (MeshHdr.MorphTargetCount == 0 || MeshHdr.MorphTargetCount > 512u) {
-            return false;
-        }
-        const AssetChunkEntry* MorphTableChunk = FindChunkEntry(Chunks, ChunkMorphTargetTable);
-        const AssetChunkEntry* MorphVertexChunk = FindChunkEntry(Chunks, ChunkVertexMorph);
-        const u64 ExpectedDeltaCount =
-            static_cast<u64>(MeshHdr.MorphTargetCount) * static_cast<u64>(MeshHdr.TotalVertexCount);
-        if (MorphTableChunk == nullptr || MorphVertexChunk == nullptr ||
-            MorphTableChunk->SizeBytes !=
-                static_cast<u64>(MeshHdr.MorphTargetCount) * sizeof(MorphTargetBinaryDescription) ||
-            MorphVertexChunk->SizeBytes != ExpectedDeltaCount * sizeof(MorphDeltaVertexBinary)) {
-            return false;
-        }
-
-        std::vector<u8> TableBytes;
-        std::vector<u8> DeltaBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *MorphTableChunk, TableBytes) ||
-            !ReadSingleChunkRange(Vfs, CookedPath, *MorphVertexChunk, DeltaBytes)) {
-            return false;
-        }
-
-        std::vector<u8> NameBytes;
-        if (const AssetChunkEntry* NameChunk = FindChunkEntry(Chunks, ChunkMorphTargetNames);
-            NameChunk != nullptr && NameChunk->SizeBytes > 0) {
-            if (!ReadSingleChunkRange(Vfs, CookedPath, *NameChunk, NameBytes)) {
-                return false;
-            }
-        }
-
-        std::vector<MorphTargetBinaryDescription> RawTargets;
-        if (!core::ReadPodArray(TableBytes, RawTargets)) {
-            return false;
-        }
-
-        OutMesh.MorphTargetNames.resize(MeshHdr.MorphTargetCount);
-        OutMesh.DefaultMorphWeights.resize(MeshHdr.MorphTargetCount, 0.0f);
-        for (u32 TIndex = 0; TIndex < MeshHdr.MorphTargetCount; ++TIndex) {
-            const MorphTargetBinaryDescription& Description = RawTargets[TIndex];
-            if (!std::isfinite(Description.DefaultWeight)) {
-                return false;
-            }
-            OutMesh.DefaultMorphWeights[TIndex] = Description.DefaultWeight;
-            if (Description.NameLength > 0 &&
-                static_cast<u64>(Description.NameOffset) + Description.NameLength <= NameBytes.size()) {
-                OutMesh.MorphTargetNames[TIndex] = core::AsText(
-                    std::span<const u8>(NameBytes).subspan(Description.NameOffset, Description.NameLength)
-                );
-            }
-        }
-
-        if (!core::ReadPodArray(DeltaBytes, OutMesh.MorphDeltas)) {
-            return false;
-        }
-        for (const MorphDeltaVertexBinary& Delta : OutMesh.MorphDeltas) {
-            for (const f32 Component : Delta.DeltaPosition) {
-                if (!std::isfinite(Component)) {
-                    return false;
-                }
-            }
-            for (const f32 Component : Delta.DeltaNormal) {
-                if (!std::isfinite(Component)) {
-                    return false;
-                }
-            }
+        if (core::Result<void> Read = ReadMorphTargets(Reader, Mesh); !Read) {
+            return core::Fail(Read.error());
         }
     }
 
-    if (const AssetChunkEntry* MaterialRefChunk = FindChunkEntry(Chunks, ChunkMaterialRefTable);
-        MaterialRefChunk != nullptr && MaterialRefChunk->SizeBytes > 0) {
-        std::vector<u8> MaterialJsonBytes;
-        if (ReadSingleChunkRange(Vfs, CookedPath, *MaterialRefChunk, MaterialJsonBytes)) {
-            if (const core::Result<void> Read =
-                    ReadCookedStringArray(MaterialJsonBytes, "material_slots", OutMesh.MaterialSlotPaths);
-                !Read) {
-                PLANA_LOG_ERROR(Asset, "Mesh '{}': {}", LogicalKey, Read.error().Message);
-                return false;
-            }
+    if (!MaterialJsonBytes.empty()) {
+        if (core::Result<void> Read =
+                ReadCookedStringArray(MaterialJsonBytes, "material_slots", Mesh.MaterialSlotPaths);
+            !Read) {
+            return core::Fail(Read.error());
         }
     }
-
-    return true;
+    return Mesh;
 }
 
-bool ParseTextureContainerFromVfs(
+core::Result<TextureAssetData> ParseTextureContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,
-    std::string_view CookedPath,
-    TextureAssetData& OutTexture
+    std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseTextureContainer");
-    AssetContainerHeader Header{};
-    std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) ||
-        (Header.Kind != AssetKind::Texture && Header.Kind != AssetKind::Environment)) {
-        return false;
+    const core::Result<AssetContainerDirectory> Directory =
+        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Texture, AssetKind::Environment});
+    if (!Directory) {
+        return core::Fail(Directory.error());
     }
 
-    const AssetChunkEntry* TextureHdrChunk = FindChunkEntry(Chunks, ChunkTextureHeader);
-    if (TextureHdrChunk == nullptr) {
-        return false;
-    }
-
-    std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *TextureHdrChunk, HdrBytes)) {
-        return false;
-    }
-    const std::optional<TextureHeaderBinaryDescription> ReadTextureHdr =
-        core::ReadPod<TextureHeaderBinaryDescription>(HdrBytes);
-    if (!ReadTextureHdr) {
-        return false;
-    }
-    const TextureHeaderBinaryDescription& TextureHdr = *ReadTextureHdr;
+    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    const auto TextureHdr = Reader.Header<TextureHeaderBinaryDescription>(ChunkTextureHeader);
     const u32 BytesPerPixel = GetCookedBytesPerPixel(TextureHdr.PixelFormat);
-    if (TextureHdr.Width == 0 || TextureHdr.Width > 65535u || TextureHdr.Height == 0 || TextureHdr.Height > 65535u ||
-        TextureHdr.MipLevels == 0 || TextureHdr.MipLevels > 32u || TextureHdr.ArrayLayers == 0 ||
-        TextureHdr.ArrayLayers > 2048u || BytesPerPixel == 0) {
-        return false;
+    Reader.Check(
+        TextureHdr.Width > 0 && TextureHdr.Width <= 65535u && TextureHdr.Height > 0 && TextureHdr.Height <= 65535u &&
+            TextureHdr.MipLevels > 0 && TextureHdr.MipLevels <= 32u && TextureHdr.ArrayLayers > 0 &&
+            TextureHdr.ArrayLayers <= 2048u && BytesPerPixel > 0,
+        "the texture size, mip count, layer count or pixel format is out of range"
+    );
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
     }
 
-    OutTexture = TextureAssetData{};
-    OutTexture.LogicalPath = std::string(LogicalKey);
-    OutTexture.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutTexture.Header = TextureHdr;
+    TextureAssetData Texture{};
+    Texture.LogicalPath = std::string(LogicalKey);
+    Texture.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    Texture.Header = TextureHdr;
 
     // Stream each subresource chunk independently via ReadRange (coarse-to-fine mip friendly).
-    for (const AssetChunkEntry& Entry : Chunks) {
+    for (const AssetChunkEntry& Entry : Directory->Chunks) {
         if (Entry.ChunkId != ChunkTextureMip) {
             continue;
         }
         const u32 MipLevel = Entry.Param0 & 0xFFFFu;
         const u32 ArrayLayer = (Entry.Param0 >> 16u) & 0xFFFFu;
-        if (MipLevel >= TextureHdr.MipLevels || MipLevel >= 32u || ArrayLayer >= TextureHdr.ArrayLayers) {
-            return false;
-        }
         const u32 MipWidth = Entry.Param1 & 0xFFFFu;
         const u32 MipHeight = (Entry.Param1 >> 16u) & 0xFFFFu;
-        const u32 ExpectedW = std::max(1u, TextureHdr.Width >> MipLevel);
-        const u32 ExpectedH = std::max(1u, TextureHdr.Height >> MipLevel);
-        if ((MipWidth != 0u && MipWidth != ExpectedW) || (MipHeight != 0u && MipHeight != ExpectedH)) {
-            return false;
+        const u32 ExpectedW = std::max(1u, TextureHdr.Width >> std::min(MipLevel, 31u));
+        const u32 ExpectedH = std::max(1u, TextureHdr.Height >> std::min(MipLevel, 31u));
+        const u64 ExpectedBytes = static_cast<u64>(ExpectedW) * static_cast<u64>(ExpectedH) * BytesPerPixel;
+        if (MipLevel >= TextureHdr.MipLevels || ArrayLayer >= TextureHdr.ArrayLayers ||
+            (MipWidth != 0u && MipWidth != ExpectedW) || (MipHeight != 0u && MipHeight != ExpectedH) ||
+            Entry.SizeBytes != ExpectedBytes) {
+            return Malformed(std::format("mip {} of layer {} does not match the texture header", MipLevel, ArrayLayer));
         }
 
         TextureMipPayload Subresource{};
@@ -412,383 +441,277 @@ bool ParseTextureContainerFromVfs(
         Subresource.ArrayLayer = ArrayLayer;
         Subresource.Width = ExpectedW;
         Subresource.Height = ExpectedH;
-        const u64 ExpectedBytes =
-            static_cast<u64>(Subresource.Width) * static_cast<u64>(Subresource.Height) * BytesPerPixel;
-        if (Entry.SizeBytes != ExpectedBytes) {
-            return false;
-        }
-        if (!ReadSingleChunkRange(Vfs, CookedPath, Entry, Subresource.Pixels)) {
-            return false;
-        }
-        OutTexture.Mips.push_back(std::move(Subresource));
+        Subresource.Pixels = Reader.Payload(Entry);
+        Texture.Mips.push_back(std::move(Subresource));
     }
-
-    return !OutTexture.Mips.empty();
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (Texture.Mips.empty()) {
+        return Malformed("the texture has no mip chunks");
+    }
+    return Texture;
 }
 
-bool ParseMaterialContainerFromVfs(
+core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,
-    std::string_view CookedPath,
-    MaterialAssetData& OutMaterial
+    std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseMaterialContainer");
-    AssetContainerHeader Header{};
-    std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Material) {
-        return false;
+    const core::Result<AssetContainerDirectory> Directory =
+        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Material});
+    if (!Directory) {
+        return core::Fail(Directory.error());
     }
 
-    const AssetChunkEntry* MaterialHeaderChunk = FindChunkEntry(Chunks, ChunkMaterialHeader);
-    // Older, shorter layouts are accepted (DecodeMaterialBinaryDescription); skip reading a chunk too large to be one.
-    if (MaterialHeaderChunk == nullptr || MaterialHeaderChunk->SizeBytes > sizeof(MaterialBinaryDescription)) {
-        return false;
+    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    const std::vector<u8> HdrBytes = Reader.RequiredBytes(ChunkMaterialHeader);
+    const std::vector<u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
     }
 
-    std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *MaterialHeaderChunk, HdrBytes)) {
-        return false;
+    MaterialAssetData Material{};
+    // Older, shorter layouts are accepted (DecodeMaterialBinaryDescription).
+    if (!DecodeMaterialBinaryDescription(HdrBytes, Material.Description)) {
+        return Malformed(std::format("a material header of {} bytes", HdrBytes.size()));
     }
-
-    MaterialBinaryDescription Description{};
-    if (!DecodeMaterialBinaryDescription(HdrBytes, Description)) {
-        return false;
-    }
-
-    OutMaterial = MaterialAssetData{};
-    OutMaterial.LogicalPath = std::string(LogicalKey);
-    OutMaterial.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutMaterial.Description = Description;
+    Material.LogicalPath = std::string(LogicalKey);
+    Material.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
 
     const auto HashToStringIfValid = [](const std::array<u64, 2>& RawHash) -> std::string {
         const core::Uuid Id{RawHash[0], RawHash[1]};
         return Id.IsValid() ? Id.ToString() : std::string{};
     };
 
-    OutMaterial.AlbedoTexturePath = HashToStringIfValid(OutMaterial.Description.AlbedoTextureHash);
-    OutMaterial.NormalTexturePath = HashToStringIfValid(OutMaterial.Description.NormalTextureHash);
-    OutMaterial.OrmTexturePath = HashToStringIfValid(OutMaterial.Description.OrmTextureHash);
-    OutMaterial.EmissiveTexturePath = HashToStringIfValid(OutMaterial.Description.EmissiveTextureHash);
-    OutMaterial.CustomTexturePath = HashToStringIfValid(OutMaterial.Description.CustomTextureHash);
-    OutMaterial.RampTexturePath = HashToStringIfValid(OutMaterial.Description.RampTextureHash);
-    OutMaterial.FaceSdfTexturePath = HashToStringIfValid(OutMaterial.Description.FaceSdfTextureHash);
-    OutMaterial.MatCapTexturePath = HashToStringIfValid(OutMaterial.Description.MatCapTextureHash);
-    OutMaterial.DetailNormalTexturePath = HashToStringIfValid(OutMaterial.Description.DetailNormalTextureHash);
+    Material.AlbedoTexturePath = HashToStringIfValid(Material.Description.AlbedoTextureHash);
+    Material.NormalTexturePath = HashToStringIfValid(Material.Description.NormalTextureHash);
+    Material.OrmTexturePath = HashToStringIfValid(Material.Description.OrmTextureHash);
+    Material.EmissiveTexturePath = HashToStringIfValid(Material.Description.EmissiveTextureHash);
+    Material.CustomTexturePath = HashToStringIfValid(Material.Description.CustomTextureHash);
+    Material.RampTexturePath = HashToStringIfValid(Material.Description.RampTextureHash);
+    Material.FaceSdfTexturePath = HashToStringIfValid(Material.Description.FaceSdfTextureHash);
+    Material.MatCapTexturePath = HashToStringIfValid(Material.Description.MatCapTextureHash);
+    Material.DetailNormalTexturePath = HashToStringIfValid(Material.Description.DetailNormalTextureHash);
 
-    if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
-        MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
-        std::vector<u8> MetaBytes;
-        if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            const auto ReadFields = [&OutMaterial](core::JsonObjectReader& Meta) {
-                Meta.Read("source_name", OutMaterial.SourceName);
-                Meta.Read("albedo_path", OutMaterial.AlbedoTexturePath);
-                Meta.Read("normal_path", OutMaterial.NormalTexturePath);
-                Meta.Read("orm_path", OutMaterial.OrmTexturePath);
-                Meta.Read("emissive_path", OutMaterial.EmissiveTexturePath);
-                Meta.Read("custom_path", OutMaterial.CustomTexturePath);
-                Meta.Read("ramp_path", OutMaterial.RampTexturePath);
-                Meta.Read("face_sdf_path", OutMaterial.FaceSdfTexturePath);
-                Meta.Read("matcap_path", OutMaterial.MatCapTexturePath);
-                Meta.Read("detail_normal_path", OutMaterial.DetailNormalTexturePath);
-            };
-            if (const core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
-                PLANA_LOG_ERROR(Asset, "Material '{}': {}", LogicalKey, Read.error().Message);
-                return false;
-            }
+    if (!MetaBytes.empty()) {
+        const auto ReadFields = [&Material](core::JsonObjectReader& Meta) {
+            Meta.Read("source_name", Material.SourceName);
+            Meta.Read("albedo_path", Material.AlbedoTexturePath);
+            Meta.Read("normal_path", Material.NormalTexturePath);
+            Meta.Read("orm_path", Material.OrmTexturePath);
+            Meta.Read("emissive_path", Material.EmissiveTexturePath);
+            Meta.Read("custom_path", Material.CustomTexturePath);
+            Meta.Read("ramp_path", Material.RampTexturePath);
+            Meta.Read("face_sdf_path", Material.FaceSdfTexturePath);
+            Meta.Read("matcap_path", Material.MatCapTexturePath);
+            Meta.Read("detail_normal_path", Material.DetailNormalTexturePath);
+        };
+        if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
+            return core::Fail(Read.error());
         }
     }
-
-    return true;
+    return Material;
 }
 
-bool ParseSkeletonContainerFromVfs(
+// One cooked joint, or why it is malformed.
+core::Result<SkeletonJointDescription> ReadSkeletonJoint(
+    const SkeletonJointBinaryDescription& Source,
+    u32 Index,
+    u32 JointCount,
+    std::span<const u8> NameBytes
+) {
+    if (Source.ParentIndex < -1 || std::cmp_greater_equal(Source.ParentIndex, JointCount) ||
+        std::cmp_equal(Source.ParentIndex, Index)) {
+        return Malformed(std::format("joint {} has parent {}", Index, Source.ParentIndex));
+    }
+    if (!AllFinite(Source.BindTranslation) || !AllFinite(Source.BindRotationXyzw) || !AllFinite(Source.BindScale) ||
+        !AllFinite(Source.InverseBindColumnMajor)) {
+        return Malformed(std::format("joint {} has a bind pose that is not finite", Index));
+    }
+    SkeletonJointDescription Destination{};
+    Destination.ParentIndex = Source.ParentIndex;
+    if (Source.NameLength > 0 && static_cast<u64>(Source.NameOffset) + Source.NameLength <= NameBytes.size()) {
+        Destination.Name = core::AsText(NameBytes.subspan(Source.NameOffset, Source.NameLength));
+    }
+    Destination.BindTranslation =
+        core::Vec3{Source.BindTranslation[0], Source.BindTranslation[1], Source.BindTranslation[2]};
+    const core::Quat RawQ{
+        Source.BindRotationXyzw[3],
+        Source.BindRotationXyzw[0],
+        Source.BindRotationXyzw[1],
+        Source.BindRotationXyzw[2]
+    };
+    const f32 QLengthSquared = glm::dot(RawQ, RawQ);
+    Destination.BindRotation = (QLengthSquared > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    Destination.BindScale = core::Vec3{Source.BindScale[0], Source.BindScale[1], Source.BindScale[2]};
+    for (usize Column = 0; Column < 4u; ++Column) {
+        for (usize Row = 0; Row < 4u; ++Row) {
+            Destination.InverseBindMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)] =
+                Source.InverseBindColumnMajor[Column * 4u + Row];
+        }
+    }
+    return Destination;
+}
+
+core::Result<SkeletonAssetData> ParseSkeletonContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,
-    std::string_view CookedPath,
-    SkeletonAssetData& OutSkeleton
+    std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseSkeletonContainer");
-    AssetContainerHeader Header{};
-    std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Skeleton) {
-        return false;
+    const core::Result<AssetContainerDirectory> Directory =
+        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Skeleton});
+    if (!Directory) {
+        return core::Fail(Directory.error());
     }
 
-    const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkSkeletonHeader);
-    const AssetChunkEntry* JointsChunk = FindChunkEntry(Chunks, ChunkSkeletonJoints);
-    if (HdrChunk == nullptr || JointsChunk == nullptr) {
-        return false;
+    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    const auto SkeletonHdr = Reader.Header<SkeletonHeaderBinaryDescription>(ChunkSkeletonHeader);
+    Reader.Check(
+        SkeletonHdr.JointCount > 0 && SkeletonHdr.JointCount <= MaxSkeletonJoints,
+        "the joint count is out of range"
+    );
+    const std::vector<SkeletonJointBinaryDescription> RawJoints =
+        Reader.Array<SkeletonJointBinaryDescription>(ChunkSkeletonJoints, SkeletonHdr.JointCount);
+    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkSkeletonNames);
+    const std::vector<u8> RigBytes = Reader.OptionalBytes(ChunkSkeletonMmdRig);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
     }
 
-    std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
-        return false;
-    }
-    const std::optional<SkeletonHeaderBinaryDescription> ReadSkeletonHdr =
-        core::ReadPod<SkeletonHeaderBinaryDescription>(HdrBytes);
-    if (!ReadSkeletonHdr) {
-        return false;
-    }
-    const SkeletonHeaderBinaryDescription& SkeletonHdr = *ReadSkeletonHdr;
-    if (SkeletonHdr.JointCount == 0 || SkeletonHdr.JointCount > MaxSkeletonJoints ||
-        JointsChunk->SizeBytes != static_cast<u64>(SkeletonHdr.JointCount) * sizeof(SkeletonJointBinaryDescription)) {
-        return false;
-    }
-
-    std::vector<u8> JointBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *JointsChunk, JointBytes)) {
-        return false;
-    }
-
-    std::vector<u8> NameBytes;
-    if (const AssetChunkEntry* NameChunk = FindChunkEntry(Chunks, ChunkSkeletonNames);
-        NameChunk != nullptr && NameChunk->SizeBytes > 0) {
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *NameChunk, NameBytes)) {
-            return false;
-        }
-    }
-
-    std::vector<SkeletonJointBinaryDescription> RawJoints;
-    if (!core::ReadPodArray(JointBytes, RawJoints)) {
-        return false;
-    }
-
-    OutSkeleton = SkeletonAssetData{};
-    OutSkeleton.LogicalPath = std::string(LogicalKey);
-    OutSkeleton.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutSkeleton.RootJointIndex = std::min(SkeletonHdr.RootJointIndex, SkeletonHdr.JointCount - 1u);
-    OutSkeleton.Joints.resize(SkeletonHdr.JointCount);
-
+    SkeletonAssetData Skeleton{};
+    Skeleton.LogicalPath = std::string(LogicalKey);
+    Skeleton.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    Skeleton.RootJointIndex = std::min(SkeletonHdr.RootJointIndex, SkeletonHdr.JointCount - 1u);
+    Skeleton.Joints.reserve(SkeletonHdr.JointCount);
     for (u32 Index = 0; Index < SkeletonHdr.JointCount; ++Index) {
-        const SkeletonJointBinaryDescription& Source = RawJoints[Index];
-        if (Source.ParentIndex < -1 || std::cmp_greater_equal(Source.ParentIndex, SkeletonHdr.JointCount) ||
-            std::cmp_equal(Source.ParentIndex, Index)) {
-            return false;
+        core::Result<SkeletonJointDescription> Joint =
+            ReadSkeletonJoint(RawJoints[Index], Index, SkeletonHdr.JointCount, NameBytes);
+        if (!Joint) {
+            return core::Fail(Joint.error());
         }
-        for (const f32 Value : Source.BindTranslation) {
-            if (!std::isfinite(Value)) {
-                return false;
-            }
-        }
-        for (const f32 Value : Source.BindRotationXyzw) {
-            if (!std::isfinite(Value)) {
-                return false;
-            }
-        }
-        for (const f32 Value : Source.BindScale) {
-            if (!std::isfinite(Value)) {
-                return false;
-            }
-        }
-        for (const f32 Value : Source.InverseBindColumnMajor) {
-            if (!std::isfinite(Value)) {
-                return false;
-            }
-        }
-        SkeletonJointDescription Destination{};
-        Destination.ParentIndex = Source.ParentIndex;
-        if (Source.NameLength > 0 && static_cast<u64>(Source.NameOffset) + Source.NameLength <= NameBytes.size()) {
-            Destination.Name =
-                core::AsText(std::span<const u8>(NameBytes).subspan(Source.NameOffset, Source.NameLength));
-        }
-        Destination.BindTranslation =
-            core::Vec3{Source.BindTranslation[0], Source.BindTranslation[1], Source.BindTranslation[2]};
-        const core::Quat RawQ{
-            Source.BindRotationXyzw[3],
-            Source.BindRotationXyzw[0],
-            Source.BindRotationXyzw[1],
-            Source.BindRotationXyzw[2]
-        };
-        const f32 QLengthSquared = glm::dot(RawQ, RawQ);
-        Destination.BindRotation = (QLengthSquared > 1e-8f) ? glm::normalize(RawQ) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        Destination.BindScale = core::Vec3{Source.BindScale[0], Source.BindScale[1], Source.BindScale[2]};
-        for (usize Column = 0; Column < 4u; ++Column) {
-            for (usize Row = 0; Row < 4u; ++Row) {
-                Destination.InverseBindMatrix[static_cast<i32>(Column)][static_cast<i32>(Row)] =
-                    Source.InverseBindColumnMajor[Column * 4u + Row];
-            }
-        }
-        OutSkeleton.Joints[Index] = std::move(Destination);
+        Skeleton.Joints.push_back(std::move(Joint).value());
     }
 
-    if (const AssetChunkEntry* RigChunk = FindChunkEntry(Chunks, ChunkSkeletonMmdRig);
-        RigChunk != nullptr && RigChunk->SizeBytes > 0) {
-        std::vector<u8> RigBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *RigChunk, RigBytes)) {
-            return false;
-        }
+    if (!RigBytes.empty()) {
         core::Result<MmdRigData> Rig = MmdRigFromJsonText(core::AsText(RigBytes), SkeletonHdr.JointCount);
         if (!Rig) {
-            PLANA_LOG_ERROR(Asset, "Skeleton '{}': {}", LogicalKey, Rig.error().Message);
-            return false;
+            return core::Fail(Rig.error().WithContext("MMD rig"));
         }
-        OutSkeleton.MmdRig = std::move(Rig).value();
+        Skeleton.MmdRig = std::move(Rig).value();
     }
-    return true;
+    return Skeleton;
 }
 
-bool ParseAnimationContainerFromVfs(
+// The values per sample of one channel, or 0 when its target, interpolation or arity is out of range.
+u32 AnimationChannelStride(const AnimationChannelBinaryDescription& Ch) {
+    if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::IkEnabled) ||
+        static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
+        return 0u;
+    }
+    switch (Ch.TargetProperty) {
+        case AnimationTargetProperty::Rotation:
+            return 4u;
+        case AnimationTargetProperty::MorphWeights:
+            return Ch.ValueArity <= 512u ? Ch.ValueArity : 0u;
+        case AnimationTargetProperty::CameraOrbit:
+            return AnimationCameraOrbitArity;
+        case AnimationTargetProperty::EntityField:
+            return Ch.ValueArity <= AnimationEntityFieldMaxArity ? Ch.ValueArity : 0u;
+        case AnimationTargetProperty::IkEnabled:
+            return 1u;
+        case AnimationTargetProperty::Translation:
+        case AnimationTargetProperty::Scale:
+            return 3u;
+    }
+    return 0u;
+}
+
+// Every channel's samples lie inside the key tables, in time order.
+core::Result<void> CheckAnimationChannels(const AnimationAssetData& Animation) {
+    for (usize ChannelIndex = 0; ChannelIndex < Animation.Channels.size(); ++ChannelIndex) {
+        const AnimationChannelBinaryDescription& Ch = Animation.Channels[ChannelIndex];
+        const u32 Stride = AnimationChannelStride(Ch);
+        if (Stride == 0u || static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > Animation.KeyframeTimes.size() ||
+            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
+                Animation.KeyframeValues.size()) {
+            return Malformed(std::format("channel {} has a bad target, arity or key range", ChannelIndex));
+        }
+        const std::span<const f32> Times(Animation.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
+        if (!std::ranges::is_sorted(Times)) {
+            return Malformed(std::format("channel {} has keys out of time order", ChannelIndex));
+        }
+    }
+    return {};
+}
+
+core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalKey,
-    std::string_view CookedPath,
-    AnimationAssetData& OutAnimation
+    std::string_view CookedPath
 ) {
     PLANA_PROFILE_SCOPE("Asset::ParseAnimationContainer");
-    AssetContainerHeader Header{};
-    std::vector<AssetChunkEntry> Chunks;
-    if (!ReadContainerHeaderAndDirectory(Vfs, CookedPath, Header, Chunks) || Header.Kind != AssetKind::Animation) {
-        return false;
+    const core::Result<AssetContainerDirectory> Directory =
+        ReadContainerDirectory(Vfs, CookedPath, {AssetKind::Animation});
+    if (!Directory) {
+        return core::Fail(Directory.error());
     }
 
-    const AssetChunkEntry* HdrChunk = FindChunkEntry(Chunks, ChunkAnimationHeader);
-    const AssetChunkEntry* ChannelChunk = FindChunkEntry(Chunks, ChunkAnimationChannels);
-    const AssetChunkEntry* TimeChunk = FindChunkEntry(Chunks, ChunkAnimationTimes);
-    const AssetChunkEntry* ValueChunk = FindChunkEntry(Chunks, ChunkAnimationValues);
-    if (HdrChunk == nullptr || ChannelChunk == nullptr || TimeChunk == nullptr || ValueChunk == nullptr) {
-        return false;
+    AnimationAssetData Animation{};
+    Animation.LogicalPath = std::string(LogicalKey);
+    Animation.ContentHash = core::Uuid{Directory->Header.ContentHashHigh, Directory->Header.ContentHashLow};
+    ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
+    const auto AnimationHdr = Reader.Header<AnimationHeaderBinaryDescription>(ChunkAnimationHeader);
+    Reader.Check(
+        std::isfinite(AnimationHdr.DurationSec) && AnimationHdr.DurationSec >= 0.0f,
+        "the duration is not a finite, non-negative time"
+    );
+    Animation.DurationSec = AnimationHdr.DurationSec;
+    Animation.Channels =
+        Reader.Array<AnimationChannelBinaryDescription>(ChunkAnimationChannels, AnimationHdr.ChannelCount);
+    Animation.KeyframeTimes = Reader.Array<f32>(ChunkAnimationTimes, AnimationHdr.TotalTimeFloatCount);
+    Animation.KeyframeValues = Reader.Array<f32>(ChunkAnimationValues, AnimationHdr.TotalValueFloatCount);
+    Animation.CutTimes = Reader.OptionalArray<f32>(ChunkAnimationCuts);
+    const std::vector<u8> NameBytes = Reader.OptionalBytes(ChunkAnimationJointNames);
+    const std::vector<u8> MetaBytes = Reader.OptionalBytes(ChunkJsonMetadata);
+    Reader.Check(
+        AllFinite(Animation.KeyframeTimes) && AllFinite(Animation.KeyframeValues),
+        "a key time or value is not finite"
+    );
+    Reader.Check(
+        AllFinite(Animation.CutTimes) && std::ranges::is_sorted(Animation.CutTimes),
+        "the cut times are not finite and in order"
+    );
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (core::Result<void> Checked = CheckAnimationChannels(Animation); !Checked) {
+        return core::Fail(Checked.error());
     }
 
-    std::vector<u8> HdrBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *HdrChunk, HdrBytes)) {
-        return false;
-    }
-    const std::optional<AnimationHeaderBinaryDescription> ReadAnimationHdr =
-        core::ReadPod<AnimationHeaderBinaryDescription>(HdrBytes);
-    if (!ReadAnimationHdr) {
-        return false;
-    }
-    const AnimationHeaderBinaryDescription& AnimationHdr = *ReadAnimationHdr;
-    if (!std::isfinite(AnimationHdr.DurationSec) || AnimationHdr.DurationSec < 0.0f ||
-        ChannelChunk->SizeBytes !=
-            static_cast<u64>(AnimationHdr.ChannelCount) * sizeof(AnimationChannelBinaryDescription) ||
-        TimeChunk->SizeBytes != static_cast<u64>(AnimationHdr.TotalTimeFloatCount) * sizeof(f32) ||
-        ValueChunk->SizeBytes != static_cast<u64>(AnimationHdr.TotalValueFloatCount) * sizeof(f32)) {
-        return false;
-    }
-
-    std::vector<u8> ChannelBytes;
-    std::vector<u8> TimeBytes;
-    std::vector<u8> ValueBytes;
-    if (!ReadSingleChunkRange(Vfs, CookedPath, *ChannelChunk, ChannelBytes) ||
-        !ReadSingleChunkRange(Vfs, CookedPath, *TimeChunk, TimeBytes) ||
-        !ReadSingleChunkRange(Vfs, CookedPath, *ValueChunk, ValueBytes)) {
-        return false;
-    }
-
-    OutAnimation = AnimationAssetData{};
-    OutAnimation.LogicalPath = std::string(LogicalKey);
-    OutAnimation.ContentHash = core::Uuid{Header.ContentHashHigh, Header.ContentHashLow};
-    OutAnimation.DurationSec = AnimationHdr.DurationSec;
-    if (!core::ReadPodArray(ChannelBytes, OutAnimation.Channels) ||
-        !core::ReadPodArray(TimeBytes, OutAnimation.KeyframeTimes) ||
-        !core::ReadPodArray(ValueBytes, OutAnimation.KeyframeValues)) {
-        return false;
-    }
-
-    for (const f32 TimeValue : OutAnimation.KeyframeTimes) {
-        if (!std::isfinite(TimeValue)) {
-            return false;
+    if (!NameBytes.empty()) {
+        if (core::Result<void> Read = ReadCookedStringArray(NameBytes, "channel_targets", Animation.ChannelTargetNames);
+            !Read) {
+            return core::Fail(Read.error());
         }
     }
-    for (const f32 KeyValue : OutAnimation.KeyframeValues) {
-        if (!std::isfinite(KeyValue)) {
-            return false;
+    if (!MetaBytes.empty()) {
+        f32 HipsHeight = 0.0f;
+        const auto ReadFields = [&Animation, &HipsHeight](core::JsonObjectReader& Meta) {
+            Meta.Read("clip_name", Animation.ClipName);
+            Meta.Read("source_avatar", Animation.SourceAvatarPath);
+            Meta.Read("source_hips_height_m", HipsHeight);
+        };
+        if (core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
+            return core::Fail(Read.error());
+        }
+        if (HipsHeight > 0.0f) {
+            Animation.SourceHipsHeightM = HipsHeight;
         }
     }
-
-    for (const AnimationChannelBinaryDescription& Ch : OutAnimation.Channels) {
-        if (static_cast<u8>(Ch.TargetProperty) > static_cast<u8>(AnimationTargetProperty::IkEnabled) ||
-            static_cast<u8>(Ch.Interpolation) > static_cast<u8>(AnimationInterpolation::Linear)) {
-            return false;
-        }
-        u32 Stride = 3u;
-        switch (Ch.TargetProperty) {
-            case AnimationTargetProperty::Rotation:
-                Stride = 4u;
-                break;
-            case AnimationTargetProperty::MorphWeights:
-                if (Ch.ValueArity == 0u || Ch.ValueArity > 512u) {
-                    return false;
-                }
-                Stride = Ch.ValueArity;
-                break;
-            case AnimationTargetProperty::CameraOrbit:
-                Stride = AnimationCameraOrbitArity;
-                break;
-            case AnimationTargetProperty::EntityField:
-                if (Ch.ValueArity == 0u || Ch.ValueArity > AnimationEntityFieldMaxArity) {
-                    return false;
-                }
-                Stride = Ch.ValueArity;
-                break;
-            case AnimationTargetProperty::IkEnabled:
-                Stride = 1u;
-                break;
-            case AnimationTargetProperty::Translation:
-            case AnimationTargetProperty::Scale:
-                break;
-        }
-        if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > OutAnimation.KeyframeTimes.size() ||
-            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
-                OutAnimation.KeyframeValues.size()) {
-            return false;
-        }
-        for (u32 SampleIndex = 1u; SampleIndex < Ch.SampleCount; ++SampleIndex) {
-            if (OutAnimation.KeyframeTimes[Ch.FirstTimeIndex + SampleIndex] <
-                OutAnimation.KeyframeTimes[Ch.FirstTimeIndex + SampleIndex - 1u]) {
-                return false;
-            }
-        }
-    }
-
-    if (const AssetChunkEntry* CutsChunk = FindChunkEntry(Chunks, ChunkAnimationCuts);
-        CutsChunk != nullptr && CutsChunk->SizeBytes > 0) {
-        std::vector<u8> CutBytes;
-        if (!ReadSingleChunkRange(Vfs, CookedPath, *CutsChunk, CutBytes) ||
-            !core::ReadPodArray(CutBytes, OutAnimation.CutTimes)) {
-            return false;
-        }
-        for (usize Index = 0; Index < OutAnimation.CutTimes.size(); ++Index) {
-            if (!std::isfinite(OutAnimation.CutTimes[Index]) ||
-                (Index > 0u && OutAnimation.CutTimes[Index] < OutAnimation.CutTimes[Index - 1u])) {
-                return false;
-            }
-        }
-    }
-
-    if (const AssetChunkEntry* NamesChunk = FindChunkEntry(Chunks, ChunkAnimationJointNames);
-        NamesChunk != nullptr && NamesChunk->SizeBytes > 0) {
-        std::vector<u8> NameBytes;
-        if (ReadSingleChunkRange(Vfs, CookedPath, *NamesChunk, NameBytes)) {
-            if (const core::Result<void> Read =
-                    ReadCookedStringArray(NameBytes, "channel_targets", OutAnimation.ChannelTargetNames);
-                !Read) {
-                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Read.error().Message);
-                return false;
-            }
-        }
-    }
-
-    if (const AssetChunkEntry* MetaChunk = FindChunkEntry(Chunks, ChunkJsonMetadata);
-        MetaChunk != nullptr && MetaChunk->SizeBytes > 0) {
-        std::vector<u8> MetaBytes;
-        if (ReadSingleChunkRange(Vfs, CookedPath, *MetaChunk, MetaBytes)) {
-            f32 HipsHeight = 0.0f;
-            const auto ReadFields = [&OutAnimation, &HipsHeight](core::JsonObjectReader& Meta) {
-                Meta.Read("clip_name", OutAnimation.ClipName);
-                Meta.Read("source_avatar", OutAnimation.SourceAvatarPath);
-                Meta.Read("source_hips_height_m", HipsHeight);
-            };
-            if (const core::Result<void> Read = ReadCookedMetadata(MetaBytes, ReadFields); !Read) {
-                PLANA_LOG_ERROR(Asset, "Animation '{}': {}", LogicalKey, Read.error().Message);
-                return false;
-            }
-            if (HipsHeight > 0.0f) {
-                OutAnimation.SourceHipsHeightM = HipsHeight;
-            }
-        }
-    }
-    return true;
+    return Animation;
 }
 
 // `assets`: asset key -> cooked path, written as the path itself (avatars) or as the cooker's entry object.
@@ -991,13 +914,15 @@ struct AssetManager::ImplState {
         platform::VirtualFileSystem* VfsPtr = Vfs;
 
         core::JobHandle Job = Jobs->Dispatch([this, &Table, VfsPtr, JobContext, KindName, Parse]() {
-            auto Parsed = std::make_shared<DataType>();
-            const bool Ok = Parse(*VfsPtr, JobContext->Key, JobContext->CookedPath, *Parsed);
-            const core::Uuid ContentHash = Parsed->ContentHash;
+            core::Result<DataType> Parsed = Parse(*VfsPtr, JobContext->Key, JobContext->CookedPath);
+            const bool Ok = Parsed.has_value();
+            const core::Uuid ContentHash = Ok ? Parsed->ContentHash : core::Uuid{};
+            const std::string Failure = Ok ? std::string() : Parsed.error().Message;
+            std::shared_ptr<DataType> Data = Ok ? std::make_shared<DataType>(std::move(Parsed).value()) : nullptr;
 
             {
                 std::scoped_lock Lock(TableMutex);
-                Table.CompleteLoad(JobContext->Handle, Ok ? std::move(Parsed) : nullptr, ContentHash);
+                Table.CompleteLoad(JobContext->Handle, std::move(Data), ContentHash);
             }
 
             if (Ok) {
@@ -1006,10 +931,11 @@ struct AssetManager::ImplState {
                 FailedLoads.fetch_add(1, std::memory_order_relaxed);
                 PLANA_LOG_WARN(
                     Asset,
-                    "Failed to load {} '{}' (cooked='{}')",
+                    "Failed to load {} '{}' (cooked='{}'): {}",
                     KindName,
                     JobContext->Key,
-                    JobContext->CookedPath
+                    JobContext->CookedPath,
+                    Failure
                 );
             }
             ReleasePendingLoad();
