@@ -80,7 +80,7 @@ public:
             return {};
         }
         core::Json Before = CurrentMode();
-        if (const core::Result<void> Patched = Target.PatchTuning(
+        if (const core::Result<core::Json> Patched = Target.PatchTuning(
                 runtime::RenderTuningParams::TuningName,
                 core::Json{{ModeKey, Params["visualization_mode"]}}
             );
@@ -150,7 +150,7 @@ constexpr u32 MaxClipWaitFrames = 120;
                 continue;
             }
             // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
-            if (const core::Result<void> Patched = TargetRuntime.PatchTuning(Domain, Metadata["tuning"][Domain]);
+            if (const core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Metadata["tuning"][Domain]);
                 !Patched) {
                 Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
             }

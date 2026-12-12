@@ -425,11 +425,13 @@ u32 Runtime::PollHotReload() {
             }
         } else if (
             const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
-            Domain != nullptr && Domain->FromJsonFunction
+            Domain != nullptr
         ) {
-            if (const core::Result<void> Applied = Domain->FromJsonFunction(Parsed)) {
+            if (const core::Result<void> Applied = ReplaceTuning(Domain->Name, Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
+                // The input recording keeps this change itself (tuning_changes), so it is no unrepeated Hot Reload.
+                ++Self->Recording.HotReloadEvents;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded '{}' tuning '{}'", Domain->Name, Event.LogicalPath);
             } else {
                 PLANA_LOG_WARN(Runtime, "Tuning '{}' reload failed: {}", Domain->Name, Applied.error().Message);

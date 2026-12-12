@@ -229,13 +229,6 @@ const world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() const noex
     return Self->TuningRegistry;
 }
 
-core::Result<void> Runtime::PatchTuning(std::string_view Domain, const core::Json& Patch) {
-    if (core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch, {}); !Patched) {
-        return core::Fail(std::move(Patched).error());
-    }
-    return {};
-}
-
 gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
     return Self->Config.GameModule;
 }

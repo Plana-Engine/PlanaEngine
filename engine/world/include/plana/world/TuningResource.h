@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <typeindex>
 
@@ -39,8 +40,9 @@ struct TuningSlot {
     std::function<const void*(const World&)> Find;
     // Writes the fields Values names over the current values (Patch) or over the defaults (replace), all or nothing.
     std::function<core::Result<void>(World&, const core::Json& Values, bool OverDefaults)> Write;
-    // Hands a copy of the values to Edit and keeps it when Edit returns true (DevTools fields).
-    std::function<bool(World&, const std::function<bool(void*)>& Edit)> EditCopy;
+    // Hands a copy of the values to Edit and, when Edit returns true, gives back the edited copy's fields: the patch a
+    // DevTools field edit sends through the tuning domain. Never writes the World.
+    std::function<std::optional<core::Json>(const World&, const std::function<bool(void*)>& Edit)> EditCopy;
     u64 Revision = 1;
 };
 

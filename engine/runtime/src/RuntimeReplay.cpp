@@ -124,13 +124,12 @@ void Runtime::BeginInputRecording() {
     Self->SceneEdits.ApplyTo(StartScene, Skipped);
     Recording.StartScene = StartScene;
     Recording.Tuning = core::Json::MakeObject();
-    Recording.TuningRevisions.clear();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
         if (Entry.SnapshotFunction) {
             Recording.Tuning[Entry.Name] = Entry.SnapshotFunction();
         }
-        Recording.TuningRevisions.push_back(Entry.GetRevisionFunction ? Entry.GetRevisionFunction() : 0u);
     }
+    Recording.TuningChanges = core::Json::MakeArray();
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
     Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
     Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
@@ -149,7 +148,8 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         }
         BeginInputRecording();
     }
-    // Changes made between ticks that a replay does not repeat: world edits, Hot Reload, tuning.
+    // Changes made between ticks that a replay does not repeat: world edits and Hot Reload (tuning changes are kept in
+    // TuningChanges and made again).
     std::vector<std::string> Changes;
     const u64 EditCount = Self->SceneEdits.GetRecordCount();
     if (EditCount != Recording.SceneEditRecordCount) {
@@ -160,15 +160,6 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         Changes.emplace_back("hot_reload");
         Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
     }
-    const std::vector<world::TuningDomainEntry>& Domains = Self->TuningRegistry.GetEntries();
-    Recording.TuningRevisions.resize(Domains.size(), 0u);
-    for (usize Index = 0; Index < Domains.size(); ++Index) {
-        const u64 Revision = Domains[Index].GetRevisionFunction ? Domains[Index].GetRevisionFunction() : 0u;
-        if (Revision != Recording.TuningRevisions[Index]) {
-            Changes.push_back("tuning:" + Domains[Index].Name);
-            Recording.TuningRevisions[Index] = Revision;
-        }
-    }
     for (std::string& Change : Changes) {
         if (Recording.UnrepeatedChanges.Size() < MaxUnrepeatedChanges) {
             Recording.UnrepeatedChanges.PushBack(
@@ -177,6 +168,15 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         }
     }
     (void)Recording.Ticks.Append(Actions, SimDeltaSec);
+}
+
+void Runtime::RecordTuningChange(core::Json Change) {
+    Impl::InputRecordingState& Recording = Self->Recording;
+    if (Recording.StartPending) {
+        return;
+    }
+    Change["tick"] = Recording.Ticks.GetTickCount();
+    Recording.TuningChanges.PushBack(std::move(Change));
 }
 
 core::Result<core::Json> Runtime::BuildInputRecording() {
@@ -197,6 +197,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"game_module", Module != nullptr ? std::string(Module->GetName()) : std::string()},
         {"end_state_hash", ComputeSimulationStateHash()},
         {"unrepeated_changes", Recording.UnrepeatedChanges},
+        {"tuning_changes", Recording.TuningChanges},
         {"ticks", Recording.Ticks.ToJson(Self->Config.GetFixedTimestepSec())},
     };
     // The prefab files the recording used, by content hash: a replay warns when one changed since.
@@ -301,12 +302,13 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         );
     }
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
-        const world::TuningDomainEntry* Entry = Self->TuningRegistry.Find(Domain);
-        if (Entry == nullptr || !Entry->FromJsonFunction) {
-            Warnings.PushBack(std::format("tuning '{}' does not exist here and was not restored", Domain));
-        } else if (const core::Result<void> Restored = Entry->FromJsonFunction(Snapshot); !Restored) {
+        if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
+    }
+    const core::Json* const TuningChanges = Recording.Find("tuning_changes");
+    if (TuningChanges != nullptr && !TuningChanges->IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'tuning_changes' must be an array");
     }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const core::Json& StartScene = Recording["start_scene"];
@@ -333,6 +335,8 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
 
     Impl::ReplayState& Replay = Self->Replay;
     Replay.Ticks = std::move(Ticks);
+    Replay.TuningChanges = TuningChanges != nullptr ? *TuningChanges : core::Json::MakeArray();
+    Replay.NextTuningChange = 0;
     Replay.Active = true;
     Replay.Phase = "playing";
     Replay.NextTick = 0;
@@ -403,6 +407,27 @@ u32 Runtime::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
 
 void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec) {
     Impl::ReplayState& Replay = Self->Replay;
+    for (; Replay.NextTuningChange < Replay.TuningChanges.Size(); ++Replay.NextTuningChange) {
+        const core::Json& Change = Replay.TuningChanges[Replay.NextTuningChange];
+        if (Change["tick"].AsU64().value_or(0) > Replay.NextTick) {
+            break;
+        }
+        const std::string Domain = Change.StringOr("domain");
+        std::string Problem;
+        if (Change.Contains("replace")) {
+            if (const core::Result<void> Replaced = ReplaceTuning(Domain, Change["replace"]); !Replaced) {
+                Problem = Replaced.error().Message;
+            }
+        } else if (
+            const core::Result<core::Json> Patched = PatchTuning(Domain, Change["patch"], Change.StringOr("profile"));
+            !Patched
+        ) {
+            Problem = Patched.error().Message;
+        }
+        if (!Problem.empty()) {
+            PLANA_LOG_WARN(Runtime, "Replay could not change tuning '{}': {}", Domain, Problem);
+        }
+    }
     Replay.Ticks.ReadTick(Replay.NextTick, InOutActions, OutSimDeltaSec);
     ++Replay.NextTick;
 }
