@@ -431,12 +431,11 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
 
     for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
-        const world::TuningDomainEntry* Entry = TargetRuntime.GetTuningDomainRegistry().Find(Domain);
-        if (Snapshot.IsNull() || Entry == nullptr || !Entry->FromJsonFunction) {
+        if (Snapshot.IsNull()) {
             Result.Problems.push_back(
                 std::format("Tuning '{}' cannot be undone here; reload its file to reset it", Domain)
             );
-        } else if (const core::Result<void> Restored = Entry->FromJsonFunction(Snapshot); !Restored) {
+        } else if (const core::Result<void> Restored = TargetRuntime.ReplaceTuning(Domain, Snapshot); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
             Result.TuningDomainsRestored.push_back(Domain);

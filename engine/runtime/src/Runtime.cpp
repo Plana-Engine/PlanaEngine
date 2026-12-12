@@ -40,6 +40,7 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
+    TargetWorld.RegisterComponent<FogComponent>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
@@ -220,13 +221,6 @@ const world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() const noex
     return Self->TuningRegistry;
 }
 
-core::Result<void> Runtime::PatchTuning(std::string_view Domain, const core::Json& Patch) {
-    if (core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch, {}); !Patched) {
-        return core::Fail(std::move(Patched).error());
-    }
-    return {};
-}
-
 gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
     return Self->Config.GameModule;
 }
@@ -293,14 +287,6 @@ PostProcessTuningStore& Runtime::GetPostProcessTuning() noexcept {
 
 const PostProcessTuningStore& Runtime::GetPostProcessTuning() const noexcept {
     return Self->PostProcessTuning;
-}
-
-EnvironmentTuningStore& Runtime::GetEnvironmentTuning() noexcept {
-    return Self->EnvironmentTuning;
-}
-
-const EnvironmentTuningStore& Runtime::GetEnvironmentTuning() const noexcept {
-    return Self->EnvironmentTuning;
 }
 
 const gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() const noexcept {
@@ -1037,7 +1023,6 @@ core::Json Runtime::Inspect() const {
         {"particles", Self->Particles.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
-        {"environment_look", Self->EnvironmentTuning.Inspect()},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},

@@ -181,9 +181,9 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
             return TuningFileJson(TargetWorld, Name);
         };
         Entry.ProfileTypeDescriptor = Slot.Descriptor;
-        Entry.EditProfileFunction = [&TargetWorld,
-                                     Name](std::string_view, const std::function<bool(void*)>& EditCallback) {
-            return TargetWorld.EditTuning(Name, EditCallback);
+        Entry.EditCopyFunction = [&TargetWorld,
+                                  Name](std::string_view, const std::function<bool(void*)>& EditCallback) {
+            return TargetWorld.FindTuning(Name)->EditCopy(TargetWorld, EditCallback);
         };
         Registry.RegisterDomain(std::move(Entry));
     }
