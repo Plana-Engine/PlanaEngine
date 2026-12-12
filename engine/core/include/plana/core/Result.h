@@ -12,15 +12,16 @@
 //   if (!Text) { return core::Fail(Text.error().WithContext("spring bone")); }   // "spring bone: '...': no such file"
 //   Parse(*Text);
 //
-// Member names follow C++23 std::expected (has_value, value, error, value_or), so moving to
-// std::expected<T, core::Error> later changes this file only. The class is [[nodiscard]]: a dropped Result is a
-// compile error under the engine's warnings-as-errors. Reading value() of a failed Result is a bug and aborts.
+// Holds a std::expected<T, core::Error> and keeps its member names (has_value, value, error, value_or). It adds two
+// things std::expected does not promise: a dropped Result is a compile error ([[nodiscard]] under the engine's
+// warnings-as-errors), and reading the value of a failure or the error of a success aborts in every build
+// (std::expected throws from value() and is undefined for *, -> and error()).
 
+#include <expected>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include <variant>
 
 #include "plana/core/Assert.h"
 #include "plana/core/Types.h"
@@ -65,25 +66,8 @@ struct Error {
     }
 };
 
-// The failure side of a Result while it is being returned; made only by core::Fail (std::unexpected<Error>).
-class Unexpected final {
-public:
-    [[nodiscard]] const Error& error() const& {  // NOLINT(readability-identifier-naming): std::unexpected name
-        return Failure;
-    }
-    [[nodiscard]] Error&& error() && {  // NOLINT(readability-identifier-naming): std::unexpected name
-        return std::move(Failure);
-    }
-
-private:
-    explicit Unexpected(Error InFailure)
-        : Failure(std::move(InFailure)) {}
-
-    friend Unexpected Fail(ErrorCode Code, std::string Message);
-    friend Unexpected Fail(Error Failure);
-
-    Error Failure;
-};
+// The failure side of a Result while it is being returned; make it with core::Fail.
+using Unexpected = std::unexpected<Error>;
 
 [[nodiscard]] inline Unexpected Fail(ErrorCode Code, std::string Message) {
     return Unexpected(Error{.Code = Code, .Message = std::move(Message)});
@@ -94,6 +78,7 @@ private:
     return Unexpected(std::move(Failure));
 }
 
+// Result<void> is a call with nothing to return but more than one way to fail: `return {};` is success.
 template <typename T>
 class [[nodiscard]] Result final {
     static_assert(!std::is_reference_v<T>, "Result holds values; return a pointer for a reference");
@@ -102,106 +87,64 @@ class [[nodiscard]] Result final {
 public:
     using value_type = T;  // NOLINT(readability-identifier-naming): std::expected name
 
+    Result()
+        requires(std::is_void_v<T>)
+    = default;
+
     template <typename ValueType = T>
         requires(
-            std::is_convertible_v<ValueType &&, T> && !std::is_same_v<std::remove_cvref_t<ValueType>, Result> &&
+            !std::is_void_v<T> && std::is_convertible_v<ValueType &&, T> &&
+            !std::is_same_v<std::remove_cvref_t<ValueType>, Result> &&
             !std::is_same_v<std::remove_cvref_t<ValueType>, Unexpected>
         )
     Result(ValueType&& InValue)  // implicit: a value converts, like std::expected
-        : Storage(std::in_place_index<0>, std::forward<ValueType>(InValue)) {}
+        : Storage(std::in_place, std::forward<ValueType>(InValue)) {}
 
     Result(Unexpected InFailure)  // implicit: core::Fail converts, like std::unexpected
-        : Storage(std::in_place_index<1>, std::move(InFailure).error()) {}
+        : Storage(std::move(InFailure)) {}
 
     [[nodiscard]] bool has_value() const {  // NOLINT(readability-identifier-naming): std::expected name
-        return Storage.index() == 0;
+        return Storage.has_value();
     }
     [[nodiscard]] explicit operator bool() const {
         return has_value();
     }
 
-    [[nodiscard]] T& value() & {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", std::get<1>(Storage).Message);
-        return std::get<0>(Storage);
+    template <typename SelfType>
+        requires(!std::is_void_v<T>)
+    [[nodiscard]] auto&& value(this SelfType&& Self) {  // NOLINT(readability-identifier-naming): std::expected name
+        PLANA_VERIFY(Self.has_value(), "Result::value() on a failure: {}", Self.Storage.error().Message);
+        return std::forward<SelfType>(Self).Storage.value();
     }
-    [[nodiscard]] const T& value() const& {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", std::get<1>(Storage).Message);
-        return std::get<0>(Storage);
+    template <typename SelfType>
+        requires(!std::is_void_v<T>)
+    [[nodiscard]] auto&& operator*(this SelfType&& Self) {
+        return std::forward<SelfType>(Self).value();
     }
-    [[nodiscard]] T&& value() && {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", std::get<1>(Storage).Message);
-        return std::get<0>(std::move(Storage));
-    }
-
-    [[nodiscard]] T& operator*() & {
-        return value();
-    }
-    [[nodiscard]] const T& operator*() const& {
-        return value();
-    }
-    [[nodiscard]] T&& operator*() && {
-        return std::move(*this).value();
-    }
-    [[nodiscard]] T* operator->() {
-        return &value();
-    }
-    [[nodiscard]] const T* operator->() const {
-        return &value();
+    template <typename SelfType>
+        requires(!std::is_void_v<T>)
+    [[nodiscard]] auto* operator->(this SelfType&& Self) {
+        return &Self.value();
     }
 
     // The value, or Fallback when this is a failure (the error is dropped: log it first if it matters).
-    template <typename FallbackType>
-    [[nodiscard]] T value_or(FallbackType&& Fallback) const& {  // NOLINT(readability-identifier-naming): std name
-        return has_value() ? std::get<0>(Storage) : static_cast<T>(std::forward<FallbackType>(Fallback));
-    }
-    template <typename FallbackType>
-    [[nodiscard]] T value_or(FallbackType&& Fallback) && {  // NOLINT(readability-identifier-naming): std name
-        return has_value() ? std::get<0>(std::move(Storage)) : static_cast<T>(std::forward<FallbackType>(Fallback));
+    template <typename SelfType, typename FallbackType>
+        requires(!std::is_void_v<T>)
+    [[nodiscard]] T value_or(  // NOLINT(readability-identifier-naming): std::expected name
+        this SelfType&& Self,
+        FallbackType&& Fallback
+    ) {
+        return std::forward<SelfType>(Self).Storage.value_or(std::forward<FallbackType>(Fallback));
     }
 
-    [[nodiscard]] const Error& error() const& {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(!has_value(), "Result::error() on a success");
-        return std::get<1>(Storage);
-    }
-    [[nodiscard]] Error&& error() && {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(!has_value(), "Result::error() on a success");
-        return std::get<1>(std::move(Storage));
+    template <typename SelfType>
+    [[nodiscard]] auto&& error(this SelfType&& Self) {  // NOLINT(readability-identifier-naming): std::expected name
+        PLANA_VERIFY(!Self.has_value(), "Result::error() on a success");
+        return std::forward<SelfType>(Self).Storage.error();
     }
 
 private:
-    std::variant<T, Error> Storage;
-};
-
-// A call with nothing to return but more than one way to fail. `return {};` is success.
-template <>
-class [[nodiscard]] Result<void> final {
-public:
-    using value_type = void;  // NOLINT(readability-identifier-naming): std::expected name
-
-    Result() = default;
-    Result(Unexpected InFailure)  // implicit: core::Fail converts, like std::unexpected
-        : Failure(std::move(InFailure).error())
-        , Failed(true) {}
-
-    [[nodiscard]] bool has_value() const {  // NOLINT(readability-identifier-naming): std::expected name
-        return !Failed;
-    }
-    [[nodiscard]] explicit operator bool() const {
-        return has_value();
-    }
-
-    [[nodiscard]] const Error& error() const& {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(Failed, "Result::error() on a success");
-        return Failure;
-    }
-    [[nodiscard]] Error&& error() && {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(Failed, "Result::error() on a success");
-        return std::move(Failure);
-    }
-
-private:
-    Error Failure;
-    bool Failed = false;
+    std::expected<T, Error> Storage;
 };
 
 }  // namespace plana::core
