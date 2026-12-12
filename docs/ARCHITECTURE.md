@@ -150,7 +150,7 @@ flowchart TD
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
-| `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon (no `world`/`physics`/`anim`) |
+| `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon: draws a `RenderScene` on the GPU and reads no world component (that code goes in `render_extract`; no `world`/`physics`/`anim`) |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World` + resources and requests, `SystemScheduler`, scenes, `Tuning`, components that `render`/`audio` read through snapshots |
 | `plana::particles` | `engine/particles` | `core`, `platform`, `world` | Particle effect files (`.particle.json`), `ParticleEffect` component, play and burst requests, emitter spawning (`ParticleSimulation`); the GPU simulates the particles |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision |
@@ -158,7 +158,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Render extraction (`RenderSync` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`RenderSync` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
