@@ -172,6 +172,9 @@ struct Runtime::Impl {
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
+        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does not
+        // hold it.
+        core::StringId StartGameState;
         // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
         // loading.
         core::Json StartInstanceEdits;

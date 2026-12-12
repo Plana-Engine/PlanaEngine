@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -14,8 +15,14 @@
 #include "plana/core/LogHistory.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Player.h"
+#include "plana/physics/PhysicsComponents.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 using plana::operator""_id;
@@ -280,4 +287,239 @@ TEST_CASE(
     CHECK(LiveWorld.IsAlive(Lone));
 
     Engine.Shutdown();
+}
+
+namespace {
+
+enum class PauseState : u8 {
+    Playing,
+    Paused,
+};
+
+using PauseWorld = gameplay::GameWorld<
+    world::Reads<gameplay::GameStateResource, gameplay::PlayerInputs, world::FixedTime>,
+    world::Writes<>,
+    world::Sends<gameplay::GameStateChangeRequest>>;
+
+// "jump" opens the pause menu and "interact" closes it, each read by a system of its own state.
+class PauseGameModule final : public gameplay::IGameModule {
+public:
+    u32 PlayTicks = 0;
+    u32 MenuTicks = 0;
+    u32 OtherTicks = 0;
+
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "pause_game";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameState(PauseState::Playing, {PauseState::Paused});
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        if (core::Result<void> Added = Systems.AddInState<PauseWorld>(
+                PauseState::Playing,
+                {.Name = "pause_game.play", .Stage = world::SystemStage::Input},
+                [this](PauseWorld& World) {
+                    ++PlayTicks;
+                    if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("jump"_id)) {
+                        World.SendRequest(gameplay::ChangeGameState(PauseState::Paused));
+                    }
+                }
+            );
+            !Added) {
+            return Added;
+        }
+        if (core::Result<void> Added = Systems.AddInState<PauseWorld>(
+                PauseState::Paused,
+                {.Name = "pause_game.menu", .Stage = world::SystemStage::Input},
+                [this](PauseWorld& World) {
+                    ++MenuTicks;
+                    CHECK(World.GetResource<world::FixedTime>().DeltaSec == 0.0);
+                    if (World.GetResource<gameplay::PlayerInputs>().Slots[0].WasActionPressed("interact"_id)) {
+                        World.SendRequest(gameplay::ChangeGameState(PauseState::Playing));
+                    }
+                }
+            );
+            !Added) {
+            return Added;
+        }
+        return Systems.Add<PauseWorld>(
+            {.Name = "pause_game.always", .Stage = world::SystemStage::PrePhysics},
+            [this](PauseWorld&) {
+                ++OtherTicks;
+            }
+        );
+    }
+};
+
+// A crate falling from 100 m, and the keys of the pause game's two actions.
+struct PauseSession {
+    PauseGameModule Module;
+    runtime::Runtime Engine;
+    world::EntityId Crate{};
+
+    explicit PauseSession(std::string_view Name) {
+        runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name);
+        Config.GameModule = &Module;
+        REQUIRE(Engine.Initialize(Config));
+        world::World& LiveWorld = Engine.GetWorld();
+        Crate = LiveWorld.Spawn("Crate");
+        LiveWorld.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{0.0, 100.0, 0.0};
+        LiveWorld.AddOrReplace<physics::ColliderComponent>(Crate);
+        LiveWorld.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
+        // The first tick enters Playing.
+        REQUIRE(Engine.StepFrame());
+    }
+
+    void Press(platform::KeyCode Key) {
+        platform::InputFrame Frame{};
+        Frame.SetKeyDown(Key, true);
+        Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Engine.StepFrame());
+        Engine.GetPlatform().InjectInput(platform::InputFrame{});
+        REQUIRE(Engine.StepFrame());
+    }
+
+    [[nodiscard]] f64 CrateY() const {
+        return Engine.GetWorld().TryGet<world::TransformComponent>(Crate)->Position.Y;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A paused game state stops the game while its own systems and the frame clock go on", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    PauseSession Session("plana-game-pause");
+    runtime::Runtime& Engine = Session.Engine;
+    PauseGameModule& Module = Session.Module;
+    REQUIRE(Engine.StepFrames(5) == 5);
+    CHECK_FALSE(Engine.IsGamePaused());
+
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.IsGamePaused());
+    CHECK_FALSE(Engine.IsSimulationPaused());
+    const f64 HeldY = Session.CrateY();
+    const u32 PlayTicks = Module.PlayTicks;
+    const u32 MenuTicks = Module.MenuTicks;
+    const u32 OtherTicks = Module.OtherTicks;
+    REQUIRE(Engine.StepFrames(10) == 10);
+    CHECK(Session.CrateY() == HeldY);
+    CHECK(Module.PlayTicks == PlayTicks);
+    CHECK(Module.OtherTicks == OtherTicks);
+    CHECK(Module.MenuTicks == MenuTicks + 10);
+    const auto* Tick = std::as_const(Engine.GetWorld()).TryGetResource<world::FixedTime>();
+    REQUIRE(Tick != nullptr);
+    CHECK(Tick->IsPaused());
+    CHECK(Tick->PausedByGame);
+    CHECK_FALSE(Tick->RealTime);
+    // What the UI runs on goes on; what moves with the game does not.
+    const auto* Frame = std::as_const(Engine.GetWorld()).TryGetResource<world::FrameTime>();
+    REQUIRE(Frame != nullptr);
+    CHECK(Frame->DeltaSec > 0.0);
+    CHECK(Frame->GameDeltaSec == 0.0);
+    CHECK(Frame->InterpolationAlpha == 1.0);
+    CHECK(Engine.Inspect()["game_paused"] == true);
+    CHECK(Engine.Inspect()["simulation_paused"] == false);
+
+    // The menu's own system ends the pause.
+    Session.Press(platform::KeyCode::KeyE);
+    CHECK_FALSE(Engine.IsGamePaused());
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK(Session.CrateY() < HeldY);
+    CHECK(Module.PlayTicks > PlayTicks);
+    CHECK_FALSE(Tick->PausedByGame);
+    Engine.Shutdown();
+}
+
+TEST_CASE("The pause of the game and the pause of tools do not end each other", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    PauseSession Session("plana-two-pauses");
+    runtime::Runtime& Engine = Session.Engine;
+    PauseGameModule& Module = Session.Module;
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.IsGamePaused());
+
+    // Tools pause on top: the menu stands still too, except on a requested step, which still moves nothing.
+    Engine.SetSimulationPaused(true);
+    const f64 HeldY = Session.CrateY();
+    const u32 MenuTicks = Module.MenuTicks;
+    REQUIRE(Engine.StepFrames(4) == 4);
+    CHECK(Module.MenuTicks == MenuTicks);
+    Engine.RequestSimulationStep(1);
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK(Module.MenuTicks == MenuTicks + 1);
+    CHECK(Session.CrateY() == HeldY);
+
+    // Tools let go: the game is still paused.
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.IsGamePaused());
+    CHECK(Module.MenuTicks == MenuTicks + 3);
+    CHECK(Session.CrateY() == HeldY);
+
+    // The game lets go while tools hold: nothing moves until they let go as well.
+    Engine.SetSimulationPaused(true);
+    Engine.GetWorld().SendRequest(gameplay::ChangeGameState(PauseState::Playing));
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK_FALSE(Engine.IsGamePaused());
+    CHECK(Engine.IsSimulationPaused());
+    CHECK(Session.CrateY() == HeldY);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Session.CrateY() < HeldY);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "A replay pauses and resumes where the recorded game did, whatever state it starts from",
+    "[gameplay][replay]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    PauseSession Session("plana-game-pause-replay");
+    runtime::Runtime& Engine = Session.Engine;
+    // From a scene file, which the replay loads again.
+    REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
+    REQUIRE(Engine.StepFrames(5) == 5);
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.StepFrames(7) == 7);
+    // Tools pausing inside the game's pause is recorded as no time given; the game's pause is not.
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(3) == 3);
+    Engine.SetSimulationPaused(false);
+    Session.Press(platform::KeyCode::KeyE);
+    REQUIRE(Engine.StepFrames(5) == 5);
+    const u32 RecordedPlayTicks = Session.Module.PlayTicks;
+    const u32 RecordedMenuTicks = Session.Module.MenuTicks;
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+    CHECK((*Recording)["start_game_state"] == "Playing");
+    const u64 Ticks = (*Recording)["tick_count"].AsU64().value_or(0);
+
+    // Played from the pause menu.
+    Session.Press(platform::KeyCode::Space);
+    REQUIRE(Engine.IsGamePaused());
+    Session.Module.PlayTicks = 0;
+    Session.Module.MenuTicks = 0;
+    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StepFrames(Ticks) == Ticks);
+    CHECK(Engine.InspectReplay()["phase"] == "finished");
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK_FALSE(Engine.IsGamePaused());
+    CHECK(Session.Module.PlayTicks == RecordedPlayTicks);
+    CHECK(Session.Module.MenuTicks == RecordedMenuTicks);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Paused game states must be states of the game", "[gameplay][guardrails]") {
+    world::World TargetWorld;
+    const std::string Unknown = test::FailureMessage(
+        gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Menu"_id}, "Playing"_id, {"Paused"_id})
+    );
+    CHECK(Unknown.find("Paused") != std::string::npos);
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Playing"_id, "Paused"_id}, "Playing"_id, {"Paused"_id}));
+    const auto* State = std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+    CHECK(State->PausedStates == std::vector<core::StringId>{"Paused"_id});
+    CHECK_FALSE(State->IsPaused());
 }

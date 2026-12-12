@@ -17,11 +17,21 @@ bool GameStateResource::Has(core::StringId State) const {
     return std::ranges::find(States, State) != States.end();
 }
 
+bool GameStateResource::IsPaused() const {
+    return std::ranges::find(PausedStates, Current) != PausedStates.end();
+}
+
 const core::TypeDescriptor& GameStateResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GameStateResource>("GameState", "The game's flow state (menu, playing, game over)")
             .Field("States", &GameStateResource::States, core::FieldFlags::Default, "Every state of the game, in order")
             .Field("Initial", &GameStateResource::Initial, core::FieldFlags::Default, "State the first tick enters")
+            .Field(
+                "PausedStates",
+                &GameStateResource::PausedStates,
+                core::FieldFlags::Default,
+                "States that pause the game while it is in them"
+            )
             .Field("Current", &GameStateResource::Current, core::FieldFlags::Default, "State the game is in")
             .Field("Exited", &GameStateResource::Exited, core::FieldFlags::Default, "State left this tick")
             .Field("Entered", &GameStateResource::Entered, core::FieldFlags::Default, "State entered this tick")
@@ -89,7 +99,8 @@ void RegisterGameStateTypes(world::World& TargetWorld) {
 core::Result<void> SetGameStates(
     world::World& TargetWorld,
     std::vector<core::StringId> StateNames,
-    core::StringId Initial
+    core::StringId Initial,
+    std::vector<core::StringId> PausedStates
 ) {
     if (TargetWorld.TryGetResource<GameStateResource>() != nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the game already registered its game state; a game has one");
@@ -107,7 +118,21 @@ core::Result<void> SetGameStates(
             std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
-    TargetWorld.SetResource(GameStateResource{.States = std::move(StateNames), .Initial = Initial});
+    for (const core::StringId Paused : PausedStates) {
+        if (std::ranges::find(StateNames, Paused) == StateNames.end()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("paused game state '{}' is not one of the states", Paused.GetText())
+            );
+        }
+    }
+    TargetWorld.SetResource(
+        GameStateResource{
+            .States = std::move(StateNames),
+            .Initial = Initial,
+            .PausedStates = std::move(PausedStates),
+        }
+    );
     return {};
 }
 

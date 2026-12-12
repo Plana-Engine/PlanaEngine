@@ -35,6 +35,9 @@ struct FixedTime {
     // Headless deterministic clock: every frame advances a fixed time (one tick, or RuntimeConfig::
     // DeterministicFrameDeltaSec) and assets load synchronously, so runs repeat exactly.
     bool Deterministic = false;
+    // The tick is paused by the game's own state (gameplay::GameStateResource::PausedStates) and not by tools: the
+    // game systems of that state (GameSystemRegistrar::AddInState) run on it, so a pause menu can end the pause.
+    bool PausedByGame = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
         return !(DeltaSec > 0.0);

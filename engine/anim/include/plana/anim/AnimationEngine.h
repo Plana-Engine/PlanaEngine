@@ -223,8 +223,8 @@ public:
     void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
     void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
-    // Every AnimationStage in order and then the world poses: a whole tick of animation, for tools and tests without a
-    // system scheduler.
+    // Every AnimationStage in order and then the world poses: a whole tick of animation for tests without a system
+    // scheduler. The runtime runs the Animation stage instead.
     void Step(
         world::World& TargetWorld,
         asset::AssetManager& Assets,

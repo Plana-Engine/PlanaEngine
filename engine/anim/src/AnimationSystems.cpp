@@ -56,11 +56,14 @@ using PrepareSystemWorld = world::SystemWorld<
 
 // The viewer (the active camera) and the animation tuning's LOD distances, then AnimationEngine::Prepare. The last
 // tick's root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its
-// own.
+// own; with no time passing nothing was handed over and the motion still waits for the next tick that moves.
 void Prepare(PrepareSystemWorld& World) {
-    World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
-        Run.PendingRootMotion = RootMotionDelta{};
-    });
+    const world::FixedTime& Time = World.GetResource<world::FixedTime>();
+    if (!Time.IsPaused()) {
+        World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
+            Run.PendingRootMotion = RootMotionDelta{};
+        });
+    }
     AnimationEngine& Animation = World.GetResource<AnimationEngine>();
     core::WorldPosition64 ViewerPosition{0.0, 0.0, 0.0};
     if (const auto* Active = World.TryGetResource<world::ActiveCamera>(); Active != nullptr) {
@@ -77,7 +80,6 @@ void Prepare(PrepareSystemWorld& World) {
             .QuarterRateDistanceM = std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
         }
     );
-    const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     Animation
         .Prepare(World, World.GetResource<asset::AssetManager>(), static_cast<f32>(Time.DeltaSec), Time.Deterministic);
 }

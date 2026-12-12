@@ -105,7 +105,7 @@ struct AnimatorRuntimeComponent {
     bool RagdollDriven = false;
 
     // Root motion of the last tick's pose, read by runtime.root_motion_handoff before physics; anim.prepare starts it
-    // again from zero every tick.
+    // again from zero on every tick that moves (a paused tick or a frame without one keeps it).
     RootMotionDelta PendingRootMotion{};
 
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.

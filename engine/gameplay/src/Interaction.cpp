@@ -11,6 +11,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -104,6 +105,7 @@ using InteractionWorld = world::SystemWorld<
         InteractorComponent,
         PlayerComponent,
         PlayerInputs,
+        world::FixedTime,
         world::ActiveCamera,
         world::GlobalTransformComponent,
         physics::PhysicsWorld>,
@@ -144,6 +146,9 @@ void StepInteraction(InteractionWorld& World) {
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Camera = CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const PlayerInputs& Inputs = World.GetResource<PlayerInputs>();
+    // A press on a paused tick belongs to the pause menu or the tool, and the game systems that read the message do
+    // not run.
+    const bool IsPaused = World.GetResource<world::FixedTime>().IsPaused();
 
     World.Each<InteractorComponent, InteractorRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
@@ -155,7 +160,7 @@ void StepInteraction(InteractionWorld& World) {
                 : world::EntityId{};
             Focus.Focused = Target.IsValid() ? World.MakeRef(Target) : world::EntityRef{};
             Focus.Prompt = Target.IsValid() ? World.TryGet<InteractableComponent>(Target)->Prompt : std::string{};
-            if (!Target.IsValid()) {
+            if (!Target.IsValid() || IsPaused) {
                 return;
             }
             const world::EntityId PlayerEntity = FindControllingPlayer(World, Entity);

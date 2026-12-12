@@ -14,6 +14,11 @@
 //   OnEnter systems             of the state entered
 //   sync point                  the stage's queued spawns and despawns apply
 // The first tick enters the initial state the same way (OnEnter runs; nothing is left).
+//
+// A state registered as paused (an Esc menu: RegisterGameState(FlowState::Menu, {FlowState::Paused})) pauses the game:
+// from the tick after it is entered until it is left, every tick is a paused one (world::FixedTime::IsPaused), of the
+// game's systems only the state's own AddInState systems run, and the UI keeps its real-time clock. It is the same
+// paused tick tools make (Runtime::SetSimulationPaused), held apart from theirs: neither pause ends the other.
 
 #include <string>
 #include <string_view>
@@ -50,6 +55,8 @@ struct GameStateResource {
     std::vector<core::StringId> States;
     // The state the first tick enters.
     core::StringId Initial;
+    // The states that pause the game while it is in them.
+    std::vector<core::StringId> PausedStates;
     // The state the game is in; empty before the first tick.
     core::StringId Current;
     // This tick's transition: the state left and the state entered, set by gameplay.state_transition and empty on
@@ -58,6 +65,8 @@ struct GameStateResource {
     core::StringId Entered;
 
     [[nodiscard]] bool Has(core::StringId State) const;
+    // True while the game is in one of PausedStates.
+    [[nodiscard]] bool IsPaused() const;
     // True while the game is in State, a value of the enum the game registered.
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
@@ -106,12 +115,13 @@ struct DespawnOnExitComponent {
 void RegisterGameStateTypes(world::World& TargetWorld);
 
 // Puts the GameStateResource of a game whose states are StateNames into TargetWorld, starting in Initial on the first
-// tick (GameComponentRegistrar::RegisterGameState). Refused when the names are empty or repeat, when Initial is not
-// one of them, or when the World already has a game state.
+// tick and pausing the game in PausedStates (GameComponentRegistrar::RegisterGameState). Refused when the names are
+// empty or repeat, when Initial or a paused state is not one of them, or when the World already has a game state.
 [[nodiscard]] core::Result<void> SetGameStates(
     world::World& TargetWorld,
     std::vector<core::StringId> StateNames,
-    core::StringId Initial
+    core::StringId Initial,
+    std::vector<core::StringId> PausedStates = {}
 );
 
 // The game state systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.

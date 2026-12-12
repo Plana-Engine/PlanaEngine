@@ -129,3 +129,17 @@ TEST_CASE("A disabled interactable, a character no player steers and no camera f
     CHECK(Scene.Step().empty());
     CHECK_FALSE(Scene.GetFocus().Focused.Id.IsValid());
 }
+
+TEST_CASE("A press on a paused tick sends no interaction", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    CHECK(Scene.Step().empty());
+    Scene.Engine.SetSimulationPaused(true);
+    Scene.PressInteract();
+    CHECK(Scene.Step().empty());
+    // The prompt stays.
+    CHECK(Scene.Engine.GetWorld().Resolve(Scene.GetFocus().Focused) == Scene.Door);
+    Scene.Engine.SetSimulationPaused(false);
+    Scene.PressInteract();
+    CHECK(Scene.Step().size() == 1u);
+}
