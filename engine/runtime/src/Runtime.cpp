@@ -418,7 +418,6 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
-    Self->Particles.Clear();
     // The game's components, resources and tuning resources join the engine's before the tuning domains are listed,
     // so its tuning files load with the engine's.
     if (Self->Config.GameModule != nullptr) {
@@ -633,7 +632,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
         Self->Assets.Shutdown();
     }
     Self->Animation.ResetState();
-    Self->Particles.Clear();
+    (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     if (Rollback.PhysicsUp) {
         Self->Physics.Shutdown();
     }
@@ -674,7 +673,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     Self->Animation.ResetState();
-    Self->Particles.Clear();
+    (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Timelines.Release(Self->Audio);
     Self->Audio.Shutdown();
@@ -976,6 +975,8 @@ core::Json Runtime::CapturePerformanceSnapshot(bool ResetPeaks, bool IncludeGpu)
 }
 
 core::Json Runtime::Inspect() const {
+    // The particle instances exist from Initialize on.
+    const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
         core::Json Result;
         (void)InspectSubsystem(Name, Result);
@@ -1032,7 +1033,8 @@ core::Json Runtime::Inspect() const {
         {"animation", Self->Animation.Inspect()},
         {"audio", InspectOne("audio")},
         {"camera_rig", Self->CameraRig.Inspect()},
-        {"particles", Self->Particles.Inspect()},
+        {"particles",
+         Self->Particles.Inspect(ParticleState != nullptr ? *ParticleState : particles::ParticleInstances{})},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},

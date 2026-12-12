@@ -55,7 +55,9 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
 
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
-    Self->Particles.Clear();
+    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+        particles::ParticleSimulation::Clear(*Instances);
+    }
     Self->SceneEdits.Clear();
     Self->Extractor.MotionHistory.Clear();
     if (Self->ViewerCamera.ScenePath != LogicalPath) {
@@ -236,7 +238,9 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();
     Self->Animation.ResetState();
-    Self->Particles.Clear();
+    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+        particles::ParticleSimulation::Clear(*Instances);
+    }
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
