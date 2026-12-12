@@ -671,9 +671,11 @@ TEST_CASE("plana::devtools AI chat continues the conversation after a rebuild an
     WriteSavedAiChat(StateDirectory, "earlier-session");
     // What the restart script leaves for the restarted engine.
     std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
-        plana::core::Json{{"result_path", (StateDirectory / "restart_result.json").string()},
-         {"scene_path", "engine://scenes/lookdev_day.scene.json"},
-         {"log_path", (StateDirectory / "rebuild.log").string()}}
+        plana::core::Json{
+            {"result_path", (StateDirectory / "restart_result.json").string()},
+            {"scene_path", "engine://scenes/lookdev_day.scene.json"},
+            {"log_path", (StateDirectory / "rebuild.log").string()}
+        }
     );
     std::ofstream(StateDirectory / "restart_result.json")
         << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});

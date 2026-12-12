@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -31,9 +32,9 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>>;
 
 // A joining player gets a FirstPersonCharacter at a free PlayerStart, and the scene's camera that rides on nobody yet
-// rides on it.
+// rides on it; without a free start the player controls nothing.
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
-    const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
+    const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
         return;
     }

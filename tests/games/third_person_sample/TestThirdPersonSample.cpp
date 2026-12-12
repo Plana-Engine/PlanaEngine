@@ -17,6 +17,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/Player.h"
+#include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
@@ -383,6 +384,66 @@ TEST_CASE(
     const world::EntityId Respawned = World.Resolve(Player->Controlled);
     REQUIRE(Respawned.IsValid());
     CHECK(World.TryGet<world::TransformComponent>(Respawned)->Position.DistanceTo(StandingPosition) < 0.5);
+    CHECK(
+        World.TryGet<games::third_person_sample::FallRespawnPendingComponent>(World.FindEntityByName("PlayerSlot0")) ==
+        nullptr
+    );
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "Third Person Sample: in a scene without a PlayerStart the player controls nothing, and a fall with no start left "
+    "gives no new character",
+    "[third_person_sample][game_project][player]"
+) {
+    using namespace plana;
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    {
+        // A scene with no PlayerStart (a stage to watch, like a dance scene): it loads, and the joined player gets
+        // no character and no assert.
+        games::third_person_sample::ThirdPersonSampleModule Module;
+        runtime::RuntimeConfig Config = MakeSampleConfig(Module);
+        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        runtime::Runtime Engine;
+        REQUIRE(Engine.Initialize(Config));
+        test::StepJoinTick(Engine);
+        world::World& World = Engine.GetWorld();
+        const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+        REQUIRE(Player != nullptr);
+        CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
+        CHECK_FALSE(World.FindEntityByName("PlayerMannequin").IsValid());
+        Engine.Shutdown();
+    }
+
+    // The sample scene with its start removed after the join: a fallen character is despawned and not replaced.
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+    REQUIRE(Player != nullptr);
+    const world::EntityId Joined = World.Resolve(Player->Controlled);
+    REQUIRE(Joined.IsValid());
+    std::vector<world::EntityId> Starts;
+    World.Each<gameplay::PlayerStartComponent>(
+        [&Starts](world::EntityId Start, const gameplay::PlayerStartComponent& /*Marker*/) {
+            Starts.push_back(Start);
+        }
+    );
+    REQUIRE_FALSE(Starts.empty());
+    for (const world::EntityId Start : Starts) {
+        REQUIRE(World.Despawn(Start));
+    }
+    World.TryGet<games::third_person_sample::FallRespawnComponent>(Joined)->MinHeightM = 100.0;
+    REQUIRE(Engine.StepFrames(2) == 2u);
+
+    CHECK_FALSE(World.IsAlive(Joined));
+    CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
     CHECK(
         World.TryGet<games::third_person_sample::FallRespawnPendingComponent>(World.FindEntityByName("PlayerSlot0")) ==
         nullptr

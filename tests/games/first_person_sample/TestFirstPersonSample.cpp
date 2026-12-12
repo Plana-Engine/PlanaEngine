@@ -14,6 +14,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/Player.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
@@ -305,4 +306,31 @@ TEST_CASE(
     // The game's input system (gameplay::ApplyPlayerCharacterInput) turns "forward" to the camera yaw on the next tick.
     REQUIRE(Session.Call("sim_step", {{"frames", 1}}).Contains("result"));
     CHECK(std::abs(core::ToRadians(Look->YawDeg).Value - MoveIntent->ReferenceYawRad.Value) < 1e-5f);
+}
+
+TEST_CASE(
+    "First Person Sample: in a scene without a PlayerStart the player controls nothing",
+    "[first_person_sample][game_project][player]"
+) {
+    using namespace plana;
+    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
+    core::Logger::SetConsoleEnabled(false);
+
+    // A scene with no PlayerStart (a stage to watch, like a dance scene): it loads, and the joined player gets no
+    // character and no assert.
+    games::first_person_sample::FirstPersonSampleModule Module;
+    runtime::RuntimeConfig Config = MakeSampleConfig(Module);
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    const auto* const Player = World.TryGet<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0"));
+    REQUIRE(Player != nullptr);
+    CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
+
+    Engine.Shutdown();
+    core::Logger::SetConsoleEnabled(PreviousConsole);
 }
