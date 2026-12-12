@@ -711,14 +711,6 @@ const CharacterTuningStore& PhysicsWorld::GetCharacterTuning() const noexcept {
     return Impl->CharacterTuning;
 }
 
-RagdollTuningStore& PhysicsWorld::GetRagdollTuning() noexcept {
-    return Impl->RagdollTuning;
-}
-
-const RagdollTuningStore& PhysicsWorld::GetRagdollTuning() const noexcept {
-    return Impl->RagdollTuning;
-}
-
 namespace {
 
 // TransformMovedByPhysics for a World or a system view that reads the components it checks.
@@ -873,7 +865,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     Sim.StartedRagdolls.clear();
 
     SyncCharactersFromWorld(*Impl, Sim, TargetWorld);
-    SyncRagdollsFromWorld(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
+    SyncRagdollsFromWorld(*this, Sim, TargetWorld, FixedDeltaSec);
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     const bool SurfaceTableChanged = (Sim.AppliedSurfaceRevision != Impl->Surfaces.GetRevision());
@@ -1797,7 +1789,6 @@ core::Json PhysicsWorld::Inspect() const {
         {"last_step_contacts", Sim.LastContacts.size()},
         {"surface_revision", Impl->Surfaces.GetRevision()},
         {"character_tuning_revision", Impl->CharacterTuning.GetRevision()},
-        {"ragdoll_tuning_revision", Impl->RagdollTuning.GetRevision()},
     };
 }
 
@@ -1857,7 +1848,6 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         }
         Out["ragdoll"] = {
             {"active_physics", RagdollRecord.RagdollInstance != nullptr},
-            {"profile", RagdollRecord.ProfileName.GetText()},
             {"group_id", RagdollRecord.GroupId},
             {"limbs", std::move(LimbsArray)},
         };
@@ -1865,7 +1855,6 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         Out["ragdoll"] = {
             {"active_physics", false},
-            {"profile", Ragdoll->TuningProfile.GetText()},
             {"state", core::EnumName(RagdollRun != nullptr ? RagdollRun->State : RagdollState::Inactive)},
             {"recovery_timer_sec", RagdollRun != nullptr ? RagdollRun->RecoveryTimerSec : 0.0f},
         };

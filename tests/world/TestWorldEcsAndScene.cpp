@@ -1096,8 +1096,6 @@ TEST_CASE(
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));
                 CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
-            } else if (FileName == "ragdoll.json") {
-                CheckProfiledTuningFile<plana::physics::RagdollTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "spring_bone.json") {
                 plana::anim::SpringBoneTuningStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

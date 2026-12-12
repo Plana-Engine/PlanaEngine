@@ -376,7 +376,6 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
     REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}));
-    REQUIRE(EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}));
     REQUIRE(EngineRuntime.PatchTuning("animation", {{"lod_half_rate_distance_m", 40.0}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 

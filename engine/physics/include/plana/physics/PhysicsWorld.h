@@ -137,9 +137,6 @@ public:
     [[nodiscard]] CharacterTuningStore& GetCharacterTuning() noexcept;
     [[nodiscard]] const CharacterTuningStore& GetCharacterTuning() const noexcept;
 
-    [[nodiscard]] RagdollTuningStore& GetRagdollTuning() noexcept;
-    [[nodiscard]] const RagdollTuningStore& GetRagdollTuning() const noexcept;
-
     // Humanoid Jolt Ragdoll activation (runtime.ragdoll_activation, from the animated pose), recovery transition, and
     // live world-space limb query. A character's CharacterControllerRuntime follows the activation in the next
     // physics.sync_from_world (state Ragdoll, the inherited velocity).

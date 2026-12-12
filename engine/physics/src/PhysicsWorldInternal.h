@@ -319,9 +319,8 @@ struct TrackedCharacterRecord {
 struct TrackedRagdollRecord {
     world::EntityId Entity{};
     u32 GroupId = 1u;
-    core::StringId ProfileName;
-    RagdollTuningParams ActiveTuning{};
-    u64 AppliedTuningRevision = 0;
+    // The Ragdoll component values the simulated bodies were last given.
+    RagdollComponent ActiveTuning{};
     f32 ReferenceHipsHeightM = 0.92f;
     core::Quat HipsTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
     std::array<core::Quat, RagdollLimbCount> LimbTPoseModelRotations{};
@@ -383,7 +382,6 @@ struct PhysicsWorld::ImplState {
     PhysicsWorldConfig Config{};
     SurfaceMaterialTable Surfaces;
     CharacterTuningStore CharacterTuning;
-    RagdollTuningStore RagdollTuning;
     std::unique_ptr<JoltSimulationState> Sim;
 };
 
@@ -453,7 +451,6 @@ using RagdollSourceWorld = world::SystemWorld<
     world::Takes<RagdollRecoverRequest>>;
 void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
-    PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     RagdollSourceWorld TargetWorld,
     f64 FixedDeltaSec

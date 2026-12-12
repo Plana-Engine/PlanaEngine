@@ -100,9 +100,6 @@ public:
     [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
         return std::as_const(*World).GetCharacterTuning();
     }
-    [[nodiscard]] const physics::RagdollTuningStore& GetRagdollTuning() const noexcept {
-        return std::as_const(*World).GetRagdollTuning();
-    }
 
 private:
     physics::PhysicsWorld* World = nullptr;
