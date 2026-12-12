@@ -63,6 +63,7 @@ flowchart TD
 
     subgraph Subsystems["Engine Subsystems"]
         Render["plana::render<br/>(Render Graph / GPU-Driven / PBR / RenderScene)"]
+        RenderExtract["plana::render_extract<br/>(World -> RenderScene / Look Components)"]
         Physics["plana::physics<br/>(RigidBody / Character / Ragdoll)"]
         Anim["plana::anim<br/>(Humanoid / Blend / IK / SpringBone)"]
         Audio["plana::audio<br/>(Spatial Audio / Mixing)"]
@@ -96,6 +97,8 @@ flowchart TD
     Runtime -.->|planned| Net
     Runtime -.->|planned| UI
     Runtime --> Render
+    Runtime --> RenderExtract
+    RenderExtract --> Render
     Runtime --> Physics
     Runtime --> Anim
     Runtime --> Audio
@@ -155,11 +158,12 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Render extraction (`RenderSync` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
-| `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
+| `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM -> `.passet` + `.avatar.json`, WAV/FLAC/MP3/OGG -> `.paudio` (Raw Opus) |
-| `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
+| `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `render_extract`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `devtools` (window builds) | Development entry point of `plana` and game executables: agent IPC, MCP, `--rpc`, DevTools, captures, offline movie output |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person course sample (`ThirdPersonSampleModule`); executable from `plana_project.json` |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample (`FirstPersonSampleModule`); executable from `plana_project.json` |
@@ -202,7 +206,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   C++과 Slang이 함께 쓰는 비트·슬롯 상수와 GPU 구조체는 `plana/render/ShaderInterop.h`에 한 번 정의하고 `[render][guardrails]` 테스트가 Slang 쪽과 이름·값·오프셋을 대조합니다.
   재질 바이너리(`MaterialBinaryDescription`)는 끝에 필드를 덧붙여서만 늘려, 이미 쿠킹한 에셋을 다시 쿠킹하지 않습니다.
 - **Render Extraction 격리** `[완료 M2]`: `plana::render`는 `plana::world`를 모릅니다.
-  `plana::runtime`의 `RenderSync` 단계가 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다.
+  `plana::render_extract`가 `RenderSync` 단계에서 이번 프레임의 읽기 전용 스냅샷(`RenderScene`)을 만들어 넘깁니다(Bevy의 렌더 추출과 같은 나눔: `render`는 GPU만, `render_extract`는 월드를 읽음).
   그래서 렌더러가 그릴 월드 데이터(메시, 광원, 카메라, 환경)의 컴포넌트는 `plana::world`에, 파티클 이펙트는 `plana::particles`에 있고, 렌더러는 스냅샷 타입만 압니다.
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **Render Graph & GPU 아레나** `[완료 M1~M3]`: `(Texture, Mip, Layer)` 단위로 패스 의존성을 추적해 배리어를 합성하고 쓰지 않는 패스를 지웁니다.
@@ -516,7 +520,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 | **언어** | C++20 베이스라인 | AAA 업계 표준, 크로스플랫폼 컴파일러 호환성 및 메모리/SIMD/GPU 제어력 확보 |
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
-| **Debug 빌드** | `core`·`world`·`physics`·`anim`·`runtime`·`render`와 Jolt는 Debug에서도 최적화(`plana_optimize_in_debug`, 어설션·Debug 검사는 유지) | 실행기는 Debug 빌드로 씬을 열므로 캐릭터·물리가 Debug에서도 60 FPS로 돌아야 함 |
+| **Debug 빌드** | `core`·`world`·`physics`·`anim`·`runtime`·`render`·`render_extract`와 Jolt는 Debug에서도 최적화(`plana_optimize_in_debug`, 어설션·Debug 검사는 유지) | 실행기는 Debug 빌드로 씬을 열므로 캐릭터·물리가 Debug에서도 60 FPS로 돌아야 함 |
 | **의존성 관리** | vcpkg (Manifest Mode, 특수 커스텀 시 `third_party/` 예외 허용) | 대형 오픈소스 바이너리 캐싱 + 재현 가능한 빌드 환경 |
 | **플랫폼 & 입력** | SDL3 (`sdl3[vulkan]`, 얇은 `plana::platform` 래퍼, `vcpkg` `window` feature 분리) | Windows/Linux/게임패드/Vulkan Surface 지원 + `PLANA_HEADLESS_ONLY` 빌드 시 SDL3/GUI 의존성 완전 제거 |
 | **플랫폼 지원 범위** | Windows: 창 모드 + Headless (CI 검증) / Linux: Headless (CI 검증), 창 모드는 **실험적** | Linux 창 모드(`linux-debug`/`linux-release` 프리셋, SDL3 + Dear ImGui)는 프리셋만 제공하며 CI로 빌드·실행을 검증하지 않음. Linux Headless는 데디케이티드 서버 후보와 GCC/clang-tidy 이중 컴파일러 검증 기반으로 유지. 콘솔·모바일은 지금 계획에 없고, 필요해지면 그때 검토 |

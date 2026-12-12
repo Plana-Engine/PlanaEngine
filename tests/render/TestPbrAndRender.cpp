@@ -13,8 +13,8 @@
 #include "plana/render/GpuAssetCache.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 

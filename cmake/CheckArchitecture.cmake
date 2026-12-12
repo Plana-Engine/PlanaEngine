@@ -210,6 +210,7 @@ set(LOG_CATEGORY_BY_FOLDER
     "engine/platform:Platform"
     "engine/rhi:Rhi"
     "engine/render:Render"
+    "engine/render_extract:Render"
     "engine/asset:Asset"
     "engine/audio:Audio"
     "engine/physics:Physics"

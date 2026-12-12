@@ -24,11 +24,12 @@ set(_plana_module_dependencies
     "plana::ai|core world physics"
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world particles physics anim ai"
-    "plana::runtime|core platform asset rhi render world particles physics anim audio gameplay ui ai net"
+    "plana::render_extract|core platform asset render world particles physics anim gameplay"
+    "plana::runtime|core platform asset rhi render world particles physics anim audio gameplay render_extract ui ai net"
     "plana::launch|core runtime"
-    "plana::agent|core platform render world gameplay runtime"
+    "plana::agent|core platform render world gameplay render_extract runtime"
     "plana::cooker_lib|core platform asset"
-    "plana::devtools|core platform asset rhi render world physics anim gameplay runtime agent"
+    "plana::devtools|core platform asset rhi render world physics anim gameplay render_extract runtime agent"
     "plana::cli_lib|core platform rhi render audio gameplay runtime launch agent devtools"
 )
 

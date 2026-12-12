@@ -560,7 +560,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "audio.update",
             "gameplay.end_player_joins",
             "runtime.timeline",
-            "runtime.camera_lens",
+            "render_extract.camera_lens",
             "stage_order_probe.input"
         }
     );
@@ -612,9 +612,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "world.sync_frame_transforms",
             "world.select_active_camera",
-            "runtime.camera_focus",
+            "render_extract.camera_focus",
             "particles.frame",
-            "runtime.render_extract",
+            "render_extract.extract",
         }
     );
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
@@ -660,7 +660,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline", "runtime.camera_lens"}
+        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline", "render_extract.camera_lens"}
     );
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==

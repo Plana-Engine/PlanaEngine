@@ -434,7 +434,7 @@ const core::TypeDescriptor& DepthOfFieldRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldRuntimeComponent>(
             "DepthOfFieldRuntime",
-            "Focus distance runtime.camera_focus feeds the renderer (runtime only)"
+            "Focus distance render_extract.camera_focus feeds the renderer (runtime only)"
         )
             .MarkRuntimeOnly()
             .Field("FocusDistanceM", &DepthOfFieldRuntimeComponent::FocusDistanceM, Telemetry)

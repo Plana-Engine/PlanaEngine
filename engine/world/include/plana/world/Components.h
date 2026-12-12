@@ -15,6 +15,9 @@
 namespace plana::runtime {
 struct RuntimeWriteKey;
 }  // namespace plana::runtime
+namespace plana::render_extract {
+struct RenderExtractWriteKey;
+}  // namespace plana::render_extract
 
 namespace plana::world {
 
@@ -276,8 +279,8 @@ struct EnvironmentComponent {
     // Physical light units (ARCHITECTURE 3.3): brightness in cd/m2 of the visible sky and of the ambient (IBL)
     // light it casts; exposed by the camera's EV100 like every light.
     f32 SkyLuminanceNits = 28000.0f;
-    // The scene's character look and fog are the runtime::ToonComponent and runtime::FogComponent on this entity;
-    // post-processing is the runtime::PostProcessComponent on the camera.
+    // The scene's character look and fog are the render_extract::ToonComponent and render_extract::FogComponent on this
+    // entity; post-processing is the render_extract::PostProcessComponent on the camera.
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -340,10 +343,10 @@ struct DepthOfFieldComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The focus distance runtime.camera_focus feeds the renderer for a DepthOfFieldComponent entity (runtime only, never
-// saved; engine/runtime is its only writer, AGENTS.md rule `write-owner`).
+// The focus distance render_extract.camera_focus feeds the renderer for a DepthOfFieldComponent entity (runtime only,
+// never saved; engine/render_extract is its only writer, AGENTS.md rule `write-owner`).
 struct DepthOfFieldRuntimeComponent {
-    using WriteKey = runtime::RuntimeWriteKey;
+    using WriteKey = render_extract::RenderExtractWriteKey;
     using RuntimeOf = DepthOfFieldComponent;
 
     // Smoothed focus distance in meters (0 = not evaluated yet).

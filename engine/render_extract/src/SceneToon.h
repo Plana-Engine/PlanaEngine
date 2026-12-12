@@ -1,10 +1,10 @@
 #pragma once
 
-#include "plana/runtime/RenderLookTuning.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 
-namespace plana::runtime {
+namespace plana::render_extract {
 
 // The scene's toon look: the ToonComponent on its first environment entity (none = the component defaults). Source is
 // a World or a system view reading EnvironmentComponent and ToonComponent.
@@ -24,4 +24,4 @@ template <typename SourceType>
     return Found;
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::render_extract

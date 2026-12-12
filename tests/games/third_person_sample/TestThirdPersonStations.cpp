@@ -14,8 +14,8 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
-#include "plana/runtime/RenderLookTuning.h"
 
 namespace {
 

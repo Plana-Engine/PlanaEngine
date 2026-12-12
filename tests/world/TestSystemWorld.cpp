@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "RuntimeWriteKey.h"
+#include "RenderExtractWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestResult.h"
 #include "plana/core/Assert.h"
@@ -80,7 +80,7 @@ static_assert(!std::is_convertible_v<
               world::SystemWorld<world::Reads<>, world::Writes<world::NameComponent>>>);
 // Engine state one module owns: the view is made only with that module's WriteKey.
 static_assert(!std::is_constructible_v<LensWorld, world::World&>);
-static_assert(std::is_constructible_v<LensWorld, world::World&, const runtime::RuntimeWriteKey&>);
+static_assert(std::is_constructible_v<LensWorld, world::World&, const render_extract::RenderExtractWriteKey&>);
 static_assert(std::is_constructible_v<NarrowWorld, world::World&>);
 
 void TouchNarrow(NarrowWorld World, world::EntityId Entity, f64& OutX) {
@@ -136,7 +136,7 @@ TEST_CASE("SystemWorld matches runtime components for the key holder", "[world][
     const world::EntityId Camera = Target.Spawn("camera");
     (void)Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
-    const LensWorld View(Target, runtime::RuntimeWrite);
+    const LensWorld View(Target, render_extract::RenderExtractWrite);
     View.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>();
     CHECK(View.TryGet<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
     CHECK(View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);

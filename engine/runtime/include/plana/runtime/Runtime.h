@@ -16,6 +16,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderExtract.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemScheduler.h"
@@ -173,22 +174,8 @@ struct RuntimeConfig {
     gameplay::IGameModule* GameModule = nullptr;
 };
 
-// What a render scene extraction may change besides building the snapshot. Only the presented frame
-// (the RenderSync system) commits motion history and ages debug primitives; captures and tools leave both.
 // Version of the capture metadata JSON (Runtime::BuildCaptureMetadata); bump it when a field changes meaning.
 inline constexpr i64 CaptureMetadataVersion = 1;
-
-struct RenderExtractOptions {
-    // Make this extraction the previous frame for the next one's TAA motion vectors.
-    bool CommitMotionHistory = false;
-    // Count down timed debug draw primitives (DebugDrawBuffer::EndFrame).
-    bool AgeDebugPrimitives = false;
-    // Block until pending asset loads used by the scene finish.
-    bool WaitForAssets = false;
-    // Draw transforms and the camera blended between the previous and the latest tick by FrameTime::
-    // InterpolationAlpha (the per-frame extraction). Off: the latest tick as is (captures, thumbnails).
-    bool InterpolateBetweenTicks = false;
-};
 
 struct StageTimingStats {
     f64 LastMs = 0.0;
@@ -353,8 +340,8 @@ public:
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPosition64 -> Camera-Relative), for tools and
     // tests outside the frame: first what RenderSync's world.sync_frame_transforms and world.select_active_camera do,
-    // then runtime.render_extract's extraction.
-    [[nodiscard]] render::RenderScene BuildWorldRenderScene(const RenderExtractOptions& Options = {});
+    // then render_extract.extract's extraction.
+    [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
     [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);

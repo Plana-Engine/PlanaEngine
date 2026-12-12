@@ -20,9 +20,9 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderSettings.h"
 #include "plana/render/Renderer.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/rhi/RhiTypes.h"
-#include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -208,7 +208,7 @@ TEST_CASE(
     CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
     const world::EntityId Sky = Engine.GetWorld().FindEntityByName("SunAndIblSky");
     REQUIRE(Sky.IsValid());
-    REQUIRE(Engine.GetWorld().Has<runtime::ToonComponent>(Sky));
+    REQUIRE(Engine.GetWorld().Has<render_extract::ToonComponent>(Sky));
 
     render::RenderScene Scene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(Scene.PostProcess.DepthOfField.Enabled);
@@ -259,7 +259,7 @@ TEST_CASE(
     // 4. Invalid patches are rejected atomically.
     const core::Json BadPatch{{"shading_outline_width_pixels", -4.0}, {"shading_rim_strength", 0.7}};
     CHECK_FALSE(Engine.GetWorld().ApplyEntityComponentsJson(Sky, core::Json{{"Toon", BadPatch}}));
-    const auto* const SkyToon = Engine.GetWorld().TryGet<runtime::ToonComponent>(Sky);
+    const auto* const SkyToon = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
     REQUIRE(SkyToon != nullptr);
     CHECK(SkyToon->Shading.RimStrength == Catch::Approx(0.0f));
 
@@ -504,8 +504,8 @@ TEST_CASE("Cooker part-role inference, octahedral encoding, and welded outline n
 }
 
 TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse", "[render][runtime][tuning][toon]") {
-    const core::TypeDescriptor& ToonDescriptor = runtime::ToonComponent::DescribeType();
-    runtime::ToonComponent Toon{};
+    const core::TypeDescriptor& ToonDescriptor = render_extract::ToonComponent::DescribeType();
+    render_extract::ToonComponent Toon{};
     REQUIRE(ToonDescriptor.PatchFromJson(
         &Toon,
         core::Json{{"shading_rim_strength", 0.9}, {"shading_outline_dark_tint", {0.1, 0.2, 0.3}}}
@@ -520,7 +520,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
 
     // Out-of-range values are refused and leave the component untouched. The indirect value ratios keep to either
     // side of 1 and the outline fade is a length, so neither pair can cross.
-    const runtime::ToonComponent Before = Toon;
+    const render_extract::ToonComponent Before = Toon;
     for (const core::Json& Bad : {
              core::Json{{"ramp_skin_shadow_threshold", 1.5}},
              core::Json{{"shading_indirect_max_saturation", 1.5}},
@@ -532,7 +532,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
              core::Json{{"shading_outline_fade_length_m", 0.0}},
              core::Json{{"NotAField", 1}},
          }) {
-        runtime::ToonComponent Candidate = Toon;
+        render_extract::ToonComponent Candidate = Toon;
         CHECK_FALSE(ToonDescriptor.PatchFromJson(&Candidate, Bad));
     }
     CHECK(Toon.Shading.RimStrength == Catch::Approx(Before.Shading.RimStrength));
@@ -549,8 +549,8 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     );
     CHECK(Settings.Shading.OutlineFadeLengthM == Catch::Approx(Toon.Shading.OutlineFadeLengthM));
 
-    const core::TypeDescriptor& PostDescriptor = runtime::PostProcessComponent::DescribeType();
-    runtime::PostProcessComponent Post{};
+    const core::TypeDescriptor& PostDescriptor = render_extract::PostProcessComponent::DescribeType();
+    render_extract::PostProcessComponent Post{};
     REQUIRE(PostDescriptor.PatchFromJson(
         &Post,
         core::Json{
@@ -572,7 +572,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
              core::Json{{"mid_highlight_pivot", 0.4}},
              core::Json{{"shadow_mid_pivot", 0.5}},
          }) {
-        runtime::PostProcessComponent Bad = Post;
+        render_extract::PostProcessComponent Bad = Post;
         CHECK_FALSE(PostDescriptor.PatchFromJson(&Bad, BadPatch));
     }
 
@@ -592,7 +592,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     const std::string Cube =
         "# test\nTITLE \"t\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n"
         "0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2\n";
-    const core::Result<runtime::CubeLutStrip> Parsed = runtime::ParseCubeLutToStrip(Cube);
+    const core::Result<render_extract::CubeLutStrip> Parsed = render_extract::ParseCubeLutToStrip(Cube);
     REQUIRE(Parsed);
     CHECK(Parsed->Size == 2u);
     const std::vector<u8>& Strip = Parsed->StripRgba8;
@@ -607,7 +607,7 @@ TEST_CASE("Look components refuse out-of-range values, and .cube 3D LUTs parse",
     CHECK(Strip[4u * 4u + 2u] == 0u);
 
     const auto RefusalFor = [](std::string_view Text) {
-        const core::Result<runtime::CubeLutStrip> Refused = runtime::ParseCubeLutToStrip(Text);
+        const core::Result<render_extract::CubeLutStrip> Refused = render_extract::ParseCubeLutToStrip(Text);
         CHECK_FALSE(Refused.has_value());
         return Refused.has_value() ? std::string() : Refused.error().Message;
     };
@@ -635,10 +635,10 @@ TEST_CASE(
     ));
     REQUIRE(Vfs.WriteTextAtomic("engine://looks/broken.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
 
-    runtime::PostProcessComponent Params;
+    render_extract::PostProcessComponent Params;
     Params.ColorGradingEnabled = true;
     Params.LutPath = "engine://looks/identity.cube";
-    runtime::RenderLookLutCache Cache;
+    render_extract::RenderLookLutCache Cache;
     render::RenderColorGradingSettings Grading;
     Cache.Resolve(Vfs, Params, 1, Grading);
     CHECK(Grading.LutSize == 2u);
