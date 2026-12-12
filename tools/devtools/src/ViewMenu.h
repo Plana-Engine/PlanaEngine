@@ -12,6 +12,9 @@ namespace plana::devtools {
 // is saved for another change.
 void DrawViewMenu(runtime::Runtime& Engine);
 
+// Turns View > Show > Player Starts on: DevTools opens with them shown, as an editor shows where players start.
+void ShowPlayerStarts(runtime::Runtime& Engine);
+
 // F6: any debug drawing on -> all off (remembered in Hidden); all off -> the remembered set back on, or physics
 // colliders and the humanoid skeleton when nothing was remembered.
 void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden);

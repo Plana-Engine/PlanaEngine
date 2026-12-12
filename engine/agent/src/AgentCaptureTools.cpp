@@ -183,7 +183,7 @@ constexpr u32 MaxClipWaitFrames = 120;
             );
             Timeline->Playing = false;
             ++TimelinesSeeked;
-            if (!Timeline->ClipPath.empty() || !Timeline->CameraClipPath.empty()) {
+            if (Timeline->ClipPath.IsSet() || Timeline->CameraClipPath.IsSet()) {
                 WaitForClips.push_back(Entity);
             }
         }

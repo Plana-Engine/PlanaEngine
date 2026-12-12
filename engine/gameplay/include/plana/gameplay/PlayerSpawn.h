@@ -66,6 +66,8 @@ using PlayerStartWorld =
 [[nodiscard]] std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World);
 
 // gameplay.end_player_joins (Input stage): empties JoinedPlayers after the game's AddOnPlayerJoined systems.
+// gameplay.player_start_debug_draw (Extract), with world::DebugDrawParams::PlayerStarts on: each PlayerStart as the
+// capsule of a character standing there (the character tuning's default profile) and an arrow toward its facing.
 [[nodiscard]] core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::gameplay

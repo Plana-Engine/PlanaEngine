@@ -2062,6 +2062,7 @@ bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevTools
     Impl->Config = Config;
     Impl->PlayedSinceOpen = true;
     Impl->PauseIfEditorStart();
+    ShowPlayerStarts(TargetRuntime);
     Impl->BuiltFrames = 0;
     Impl->SavedOperationsCount = 0;
     Impl->PendingInjectedKeyRelease.reset();

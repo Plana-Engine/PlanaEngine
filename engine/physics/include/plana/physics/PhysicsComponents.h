@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -67,7 +68,7 @@ struct ColliderComponent {
     f32 FrictionOverride = -1.0f;
     f32 RestitutionOverride = -1.0f;
     bool IsTrigger = false;
-    std::string MeshAssetPath;
+    core::MeshPath MeshAssetPath;
     bool Enabled = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

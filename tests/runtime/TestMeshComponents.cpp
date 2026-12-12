@@ -25,7 +25,8 @@ using namespace plana;
     if (Parent.IsValid()) {
         World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Parent);
     }
-    World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
+    World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
+        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
     return Entity;
 }
 
@@ -89,7 +90,7 @@ TEST_CASE("A skinned model on a Mesh without a SkinnedMesh is not drawn and name
     world::World& World = Engine.GetWorld();
     const world::EntityId Heroine = World.Spawn("RigidHeroine");
     World.AddOrReplace<world::TransformComponent>(Heroine);
-    World.AddOrReplace<world::MeshComponent>(Heroine).MeshAssetPath = "engine://models/vroid_sample_a";
+    World.AddOrReplace<world::MeshComponent>(Heroine).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
     const world::EntityId Box = SpawnBox(World, "Box");
 
     const u64 LogStart = Engine.GetLogHistory().GetLastSequence();
@@ -107,8 +108,8 @@ TEST_CASE("A skinned model on a Mesh without a SkinnedMesh is not drawn and name
 
     // With its SkinnedMesh the same model is drawn, skinned once the animation has posed it.
     auto& Skinned = World.AddOrReplace<anim::SkinnedMeshComponent>(Heroine);
-    Skinned.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
-    Skinned.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
+    Skinned.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+    Skinned.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     const render::RenderScene Posed = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     REQUIRE(CountObjects(Posed, Heroine) > 0u);

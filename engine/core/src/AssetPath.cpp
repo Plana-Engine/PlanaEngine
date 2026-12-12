@@ -1,0 +1,75 @@
+#include "plana/core/AssetPath.h"
+
+#include <algorithm>
+#include <array>
+#include <format>
+
+namespace plana::core {
+
+std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
+    switch (Kind) {
+        case AssetPathKind::Mesh:
+            return "a mesh";
+        case AssetPathKind::Material:
+            return "a material";
+        case AssetPathKind::Texture:
+            return "a texture";
+        case AssetPathKind::LightProfile:
+            return "a light profile";
+        case AssetPathKind::ColorLut:
+            return "a color lookup table";
+        case AssetPathKind::AnimationClip:
+            return "an animation clip";
+        case AssetPathKind::Sound:
+            return "a sound";
+        case AssetPathKind::Skeleton:
+            return "a skeleton";
+        case AssetPathKind::Avatar:
+            return "an avatar";
+        case AssetPathKind::ParticleEffect:
+            return "a particle effect";
+        case AssetPathKind::Prefab:
+            return "a prefab";
+        case AssetPathKind::Scene:
+            return "a scene";
+    }
+    return "a content";
+}
+
+std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
+    if (Kind == AssetPathKind::Prefab) {
+        // engine://local/prefabs/ holds the prefabs of gitignored local scenes (AGENTS.md rule local-only-content).
+        constexpr std::array<std::string_view, 3> Folders = {
+            "engine://prefabs/",
+            "game://prefabs/",
+            "engine://local/prefabs/"
+        };
+        const auto Folder = std::ranges::find_if(Folders, [Path](std::string_view Prefix) {
+            return Path.starts_with(Prefix);
+        });
+        if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
+            Path.size() <= Folder->size() + PrefabFileSuffix.size()) {
+            return std::format(
+                "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or "
+                "engine://local/prefabs/ and end in {}",
+                Path,
+                PrefabFileSuffix
+            );
+        }
+        return {};
+    }
+    const bool HasRoot =
+        (Path.starts_with("engine://") && Path.size() > 9u) || (Path.starts_with("game://") && Path.size() > 7u);
+    if (!HasRoot || Path.find('\\') != std::string_view::npos) {
+        return std::format(
+            "'{}' is not {} path: it does not name its content root; write it as 'engine://...' or 'game://...' with "
+            "forward slashes "
+            "(python scripts/migrate_scenes.py converts old scenes)",
+            Path,
+            DescribeAssetPathKind(Kind)
+        );
+    }
+    return {};
+}
+
+}  // namespace plana::core

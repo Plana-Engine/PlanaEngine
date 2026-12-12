@@ -142,7 +142,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const auto Parent = SourceWorld.Spawn("ConvoyLead");
     auto& ParentTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Parent);
     ParentTransform.Position = plana::core::WorldPosition64{250000.0, 120.0, -180000.0};
-    SourceWorld.AddOrReplace<plana::world::MeshComponent>(Parent).MeshAssetPath = "engine://primitives/box";
+    SourceWorld.AddOrReplace<plana::world::MeshComponent>(Parent).MeshAssetPath =
+        plana::core::MeshPath("engine://primitives/box");
     SourceWorld.AddOrReplace<plana::world::MaterialOverrideComponent>(Parent).TintColor =
         plana::core::Vec4{0.9f, 0.2f, 0.2f, 1.0f};
 

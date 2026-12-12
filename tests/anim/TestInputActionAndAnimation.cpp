@@ -397,7 +397,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const world::EntityId Player = World.Spawn("Mannequin");
     World.AddOrReplace<world::MeshComponent>(Player);
     auto& SkeletonMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Player, anim::SkinnedMeshComponent{});
-    SkeletonMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
     World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps = 0.0f;
@@ -424,7 +424,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 
     // Transition into a custom state the graph does not have (OverrideClipPath plays) and step until the transition
     // has faded.
-    GraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_RunFwd";
+    GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     GraphPlayer.CustomStateName = "RunOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
@@ -562,10 +562,10 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     const world::EntityId Npc = World.Spawn("RetainedNpc");
     World.AddOrReplace<world::MeshComponent>(Npc);
     auto& NpcMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Npc, anim::SkinnedMeshComponent{});
-    NpcMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    NpcMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
-    NpcGraphPlayer.OverrideClipPath = "engine://models/mpfb2_human/anim_RunFwd";
+    NpcGraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     NpcGraphPlayer.CustomStateName = "RunOverride";
 
     // Step 0 should start directly in RunOverride (no transition from Grounded) and
@@ -695,7 +695,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<world::TransformComponent>(Npc).Position = core::WorldPosition64{0.0, 0.0, DistanceM};
             World.AddOrReplace<world::MeshComponent>(Npc);
             World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
-                "engine://models/mpfb2_human/skeleton";
+                core::SkeletonPath("engine://models/mpfb2_human/skeleton");
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
             World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
         }
@@ -726,7 +726,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.AddOrReplace<world::TransformComponent>(Statue);
         World.AddOrReplace<world::MeshComponent>(Statue);
         World.AddOrReplace<anim::SkinnedMeshComponent>(Statue).SkeletonAssetPath =
-            "engine://models/mpfb2_human/skeleton";
+            core::SkeletonPath("engine://models/mpfb2_human/skeleton");
 
         // With anim.state turned off, anim.pose and anim.finish (which needs the pose) leave the entity unposed.
         World.SetService(Assets);
@@ -761,7 +761,8 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     const world::EntityId Face = World.Spawn("BlinkingFace");
     World.AddOrReplace<world::TransformComponent>(Face);
     World.AddOrReplace<world::MeshComponent>(Face);
-    World.AddOrReplace<anim::SkinnedMeshComponent>(Face).SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Face).SkeletonAssetPath =
+        core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     auto& Expression = World.AddOrReplace<anim::ExpressionComponent>(Face);
     Expression.AutoBlinkEnabled = true;
     Expression.BlinkIntervalSec = 1.0f;

@@ -1786,10 +1786,11 @@ TEST_CASE(
             const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
             auto& Transform = W.AddOrReplace<world::TransformComponent>(Entity);
             Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
-            W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = "engine://models/vroid_sample_a";
+            W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
+                core::MeshPath("engine://models/vroid_sample_a");
             auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-            SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
-            SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
+            SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+            SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
             W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);

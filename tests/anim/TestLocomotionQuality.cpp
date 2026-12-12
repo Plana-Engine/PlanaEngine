@@ -1193,8 +1193,8 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity).TransitionHalfLifeSec = TransitionHalfLifeSec;
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
     World.AddOrReplace<anim::FootLockComponent>(Entity);
@@ -1283,8 +1283,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
     if (GroundFoot) {
@@ -1366,8 +1366,8 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<world::MeshComponent>(Entity);
     auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-    Mesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-    Mesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
+    Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
     World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
 

@@ -28,7 +28,7 @@ TEST_CASE("Prefab: ListPrefabPaths lists the prefab files of the content roots",
     // The engine's own prefabs (the repository's content/prefabs/) come first, sorted; then exactly the game's.
     std::vector<std::string> Engine;
     std::vector<std::string> Game;
-    for (const plana::world::PrefabPath& Prefab : plana::world::ListPrefabPaths(Vfs)) {
+    for (const plana::core::PrefabPath& Prefab : plana::world::ListPrefabPaths(Vfs)) {
         const bool IsEngine = Prefab.GetPath().starts_with("engine://prefabs/");
         CHECK((IsEngine ? Game.empty() : Prefab.GetPath().starts_with("game://")));
         (IsEngine ? Engine : Game).push_back(Prefab.GetPath());

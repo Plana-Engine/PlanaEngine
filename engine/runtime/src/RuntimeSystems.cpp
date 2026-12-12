@@ -133,6 +133,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "physics.debug_draw",
          "anim.skeleton_debug_draw",
          "runtime.locomotion_debug_draw",
+         "gameplay.player_start_debug_draw",
          "render_extract.extract"}
     );
     Self->Systems.SetEngineOrder(std::move(EngineOrder));

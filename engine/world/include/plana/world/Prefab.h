@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -27,35 +28,6 @@ namespace plana::world {
 
 class World;
 
-// Where a `.prefab.json` lives: `engine://prefabs/<name>.prefab.json` or `game://prefabs/<name>.prefab.json`
-// (subfolders allowed; the prefabs of gitignored local scenes in `engine://local/prefabs/`). Game C++ code never spells
-// this: it names prefabs through the generated list `plana/games/<game>/Prefabs.h` (cmake/GeneratePrefabNames.cmake,
-// built from the prefabs/ folders), so a wrong name fails to compile. Scene files and agents write the path string; a
-// wrong one fails to load with a message that says why.
-class PrefabPath {
-public:
-    PrefabPath() = default;
-    explicit PrefabPath(std::string_view InPath)
-        : Path(InPath) {}
-
-    [[nodiscard]] const std::string& GetPath() const noexcept {
-        return Path;
-    }
-    [[nodiscard]] bool IsSet() const noexcept {
-        return !Path.empty();
-    }
-
-    bool operator==(const PrefabPath&) const = default;
-
-private:
-    std::string Path;
-};
-
-inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
-
-// Empty when Path has the prefab path form above, otherwise what is wrong with it.
-[[nodiscard]] std::string CheckPrefabPathForm(std::string_view Path);
-
 // One entity of a prefab file. LocalUuid is the uuid written in the file; it never changes (agents and DevTools do not
 // regenerate it), so instance Uuids stay the same across reloads.
 struct PrefabEntity {
@@ -68,7 +40,7 @@ struct PrefabEntity {
 
 // A checked prefab file: everything a spawn needs, so a spawn that starts never fails halfway.
 struct PrefabTemplate {
-    PrefabPath Path;
+    core::PrefabPath Path;
     std::string RequiredGameModule;
     // The root first, then every parent before its children (file order among siblings).
     std::vector<PrefabEntity> Entities;
@@ -88,7 +60,7 @@ struct PrefabTemplate {
 //   - no Prefab component inside (prefabs do not nest yet).
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
-    const PrefabPath& Path,
+    const core::PrefabPath& Path,
     const core::Json& RootJson
 );
 
@@ -96,12 +68,12 @@ struct PrefabTemplate {
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabFile(
     const World& ComponentSource,
     const platform::VirtualFileSystem& Vfs,
-    const PrefabPath& Path
+    const core::PrefabPath& Path
 );
 
 // Every prefab file in the content roots, engine://prefabs/... first, then game://prefabs/..., each sorted (subfolders
 // included).
-[[nodiscard]] std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs);
+[[nodiscard]] std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs);
 
 // Uuid of a prefab entity inside one instance: the root takes InstanceRootUuid itself, every other entity
 // Hash(InstanceRootUuid, LocalUuid). Nested prefabs (later) repeat the rule per level.
@@ -122,7 +94,7 @@ struct PrefabTemplate {
 // Marks the root of a prefab instance: the prefab it was spawned from. Saving and hot reload use it; a running game
 // never reads the prefab again (a prefab is a copy template).
 struct PrefabComponent {
-    PrefabPath Path;
+    core::PrefabPath Path;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -164,7 +136,7 @@ struct PrefabSpawnOptions {
 // A spawn waiting in Commands for the next sync point. RootUuid was taken from the world's seeded sequence when it was
 // queued, so the caller already holds the root's EntityRef.
 struct PendingPrefabSpawn {
-    PrefabPath Prefab;
+    core::PrefabPath Prefab;
     core::Uuid RootUuid{};
     PrefabSpawnOptions Options;
 };
@@ -180,10 +152,10 @@ public:
     // The checked template at Path (never null), or an error naming the path, entity and reason.
     [[nodiscard]] core::Result<std::shared_ptr<const PrefabTemplate>> Get(
         const World& ComponentSource,
-        const PrefabPath& Path
+        const core::PrefabPath& Path
     );
     // The cached template at Path, or null when no spawn or load has read it.
-    [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const PrefabPath& Path) const {
+    [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const core::PrefabPath& Path) const {
         const auto Found = Templates.find(Path.GetPath());
         return Found != Templates.end() ? Found->second : nullptr;
     }
@@ -198,7 +170,7 @@ public:
     // default), added or dropped components, added or dropped entities. Runtime state the file does not name and each
     // root's placement and name stay; entities gameplay removed stay removed. A file that fails the checks changes
     // nothing and the old version stays cached.
-    [[nodiscard]] core::Result<void> Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson);
+    [[nodiscard]] core::Result<void> Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson);
     [[nodiscard]] bool Contains(std::string_view Path) const {
         return Templates.contains(Path);
     }
@@ -244,19 +216,3 @@ inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = 
 // Uuids of an instance's entities other than its root (empty when its prefab was never read).
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
 }  // namespace plana::world
-
-namespace plana::core {
-
-// Reflected as the path string; a value that is not a prefab path is refused with the reason.
-template <>
-struct FieldCodec<world::PrefabPath> {
-    static constexpr FieldKind Kind = FieldKind::String;
-
-    [[nodiscard]] static core::Json ToJson(const world::PrefabPath& Value) {
-        return Value.GetPath();
-    }
-
-    [[nodiscard]] static Result<world::PrefabPath> FromJson(const core::Json& Json);
-};
-
-}  // namespace plana::core
