@@ -5,6 +5,7 @@
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/core/Angle.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -32,8 +33,8 @@ enum class LocomotionAnimationState : u8 {
 // humanoid avatar (bone names, sockets) of that skeleton. Everything that animates or adjusts a pose (Animator, its
 // players, IK, SpringBone, Expression) requires it. The pose it shows is in SkinnedMeshRuntimeComponent.
 struct SkinnedMeshComponent {
-    std::string SkeletonAssetPath;
-    std::string AvatarAssetPath;
+    core::SkeletonPath SkeletonAssetPath;
+    core::AvatarPath AvatarAssetPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -79,7 +80,7 @@ struct AnimatorComponent {
 // What the Animator plays, one of two (an entity holds at most one; with neither it holds the bind pose):
 // AnimationClipPlayer plays one clip (posed characters, timelines) on the Animator's clock.
 struct AnimationClipPlayerComponent {
-    std::string ClipAssetPath;
+    core::AnimationClipPath ClipAssetPath;
     bool Looping = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -94,7 +95,7 @@ struct AnimationGraphPlayerComponent {
     // state kept here should loop: its on_finish is not followed.
     std::string CustomStateName;
     // Played for CustomStateName when the graph profile has no state of that name.
-    std::string OverrideClipPath;
+    core::AnimationClipPath OverrideClipPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -125,7 +126,7 @@ struct AnimationUpperBodyActionRequest {
 // the next tick.
 struct AnimationExternalDriveRequest {
     world::EntityRef Target{};
-    std::string ClipPath;
+    core::AnimationClipPath ClipPath;
     f32 TimeSec = 0.0f;
     // The time jumped (a seek): SpringBone motion restarts instead of swinging from the old pose.
     bool Cut = false;

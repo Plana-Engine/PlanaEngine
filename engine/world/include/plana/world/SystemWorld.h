@@ -52,7 +52,7 @@ public:
     explicit DeclaredCommands(Commands& InTarget) noexcept
         : Target(&InTarget) {}
 
-    EntityRef SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
+    EntityRef SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options = {}) {
         return Target->SpawnPrefab(Prefab, std::move(Options));
     }
     void Despawn(EntityId Entity) {

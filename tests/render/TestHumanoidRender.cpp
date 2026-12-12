@@ -72,8 +72,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         WorldRef.AddOrReplace<world::TransformComponent>(ModularBody).Position = core::WorldPosition64{0.0, 0.0, -2.5};
         WorldRef.AddOrReplace<world::MeshComponent>(ModularBody);
         auto& BodySkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(ModularBody);
-        BodySkeleton.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
-        BodySkeleton.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
+        BodySkeleton.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+        BodySkeleton.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
         WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
         WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(ModularBody);
     }
@@ -87,10 +87,10 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     for (const std::string& PartMesh : PartMeshes) {
         const world::EntityId PartEntity = WorldRef.Spawn("ModularTestPart");
         WorldRef.AddOrReplace<world::TransformComponent>(PartEntity);
-        WorldRef.AddOrReplace<world::MeshComponent>(PartEntity).MeshAssetPath = PartMesh;
+        WorldRef.AddOrReplace<world::MeshComponent>(PartEntity).MeshAssetPath = core::MeshPath(PartMesh);
         auto& PartSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(PartEntity);
-        PartSkeleton.SkeletonAssetPath.clear();
-        PartSkeleton.AvatarAssetPath.clear();
+        PartSkeleton.SkeletonAssetPath = {};
+        PartSkeleton.AvatarAssetPath = {};
         WorldRef.AddOrReplace<anim::LeaderPoseComponent>(PartEntity).Leader.Id = ModularBodyUuid;
         ModularParts.push_back(PartEntity);
     }
@@ -119,7 +119,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
-    WorldRef.TryGet<world::MeshComponent>(ModularParts.back())->MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
+    WorldRef.TryGet<world::MeshComponent>(ModularParts.back())->MeshAssetPath =
+        core::MeshPath("engine://models/ual_mannequin/mesh_0");
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
@@ -232,15 +233,17 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
                 static_cast<f64>(R) * 9.5,
             };
 
-            WorldRef.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = "engine://models/vroid_sample_a";
+            WorldRef.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
+                core::MeshPath("engine://models/vroid_sample_a");
             auto& SkeletonMesh = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
             if ((Index % 2) == 1) {
-                SkeletonMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
-                SkeletonMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
+                SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+                SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
             } else {
-                WorldRef.TryGet<world::MeshComponent>(Entity)->MeshAssetPath = "engine://models/ual_mannequin/mesh_0";
-                SkeletonMesh.SkeletonAssetPath = "engine://models/ual_mannequin/skeleton";
-                SkeletonMesh.AvatarAssetPath = "engine://models/ual_mannequin/avatar";
+                WorldRef.TryGet<world::MeshComponent>(Entity)->MeshAssetPath =
+                    core::MeshPath("engine://models/ual_mannequin/mesh_0");
+                SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/ual_mannequin/skeleton");
+                SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/ual_mannequin/avatar");
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);

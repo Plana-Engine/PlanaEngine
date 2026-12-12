@@ -20,7 +20,7 @@
 namespace {
 
 using Catch::Matchers::ContainsSubstring;
-using plana::world::PrefabPath;
+using plana::core::PrefabPath;
 using plana::world::PrefabTemplate;
 
 constexpr const char* RootUuid = "11111111-1111-4111-8111-111111111111";
@@ -204,19 +204,42 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
 }
 
 TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other strings", "[world][prefab]") {
-    CHECK(plana::world::CheckPrefabPathForm("game://prefabs/ball.prefab.json").empty());
-    CHECK(plana::world::CheckPrefabPathForm("engine://prefabs/props/crate.prefab.json").empty());
+    CHECK(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.prefab.json").empty()
+    );
+    CHECK(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://prefabs/props/crate.prefab.json")
+            .empty()
+    );
     CHECK_THAT(
-        plana::world::CheckPrefabPathForm("game://scenes/ball.prefab.json"),
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://scenes/ball.prefab.json"),
         ContainsSubstring("engine://prefabs/, game://prefabs/ or engine://local/prefabs/")
     );
-    CHECK_FALSE(plana::world::CheckPrefabPathForm("prefabs/ball.prefab.json").empty());
-    CHECK_FALSE(plana::world::CheckPrefabPathForm("game://prefabs/ball.json").empty());
-    CHECK_FALSE(plana::world::CheckPrefabPathForm("game://prefabs/.prefab.json").empty());
+    CHECK_FALSE(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "prefabs/ball.prefab.json").empty()
+    );
+    CHECK_FALSE(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.json").empty()
+    );
+    CHECK_FALSE(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/.prefab.json").empty()
+    );
     // The prefabs of gitignored local scenes.
-    CHECK(plana::world::CheckPrefabPathForm("engine://local/prefabs/stage/lights.prefab.json").empty());
-    CHECK_FALSE(plana::world::CheckPrefabPathForm("engine://local/scenes/lights.prefab.json").empty());
-    CHECK_FALSE(plana::world::CheckPrefabPathForm("engine://local/prefabs/.prefab.json").empty());
+    CHECK(
+        plana::core::CheckAssetPathForm(
+            plana::core::AssetPathKind::Prefab,
+            "engine://local/prefabs/stage/lights.prefab.json"
+        )
+            .empty()
+    );
+    CHECK_FALSE(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://local/scenes/lights.prefab.json")
+            .empty()
+    );
+    CHECK_FALSE(
+        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://local/prefabs/.prefab.json")
+            .empty()
+    );
 
     using Codec = plana::core::FieldCodec<PrefabPath>;
     const plana::core::Result<PrefabPath> Path = Codec::FromJson("game://prefabs/ball.prefab.json");

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -33,7 +34,7 @@ namespace plana::particles {
 struct ParticleEffectComponent {
     bool Enabled = true;
     // Content path of the effect file (`game://particles/muzzle_flash.particle.json`).
-    std::string EffectPath;
+    core::ParticleEffectPath EffectPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -60,7 +61,7 @@ struct ParticleEmitterState {
 struct ParticleEffectInstance {
     // The entity's Uuid, or a generated one for a played effect.
     core::Uuid Id{};
-    std::string EffectPath;
+    core::ParticleEffectPath EffectPath;
     // The loaded file the emitters were resolved from (a hot reload swaps it).
     std::shared_ptr<const ParticleEffectDescription> Source;
     std::vector<ParticleParameterOverride> Overrides;
@@ -90,7 +91,7 @@ struct ParticleEffectInstance {
 // then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters (C++ only;
 // not reflected). Missing or invalid files are logged and dropped.
 struct ParticlePlayRequest {
-    std::string EffectPath;
+    core::ParticleEffectPath EffectPath;
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     // Zero = world forward (core::Axis::Forward).
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};

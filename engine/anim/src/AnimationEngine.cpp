@@ -477,7 +477,7 @@ struct AnimationEngine::ImplState {
             Item.PlayerClip = ResolveClipWithRetarget(
                 Assets,
                 State.PlayerClipLease,
-                Item.ClipPlayer->ClipAssetPath,
+                Item.ClipPlayer->ClipAssetPath.GetPath(),
                 *SkeletonPtr,
                 State.Avatar,
                 WaitForAssets
@@ -580,12 +580,12 @@ struct AnimationEngine::ImplState {
                     }
                 } else if (
                     Run.TargetState == LocomotionAnimationState::CustomState &&
-                    !Item.GraphPlayer->OverrideClipPath.empty()
+                    Item.GraphPlayer->OverrideClipPath.IsSet()
                 ) {
                     Item.ActiveStateClip = ResolveClipWithRetarget(
                         Assets,
                         State.OverrideClipLease,
-                        Item.GraphPlayer->OverrideClipPath,
+                        Item.GraphPlayer->OverrideClipPath.GetPath(),
                         *SkeletonPtr,
                         State.Avatar,
                         WaitForAssets
@@ -1002,12 +1002,13 @@ void AnimationEngine::Prepare(
             const world::EntityId LeaderEntity = TargetWorld.Resolve(Follower->Leader);
             if (LeaderEntity.IsValid() && LeaderEntity != Entity) {
                 bool CompatibleLeader = true;
-                if (!SkeletonMesh.SkeletonAssetPath.empty()) {
+                if (SkeletonMesh.SkeletonAssetPath.IsSet()) {
                     if (const auto* LeaderSkeletonMesh = TargetWorld.TryGet<SkinnedMeshComponent>(LeaderEntity);
-                        LeaderSkeletonMesh != nullptr && !LeaderSkeletonMesh->SkeletonAssetPath.empty()) {
-                        const std::string FollowerCooked = Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath);
+                        LeaderSkeletonMesh != nullptr && LeaderSkeletonMesh->SkeletonAssetPath.IsSet()) {
+                        const std::string FollowerCooked =
+                            Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath());
                         const std::string LeaderCooked =
-                            Assets.ResolveCookedPath(LeaderSkeletonMesh->SkeletonAssetPath);
+                            Assets.ResolveCookedPath(LeaderSkeletonMesh->SkeletonAssetPath.GetPath());
                         if (!FollowerCooked.empty() && !LeaderCooked.empty() && FollowerCooked != LeaderCooked) {
                             CompatibleLeader = false;
                         }
@@ -1024,15 +1025,15 @@ void AnimationEngine::Prepare(
         MeshRun.ShowsLeaderPose = false;
 
         const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity);
-        if ((!world::IsShown(TargetWorld, Entity) && !RequiredByFollower) || SkeletonMesh.SkeletonAssetPath.empty()) {
+        if ((!world::IsShown(TargetWorld, Entity) && !RequiredByFollower) || !SkeletonMesh.SkeletonAssetPath.IsSet()) {
             return;
         }
 
         if (State.CachedSkeletonPath != SkeletonMesh.SkeletonAssetPath || !State.SkeletonLease.IsValid() ||
             Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Unloaded) {
             State.CachedSkeletonPath = SkeletonMesh.SkeletonAssetPath;
-            State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath)
-                                                : Assets.LoadSkeletonAsync(SkeletonMesh.SkeletonAssetPath);
+            State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh.SkeletonAssetPath.GetPath())
+                                                : Assets.LoadSkeletonAsync(SkeletonMesh.SkeletonAssetPath.GetPath());
             State.Joints.Resolved = false;
             State.Avatar.reset();
         } else if (WaitForAssets && Assets.GetSkeletonState(State.SkeletonLease) == asset::AssetLoadState::Loading) {
@@ -1047,8 +1048,9 @@ void AnimationEngine::Prepare(
             return;
         }
 
-        const std::string DesiredAvatarKey =
-            SkeletonMesh.AvatarAssetPath.empty() ? SkeletonMesh.SkeletonAssetPath : SkeletonMesh.AvatarAssetPath;
+        const std::string& DesiredAvatarKey = SkeletonMesh.AvatarAssetPath.IsSet()
+            ? SkeletonMesh.AvatarAssetPath.GetPath()
+            : SkeletonMesh.SkeletonAssetPath.GetPath();
         if (!State.Avatar || State.CachedAvatarPath != DesiredAvatarKey) {
             State.CachedAvatarPath = DesiredAvatarKey;
             State.Avatar = Assets.FindOrLoadAvatar(DesiredAvatarKey);
@@ -1208,7 +1210,7 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
     const auto* SkeletonMesh = TargetWorld.TryGet<SkinnedMeshComponent>(Entity);
     const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
-    if (SkeletonMesh == nullptr || Transform == nullptr || SkeletonMesh->SkeletonAssetPath.empty()) {
+    if (SkeletonMesh == nullptr || Transform == nullptr || !SkeletonMesh->SkeletonAssetPath.IsSet()) {
         return;
     }
 
@@ -1230,8 +1232,8 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     SkinnedMeshRuntimeComponent& MeshRun = *MeshRunPtr;
     if (State.CachedSkeletonPath != SkeletonMesh->SkeletonAssetPath || !State.SkeletonLease.IsValid()) {
         State.CachedSkeletonPath = SkeletonMesh->SkeletonAssetPath;
-        State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath)
-                                            : Assets.LoadSkeletonAsync(SkeletonMesh->SkeletonAssetPath);
+        State.SkeletonLease = WaitForAssets ? Assets.LoadSkeletonSync(SkeletonMesh->SkeletonAssetPath.GetPath())
+                                            : Assets.LoadSkeletonAsync(SkeletonMesh->SkeletonAssetPath.GetPath());
     }
     if (!State.SkeletonLease.IsValid()) {
         return;
@@ -1459,7 +1461,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
-        Out["skeleton_path"] = EffectiveState->CachedSkeletonPath;
+        Out["skeleton_path"] = EffectiveState->CachedSkeletonPath.GetPath();
         Out["avatar_path"] = EffectiveState->CachedAvatarPath;
         Out["evaluated_joint_count"] = MeshRun != nullptr ? MeshRun->SkinningMatrices.size() : 0U;
         Out["inertialization_active"] = Run->Inertialization.Active;

@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -22,11 +23,11 @@ namespace plana::world {
 struct TimelineComponent {
     // Motion clip (bones, morphs, IK keys) for the performer, plus camera / light channels when CameraClipPath is
     // empty (MMD scenes often ship the camera as a separate .vmd).
-    std::string ClipPath;
-    std::string CameraClipPath;
+    core::AnimationClipPath ClipPath;
+    core::AnimationClipPath CameraClipPath;
     // Music: a cooked .paudio by its manifest key ("engine://music/<name>") or a file path (.paudio, WAV, FLAC, MP3);
     // empty = silent timeline that still runs on the audio clock.
-    std::string AudioPath;
+    core::SoundPath AudioPath;
     // Audio time that maps to timeline time 0 (positive = the music starts before the motion; negative = the music
     // starts that many seconds after the motion, sample-exact).
     f32 AudioOffsetSec = 0.0f;

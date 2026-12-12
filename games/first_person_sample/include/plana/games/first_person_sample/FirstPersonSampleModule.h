@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -31,7 +32,7 @@ struct ProjectileLauncherComponent {
     // shot, and the effect file played where a ball first hits something, thrown back from the surface. Unset / empty
     // = no effect.
     world::EntityRef MuzzleFlash{};
-    std::string ImpactEffectPath;
+    core::ParticleEffectPath ImpactEffectPath;
 
     // Live telemetry.
     f32 CooldownRemainingSec = 0.0f;

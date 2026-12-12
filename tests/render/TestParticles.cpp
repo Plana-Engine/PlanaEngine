@@ -81,7 +81,7 @@ void LoadEffect(
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{});
     particles::ParticleEffectComponent Component{};
-    Component.EffectPath = Path;
+    Component.EffectPath = core::ParticleEffectPath(Path);
     SimWorld.AddOrReplace<particles::ParticleEffectComponent>(Entity, Component);
     return Entity;
 }
@@ -526,7 +526,10 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     // Played: the burst at Play restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec.
     // The instance ends once the last particles' lifetime has passed.
     SimWorld.SendRequest(
-        particles::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+        particles::ParticlePlayRequest{
+            .EffectPath = core::ParticleEffectPath(TestEffectPath),
+            .Direction = core::Vec3{0.0f, 1.0f, 0.0f}
+        }
     );
     StepFrames(Simulation, SimWorld, 3, 0.25f);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
@@ -551,7 +554,7 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
 
     SimWorld.SendRequest(
         particles::ParticlePlayRequest{
-            .EffectPath = TestEffectPath,
+            .EffectPath = core::ParticleEffectPath(TestEffectPath),
             .Position = core::WorldPosition64{10.0, 2.0, -3.0},
             .Direction = core::Vec3{2.0f, 0.0f, 0.0f},
             .Parameters = {{.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}}},
@@ -570,7 +573,11 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
 
     // A missing file and a burst of an unknown entity are dropped; the played effect goes once its particles' lifetime
     // (0.5 s) has passed.
-    SimWorld.SendRequest(particles::ParticlePlayRequest{.EffectPath = "engine://particles/missing.particle.json"});
+    SimWorld.SendRequest(
+        particles::ParticlePlayRequest{
+            .EffectPath = core::ParticleEffectPath("engine://particles/missing.particle.json")
+        }
+    );
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Simulation.GetPlayedInstances().size() == 1u);
@@ -591,7 +598,10 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[re
         )
     );
     SimWorld.SendRequest(
-        particles::ParticlePlayRequest{.EffectPath = TestEffectPath, .Direction = core::Vec3{0.0f, 1.0f, 0.0f}}
+        particles::ParticlePlayRequest{
+            .EffectPath = core::ParticleEffectPath(TestEffectPath),
+            .Direction = core::Vec3{0.0f, 1.0f, 0.0f}
+        }
     );
     StepFrames(Simulation, SimWorld, 20);
     REQUIRE(Simulation.GetPlayedInstances().size() == 1u);
@@ -884,7 +894,7 @@ public:
             if (!Enabled) {
                 SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
                     [](world::EntityId, games::first_person_sample::ProjectileLauncherComponent& Launcher) {
-                        Launcher.ImpactEffectPath.clear();
+                        Launcher.ImpactEffectPath = {};
                     }
                 );
             }

@@ -95,9 +95,10 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     // Enum reflection & JSON Schema generation.
     MaterialOverrideComponent Mesh{};
     const auto& MeshDescription = MaterialOverrideComponent::DescribeType();
-    REQUIRE(MeshDescription.PatchFromJson(&Mesh, {{"shading_model", "Toon"}, {"material_asset_path", "m"}}));
+    REQUIRE(MeshDescription
+                .PatchFromJson(&Mesh, {{"shading_model", "Toon"}, {"material_asset_path", "engine://materials/m"}}));
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::Toon);
-    REQUIRE(Mesh.MaterialAssetPath == "m");
+    REQUIRE(Mesh.MaterialAssetPath.GetPath() == "engine://materials/m");
 
     const plana::core::Json Schema = MeshDescription.BuildJsonSchema();
     REQUIRE(Schema["type"] == "object");
@@ -107,21 +108,21 @@ TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSO
     // range integer, unknown enum, or non-finite Vec4), earlier fields must NOT be mutated!
     Mesh.ShadingModel = ShadingModelOverride::FromMaterial;
     Mesh.TintColor = plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};
-    Mesh.MaterialAssetPath.clear();
+    Mesh.MaterialAssetPath = {};
     const plana::core::Json AtomicBadEnumPatch = {
-        {"material_asset_path", "m"},
+        {"material_asset_path", "engine://materials/m"},
         {"shading_model", "InvalidNonExistentShading"},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicBadEnumPatch));
-    REQUIRE(Mesh.MaterialAssetPath.empty());
+    REQUIRE_FALSE(Mesh.MaterialAssetPath.IsSet());
     REQUIRE(Mesh.ShadingModel == ShadingModelOverride::FromMaterial);
 
     const plana::core::Json AtomicOverflowVectorPatch = {
-        {"material_asset_path", "m"},
+        {"material_asset_path", "engine://materials/m"},
         {"tint_color", {1.0e300, 1.0, 1.0, 1.0}},
     };
     REQUIRE_FALSE(MeshDescription.PatchFromJson(&Mesh, AtomicOverflowVectorPatch));
-    REQUIRE(Mesh.MaterialAssetPath.empty());
+    REQUIRE_FALSE(Mesh.MaterialAssetPath.IsSet());
     REQUIRE(Mesh.TintColor == plana::core::Vec4{0.2f, 0.4f, 0.6f, 1.0f});
 
     // Strict integer range checks reject silent truncation/wraparound.

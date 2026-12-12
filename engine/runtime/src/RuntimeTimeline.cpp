@@ -61,14 +61,14 @@ using TimelineWorld = world::SystemWorld<
 [[nodiscard]] asset::AnimationAssetPtr LoadTimelineClip(
     asset::AssetManager& Assets,
     bool SyncAssets,
-    const std::string& Path,
+    const core::AnimationClipPath& Path,
     asset::AnimationLease& Lease
 ) {
-    if (Path.empty()) {
+    if (!Path.IsSet()) {
         return nullptr;
     }
     if (!Lease.IsValid()) {
-        Lease = SyncAssets ? Assets.LoadAnimationSync(Path) : Assets.LoadAnimationAsync(Path);
+        Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
     }
     if (Assets.GetAnimationState(Lease) != asset::AssetLoadState::Ready) {
         return nullptr;
@@ -111,25 +111,31 @@ void OpenTimelineMusic(
     asset::AssetManager& Assets,
     const platform::VirtualFileSystem& Vfs
 ) {
-    if (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Audio.IsInitialized()) {
+    if (!Timeline.AudioPath.IsSet() || Cache.Stream.IsValid() || Cache.AudioFailed || !Audio.IsInitialized()) {
         return;
     }
     std::vector<u8> Bytes;
     // A cooked track is named by its manifest key ("engine://music/<name>", tools/cooker); anything else is a file.
-    const std::string Cooked = Assets.ResolveCookedPath(Timeline.AudioPath);
-    const bool Read = (!Cooked.empty() && Vfs.ReadBytes(Cooked, Bytes)) || Vfs.ReadBytes(Timeline.AudioPath, Bytes);
+    const std::string Cooked = Assets.ResolveCookedPath(Timeline.AudioPath.GetPath());
+    const bool Read =
+        (!Cooked.empty() && Vfs.ReadBytes(Cooked, Bytes)) || Vfs.ReadBytes(Timeline.AudioPath.GetPath(), Bytes);
     if (!Read) {
         Cache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: file not found", Timeline.AudioPath);
+        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: file not found", Timeline.AudioPath.GetPath());
     } else if (
         core::Result<audio::AudioStreamHandle> Opened =
-            Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath);
+            Audio.OpenStreamFromMemory(std::move(Bytes), Timeline.AudioPath.GetPath());
         Opened
     ) {
         Cache.Stream = *Opened;
     } else {
         Cache.AudioFailed = true;
-        PLANA_LOG_WARN(Runtime, "Timeline audio '{}' failed to open: {}", Timeline.AudioPath, Opened.error().Message);
+        PLANA_LOG_WARN(
+            Runtime,
+            "Timeline audio '{}' failed to open: {}",
+            Timeline.AudioPath.GetPath(),
+            Opened.error().Message
+        );
     }
     TimelineRun.Anchored = false;
 }
@@ -172,9 +178,9 @@ struct TimelineTick {
         static_cast<f32>(AudioEndSec),
     });
     // The end is known only once everything the timeline names has loaded (or failed to).
-    const bool LengthKnown = (Timeline.ClipPath.empty() || Clip != nullptr) &&
-        (Timeline.CameraClipPath.empty() || CameraClip != nullptr) &&
-        (Timeline.AudioPath.empty() || Cache.Stream.IsValid() || Cache.AudioFailed || !Audio.IsInitialized());
+    const bool LengthKnown = (!Timeline.ClipPath.IsSet() || Clip != nullptr) &&
+        (!Timeline.CameraClipPath.IsSet() || CameraClip != nullptr) &&
+        (!Timeline.AudioPath.IsSet() || Cache.Stream.IsValid() || Cache.AudioFailed || !Audio.IsInitialized());
     TimelineTick Tick{.PreviousTimeSec = TimelineRun.TimeSec};
     if (SeekTimeSec.has_value()) {
         TimelineRun.AtEnd = false;
@@ -381,7 +387,7 @@ void StepTimelines(TimelineWorld& World) {
         TimelineCacheEntry& Cache = Timelines.GetEntries()[Entity];
         ForgetChangedTimelinePaths(Timeline, Cache, Audio);
         const asset::AnimationAssetPtr Clip = LoadTimelineClip(Assets, SyncAssets, Timeline.ClipPath, Cache.Clip);
-        const asset::AnimationAssetPtr CameraClip = Timeline.CameraClipPath.empty()
+        const asset::AnimationAssetPtr CameraClip = !Timeline.CameraClipPath.IsSet()
             ? Clip
             : LoadTimelineClip(Assets, SyncAssets, Timeline.CameraClipPath, Cache.CameraClip);
         TimelineRun.ClipReady = Clip != nullptr;

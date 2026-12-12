@@ -288,31 +288,9 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
 
 }  // namespace
 
-std::string CheckPrefabPathForm(std::string_view Path) {
-    // engine://local/prefabs/ holds the prefabs of gitignored local scenes (AGENTS.md rule local-only-content).
-    constexpr std::array<std::string_view, 3> Folders = {
-        "engine://prefabs/",
-        "game://prefabs/",
-        "engine://local/prefabs/"
-    };
-    const auto Folder = std::ranges::find_if(Folders, [Path](std::string_view Prefix) {
-        return Path.starts_with(Prefix);
-    });
-    if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
-        Path.size() <= Folder->size() + PrefabFileSuffix.size()) {
-        return std::format(
-            "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ "
-            "and end in {}",
-            Path,
-            PrefabFileSuffix
-        );
-    }
-    return {};
-}
-
 core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
-    const PrefabPath& Path,
+    const core::PrefabPath& Path,
     const core::Json& RootJson
 ) {
     PrefabTemplate Parsed;
@@ -340,9 +318,10 @@ core::Result<PrefabTemplate> ReadPrefabJson(
 core::Result<PrefabTemplate> ReadPrefabFile(
     const World& ComponentSource,
     const platform::VirtualFileSystem& Vfs,
-    const PrefabPath& Path
+    const core::PrefabPath& Path
 ) {
-    if (std::string FormError = CheckPrefabPathForm(Path.GetPath()); !FormError.empty()) {
+    if (std::string FormError = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath());
+        !FormError.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(FormError));
     }
     std::string Text;
@@ -423,7 +402,7 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
 
 core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::Get(
     const World& ComponentSource,
-    const PrefabPath& Path
+    const core::PrefabPath& Path
 ) {
     if (const auto Found = Templates.find(Path.GetPath()); Found != Templates.end()) {
         return Found->second;
@@ -687,17 +666,17 @@ std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId 
     return Members;
 }
 
-std::vector<PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
-    std::vector<PrefabPath> Paths;
+std::vector<core::PrefabPath> ListPrefabPaths(const platform::VirtualFileSystem& Vfs) {
+    std::vector<core::PrefabPath> Paths;
     for (const std::string_view Folder : {"engine://prefabs", "game://prefabs"}) {
-        for (std::string& Path : Vfs.ListFiles(Folder, PrefabFileSuffix, true)) {
+        for (std::string& Path : Vfs.ListFiles(Folder, core::PrefabFileSuffix, true)) {
             Paths.emplace_back(std::move(Path));
         }
     }
     return Paths;
 }
 
-EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Options) {
+EntityRef Commands::SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptions Options) {
     const core::Uuid RootUuid = Owner->TakeSeededUuid();
     PendingPrefabSpawns.push_back(
         PendingPrefabSpawn{.Prefab = Prefab, .RootUuid = RootUuid, .Options = std::move(Options)}
@@ -705,20 +684,3 @@ EntityRef Commands::SpawnPrefab(const PrefabPath& Prefab, PrefabSpawnOptions Opt
     return EntityRef{.Id = RootUuid, .Entity = EntityId{}};
 }
 }  // namespace plana::world
-
-namespace plana::core {
-
-Result<world::PrefabPath> FieldCodec<world::PrefabPath>::FromJson(const core::Json& Json) {
-    const std::string* Text = Json.AsString();
-    if (Text == nullptr) {
-        return Fail(ErrorCode::InvalidData, "expected a prefab path string");
-    }
-    if (!Text->empty()) {
-        if (std::string FormError = world::CheckPrefabPathForm(*Text); !FormError.empty()) {
-            return Fail(ErrorCode::InvalidData, std::move(FormError));
-        }
-    }
-    return world::PrefabPath(*Text);
-}
-
-}  // namespace plana::core

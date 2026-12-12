@@ -112,7 +112,7 @@ WorldBox ComputeVisibleBounds(
         // A mesh that cannot be read counts as a 1 m box.
         core::Vec3 LocalMin{-0.5f};
         core::Vec3 LocalMax{0.5f};
-        ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath, LocalMin, LocalMax);
+        ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath.GetPath(), LocalMin, LocalMax);
         for (u32 Corner = 0; Corner < 8u; ++Corner) {
             const core::Vec3 Local{
                 (Corner & 1u) != 0u ? LocalMax.x : LocalMin.x,
@@ -146,7 +146,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
         );
     }
 
-    world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(*PrefabText)};
+    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(*PrefabText)};
     const core::Json* const UuidParam = Params.Find("uuid");
     if (UuidParam != nullptr && !UuidParam->IsNull()) {
         const std::string* const UuidText = UuidParam->AsString();
@@ -253,7 +253,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
         );
     }
 
-    world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
+    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PrefabText), .RootUuid = core::Uuid::NewRandom()};
     if (core::Result<void> Spawned = world::SpawnPrefabNow(WorldRef, Spawn); !Spawned) {
         return core::Fail(std::move(Spawned).error());
     }
@@ -311,7 +311,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
             "'uuid' must be the uuid of the entity to save as a prefab (with its children)"
         );
     }
-    if (const std::string Problem = world::CheckPrefabPathForm(PathText); !Problem.empty()) {
+    if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Prefab, PathText); !Problem.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, Problem);
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
@@ -339,7 +339,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabCreate(const core::Json& P
     core::Json Prefab = *std::move(Built);
 
     // The instance that replaces the selection keeps its uuid, name, placement and parent.
-    world::PendingPrefabSpawn Spawn{.Prefab = world::PrefabPath(PathText), .RootUuid = RootUuid};
+    world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(PathText), .RootUuid = RootUuid};
     if (const auto* const Placement = WorldRef.TryGet<world::TransformComponent>(Root)) {
         Spawn.Options.Position = Placement->Position;
         Spawn.Options.Rotation = Placement->Rotation;

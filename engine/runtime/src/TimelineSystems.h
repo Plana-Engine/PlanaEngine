@@ -6,6 +6,7 @@
 
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Result.h"
 #include "plana/world/Entity.h"
 #include "plana/world/SystemSchedulerFwd.h"
@@ -25,9 +26,9 @@ struct RuntimeConfig;
 // A timeline entity's loaded clips and open music stream. A cache: dropping it only reloads the assets and reopens the
 // stream at the timeline's current time.
 struct TimelineCacheEntry {
-    std::string ClipPath;
-    std::string CameraClipPath;
-    std::string AudioPath;
+    core::AnimationClipPath ClipPath;
+    core::AnimationClipPath CameraClipPath;
+    core::SoundPath AudioPath;
     asset::AnimationLease Clip;
     asset::AnimationLease CameraClip;
     audio::AudioStreamHandle Stream{};

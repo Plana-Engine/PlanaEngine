@@ -91,7 +91,7 @@ void Runtime::ApplyPendingSceneLoad() {
         return;
     }
     // A copy: LoadScene replaces the loaded path it would otherwise read from.
-    const std::string Path = Request->Path.empty() ? GetLoadedScenePath() : Request->Path;
+    const std::string Path = Request->Path.IsSet() ? Request->Path.GetPath() : GetLoadedScenePath();
     if (Path.empty()) {
         PLANA_LOG_ERROR(Runtime, "SceneLoadRequest refused: it names no scene and none is loaded");
         return;
@@ -416,7 +416,7 @@ u32 Runtime::PollHotReload() {
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =
                     Self->ActiveWorld.GetPrefabs()
-                        .Reload(Self->ActiveWorld, world::PrefabPath(Event.LogicalPath), Parsed)) {
+                        .Reload(Self->ActiveWorld, core::PrefabPath(Event.LogicalPath), Parsed)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded prefab '{}' into its instances", Event.LogicalPath);
