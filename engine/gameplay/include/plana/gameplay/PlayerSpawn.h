@@ -8,15 +8,16 @@
 //       world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
 //       world::Writes<gameplay::PlayerComponent>>;
 //   void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
-//       const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(World);
+//       const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(World);
 //       if (!Start) {
-//           return;
+//           return;  // No free start: the player controls nothing.
 //       }
 //       const auto& Place = *World.TryGet<world::TransformComponent>(*Start);
 //       Player.Controlled = World.GetCommands().SpawnPrefab(
 //           prefabs::Hero(), {.Position = Place.Position, .Rotation = Place.Rotation});
 //   }
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -57,10 +58,12 @@ using PlayerStartWorld =
     world::SystemWorld<world::Reads<PlayerStartComponent, world::TransformComponent, PlayerComponent>, world::Writes<>>;
 
 // The first free PlayerStart in entity order: free while no player's character (a Player's Controlled) stands within
-// PlayerStartOccupiedRadiusM of it. A scene without a PlayerStart, or with every one taken, is a scene or game bug:
-// the error is logged and fails an assert in builds with asserts, and there is no fallback place. A despawned
-// character frees its start once the despawn is applied (the next sync point), not in the tick that despawns it.
-[[nodiscard]] core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World);
+// PlayerStartOccupiedRadiusM of it; none when there is no free start, and then the player gets no character (there is
+// no fallback place). A scene without any PlayerStart is a scene where players control nothing (a dance stage, a
+// look-dev scene), so that case is silent; every start taken is a scene or game bug, logged and failing an assert in
+// builds with asserts. A despawned character frees its start once the despawn is applied (the next sync point), not
+// in the tick that despawns it.
+[[nodiscard]] std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World);
 
 // gameplay.end_player_joins (Input stage): empties JoinedPlayers after the game's AddOnPlayerJoined systems.
 [[nodiscard]] core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems);

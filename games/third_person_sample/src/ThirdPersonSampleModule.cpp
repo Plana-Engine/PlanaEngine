@@ -1,5 +1,6 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -51,11 +52,11 @@ using SpawnPlayersWorld = gameplay::GameWorld<
     world::Writes<gameplay::PlayerComponent, gameplay::ThirdPersonCameraComponent>>;
 
 // Spawns a PlayerMannequin at a free PlayerStart, puts Player in control of it and points the scene's camera that
-// followed Previous (or nobody, an unset Previous) at it; nothing when there is no free start (FindPlayerStart
-// reports it).
+// followed Previous (or nobody, an unset Previous) at it; nothing when there is no free start, so the player controls
+// nothing.
 template <typename GameWorldType>
 void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
-    const core::Result<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
+    const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
         return;
     }

@@ -105,10 +105,8 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     gameplay::PlayerStartWorld View(Scene.World);
     AssertCatcher Asserts;
 
-    // No start at all: an error naming the scene, logged and asserted, never a fallback place.
-    const core::Result<world::EntityId> None = gameplay::FindPlayerStart(View);
-    REQUIRE_FALSE(None);
-    CHECK_THAT(None.error().Message, ContainsSubstring("scene 'arena' has no PlayerStart"));
+    // No start at all: none, with no assert (the scene has no players' characters), never a fallback place.
+    CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
 
     const core::Quat Turned = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
     const world::EntityId First = Scene.AddStart({0.0, 0.0, 0.0}, Turned);
@@ -123,16 +121,13 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     REQUIRE(Scene.World.Despawn(Scene.World.Resolve(Other.Controlled)));
     CHECK(*gameplay::FindPlayerStart(View) == First);
 
-    // Every start taken: an error.
+    // Every start taken: none, and an assert naming the scene.
     (void)Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});
     (void)Scene.AddPlayerAt(3, {5.0, 0.0, 0.5});
-    const core::Result<world::EntityId> Taken = gameplay::FindPlayerStart(View);
-    REQUIRE_FALSE(Taken);
-    CHECK_THAT(Taken.error().Message, ContainsSubstring("every PlayerStart of scene 'arena'"));
+    CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
-    REQUIRE(Asserts.Messages.size() == 2u);
-    CHECK_THAT(Asserts.Messages[0], ContainsSubstring("has no PlayerStart"));
-    CHECK_THAT(Asserts.Messages[1], ContainsSubstring("every PlayerStart"));
+    REQUIRE(Asserts.Messages.size() == 1u);
+    CHECK_THAT(Asserts.Messages[0], ContainsSubstring("every PlayerStart of scene 'arena'"));
 #endif
 }
 
