@@ -22,6 +22,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 // Visualization modes (ARCHITECTURE 3.2 "Visualization mode"): "render" Tuning `visualization_mode` picks what the
 // viewport shows; DevTools View menu and the agent `render_capture` `visualization_mode` parameter both set it.
@@ -68,11 +69,12 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
         CHECK(Field.Description.find(Option.Name) != std::string::npos);
     }
 
-    runtime::RenderTuningStore Tuning;
-    REQUIRE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "Wireframe"}}));
-    CHECK(Tuning.GetParams().VisualizationMode == render::VisualizationMode::Wireframe);
-    CHECK(Tuning.ToJson()["render"]["visualization_mode"] == "Wireframe");
-    CHECK_FALSE(Tuning.PatchFromJson(core::Json{{"visualization_mode", "ShaderComplexity"}}));
+    world::World Target;
+    Target.RegisterTuning<runtime::RenderTuningParams>();
+    REQUIRE(Target.PatchTuning("render", core::Json{{"visualization_mode", "Wireframe"}}));
+    CHECK(Target.GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Wireframe);
+    CHECK(Target.TuningToJson("render")["visualization_mode"] == "Wireframe");
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"visualization_mode", "ShaderComplexity"}}));
 }
 
 TEST_CASE(
@@ -110,7 +112,7 @@ TEST_CASE(
             continue;
         }
         INFO("visualization_mode " << Option.Name);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", Option.Name}}));
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", Option.Name}}));
         REQUIRE(Engine.StepFrames(2) == 2ULL);
         render::ImageRgba8 Captured{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
@@ -146,7 +148,7 @@ TEST_CASE(
     }
 
     // Agent: render_capture with visualization_mode captures that mode, records it in the PNG and restores Lit.
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
     agent::AgentDispatcher Dispatcher(Engine);
     core::Json Result;
     i32 ErrorCode = 0;
@@ -162,7 +164,9 @@ TEST_CASE(
         )
     );
     CHECK(Result["visualization_mode"] == "Wireframe");
-    CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);
+    CHECK(
+        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+    );
     std::string MetadataText;
     REQUIRE(render::ReadPngCaptureMetadata(*Result["output_path"].AsString(), MetadataText));
     CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
@@ -178,7 +182,9 @@ TEST_CASE(
         )
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
-    CHECK(Engine.GetRenderTuning().GetParams().VisualizationMode == render::VisualizationMode::Lit);
+    CHECK(
+        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+    );
 
     const rhi::ValidationStats Validation = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

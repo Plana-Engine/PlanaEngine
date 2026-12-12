@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <unordered_set>
@@ -15,6 +16,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
@@ -31,8 +33,8 @@
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
@@ -165,7 +167,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     const plana::core::Json SecondSave = plana::world::SceneSerializer::ToJson(ReloadedWorld);
     REQUIRE(plana::core::ToCanonicalJsonText(FirstSave) == plana::core::ToCanonicalJsonText(SecondSave));
 
-    // Boot Runtime with initial .scene.json and .tuning.json and verify zero-restart Hot-Reload.
+    // Boot Runtime with initial .scene.json and a tuning file and verify zero-restart Hot-Reload.
+    std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
     plana::runtime::Runtime EngineRuntime;
     plana::runtime::RuntimeConfig Config{};
     Config.Mode = plana::runtime::RuntimeMode::Headless;
@@ -178,10 +181,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
         "engine://scenes/live.scene.json",
         plana::core::ToCanonicalJsonText(plana::world::SceneSerializer::ToJson(SourceWorld))
     ));
-    REQUIRE(EngineRuntime.SaveTuning("engine://config/live_tuning.json"));
 
     REQUIRE(EngineRuntime.LoadScene("engine://scenes/live.scene.json"));
-    REQUIRE(EngineRuntime.LoadTuning("engine://config/live_tuning.json"));
     // The two scene entities and the Player of slot 0, which joined when the scene loaded.
     REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 3);
 
@@ -212,8 +213,8 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
     REQUIRE(EngineRuntime.GetVfs()
                 .WriteTextAtomic("engine://scenes/live.scene.json", plana::core::ToCanonicalJsonText(EditedScene)));
     REQUIRE(EngineRuntime.GetVfs().WriteTextAtomic(
-        "engine://config/live_tuning.json",
-        R"({"schema_version":1,"engine":{"camera_move_speed":18.0,"camera_sprint_multiplier":3.5}})"
+        "engine://config/animation.json",
+        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":18.0,"lod_quarter_rate_distance_m":35.0}})"
     ));
 
     // Step 1 frame -> hot-reload automatically applies at SystemStage::Input without restart!
@@ -226,7 +227,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
             .TryGet<plana::world::TagComponent>(EngineRuntime.GetWorld().FindEntityByName("HotAddedSphere"))
             ->Tag == "Dynamic"
     );
-    REQUIRE(EngineRuntime.GetEngineTuning().GetParams().CameraSprintMultiplier == Catch::Approx(3.5));
+    REQUIRE(
+        EngineRuntime.GetWorld().GetTuning<plana::anim::AnimationTuningParams>().LodQuarterRateDistanceM ==
+        Catch::Approx(35.0)
+    );
 
     // Extract RenderScene at 250 km world coordinates -> camera-relative positions remain small!
     const auto CameraEntity = EngineRuntime.GetWorld().Spawn("FarCamera");
@@ -1059,14 +1063,19 @@ TEST_CASE(
             const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());
             REQUIRE(Parsed.IsObject());
 
-            if (FileName == "engine.json") {
-                plana::world::EngineTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                CheckSameTuningValues(plana::world::EngineTuningStore{}.ToJson()["engine"], Store.ToJson()["engine"]);
-            } else if (FileName == "render.json") {
-                plana::runtime::RenderTuningStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                CheckSameTuningValues(plana::runtime::RenderTuningStore{}.ToJson()["render"], Store.ToJson()["render"]);
+            const std::string Stem = Entry.path().stem().generic_string();
+            if (Engine.GetWorld().FindTuning(Stem) != nullptr) {
+                // A world tuning resource: its file loads through its domain and holds exactly the code defaults.
+                plana::world::World Defaults;
+                plana::runtime::Runtime::RegisterEngineComponents(Defaults);
+                plana::world::World Loaded;
+                plana::runtime::Runtime::RegisterEngineComponents(Loaded);
+                plana::world::TuningDomainRegistry LoadedDomains;
+                plana::world::RegisterWorldTuningDomains(LoadedDomains, Loaded);
+                const plana::world::TuningDomainEntry* Domain = LoadedDomains.Find(Stem);
+                REQUIRE(Domain != nullptr);
+                CHECK(Domain->LoadFromFileFunction(Vfs, LogicalPath));
+                CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "camera.json") {
@@ -1077,8 +1086,6 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "post_process.json") {
                 CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "render_quality.json") {
-                CheckProfiledTuningFile<plana::runtime::RenderQualityTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "environment.json") {
                 CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "surface_materials.json") {
@@ -1111,42 +1118,6 @@ TEST_CASE(
     CHECK(CheckedConfigs >= 8u);
 
     Engine.Shutdown();
-}
-
-TEST_CASE("Every render quality tier sets every budget", "[runtime][render][tuning][guardrails]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-#if defined(PLANA_TEST_CONTENT_DIR)
-    const std::filesystem::path ContentRoot{PLANA_TEST_CONTENT_DIR};
-#else
-    const std::filesystem::path ContentRoot = std::filesystem::current_path() / "content";
-#endif
-    plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = ContentRoot.generic_string()}));
-    std::string RawText;
-    REQUIRE(Vfs.ReadText("engine://config/render_quality.json", RawText));
-    const plana::core::Json File = plana::core::Json::Parse(RawText).value_or(plana::core::Json());
-    const plana::core::Json& Profiles = File["profiles"];
-    REQUIRE(Profiles.IsObject());
-
-    // High is the code's defaults; every other tier lists every field, so a new budget field cannot silently take
-    // High's value on Low.
-    const plana::runtime::RenderQualityTuningStore CodeStore;
-    const std::string CodeTier{CodeStore.GetDefaultProfileName().GetText()};
-    for (const plana::runtime::RenderQuality Tier : plana::core::EnumValues<plana::runtime::RenderQuality>) {
-        const std::string TierName{plana::core::EnumName(Tier)};
-        INFO("render_quality tier " << TierName);
-        REQUIRE(Profiles.Contains(TierName));
-        if (TierName == CodeTier) {
-            continue;
-        }
-        for (const plana::core::FieldDescriptor& Field :
-             plana::runtime::RenderQualityTuningParams::DescribeType().Fields) {
-            INFO("field " << Field.JsonKey);
-            CHECK(Profiles[TierName].Contains(Field.JsonKey));
-        }
-    }
-    CHECK(Profiles.Size() == plana::core::EnumValues<plana::runtime::RenderQuality>.size());
 }
 
 TEST_CASE("A Uuid already in use is refused, never merged into the existing entity", "[world][ecs]") {

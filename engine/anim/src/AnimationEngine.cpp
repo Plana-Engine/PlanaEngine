@@ -5,6 +5,7 @@
 
 #include "AnimationEvaluation.h"
 #include "AnimationWriteKey.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/core/EnumNames.h"
 
 namespace plana::anim {
@@ -790,6 +791,7 @@ bool HasBoneSockets(const world::World& TargetWorld) {
 }  // namespace
 
 void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
+    TargetWorld.RegisterTuning<AnimationTuningParams>();
     TargetWorld.RegisterComponent<SkinnedMeshComponent>();
     TargetWorld.RegisterComponent<AnimatorComponent>();
     TargetWorld.RegisterComponent<AnimationClipPlayerComponent>();

@@ -468,6 +468,27 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
             .Requires<CameraComponent>()
+            .Field(
+                "MoveSpeedMps",
+                &FreeFlyCameraComponent::MoveSpeedMps,
+                core::FieldFlags::Default,
+                "Flying speed in m/s"
+            )
+            .AtLeast(0.0)
+            .Field(
+                "SprintMultiplier",
+                &FreeFlyCameraComponent::SprintMultiplier,
+                core::FieldFlags::Default,
+                "Speed multiplier while sprint is held"
+            )
+            .AtLeast(0.0)
+            .Field(
+                "LookTurnPerPixelRad",
+                &FreeFlyCameraComponent::LookTurnPerPixelRad,
+                core::FieldFlags::Default,
+                "Turn in radians per pixel of mouse movement"
+            )
+            .AtLeast(0.0)
             .Build();
     return Description;
 }

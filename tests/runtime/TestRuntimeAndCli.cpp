@@ -6,6 +6,7 @@
 #include <concepts>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -34,7 +35,6 @@
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/Time.h"
 #include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
@@ -377,7 +377,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
     REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}));
     REQUIRE(EngineRuntime.GetPhysicsWorld().GetRagdollTuning().PatchFromJson({{"min_active_duration_sec", 2.5}}));
-    REQUIRE(EngineRuntime.GetEngineTuning().PatchFromJson({{"camera_move_speed", 0.5}}));
+    REQUIRE(EngineRuntime.PatchTuning("animation", {{"lod_half_rate_distance_m", 40.0}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
     EngineRuntime.Shutdown();
@@ -1041,6 +1041,8 @@ namespace {
     std::error_code Ec;
     std::filesystem::remove_all(TemporaryContent, Ec);
     std::filesystem::create_directories(TemporaryContent / "config", Ec);
+    // A tuning file present at start is watched.
+    std::ofstream(TemporaryContent / "config" / "animation.json") << R"({"schema_version":1,"values":{}})";
 
     plana::runtime::Runtime Engine;
     plana::runtime::RuntimeConfig Config{};
@@ -1051,11 +1053,9 @@ namespace {
     Config.HotReloadPollIntervalMs = PollIntervalMs;
     REQUIRE(Engine.Initialize(Config));
 
-    REQUIRE(Engine.SaveTuning("engine://config/poll_tuning.json"));
-    REQUIRE(Engine.LoadTuning("engine://config/poll_tuning.json"));
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://config/poll_tuning.json",
-        R"({"schema_version":1,"engine":{"camera_move_speed":2.5}})"
+        "engine://config/animation.json",
+        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     if (FullReload) {
         Engine.RequestFullReload();

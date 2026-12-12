@@ -4,8 +4,8 @@
 
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/world/ActiveCamera.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -41,7 +41,7 @@ using PrepareSystemWorld = world::SystemWorld<
         world::ChildOfComponent,
         world::FixedTime,
         world::ActiveCamera,
-        world::EngineTuningService>,
+        AnimationTuningParams>,
     world::Writes<
         AnimatorRuntimeComponent,
         SkinnedMeshRuntimeComponent,
@@ -52,8 +52,9 @@ using PrepareSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
-// The viewer (the active camera) and the engine profile's LOD distances, then AnimationEngine::Prepare. The last tick's
-// root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its own.
+// The viewer (the active camera) and the animation tuning's LOD distances, then AnimationEngine::Prepare. The last
+// tick's root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its
+// own.
 void Prepare(PrepareSystemWorld& World) {
     World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
         Run.PendingRootMotion = RootMotionDelta{};
@@ -66,13 +67,12 @@ void Prepare(PrepareSystemWorld& World) {
         }
     }
     Animation.SetViewerWorldPosition(ViewerPosition);
-    const world::EngineTuningParams& Params = World.GetResource<world::EngineTuningService>().Store->GetParams();
+    const AnimationTuningParams& Params = World.GetResource<AnimationTuningParams>();
     Animation.SetLodThrottleConfig(
         AnimationLodThrottleConfig{
-            .Enabled = Params.EnableAnimationLodThrottling,
-            .HalfRateDistanceM = Params.AnimationLodHalfRateDistanceM,
-            .QuarterRateDistanceM =
-                std::max(Params.AnimationLodHalfRateDistanceM + 1.0f, Params.AnimationLodQuarterRateDistanceM),
+            .Enabled = Params.EnableLodThrottling,
+            .HalfRateDistanceM = Params.LodHalfRateDistanceM,
+            .QuarterRateDistanceM = std::max(Params.LodHalfRateDistanceM + 1.0f, Params.LodQuarterRateDistanceM),
         }
     );
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();

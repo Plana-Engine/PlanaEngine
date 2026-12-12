@@ -245,9 +245,7 @@ TEST_CASE(
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping movement station capture");
         return;
     }
-    Session.Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     Session.Step(10);
     const auto Capture = [&Session](const char* Name) {
         render::ImageRgba8 Image;

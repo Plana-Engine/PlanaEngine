@@ -95,7 +95,7 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     # Distances and angular velocities name their unit.
     "DirectionalLight": {
         "shadow_max_distance": "shadow_max_distance_m",
-        # The sun's shadow map size is the render quality tier's (render_quality.json sun_shadow_map_resolution).
+        # The sun's shadow map size is the render tuning's (render.json sun_shadow_map_resolution).
         "shadow_map_resolution": None,
     },
     "KinematicMotion": {

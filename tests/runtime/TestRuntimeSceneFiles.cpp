@@ -11,6 +11,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -48,7 +49,15 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     REQUIRE(Vfs.WriteTextAtomic("engine://scenes/array.scene.json", "[]"));
     REQUIRE_FALSE(Engine.LoadScene("engine://scenes/array.scene.json"));
 
-    CHECK_FALSE(Engine.LoadTuning("engine://config/missing.json"));
+    const world::TuningDomainEntry* Render = Engine.GetTuningDomainRegistry().Find("render");
+    REQUIRE(Render != nullptr);
+    CheckFails(
+        Render->LoadFromFileFunction(Vfs, "engine://config/missing.json"),
+        core::ErrorCode::NotFound,
+        "not found"
+    );
+    REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{"));
+    CheckFails(Render->LoadFromFileFunction(Vfs, "engine://config/broken.json"), core::ErrorCode::InvalidData, "JSON");
 
     // Nothing has ticked since the scene started, so there is nothing to record.
     const core::Result<core::Json> Recording = Engine.BuildInputRecording();
@@ -74,7 +83,7 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     // A folder where the file should go cannot be written over.
     Engine.ClearWorldScene();
     CheckFails(Engine.SaveScene("engine://scenes"), core::ErrorCode::IoFailed, "atomic write failed");
-    REQUIRE_FALSE(Engine.SaveTuning("engine://scenes"));
+    REQUIRE_FALSE(Render->SaveToFileFunction(Vfs, "engine://scenes"));
     Engine.Shutdown();
 }
 

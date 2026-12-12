@@ -150,9 +150,7 @@ TEST_CASE("Volumetrics: haze shows spot beams and leaves the dark sky dark", "[r
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetrics test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze_beams"_id));
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_haze"_id));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -212,9 +210,7 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping street night haze test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("street_night_beams"_id));
     REQUIRE(Engine.GetEnvironmentTuning().HasProfile("stage_show"_id));
 
@@ -279,9 +275,7 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-                Params.AutoExposureEnabled = false;
-            });
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
             SetFogProfile(Engine, Case.Profile);
             REQUIRE(Engine.StepFrames(2) == 2ULL);
 
@@ -346,31 +340,30 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
 
     // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
     // moves to CutView (a hard cut when Cut is set) and captures the next frame.
-    const auto RenderAfter =
-        [&](const core::WorldPosition64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
-            runtime::Runtime Engine;
-            if (!Engine.Initialize(MakeConfig())) {
-                return false;
-            }
-            Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-                Params.AntiAliasing = render::AntiAliasingMode::Taa;
-                Params.AutoExposureEnabled = true;
-            });
-            SetFogProfile(Engine, "stage_haze");
-            PlaceCamera(Engine, HistoryView, false);
-            REQUIRE(Engine.StepFrames(2) == 2ULL);
-            render::ImageRgba8 Image{};
-            for (u32 Frame = 0; Frame < 20u; ++Frame) {
-                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-            }
-            PlaceCamera(Engine, CutView, Cut);
-            REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-            const render::Renderer* TargetRenderer = Engine.GetRenderer();
-            REQUIRE(TargetRenderer != nullptr);
-            OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
-            Engine.Shutdown();
-            return true;
-        };
+    const auto RenderAfter = [&](const core::WorldPosition64& HistoryView,
+                                 bool Cut,
+                                 render::ImageRgba8& OutImage,
+                                 u64& OutCuts) {
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(MakeConfig())) {
+            return false;
+        }
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}, {"auto_exposure_enabled", true}}));
+        SetFogProfile(Engine, "stage_haze");
+        PlaceCamera(Engine, HistoryView, false);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        for (u32 Frame = 0; Frame < 20u; ++Frame) {
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        }
+        PlaceCamera(Engine, CutView, Cut);
+        REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
+        const render::Renderer* TargetRenderer = Engine.GetRenderer();
+        REQUIRE(TargetRenderer != nullptr);
+        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
+        Engine.Shutdown();
+        return true;
+    };
 
     render::ImageRgba8 CutFromElsewhere{};
     u64 Cuts = 0;
@@ -404,9 +397,7 @@ TEST_CASE("Analytic beams cut a shadow shaft for shadow-casting spots", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping analytic beam shadow test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -473,9 +464,7 @@ TEST_CASE("Analytic beam shadow shafts are smooth without TAA history", "[render
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam shadow smoothness test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
@@ -515,9 +504,7 @@ TEST_CASE("Analytic beams match the ray march reference", "[render][volumetrics]
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping beam method test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 

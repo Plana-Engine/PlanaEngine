@@ -1,6 +1,6 @@
 # 광원 물리 단위(룩스·루멘·칸델라, EV100 노출) 도입 검토
 
-기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/world/include/plana/world/EngineTuningStore.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
+기준: PlanaEngine `main` ab5acec · 관련: `engine/world/include/plana/world/Components.h`(광원 컴포넌트), `engine/runtime/include/plana/runtime/RenderLookTuning.h`(노출·톤매퍼), `engine/render/shaders/LuminanceHistogram.slang`, `engine/render/shaders/ToneMap.slang`, `engine/render/shaders/ToonShading.slang`
 
 > 이 문서는 **참고 자료**이고 결정 문서가 아니다.
 > 도입 여부는 ROADMAP과 해당 PR에서 정한다.
@@ -28,8 +28,8 @@
 | 점·스포트 | 1 m 기준 복사 휘도 배율(역제곱, `RangeM`에서 0으로), 태양과 같은 단위. 기본 10 / 20, 무대 씬 40~160 | `Components.h` 주석 |
 | 앰비언트 | `IblIntensity` 배율 | `EnvironmentComponent` |
 | 자동 노출 | 휘도 히스토그램, log2 범위 -8~+6, 목표 0.18/평균 휘도, **노출 배율 0.15~4로 고정 클램프** | `LuminanceHistogram.slang`, `RendererGpuTypes.h` |
-| 수동 노출 | `ManualExposureEv`(0 = 배율 1), 자동일 때는 보정값으로도 씀 | `EngineTuningStore.h`, `Renderer.cpp` |
-| 톤매퍼 | ACES(기본) / AgX / Neutral / GT | `EngineTuningStore.h` |
+| 수동 노출 | `ManualExposureEv`(0 = 배율 1), 자동일 때는 보정값으로도 씀 | `RenderLookTuning.h`, `Renderer.cpp` |
+| 톤매퍼 | ACES(기본) / AgX / Neutral / GT | `RenderLookTuning.h` |
 | 툰 셰이딩 | `DirectLightScale`, `AmbientScale`, **`MinShadowLight`(절대값 하한)** | `ToonShading.slang`, `RenderLookTuning` |
 | 블룸 | `BloomThreshold` 1.0(노출 후 값 기준이 아닌 절대 휘도 기준이면 단위에 묶임) | `post_process.json` |
 | 골든 이미지 | `tests/golden/` 17장 | |

@@ -103,3 +103,30 @@ TEST_CASE(
     CHECK(Engine.GetViewerCameraInfo().Position.Y == Catch::Approx(7.0));
     Engine.Shutdown();
 }
+
+TEST_CASE("A FreeFlyCamera's own speed sets how far the free-fly keys move it", "[runtime][camera]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_free_fly_speed");
+    std::filesystem::create_directories(Content.Path / "scenes");
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-free-fly-speed");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
+    REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
+    Engine.SetFreeCameraEnabled(true);
+    REQUIRE(Engine.StepFrame());
+
+    const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
+    auto* const Controls = Engine.GetWorld().TryGet<world::FreeFlyCameraComponent>(Camera);
+    REQUIRE(Controls != nullptr);
+    Controls->MoveSpeedMps = 0.0f;
+    FlyUp(Engine);
+    CHECK(SceneCameraHeight(Engine) == Catch::Approx(2.0));
+
+    Controls->MoveSpeedMps = 8.0f;
+    FlyUp(Engine);
+    CHECK(SceneCameraHeight(Engine) > 2.0 + 1e-4);
+    Engine.Shutdown();
+}

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -13,6 +14,8 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 namespace plana::devtools {
 
@@ -59,6 +62,18 @@ KeyChord ModeChord(const VisualizationMenuEntry& Entry) {
     return {.Key = Entry.Key, .Alt = true};
 }
 
+const runtime::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) {
+    return Engine.GetWorld().GetTuning<runtime::RenderTuningParams>();
+}
+
+// The DevTools edit of the "render" tuning domain (the same as its fields in the Tuning panel).
+void EditRender(runtime::Runtime& Engine, const std::function<void(runtime::RenderTuningParams&)>& Edit) {
+    (void)Engine.GetWorld().EditTuning(runtime::RenderTuningParams::TuningName, [&Edit](void* Values) {
+        Edit(*static_cast<runtime::RenderTuningParams*>(Values));
+        return true;
+    });
+}
+
 const core::FieldDescriptor* FindVisualizationField() {
     return runtime::RenderTuningParams::DescribeType().FindField("visualization_mode");
 }
@@ -74,11 +89,11 @@ const char* ModeName(VisualizationMode Mode) {
     return "?";
 }
 
-void SetMode(runtime::RenderTuningStore& Tuning, VisualizationMode Mode) {
-    if (Tuning.GetParams().VisualizationMode == Mode) {
+void SetMode(runtime::Runtime& Engine, VisualizationMode Mode) {
+    if (RenderParams(Engine).VisualizationMode == Mode) {
         return;
     }
-    Tuning.EditParams([Mode](runtime::RenderTuningParams& Params) {
+    EditRender(Engine, [Mode](runtime::RenderTuningParams& Params) {
         Params.VisualizationMode = Mode;
     });
 }
@@ -92,8 +107,8 @@ bool IsListed(i64 Value) {
     return false;
 }
 
-void DrawVisualizationModeItems(runtime::RenderTuningStore& Tuning) {
-    const VisualizationMode Current = Tuning.GetParams().VisualizationMode;
+void DrawVisualizationModeItems(runtime::Runtime& Engine) {
+    const VisualizationMode Current = RenderParams(Engine).VisualizationMode;
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         if (Entry.StartsGroup) {
             ImGui::Separator();
@@ -104,7 +119,7 @@ void DrawVisualizationModeItems(runtime::RenderTuningStore& Tuning) {
                 Shortcut.empty() ? nullptr : Shortcut.c_str(),
                 Current == Entry.Mode
             )) {
-            SetMode(Tuning, Entry.Mode);
+            SetMode(Engine, Entry.Mode);
         }
     }
     const core::FieldDescriptor* Field = FindVisualizationField();
@@ -122,62 +137,46 @@ void DrawVisualizationModeItems(runtime::RenderTuningStore& Tuning) {
         }
         const auto Mode = static_cast<VisualizationMode>(Option.Value);
         if (ImGui::MenuItem(Option.Name.c_str(), nullptr, Current == Mode)) {
-            SetMode(Tuning, Mode);
+            SetMode(Engine, Mode);
         }
     }
 }
 
-void ShowFlagItem(runtime::RenderTuningStore& Tuning, const char* Label, bool runtime::RenderTuningParams::* Flag) {
-    bool Value = Tuning.GetParams().*Flag;
+void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool runtime::RenderTuningParams::* Flag) {
+    bool Value = RenderParams(Engine).*Flag;
     if (ImGui::MenuItem(Label, nullptr, &Value)) {
-        Tuning.EditParams([Flag, Value](runtime::RenderTuningParams& Params) {
+        EditRender(Engine, [Flag, Value](runtime::RenderTuningParams& Params) {
             Params.*Flag = Value;
         });
     }
 }
 
-void DrawQualityItems(runtime::RenderTuningStore& Tuning) {
-    const runtime::RenderQuality Current = Tuning.GetParams().Quality;
-    for (const runtime::RenderQuality Tier : core::EnumValues<runtime::RenderQuality>) {
-        const std::string Label{core::EnumName(Tier)};
-        if (ImGui::MenuItem(Label.c_str(), nullptr, Current == Tier) && Current != Tier) {
-            Tuning.EditParams([Tier](runtime::RenderTuningParams& Params) {
-                Params.Quality = Tier;
-            });
-        }
-    }
-}
-
 }  // namespace
 
-void DrawViewMenu(runtime::RenderTuningStore& Tuning) {
+void DrawViewMenu(runtime::Runtime& Engine) {
     if (!ImGui::BeginMenu("View")) {
         return;
     }
     if (ImGui::BeginMenu("Visualization Mode")) {
-        DrawVisualizationModeItems(Tuning);
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("Quality")) {
-        DrawQualityItems(Tuning);
+        DrawVisualizationModeItems(Engine);
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Show")) {
         using Params = runtime::RenderTuningParams;
-        ShowFlagItem(Tuning, "Physics Colliders", &Params::DrawPhysicsColliders);
-        ShowFlagItem(Tuning, "Physics Contacts", &Params::DrawPhysicsContacts);
-        ShowFlagItem(Tuning, "Physics Velocities", &Params::DrawPhysicsVelocities);
-        ShowFlagItem(Tuning, "Physics Constraints", &Params::DrawPhysicsConstraints);
-        ShowFlagItem(Tuning, "Humanoid Skeleton", &Params::DrawHumanoidSkeleton);
-        ShowFlagItem(Tuning, "Locomotion Debug", &Params::DrawLocomotionDebug);
-        ShowFlagItem(Tuning, "World Origin Axes", &Params::DrawWorldOriginAxes);
+        ShowFlagItem(Engine, "Physics Colliders", &Params::DrawPhysicsColliders);
+        ShowFlagItem(Engine, "Physics Contacts", &Params::DrawPhysicsContacts);
+        ShowFlagItem(Engine, "Physics Velocities", &Params::DrawPhysicsVelocities);
+        ShowFlagItem(Engine, "Physics Constraints", &Params::DrawPhysicsConstraints);
+        ShowFlagItem(Engine, "Humanoid Skeleton", &Params::DrawHumanoidSkeleton);
+        ShowFlagItem(Engine, "Locomotion Debug", &Params::DrawLocomotionDebug);
+        ShowFlagItem(Engine, "World Origin Axes", &Params::DrawWorldOriginAxes);
         ImGui::EndMenu();
     }
     ImGui::EndMenu();
 }
 
-void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidden) {
-    const runtime::RenderTuningParams& Current = Tuning.GetParams();
+void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden) {
+    const runtime::RenderTuningParams& Current = RenderParams(Engine);
     const DebugDrawFlags Shown{
         .PhysicsColliders = Current.DrawPhysicsColliders,
         .PhysicsContacts = Current.DrawPhysicsContacts,
@@ -199,7 +198,7 @@ void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidd
         Next.PhysicsColliders = true;
         Next.HumanoidSkeleton = true;
     }
-    Tuning.EditParams([&Next](runtime::RenderTuningParams& Params) {
+    EditRender(Engine, [&Next](runtime::RenderTuningParams& Params) {
         Params.DrawPhysicsColliders = Next.PhysicsColliders;
         Params.DrawPhysicsContacts = Next.PhysicsContacts;
         Params.DrawPhysicsVelocities = Next.PhysicsVelocities;
@@ -209,19 +208,19 @@ void ToggleDebugDrawing(runtime::RenderTuningStore& Tuning, DebugDrawFlags& Hidd
     });
 }
 
-void CycleVisualizationMode(runtime::RenderTuningStore& Tuning) {
-    const VisualizationMode Current = Tuning.GetParams().VisualizationMode;
+void CycleVisualizationMode(runtime::Runtime& Engine) {
+    const VisualizationMode Current = RenderParams(Engine).VisualizationMode;
     const auto Found = std::ranges::find_if(MenuEntries, [Current](const VisualizationMenuEntry& Entry) {
         return Entry.Mode == Current;
     });
     const bool Last = Found == MenuEntries.end() || std::next(Found) == MenuEntries.end();
-    SetMode(Tuning, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
+    SetMode(Engine, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
-void HandleViewHotkeys(runtime::RenderTuningStore& Tuning) {
+void HandleViewHotkeys(runtime::Runtime& Engine) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         if (Entry.Key != ImGuiKey_None && WasChordPressed(ModeChord(Entry), false)) {
-            SetMode(Tuning, Entry.Mode);
+            SetMode(Engine, Entry.Mode);
         }
     }
 }
@@ -238,8 +237,8 @@ void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
     }
 }
 
-const char* GetVisualizationModeBadge(const runtime::RenderTuningStore& Tuning) {
-    const VisualizationMode Current = Tuning.GetParams().VisualizationMode;
+const char* GetVisualizationModeBadge(const runtime::Runtime& Engine) {
+    const VisualizationMode Current = RenderParams(Engine).VisualizationMode;
     return Current == VisualizationMode::Lit ? "" : ModeName(Current);
 }
 
