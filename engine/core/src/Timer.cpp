@@ -20,10 +20,6 @@ f64 Timer::LapSec() noexcept {
     return Elapsed;
 }
 
-f64 Timer::ElapsedSec() const noexcept {
-    return std::chrono::duration<f64>(Clock::now() - StartTime).count();
-}
-
 f64 Timer::ElapsedMs() const noexcept {
     return std::chrono::duration<f64, std::milli>(Clock::now() - StartTime).count();
 }

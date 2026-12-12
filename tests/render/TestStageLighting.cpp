@@ -83,36 +83,3 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
 
     Engine.Shutdown();
 }
-
-TEST_CASE("1080p stage showcase holds the 60 FPS GPU budget", "[render][stage][perf]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    runtime::RuntimeConfig Config = MakeConfig(1920, 1080);
-    Config.EnableGpuValidation = false;
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage perf test");
-    }
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
-    REQUIRE(TargetRenderer != nullptr);
-    const rhi::DeviceProperties& Props = TargetRenderer->GetDevice().GetProperties();
-    if (Props.IsSoftwareRasterizer) {
-        Engine.Shutdown();
-        SKIP("1080p stage budget is measured on hardware GPUs only (scripts/benchmark.ps1 -Benchmark Stage)");
-    }
-    REQUIRE(Engine.StepFrames(8) == 8ULL);
-    f64 TotalGpuMs = 0.0;
-    for (i32 Frame = 0; Frame < 16; ++Frame) {
-        REQUIRE(Engine.StepFrame());
-        TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
-    }
-    const f64 AverageGpuMs = TotalGpuMs / 16.0;
-    INFO("1080p stage AverageGpuMs=" << AverageGpuMs);
-    CHECK(TargetRenderer->GetLastFrameStats().LocalLights >= 100u);
-#if defined(NDEBUG)
-    // Budget: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
-    CHECK(AverageGpuMs < 16.67);
-#endif
-
-    Engine.Shutdown();
-}

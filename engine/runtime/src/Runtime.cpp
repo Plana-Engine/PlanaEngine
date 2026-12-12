@@ -204,14 +204,6 @@ const platform::VirtualFileSystem& Runtime::GetVfs() const noexcept {
     return Self->Vfs;
 }
 
-platform::FileWatcher& Runtime::GetFileWatcher() noexcept {
-    return Self->Watcher;
-}
-
-const platform::FileWatcher& Runtime::GetFileWatcher() const noexcept {
-    return Self->Watcher;
-}
-
 asset::AssetManager& Runtime::GetAssetManager() noexcept {
     return Self->Assets;
 }

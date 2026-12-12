@@ -1,4 +1,4 @@
-// Agent simulation tools: sim_step with its observation, sim_set_speed and timeline_inspect.
+// Agent simulation tools: sim_step with its observation and sim_set_speed.
 
 #include <algorithm>
 #include <format>
@@ -14,9 +14,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
-#include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -29,14 +27,9 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         return core::Fail(std::move(Read).error());
     }
 
-    // Validate 'observe' before stepping: the step itself cannot be rolled back.
-    const core::Json* Observe = nullptr;
-    if (Params.Contains("observe") && !Params["observe"].IsNull()) {
-        if (core::Result<void> Valid = ValidateObserveSpecification(Params["observe"]); !Valid) {
-            return core::Fail(std::move(Valid).error());
-        }
-        Observe = &Params["observe"];
-    }
+    // The tool schema has checked 'observe' before stepping: the step itself cannot be rolled back.
+    const core::Json* Observe =
+        (Params.Contains("observe") && !Params["observe"].IsNull()) ? &Params["observe"] : nullptr;
 
     const platform::InputActionMap& Actions = TargetRuntime.GetInputActionMap();
     core::Json ActionContexts = core::Json::MakeObject();
@@ -195,30 +188,13 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
     return Response;
 }
 
-core::Result<void> AgentDispatcher::ValidateObserveSpecification(const core::Json& Specification) {
-    // The tool schema checks the keys and their types; entity entries are left open there (name or object).
-    if (!Specification.Contains("entities")) {
-        return {};
-    }
-    for (const core::Json& Entry : Specification["entities"].Elements()) {
-        if (!Entry.IsString() && !Entry.IsObject()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                "'observe.entities' entries must be a name string or an object"
-            );
-        }
-    }
-    return {};
-}
-
 core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
     // Errors here are reported per item instead of failing the call, because the frames already ran.
     core::Json Out = core::Json::MakeObject();
     if (Specification.Contains("entities")) {
         core::Json Entities = core::Json::MakeArray();
         for (const core::Json& Item : Specification["entities"].Elements()) {
-            const core::Json Query = Item.IsString() ? core::Json{{"name", Item}} : Item;
-            core::Result<core::Json> Inspected = HandleEntityInspect(Query);
+            core::Result<core::Json> Inspected = HandleEntityInspect({{"uuid", Item}});
             if (Inspected) {
                 Entities.PushBack(std::move(Inspected).value());
             } else {
@@ -272,74 +248,6 @@ core::Result<core::Json> AgentDispatcher::HandleSimSetSpeed(const core::Json& Pa
         {"speed", TargetRuntime.GetPlaySpeed()},
         {"previous_speed", Previous},
         {"paused", TargetRuntime.IsSimulationPaused()},
-    };
-}
-
-core::Result<core::Json> AgentDispatcher::HandleTimelineInspect(const core::Json& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-    // Target: uuid / name, or the first timeline in entity order.
-    world::EntityId Entity{};
-    const bool Explicit =
-        (Params.Contains("uuid") && !Params["uuid"].IsNull()) || (Params.Contains("name") && !Params["name"].IsNull());
-    if (Explicit) {
-        const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params);
-        if (!Resolved) {
-            return core::Fail(Resolved.error());
-        }
-        Entity = *Resolved;
-    } else {
-        WorldRef.Each<world::TimelineComponent>([&](world::EntityId Candidate, world::TimelineComponent&) {
-            if (!Entity.IsValid()) {
-                Entity = Candidate;
-            }
-        });
-    }
-    const auto* Timeline = WorldRef.TryGet<world::TimelineComponent>(Entity);
-    if (Timeline == nullptr) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            Explicit ? "target entity has no Timeline component" : "the world has no Timeline entity"
-        );
-    }
-
-    const auto RefJson = [&WorldRef](const world::EntityRef& Ref) {
-        const world::EntityId Resolved = WorldRef.Resolve(Ref);
-        const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Resolved);
-        return core::Json{
-            {"uuid", Ref.IsSet() ? Ref.Id.ToString() : std::string{}},
-            {"resolved", Resolved.IsValid()},
-            {"name", NameEntry != nullptr ? NameEntry->Name : std::string{}},
-        };
-    };
-    const auto* Clock = WorldRef.TryGetResource<world::AudioClock>();
-    // Before the timeline's first tick there is no runtime state yet: report zero time, nothing loaded.
-    const world::TimelineRuntimeComponent NotStepped{};
-    const auto* TimelineRunPtr = WorldRef.TryGet<world::TimelineRuntimeComponent>(Entity);
-    const world::TimelineRuntimeComponent& TimelineRun = (TimelineRunPtr != nullptr) ? *TimelineRunPtr : NotStepped;
-    return core::Json{
-        {"uuid", WorldRef.GetUuid(Entity).ToString()},
-        {"playing", Timeline->Playing && !TimelineRun.AtEnd},
-        {"time_sec", TimelineRun.TimeSec},
-        {"duration_sec", TimelineRun.DurationSec},
-        {"clip_path", Timeline->ClipPath},
-        {"camera_clip_path", Timeline->CameraClipPath},
-        {"audio_path", Timeline->AudioPath},
-        {"clip_ready", TimelineRun.ClipReady},
-        {"audio_ready", TimelineRun.AudioReady},
-        {"cut_count", TimelineRun.CutCount},
-        {"seek_count", TimelineRun.SeekCount},
-        {"audio_clock",
-         {
-             {"frames", (Clock != nullptr) ? Clock->Frames : 0u},
-             {"seconds", (Clock != nullptr) ? Clock->GetSec() : 0.0},
-             {"sample_rate", (Clock != nullptr) ? Clock->SampleRate : 0u},
-         }},
-        {"bindings",
-         {
-             {"performer", RefJson(Timeline->Performer)},
-             {"camera", RefJson(Timeline->Camera)},
-             {"light", RefJson(Timeline->Light)},
-         }},
     };
 }
 

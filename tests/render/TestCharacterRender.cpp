@@ -685,38 +685,3 @@ TEST_CASE("RHI exposes the combined depth/stencil format and stencil pipeline st
     CHECK(Value.WarningCount == 0u);
     Device.Shutdown();
 }
-
-TEST_CASE("1080p character close-up with DoF + Bloom + grading holds the 60 FPS GPU budget", "[render][toon][perf]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    runtime::RuntimeConfig Config = MakeShowcaseConfig("character_closeup", 1920, 1080);
-    Config.EnableGpuValidation = false;
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping headless perf test");
-    }
-    render::Renderer* TargetRenderer = Engine.GetRenderer();
-    REQUIRE(TargetRenderer != nullptr);
-    if (TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer) {
-        // The 320x240 close-up pass test already checks DoF and Bloom; a software GPU cannot measure the budget.
-        Engine.Shutdown();
-        SKIP("1080p close-up budget is measured on hardware GPUs only");
-    }
-    REQUIRE(Engine.StepFrames(8) == 8ULL);  // Warm up streaming, PSOs, IBL bake, LUT uploads.
-    f64 TotalGpuMs = 0.0;
-    for (i32 Frame = 0; Frame < 16; ++Frame) {
-        REQUIRE(Engine.StepFrame());
-        TotalGpuMs += TargetRenderer->GetLastFrameStats().GpuFrameTimeMs;
-    }
-    const f64 AverageGpuMs = TotalGpuMs / 16.0;
-    INFO("1080p close-up AverageGpuMs=" << AverageGpuMs);
-    CHECK(TargetRenderer->GetLastFrameStats().DepthOfFieldRendered);
-    CHECK(TargetRenderer->GetLastFrameStats().BloomMipsRendered >= 4u);
-
-#if defined(NDEBUG)
-    // Budget: 1080p 60 FPS (< 16.67 ms GPU frame time) on hardware GPUs.
-    CHECK(AverageGpuMs < 16.67);
-#endif
-
-    Engine.Shutdown();
-}

@@ -1,5 +1,5 @@
-// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch, world_send_request,
-// world_read_messages and world_write_message.
+// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch, entity_local_to_world,
+// world_send_request and world_read_messages.
 
 #include <array>
 #include <format>
@@ -11,6 +11,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -280,6 +281,59 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& 
         Response[Key] = Value;
     }
     return Response;
+}
+
+// Edits sync transforms right after they change the world (spawn, patch), so the anchor's GlobalTransform is current
+// here without a query writing anything.
+core::Result<core::Json> AgentDispatcher::HandleEntityLocalToWorld(const core::Json& Params) {
+    const world::World& WorldRef = TargetRuntime.GetWorld();
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(TargetRuntime.GetWorld(), Params);
+    if (!Resolved) {
+        return core::Fail(Resolved.error());
+    }
+    const auto* Anchor = WorldRef.TryGet<world::GlobalTransformComponent>(*Resolved);
+    if (Anchor == nullptr) {
+        return core::Fail(core::ErrorCode::InvalidData, "the anchor has no Transform, so there is no pose to place by");
+    }
+    // The schema already checked the shape: position 3 numbers, rotation 4.
+    const auto Number = [](const core::Json& Array, usize Index) {
+        return Array[Index].AsF64().value_or(0.0);
+    };
+    const glm::dquat AnchorRotation{Anchor->Rotation};
+    core::Json WorldPoints = core::Json::MakeArray();
+    for (const core::Json& Point : Params["points"].Elements()) {
+        const core::Json& Local = Point["position"];
+        const core::DVec3 LocalPosition{Number(Local, 0), Number(Local, 1), Number(Local, 2)};
+        core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
+        if (const core::Json* Rotation = Point.Find("rotation")) {
+            LocalRotation = core::Quat{
+                static_cast<f32>(Number(*Rotation, 0)),
+                static_cast<f32>(Number(*Rotation, 1)),
+                static_cast<f32>(Number(*Rotation, 2)),
+                static_cast<f32>(Number(*Rotation, 3)),
+            };
+            if (glm::length(LocalRotation) < 1.0e-6f) {
+                return core::Fail(core::ErrorCode::InvalidData, "a point's rotation [w, x, y, z] must not be zero");
+            }
+        }
+        const core::WorldPosition64 Position = Anchor->Position.Translated(AnchorRotation * LocalPosition);
+        const core::Quat Rotation = glm::normalize(Anchor->Rotation * glm::normalize(LocalRotation));
+        WorldPoints.PushBack(
+            core::Json{
+                {"position", {Position.X, Position.Y, Position.Z}},
+                {"rotation", {Rotation.w, Rotation.x, Rotation.y, Rotation.z}},
+            }
+        );
+    }
+    const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(*Resolved);
+    return core::Json{
+        {"anchor",
+         {
+             {"uuid", WorldRef.GetUuid(*Resolved).ToString()},
+             {"name", NameEntry != nullptr ? NameEntry->Name : std::string{}},
+         }},
+        {"points", std::move(WorldPoints)},
+    };
 }
 
 core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Params) {
@@ -591,20 +645,6 @@ core::Result<core::Json> AgentDispatcher::HandleWorldReadMessages(const core::Js
         return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Messages).error()));
     }
     return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
-}
-
-core::Result<core::Json> AgentDispatcher::HandleWorldWriteMessage(const core::Json& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-    AgentParamsReader Reader(Params);
-    const std::string TypeName = Reader.ReadString("type");
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    const core::Json Fields = Params.Contains("fields") ? Params["fields"] : core::Json::MakeObject();
-    if (core::Result<void> Written = WorldRef.WriteMessageJson(TypeName, Fields); !Written) {
-        return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Written).error()));
-    }
-    return core::Json{{"written", true}, {"type", TypeName}};
 }
 
 }  // namespace plana::agent

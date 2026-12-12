@@ -33,8 +33,7 @@ CapturedLog& GetCapturedLog() {
     return Log;
 }
 
-// Records warnings and errors of the running test case. The sink is added per test case (not once per run)
-// because tests may call `Logger::ClearSinks()`.
+// Records warnings and errors of the running test case; the sink is added when it starts and removed when it ends.
 class LogCaptureListener final : public Catch::EventListenerBase {
 public:
     using Catch::EventListenerBase::EventListenerBase;

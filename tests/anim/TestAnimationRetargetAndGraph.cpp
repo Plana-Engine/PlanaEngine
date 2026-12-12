@@ -9,6 +9,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestSystem.h"
@@ -269,7 +270,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
-        World.ClearMessages(plana::world::WaitingMessages::Deliver);
+        World.ClearMessages();
         AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft") {
@@ -522,7 +523,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 10},
         {"method", "entity_inspect"},
-        {"params", {{"name", "VrmHeroine"}}},
+        {"params", {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
     });
     REQUIRE(EntityInspect.Contains("result"));
     CHECK(EntityInspect["result"].Contains("world"));
@@ -811,8 +812,8 @@ TEST_CASE(
     const core::Json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "tuning_inspect"},
-        {"params", {{"domain", "all"}}},
+        {"method", "subsystem_inspect"},
+        {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(AllResponse.Contains("result"));
     CHECK(AllResponse["result"].Contains("ragdoll"));

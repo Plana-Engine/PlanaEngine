@@ -62,7 +62,7 @@ EntityId World::Spawn(std::string_view Name) {
     return SpawnUnchecked(Name, TakeSeededUuid());
 }
 
-EntityId World::SpawnAtRuntime(std::string_view Name, core::Uuid Id) {
+EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey& /*Key*/, std::string_view Name, core::Uuid Id) {
     const EntityId Entity = SpawnWithUuid(Name, Id);
     if (!Entity.IsValid()) {
         return Entity;
@@ -334,21 +334,13 @@ core::Result<core::Json> World::ReadMessagesJson(std::string_view TypeName) cons
     return Found->second->EntriesJson();
 }
 
-core::Result<void> World::WriteMessageJson(std::string_view TypeName, const core::Json& Fields) {
-    const auto Found = MessageQueuesByName.find(std::string(TypeName));
-    if (Found == MessageQueuesByName.end()) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("Unknown message type '{}'", TypeName));
-    }
-    return Found->second->PushJson(Fields);
-}
-
 std::vector<const core::TypeDescriptor*> World::GetMessageTypes() const {
     return SortedDescriptors(MessageQueuesByName);
 }
 
-void World::ClearMessages(WaitingMessages Waiting) noexcept {
+void World::ClearMessages() noexcept {
     for (const auto& [Name, Queue] : MessageQueuesByName) {
-        Queue->StartMessageTick(Waiting);
+        Queue->Clear();
     }
 }
 

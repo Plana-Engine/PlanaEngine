@@ -1579,7 +1579,7 @@ TEST_CASE(
     CHECK(Store.GetParams().Substeps == 3u);
     CHECK(Store.GetParams().Wind.Strength == Catch::Approx(0.33f));
 
-    // 2. Agent JSON-RPC tuning_patch / tuning_inspect go through the TuningDomainRegistry.
+    // 2. Agent JSON-RPC tuning_patch / subsystem_inspect tuning go through the TuningDomainRegistry.
     agent::AgentDispatcher Dispatcher(Engine);
     const u64 RevisionBeforePatch = Store.GetRevision();
     const core::Json GoodPatch = Dispatcher.ExecuteRequest({
@@ -1608,11 +1608,11 @@ TEST_CASE(
     const core::Json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "tuning_inspect"},
-        {"params", {{"domain", "spring_bone"}}},
+        {"method", "subsystem_inspect"},
+        {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(GetResponse.Contains("result"));
-    CHECK(core::ToCompactJsonText(GetResponse["result"]).find("gust_amplitude") != std::string::npos);
+    CHECK(core::ToCompactJsonText(GetResponse["result"]["spring_bone"]).find("gust_amplitude") != std::string::npos);
 
     CHECK(Engine.GetAnimationEngine().Inspect()["spring_bones"]["tuning_revision"] == Store.GetRevision());
 

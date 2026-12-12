@@ -106,12 +106,6 @@ void Logger::RemoveSink(u64 SinkId) {
     });
 }
 
-void Logger::ClearSinks() {
-    auto& State = GetState();
-    std::scoped_lock Lock(State.Mutex);
-    State.Sinks.clear();
-}
-
 void Logger::Log(
     LogLevel Level,
     LogCategory Category,

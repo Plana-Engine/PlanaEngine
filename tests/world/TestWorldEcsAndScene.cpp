@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestSystem.h"
@@ -707,7 +708,7 @@ TEST_CASE(
             {"method", "entity_patch"},
             {"params",
              {
-                 {"name", "GuardrailTestActor"},
+                 {"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "GuardrailTestActor")},
                  {"components",
                   {
                       {"CharacterController", {{"tuning_profile", "third_person"}}},
