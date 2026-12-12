@@ -44,8 +44,8 @@ void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     Out << Text;
 }
 
-// A 16-bit mono 48 kHz WAV header with no samples.
-std::vector<u8> SilentWav() {
+// A 16-bit mono 48 kHz WAV of FrameCount silent frames.
+std::vector<u8> SilentWav(u32 FrameCount = 0u) {
     std::vector<u8> Bytes;
     const auto PutText = [&](std::string_view Text) {
         Bytes.insert(Bytes.end(), Text.begin(), Text.end());
@@ -60,7 +60,7 @@ std::vector<u8> SilentWav() {
         Bytes.push_back(static_cast<u8>(Value >> 8u));
     };
     PutText("RIFF");
-    PutU32(36u);
+    PutU32(36u + (FrameCount * 2u));
     PutText("WAVEfmt ");
     PutU32(16u);
     PutU16(1u);
@@ -70,7 +70,8 @@ std::vector<u8> SilentWav() {
     PutU16(2u);
     PutU16(16u);
     PutText("data");
-    PutU32(0u);
+    PutU32(FrameCount * 2u);
+    Bytes.resize(Bytes.size() + (usize{FrameCount} * 2u), 0u);
     return Bytes;
 }
 
@@ -205,6 +206,32 @@ TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") 
         cooker::CookAudioFile((Temporary.Path / "bad.wav").string(), Out);
     REQUIRE_FALSE(Bad);
     CHECK(Bad.error().Message.find("bad.wav: ") != std::string::npos);
+}
+
+TEST_CASE("A cook names the cooked file or manifest it cannot write", "[cooker][audio]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_write");
+    const std::vector<u8> Wav = SilentWav(480u);
+    const std::filesystem::path Source = Temporary.Path / "tone.wav";
+    WriteFile(Source, std::string_view(reinterpret_cast<const char*>(Wav.data()), Wav.size()));
+
+    // The output directory is a file, so the cooked file has no folder to go in.
+    const std::filesystem::path FileNotFolder = Temporary.Path / "not_a_folder";
+    WriteFile(FileNotFolder, "x");
+    CheckFails(
+        cooker::CookAudioFile(Source.string(), FileNotFolder.string()),
+        core::ErrorCode::IoFailed,
+        "failed writing cooked file"
+    );
+
+    // A folder with a file in it, named like the manifest, cannot be replaced by the manifest.
+    const std::filesystem::path Cooked = Temporary.Path / "cooked";
+    std::filesystem::create_directories(Cooked / "asset_manifest.json");
+    WriteFile(Cooked / "asset_manifest.json" / "keep.txt", "x");
+    CheckFails(
+        cooker::CookAudioFile(Source.string(), Cooked.string()),
+        core::ErrorCode::IoFailed,
+        "failed writing manifest"
+    );
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {
