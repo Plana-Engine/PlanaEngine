@@ -151,7 +151,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     // Bindings are data-driven: a live JSON patch of the "FreeCamera" context rebinds fly_up with no rebuild.
     plana::core::Json Contexts = EngineRuntime.GetWorld().TuningToJson("input_bindings")["contexts"];
     Contexts["FreeCamera"]["actions"]["fly_up"] = plana::test::ParseJsonText(R"(["KeyR"])");
-    REQUIRE(EngineRuntime.PatchTuning("input_bindings", plana::core::Json{{"contexts", std::move(Contexts)}}));
+    const plana::core::Json FlyUpPatch{{"contexts", std::move(Contexts)}};
+    REQUIRE(EngineRuntime.PatchTuning("input_bindings", FlyUpPatch));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyR}) > 1e-4);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);

@@ -88,10 +88,8 @@ TEST_CASE(
     // input_bindings.json would hold them. "contexts" is written whole, so the patch keeps the engine's contexts.
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings")["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
-    REQUIRE(Engine.PatchTuning(
-        "input_bindings",
-        core::Json{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}}
-    ));
+    const core::Json DialoguePatch{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}};
+    REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
 
     // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");

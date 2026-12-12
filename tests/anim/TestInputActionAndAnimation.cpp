@@ -36,11 +36,11 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     // The shipped bindings file: its values over the defaults, as the input_bindings tuning domain loads it.
     std::string BindingsText;
     REQUIRE(Vfs.ReadText("engine://config/input_bindings.json", BindingsText));
-    const std::optional<core::Json> BindingsFile = core::Json::Parse(BindingsText);
-    REQUIRE(BindingsFile.has_value());
+    const core::Json BindingsFile = core::Json::Parse(BindingsText).value_or(core::Json());
+    REQUIRE(BindingsFile.IsObject());
     const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();
     platform::InputBindingsParams Bindings{};
-    REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, (*BindingsFile)["values"]));
+    REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, BindingsFile["values"]));
     CHECK(Bindings.ActiveContext == "Default"_id);
     u64 Revision = 1;
     platform::InputActionMap ActionMap;
