@@ -28,8 +28,9 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
             }
             const f32 ArrowLength = 2.0f * Radius + 0.3f;
             const f32 HeadLength = 0.2f;
-            const core::WorldPosition64 Tip = Start.Position.Translated(Forward * ArrowLength);
-            Debug.AddLine(Start.Position, Tip, Color);
+            const core::WorldPosition64 Middle = Bottom.Translated(core::Axis::Up * (0.5f * CylinderHeight));
+            const core::WorldPosition64 Tip = Middle.Translated(Forward * ArrowLength);
+            Debug.AddLine(Middle, Tip, Color);
             Debug.AddLine(Tip, Tip.Translated((Right - Forward) * HeadLength), Color);
             Debug.AddLine(Tip, Tip.Translated((-Right - Forward) * HeadLength), Color);
         }
