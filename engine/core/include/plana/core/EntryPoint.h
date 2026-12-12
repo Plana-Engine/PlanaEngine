@@ -26,10 +26,10 @@ inline void WriteEntryPointFatal(std::string_view Name, const char* What, std::F
 // Runs a process entry point's body (a tool's main, launch::RunGame, cli::RunMain) and returns its exit code.
 // Engine code never throws on purpose (AGENTS exception-boundary), so an exception escaping Body comes from the
 // standard library or a third-party call; it becomes one [FATAL][Name] line on stderr and exit code 1.
-template <typename BodyFn>
-[[nodiscard]] i32 RunEntryPoint(std::string_view Name, BodyFn&& Body) noexcept {
+template <typename BodyFunction>
+[[nodiscard]] i32 RunEntryPoint(std::string_view Name, BodyFunction&& Body) noexcept {
     try {
-        return std::forward<BodyFn>(Body)();
+        return std::forward<BodyFunction>(Body)();
     } catch (const std::exception& Ex) {
         WriteEntryPointFatal(Name, Ex.what(), stderr);
     } catch (...) {
