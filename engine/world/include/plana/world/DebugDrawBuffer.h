@@ -77,6 +77,28 @@ public:
         u32 DurationFrames = 1
     );
 
+    // A capsule standing along Rotation's up: a ring and a dome at each end, joined by eight lines.
+    // CylinderHalfHeight leaves the round ends out, like physics' capsules.
+    void AddWireCapsule(
+        const core::WorldPosition64& Center,
+        f32 Radius,
+        f32 CylinderHalfHeight,
+        const core::Quat& Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        const core::Vec4& Color = core::Vec4{0.25f, 0.75f, 1.0f, 1.0f},
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
+
+    // A line from Start to End with four head strokes around it, so it reads as an arrow from every side.
+    void AddArrow(
+        const core::WorldPosition64& Start,
+        const core::WorldPosition64& End,
+        f32 HeadLength,
+        const core::Vec4& Color = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f},
+        bool DepthTest = true,
+        u32 DurationFrames = 1
+    );
+
     void AddWorldAxes(
         const core::WorldPosition64& Origin,
         f32 AxisLength = 1.0f,

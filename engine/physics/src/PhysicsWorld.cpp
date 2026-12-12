@@ -1661,6 +1661,10 @@ void PhysicsWorld::EmitDebugDraw(
                     case ColliderShapeKind::Cylinder: {
                         const f32 Rad = Collider->Radius * std::max(AbsoluteScale.x, AbsoluteScale.z);
                         const f32 HalfH = Collider->HalfHeight * AbsoluteScale.y;
+                        if (Collider->Shape == ColliderShapeKind::Capsule) {
+                            OutDebugDraw.AddWireCapsule(ShapeCenter, Rad, HalfH, ShapeRotation, WireColor);
+                            break;
+                        }
                         const core::Vec3 UpAxis = ShapeRotation * core::Vec3{0.0f, 1.0f, 0.0f};
                         const core::Vec3 RightAxis = ShapeRotation * core::Vec3{1.0f, 0.0f, 0.0f};
                         const core::Vec3 ForwardAxis = ShapeRotation * core::Vec3{0.0f, 0.0f, 1.0f};
@@ -1676,10 +1680,6 @@ void PhysicsWorld::EmitDebugDraw(
                             .AddLine(Top.Translated(ForwardAxis * Rad), Bot.Translated(ForwardAxis * Rad), WireColor);
                         OutDebugDraw
                             .AddLine(Top.Translated(-ForwardAxis * Rad), Bot.Translated(-ForwardAxis * Rad), WireColor);
-                        if (Collider->Shape == ColliderShapeKind::Capsule) {
-                            OutDebugDraw.AddWireSphere(Top, Rad, WireColor, 10, true, 1);
-                            OutDebugDraw.AddWireSphere(Bot, Rad, WireColor, 10, true, 1);
-                        }
                         break;
                     }
                     case ColliderShapeKind::Box:

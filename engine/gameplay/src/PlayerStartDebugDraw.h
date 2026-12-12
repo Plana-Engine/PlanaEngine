@@ -15,7 +15,7 @@ using PlayerStartDebugDrawWorld = world::SystemWorld<
 
 // gameplay.player_start_debug_draw (Extract), with world::DebugDrawParams::PlayerStarts on: each PlayerStart as the
 // capsule a character starting there fills (the character tuning's default profile), standing on the start's
-// position, and an arrow from its middle toward its facing.
+// position, and an arrow from its front toward its facing.
 void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World);
 
 }  // namespace plana::gameplay
