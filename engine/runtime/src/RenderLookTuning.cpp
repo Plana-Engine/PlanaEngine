@@ -541,16 +541,18 @@ void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) 
 }
 
 // ------------------------------------------------------------------------------------------------
-// EnvironmentTuningParams
+// FogComponent
 // ------------------------------------------------------------------------------------------------
 
-const core::TypeDescriptor& EnvironmentTuningParams::DescribeType() {
-    using Self = EnvironmentTuningParams;
+const core::TypeDescriptor& FogComponent::DescribeType() {
+    using Self = FogComponent;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "EnvironmentTuningParams",
-            "Volumetric fog: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
+            "Fog",
+            "Volumetric fog of the scene: froxel in-scatter (sun + clustered local lights), height fog, spot beams."
         )
+            .Requires<world::EnvironmentComponent>()
+            .MarkRootOnly()
             .Field("FogEnabled", &Self::FogEnabled)
             .Field("FogDensity", &Self::FogDensity)
             .Range(0.0, 10.0)
@@ -590,13 +592,7 @@ const core::TypeDescriptor& EnvironmentTuningParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<void> EnvironmentTuningParams::Validate(const EnvironmentTuningParams& Params) {
-    // Every bound is a single-field .Range declaration above; no relations between fields to check.
-    (void)Params;
-    return {};
-}
-
-void EnvironmentTuningParams::ApplyTo(render::RenderVolumetricSettings& Settings) const {
+void FogComponent::ApplyTo(render::RenderVolumetricSettings& Settings) const {
     Settings.Enabled = FogEnabled && (FogDensity > 0.0f || HeightFogDensity > 0.0f);
     Settings.Density = FogDensity;
     Settings.HeightDensity = HeightFogDensity;
@@ -766,5 +762,3 @@ core::Json RenderLookLutCache::Inspect() const {
 }  // namespace plana::runtime
 
 template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonTuningParams>>;
-template class plana::world::ProfileTuningStore<
-    plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;

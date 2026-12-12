@@ -1078,8 +1078,6 @@ TEST_CASE(
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "toon.json") {
                 CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "environment.json") {
-                CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "input_actions.json") {
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

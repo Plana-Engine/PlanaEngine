@@ -1243,12 +1243,14 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
     bool FoundEnvironment = false;
     core::StringId ToonProfileName;
-    core::StringId FogProfileName;
-    Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId /*Entity*/,
+    FogComponent Fog{};
+    Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId Entity,
                                                               const world::EnvironmentComponent& Environment) {
         if (!FoundEnvironment) {
             ToonProfileName = Environment.ToonProfile;
-            FogProfileName = Environment.FogProfile;
+            if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(Entity)) {
+                Fog = *EntityFog;
+            }
             Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
             Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
             Scene.Environment.GroundColor = Environment.GroundColor;
@@ -1264,8 +1266,8 @@ render::RenderScene ExtractRenderScene(RenderExtractWorld World, const RenderExt
     CameraPostProcess.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.Stats.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
-    // Volumetric fog ("environment" tuning domain).
-    From.EnvironmentTuning.GetProfile(FogProfileName).ApplyTo(Scene.Volumetrics);
+    // Volumetric fog: the environment entity's FogComponent (none = off).
+    Fog.ApplyTo(Scene.Volumetrics);
 
     render::MotionHistoryCache& Motion = Extractor.MotionHistory;
     Motion.BeginExtraction();

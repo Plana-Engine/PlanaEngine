@@ -1,9 +1,9 @@
 #pragma once
 
 // Per-frame look settings the renderer reads from RenderScene (tone mapping, post-processing, toon shading,
-// local light and volumetric fog settings). The runtime fills them from the tuning domains each frame: engine-wide
-// render settings and budgets ("render", runtime::RenderTuningParams), the scene's look profiles ("toon",
-// "environment") and the camera's post-processing (runtime::PostProcessComponent). Nothing else writes them.
+// local light and volumetric fog settings). The runtime fills them each frame from the engine-wide render settings
+// and budgets ("render", runtime::RenderTuningParams), the scene's toon look profile ("toon"), its fog
+// (runtime::FogComponent) and the camera's post-processing (runtime::PostProcessComponent). Nothing else writes them.
 
 #include <array>
 #include <memory>
@@ -325,8 +325,8 @@ enum class SpotBeamMethod : u8 {
     Analytic = 1,
 };
 
-// Volumetric fog and light scattering ("environment" tuning domain, picked by
-// world::EnvironmentComponent::FogProfile). Disabled = no volumetric passes run.
+// Volumetric fog and light scattering (runtime::FogComponent on the scene's environment entity). Disabled = no
+// volumetric passes run.
 struct RenderVolumetricSettings {
     bool Enabled = false;
     // Uniform extinction per meter plus an exponential height layer: HeightDensity * exp(-(y - HeightBaseY) *

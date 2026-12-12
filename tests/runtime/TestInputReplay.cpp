@@ -18,6 +18,7 @@
 #include "TestTemporaryPath.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -407,6 +408,48 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
     }
 }
 
+TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    const auto Distance = [&Engine] {
+        return Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM;
+    };
+    const f32 StartDistance = Distance();
+
+    PlayScript(Engine, 10);
+    REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 12.0}}));
+    PlayScript(Engine, 10);
+    core::Result<core::Json> Built = Engine.BuildInputRecording();
+    REQUIRE(Built);
+    const core::Json Recording = *std::move(Built);
+    REQUIRE(Recording["tuning_changes"].Size() == 1u);
+    CHECK(Recording["tuning_changes"][0]["tick"] == 10u);
+
+    REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", StartDistance + 30.0}}));
+    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    // The replay starts from the recorded values and makes the change when it reaches its tick.
+    CHECK(Distance() == StartDistance);
+    for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
+        REQUIRE(Engine.StepFrame());
+        const u64 NextTick = Engine.InspectReplay()["tick"].AsU64().value_or(0);
+        INFO("next replay tick " << NextTick);
+        if (NextTick <= 10u) {
+            CHECK(Distance() == StartDistance);
+        } else {
+            CHECK(Distance() == StartDistance + 12.0f);
+        }
+    }
+    CHECK_FALSE(Engine.IsReplayActive());
+    CHECK(Distance() == StartDistance + 12.0f);
+
+    // A recording whose tuning_changes is not a list is refused.
+    core::Json Broken = Recording;
+    Broken["tuning_changes"] = "none";
+    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("tuning_changes") != std::string::npos);
+}
+
 TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[runtime][replay]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     test::ThirdPersonSampleSession Session(false);
@@ -422,10 +465,12 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
     const core::Json& Changes = Recording["unrepeated_changes"];
-    REQUIRE(Changes.Size() == 2u);
+    REQUIRE(Changes.Size() == 1u);
     CHECK(Changes[0]["change"] == "scene_edit");
-    CHECK(Changes[1]["change"] == "tuning:animation");
     CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
+    // A tuning change is kept to be made again, not listed as unrepeated.
+    REQUIRE(Recording["tuning_changes"].Size() == 1u);
+    CHECK(Recording["tuning_changes"][0]["domain"] == "animation");
 
     core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);
     REQUIRE(Started);

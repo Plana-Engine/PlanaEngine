@@ -65,7 +65,6 @@ public:
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
         const ToonTuningStore& ToonTuning;
-        const EnvironmentTuningStore& EnvironmentTuning;
         // Runtime::SetMaterialOverrides; replaced, never mutated in place.
         const std::shared_ptr<const render::MaterialOverrideMap>& MaterialOverrides;
         const bool& FreeCameraEnabled;
@@ -136,6 +135,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DirectionalLightComponent,
         world::DirectionalLightRuntimeComponent,
         world::EnvironmentComponent,
+        FogComponent,
         world::PointLightComponent,
         world::SpotLightComponent,
         world::DecalComponent,

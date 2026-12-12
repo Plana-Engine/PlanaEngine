@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -63,9 +64,14 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     render::ImageRgba8 Hazy{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Hazy, true));
 
-    Engine.GetWorld().Each<world::EnvironmentComponent>([](world::EntityId, world::EnvironmentComponent& Environment) {
-        Environment.FogProfile = {};
+    std::vector<world::EntityId> Hazed;
+    Engine.GetWorld().Each<runtime::FogComponent>([&](world::EntityId Entity, const runtime::FogComponent&) {
+        Hazed.push_back(Entity);
     });
+    REQUIRE_FALSE(Hazed.empty());
+    for (const world::EntityId Entity : Hazed) {
+        REQUIRE(Engine.GetWorld().Remove<runtime::FogComponent>(Entity));
+    }
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     CHECK(TargetRenderer->GetLastFrameStats().VolumetricFroxels == 0u);
     render::ImageRgba8 Clear{};
