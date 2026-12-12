@@ -62,7 +62,8 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
         return Sum / static_cast<double>(PixelCount * 3u);
     };
 
-    REQUIRE(Engine.PatchTuning("render", 
+    REQUIRE(Engine.PatchTuning(
+        "render",
         plana::core::Json{
             {"tone_mapper", "Aces"},
             {"anti_aliasing", "None"},
@@ -95,7 +96,8 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     REQUIRE(std::abs(MeanNone - MeanFxaa) < 2.0);
     REQUIRE(std::abs(MeanNone - MeanTaa) < 2.0);
 
-    REQUIRE(Engine.PatchTuning("render", 
+    REQUIRE(Engine.PatchTuning(
+        "render",
         plana::core::Json{
             {"tone_mapper", "Agx"},
             {"visualization_mode", "WorldNormal"},
@@ -103,7 +105,8 @@ TEST_CASE("GlTF 2.0 Bindless PBR, Split-Sum IBL, 4-Cascade CSM, and PostFX", "[r
     ));
     REQUIRE(Engine.StepFrames(2) == 2);
 
-    REQUIRE(Engine.PatchTuning("render", 
+    REQUIRE(Engine.PatchTuning(
+        "render",
         plana::core::Json{
             {"tone_mapper", "Neutral"},
             {"anti_aliasing", "None"},

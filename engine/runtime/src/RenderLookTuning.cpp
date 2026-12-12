@@ -777,4 +777,3 @@ template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessTuningParams>>;
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;
-

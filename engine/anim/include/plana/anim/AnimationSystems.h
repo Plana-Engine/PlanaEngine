@@ -17,8 +17,8 @@ class AnimationEngine;
 // skeletons of active ragdolls, AnimationEngine::ApplyRagdollWorldPoses), then one per AnimationStage
 // (AnimationEngine.h says what each does), all in the Animation stage; the runtime's stage table orders them, and
 // world. sync_animated_transforms after them gives bone socket children their world poses. They also use the
-// AssetManager and JobSystem services the runtime puts in the World and the animation tuning (AnimationTuningParams). Puts Animation in TargetWorld as an
-// engine service; Animation must outlive TargetWorld's use of it.
+// AssetManager and JobSystem services the runtime puts in the World and the animation tuning (AnimationTuningParams).
+// Puts Animation in TargetWorld as an engine service; Animation must outlive TargetWorld's use of it.
 [[nodiscard]] core::Result<void> AddAnimationSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,

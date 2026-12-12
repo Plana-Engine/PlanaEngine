@@ -27,6 +27,7 @@
 #include "plana/agent/AgentUndoJournal.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -40,7 +41,6 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/anim/AnimationTuning.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 

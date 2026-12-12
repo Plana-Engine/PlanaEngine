@@ -12,10 +12,10 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EngineService.h"
-#include "plana/world/TuningResource.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorldFwd.h"
 #include "plana/world/Time.h"
+#include "plana/world/TuningResource.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -206,10 +206,13 @@ public:
     }
 
     // --- Resources and engine services ---
-    // A World resource (FixedTime, a game resource, a tuning resource) or engine service (PhysicsWorld, the World's DebugDrawBuffer) the
-    // view declares.
+    // A World resource (FixedTime, a game resource, a tuning resource) or engine service (PhysicsWorld, the World's
+    // DebugDrawBuffer) the view declares.
     template <typename ResourceType>
-        requires((NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) && CanRead<ResourceType>)
+        requires(
+            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            CanRead<ResourceType>
+        )
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
         if constexpr (std::is_same_v<ResourceType, DebugDrawBuffer>) {
             return Target->GetDebugDraw();
@@ -221,7 +224,10 @@ public:
     }
     // The same, or nullptr while the World has none (a resource set only sometimes, like ActiveCamera).
     template <typename ResourceType>
-        requires((NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) && CanRead<ResourceType>)
+        requires(
+            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            CanRead<ResourceType>
+        )
     [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
     TryGetResource() const noexcept {
         return Target->template TryGetResource<ResourceType>();

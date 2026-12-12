@@ -544,7 +544,7 @@ public:
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
     // Hands a copy of the values to Edit and keeps it when Edit returns true (DevTools fields of the domain).
-    bool EditTuning(std::string_view Name, const std::function<bool(void*)>& Edit);
+    [[nodiscard]] bool EditTuning(std::string_view Name, const std::function<bool(void*)>& Edit);
     // The values as JSON (field keys), filtered by RequiredFlag; null for an unknown name.
     [[nodiscard]] core::Json TuningToJson(
         std::string_view Name,

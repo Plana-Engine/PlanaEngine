@@ -25,8 +25,8 @@ class World;
 //       static const core::TypeDescriptor& DescribeType();
 //   };
 template <typename TuningType>
-concept TuningResource = std::is_class_v<TuningType> && std::default_initializable<TuningType> &&
-    std::copyable<TuningType> && requires {
+concept TuningResource =
+    std::is_class_v<TuningType> && std::default_initializable<TuningType> && std::copyable<TuningType> && requires {
         { TuningType::TuningName } -> std::convertible_to<std::string_view>;
         { TuningType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };

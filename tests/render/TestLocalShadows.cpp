@@ -195,7 +195,11 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     REQUIRE(Engine.PatchTuning(
         "render",
-        core::Json{{"local_shadow_atlas_resolution", 1024}, {"sun_shadow_map_resolution", 1024}, {"local_shadow_max_lights", 2}}
+        core::Json{
+            {"local_shadow_atlas_resolution", 1024},
+            {"sun_shadow_map_resolution", 1024},
+            {"local_shadow_max_lights", 2}
+        }
     ));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 1024u);

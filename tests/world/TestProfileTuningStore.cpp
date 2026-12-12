@@ -164,7 +164,9 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
             return Target.GetTuning<AnimationTuningParams>().LodHalfRateDistanceM;
         };
 
-        REQUIRE(Domain->FromJsonFunction(Json{{"schema_version", 1}, {"values", {{"lod_half_rate_distance_m", 10.0}}}}));
+        REQUIRE(
+            Domain->FromJsonFunction(Json{{"schema_version", 1}, {"values", {{"lod_half_rate_distance_m", 10.0}}}})
+        );
         CHECK(Distance() == Approx(10.0f));
         CHECK_FALSE(Domain->FromJsonFunction(Json::MakeArray()));
         CHECK_FALSE(Domain->FromJsonFunction(Json{{"schema_version", 2}}));

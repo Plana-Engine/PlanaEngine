@@ -4,8 +4,8 @@
 
 #include "AnimationWriteKey.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/world/ActiveCamera.h"
 #include "plana/anim/AnimationTuning.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -52,8 +52,9 @@ using PrepareSystemWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<AnimationExternalDriveRequest, AnimationActionRequest, AnimationUpperBodyActionRequest>>;
 
-// The viewer (the active camera) and the animation tuning's LOD distances, then AnimationEngine::Prepare. The last tick's
-// root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its own.
+// The viewer (the active camera) and the animation tuning's LOD distances, then AnimationEngine::Prepare. The last
+// tick's root motion was handed to physics earlier this tick (runtime.root_motion_handoff), so this tick gathers its
+// own.
 void Prepare(PrepareSystemWorld& World) {
     World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
         Run.PendingRootMotion = RootMotionDelta{};

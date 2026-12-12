@@ -6,8 +6,8 @@
 
 namespace plana::runtime {
 
-// The runtime's toon look store as an engine service (plana/world/EngineService.h), for the runtime systems that read them:
-// a system declares one in its view's Reads<>. Runtime sets them at Initialize (RuntimeSystems.cpp).
+// The runtime's toon look store as an engine service (plana/world/EngineService.h), for the runtime systems that read
+// them: a system declares one in its view's Reads<>. Runtime sets them at Initialize (RuntimeSystems.cpp).
 struct ToonTuningService {
     static constexpr std::string_view ServiceName = "ToonTuning";
     const ToonTuningStore* Store = nullptr;

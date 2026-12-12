@@ -51,7 +51,11 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
 
     const world::TuningDomainEntry* Render = Engine.GetTuningDomainRegistry().Find("render");
     REQUIRE(Render != nullptr);
-    CheckFails(Render->LoadFromFileFunction(Vfs, "engine://config/missing.json"), core::ErrorCode::NotFound, "not found");
+    CheckFails(
+        Render->LoadFromFileFunction(Vfs, "engine://config/missing.json"),
+        core::ErrorCode::NotFound,
+        "not found"
+    );
     REQUIRE(Vfs.WriteTextAtomic("engine://config/broken.json", "{"));
     CheckFails(Render->LoadFromFileFunction(Vfs, "engine://config/broken.json"), core::ErrorCode::InvalidData, "JSON");
 

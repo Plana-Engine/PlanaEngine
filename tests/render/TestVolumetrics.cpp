@@ -340,28 +340,30 @@ TEST_CASE("Camera cut: the frame after a cut does not depend on the view before 
 
     // Renders HistoryFrames frames from HistoryView (TAA, froxel fog history and auto exposure all accumulate),
     // moves to CutView (a hard cut when Cut is set) and captures the next frame.
-    const auto RenderAfter =
-        [&](const core::WorldPosition64& HistoryView, bool Cut, render::ImageRgba8& OutImage, u64& OutCuts) {
-            runtime::Runtime Engine;
-            if (!Engine.Initialize(MakeConfig())) {
-                return false;
-            }
-            REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}, {"auto_exposure_enabled", true}}));
-            SetFogProfile(Engine, "stage_haze");
-            PlaceCamera(Engine, HistoryView, false);
-            REQUIRE(Engine.StepFrames(2) == 2ULL);
-            render::ImageRgba8 Image{};
-            for (u32 Frame = 0; Frame < 20u; ++Frame) {
-                REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-            }
-            PlaceCamera(Engine, CutView, Cut);
-            REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
-            const render::Renderer* TargetRenderer = Engine.GetRenderer();
-            REQUIRE(TargetRenderer != nullptr);
-            OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
-            Engine.Shutdown();
-            return true;
-        };
+    const auto RenderAfter = [&](const core::WorldPosition64& HistoryView,
+                                 bool Cut,
+                                 render::ImageRgba8& OutImage,
+                                 u64& OutCuts) {
+        runtime::Runtime Engine;
+        if (!Engine.Initialize(MakeConfig())) {
+            return false;
+        }
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}, {"auto_exposure_enabled", true}}));
+        SetFogProfile(Engine, "stage_haze");
+        PlaceCamera(Engine, HistoryView, false);
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        for (u32 Frame = 0; Frame < 20u; ++Frame) {
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        }
+        PlaceCamera(Engine, CutView, Cut);
+        REQUIRE(Engine.RenderAndCaptureOffscreen(OutImage, true));
+        const render::Renderer* TargetRenderer = Engine.GetRenderer();
+        REQUIRE(TargetRenderer != nullptr);
+        OutCuts = TargetRenderer->Inspect()["camera_cuts"].AsU64().value_or(0);
+        Engine.Shutdown();
+        return true;
+    };
 
     render::ImageRgba8 CutFromElsewhere{};
     u64 Cuts = 0;

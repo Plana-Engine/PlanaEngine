@@ -21,8 +21,8 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/RenderLookTuning.h"
-#include "plana/world/World.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
 
 // Visualization modes (ARCHITECTURE 3.2 "Visualization mode"): "render" Tuning `visualization_mode` picks what the
 // viewport shows; DevTools View menu and the agent `render_capture` `visualization_mode` parameter both set it.
@@ -164,7 +164,9 @@ TEST_CASE(
         )
     );
     CHECK(Result["visualization_mode"] == "Wireframe");
-    CHECK(Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit);
+    CHECK(
+        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+    );
     std::string MetadataText;
     REQUIRE(render::ReadPngCaptureMetadata(*Result["output_path"].AsString(), MetadataText));
     CHECK(plana::test::ParseJsonText(MetadataText)["tuning"]["render"]["visualization_mode"] == "Wireframe");
@@ -180,7 +182,9 @@ TEST_CASE(
         )
     );
     CHECK(Error.find("LightComplexity") != std::string::npos);
-    CHECK(Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit);
+    CHECK(
+        Engine.GetWorld().GetTuning<runtime::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Lit
+    );
 
     const rhi::ValidationStats Validation = TargetRenderer->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

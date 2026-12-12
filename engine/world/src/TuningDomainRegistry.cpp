@@ -154,10 +154,8 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
         Entry.PatchFromJsonFunction = [&TargetWorld, Name](const core::Json& FieldPatch, std::string_view) {
             return TargetWorld.PatchTuning(Name, FieldPatch);
         };
-        Entry.LoadFromFileFunction = [&TargetWorld, Name](
-                                         const platform::VirtualFileSystem& Vfs,
-                                         std::string_view Path
-                                     ) -> core::Result<void> {
+        Entry.LoadFromFileFunction =
+            [&TargetWorld, Name](const platform::VirtualFileSystem& Vfs, std::string_view Path) -> core::Result<void> {
             std::string RawText;
             if (!Vfs.ReadText(Path, RawText)) {
                 return core::Fail(core::ErrorCode::NotFound, std::format("tuning file not found: '{}'", Path));
@@ -182,10 +180,10 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
             return TuningFileJson(TargetWorld, Name);
         };
         Entry.ProfileTypeDescriptor = Slot.Descriptor;
-        Entry.EditProfileFunction =
-            [&TargetWorld, Name](std::string_view, const std::function<bool(void*)>& EditCallback) {
-                return TargetWorld.EditTuning(Name, EditCallback);
-            };
+        Entry.EditProfileFunction = [&TargetWorld,
+                                     Name](std::string_view, const std::function<bool(void*)>& EditCallback) {
+            return TargetWorld.EditTuning(Name, EditCallback);
+        };
         Registry.RegisterDomain(std::move(Entry));
     }
 }
