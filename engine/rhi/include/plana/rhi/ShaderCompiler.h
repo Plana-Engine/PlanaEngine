@@ -1,11 +1,13 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/RhiTypes.h"
 
@@ -26,6 +28,8 @@ struct ReflectedStructField {
     std::string Name;
     u32 OffsetBytes = 0;
     u32 SizeBytes = 0;
+
+    [[nodiscard]] bool operator==(const ReflectedStructField&) const = default;
 };
 
 struct ReflectedBinding {
@@ -38,6 +42,8 @@ struct ReflectedBinding {
     // compare it with the C++ mirror struct. Empty for every other binding.
     u32 ElementStrideBytes = 0;
     std::vector<ReflectedStructField> ElementFields;
+
+    [[nodiscard]] bool operator==(const ReflectedBinding&) const = default;
 };
 
 struct ReflectedVertexInput {
@@ -46,6 +52,8 @@ struct ReflectedVertexInput {
     u32 SemanticIndex = 0;
     u32 Location = 0;
     u32 ScalarCount = 0;
+
+    [[nodiscard]] bool operator==(const ReflectedVertexInput&) const = default;
 };
 
 struct ShaderReflection {
@@ -58,7 +66,11 @@ struct ShaderReflection {
     std::vector<ReflectedVertexInput> VertexInputs;
     std::array<u32, 3> ThreadGroupSize{1, 1, 1};
 
+    [[nodiscard]] bool operator==(const ShaderReflection&) const = default;
+
+    // Every field, so FromJson(ToJson()) equals the reflection (the shader cache stores it this way).
     [[nodiscard]] core::Json ToJson() const;
+    [[nodiscard]] static core::Result<ShaderReflection> FromJson(const core::Json& Json);
 };
 
 struct ShaderCompileRequest {
@@ -77,6 +89,14 @@ struct CompiledShaderBlob {
     std::string Diagnostics;
 };
 
+struct ShaderCompilerConfig {
+    // Folder that keeps compiled shaders (SPIR-V and reflection) between runs, one file per module, entry point and
+    // stage. A kept result is used only while every source file its compile read (the module and each file it
+    // imports or includes) has the same contents and the Slang build is the same, so it never differs from a fresh
+    // compile. Empty: every Compile runs Slang.
+    std::filesystem::path CacheDirectory;
+};
+
 // Slang -> SPIR-V shader compiler & reflection extractor.
 // Slang SDK headers are strictly isolated inside ShaderCompiler.cpp.
 class ShaderCompiler {
@@ -87,7 +107,7 @@ public:
     ShaderCompiler(const ShaderCompiler&) = delete;
     ShaderCompiler& operator=(const ShaderCompiler&) = delete;
 
-    [[nodiscard]] bool Initialize();
+    [[nodiscard]] bool Initialize(const ShaderCompilerConfig& Config);
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
