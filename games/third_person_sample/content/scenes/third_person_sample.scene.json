@@ -13,6 +13,9 @@
         "Exposure": {
           "ev100": 14.5
         },
+        "PostProcess": {
+          "exposure_compensation_ev": 1.0
+        },
         "Projection": {
           "far_plane_m": 600.0,
           "fov_y_deg": 58.0,
@@ -48,7 +51,6 @@
         },
         "Environment": {
           "ground_color": [0.16, 0.15, 0.14],
-          "post_process_profile": "outdoor_day",
           "sky_horizon_color": [0.7, 0.84, 1.0],
           "sky_luminance_nits": 17000.0,
           "sky_zenith_color": [0.18, 0.42, 0.9]

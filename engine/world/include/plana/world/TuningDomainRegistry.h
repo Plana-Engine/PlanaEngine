@@ -25,8 +25,11 @@ class World;
 struct TuningDomainEntry {
     // The domain's one name, snake_case: the agent's tuning domain key, the DevTools header and the config file stem.
     std::string Name;
-    // Set by RegisterDomain from Name: engine://config/<Name>.json. Leave it empty.
+    // Set by RegisterDomain from Name: engine://config/<Name>.json (game://config/<Name>.json when GameOwned). Leave it
+    // empty.
     std::string ConfigPath;
+    // A game module's tuning resource (TuningSlot::GameOwned).
+    bool GameOwned = false;
     bool DefaultExpanded = false;
     // true: the domain holds named profiles and PatchFromJsonFunction takes a profile name. false: a profile name in a
     // patch is an error.

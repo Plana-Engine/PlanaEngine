@@ -27,7 +27,7 @@ void TuningDomainRegistry::RegisterDomain(TuningDomainEntry Entry) {
         Entry.Name
     );
     PLANA_VERIFY(Entry.ConfigPath.empty(), "Tuning domain '{}' sets ConfigPath; RegisterDomain derives it", Entry.Name);
-    Entry.ConfigPath = std::format("engine://config/{}.json", Entry.Name);
+    Entry.ConfigPath = std::format("{}://config/{}.json", Entry.GameOwned ? "game" : "engine", Entry.Name);
     const auto It = NameToIndex.find(Entry.Name);
     if (It != NameToIndex.end()) {
         Entries[It->second] = std::move(Entry);
@@ -140,6 +140,7 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
         const std::string Name(Slot.Name);
         TuningDomainEntry Entry{};
         Entry.Name = Name;
+        Entry.GameOwned = Slot.GameOwned;
         Entry.DefaultExpanded = true;
         Entry.InspectFunction = [&TargetWorld, Name]() {
             const TuningSlot* const Found = TargetWorld.FindTuning(Name);

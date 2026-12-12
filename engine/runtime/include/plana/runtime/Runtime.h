@@ -54,7 +54,6 @@ class PhysicsWorld;
 namespace plana::gameplay {
 class CameraRigEngine;
 class IGameModule;
-struct GameModuleContext;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -433,8 +432,6 @@ public:
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
-    [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
-    [[nodiscard]] const PostProcessTuningStore& GetPostProcessTuning() const noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
@@ -502,7 +499,6 @@ private:
         bool AssetsUp = false;
         bool PhysicsUp = false;
         bool AudioUp = false;
-        bool GameModuleUp = false;
         bool PlatformUp = false;
     };
     void RollBackInitialize(const InitializationRollback& Rollback);
@@ -515,7 +511,6 @@ private:
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     // Registers the renderer's .slang sources with ShaderWatcher when shader Hot Reload is enabled.
     void WatchShaderSources();
-    [[nodiscard]] gameplay::GameModuleContext MakeGameContext() noexcept;
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     // StepFrame's parts, in the order it runs them (RuntimeFrame.cpp, which defines these types).

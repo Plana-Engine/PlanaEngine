@@ -96,29 +96,28 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
     TargetRenderer.Shutdown();
 }
 
-TEST_CASE("Post-process profiles validate and apply motion blur settings", "[render][runtime][motionblur]") {
-    runtime::PostProcessTuningStore Post;
-    REQUIRE(Post.FromJson(
+TEST_CASE("The PostProcess component validates and applies motion blur settings", "[render][runtime][motionblur]") {
+    const core::TypeDescriptor& Descriptor = runtime::PostProcessComponent::DescribeType();
+    runtime::PostProcessComponent Post{};
+    CHECK_FALSE(Post.MotionBlurEnabled);
+    REQUIRE(Descriptor.PatchFromJson(
+        &Post,
         core::Json{
-            {"profiles",
-             {{"default", core::Json::MakeObject()},
-              {"chase",
-               {{"motion_blur_enabled", true},
-                {"motion_blur_shutter_fraction", 0.25},
-                {"motion_blur_max_radius_pixels", 32.0},
-                {"motion_blur_sample_count", 16}}}}}
+            {"motion_blur_enabled", true},
+            {"motion_blur_shutter_fraction", 0.25},
+            {"motion_blur_max_radius_pixels", 32.0},
+            {"motion_blur_sample_count", 16},
         }
     ));
-    CHECK_FALSE(Post.GetProfile("default"_id).MotionBlurEnabled);
 
     render::RenderPostProcessSettings Applied{};
-    Post.GetProfile("chase"_id).ApplyTo(Applied);
+    Post.ApplyTo(Applied);
     CHECK(Applied.MotionBlur.Enabled);
     CHECK(Applied.MotionBlur.ShutterFraction == 0.25f);
     CHECK(Applied.MotionBlur.MaxBlurRadiusPixels == 32.0f);
     CHECK(Applied.MotionBlur.SampleCount == 16u);
 
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_shutter_fraction", 1.5}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_max_radius_pixels", 0.5}}));
-    CHECK_FALSE(Post.PatchFromJson(core::Json{{"motion_blur_sample_count", 1}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_shutter_fraction", 1.5}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_max_radius_pixels", 0.5}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"motion_blur_sample_count", 1}}));
 }
