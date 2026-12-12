@@ -6,7 +6,6 @@
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
-#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
@@ -118,13 +117,13 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
 }
 
 TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
-    plana::gameplay::CameraTuningStore Store;
+    plana::runtime::ToonTuningStore Store;
 
-    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 2);
+    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 1);
     REQUIRE(Store.FromJson(Json{{"schema_version", 7}}));
     CHECK(Store.HasProfile("default"_id));
     CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}));
-    CHECK_FALSE(Store.PatchFromJson(Json{{"arm_length_m", 0.0}}));
+    CHECK_FALSE(Store.PatchFromJson(Json{{"ramp_default_shadow_threshold", 2.0}}));
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {

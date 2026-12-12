@@ -111,9 +111,14 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "linear_velocity": "initial_linear_velocity_mps",
         "initial_angular_velocity_rad": "initial_angular_velocity_rad_per_sec",
     },
-    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField).
+    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField). The rig values are its own
+    # fields now (they were the one "default" profile of the camera tuning domain), so tuning_profile goes.
     "ThirdPersonCamera": {
         "focus": "pivot_override",
+        "tuning_profile": None,
+    },
+    "FirstPersonCamera": {
+        "tuning_profile": None,
     },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
@@ -127,9 +132,6 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
 # Component -> {current field key: {old value: new value}}.
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
     "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
-    # The first-person camera has its own tuning domain (first_person_camera), whose default profile is the old
-    # camera "first_person" profile.
-    "FirstPersonCamera": {"tuning_profile": {"first_person": "default"}},
 }
 
 
