@@ -50,7 +50,6 @@ struct AgentIpcClient::ImplState {
     bool SocketSubsystemAcquired = false;
     std::string ExplicitToken;
     std::string TokenDirectory;
-    std::string LastError;
 };
 
 AgentIpcClient::AgentIpcClient()
@@ -72,32 +71,30 @@ void AgentIpcClient::SetTokenDirectory(std::string Directory) {
     Impl->TokenDirectory = std::move(Directory);
 }
 
-const std::string& AgentIpcClient::GetLastError() const noexcept {
-    return Impl->LastError;
-}
-
-bool AgentIpcClient::Connect(u16 Port, std::string_view Host) {
-    if (!ConnectUnauthenticated(Port, Host)) {
-        return false;
+core::Result<void> AgentIpcClient::Connect(u16 Port, std::string_view Host) {
+    if (core::Result<void> Opened = ConnectUnauthenticated(Port, Host); !Opened) {
+        return Opened;
     }
     const std::string Token = ResolveClientAgentToken(Impl->ExplicitToken, Impl->TokenDirectory, Port);
     if (Token.empty()) {
         Disconnect();
-        Impl->LastError = std::format(
-            "no agent token for port {}: pass one, set {}, or run on the machine and account that "
-            "started the engine (token file in {})",
-            Port,
-            AgentTokenEnvironmentVar,
-            (Impl->TokenDirectory.empty() ? GetDefaultAgentTokenDirectory()
-                                          : std::filesystem::path(Impl->TokenDirectory))
-                .string()
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "no agent token for port {}: pass one, set {}, or run on the machine and account that "
+                "started the engine (token file in {})",
+                Port,
+                AgentTokenEnvironmentVar,
+                (Impl->TokenDirectory.empty() ? GetDefaultAgentTokenDirectory()
+                                              : std::filesystem::path(Impl->TokenDirectory))
+                    .string()
+            )
         );
-        return false;
     }
     return Authenticate(Token);
 }
 
-bool AgentIpcClient::Authenticate(std::string_view Token) {
+core::Result<void> AgentIpcClient::Authenticate(std::string_view Token) {
     const core::Result<core::Json> Answer = Call(AgentAuthMethod, core::Json{{"token", Token}});
     const bool Sent = Answer.has_value();
     const core::Json Response = Sent ? *Answer : core::Json();
@@ -105,46 +102,43 @@ bool AgentIpcClient::Authenticate(std::string_view Token) {
         Response["result"]["authenticated"].AsBool().value_or(false);
     if (!Accepted) {
         Disconnect();
-        Impl->LastError = Sent && Response.Contains("error")
-            ? std::format("agent authentication rejected: {}", core::ToCompactJsonText(Response["error"]))
-            : std::format("agent authentication failed: {}", Answer.error().Message);
-        return false;
+        if (Sent && Response.Contains("error")) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("agent authentication rejected: {}", core::ToCompactJsonText(Response["error"]))
+            );
+        }
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("agent authentication failed: {}", Sent ? "no result" : Answer.error().Message)
+        );
     }
-    return true;
+    return {};
 }
 
-bool AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_view Host) {
+core::Result<void> AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_view Host) {
     Disconnect();
-    Impl->LastError.clear();
     if (Port == 0) {
-        Impl->LastError = "port 0 is not a valid agent port";
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "port 0 is not a valid agent port");
     }
-
-    if (!AcquireSocketSubsystem()) {
-        return false;
-    }
-    Impl->SocketSubsystemAcquired = true;
-
-    Impl->Socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (Impl->Socket == InvalidClientSocket) {
-        Disconnect();
-        return false;
-    }
-
     sockaddr_in ServerAddress{};
     ServerAddress.sin_family = AF_INET;
     ServerAddress.sin_port = htons(Port);
     const std::string HostString(Host);
     if (inet_pton(AF_INET, HostString.c_str(), &ServerAddress.sin_addr) != 1) {
-        Disconnect();
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not an IPv4 address", Host));
     }
 
-    if (connect(Impl->Socket, reinterpret_cast<const sockaddr*>(&ServerAddress), sizeof(ServerAddress)) != 0) {
+    if (!AcquireSocketSubsystem()) {
+        return core::Fail(core::ErrorCode::IoFailed, "the OS socket subsystem did not start");
+    }
+    Impl->SocketSubsystemAcquired = true;
+
+    Impl->Socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (Impl->Socket == InvalidClientSocket ||
+        connect(Impl->Socket, reinterpret_cast<const sockaddr*>(&ServerAddress), sizeof(ServerAddress)) != 0) {
         Disconnect();
-        Impl->LastError = std::format("could not connect to {}:{}", Host, Port);
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("could not connect to {}:{}", Host, Port));
     }
 
 #if defined(_WIN32)
@@ -164,7 +158,7 @@ bool AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_view Host) {
 #endif
 
     Impl->ReceiveBuffer.clear();
-    return true;
+    return {};
 }
 
 void AgentIpcClient::Disconnect() {

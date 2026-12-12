@@ -7,6 +7,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <format>
 #include <future>
 #include <mutex>
 #include <span>
@@ -20,6 +21,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/JsonRpcFraming.h"
 #include "plana/agent/McpServerBridge.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -333,26 +335,29 @@ AgentIpcServer::~AgentIpcServer() {
     }
 }
 
-bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
+core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     if (Impl->Running.load(std::memory_order_acquire)) {
-        return true;
+        return {};
     }
 
     if (!AcquireSocketSubsystem()) {
-        PLANA_LOG_ERROR(Agent, "Failed to initialize OS socket subsystem");
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, "the OS socket subsystem did not start");
     }
     Impl->SocketSubsystemAcquired = true;
     Impl->Config = Config;
 
     const u16 RequestedPort = Config.Port;
+    // Undoes the steps above on a failure, which it returns.
+    const auto FailStart = [this](core::ErrorCode Code, std::string Message) {
+        ShutdownAndCloseSocket(Impl->ListenSocket);
+        ReleaseSocketSubsystem();
+        Impl->SocketSubsystemAcquired = false;
+        return core::Fail(Code, std::move(Message));
+    };
 
     Impl->ListenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (Impl->ListenSocket == InvalidNativeSocket) {
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR(Agent, "socket() creation failed");
-        return false;
+        return FailStart(core::ErrorCode::IoFailed, "the listening socket could not be created");
     }
 
 #if !defined(_WIN32)
@@ -368,11 +373,10 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     BindAddress.sin_port = htons(RequestedPort);
 
     if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddress), sizeof(BindAddress)) != 0) {
-        ShutdownAndCloseSocket(Impl->ListenSocket);
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR(Agent, "Failed to bind 127.0.0.1:{}", RequestedPort);
-        return false;
+        return FailStart(
+            core::ErrorCode::Refused,
+            std::format("127.0.0.1:{} cannot be bound (another process may hold it)", RequestedPort)
+        );
     }
 
     sockaddr_in ActualAddress{};
@@ -381,21 +385,11 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 #else
     socklen_t ActualLength = sizeof(ActualAddress);
 #endif
-    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddress), &ActualLength) != 0) {
-        ShutdownAndCloseSocket(Impl->ListenSocket);
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        return false;
+    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddress), &ActualLength) != 0 ||
+        listen(Impl->ListenSocket, 16) != 0) {
+        return FailStart(core::ErrorCode::IoFailed, std::format("127.0.0.1:{} cannot listen", RequestedPort));
     }
     Impl->BoundPort = ntohs(ActualAddress.sin_port);
-
-    if (listen(Impl->ListenSocket, 16) != 0) {
-        ShutdownAndCloseSocket(Impl->ListenSocket);
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        PLANA_LOG_ERROR(Agent, "listen() failed on 127.0.0.1:{}", Impl->BoundPort);
-        return false;
-    }
 
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
     Impl->TokenFilePath.clear();
@@ -406,20 +400,18 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             : std::filesystem::path(Config.TokenDirectory);
         const std::filesystem::path TokenPath = GetAgentTokenFilePath(TokenDirectory, Impl->BoundPort);
         if (!WriteAgentTokenFile(TokenPath, Impl->AuthToken)) {
-            ShutdownAndCloseSocket(Impl->ListenSocket);
-            ReleaseSocketSubsystem();
-            Impl->SocketSubsystemAcquired = false;
-            PLANA_LOG_ERROR(Agent, "Failed to write agent token file '{}'", TokenPath.string());
-            return false;
+            return FailStart(
+                core::ErrorCode::IoFailed,
+                std::format("the agent token file '{}' cannot be written", TokenPath.string())
+            );
         }
         Impl->TokenFilePath = TokenPath;
         // A relay started while no engine runs still lists the tools; failing to write it only costs that.
         const std::string Catalog = core::ToCanonicalJsonText(Impl->Mcp.DescribeServer());
-        if (!platform::WriteFileAtomic(
-                GetAgentToolCatalogFilePath(TokenDirectory),
-                std::span<const u8>(reinterpret_cast<const u8*>(Catalog.data()), Catalog.size())
-            )) {
-            PLANA_LOG_WARN(Agent, "Could not write the agent tool catalog in '{}'", TokenDirectory.string());
+        if (const core::Result<void> Written =
+                platform::WriteFileAtomic(GetAgentToolCatalogFilePath(TokenDirectory), core::TextBytes(Catalog));
+            !Written) {
+            PLANA_LOG_WARN(Agent, "Could not write the agent tool catalog: {}", Written.error().Message);
         }
     }
 
@@ -439,7 +431,7 @@ bool AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
         Impl->BoundPort,
         Impl->OwnerRuntime.GetConfig().InstanceName
     );
-    return true;
+    return {};
 }
 
 void AgentIpcServer::Stop() {

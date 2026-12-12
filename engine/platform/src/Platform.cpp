@@ -682,21 +682,29 @@ void SDLCALL ReleaseClipboardImage(void* UserData) {
 }  // namespace
 #endif
 
-bool Platform::CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> Rgba8, std::span<const u8> Png) {
+core::Result<void> Platform::CopyImageToClipboard(
+    u32 Width,
+    u32 Height,
+    std::span<const u8> Rgba8,
+    std::span<const u8> Png
+) {
 #if defined(PLANA_HEADLESS_ONLY)
     (void)Width;
     (void)Height;
     (void)Rgba8;
     (void)Png;
-    return false;
+    return core::Fail(core::ErrorCode::Unsupported, "this build has no window or clipboard");
 #else
     if (!Impl || !Impl->SdlInitialized || Impl->Config.Mode != PlatformMode::Window) {
-        return false;
+        return core::Fail(core::ErrorCode::Refused, "the clipboard is reached only in window mode");
     }
     auto Image = std::make_unique<ClipboardImage>();
     Image->Bmp = EncodeBmpRgb24(Width, Height, Rgba8);
     if (Image->Bmp.empty()) {
-        return false;
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} RGBA bytes are not a {}x{} image", Rgba8.size(), Width, Height)
+        );
     }
     Image->Png.assign(Png.begin(), Png.end());
     // SDL on Windows turns image/bmp into CF_DIB (what Paint, chat apps and browsers paste); other video drivers
@@ -705,10 +713,9 @@ bool Platform::CopyImageToClipboard(u32 Width, u32 Height, std::span<const u8> R
     const size_t MimeCount = Image->Png.empty() ? 1U : 2U;
     ClipboardImage* Owned = Image.release();
     if (!SDL_SetClipboardData(ProvideClipboardImage, ReleaseClipboardImage, Owned, MimeTypes.data(), MimeCount)) {
-        PLANA_LOG_WARN(Platform, "Clipboard image copy failed: {}", SDL_GetError());
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("SDL_SetClipboardData failed: {}", SDL_GetError()));
     }
-    return true;
+    return {};
 #endif
 }
 

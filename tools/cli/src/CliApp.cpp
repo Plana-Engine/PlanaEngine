@@ -200,7 +200,10 @@ i32 RunCli(
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Parsed->AgentPort.has_value()) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(EngineRuntime);
-        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort})) {
+        if (const core::Result<void> Started =
+                IpcServer->Start(agent::AgentIpcServerConfig{.Port = *Parsed->AgentPort});
+            !Started) {
+            PLANA_LOG_ERROR(Cli, "The agent server did not start: {}", Started.error().Message);
 #if !defined(PLANA_HEADLESS_ONLY)
             if (ActiveDevTools != nullptr) {
                 ActiveDevTools->Shutdown();
