@@ -1,13 +1,20 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/Json.h"
 
 #if defined(PLANA_HAS_COOKER)
 #include "TestJsonText.h"
+#include "TestResult.h"
+#include "TestTemporaryPath.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
 #endif
 
@@ -167,5 +174,46 @@ TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][v
     CHECK_FALSE(Plain->IsVrm0);
     CHECK_FALSE(Plain->IsVrm1);
     CHECK(Plain->Expressions.empty());
+}
+TEST_CASE("Raw glTF JSON comes from .gltf text or the GLB JSON chunk, or the reason it cannot", "[cooker][vrm]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_raw_gltf_json_test");
+    const auto WriteFile = [&Temporary](const std::string& Name, std::string_view Bytes) {
+        const std::filesystem::path FilePath = Temporary.Path / Name;
+        std::ofstream(FilePath, std::ios::binary).write(Bytes.data(), static_cast<std::streamsize>(Bytes.size()));
+        return FilePath;
+    };
+    // A GLB header whose JSON chunk claims JsonBytes bytes, followed by Json.
+    const auto Glb = [](u32 JsonBytes, std::string_view Json) {
+        const std::array<u32, 5> Header = {0x46546C67u, 2u, 0u, JsonBytes, 0x4E4F534Au};
+        std::string Bytes(sizeof(Header), '\0');
+        std::memcpy(Bytes.data(), Header.data(), sizeof(Header));
+        return Bytes + std::string(Json);
+    };
+
+    const core::Result<core::Json> Text = cooker::ExtractRawGltfJsonFromFile(WriteFile("a.gltf", R"({"asset": {}})"));
+    REQUIRE(Text.has_value());
+    CHECK(Text->Contains("asset"));
+    const core::Result<core::Json> Binary =
+        cooker::ExtractRawGltfJsonFromFile(WriteFile("b.glb", Glb(13u, R"({"asset": {}})")));
+    REQUIRE(Binary.has_value());
+    CHECK(Binary->Contains("asset"));
+
+    CHECK(
+        test::FailureMessage(cooker::ExtractRawGltfJsonFromFile(Temporary.Path / "none.gltf"))
+            .ends_with("cannot be opened")
+    );
+    CHECK(test::FailureMessage(cooker::ExtractRawGltfJsonFromFile(WriteFile("empty.gltf", ""))).ends_with("is empty"));
+    CHECK(
+        test::FailureMessage(cooker::ExtractRawGltfJsonFromFile(WriteFile("list.gltf", "[1, 2]"))) ==
+        "the glTF JSON is not an object"
+    );
+    CHECK(
+        test::FailureMessage(cooker::ExtractRawGltfJsonFromFile(WriteFile("broken.gltf", "{\"asset\":")))
+            .starts_with("the glTF JSON does not parse: ")
+    );
+    CHECK(
+        test::FailureMessage(cooker::ExtractRawGltfJsonFromFile(WriteFile("cut.glb", Glb(400u, "{}")))) ==
+        "the GLB JSON chunk runs past the end of the file"
+    );
 }
 #endif

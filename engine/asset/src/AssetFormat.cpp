@@ -2,9 +2,11 @@
 
 #include <array>
 #include <bit>
+#include <format>
 #include <optional>
 
 #include "plana/core/ByteIo.h"
+#include "plana/core/EnumNames.h"
 
 namespace plana::asset {
 
@@ -82,18 +84,29 @@ bool DecodeMaterialBinaryDescription(std::span<const u8> Payload, MaterialBinary
     return true;
 }
 
-bool SerializeAssetContainer(
+std::string FourCCText(u32 FourCC) {
+    std::string Text(4u, ' ');
+    for (usize Index = 0; Index < Text.size(); ++Index) {
+        Text[Index] = static_cast<char>((FourCC >> (8u * Index)) & 0xFFu);
+    }
+    return Text;
+}
+
+core::Result<SerializedAssetContainer> SerializeAssetContainer(
     AssetKind Kind,
     const core::Uuid& SourceHash,
-    std::span<const AssetChunkWriteInput> Chunks,
-    std::vector<u8>& OutContainerBytes,
-    core::Uuid* OutContentHash
+    std::span<const AssetChunkWriteInput> Chunks
 ) {
-    OutContainerBytes.clear();
-    if (Kind == AssetKind::Unknown || Chunks.size() > 4096u) {
-        return false;
+    if (Kind == AssetKind::Unknown) {
+        return core::Fail(core::ErrorCode::Internal, "an asset container needs a kind");
     }
-
+    if (Chunks.size() > MaxAssetContainerChunks) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("{} chunks; a container holds at most {}", Chunks.size(), MaxAssetContainerChunks)
+        );
+    }
+    SerializedAssetContainer Serialized;
     const auto ChunkCount = static_cast<u32>(Chunks.size());
     const u64 DirectoryBytes = static_cast<u64>(ChunkCount) * sizeof(AssetChunkEntry);
     u64 RunningOffset = AlignUp16(sizeof(AssetContainerHeader) + DirectoryBytes);
@@ -117,7 +130,7 @@ bool SerializeAssetContainer(
     }
 
     const u64 TotalBytes = AlignUp16(RunningOffset);
-    OutContainerBytes.assign(static_cast<usize>(TotalBytes), 0u);
+    Serialized.Bytes.assign(static_cast<usize>(TotalBytes), 0u);
 
     AssetContainerHeader Header{};
     Header.Magic = AssetContainerMagic;
@@ -128,9 +141,9 @@ bool SerializeAssetContainer(
     Header.SourceHashLow = SourceHash.Low;
     Header.TotalFileBytes = TotalBytes;
 
-    core::WriteBytes(OutContainerBytes, sizeof(AssetContainerHeader), core::BytesOfArray(Directory));
+    core::WriteBytes(Serialized.Bytes, sizeof(AssetContainerHeader), core::BytesOfArray(Directory));
     for (usize Index = 0; Index < Chunks.size(); ++Index) {
-        core::WriteBytes(OutContainerBytes, static_cast<usize>(Directory[Index].OffsetBytes), Chunks[Index].Payload);
+        core::WriteBytes(Serialized.Bytes, static_cast<usize>(Directory[Index].OffsetBytes), Chunks[Index].Payload);
     }
 
     // Compute deterministic 128-bit ContentHash over Kind + Directory + Payloads (excluding
@@ -138,58 +151,57 @@ bool SerializeAssetContainer(
     AssetContainerHeader HashableHeader = Header;
     HashableHeader.SourceHashHigh = 0;
     HashableHeader.SourceHashLow = 0;
-    core::WriteBytes(OutContainerBytes, 0, core::BytesOf(HashableHeader));
+    core::WriteBytes(Serialized.Bytes, 0, core::BytesOf(HashableHeader));
 
-    const core::Uuid ContentHash = ComputeContentHash128(OutContainerBytes);
+    const core::Uuid ContentHash = ComputeContentHash128(Serialized.Bytes);
     Header.ContentHashHigh = ContentHash.High;
     Header.ContentHashLow = ContentHash.Low;
-    core::WriteBytes(OutContainerBytes, 0, core::BytesOf(Header));
+    core::WriteBytes(Serialized.Bytes, 0, core::BytesOf(Header));
 
-    if (OutContentHash != nullptr) {
-        *OutContentHash = ContentHash;
-    }
-    return true;
+    Serialized.ContentHash = ContentHash;
+    return Serialized;
 }
 
-bool ParseAssetContainerDirectory(
-    std::span<const u8> PrefixBytes,
-    AssetContainerHeader& OutHeader,
-    std::vector<AssetChunkEntry>& OutChunks
-) {
-    OutHeader = AssetContainerHeader{};
-    OutChunks.clear();
-
+core::Result<AssetContainerDirectory> ParseAssetContainerDirectory(std::span<const u8> PrefixBytes) {
     const std::optional<AssetContainerHeader> ReadHeader = core::ReadPod<AssetContainerHeader>(PrefixBytes);
     if (!ReadHeader) {
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, "shorter than a container header");
     }
-    OutHeader = *ReadHeader;
-    if (OutHeader.Magic != AssetContainerMagic || OutHeader.SchemaVersion != AssetSchemaVersion ||
-        OutHeader.Kind == AssetKind::Unknown) {
-        return false;
+    AssetContainerDirectory Directory{.Header = *ReadHeader, .Chunks = {}};
+    const AssetContainerHeader& Header = Directory.Header;
+    if (Header.Magic != AssetContainerMagic) {
+        return core::Fail(core::ErrorCode::InvalidData, "not an asset container (wrong magic)");
+    }
+    if (Header.SchemaVersion != AssetSchemaVersion) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            std::format("schema {}, this build reads {}; cook it again", Header.SchemaVersion, AssetSchemaVersion)
+        );
+    }
+    if (Header.Kind == AssetKind::Unknown || Header.ChunkCount > MaxAssetContainerChunks) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("kind '{}' with {} chunks", core::EnumName(Header.Kind), Header.ChunkCount)
+        );
     }
 
-    if (OutHeader.ChunkCount > 4096u) {
-        return false;
-    }
-
-    const usize DirectoryBytes = static_cast<usize>(OutHeader.ChunkCount) * sizeof(AssetChunkEntry);
+    const usize DirectoryBytes = static_cast<usize>(Header.ChunkCount) * sizeof(AssetChunkEntry);
     if (PrefixBytes.size() < sizeof(AssetContainerHeader) + DirectoryBytes ||
-        OutHeader.TotalFileBytes < sizeof(AssetContainerHeader) + DirectoryBytes ||
-        !core::ReadPodArray(PrefixBytes.subspan(sizeof(AssetContainerHeader), DirectoryBytes), OutChunks)) {
-        OutChunks.clear();
-        return false;
+        Header.TotalFileBytes < sizeof(AssetContainerHeader) + DirectoryBytes ||
+        !core::ReadPodArray(PrefixBytes.subspan(sizeof(AssetContainerHeader), DirectoryBytes), Directory.Chunks)) {
+        return core::Fail(core::ErrorCode::InvalidData, "the chunk table is cut off");
     }
 
-    for (const AssetChunkEntry& Entry : OutChunks) {
-        if (Entry.OffsetBytes > OutHeader.TotalFileBytes ||
-            Entry.SizeBytes > (OutHeader.TotalFileBytes - Entry.OffsetBytes)) {
-            OutChunks.clear();
-            return false;
+    for (const AssetChunkEntry& Entry : Directory.Chunks) {
+        if (Entry.OffsetBytes > Header.TotalFileBytes ||
+            Entry.SizeBytes > (Header.TotalFileBytes - Entry.OffsetBytes)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("chunk '{}' lies past the end of the container", FourCCText(Entry.ChunkId))
+            );
         }
     }
-
-    return true;
+    return Directory;
 }
 
 const AssetChunkEntry* FindChunkEntry(
