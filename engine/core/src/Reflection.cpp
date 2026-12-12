@@ -4,10 +4,7 @@
 
 namespace plana::core {
 
-namespace {
-
-// The JSON schema of one value of Kind (ElementKind and EnumOptions only where Kind needs them).
-[[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions) {
+Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions) {
     Json Schema = Json::MakeObject();
     switch (Kind) {
         case FieldKind::Bool:
@@ -81,6 +78,8 @@ namespace {
     return Schema;
 }
 
+namespace {
+
 [[nodiscard]] bool KindSupportsRange(FieldKind Kind, FieldKind ElementKind) noexcept {
     switch (Kind) {
         case FieldKind::Int32:
@@ -111,7 +110,7 @@ namespace {
 }  // namespace
 
 Json FieldDescriptor::BuildJsonSchema() const {
-    Json Schema = BuildKindSchema(Kind, ElementKind, EnumOptions);
+    Json Schema = ValueSchema ? ValueSchema() : BuildKindSchema(Kind, ElementKind, EnumOptions);
     if (!Description.empty()) {
         Schema["description"] = Description;
     }

@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -64,7 +65,8 @@ enum class FieldKind : u8 {
     Enum = 14,
     // A list (std::vector) of one of the kinds above; FieldDescriptor::ElementKind names which.
     Array = 15,
-    // Named values (a JSON object of strings, numbers or booleans), such as the arguments of a UI text.
+    // A JSON object: named values (the arguments of a UI text, a map keyed by name) or the fields of a nested
+    // reflected struct. Its codec's Schema() describes what it holds.
     Object = 16,
     // A name compared or looked up by value (core::StringId), written as its text.
     StringId = 17,
@@ -473,6 +475,111 @@ struct FieldCodec<std::vector<ElementType>> {
     }
 };
 
+// The JSON schema of one value of a simple Kind (ElementKind and EnumOptions only where Kind needs them). A codec
+// whose values are richer (an object of fields, a map, a value that may be null) has a static Schema() instead.
+[[nodiscard]] Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions);
+
+template <typename ValueType>
+concept HasFieldSchema = requires {
+    { FieldCodec<ValueType>::Schema() } -> std::same_as<Json>;
+};
+
+// The JSON schema of one value of ValueType: its codec's Schema(), else the schema of its kind.
+template <typename ValueType>
+[[nodiscard]] Json FieldValueSchema() {
+    if constexpr (HasFieldSchema<ValueType>) {
+        return FieldCodec<ValueType>::Schema();
+    } else {
+        return BuildKindSchema(FieldCodec<ValueType>::Kind, FieldKind::Int32, {});
+    }
+}
+
+class TypeDescriptor;
+
+// A type described by a static DescribeType() (TypeBuilder below).
+template <typename ValueType>
+concept ReflectedType = requires {
+    { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
+};
+
+// A nested reflected struct, written as the JSON object of its fields. Reading builds the value from its defaults and
+// the fields the object names, all or nothing, with every field's own checks.
+template <ReflectedType ValueType>
+struct FieldCodec<ValueType> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+
+    [[nodiscard]] static Json ToJson(const ValueType& Value);
+    [[nodiscard]] static Result<ValueType> FromJson(const Json& Value);
+    [[nodiscard]] static Json Schema();
+};
+
+// Values by name (core::StringId keys), written as a JSON object keyed by the names' text. Reading is all or nothing
+// and names the entry that failed; an empty name is refused.
+template <typename ValueType>
+struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
+    static constexpr FieldKind Kind = FieldKind::Object;
+    using MapType = std::unordered_map<StringId, ValueType, StringIdHasher>;
+
+    [[nodiscard]] static Json ToJson(const MapType& Value) {
+        Json Object = Json::MakeObject();
+        for (const auto& [Name, Entry] : Value) {
+            Object[Name.GetText()] = FieldCodec<ValueType>::ToJson(Entry);
+        }
+        return Object;
+    }
+
+    [[nodiscard]] static Result<MapType> FromJson(const Json& Value) {
+        if (!Value.IsObject()) {
+            return Fail(ErrorCode::InvalidData, "expected an object keyed by name");
+        }
+        MapType Parsed;
+        for (const auto& [Name, EntryJson] : Value.Members()) {
+            if (Name.empty()) {
+                return Fail(ErrorCode::InvalidData, "a name cannot be empty");
+            }
+            Result<ValueType> Entry = FieldCodec<ValueType>::FromJson(EntryJson);
+            if (!Entry) {
+                return Fail(std::move(Entry).error().WithContext(std::format("'{}'", Name)));
+            }
+            Parsed.emplace(StringId::FromText(Name), *std::move(Entry));
+        }
+        return std::move(Parsed);
+    }
+
+    [[nodiscard]] static Json Schema() {
+        return Json{{"type", "object"}, {"additionalProperties", FieldValueSchema<ValueType>()}};
+    }
+};
+
+// A value that may be absent, written as JSON null when it is.
+template <typename ValueType>
+struct FieldCodec<std::optional<ValueType>> {
+    static constexpr FieldKind Kind = FieldCodec<ValueType>::Kind;
+    static_assert(Kind != FieldKind::Array, "an optional field holds a single value, not a list");
+
+    [[nodiscard]] static Json ToJson(const std::optional<ValueType>& Value) {
+        return Value.has_value() ? FieldCodec<ValueType>::ToJson(*Value) : Json{};
+    }
+
+    [[nodiscard]] static Result<std::optional<ValueType>> FromJson(const Json& Value) {
+        if (Value.IsNull()) {
+            return std::optional<ValueType>{};
+        }
+        Result<ValueType> Parsed = FieldCodec<ValueType>::FromJson(Value);
+        if (!Parsed) {
+            return Fail(std::move(Parsed).error());
+        }
+        return std::optional<ValueType>{*std::move(Parsed)};
+    }
+
+    [[nodiscard]] static Json Schema() {
+        Json Choices = Json::MakeArray();
+        Choices.PushBack(FieldValueSchema<ValueType>());
+        Choices.PushBack(Json{{"type", "null"}});
+        return Json{{"anyOf", std::move(Choices)}};
+    }
+};
+
 struct FieldDescriptor {
     // Derived from CppName by JsonKeyFromCppName.
     std::string JsonKey;
@@ -491,6 +598,8 @@ struct FieldDescriptor {
     std::optional<f64> Maximum;
     // Editor drag step for one unit of mouse movement (TypeBuilder::Step); 0 = the editor's default.
     f64 Step = 0.0;
+    // The schema of the value when its codec has a Schema() (objects, maps, nullable values); else Kind says it.
+    std::function<Json()> ValueSchema;
     std::function<Json(const void*)> ReadJson;
     // Writes Value into the field of Instance; a value the field cannot take is InvalidData and leaves it unchanged.
     std::function<Result<void>(void*, const Json&)> WriteJson;
@@ -756,11 +865,33 @@ private:
         if constexpr (FieldCodec<MemberType>::Kind == FieldKind::Array) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
         }
+        if constexpr (HasFieldSchema<MemberType>) {
+            NewField.ValueSchema = &FieldCodec<MemberType>::Schema;
+        }
         NewField.Flags = Flags;
         return NewField;
     }
 
     TypeDescriptor Descriptor{};
 };
+
+template <ReflectedType ValueType>
+Json FieldCodec<ValueType>::ToJson(const ValueType& Value) {
+    return ValueType::DescribeType().ToJson(&Value);
+}
+
+template <ReflectedType ValueType>
+Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
+    ValueType Parsed{};
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value); !Written) {
+        return Fail(std::move(Written).error());
+    }
+    return std::move(Parsed);
+}
+
+template <ReflectedType ValueType>
+Json FieldCodec<ValueType>::Schema() {
+    return ValueType::DescribeType().BuildJsonSchema();
+}
 
 }  // namespace plana::core
