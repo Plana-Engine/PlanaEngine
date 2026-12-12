@@ -787,8 +787,10 @@ void SyncRagdollsFromWorld(
 ) {
     const auto DeltaSec = static_cast<f32>(std::max(0.0, FixedDeltaSec));
     std::set<world::EntityId> Recovers;
-    for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
-        Recovers.insert(TargetWorld.Resolve(Recover.Target));
+    if (DeltaSec > 0.0f) {  // A paused tick leaves them for the next one that moves.
+        for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
+            Recovers.insert(TargetWorld.Resolve(Recover.Target));
+        }
     }
     std::vector<world::EntityId> Stale;
     for (const auto& [Entity, _] : Sim.RagdollsByEntity) {

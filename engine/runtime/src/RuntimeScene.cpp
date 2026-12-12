@@ -64,6 +64,8 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }
+    // A player of the world just cleared may still wait here (nobody pressed Play).
+    Self->ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     Self->SceneEdits.Clear();
     Self->Extractor.MotionHistory.Clear();
     if (Self->ViewerCamera.ScenePath != LogicalPath) {
@@ -247,6 +249,8 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         particles::ParticleSimulation::Clear(*Instances);
     }
+    // A player of the world just cleared may still wait here (nobody pressed Play).
+    Self->ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;

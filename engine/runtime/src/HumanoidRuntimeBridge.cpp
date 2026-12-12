@@ -38,6 +38,7 @@ using RootMotionHandoffWorld = world::SystemWorld<
 
 using RagdollActivationSystemWorld = world::SystemWorld<
     world::Reads<
+        world::FixedTime,
         world::TransformComponent,
         physics::RagdollComponent,
         physics::RagdollRuntimeComponent,
@@ -436,6 +437,9 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
 
 // runtime.ragdoll_activation
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
+    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
+        return;  // The requests wait for the next tick that moves.
+    }
     physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     // In entity order (like every other physics pass), impulses of one entity summed.
     std::map<world::EntityId, core::Vec3> Impulses;

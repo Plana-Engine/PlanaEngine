@@ -717,8 +717,9 @@ bool IsMovedByPhysics(const SourceType& TargetWorld, world::EntityId Entity) {
         Collider != nullptr && Collider->Enabled;
 }
 
-// TeleportRequest and SetVelocityRequest, last one per entity, in entity order.
-void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
+// TeleportRequest and SetVelocityRequest, last one per entity, in entity order. A paused tick still places entities;
+// a velocity waits for the next tick that moves.
+void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld, bool Paused) {
     std::map<world::EntityId, TeleportRequest> Teleports;
     for (TeleportRequest& Request : TargetWorld.TakeRequests<TeleportRequest>()) {
         if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
@@ -726,9 +727,11 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
         }
     }
     std::map<world::EntityId, SetVelocityRequest> Velocities;
-    for (SetVelocityRequest& Request : TargetWorld.TakeRequests<SetVelocityRequest>()) {
-        if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
-            Velocities.insert_or_assign(Entity, Request);
+    if (!Paused) {
+        for (SetVelocityRequest& Request : TargetWorld.TakeRequests<SetVelocityRequest>()) {
+            if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
+                Velocities.insert_or_assign(Entity, Request);
+            }
         }
     }
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
@@ -1130,7 +1133,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     Sim.AppliedSurfaceRevision = Impl->SurfacesRevision;
 
     // After the bodies exist, so a body spawned earlier this tick can be teleported too.
-    ApplyTeleportAndVelocityRequests(Sim, TargetWorld);
+    ApplyTeleportAndVelocityRequests(Sim, TargetWorld, !(FixedDeltaSec > 0.0));
 }
 
 namespace {

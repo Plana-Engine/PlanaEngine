@@ -157,6 +157,9 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         if (SimDeltaSec == 0.0) {
             return;
         }
+        // Physics starts here as it does in that replay. Bodies that paused ticks made for queries and debug drawing
+        // would put the player's capsule after them, and Jolt solves contacts in body order.
+        Self->Physics.ResetSimulationState();
         BeginInputRecording();
     }
     // Changes made between ticks that a replay does not repeat: world edits and Hot Reload (tuning changes are kept in
