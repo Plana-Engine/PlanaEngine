@@ -12,9 +12,12 @@
 namespace plana::world {
 
 class World;
+struct WorldWriteKey;
 
 struct ActiveCamera {
     static constexpr std::string_view ResourceName = "ActiveCamera";
+    // Only world.select_active_camera writes it in a system (AGENTS.md rule `write-owner`).
+    using WriteKey = WorldWriteKey;
 
     // Invalid when the world has no active camera.
     EntityId Entity{};

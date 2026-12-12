@@ -150,7 +150,11 @@ core::Result<void> AddCameraRigSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "gameplay.drawn_camera", .Stage = world::SystemStage::Extract}, &ResolveDrawnCamera)
+        world::MakeSystem(
+            {.Name = "gameplay.drawn_camera", .Stage = world::SystemStage::Extract},
+            &ResolveDrawnCamera,
+            GameplayWrite
+        )
     );
 }
 

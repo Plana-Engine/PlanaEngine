@@ -396,6 +396,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   선언하지 않은 컴포넌트는 컴파일되지 않고 `Reads`는 const로만 오며, 쓰기 열쇠가 있는 컴포넌트를 `Writes`에 적은 뷰는 그 주인 모듈의 열쇠로만 만들어집니다.
   도우미 함수는 더 좁은 뷰를 받고, 넓은 뷰는 그 뷰로 바뀝니다.
   엔진 시스템이 계산해 쓰는 값은 모두 주인 모듈의 `<Name>RuntimeComponent`에 두고, 그 모듈만 가진 쓰기 열쇠로만 쓸 수 있습니다(이름·열쇠·`Transform`과 카메라의 주인 규칙: AGENTS.md 규칙 `write-owner`).
+  엔진이 정하는 World 리소스도 같은 열쇠를 답니다(`using WriteKey = ...;`): 시계(`FixedTime`, `FrameTime`)와 런타임이 넘기는 입력(`gameplay::DrawnCameraInput`)은 어느 시스템도 쓰지 못하고, `ActiveCamera`는 `world.select_active_camera`, `DrawnCamera`는 `gameplay.drawn_camera`만 씁니다.
   값 하나에 쓰는 쪽이 하나여야 되감기·리플레이·복제가 "누가 이 값을 바꿨나"를 따지지 않고, 다른 모듈은 요청으로만 그 값을 움직입니다.
   플레이어 입력을 캐릭터에 넣는 일은 게임 코드이고(엔진 도우미 `gameplay::ApplyPlayerCharacterInput`을 게임이 자기 시스템으로 등록), 캐릭터 물리는 이동 방향·속도·숙이기만 받으므로 AI와 네트워크가 같은 입구로 캐릭터를 움직입니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.

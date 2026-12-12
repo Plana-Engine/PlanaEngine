@@ -27,6 +27,10 @@ namespace plana::physics {
 class PhysicsWorld;
 }
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}
+
 namespace plana::world {
 class World;
 }
@@ -152,6 +156,8 @@ struct CameraRigView {
 // controls), set before the frame's stages: a World resource gameplay.drawn_camera reads.
 struct DrawnCameraInput {
     static constexpr std::string_view ResourceName = "DrawnCameraInput";
+    // Set by the runtime each frame; no system writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = runtime::RuntimeWriteKey;
 
     // Look input the next tick will take (this machine's slot 0 player; zero when the frame shows the latest tick): a
     // rig camera drawn between ticks already turns by it.

@@ -9,11 +9,17 @@
 #include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
+namespace plana::runtime {
+struct RuntimeWriteKey;
+}  // namespace plana::runtime
+
 namespace plana::world {
 
 // The fixed tick being simulated (stages Input..StateTransition). Set before each tick's first stage.
 struct FixedTime {
     static constexpr std::string_view ResourceName = "FixedTime";
+    // The runtime's clock: no system writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = runtime::RuntimeWriteKey;
 
     // Number of this tick, counted from 0 since the runtime started.
     u64 Tick = 0;
@@ -38,6 +44,8 @@ struct FixedTime {
 // The rendered frame (stage FrameUpdate). Set before FrameUpdate runs.
 struct FrameTime {
     static constexpr std::string_view ResourceName = "FrameTime";
+    // The runtime's clock: no system writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = runtime::RuntimeWriteKey;
 
     // Number of this rendered frame.
     u64 Frame = 0;

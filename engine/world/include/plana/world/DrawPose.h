@@ -13,6 +13,10 @@
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
+namespace plana::gameplay {
+struct GameplayWriteKey;
+}  // namespace plana::gameplay
+
 namespace plana::world {
 
 // The active camera as this frame draws it: written only by gameplay.drawn_camera, first in the Extract stage (a
@@ -20,6 +24,8 @@ namespace plana::world {
 // by the systems after it.
 struct DrawnCamera {
     static constexpr std::string_view ResourceName = "DrawnCamera";
+    // Only gameplay.drawn_camera writes it (AGENTS.md rule `write-owner`).
+    using WriteKey = gameplay::GameplayWriteKey;
 
     // Invalid without an active camera.
     EntityId Entity{};

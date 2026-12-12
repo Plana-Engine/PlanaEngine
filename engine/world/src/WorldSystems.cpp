@@ -58,7 +58,8 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
             {.Name = "world.select_active_camera", .Stage = SystemStage::FrameUpdate},
-            &SelectActiveCameraSystem
+            &SelectActiveCameraSystem,
+            WorldWrite
         ));
         !Added) {
         return Added;

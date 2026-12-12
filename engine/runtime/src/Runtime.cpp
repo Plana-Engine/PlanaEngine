@@ -760,16 +760,18 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     (void)UpdateActiveCamera();
     // The Extract stage alone: what is drawn, made from the world as it is, without moving the frame on. Without
     // InterpolateBetweenTicks it draws the latest tick as is (FrameTime::InterpolationAlpha 1 for the run).
-    world::FrameTime& Time = Self->ActiveWorld.GetResource<world::FrameTime>();
-    const world::FrameTime FrameShown = Time;
-    Time.LatestTick = Self->Stats.SimTicksExecuted;
+    // The FrameTime resource exists from Initialize on.
+    const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
+    world::FrameTime CaptureTime = FrameShown;
+    CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
     if (!Options.InterpolateBetweenTicks) {
-        Time.InterpolationAlpha = 1.0;
+        CaptureTime.InterpolationAlpha = 1.0;
     }
+    Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
     (void)RunSystemStage(world::SystemStage::Extract, ExtractContext);
-    Time = FrameShown;
+    Self->ActiveWorld.SetResource(FrameShown);
     return Self->Extractor.EndCapture().value_or(render::RenderScene{});
 }
 
