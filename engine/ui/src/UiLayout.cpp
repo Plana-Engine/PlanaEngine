@@ -708,7 +708,6 @@ void PlaceTree(
 
 void LayoutSystem(LayoutWorld& World) {
     PLANA_PROFILE_SCOPE("ui.layout");
-    World.MatchRuntimeComponents<NodeRuntimeComponent>();
     UiLayoutService& Layout = World.GetResource<UiLayoutService>();
     const UiScale& Scale = World.GetResource<UiScale>();
     const UiSafeArea& SafeArea = World.GetResource<UiSafeArea>();

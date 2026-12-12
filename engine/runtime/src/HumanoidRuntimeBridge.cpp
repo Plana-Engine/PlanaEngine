@@ -137,7 +137,6 @@ struct BodyPosture {
 // Writes each animated character's LocomotionInputRuntimeComponent: its CharacterController's movement and posture,
 // and the ragdoll posture of NPCs without a CharacterController. Values hold while nothing writes them.
 void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::PhysicsWorld& Physics) {
-    ActiveWorld.MatchRuntimeComponents<anim::LocomotionInputRuntimeComponent>();
     ActiveWorld.Each<
         world::TransformComponent,
         physics::CharacterControllerComponent,
@@ -239,7 +238,6 @@ void SolveFootPlacement(
         physics::LayerBit(physics::PhysicsLayer::StaticWorld) | physics::LayerBit(physics::PhysicsLayer::DynamicProp);
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
 
-    ActiveWorld.MatchRuntimeComponents<anim::FootPlacementRuntimeComponent>();
     ActiveWorld.Each<world::TransformComponent, anim::FootPlacementComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Transform,

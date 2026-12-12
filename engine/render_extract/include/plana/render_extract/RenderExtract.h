@@ -5,8 +5,6 @@
 // renderer one read-only snapshot per frame, like Bevy's extract step.
 // Where code goes: it reads world components -> render_extract; it only draws a RenderScene on the GPU -> render (which
 // cannot include world: the module DAG refuses it).
-//   render_extract.camera_lens (Input): gives every DepthOfField camera its focus pull state, in the fixed tick because
-//   a per-frame stage may not add components (render_extract.camera_focus updates it every rendered frame).
 //   render_extract.camera_focus (FrameUpdate): advances every DepthOfFieldRuntimeComponent's smoothed focus distance
 //   once per rendered frame (a camera cut snaps it).
 //   render_extract.view (Extract, after gameplay.drawn_camera): places the viewer camera, and sets where the debug

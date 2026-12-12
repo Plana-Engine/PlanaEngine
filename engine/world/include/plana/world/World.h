@@ -252,8 +252,9 @@ public:
         Pools.push_back(std::move(PoolPtr));
         PoolsByType.emplace(Key, PoolIndex);
         PoolsByName.emplace(Descriptor.Name, PoolIndex);
+        RuntimeFollowers.emplace_back();
         if constexpr (RuntimeComponent<ComponentType>) {
-            RuntimePairs.push_back(RuntimePair{.InputPool = InputPool, .RuntimePool = PoolIndex});
+            AddRuntimeFollower(InputPool, PoolIndex);
         }
         return *RawPtr;
     }
@@ -350,17 +351,11 @@ public:
         requires OwnedComponent<ComponentType>
     [[nodiscard]] bool Remove(EntityId Entity) = delete;
 
-    // Engine state that follows a game component (AGENTS.md rule `write-owner`): every entity holding
-    // RuntimeType::RuntimeOf gets a RuntimeType with default values, and a RuntimeType whose game component is gone is
-    // removed. The owning module calls it once per tick before its systems write RuntimeType.
-    template <ReflectableComponent RuntimeType>
-        requires RuntimeComponent<RuntimeType>
-    void MatchRuntimeComponents(const typename RuntimeType::WriteKey& /*Key*/) {
-        MatchRuntimeComponentsOf<RuntimeType>();
-    }
-
-    // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (added when MatchRuntimeComponents has not
-    // run yet), or nullptr without it. The pointer is valid until the next add or remove of a RuntimeType.
+    // Engine state follows its game component (AGENTS.md rule `write-owner`): adding RuntimeType::RuntimeOf to an
+    // entity, by any path (AddOrReplace, Commands, scene loads, prefab spawns, agent patches), adds a RuntimeType with
+    // default values, and removing it removes the RuntimeType (MatchRuntimeFollowers).
+    // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf, or nullptr without it. The pointer is valid
+    // until the next add or remove of a RuntimeType.
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
     [[nodiscard]] RuntimeType* RuntimeOf(const typename RuntimeType::WriteKey& /*Key*/, EntityId Entity) {
@@ -699,6 +694,12 @@ public:
     // exact for a root, and the entity's own Visibility) or removes them. World calls this whenever a Transform is
     // added or removed, so readers never miss a GlobalTransform.
     void MatchGlobalTransform(EntityId Entity);
+    // Adds or removes the engine state that follows the component of pool InputPool (RuntimeFollowers) on Entity, so
+    // it is there exactly when that component is.
+    void MatchRuntimeFollowers(usize InputPool, EntityId Entity);
+    // Records that the RuntimeComponent of pool RuntimePool follows pool InputPool, and gives it to every entity that
+    // already holds that component.
+    void AddRuntimeFollower(usize InputPool, usize RuntimePool);
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
         return DebugDraws;
@@ -760,31 +761,6 @@ private:
     // without a WriteKey argument.
     template <typename, typename, typename, typename>
     friend class SystemWorld;
-
-    template <ReflectableComponent RuntimeType>
-        requires RuntimeComponent<RuntimeType>
-    void MatchRuntimeComponentsOf() {
-        using InputType = typename RuntimeType::RuntimeOf;
-        const World& ReadWorld = *this;
-        std::vector<EntityId> Missing;
-        ReadWorld.Each<InputType>([&](EntityId Entity, const InputType& /*Input*/) {
-            if (!ReadWorld.Has<RuntimeType>(Entity)) {
-                Missing.push_back(Entity);
-            }
-        });
-        std::vector<EntityId> Stale;
-        ReadWorld.Each<RuntimeType>([&](EntityId Entity, const RuntimeType& /*Runtime*/) {
-            if (!ReadWorld.Has<InputType>(Entity)) {
-                Stale.push_back(Entity);
-            }
-        });
-        for (const EntityId Entity : Missing) {
-            (void)AddOrReplaceComponent<RuntimeType>(Entity);
-        }
-        for (const EntityId Entity : Stale) {
-            (void)RemoveComponent<RuntimeType>(Entity);
-        }
-    }
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
@@ -863,9 +839,16 @@ private:
     ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
+        const bool WasThere = Pool.Contains(Entity);
         ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
+        }
+        // Only a game component (no WriteKey) has engine state following it.
+        if constexpr (!OwnedComponent<ComponentType>) {
+            if (!WasThere) {
+                MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
+            }
         }
         return Added;
     }
@@ -890,6 +873,11 @@ private:
         const bool Removed = Pool != nullptr && Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
+        }
+        if constexpr (!OwnedComponent<ComponentType>) {
+            if (Removed) {
+                MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
+            }
         }
         return Removed;
     }
@@ -921,13 +909,8 @@ private:
     std::vector<std::unique_ptr<IComponentPool>> Pools;
     std::unordered_map<std::type_index, usize> PoolsByType;
     std::unordered_map<std::string, usize> PoolsByName;
-    // Pool indices of each game component and the engine state that follows it (a RuntimeComponent's RuntimeOf), so
-    // Commands::Insert and Remove add and remove that state with the component.
-    struct RuntimePair {
-        usize InputPool = 0;
-        usize RuntimePool = 0;
-    };
-    std::vector<RuntimePair> RuntimePairs;
+    // By pool index: the pools of the RuntimeComponents whose RuntimeOf is that pool's component (empty for most).
+    std::vector<std::vector<usize>> RuntimeFollowers;
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     std::vector<GameResourceSlot> GameResources;

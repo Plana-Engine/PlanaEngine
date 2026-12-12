@@ -13,13 +13,6 @@ namespace plana::render_extract {
 
 namespace {
 
-using CameraLensWorld =
-    world::SystemWorld<world::Reads<world::DepthOfFieldComponent>, world::Writes<world::DepthOfFieldRuntimeComponent>>;
-
-void MatchCameraLenses(CameraLensWorld& World) {
-    World.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>();
-}
-
 using CameraFocusWorld = world::SystemWorld<
     world::Reads<
         world::GlobalTransformComponent,
@@ -33,8 +26,7 @@ using CameraFocusWorld = world::SystemWorld<
     world::Writes<world::DepthOfFieldRuntimeComponent>>;
 
 // Runs every rendered frame (also while the simulation is paused), so render_extract.extract stays a read-only
-// snapshot. render_extract.camera_lens adds and removes the DepthOfFieldRuntime components in the fixed tick (a
-// per-frame stage may not); an entity given DepthOfField since then gets its focus from the next frame after a tick.
+// snapshot. A DepthOfFieldRuntime comes and goes with its DepthOfField (World::RuntimeOf).
 void UpdateCameraFocus(CameraFocusWorld& World) {
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FrameTime>().DeltaSec);
     const f32 FaceCenterHeightM = FindSceneToon(World).Shading.FaceCenterHeightM;
@@ -66,16 +58,6 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
 }  // namespace
 
 core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "render_extract.camera_lens", .Stage = world::SystemStage::Input},
-                &MatchCameraLenses,
-                RenderExtractWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
     return Systems.AddSystem(
         world::MakeSystem(
             {.Name = "render_extract.camera_focus", .Stage = world::SystemStage::FrameUpdate},

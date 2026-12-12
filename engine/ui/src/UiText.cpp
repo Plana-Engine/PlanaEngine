@@ -642,7 +642,6 @@ void PseudoLocalize(std::string& Text) {
 
 void TextResolveSystem(TextResolveWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_resolve");
-    World.MatchRuntimeComponents<TextRuntimeComponent>();
     const UiStringTable& Table = World.GetResource<UiStringTable>();
     const UiLocale& Locale = World.GetResource<UiLocale>();
     UiTextService& Service = World.GetResource<UiTextService>();
