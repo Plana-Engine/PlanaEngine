@@ -844,11 +844,8 @@ private:
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        // Only a game component (no WriteKey) has engine state following it.
-        if constexpr (!OwnedComponent<ComponentType>) {
-            if (!WasThere) {
-                MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
-            }
+        if (!WasThere) {
+            MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
         }
         return Added;
     }
@@ -874,10 +871,8 @@ private:
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        if constexpr (!OwnedComponent<ComponentType>) {
-            if (Removed) {
-                MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
-            }
+        if (Removed) {
+            MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(ComponentType))), Entity);
         }
         return Removed;
     }

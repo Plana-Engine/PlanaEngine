@@ -267,7 +267,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     `games/*`는 엔티티를 프리팹으로만 만듭니다(`GameWorld`에 `Spawn` 없음).
   - **디스폰**: 대상과 모든 자손(`ChildOf` 사슬)을 함께 지웁니다.
     같은 버퍼에 스폰과 그 엔티티의 디스폰이 함께 있으면 순서대로 적용되어 남지 않습니다.
-  - **`*RuntimeComponent` 부착**: Bevy required components처럼 `World`가 게임 컴포넌트(`RuntimeOf`)를 붙이거나 떼는 모든 길(타입 접근, `Commands`, 씬 로드, 프리팹 스폰, 에이전트 patch)에서 기본값 `*RuntimeComponent`를 함께 붙이고 뗍니다.
+  - **`*RuntimeComponent` 부착**: Bevy required components처럼 `World`가 따르는 컴포넌트(`RuntimeOf`)를 붙이거나 떼는 모든 길(타입 접근, `Commands`, 씬 로드, 프리팹 스폰, 에이전트 patch)에서 기본값 `*RuntimeComponent`를 함께 붙이고 뗍니다.
     주인 모듈은 붙이지 않고 값만 씁니다; 처음 계산할 때 할 일은 컴포넌트 안 필드로 알아챕니다(예: `AnimatorRuntimeComponent::ClockStarted`).
   - **지워진 엔티티 참조**: `EntityId`는 슬롯 번호 + 세대라 지워진 엔티티를 가리키면 `IsAlive`·컴포넌트 조회가 빈 값을 돌려줍니다.
     컴포넌트 안 링크는 `EntityRef`(Uuid)입니다.

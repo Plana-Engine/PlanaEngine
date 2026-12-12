@@ -10,7 +10,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
-#include "plana/core/Reflection.h"
+#include "plana/gameplay/KinematicMover.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -34,34 +34,6 @@ struct LensPairWorld {
     }
 };
 
-// A game component and the engine state that follows it, registered by no engine module.
-struct GlowComponent {
-    bool Lit = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Description =
-            core::TypeBuilder<GlowComponent>("Glow", "Test game component").Field("Lit", &GlowComponent::Lit).Build();
-        return Description;
-    }
-};
-
-struct GlowWriteKey {};
-
-struct GlowRuntimeComponent {
-    using WriteKey = GlowWriteKey;
-    using RuntimeOf = GlowComponent;
-    bool Seen = false;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Description =
-            core::TypeBuilder<GlowRuntimeComponent>("GlowRuntime", "Test engine state")
-                .MarkRuntimeOnly()
-                .Field("Seen", &GlowRuntimeComponent::Seen)
-                .Build();
-        return Description;
-    }
-};
-
 [[nodiscard]] bool HasFocus(const world::World& Target, world::EntityId Entity) {
     return Target.Has<world::DepthOfFieldRuntimeComponent>(Entity);
 }
@@ -76,8 +48,8 @@ TEST_CASE("A runtime component comes and goes with its game component", "[world]
     (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(HasFocus(World, Camera));
     // Replacing the game component keeps the engine state it already has.
-    World.TryGet<world::DepthOfFieldRuntimeComponent>(render_extract::RenderExtractWrite, Camera)
-        ->FocusDistanceM = 7.0f;
+    World.TryGet<world::DepthOfFieldRuntimeComponent>(render_extract::RenderExtractWrite, Camera)->FocusDistanceM =
+        7.0f;
     (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(World.TryGet<world::DepthOfFieldRuntimeComponent>(Camera)->FocusDistanceM == 7.0f);
 
@@ -85,14 +57,17 @@ TEST_CASE("A runtime component comes and goes with its game component", "[world]
     CHECK_FALSE(HasFocus(World, Camera));
 }
 
-TEST_CASE("Registering a runtime component gives it to every holder of its game component", "[world][ecs][runtime_pairs]") {
+TEST_CASE(
+    "Registering a runtime component gives it to every holder of its game component",
+    "[world][ecs][runtime_pairs]"
+) {
     world::World World;
-    const world::EntityId Lamp = World.Spawn("Lamp");
-    (void)World.AddOrReplace<GlowComponent>(Lamp);
-    CHECK_FALSE(World.Has<GlowRuntimeComponent>(Lamp));
+    const world::EntityId Platform = World.Spawn("Platform");
+    (void)World.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
+    CHECK_FALSE(World.Has<gameplay::KinematicMoverRuntimeComponent>(Platform));
 
-    World.RegisterComponent<GlowRuntimeComponent>();
-    CHECK(World.Has<GlowRuntimeComponent>(Lamp));
+    World.RegisterComponent<gameplay::KinematicMoverRuntimeComponent>();
+    CHECK(World.Has<gameplay::KinematicMoverRuntimeComponent>(Platform));
 }
 
 TEST_CASE("Commands add and remove the runtime component at the sync point", "[world][ecs][runtime_pairs]") {
@@ -117,7 +92,14 @@ TEST_CASE("Edits by name add and remove the runtime component", "[world][ecs][ru
     world::World& World = Pair.World;
     const world::EntityId Camera = World.Spawn("Camera");
 
-    REQUIRE(World.ApplyEntityComponentsJson(Camera, core::Json{{"Transform", core::Json::MakeObject()}, {"Camera", core::Json::MakeObject()}, {"DepthOfField", core::Json::MakeObject()}}));
+    REQUIRE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{
+            {"Transform", core::Json::MakeObject()},
+            {"Camera", core::Json::MakeObject()},
+            {"DepthOfField", core::Json::MakeObject()}
+        }
+    ));
     CHECK(HasFocus(World, Camera));
     REQUIRE(World.RemoveEntityComponentsByName(Camera, {"DepthOfField"}));
     CHECK_FALSE(HasFocus(World, Camera));
@@ -132,7 +114,10 @@ TEST_CASE("A loaded scene has its runtime components before the first tick", "[w
         {"entities",
          core::Json::MakeArray({core::Json{
              {"name", "Camera"},
-             {"components", {{"Transform", core::Json::MakeObject()}, {"Camera", core::Json::MakeObject()}, {"DepthOfField", core::Json::MakeObject()}}},
+             {"components",
+              {{"Transform", core::Json::MakeObject()},
+               {"Camera", core::Json::MakeObject()},
+               {"DepthOfField", core::Json::MakeObject()}}},
          }})},
     };
     REQUIRE(world::SceneSerializer::FromJson(World, Scene));
@@ -150,7 +135,10 @@ TEST_CASE("A spawned prefab has its runtime components before the first tick", "
          {
              {{"uuid", "11111111-1111-4111-8111-111111111111"},
               {"name", "Lens"},
-              {"components", {{"Transform", core::Json::MakeObject()}, {"Camera", core::Json::MakeObject()}, {"DepthOfField", core::Json::MakeObject()}}}},
+              {"components",
+               {{"Transform", core::Json::MakeObject()},
+                {"Camera", core::Json::MakeObject()},
+                {"DepthOfField", core::Json::MakeObject()}}}},
          }},
     };
     std::ofstream(Directory.Path / "prefabs" / "lens.prefab.json") << core::ToCompactJsonText(Prefab);
@@ -201,4 +189,13 @@ TEST_CASE("A cloned world's runtime components follow the same game components",
     const world::EntityId Camera = Clone.Spawn("Camera");
     (void)Clone.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(HasFocus(Clone, Camera));
+}
+
+TEST_CASE("The interpolation record comes and goes with the GlobalTransform", "[world][ecs][runtime_pairs]") {
+    world::World World;
+    const world::EntityId Box = World.Spawn("Box");
+    (void)World.AddOrReplace<world::TransformComponent>(Box);
+    CHECK(World.Has<world::GlobalTransformRuntimeComponent>(Box));
+    REQUIRE(World.Remove<world::TransformComponent>(Box));
+    CHECK_FALSE(World.Has<world::GlobalTransformRuntimeComponent>(Box));
 }

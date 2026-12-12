@@ -762,6 +762,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
     } else if (Transform == nullptr && HasGlobalVisibility) {
         (void)FindPool<GlobalVisibilityComponent>()->Remove(Entity);
     }
+    MatchRuntimeFollowers(PoolsByType.at(std::type_index(typeid(GlobalTransformComponent))), Entity);
 }
 
 void World::SyncTransforms() {
