@@ -90,6 +90,11 @@ ContentBrowserPanel::~ContentBrowserPanel() {
 
 void ContentBrowserPanel::Refresh() {
     Prefabs = world::ListPrefabPaths(RuntimePtr->GetVfs());
+    if (!ShowEngineContent) {
+        std::erase_if(Prefabs, [](const world::PrefabPath& Prefab) {
+            return Prefab.GetPath().starts_with("engine://");
+        });
+    }
     Listed = true;
 
     // Each prefab's thumbnail file is named by its content hash; a changed prefab gets a new file and a new render.
@@ -287,9 +292,16 @@ void ContentBrowserPanel::Draw(bool* Open) {
             Refresh();
         }
         ImGui::SameLine();
+        if (ImGui::Checkbox("Show engine content", &ShowEngineContent)) {
+            Refresh();
+        }
+        ImGui::SameLine();
         ImGui::TextDisabled("Drag a prefab onto the 3D Viewport to spawn it there.");
         if (Prefabs.empty()) {
-            ImGui::TextDisabled("No prefabs in engine://prefabs or game://prefabs.");
+            ImGui::TextDisabled(
+                ShowEngineContent ? "No prefabs in engine://prefabs or game://prefabs."
+                                  : "No prefabs in game://prefabs; tick \"Show engine content\" for the engine's."
+            );
         }
 
         const f32 Spacing = ImGui::GetStyle().ItemSpacing.x;

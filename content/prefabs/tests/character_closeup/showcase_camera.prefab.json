@@ -1,0 +1,47 @@
+{
+  "scene_name": "showcase_camera",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ShowcaseCamera",
+      "uuid": "1a33bcc9-9a8b-54b8-9f3e-cbbaf2dac432",
+      "components": {
+        "FreeFlyCamera": {},
+        "Camera": {
+          "is_active": true
+        },
+        "DepthOfField": {
+          "aperture_f_stop": 2.0,
+          "focus_distance_m": 0.75,
+          "focus_smoothing_per_sec": 0.0,
+          "focus_target": "00000000-0000-0000-0000-000000000000",
+          "sensor_height_mm": 24.0
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity": 0.08,
+          "bloom_threshold": 1.0,
+          "color_grading_enabled": true,
+          "dof_max_coc_radius_pixels": 14.0,
+          "highlight_tint": [1.04, 1.01, 0.96],
+          "saturation": 1.06,
+          "shadow_tint": [0.95, 0.97, 1.06]
+        },
+        "Projection": {
+          "far_plane_m": 300.0,
+          "fov_y_deg": 30.0,
+          "near_plane_m": 0.05
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

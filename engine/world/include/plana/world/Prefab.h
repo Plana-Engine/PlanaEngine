@@ -28,10 +28,10 @@ namespace plana::world {
 class World;
 
 // Where a `.prefab.json` lives: `engine://prefabs/<name>.prefab.json` or `game://prefabs/<name>.prefab.json`
-// (subfolders allowed). Game C++ code never spells this: it names prefabs through the generated list
-// `plana/games/<game>/Prefabs.h` (cmake/GeneratePrefabNames.cmake, built from the prefabs/ folders), so a wrong name
-// fails to compile. Scene files and agents write the path string; a wrong one fails to load with a message that says
-// why.
+// (subfolders allowed; the prefabs of gitignored local scenes in `engine://local/prefabs/`). Game C++ code never spells
+// this: it names prefabs through the generated list `plana/games/<game>/Prefabs.h` (cmake/GeneratePrefabNames.cmake,
+// built from the prefabs/ folders), so a wrong name fails to compile. Scene files and agents write the path string; a
+// wrong one fails to load with a message that says why.
 class PrefabPath {
 public:
     PrefabPath() = default;
@@ -227,12 +227,20 @@ private:
 // no entity is left and the error says why. World::ApplyCommands calls this for Commands::SpawnPrefab.
 [[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 
-// A scene file holds only the root of each prefab instance (its uuid, name, Transform, ChildOf and Prefab); loading
-// calls this on that root to bring in the rest: the prefab's root components (the root's placement and parent stay)
-// and every other entity, with the same uuids a spawn gives. A failure leaves no new entity and says why.
-[[nodiscard]] core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root);
-// Components a scene entry of an instance root may hold; the rest comes from the prefab (no instance overrides yet).
+// A scene file holds only the root of each prefab instance: its uuid, name, placement and parent (Transform, ChildOf),
+// Prefab, and its links to the rest of the scene (SceneReferences: reference fields, see IsReferenceField). Loading
+// calls this on that root to bring in the rest: the prefab's root components (the root's placement and parent stay),
+// then SceneReferences over them, and every other entity, with the same uuids a spawn gives. A failure leaves no new
+// entity and says why.
+[[nodiscard]] core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core::Json& SceneReferences);
+// Components a scene entry of an instance root holds whole: its placement, parent and prefab.
 inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = {"Transform", "ChildOf", "Prefab"};
+// True for a field that names another entity (an EntityRef, reflected as FieldKind::Uuid). Of an instance root's other
+// components a scene sets only these: what the instance links to in this scene, which its prefab cannot know. Every
+// other value comes from the prefab (no instance overrides).
+[[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
+// Moves out of an instance root's scene components everything but PrefabInstanceRootComponents: its scene references.
+[[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
 // Uuids of an instance's entities other than its root (empty when its prefab was never read).
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
 }  // namespace plana::world

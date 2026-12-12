@@ -24,10 +24,11 @@ class Runtime;
 
 namespace plana::devtools {
 
-// The "Content Browser" DevTools window: the prefabs of the engine and the game as tiles. A tile dragged onto the
-// 3D viewport spawns that prefab where the view ray hits the world, through the agent's prefab_spawn (one edit command
-// for people and agents, AGENTS.md rule `shared-editor-commands`). Each tile shows a thumbnail: a PNG in
-// captures/thumbnails named by the prefab and its content hash, rendered when missing by a headless copy of this
+// The "Content Browser" DevTools window: the prefabs of the game as tiles, and those of the engine (engine://) when
+// "Show engine content" is ticked (off at start: the engine's sample and test scenes bring many prefabs). A tile
+// dragged onto the 3D viewport spawns that prefab where the view ray hits the world, through the agent's prefab_spawn
+// (one edit command for people and agents, AGENTS.md rule `shared-editor-commands`). Each tile shows a thumbnail: a PNG
+// in captures/thumbnails named by the prefab and its content hash, rendered when missing by a headless copy of this
 // program (agent prefab_thumbnail in engine://scenes/prefab_thumbnail.scene.json), one prefab at a time. Editing a
 // prefab changes its hash, so the next Refresh renders it again.
 class ContentBrowserPanel {
@@ -77,6 +78,7 @@ private:
     std::unique_ptr<platform::ChildProcess> RenderProcess;
     std::string RenderingPrefab;
     bool Listed = false;
+    bool ShowEngineContent = false;
     bool FrontRequested = false;
     bool ShowingContents = false;
     // Result of the last spawn, shown under the tiles.

@@ -630,6 +630,68 @@ class MigrateScenesTest(unittest.TestCase):
             },
         )
 
+    def test_split_moves_every_inline_entity_into_a_prefab(self):
+        camera, target, crate_a, crate_b, sun, lamp, bulb = (
+            "00000000-0000-4000-8000-00000000000" + str(index) for index in range(1, 8)
+        )
+        transform = {"position": [1.0, 0.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}
+        scene = {
+            "schema_version": 5,
+            "scene_name": "yard",
+            "entities": [
+                {"name": "Cam", "uuid": camera, "components": {"Camera": {}, "DepthOfField": {"focus_target": target}}},
+                {"name": "Hero", "uuid": target, "components": {"Mesh": {"mesh_asset_path": "engine://hero"}}},
+                {"name": "Crate1", "uuid": crate_a, "components": {"Transform": transform, "RigidBody": {}}},
+                {"name": "Crate2", "uuid": crate_b, "components": {"RigidBody": {}}},
+                {"name": "Sun", "uuid": sun, "components": {"DirectionalLight": {}}},
+                {"name": "Lamp", "uuid": lamp, "components": {"PointLight": {}}},
+                {"name": "Bulb", "uuid": bulb, "components": {"PointLight": {"range_m": 2.0}}},
+            ],
+        }
+        files = migrate_scenes.split_into_prefabs(scene, Path("tests/scenes/yard.scene.json"))
+        by_name = {path.name: document for path, document in files.items()}
+        self.assertEqual(
+            sorted(by_name), ["cam.prefab.json", "crate.prefab.json", "hero.prefab.json", "lights.prefab.json"]
+        )
+        entries = {entry["name"]: entry for entry in scene["entities"]}
+        self.assertTrue(all("Prefab" in entry["components"] for entry in entries.values()))
+
+        # A link stays in the scene on the referrer's instance; its prefab cannot know the target, and both keep uuids.
+        self.assertEqual(entries["Cam"]["uuid"], camera)
+        self.assertEqual(entries["Cam"]["components"]["DepthOfField"], {"focus_target": target})
+        camera_root = by_name["cam.prefab.json"]["entities"][0]
+        self.assertEqual(camera_root["components"]["DepthOfField"]["focus_target"], migrate_scenes.ZERO_UUID)
+        self.assertEqual(entries["Hero"]["uuid"], target)
+
+        # Root-only entities that match apart from placement share one prefab; each instance keeps its placement.
+        crate = "engine://prefabs/tests/yard/crate.prefab.json"
+        self.assertEqual(entries["Crate1"]["components"]["Prefab"]["path"], crate)
+        self.assertEqual(entries["Crate2"]["components"]["Prefab"]["path"], crate)
+        self.assertEqual(entries["Crate1"]["components"]["Transform"], transform)
+
+        # The rest of a kind goes into one bundle, as children keeping their uuids.
+        lights = by_name["lights.prefab.json"]["entities"]
+        self.assertEqual([entity["uuid"] for entity in lights[1:]], [sun, lamp, bulb])
+        self.assertTrue(all(entity["components"]["ChildOf"]["parent"] == lights[0]["uuid"] for entity in lights[1:]))
+        self.assertNotIn("Sun", entries)
+
+        # A second run finds nothing to move.
+        self.assertEqual(migrate_scenes.split_into_prefabs(scene, Path("tests/scenes/yard.scene.json")), {})
+
+    def test_split_refuses_inline_entities_with_a_parent(self):
+        scene = {
+            "entities": [
+                {"name": "A", "uuid": "00000000-0000-4000-8000-000000000001", "components": {"Mesh": {}}},
+                {
+                    "name": "B",
+                    "uuid": "00000000-0000-4000-8000-000000000002",
+                    "components": {"ChildOf": {"parent": "00000000-0000-4000-8000-000000000001"}},
+                },
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "has a parent"):
+            migrate_scenes.split_into_prefabs(scene, Path("tests/scenes/pair.scene.json"))
+
 
 if __name__ == "__main__":
     unittest.main()

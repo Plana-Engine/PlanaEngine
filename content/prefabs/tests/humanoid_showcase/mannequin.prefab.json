@@ -1,0 +1,59 @@
+{
+  "scene_name": "mannequin",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Mannequin",
+      "uuid": "2224ee06-f7ec-554c-946c-4455ac8993d7",
+      "components": {
+        "AnimationGraphPlayer": {
+          "profile": "default"
+        },
+        "Animator": {
+          "enable_root_motion": false,
+          "playback_speed": 1.0,
+          "playing": true,
+          "start_time_sec": 0.15,
+          "upper_body_action": "",
+          "upper_body_weight": 0.0
+        },
+        "FootPlacement": {
+          "enabled": true,
+          "knee_swivel_angle_deg": 4.0,
+          "max_pelvis_drop_m": 0.4,
+          "pelvis_interp_speed": 22.0,
+          "ray_down_margin_m": 0.65,
+          "ray_up_margin_m": 0.52,
+          "sole_height_m": 0.06
+        },
+        "LookAtIk": {
+          "enabled": true,
+          "max_pitch_deg": 50.0,
+          "max_yaw_deg": 75.0,
+          "target_world": [0.0, 1.48, -1.55],
+          "weight": 0.7
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+        },
+        "Ragdoll": {
+          "auto_recover_when_settled": true,
+          "enabled": true
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
+        },
+        "Tag": {
+          "tag": "HumanoidNpc"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

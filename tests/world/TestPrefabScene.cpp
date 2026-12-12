@@ -13,6 +13,8 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
@@ -67,6 +69,43 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
     };
 }
 
+constexpr const char* SpotterUuid = "4e5f6a7b-8c9d-4eaf-8b01-3c4d5e6f7081";
+constexpr const char* TargetUuid = "5f6a7b8c-9dae-4fb0-9c12-4d5e6f708192";
+
+// A spotter: a camera whose focus target the prefab cannot know (it is an entity of the scene it is placed in).
+[[nodiscard]] plana::core::Json MakeSpotterPrefab() {
+    return {
+        {"schema_version", 5},
+        {"entities",
+         plana::core::Json::MakeArray(
+             {{{"uuid", SpotterUuid},
+               {"name", "Spotter"},
+               {"components",
+                {{"Transform", plana::core::Json::MakeObject()},
+                 {"Camera", plana::core::Json::MakeObject()},
+                 {"DepthOfField", {{"aperture_f_stop", 4.0}}}}}}}
+         )},
+    };
+}
+
+[[nodiscard]] plana::core::Json MakeSpotterEntry(const char* FocusTarget) {
+    plana::core::Json Entry = {
+        {"uuid", FirstRootUuid},
+        {"name", "SpotterA"},
+        {"components",
+         {{"Transform", {{"position", {1.0, 0.0, 0.0}}}},
+          {"Prefab", {{"path", "game://prefabs/spotter.prefab.json"}}}}},
+    };
+    if (FocusTarget != nullptr) {
+        Entry["components"]["DepthOfField"] = {{"focus_target", FocusTarget}};
+    }
+    return Entry;
+}
+
+[[nodiscard]] plana::core::Json MakeTargetEntry() {
+    return {{"uuid", TargetUuid}, {"name", "Target"}, {"components", {{"Transform", plana::core::Json::MakeObject()}}}};
+}
+
 struct TurretContent {
     plana::test::ScopedTemporaryDirectory Directory{"prefab_scene"};
     plana::platform::VirtualFileSystem Vfs;
@@ -76,6 +115,8 @@ struct TurretContent {
         std::filesystem::create_directories(Directory.Path / "prefabs");
         std::ofstream(Directory.Path / "prefabs" / "turret.prefab.json")
             << plana::core::ToCompactJsonText(MakeTurretPrefab());
+        std::ofstream(Directory.Path / "prefabs" / "spotter.prefab.json")
+            << plana::core::ToCompactJsonText(MakeSpotterPrefab());
         plana::platform::VfsConfig Config{};
         Config.GameContentRoot = Directory.Path.string();
         REQUIRE(Vfs.Initialize(Config));
@@ -136,7 +177,8 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
         const plana::core::Result<void> Loaded = plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}));
         REQUIRE_FALSE(Loaded);
         CHECK(Loaded.error().Code == plana::core::ErrorCode::InvalidData);
-        CHECK_THAT(Loaded.error().Message, ContainsSubstring("instance overrides are not supported"));
+        CHECK_THAT(Loaded.error().Message, ContainsSubstring("holds only reference fields"));
+        CHECK_THAT(Loaded.error().Message, ContainsSubstring("Mesh.cast_shadows"));
     }
     SECTION("a missing prefab") {
         plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
@@ -172,4 +214,112 @@ TEST_CASE("Prefab scenes: scene hot reload adds and removes whole instances", "[
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Third, &Second));
     CHECK(World.GetAliveEntityCount() == 2u);
     CHECK_FALSE(Content.Barrel(FirstRootUuid).IsValid());
+}
+
+TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root, nothing else", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    const plana::core::Json Scene = MakeScene({MakeTargetEntry(), MakeSpotterEntry(TargetUuid)});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, Scene));
+
+    // The scene's link lands over the prefab's values; the rest of the component comes from the prefab.
+    const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    REQUIRE(Spotter.IsValid());
+    const auto* const Lens = World.TryGet<plana::world::DepthOfFieldComponent>(Spotter);
+    REQUIRE(Lens != nullptr);
+    CHECK(Lens->FocusTarget.Id == ParseUuid(TargetUuid));
+    CHECK(Lens->ApertureFStop == 4.0f);
+
+    // Saving writes back only the link, not the values the prefab gives.
+    const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
+    const plana::core::Json* SpotterEntry = nullptr;
+    for (const plana::core::Json& Entry : Saved["entities"].Elements()) {
+        if (Entry["uuid"] == FirstRootUuid) {
+            SpotterEntry = &Entry;
+        }
+    }
+    REQUIRE(SpotterEntry != nullptr);
+    CHECK((*SpotterEntry)["components"]["DepthOfField"] == plana::core::Json{{"focus_target", TargetUuid}});
+    // An instance whose link the scene leaves as the prefab has it writes no DepthOfField at all.
+    plana::world::World Unlinked;
+    plana::runtime::Runtime::RegisterEngineComponents(Unlinked);
+    Unlinked.GetPrefabs().SetFileSystem(&Content.Vfs);
+    REQUIRE(plana::world::SceneSerializer::FromJson(Unlinked, MakeScene({MakeSpotterEntry(nullptr)})));
+    CHECK_FALSE(plana::world::SceneSerializer::ToJson(Unlinked)["entities"][0]["components"].Contains("DepthOfField"));
+
+    // A new instance a hot reload brings in takes its link too.
+    const plana::core::Json Before = MakeScene({MakeTargetEntry()});
+    plana::world::World Reloaded;
+    plana::runtime::Runtime::RegisterEngineComponents(Reloaded);
+    Reloaded.GetPrefabs().SetFileSystem(&Content.Vfs);
+    REQUIRE(plana::world::SceneSerializer::FromJson(Reloaded, Before));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(Reloaded, Scene, &Before));
+    const plana::world::EntityId ReloadedSpotter = Reloaded.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    REQUIRE(ReloadedSpotter.IsValid());
+    CHECK(
+        Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->FocusTarget.Id == ParseUuid(TargetUuid)
+    );
+    CHECK(Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->ApertureFStop == 4.0f);
+
+    // Other values of the same component stay the prefab's: the scene cannot change them.
+    plana::core::Json Overriding = MakeSpotterEntry(TargetUuid);
+    Overriding["components"]["DepthOfField"]["aperture_f_stop"] = 1.4;
+    const plana::core::Result<void> Refused =
+        plana::world::SceneSerializer::FromJson(World, MakeScene({MakeTargetEntry(), Overriding}));
+    REQUIRE_FALSE(Refused);
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("DepthOfField.aperture_f_stop"));
+    plana::core::Json Empty = MakeSpotterEntry(nullptr);
+    Empty["components"]["DepthOfField"] = plana::core::Json::MakeObject();
+    const plana::core::Result<void> EmptyRefused = plana::world::SceneSerializer::FromJson(World, MakeScene({Empty}));
+    REQUIRE_FALSE(EmptyRefused);
+    CHECK_THAT(EmptyRefused.error().Message, ContainsSubstring("must name the reference fields"));
+}
+
+TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and made again", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    const plana::core::Json Scene =
+        MakeScene({MakeTargetEntry(), MakeSpotterEntry(nullptr), MakeInstanceEntry(SecondRootUuid, "TurretB", 6.0)});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, Scene));
+    const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    const plana::world::EntityId Barrel = Content.Barrel(SecondRootUuid);
+    REQUIRE(Barrel.IsValid());
+
+    // A root's link and placement stay scene edits; its other fields and a member's fields are instance edits.
+    plana::world::SceneEditSet Edits;
+    auto* const Lens = World.TryGet<plana::world::DepthOfFieldComponent>(Spotter);
+    REQUIRE(Lens != nullptr);
+    Lens->FocusTarget = plana::world::EntityRef{.Id = ParseUuid(TargetUuid)};
+    Lens->ApertureFStop = 8.0f;
+    const std::vector<std::string> LensFields = {"focus_target", "aperture_f_stop"};
+    Edits.RecordFields(World, Spotter, "DepthOfField", LensFields);
+    auto* const BarrelTransform = World.TryGet<plana::world::TransformComponent>(Barrel);
+    REQUIRE(BarrelTransform != nullptr);
+    BarrelTransform->Position.Y = 2.5;
+    const std::vector<std::string> PositionField = {"position"};
+    Edits.RecordFields(World, Barrel, "Transform", PositionField);
+    Edits.RecordComponentRemoved(World.GetUuid(Barrel), "ChildOf");
+
+    const plana::core::Json Taken = plana::world::TakeInstanceEdits(World, Edits);
+    const plana::core::Json& SpotterEdits = Taken[FirstRootUuid];
+    CHECK(SpotterEdits["components"] == plana::core::Json{{"DepthOfField", {{"aperture_f_stop", 8.0}}}});
+    const plana::core::Json& BarrelEdits = Taken[World.GetUuid(Barrel).ToString()];
+    CHECK(BarrelEdits["components"]["Transform"].Contains("position"));
+    CHECK(BarrelEdits["removed_components"] == plana::core::Json::MakeArray({"ChildOf"}));
+    REQUIRE(Edits.GetEntityEdits().size() == 1u);
+    CHECK(Edits.GetEntityEdits().begin()->second.ChangedFields.at("DepthOfField").Contains("focus_target"));
+
+    // A fresh load of the same scene takes them again.
+    plana::world::World Again;
+    plana::runtime::Runtime::RegisterEngineComponents(Again);
+    Again.GetPrefabs().SetFileSystem(&Content.Vfs);
+    REQUIRE(plana::world::SceneSerializer::FromJson(Again, Scene));
+    REQUIRE(plana::world::ApplyInstanceEdits(Again, Taken));
+    const plana::world::EntityId AgainSpotter = Again.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    REQUIRE(Again.TryGet<plana::world::DepthOfFieldComponent>(AgainSpotter) != nullptr);
+    CHECK(Again.TryGet<plana::world::DepthOfFieldComponent>(AgainSpotter)->ApertureFStop == 8.0f);
+    const plana::world::EntityId AgainBarrel = Again.FindEntityByUuid(World.GetUuid(Barrel));
+    REQUIRE(Again.TryGet<plana::world::TransformComponent>(AgainBarrel) != nullptr);
+    CHECK(Again.TryGet<plana::world::TransformComponent>(AgainBarrel)->Position.Y == 2.5);
+    CHECK_FALSE(Again.Has<plana::world::ChildOfComponent>(AgainBarrel));
 }

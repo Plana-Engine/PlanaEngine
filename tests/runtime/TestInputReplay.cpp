@@ -297,8 +297,8 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
             InvokeError(Dispatcher, "replay_save", {{"path", File.Logical}}).find("nothing recorded") !=
             std::string::npos
         );
-        // An edit before the first tick belongs to the start state; the replay starts from it. (The player is a
-        // prefab instance root, which takes no component edits, so the edit goes to a crate the scene holds itself.)
+        // An edit before the first tick belongs to the start state; the replay starts from it, although the crate is a
+        // prefab instance and its scene entry cannot hold the tint.
         const world::EntityId Crate = Session.Engine.GetWorld().FindEntityByName("Crate1");
         REQUIRE(Crate.IsValid());
         (void)Invoke(
@@ -331,10 +331,13 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         REQUIRE(Session.Engine.GetVfs().ReadText(File.Logical, RecordingText));
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
-        CHECK(Recording["schema_version"] == 1);
+        CHECK(Recording["schema_version"] == 2);
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
+        // The crate is a prefab instance root, so its tint is no scene value: the replay keeps it as an instance edit.
+        const std::string CrateUuid = test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1");
+        CHECK(Recording["start_instance_edits"][CrateUuid]["components"].Contains("MaterialOverride"));
 
         // Replayed in the same engine after the player has moved on.
         PlayScript(Session.Engine, 30);
@@ -498,6 +501,12 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken = Recording;
     Broken["ticks"] = plana::test::ParseJsonText(R"([{"count": 0}])");
     CHECK(RefusalFor(Broken).find("ticks[0].count") != std::string::npos);
+    Broken = Recording;
+    REQUIRE(Broken.Erase("start_instance_edits"));
+    CHECK(RefusalFor(Broken).find("start_instance_edits") != std::string::npos);
+    Broken = Recording;
+    Broken["start_instance_edits"] = core::Json{{"00000000-0000-4000-8000-0000000000ff", core::Json::MakeObject()}};
+    CHECK(RefusalFor(Broken).find("is not in the scene") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};
     CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);

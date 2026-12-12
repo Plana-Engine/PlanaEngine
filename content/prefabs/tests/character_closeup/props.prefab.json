@@ -1,0 +1,107 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "8df679db-d0a0-59f4-95f3-cb98d441985d",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "StudioFloor",
+      "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
+      "components": {
+        "ChildOf": {
+          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.62, 0.62, 0.66, 1.0],
+          "uv_scale": [24.0, 24.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        }
+      }
+    },
+    {
+      "name": "BackdropWall",
+      "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
+      "components": {
+        "ChildOf": {
+          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.78, 0.72, 0.8, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 1.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [6.0, 3.0, 0.12]
+        }
+      }
+    },
+    {
+      "name": "BustPedestal",
+      "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
+      "components": {
+        "ChildOf": {
+          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.3, 0.36, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [-0.42, 0.48, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.3, 0.96, 0.3]
+        }
+      }
+    },
+    {
+      "name": "ToonTestKitBust",
+      "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
+      "components": {
+        "ChildOf": {
+          "parent": "8df679db-d0a0-59f4-95f3-cb98d441985d"
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/toon_test_kit"
+        },
+        "Transform": {
+          "position": [-0.42, 1.43, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

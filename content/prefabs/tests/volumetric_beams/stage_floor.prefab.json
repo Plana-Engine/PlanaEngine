@@ -1,0 +1,30 @@
+{
+  "scene_name": "stage_floor",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "StageFloor",
+      "uuid": "83edb48f-426d-5df9-8fde-f8de21ae13a5",
+      "components": {
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.75, 0.75, 0.78, 1.0],
+          "uv_scale": [10.0, 10.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

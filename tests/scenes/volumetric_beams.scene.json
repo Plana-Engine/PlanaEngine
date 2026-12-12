@@ -6,19 +6,8 @@
       "name": "MainCamera",
       "uuid": "54efecc3-2715-5351-a5e8-235c01eea831",
       "components": {
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 5.0
-        },
-        "Projection": {
-          "far_plane_m": 200.0,
-          "fov_y_deg": 50.0,
-          "near_plane_m": 0.1
-        },
-        "Tag": {
-          "tag": "Camera"
+        "Prefab": {
+          "path": "engine://prefabs/tests/volumetric_beams/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
@@ -31,40 +20,8 @@
       "name": "NightSky",
       "uuid": "570d4d4c-1ea1-5c6b-ae35-8b9e1ecfb50a",
       "components": {
-        "DirectionalLight": {
-          "color": [0.55, 0.62, 0.85],
-          "illuminance_lux": 1.92,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.02
-        },
-        "Environment": {
-          "ground_color": [0.03, 0.03, 0.035],
-          "sky_horizon_color": [0.05, 0.06, 0.09],
-          "sky_luminance_nits": 3.84,
-          "sky_zenith_color": [0.01, 0.015, 0.04]
-        },
-        "Fog": {
-          "ambient_radiance": [0.01, 0.012, 0.018],
-          "anisotropy": 0.35,
-          "beam_max_lights": 16,
-          "beam_method": "Raymarch",
-          "beam_steps": 24,
-          "fog_density": 0.05,
-          "fog_enabled": true,
-          "froxel_slices": 64,
-          "froxel_tile_size_pixels": 16,
-          "height_fog_base_y": 0.0,
-          "height_fog_density": 0.05,
-          "height_fog_falloff": 0.4,
-          "local_light_scatter_scale": 3.0,
-          "max_distance_m": 40.0,
-          "spot_beams_enabled": true,
-          "sun_scatter_scale": 1.0,
-          "temporal_blend": 0.85
-        },
-        "Tag": {
-          "tag": "Lighting"
+        "Prefab": {
+          "path": "engine://prefabs/tests/volumetric_beams/night_sky.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -77,18 +34,8 @@
       "name": "StageFloor",
       "uuid": "83edb48f-426d-5df9-8fde-f8de21ae13a5",
       "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.75, 0.75, 0.78, 1.0],
-          "uv_scale": [10.0, 10.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/tests/volumetric_beams/stage_floor.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -101,19 +48,8 @@
       "name": "BeamSpot",
       "uuid": "d8306a6c-edd8-57f1-8a84-8e587d7c570e",
       "components": {
-        "SpotLight": {
-          "cast_shadows": true,
-          "color": [0.85, 0.9, 1.0],
-          "enabled": true,
-          "inner_cone_deg": 12.0,
-          "intensity_lm": 21700.0,
-          "outer_cone_deg": 18.0,
-          "range_m": 8.0,
-          "toon_key_light": false,
-          "volumetric_scale": 1.0
-        },
-        "Tag": {
-          "tag": "Lighting"
+        "Prefab": {
+          "path": "engine://prefabs/tests/volumetric_beams/beam_spot.prefab.json"
         },
         "Transform": {
           "position": [0.0, 4.5, 0.0],
