@@ -9,6 +9,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -391,7 +392,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     // Verify the AnimationEngine blend space (idle -> run) & custom state transition.
     world::World World;
     anim::AnimationEngine AnimationEngine;
-    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
+    AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Player = World.Spawn("Mannequin");
@@ -400,6 +401,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Player, anim::AnimatorComponent{});
     auto& GraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Player);
+    GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
     World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps = 0.0f;
 
     AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
@@ -556,7 +558,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     // releases them when the entity is destroyed.
     world::World World;
     anim::AnimationEngine AnimationEngine;
-    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
+    AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
     anim::AnimationEngine::RegisterComponents(World);
 
     const world::EntityId Npc = World.Spawn("RetainedNpc");
@@ -565,6 +567,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     NpcMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     World.AddOrReplace<anim::AnimatorComponent>(Npc, anim::AnimatorComponent{});
     auto& NpcGraphPlayer = World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
+    NpcGraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
     NpcGraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     NpcGraphPlayer.CustomStateName = "RunOverride";
 
@@ -680,7 +683,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
     SECTION("distance throttling") {
         world::World World;
         anim::AnimationEngine Animation;
-        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
+        Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
         const anim::AnimationLodThrottleConfig Throttle{
             .Enabled = true,
@@ -697,7 +700,8 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             World.AddOrReplace<anim::SkinnedMeshComponent>(Npc).SkeletonAssetPath =
                 core::SkeletonPath("engine://models/mpfb2_human/skeleton");
             World.AddOrReplace<anim::AnimatorComponent>(Npc);
-            World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc);
+            World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Npc).Graph =
+                core::AnimationGraphPath(test::BlendSpaceGraph);
         }
         // The first tick evaluates everyone (no pose yet to hold).
         Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);

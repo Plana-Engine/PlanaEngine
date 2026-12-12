@@ -136,6 +136,16 @@ struct MotionDatabase {
 using MotionClipSampler =
     std::function<void(u32 ClipIndex, f32 TimeSec, std::vector<JointLocalTransform>& OutLocalPoses)>;
 
+// When a take (and the predicted path) stands, sets off or comes to a stop: the rules MotionPhase is told by.
+struct MotionPhaseRules {
+    // Below this planar speed the character stands.
+    f32 StandingSpeedMps = 0.2f;
+    // A take sets off for this long after standing and comes to a stop over this long before it.
+    f32 WindowSec = 0.8f;
+    // The predicted path sets off while its first segment is slower than this share of its last one.
+    f32 StartingSpeedRatio = 0.6f;
+};
+
 // Samples every clip at SampleRateHz and builds the feature rows of every clip under every variant (empty = one
 // plain variant). A frame is searchable while its whole future trajectory (MotionTrajectoryTimesSec) stays inside
 // its clip, so clips must keep their root travel (not in place) and be longer than the last trajectory time.
@@ -147,6 +157,7 @@ using MotionClipSampler =
     std::span<const MotionPlaybackVariant> Variants,
     const MotionClipSampler& Sampler,
     const MotionFeatureWeights& Weights,
+    const MotionPhaseRules& PhaseRules,
     f32 SampleRateHz = 30.0f
 );
 
@@ -241,14 +252,25 @@ struct MotionGaitQuery {
 
 // Phase the character is in from its predicted path (speed over its first and last segments), or none while it
 // simply moves.
-[[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(const MotionTrajectoryQuery& Trajectory) noexcept;
+[[nodiscard]] std::optional<MotionPhase> WantedMotionPhase(
+    const MotionTrajectoryQuery& Trajectory,
+    const MotionPhaseRules& Rules
+) noexcept;
 
 // The predicted path holds a steady gait: standing, or moving with no start or stop ahead while the facing and the
 // travel direction turn less than MaxTurnRad over the whole path.
-[[nodiscard]] bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad) noexcept;
+[[nodiscard]] bool IsSteadyGait(
+    const MotionTrajectoryQuery& Trajectory,
+    f32 MaxTurnRad,
+    const MotionPhaseRules& Rules
+) noexcept;
 
 // Labels every sample of a root path (SampleRateHz) with its MotionPhase.
-[[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(std::span<const MotionRoot> Roots, f32 SampleRateHz);
+[[nodiscard]] std::vector<MotionPhase> LabelMotionPhases(
+    std::span<const MotionRoot> Roots,
+    f32 SampleRateHz,
+    const MotionPhaseRules& Rules
+);
 
 struct MotionSearchResult {
     i64 FrameIndex = -1;

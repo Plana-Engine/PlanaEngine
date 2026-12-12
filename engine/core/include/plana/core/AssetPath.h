@@ -23,6 +23,7 @@ enum class AssetPathKind : u8 {
     Skeleton,
     Avatar,
     ParticleEffect,
+    AnimationGraph,
     Prefab,
     Scene,
 };
@@ -62,6 +63,8 @@ using SoundPath = AssetPath<AssetPathKind::Sound>;
 using SkeletonPath = AssetPath<AssetPathKind::Skeleton>;
 using AvatarPath = AssetPath<AssetPathKind::Avatar>;
 using ParticleEffectPath = AssetPath<AssetPathKind::ParticleEffect>;
+// An `.animgraph.json` (anim::AnimationGraph).
+using AnimationGraphPath = AssetPath<AssetPathKind::AnimationGraph>;
 // A `.prefab.json` in engine://prefabs/, game://prefabs/ or engine://local/prefabs/ (subfolders allowed). Game C++
 // code names prefabs through the generated `plana/games/<game>/Prefabs.h` (cmake/PlanaGameProject.cmake), so a wrong
 // name fails to compile.
@@ -69,6 +72,7 @@ using PrefabPath = AssetPath<AssetPathKind::Prefab>;
 using ScenePath = AssetPath<AssetPathKind::Scene>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
+inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
 
 // What a Kind path names, in words for messages ("a prefab", "an animation clip").
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);

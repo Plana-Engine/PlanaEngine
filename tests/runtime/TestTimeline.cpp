@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "TestAnimationGraphs.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -450,7 +451,8 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     World.AddOrReplace<world::MeshComponent>(Dancer);
     World.AddOrReplace<anim::SkinnedMeshComponent>(Dancer);
     World.AddOrReplace<anim::AnimatorComponent>(Dancer).StartTimeSec = 0.25f;
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Dancer);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Dancer).Graph =
+        core::AnimationGraphPath(test::BlendSpaceGraph);
     World.AddOrReplace<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled = true;
     GetTimeline(Engine, S).Performer = World.MakeRef(Dancer);
     GetTimeline(Engine, S).Playing = true;
@@ -470,7 +472,7 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     CHECK(Animator->StartTimeSec == 0.25f);
     CHECK_FALSE(World.Has<anim::AnimationClipPlayerComponent>(Dancer));
     REQUIRE(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer) != nullptr);
-    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer)->Profile == "default");
+    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer)->Graph.GetPath() == test::BlendSpaceGraph);
     CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
 
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));

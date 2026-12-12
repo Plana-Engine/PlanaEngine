@@ -376,17 +376,14 @@ std::array<FootPlacementLeg, 2> FootPlacementLegs(const EvaluationWorkItem& Item
 
 // Follows the probed ground under each foot. Ground that rises or falls smoothly (a slope) is followed almost at once;
 // where the probe steps (a stair edge) the shown ground keeps its height and eases to the new one on a critically
-// damped spring, so the foot moves up onto the next tread instead of snapping. The probe counts as a slope while it
-// moves no faster than MaxSlopeProbeSpeedMps.
+// damped spring, so the foot moves up onto the next tread instead of snapping. FootPlacementComponent holds the speeds.
 void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    constexpr f32 HalfLifeSec = 0.04f;
-    constexpr f32 MaxSlopeProbeSpeedMps = 3.6f;
-    constexpr f32 SlopeHalfLifeSec = 0.01f;
     LocomotionAdjustmentState& State = Item.Carried->Locomotion;
     if (!HasFootPlacement(Item)) {
         State.HasFootGround = false;
         return;
     }
+    const FootPlacementComponent& Settings = *Item.FootComponent;
     const std::array<f32, 2> TargetM{
         Item.FootRun->LeftFootTargetModel.y,
         Item.FootRun->RightFootTargetModel.y,
@@ -401,11 +398,11 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
             // Offset of the shown ground from the probe, kept in place in the world when the probe steps.
             core::Vec3 Offset{0.0f, State.FootGroundM[Foot] - RiseM - TargetM[Foot], 0.0f};
             const f32 ProbeStepM = TargetM[Foot] + RiseM - State.FootProbeM[Foot];
-            if (std::abs(ProbeStepM) <= MaxSlopeProbeSpeedMps * DeltaSec) {
-                Offset.y += ProbeStepM * (1.0f - std::exp2(-DeltaSec / SlopeHalfLifeSec));
+            if (std::abs(ProbeStepM) <= Settings.MaxSlopeProbeSpeedMps * DeltaSec) {
+                Offset.y += ProbeStepM * (1.0f - std::exp2(-DeltaSec / Settings.SlopeHalfLifeSec));
             }
             core::Vec3 Velocity{0.0f, State.FootGroundVelocityMps[Foot], 0.0f};
-            DecaySpring(Offset, Velocity, HalfLifeSec, DeltaSec);
+            DecaySpring(Offset, Velocity, Settings.GroundHalfLifeSec, DeltaSec);
             State.FootGroundM[Foot] = TargetM[Foot] + Offset.y;
             State.FootGroundVelocityMps[Foot] = Velocity.y;
         }
@@ -417,7 +414,6 @@ void TrackFootGround(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
 // How far the hips have to sink (<= 0) so both legs reach the ground under their feet without overstretching. A foot
 // left behind while walking does not hold the hips down: it pushes off and leaves the ground.
 f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    constexpr f32 StraightLeg = 0.975f;
     const std::vector<core::Mat4>& Model = Item.MeshRun->ModelSpaceMatrices;
     const f32 SoleM = std::max(0.0f, Item.FootComponent->SoleHeightM);
     const core::Vec3 Travel = glm::inverse(Item.EntityWorldRotation) * VelocityMps;
@@ -431,7 +427,7 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
         const core::Vec3 Calf{Model[static_cast<usize>(Leg.Calf)][3]};
         const core::Vec3 Foot{Model[static_cast<usize>(Leg.Foot)][3]};
         const f32 LengthM = glm::distance(Thigh, Calf) + glm::distance(Calf, Foot);
-        const f32 ReachM = std::max(LengthM * StraightLeg, glm::distance(Thigh, Foot));
+        const f32 ReachM = std::max(LengthM * Item.FootComponent->StraightLegRatio, glm::distance(Thigh, Foot));
         const f32 PlanarM = std::hypot(Foot.x - Thigh.x, Foot.z - Thigh.z);
         const f32 AnkleM = Leg.TargetModel.y + std::max(0.0f, Foot.y - SoleM);
         const f32 HighestThighM = AnkleM + std::sqrt(std::max(0.0f, ReachM * ReachM - PlanarM * PlanarM));
@@ -445,7 +441,6 @@ f32 PelvisReachOffsetM(const EvaluationWorkItem& Item, const core::Vec3& Velocit
 // Height the hips move by to follow uneven ground. The difference to the lowest ground is the limit, the reach of the
 // legs decides, and the hips follow in the world: neither a stair edge nor the capsule's own steps make them jump.
 f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps) {
-    constexpr f32 HalfLifeSec = 0.06f;
     const FootPlacementComponent* Foot = Item.FootComponent;
     const FootPlacementRuntimeComponent* FootRun = Item.FootRun;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -455,7 +450,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
         Run.Locomotion.PelvisReachM = 0.0f;
         return 0.0f;
     }
-    const f32 LowestM = -(Foot->MaxPelvisDropM + 0.17f);
+    const f32 LowestM = -(Foot->MaxPelvisDropM + Foot->PelvisDropMarginM);
     const f32 HighestM = Foot->MaxPelvisRaiseM;
     f32 OffsetM = std::clamp(FootRun->PelvisHeightOffsetM, LowestM, HighestM);
     if (!HasFootPlacement(Item)) {
@@ -479,8 +474,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
     const f32 DeltaSec = Frame.DeltaSec;
     if (DeltaSec > 0.0f) {
         // The knee of the standing leg stays a little bent, so the hips rise less between the steps down a slope.
-        constexpr f32 RiseHalfLifeSec = 0.12f;
-        const f32 Held = std::exp2(-DeltaSec / RiseHalfLifeSec);
+        const f32 Held = std::exp2(-DeltaSec / Foot->PelvisRiseHalfLifeSec);
         OffsetM = std::min(OffsetM, std::lerp(OffsetM, Run.Locomotion.PelvisReachM, Held));
         Run.Locomotion.PelvisReachM = OffsetM;
         // The hips stay where they were in the world when the capsule steps, then follow on a critically damped
@@ -490,7 +484,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
             Frame.Grounded ? VelocityMps.y * DeltaSec / std::max(0.01f, std::abs(Item.EntityWorldScale.y)) : 0.0f;
         core::Vec3 Shown{0.0f, Run.Locomotion.PelvisOffsetM - RiseM, 0.0f};
         core::Vec3 Velocity{0.0f, Run.Locomotion.PelvisOffsetVelocityMps, 0.0f};
-        DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, HalfLifeSec, DeltaSec);
+        DampSpring(Shown, Velocity, core::Vec3{0.0f, OffsetM, 0.0f}, Foot->PelvisHalfLifeSec, DeltaSec);
         Run.Locomotion.PelvisOffsetM = std::clamp(Shown.y, LowestM, HighestM);
         Run.Locomotion.PelvisOffsetVelocityMps = Velocity.y;
     }

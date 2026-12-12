@@ -36,7 +36,11 @@ class MigrateScenesTest(unittest.TestCase):
         scene = {"entities": [{"components": {"Animator": {"mode": "LocomotionBlend", "idle_clip_path": "x"}}}]}
         for step in migrate_scenes.STEPS:
             step(scene)
-        self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
+        blend_space = "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {"AnimationGraphPlayer": {"graph": blend_space}, "Animator": {}},
+        )
 
     def test_camera_rigs_drop_their_tuning_profile(self):
         rigs = {"FirstPersonCamera": {"tuning_profile": "first_person"}, "ThirdPersonCamera": {"tuning_profile": "x"}}
@@ -559,6 +563,32 @@ class MigrateScenesTest(unittest.TestCase):
             {"CharacterController": {"enabled": True}, "CharacterMoveInput": {}, "PlayerCharacterControl": {}},
         )
         self.assertEqual(components[2], {"CharacterController": {}})
+
+    def test_animation_graph_profile_becomes_its_graph_file(self):
+        blend_space = "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        scene = {
+            "entities": [
+                {"components": {"AnimationGraphPlayer": {"profile": "motion_matching_o3de"}}},
+                {"components": {"AnimationGraphPlayer": {"custom_state_name": "Sit"}}},  # no profile: the default one
+                {"components": {"Animator": {}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.animation_graph_files(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {
+                "AnimationGraphPlayer": {
+                    "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json",
+                }
+            },
+        )
+        self.assertEqual(components[1], {"AnimationGraphPlayer": {"custom_state_name": "Sit", "graph": blend_space}})
+        self.assertEqual(components[2], {"Animator": {}})
+        unknown = {"entities": [{"components": {"AnimationGraphPlayer": {"profile": "tank"}}}]}
+        with self.assertRaises(ValueError):
+            migrate_scenes.animation_graph_files(unknown)
 
     def test_socket_attachment_becomes_a_bone_socket_child(self):
         humanoid = "00000000-0000-4000-8000-000000000001"

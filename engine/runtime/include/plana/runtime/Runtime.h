@@ -382,15 +382,10 @@ public:
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
     // The one way tuning values change while the engine runs: the agent's tuning_patch, DevTools fields, capture
     // restore, AI chat undo, Hot Reload of a config file and a replay all call these. PatchTuning writes the fields
-    // Patch names into a profile (empty: the default profile or the only set) and returns the domain's Inspect();
-    // ReplaceTuning takes a whole config file's JSON. Both check everything before they write, and the input recording
-    // keeps each change at its tick, so a replay makes it again. Game-wide values (world tuning resources) are read
-    // with GetWorld().GetTuning<T>().
-    [[nodiscard]] core::Result<core::Json> PatchTuning(
-        std::string_view Domain,
-        const core::Json& Patch,
-        std::string_view ProfileName = {}
-    );
+    // Patch names and returns the domain's Inspect(); ReplaceTuning takes a whole config file's JSON. Both check
+    // everything before they write, and the input recording keeps each change at its tick, so a replay makes it again.
+    // Game-wide values (world tuning resources) are read with GetWorld().GetTuning<T>().
+    [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
 
     // The live material look overrides each frame's render scene carries (RenderScene::MaterialOverrides; null = none).

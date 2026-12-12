@@ -72,16 +72,11 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     REQUIRE(GoodPatch.Contains("result"));
     CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
-    // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
-    // domain without profiles are refused.
+    // A patch holds fields only: the file format, fields next to 'patch', and a key the tool does not have
+    // (a profile) are refused.
     for (const core::Json& RefusedParams : {
              core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
              core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
-             core::Json{
-                 {"domain", "animation_graph"},
-                 {"patch", {{"blend_weight_half_life_sec", 0.1f}}},
-                 {"profile", "tank"}
-             },
              core::Json{{"domain", "surface_materials"}, {"patch", core::Json::MakeObject()}, {"profile", "default"}},
          }) {
         const core::Json Refused = Dispatcher.ExecuteRequest({
@@ -93,7 +88,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(RefusedParams));
         CHECK(Refused.Contains("error"));
     }
-    // Domains without profiles take their fields the same way.
+    // Every domain takes its fields the same way.
     for (const core::Json& AcceptedParams : {
              core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
              core::Json{{"domain", "input_bindings"}, {"patch", {{"active_context", "Default"}}}},

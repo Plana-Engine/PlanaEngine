@@ -1,9 +1,9 @@
 #pragma once
 
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "plana/anim/AnimationComponents.h"
@@ -15,7 +15,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
-#include "plana/platform/FileSystem.h"
+#include "plana/platform/JsonFileLibrary.h"
 
 namespace plana::anim {
 
@@ -44,7 +44,12 @@ struct AnimationStateClipDescription {
     std::string ClipPath;
     bool Looping = false;
     bool ExtractRootMotion = false;
+    // The graph state a one-shot action (AnimationActionRequest) goes on to when this clip ends. Empty = the action
+    // ends: the character goes back to what its posture and the Animator's player ask for.
     std::string OnFinishState;
+    // Half-life of the blend into this state (0 = Animator.TransitionHalfLifeSec): a short one shows the first frames
+    // of the clip (the push-off crouch of a jump) instead of fading them away.
+    f32 EnterHalfLifeSec = 0.0f;
     // Played instead of ClipPath when the state starts at MovingSpeedMps or faster: the one whose first pose is
     // closest to the feet shown (so a jump leaves from the foot on the ground). Empty = ClipPath at every speed.
     std::vector<std::string> MovingClips;
@@ -61,7 +66,7 @@ struct AnimationStateClipDescription {
     f32 AirBlendSec = 0.1f;
     f32 AirRiseSpeedMps = 5.0f;
     f32 AirFallSpeedMps = 6.0f;
-    // Landing (Jumping state only): on touchdown LandClipPath plays from LandContactSec (its frame of foot contact)
+    // Landing: when the state gives way to Grounded, LandClipPath plays from LandContactSec (its frame of foot contact)
     // over the Grounded pose, fading out over its last LandBlendOutSec. Empty = Grounded takes over at once.
     // MovingLandClips, when set, has one landing clip for each of MovingClips, used with it.
     std::string LandClipPath;
@@ -137,7 +142,7 @@ struct MotionMatchingDescription {
     f32 TurnClipMinDeg = 90.0f;
     // Hybrid (off = motion matching plays all of Grounded): once the predicted path has held a steady gait for
     // SteadyGaitHoldSec (no start or stop ahead, facing and travel turning less than SteadyGaitTurnDeg, the shown
-    // root within SteadyGaitRootOffsetM of the capsule), the profile's 2D blend space plays; motion matching plays the
+    // root within SteadyGaitRootOffsetM of the capsule), the graph's 2D blend space plays; motion matching plays the
     // starts, stops and turns. Each switch fades over (inertialization); the shown root's offset from the capsule
     // fades out under the blend space. The root may also be turned at most half of SteadyGaitTurnDeg.
     bool SteadyGaitBlend = false;
@@ -145,55 +150,48 @@ struct MotionMatchingDescription {
     f32 SteadyGaitTurnDeg = 20.0f;
     f32 SteadyGaitRootOffsetM = 0.15f;
     MotionFeatureWeights Weights{};
+    MotionPhaseRules Phases{};
+    // Predicted travel over the whole path below which the character counts as coming to rest: the shown root's offset
+    // then fades out of the query, so a calm stance is picked instead of shuffling back to the capsule.
+    f32 RestingTravelM = 0.5f;
+    // A footstep is the other foot becoming the lower one by more than this.
+    f32 FootstepMarginM = 0.01f;
 
     [[nodiscard]] bool IsEnabled() const noexcept {
         return !Clips.empty();
     }
 };
 
-struct AnimationGraphProfile {
-    std::string Name = "default";
+// What an AnimationGraphPlayer plays, one `*.animgraph.json` file (content/animation_graphs/): the locomotion of the
+// Grounded state (blend space or motion matching, turn-arounds), a clip per other state and the upper-body layers.
+struct AnimationGraph {
     std::vector<BlendSpaceSample2D> LocomotionSamples2D;
     // The blend space's clip weights ease toward their new values with this half-life (two lags in a row), so a
     // sudden speed or direction change never swaps the pose within a tick or two. 0 = follow at once.
     f32 BlendWeightHalfLifeSec = 0.06f;
+    // Walking off from standing starts the walk cycle at the step the standing feet can take; a start that turns at
+    // least this far steps out with the foot on that side, so the legs do not cross.
+    core::Degrees FirstStepTurnDeg{20.0f};
     std::vector<AnimationNotifyTriggerDescription> LocomotionNotifies;
-    std::unordered_map<std::string, AnimationStateClipDescription> StateClips;
-    std::unordered_map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
+    std::map<std::string, AnimationStateClipDescription> StateClips;
+    std::map<std::string, AnimationUpperLayerDescription> UpperBodyLayers;
     MotionMatchingDescription MotionMatching;
     TurnAroundDescription TurnAround;
 };
 
-// Declarative Live-Tuned Animation Graph store (tuning domain "animation_graph") supporting hot-reload & Agent RPC.
-class AnimationGraphStore {
-public:
-    AnimationGraphStore();
+// Parses an `*.animgraph.json` document. Unknown keys, wrong types and out-of-range values fail (InvalidData, the
+// message names the key's path: `states.Jumping: ...`).
+[[nodiscard]] core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root);
 
-    // Unknown keys, wrong types and out-of-range values fail the whole load (InvalidData, the message names the path);
-    // the store keeps its previous profiles then. A missing file is NotFound.
-    [[nodiscard]] core::Result<void> LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    [[nodiscard]] core::Result<void> FromJsonText(std::string_view JsonText);
-    core::Result<void> SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
-    // The file form (schema_version, default_profile, profiles); Inspect adds the revision.
-    [[nodiscard]] core::Json ToJson() const;
-
-    // Merges FieldPatch (fields of one profile, never the file format) into the profile ProfileName, or the default
-    // profile when it is empty. The profile must exist (NotFound otherwise). On failure the store is left untouched.
-    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& FieldPatch, std::string_view ProfileName = {});
-
-    // The profile named ProfileName, else the default profile (else any), else nullptr when nothing is loaded.
-    [[nodiscard]] const AnimationGraphProfile* FindProfile(std::string_view ProfileName) const noexcept;
-    [[nodiscard]] bool HasProfile(std::string_view ProfileName) const noexcept;
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-    [[nodiscard]] core::Json Inspect() const;
-
-private:
-    std::string DefaultProfileName = "default";
-    std::unordered_map<std::string, AnimationGraphProfile> Profiles;
-    u64 Revision = 1;
+struct AnimationGraphFormat {
+    using Document = AnimationGraph;
+    static constexpr std::string_view Name = "Animation graph";
+    [[nodiscard]] static core::Result<Document> Parse(const core::Json& Root, std::string_view Path);
+    static void Inspect(const Document& Graph, core::Json& Out);
 };
+
+// Loaded graph files by logical path (`engine://animation_graphs/humanoid_blend_space.animgraph.json`).
+using AnimationGraphLibrary = platform::JsonFileLibrary<AnimationGraphFormat>;
 
 // Evaluates 2D Gradient Band Interpolation weights (partition of unity >= 0, exact 1.0 at sample).
 void EvaluateBlendSpace2DWeights(

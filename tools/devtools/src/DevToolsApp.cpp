@@ -1690,8 +1690,8 @@ struct DevToolsSession::ImplState {
 
     // A tuning domain's fields; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
     void DrawTuningFields(const world::TuningDomainEntry& Entry) {
-        const std::optional<core::Json> Edited = Entry.EditCopyFunction({}, [&](void* MutablePtr) {
-            return DrawReflectedStructFields(*Entry.ProfileTypeDescriptor, MutablePtr);
+        const std::optional<core::Json> Edited = Entry.EditCopyFunction([&](void* MutablePtr) {
+            return DrawReflectedStructFields(*Entry.ValuesDescriptor, MutablePtr);
         });
         if (!Edited.has_value()) {
             return;
@@ -1709,7 +1709,7 @@ struct DevToolsSession::ImplState {
         }
         if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
             for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
-                if (Entry.ProfileTypeDescriptor == nullptr || !Entry.EditCopyFunction) {
+                if (Entry.ValuesDescriptor == nullptr || !Entry.EditCopyFunction) {
                     continue;
                 }
                 const char* HeaderLabel = Entry.Name.c_str();

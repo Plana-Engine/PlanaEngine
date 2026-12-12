@@ -168,7 +168,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Values that differ per kind of entity are component fields, kept in its prefab, never a tuning domain or a named profile.
   Details: ARCHITECTURE 3.3 (`world::TuningResource`).
   **Checked:** CTest static config audit.
-- **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (animation_graph) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
+- **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch, and a `switch` over an engine enum lists every enumerator with no `default:`.
   C++ writes JSON with `core::ToCanonicalJsonText` (never `dump(2)`), one-line wire messages (JSON-RPC, MCP, ACP) with `core::ToCompactJsonText`.
   **Checked:** `core::JsonKeyFromCppName`, name = member in `cmake/CheckArchitecture.cmake`, clang-tidy `custom-enum-switch-default`.

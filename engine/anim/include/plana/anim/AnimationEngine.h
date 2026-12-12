@@ -203,8 +203,8 @@ public:
     // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
 
-    [[nodiscard]] AnimationGraphStore& GetAnimationGraphStore() noexcept;
-    [[nodiscard]] const AnimationGraphStore& GetAnimationGraphStore() const noexcept;
+    [[nodiscard]] AnimationGraphLibrary& GetAnimationGraphs() noexcept;
+    [[nodiscard]] const AnimationGraphLibrary& GetAnimationGraphs() const noexcept;
 
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;

@@ -13,10 +13,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
-
-namespace plana::platform {
-class VirtualFileSystem;
-}
+#include "plana/platform/JsonFileLibrary.h"
 
 namespace plana::particles {
 
@@ -220,33 +217,14 @@ struct ParticleEffectDescription {
     std::string_view Path
 );
 
-// Loaded effect files by logical path (`game://particles/muzzle_flash.particle.json`). Files load on first use from
-// the virtual file system; a file that fails to load is remembered with its error (and retried only when reloaded).
-class ParticleEffectLibrary {
-public:
-    void SetFileSystem(const platform::VirtualFileSystem* InFiles) noexcept {
-        Files = InFiles;
-    }
-
-    // The effect at Path, loading it on first use. Null when the file is missing or invalid (logged once).
-    [[nodiscard]] std::shared_ptr<const ParticleEffectDescription> Get(std::string_view Path);
-    // Replaces (or adds) the effect at Path from a parsed document: hot reload and tests. On failure the previous
-    // effect stays.
-    [[nodiscard]] core::Result<void> FromJson(std::string_view Path, const core::Json& Root);
-    [[nodiscard]] bool Contains(std::string_view Path) const;
-    // Paths read from files since the last call (the runtime watches them for hot reload).
-    [[nodiscard]] std::vector<std::string> TakeNewlyReadPaths();
-    void Clear();
-    [[nodiscard]] core::Json Inspect() const;
-
-private:
-    struct Entry {
-        std::shared_ptr<const ParticleEffectDescription> Effect;
-        std::string Error;
-    };
-    std::map<std::string, Entry, std::less<>> Entries;
-    std::vector<std::string> NewlyReadPaths;
-    const platform::VirtualFileSystem* Files = nullptr;
+struct ParticleEffectFormat {
+    using Document = ParticleEffectDescription;
+    static constexpr std::string_view Name = "Particle effect";
+    [[nodiscard]] static core::Result<Document> Parse(const core::Json& Root, std::string_view Path);
+    static void Inspect(const Document& Effect, core::Json& Out);
 };
+
+// Loaded effect files by logical path (`game://particles/muzzle_flash.particle.json`).
+using ParticleEffectLibrary = platform::JsonFileLibrary<ParticleEffectFormat>;
 
 }  // namespace plana::particles

@@ -446,10 +446,7 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
             if (const core::Result<void> Replaced = ReplaceTuning(Domain, Change["replace"]); !Replaced) {
                 Problem = Replaced.error().Message;
             }
-        } else if (
-            const core::Result<core::Json> Patched = PatchTuning(Domain, Change["patch"], Change.StringOr("profile"));
-            !Patched
-        ) {
+        } else if (const core::Result<core::Json> Patched = PatchTuning(Domain, Change["patch"]); !Patched) {
             Problem = Patched.error().Message;
         }
         if (!Problem.empty()) {

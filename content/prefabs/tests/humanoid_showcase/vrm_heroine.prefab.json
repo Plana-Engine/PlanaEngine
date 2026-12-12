@@ -8,7 +8,7 @@
       "components": {
         "CharacterMoveInput": {},
         "AnimationGraphPlayer": {
-          "profile": "default"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
           "enable_root_motion": false,

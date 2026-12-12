@@ -336,8 +336,9 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
-    // Particle effect and prefab files load on first use; watch each one once it has been read.
+    // Particle effect, animation graph and prefab files load on first use; watch each one once it has been read.
     std::vector<std::string> FirstReadPaths = Self->Particles.GetEffects().TakeNewlyReadPaths();
+    std::ranges::move(Self->Animation.GetAnimationGraphs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->ActiveWorld.GetPrefabs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     for (const std::string& FirstReadPath : FirstReadPaths) {
         const std::string Physical = Self->Vfs.ResolveReadPath(FirstReadPath);
@@ -424,6 +425,15 @@ u32 Runtime::PollHotReload() {
                     Event.LogicalPath,
                     Applied.error().Message
                 );
+            }
+        } else if (Self->Animation.GetAnimationGraphs().Contains(Event.LogicalPath)) {
+            if (const core::Result<void> Applied =
+                    Self->Animation.GetAnimationGraphs().FromJson(Event.LogicalPath, Parsed)) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded animation graph '{}'", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN(Runtime, "Animation graph reload failed: {}", Applied.error().Message);
             }
         } else if (Self->ActiveWorld.GetPrefabs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =

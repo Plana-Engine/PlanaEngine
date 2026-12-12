@@ -83,22 +83,12 @@ core::Json TuningDomainRegistry::InspectAll() const {
     return Result;
 }
 
-core::Result<core::Json> TuningDomainRegistry::PatchDomain(
-    std::string_view Name,
-    const core::Json& FieldPatch,
-    std::string_view ProfileName
-) const {
+core::Result<core::Json> TuningDomainRegistry::PatchDomain(std::string_view Name, const core::Json& FieldPatch) const {
     const TuningDomainEntry* Entry = Find(Name);
     if (Entry == nullptr || !Entry->PatchFromJsonFunction) {
         return core::Fail(core::ErrorCode::NotFound, std::format("Unknown tuning domain '{}'", Name));
     }
-    if (!ProfileName.empty() && !Entry->HasProfiles) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("tuning domain '{}' has no profiles; leave 'profile' out", Name)
-        );
-    }
-    if (core::Result<void> Patched = Entry->PatchFromJsonFunction(FieldPatch, ProfileName); !Patched) {
+    if (core::Result<void> Patched = Entry->PatchFromJsonFunction(FieldPatch); !Patched) {
         return core::Fail(std::move(Patched).error());
     }
     return Entry->InspectFunction ? Entry->InspectFunction() : core::Json::MakeObject();
@@ -152,7 +142,7 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
         Entry.FromJsonFunction = [&TargetWorld, Name](const core::Json& Root) {
             return ReplaceFromFileJson(TargetWorld, Name, Root);
         };
-        Entry.PatchFromJsonFunction = [&TargetWorld, Name](const core::Json& FieldPatch, std::string_view) {
+        Entry.PatchFromJsonFunction = [&TargetWorld, Name](const core::Json& FieldPatch) {
             return TargetWorld.PatchTuning(Name, FieldPatch);
         };
         Entry.LoadFromFileFunction =
@@ -180,9 +170,8 @@ void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWor
         Entry.SnapshotFunction = [&TargetWorld, Name]() {
             return TuningFileJson(TargetWorld, Name);
         };
-        Entry.ProfileTypeDescriptor = Slot.Descriptor;
-        Entry.EditCopyFunction = [&TargetWorld,
-                                  Name](std::string_view, const std::function<bool(void*)>& EditCallback) {
+        Entry.ValuesDescriptor = Slot.Descriptor;
+        Entry.EditCopyFunction = [&TargetWorld, Name](const std::function<bool(void*)>& EditCallback) {
             return TargetWorld.FindTuning(Name)->EditCopy(TargetWorld, EditCallback);
         };
         Registry.RegisterDomain(std::move(Entry));

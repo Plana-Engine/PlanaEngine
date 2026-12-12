@@ -71,8 +71,9 @@ struct AnimatorRuntimeComponent {
     // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
     i32 StateMovingClip = -1;
     // Landing clip playing since touchdown: its time, and which (-1 = the standing one, else MovingLandClips index);
-    // LandingTimeSec < 0 = none.
+    // LandingTimeSec < 0 = none. LandingStateKey: the state it belongs to (GraphStateKey).
     f32 LandingTimeSec = -1.0f;
+    std::string LandingStateKey;
     i32 LandingMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
@@ -96,7 +97,7 @@ struct AnimatorRuntimeComponent {
     // Grounded state, when the graph profile enables motion matching (MotionMatching.h).
     LocomotionTrajectoryState Trajectory;
     MotionMatchingState MotionMatching;
-    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraphProfile
+    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraph
     // BlendWeightHalfLifeSec). Empty until the first Grounded pose.
     std::vector<f32> BlendWeights;
     std::vector<f32> BlendWeightsLeading;

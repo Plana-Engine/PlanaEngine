@@ -2,7 +2,7 @@
   "flat_only": true,
   "player_components": {
     "AnimationGraphPlayer": {
-      "profile": "motion_matching_o3de"
+      "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
     },
     "CharacterController": {
       "face_before_accelerating": true,

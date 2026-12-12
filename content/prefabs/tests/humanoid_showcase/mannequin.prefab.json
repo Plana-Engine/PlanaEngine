@@ -7,7 +7,7 @@
       "uuid": "2224ee06-f7ec-554c-946c-4455ac8993d7",
       "components": {
         "AnimationGraphPlayer": {
-          "profile": "default"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
           "enable_root_motion": false,
