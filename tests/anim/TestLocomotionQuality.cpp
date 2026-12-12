@@ -8,6 +8,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTypes.h"
@@ -1226,7 +1227,7 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
             const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
             Before.assign(Model.begin(), Model.end());
         }
-        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
         Result.AnyFootLocked =
             Result.AnyFootLocked || Run->Locomotion.LeftFoot.Locked || Run->Locomotion.RightFoot.Locked;
@@ -1314,7 +1315,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
             Foot.LeftFootTargetModel = core::Vec3{Left.x, SoleM, Left.z};
             Foot.RightFootTargetModel = core::Vec3{Right.x, SoleM, Right.z};
         }
-        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
         REQUIRE(Avatar != nullptr);
@@ -1383,7 +1384,7 @@ TEST_CASE(
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
-        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         return World.TryGet<anim::AnimatorRuntimeComponent>(Entity)->BlendWeights;
     };
     // The first pose blends for the current speed at once; a change then eases every weight in over several ticks.

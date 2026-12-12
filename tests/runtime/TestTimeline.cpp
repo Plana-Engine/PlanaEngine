@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -541,7 +542,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
 
     // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
-    Engine.GetAnimationEngine().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    test::RunAnimationTick(Engine.GetAnimationEngine(), World, Assets, Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
     // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
@@ -549,7 +550,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
-    Engine.GetAnimationEngine().Step(World, Assets, Engine.GetJobSystem(), 0.0f, true);
+    test::RunAnimationTick(Engine.GetAnimationEngine(), World, Assets, Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
 
     Engine.Shutdown();

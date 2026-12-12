@@ -8,6 +8,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -124,7 +125,7 @@ struct MannequinDriver {
         Motion.LocalMoveVelocityMps = ToLocal(SpeedZMps);
         Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
         Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
-        Animation.Step(World, Assets, Jobs, TickSec, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, TickSec);
         return *World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
     }
 

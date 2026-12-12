@@ -223,16 +223,6 @@ public:
     void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
     void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
-    // Every AnimationStage in order and then the world poses: a whole tick of animation for tests without a system
-    // scheduler. The runtime runs the Animation stage instead.
-    void Step(
-        world::World& TargetWorld,
-        asset::AssetManager& Assets,
-        core::JobSystem& Jobs,
-        f32 DeltaSec,
-        bool WaitForAssets = false
-    );
-
     // anim.ragdoll_pose: puts physics-driven ragdoll world limb poses (AnimationRagdollPoseRequest) onto the entity's
     // skeleton so GPU skinning, leaf bones, and subsequent Get-Up transitions stay continuous.
     void ApplyRagdollWorldPoses(
