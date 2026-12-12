@@ -416,7 +416,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         RhiDevice.WaitIdle();
     }
     // Keep ViewportColorBindless stable across docked viewport resizes so UI draw commands
-    // recorded during RenderSync never sample a swapped Bindless slot.
+    // recorded during the Extract stage never sample a swapped Bindless slot.
     if (Targets.ViewportColor.IsValid()) {
         RhiDevice.DestroyTexture(Targets.ViewportColor);
         Targets.ViewportColor = {};

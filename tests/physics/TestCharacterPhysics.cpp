@@ -189,10 +189,10 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
 
     // Enable physics debug draw live and verify debug lines submit cleanly without validation errors.
     REQUIRE(Engine.PatchTuning(
-        "render",
+        "debug_draw",
         core::Json{
-            {"draw_physics_colliders", true},
-            {"draw_physics_constraints", true},
+            {"physics_colliders", true},
+            {"physics_constraints", true},
         }
     ));
     render::ImageRgba8 DebugCaptured{};

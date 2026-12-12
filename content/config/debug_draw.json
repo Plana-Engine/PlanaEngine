@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "values": {
+    "humanoid_skeleton": false,
+    "locomotion": false,
+    "physics_colliders": false,
+    "physics_constraints": false,
+    "physics_contacts": false,
+    "physics_velocities": false,
+    "world_origin_axes": false
+  }
+}

@@ -176,7 +176,7 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
     std::vector<std::string> Recorded;
     std::atomic<plana::u64> ParallelPhysicsWork{0};
 
-    const std::array<SystemStage, 9> AllStages = {
+    const std::array<SystemStage, 10> AllStages = {
         SystemStage::Input,
         SystemStage::PrePhysics,
         SystemStage::Physics,
@@ -184,7 +184,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         SystemStage::PostPhysics,
         SystemStage::Animation,
         SystemStage::StateTransition,
-        SystemStage::RenderSync,
+        SystemStage::FrameUpdate,
+        SystemStage::Extract,
         SystemStage::Render,
     };
 
@@ -609,12 +610,21 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{"gameplay.state_transition", "gameplay.despawn_on_exit", "runtime.scene_load"}
     );
     CHECK(
-        Systems.GetStageOrder(SystemStage::RenderSync) ==
+        Systems.GetStageOrder(SystemStage::FrameUpdate) ==
         Names{
             "world.sync_frame_transforms",
             "world.select_active_camera",
             "render_extract.camera_focus",
             "particles.frame",
+        }
+    );
+    CHECK(
+        Systems.GetStageOrder(SystemStage::Extract) ==
+        Names{
+            "render_extract.view",
+            "physics.debug_draw",
+            "anim.skeleton_debug_draw",
+            "runtime.locomotion_debug_draw",
             "render_extract.extract",
         }
     );
@@ -637,7 +647,15 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(SystemsJson["built"].AsBool().value_or(false));
     CHECK(SystemsJson["stages"]["Animation"][0]["name"] == "anim.prepare");
     CHECK(SystemsJson["stages"]["Animation"][0]["run_count"].AsU64().value_or(0) >= 1);
-    CHECK(SystemsJson["stages"]["RenderSync"][1]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"].AsU64().value_or(0) == 1);
+    CHECK(SystemsJson["stages"]["Extract"][0]["run_count"].AsU64().value_or(0) == 1);
+
+    // A capture outside the frame runs the Extract stage alone: nothing that moves on with the frame runs.
+    (void)EngineRuntime.BuildWorldRenderScene();
+    const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
+    CHECK(AfterCapture["Extract"][0]["run_count"].AsU64().value_or(0) == 2);
+    CHECK(AfterCapture["FrameUpdate"][3]["name"] == "particles.frame");
+    CHECK(AfterCapture["FrameUpdate"][3]["run_count"].AsU64().value_or(0) == 1);
 
     // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
     // step runs them once at normal speed.

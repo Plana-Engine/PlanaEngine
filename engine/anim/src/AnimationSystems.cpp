@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "AnimationWriteKey.h"
+#include "SkeletonDebugDraw.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/world/ActiveCamera.h"
@@ -218,7 +219,17 @@ core::Result<void> AddAnimationSystems(
     if (core::Result<void> Added = AddStage<AnimationStage::SpringBone>(Systems); !Added) {
         return Added;
     }
-    return Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
+    if (core::Result<void> Added =
+            Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "anim.skeleton_debug_draw", .Stage = world::SystemStage::Extract},
+            &EmitSkeletonDebugDraw
+        )
+    );
 }
 
 }  // namespace plana::anim

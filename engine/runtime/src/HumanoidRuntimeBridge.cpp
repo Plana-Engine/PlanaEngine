@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "LocomotionDebugDraw.h"
 #include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -17,7 +18,6 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
-#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemWorld.h"
@@ -60,7 +60,7 @@ using HumanoidPostPhysicsWorld = world::SystemWorld<
         anim::FootPlacementComponent,
         world::FixedTime,
         physics::PhysicsWorld,
-        render_extract::RenderTuningParams>,
+        world::DebugDrawParams>,
     world::Writes<anim::LocomotionInputRuntimeComponent, anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
     world::Sends<anim::AnimationRagdollPoseRequest>>;
 
@@ -477,7 +477,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
         ActiveWorld,
         Physics,
         static_cast<f32>(ActiveWorld.GetResource<world::FixedTime>().DeltaSec),
-        ActiveWorld.GetResource<render_extract::RenderTuningParams>().DrawHumanoidSkeleton
+        ActiveWorld.GetResource<world::DebugDrawParams>().HumanoidSkeleton
     );
 }
 
@@ -502,11 +502,20 @@ core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
         !Added) {
         return Added;
     }
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+                &SyncPostPhysicsHumanoidState,
+                RuntimeWrite
+            )
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
-            &SyncPostPhysicsHumanoidState,
-            RuntimeWrite
+            {.Name = "runtime.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
+            &EmitLocomotionDebugDraw
         )
     );
 }

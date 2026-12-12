@@ -2,6 +2,7 @@
 
 #include "PhysicsWriteKey.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -66,6 +67,38 @@ void SyncToWorld(SyncToWorldSystemWorld& World) {
     World.GetResource<PhysicsWorld>().SyncToWorld(World);
 }
 
+using DebugDrawSystemWorld = world::SystemWorld<
+    world::Reads<
+        world::DebugDrawParams,
+        PhysicsWorld,
+        world::TransformComponent,
+        ColliderComponent,
+        RigidBodyComponent,
+        RigidBodyRuntimeComponent,
+        CharacterControllerComponent,
+        CharacterControllerRuntimeComponent,
+        CharacterExternalControlComponent>,
+    world::Writes<world::DebugDrawBuffer>>;
+
+void EmitDebugDraw(DebugDrawSystemWorld& World) {
+    const world::DebugDrawParams& Show = World.GetResource<world::DebugDrawParams>();
+    if (!Show.PhysicsColliders && !Show.PhysicsContacts && !Show.PhysicsVelocities && !Show.PhysicsConstraints) {
+        return;
+    }
+    world::DebugDrawBuffer& Debug = World.GetResource<world::DebugDrawBuffer>();
+    World.GetResource<PhysicsWorld>().EmitDebugDraw(
+        World,
+        Debug,
+        Debug.GetViewOrigin(),
+        {
+            .DrawColliders = Show.PhysicsColliders,
+            .DrawContacts = Show.PhysicsContacts,
+            .DrawVelocities = Show.PhysicsVelocities,
+            .DrawConstraints = Show.PhysicsConstraints,
+        }
+    );
+}
+
 }  // namespace
 
 core::Result<void> AddPhysicsSystems(
@@ -90,12 +123,18 @@ core::Result<void> AddPhysicsSystems(
         !Added) {
         return Added;
     }
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
+                &SyncToWorld,
+                PhysicsWrite
+            )
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
-            &SyncToWorld,
-            PhysicsWrite
-        )
+        world::MakeSystem({.Name = "physics.debug_draw", .Stage = world::SystemStage::Extract}, &EmitDebugDraw)
     );
 }
 

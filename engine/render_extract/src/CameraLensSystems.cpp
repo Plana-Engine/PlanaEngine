@@ -78,7 +78,7 @@ core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "render_extract.camera_focus", .Stage = world::SystemStage::RenderSync},
+            {.Name = "render_extract.camera_focus", .Stage = world::SystemStage::FrameUpdate},
             &UpdateCameraFocus,
             RenderExtractWrite
         )

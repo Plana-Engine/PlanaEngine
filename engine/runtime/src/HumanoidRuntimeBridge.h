@@ -29,6 +29,7 @@ namespace plana::runtime {
 //   engine's.
 // - runtime.humanoid_post_physics (PostPhysics): sends character movement and posture, and the limb poses of active
 //   ragdolls, to the animation, and solves physics-raycast Foot Placement IK (FootPlacementRuntimeComponent).
+// - runtime.locomotion_debug_draw (Extract): the locomotion debug lines (LocomotionDebugDraw.h).
 [[nodiscard]] core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::runtime

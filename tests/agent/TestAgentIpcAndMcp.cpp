@@ -426,7 +426,7 @@ TEST_CASE(
                       "tuning_patch",
                       {
                           {"domain", "render"},
-                          {"patch", {{"draw_world_origin_axes", false}, {"anti_aliasing", "None"}}},
+                          {"patch", {{"anti_aliasing", "None"}}},
                       }
     )["isError"]
                       .AsBool()
@@ -637,7 +637,7 @@ TEST_CASE(
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", plana::core::Json::MakeObject());
     REQUIRE_FALSE(PerformanceResult["isError"].AsBool().value_or(true));
     const auto& Performance = PerformanceResult["structuredContent"];
-    REQUIRE(Performance["cpu_stages_ms"].Contains("RenderSync"));
+    REQUIRE(Performance["cpu_stages_ms"].Contains("FrameUpdate"));
     REQUIRE(Performance["gpu"]["graphics_active"] == true);
     REQUIRE(Performance["gpu"]["draw_calls"].AsU32().value_or(0) >= 4);
     REQUIRE(Performance["gpu"]["debug_lines_submitted"].AsU32().value_or(0) == 3);

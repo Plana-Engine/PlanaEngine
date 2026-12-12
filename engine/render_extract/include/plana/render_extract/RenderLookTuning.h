@@ -23,8 +23,8 @@ namespace plana::render_extract {
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
 // and the viewport debug views.
 // The scene's toon look and fog are the ToonComponent and FogComponent on its environment entity; the camera's own
-// exposure, lens and post-processing are components on the camera entity. RenderSync copies all of them into
-// render::RenderScene each frame.
+// exposure, lens and post-processing are components on the camera entity. render_extract.extract copies all of them
+// into render::RenderScene each frame.
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
@@ -60,15 +60,8 @@ struct RenderTuningParams {
     f32 ScreenReflectionMaxDistanceM = 30.0f;
     f32 ScreenReflectionThicknessM = 0.15f;
 
-    // Viewport debug views (DevTools View menu, agent render_capture).
+    // Viewport debug view (DevTools View menu, agent render_capture); debug lines are world::DebugDrawParams.
     render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
-    bool DrawWorldOriginAxes = false;
-    bool DrawPhysicsColliders = false;
-    bool DrawPhysicsContacts = false;
-    bool DrawPhysicsVelocities = false;
-    bool DrawPhysicsConstraints = false;
-    bool DrawHumanoidSkeleton = false;
-    bool DrawLocomotionDebug = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 
