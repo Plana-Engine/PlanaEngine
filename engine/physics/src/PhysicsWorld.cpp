@@ -1846,7 +1846,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
             {"group_id", RagdollRecord.GroupId},
             {"limbs", std::move(LimbsArray)},
         };
-    } else if (const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity)) {
+    } else if (TargetWorld.Has<RagdollComponent>(Entity)) {
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         Out["ragdoll"] = {
             {"active_physics", false},
