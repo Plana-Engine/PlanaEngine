@@ -97,9 +97,7 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping decal test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
@@ -145,16 +143,10 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     const core::Vec3 GreenOnTop = MeanLitColor(Capture(), Plain);
     CHECK(GreenOnTop.g > GreenOnTop.r);
 
-    // The render quality tier's decal budget: none drawn at 0, both again at the default.
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
-        core::Json{{"max_decals", 0}},
-        runtime::RenderQualityProfileName(runtime::RenderQuality::High)
-    ));
+    // The render tuning's decal budget: none drawn at 0, both again at the default.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 0}}));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
-        core::Json{{"max_decals", 256}},
-        runtime::RenderQualityProfileName(runtime::RenderQuality::High)
-    ));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 256}}));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
     CHECK(SimWorld.Despawn(Green));
 

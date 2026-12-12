@@ -27,7 +27,6 @@
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
@@ -333,7 +332,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
         CHECK(Recording["schema_version"] == 1);
         CHECK(Recording["ticks"].IsArray());
-        CHECK(Recording["tuning"].Contains("engine"));
+        CHECK(Recording["tuning"].Contains("animation"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
 
         // Replayed in the same engine after the player has moved on.
@@ -415,7 +414,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     runtime::Runtime& Engine = Session.Engine;
 
     PlayScript(Engine, 10);
-    Engine.GetEngineTuning().EditParams([](world::EngineTuningParams&) {});
+    REQUIRE(Engine.PatchTuning("animation", core::Json::MakeObject()));
     Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
     PlayScript(Engine, 10);
 
@@ -425,7 +424,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     const core::Json& Changes = Recording["unrepeated_changes"];
     REQUIRE(Changes.Size() == 2u);
     CHECK(Changes[0]["change"] == "scene_edit");
-    CHECK(Changes[1]["change"] == "tuning:engine");
+    CHECK(Changes[1]["change"] == "tuning:animation");
     CHECK(Changes[0]["tick"] == Recording["start_tick"].AsU64().value_or(0) + 10u);
 
     core::Result<core::Json> Started = Engine.StartReplay(Recording, -1.0);

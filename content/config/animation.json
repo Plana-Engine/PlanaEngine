@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "values": {
+    "enable_lod_throttling": true,
+    "lod_half_rate_distance_m": 28.0,
+    "lod_quarter_rate_distance_m": 55.0
+  }
+}

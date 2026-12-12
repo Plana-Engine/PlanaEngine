@@ -44,6 +44,8 @@ struct ViewerCameraState {
     bool Placed = false;
     std::string ScenePath;
     world::TransformComponent Pose;
+    // How the free-fly controls move it (Runtime::ApplyFreeCameraInput).
+    world::FreeFlyCameraComponent Controls;
     // Bumped each time it is placed, so the jump is a camera cut (render::RenderScene::CameraCutKey).
     u32 CutSerial = 0;
 };
@@ -62,8 +64,6 @@ public:
         const RuntimeStats& Stats;
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
-        const RenderTuningStore& RenderTuning;
-        const RenderQualityTuningStore& RenderQualityTuning;
         const ToonTuningStore& ToonTuning;
         const PostProcessTuningStore& PostProcessTuning;
         const EnvironmentTuningStore& EnvironmentTuning;
@@ -150,6 +150,7 @@ using RenderExtractWorld = world::SystemWorld<
         physics::RagdollRuntimeComponent,
         world::FrameTime,
         world::ActiveCamera,
+        RenderTuningParams,
         physics::PhysicsWorld,
         gameplay::CameraRigEngine,
         particles::ParticleSimulation>,

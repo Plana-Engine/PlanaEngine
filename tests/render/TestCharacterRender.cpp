@@ -128,7 +128,7 @@ TEST_CASE(
 
     for (const std::string_view View : {"ToonRamp", "ToonShadow", "ToonFaceSdf", "PartRole"}) {
         INFO("visualization_mode " << View);
-        REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", View}}));
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", View}}));
         REQUIRE(Engine.StepFrames(3) == 3ULL);
 
         // The close-up profile enables DoF, bloom and color grading; data views drop all three.
@@ -178,7 +178,7 @@ TEST_CASE(
         }
     }
 
-    REQUIRE(Engine.GetRenderTuning().PatchFromJson(core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BokehDepthOfFieldPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));

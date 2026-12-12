@@ -31,7 +31,6 @@
 #include "plana/platform/Process.h"
 #include "plana/runtime/RenderLookTuning.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR)
 
@@ -289,7 +288,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
         FAIL(Error);
     }
     // Review movies show the locomotion debug lines (input, predicted and playing paths, pinned feet).
-    REQUIRE(Session.Engine.GetRenderTuning().PatchFromJson(core::Json{{"draw_locomotion_debug", true}}));
+    REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"draw_locomotion_debug", true}}));
     Session.Step(10);
 
     std::error_code RemoveError;

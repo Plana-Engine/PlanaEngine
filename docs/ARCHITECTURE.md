@@ -17,7 +17,7 @@
 1. **선언적이고 Diff 친화적인 데이터 (Declarative & Diff-Friendly)**
    - 씬(Scene), 프리팹(Prefab), 머티리얼, 렌더 그래프 설정뿐 아니라 **차량 핸들링·캐릭터 이동·AI·미션 등 밸런스·튜닝 파라미터의 원본(Source of Truth)**까지 C++ 상수 하드코딩을 지양하고 인간과 LLM이 읽고 수정하기 쉬운 텍스트 기반 포맷(**JSON 기반의 결정적 스키마**)으로 관리합니다.
    - 데이터 변경 시 재컴파일이나 엔진 재시작 없이 실행 중인 런타임에 즉시 반영(**Hot Reload**)하며, Headless 모드에서는 초고속 배치 시뮬레이션으로 AI가 수십 개의 밸런스 조합을 자동 실험할 수 있게 합니다.
-     용어 경계로 엔진 시작 시 1회 주입하는 시동 옵션은 **`RuntimeConfig`**, 실행 중 무중단으로 수정하는 밸런스·설정 JSON은 **`Tuning`**(`*TuningStore`, `tuning_patch`), 파일·셰이더·UI·설정 변경을 재시작 없이 즉시 반영하는 메커니즘은 **`Hot Reload`**로 통일합니다.
+     용어 경계로 엔진 시작 시 1회 주입하는 시동 옵션은 **`RuntimeConfig`**, 실행 중 무중단으로 수정하는 밸런스·설정 JSON은 **`Tuning`**(World 튜닝 리소스와 `*TuningStore`, `tuning_patch`), 파일·셰이더·UI·설정 변경을 재시작 없이 즉시 반영하는 메커니즘은 **`Hot Reload`**로 통일합니다.
    - 모든 엔티티와 에셋은 안정적인 ID(UUID/Content Hash)를 가지며, 런타임 성능을 위한 바이너리 포맷은 **Asset Cooker**가 결정적으로 생성하는 캐시로 분리합니다.
 
 2. **Headless-First & 결정적 시뮬레이션 (Headless & Deterministic)**
@@ -213,9 +213,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **Visualization mode (뷰포트 분석 모드)** `[완료: 22개 모드 / 오버드로·셰이더 복잡도·밉·텍셀 밀도·트리거 볼륨 표시는 후보]`: `"render"` Tuning의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴, `Alt`+숫자)과 AI(`render_capture`의 `visualization_mode`, `tuning_patch`)가 같은 값을 씁니다.
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
-  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 품질 단계, 뷰포트 디버그 보기)은 `"render"` 도메인(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
-  프레임 시간과 메모리를 화질과 바꾸는 값(로컬 그림자 예산, 화면 공간 반사 품질, 메시 LOD 거리)은 품질 단계 `Low`·`Medium`·`High`·`Ultra`(낮음·중간·높음·최고)마다 `"render_quality"` 도메인(`RenderQualityTuningParams`, `content/config/render_quality.json`)의 같은 이름 프로필에 있고, `"render"`의 `quality`가 그중 하나를 고릅니다.
-  비용이 드는 새 렌더 기능은 이 프로필에 필드를 더하고 네 단계의 값을 모두 정합니다(`High`는 코드 기본값, 나머지는 파일이 모든 필드를 적는지 테스트가 확인).
+  모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 그림자·화면 공간 반사·데칼·메시 LOD 예산, 뷰포트 디버그 보기)은 World 튜닝 리소스 `"render"`(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
   씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
   카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
   렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
@@ -283,7 +281,11 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
 - **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
   에이전트 `subsystem_inspect` `tuning` 결과와 `tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
-  프로필형 도메인의 스토어는 `world::ProfileTuningStore`, 프로필 없는 엔진 전체 도메인(`"engine"`, `"render"`)의 스토어는 `world::TuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`, `RenderTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
+  프로필형 도메인의 스토어는 `world::ProfileTuningStore`이고, 형식 이름은 `<이름>TuningStore`(`ToonTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
+- **World 튜닝 리소스 (`world::TuningResource`)**: 게임 전체가 하나만 쓰는 값(`"render"`, `"animation"`)은 `TuningName`을 가진 `*TuningParams` 구조체 자체가 World 리소스입니다.
+  그 모듈이 컴포넌트 옆에서 `World::RegisterTuning<T>()`로 한 번 등록하고, 같은 이름의 도메인(`RegisterWorldTuningDomains`)이 `tuning_patch`·DevTools·`content/config/<이름>.json`(`{"schema_version", "values"}`)으로만 값을 바꿉니다.
+  시스템은 `Reads<T>`로만 읽고(`Writes<T>`는 컴파일 오류), 바뀐 것은 `World::GetResourceRevision<T>()`로 압니다.
+  엔티티마다 다를 수 있는 값은 컴포넌트 필드입니다(자유 비행 카메라 속도는 `FreeFlyCameraComponent`).
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 광원(방향광·스포트라이트)을 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
   코드는 방향을 축 숫자로 쓰지 않고 `core::Axis::Forward`/`Right`/`Up`, `TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`, `core::YawForward`/`YawOf`로 씁니다.
@@ -494,7 +496,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 엔진 씬은 [tests/scenes/](../tests/scenes)에 두고, `content/scenes/`에는 사람이 열어 보는 씬만 둡니다.
 - **시각 검증 파이프라인** `[완료 M1]`: 테스트 씬을 Headless로 렌더링해 골든 이미지와 비교하고 CI가 판정합니다.
-- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, `"engine"`·`"render"` Tuning, 쓰인 `"render_quality"` 프로필)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
+- **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, World 튜닝 리소스 `"render"`·`"animation"`)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
 - **입력 리플레이 (Input Replay)** `[완료]`: 시작 상태와 틱마다 풀린 입력 액션만 기록해(3.5 원칙 3) `replay_save`/`replay_play`로 같은 장면을 다시 돌리고, 끝 상태 해시로 같은지 확인합니다.
 - **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다.
   `--frame-rate <HZ>`는 틱 주기와 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).

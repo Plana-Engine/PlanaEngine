@@ -358,8 +358,12 @@ struct DepthOfFieldRuntimeComponent {
 };
 
 // Marks a camera the free-fly controls move (right mouse + WASD, the "FreeCamera" input context) while it is the
-// active camera and the free camera is enabled. It has no fields: remove it to stop the controls moving the camera.
+// active camera and the free camera is enabled: remove it to stop the controls moving the camera.
 struct FreeFlyCameraComponent {
+    f32 MoveSpeedMps = 8.0f;
+    f32 SprintMultiplier = 2.5f;
+    f32 LookTurnPerPixelRad = 0.0025f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

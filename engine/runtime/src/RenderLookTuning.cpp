@@ -9,7 +9,6 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ProfileTuningStoreImpl.h"
-#include "plana/world/TuningStoreImpl.h"
 
 namespace plana::runtime {
 
@@ -119,13 +118,49 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
-            .EnumField(
-                "Quality",
-                &Self::Quality,
+            .Field(
+                "SunShadowMapResolution",
+                &Self::SunShadowMapResolution,
                 core::FieldFlags::Default,
-                "Render quality tier: the render_quality profile (Low, Medium, High, Ultra) whose shadow, reflection "
-                "and mesh LOD budgets this frame uses"
+                "Sun cascaded shadow map size in texels per cascade (512..8192)"
             )
+            .Range(512.0, 8192.0)
+            .Field(
+                "LocalShadowMaxLights",
+                &Self::LocalShadowMaxLights,
+                core::FieldFlags::Default,
+                "Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)"
+            )
+            .Range(0.0, 8.0)
+            .Field(
+                "LocalShadowAtlasResolution",
+                &Self::LocalShadowAtlasResolution,
+                core::FieldFlags::Default,
+                "Square local light shadow atlas size in texels (512..8192)"
+            )
+            .Range(512.0, 8192.0)
+            .EnumField(
+                "ScreenReflectionQuality",
+                &Self::ScreenReflectionQuality,
+                core::FieldFlags::Default,
+                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
+                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
+                "ray misses, reflection probes and the sky IBL stay"
+            )
+            .Field(
+                "MaxDecals",
+                &Self::MaxDecals,
+                core::FieldFlags::Default,
+                "Decals drawn per frame, the nearest to the camera first (0..4096)"
+            )
+            .Range(0.0, 4096.0)
+            .Field(
+                "MeshLodDistanceScale",
+                &Self::MeshLodDistanceScale,
+                core::FieldFlags::Default,
+                "Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)"
+            )
+            .Range(0.1, 10.0)
             .Field(
                 "ForceMeshLod",
                 &Self::ForceMeshLod,
@@ -232,66 +267,8 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.ScreenReflections.MaxRoughness = ScreenReflectionMaxRoughness;
     Settings.ScreenReflections.MaxDistanceM = ScreenReflectionMaxDistanceM;
     Settings.ScreenReflections.ThicknessM = ScreenReflectionThicknessM;
-    Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
-}
-
-const core::TypeDescriptor& RenderQualityTuningParams::DescribeType() {
-    using Self = RenderQualityTuningParams;
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<Self>(
-            "RenderQualityTuningParams",
-            "What one render quality tier spends: sun and local shadows, screen-space reflections, decals and mesh "
-            "LOD distances."
-        )
-            .Field(
-                "SunShadowMapResolution",
-                &Self::SunShadowMapResolution,
-                core::FieldFlags::Default,
-                "Sun cascaded shadow map size in texels per cascade (512..8192)"
-            )
-            .Range(512.0, 8192.0)
-            .Field(
-                "LocalShadowMaxLights",
-                &Self::LocalShadowMaxLights,
-                core::FieldFlags::Default,
-                "Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)"
-            )
-            .Range(0.0, 8.0)
-            .Field(
-                "LocalShadowAtlasResolution",
-                &Self::LocalShadowAtlasResolution,
-                core::FieldFlags::Default,
-                "Square local light shadow atlas size in texels (512..8192)"
-            )
-            .Range(512.0, 8192.0)
-            .EnumField(
-                "ScreenReflectionQuality",
-                &Self::ScreenReflectionQuality,
-                core::FieldFlags::Default,
-                "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
-                "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
-                "ray misses, reflection probes and the sky IBL stay"
-            )
-            .Field(
-                "MaxDecals",
-                &Self::MaxDecals,
-                core::FieldFlags::Default,
-                "Decals drawn per frame, the nearest to the camera first (0..4096)"
-            )
-            .Range(0.0, 4096.0)
-            .Field(
-                "MeshLodBias",
-                &Self::MeshLodBias,
-                core::FieldFlags::Default,
-                "Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)"
-            )
-            .Range(0.1, 10.0)
-            .Build();
-    return Descriptor;
-}
-
-void RenderQualityTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ScreenReflections.Quality = ScreenReflectionQuality;
+    Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 
 const core::TypeDescriptor& ToonTuningParams::DescribeType() {
@@ -800,5 +777,3 @@ template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::PostProcessTuningParams>>;
 template class plana::world::ProfileTuningStore<
     plana::runtime::ProfiledLookTraits<plana::runtime::EnvironmentTuningParams>>;
-template class plana::world::TuningStore<plana::runtime::RenderTuningParams>;
-template class plana::world::ProfileTuningStore<plana::runtime::RenderQualityTuningTraits>;

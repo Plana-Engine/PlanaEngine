@@ -20,7 +20,6 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
@@ -667,11 +666,8 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
             "engine://models/mpfb2_human/skeleton";
 
         // With anim.state turned off, anim.pose and anim.finish (which needs the pose) leave the entity unposed.
-        world::EngineTuningStore Tuning;
-        world::EngineTuningService TuningService{.Store = &Tuning};
         World.SetService(Assets);
         World.SetService(Jobs);
-        World.SetService(TuningService);
         World.SetResource(world::FixedTime{.Deterministic = true});
         world::SystemScheduler Systems;
         REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));

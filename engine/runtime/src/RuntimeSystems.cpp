@@ -63,8 +63,6 @@ bool Runtime::RegisterEngineSystems() {
     // Services several modules' systems use.
     Self->ActiveWorld.SetService(Self->Assets);
     Self->ActiveWorld.SetService(Self->Jobs);
-    Self->ActiveWorld.SetService(Self->EngineTuningService);
-    Self->ActiveWorld.SetService(Self->RenderTuningService);
     Self->ActiveWorld.SetService(Self->ToonTuningService);
     Self->ActiveWorld.SetService(Self->Extractor);
     AddModule(world::AddWorldSystems(Self->Systems));

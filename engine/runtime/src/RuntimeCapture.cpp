@@ -59,6 +59,11 @@ core::Json Runtime::BuildCaptureMetadata() {
     });
 
     const gameplay::IGameModule* Game = Self->Config.GameModule;
+    // Every world tuning resource ("render", "animation"), so a capture names the values it was drawn with.
+    core::Json Tuning = core::Json::MakeObject();
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFlags::LiveTunable);
+    }
     return core::Json{
         {"version", CaptureMetadataVersion},
         {"build",
@@ -78,22 +83,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         {"sim_paused", Self->SimulationPaused},
         {"camera", std::move(CameraJson)},
         {"timelines", std::move(Timelines)},
-        {"tuning",
-         {
-             {std::string{world::EngineTuningParams::DomainKey()},
-              world::EngineTuningParams::DescribeType()
-                  .ToJson(&Self->EngineTuning.GetParams(), core::FieldFlags::LiveTunable)},
-             {std::string{RenderTuningParams::DomainKey()},
-              RenderTuningParams::DescribeType()
-                  .ToJson(&Self->RenderTuning.GetParams(), core::FieldFlags::LiveTunable)},
-             // The profile of the tier "render" picks, so a capture names the budgets it was drawn with.
-             {std::string{RenderQualityTuningParams::DomainKey()},
-              RenderQualityTuningParams::DescribeType().ToJson(
-                  &Self->RenderQualityTuning
-                       .GetProfile(RenderQualityProfileName(Self->RenderTuning.GetParams().Quality)),
-                  core::FieldFlags::LiveTunable
-              )},
-         }},
+        {"tuning", std::move(Tuning)},
     };
 }
 

@@ -60,7 +60,7 @@ using HumanoidPostPhysicsWorld = world::SystemWorld<
         anim::FootPlacementComponent,
         world::FixedTime,
         physics::PhysicsWorld,
-        RenderTuningService>,
+        RenderTuningParams>,
     world::Writes<anim::LocomotionInputRuntimeComponent, anim::FootPlacementRuntimeComponent, world::DebugDrawBuffer>,
     world::Sends<anim::AnimationRagdollPoseRequest>>;
 
@@ -530,7 +530,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
         ActiveWorld,
         Physics,
         static_cast<f32>(ActiveWorld.GetResource<world::FixedTime>().DeltaSec),
-        ActiveWorld.GetResource<RenderTuningService>().Store->GetParams().DrawHumanoidSkeleton
+        ActiveWorld.GetResource<RenderTuningParams>().DrawHumanoidSkeleton
     );
 }
 

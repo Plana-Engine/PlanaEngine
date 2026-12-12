@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/Assert.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -30,6 +31,7 @@
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SystemWorldFwd.h"
+#include "plana/world/TuningResource.h"
 
 namespace plana::world {
 
@@ -466,6 +468,89 @@ public:
         return GameResources;
     }
 
+    // --- Tuning resources ---
+    // Game-wide values (plana/world/TuningResource.h). Each module registers its own once, next to its components;
+    // registering again keeps the values. They survive Clear() and scene loads.
+    template <TuningResource TuningType>
+    void RegisterTuning() {
+        const std::type_index Key(typeid(TuningType));
+        for (const TuningSlot& Slot : Tunings) {
+            PLANA_ASSERT(
+                Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
+                "two tuning resources share one TuningName"
+            );
+            if (Slot.Type == Key) {
+                return;
+            }
+        }
+        SetResource(TuningType{});
+        Tunings.push_back(
+            TuningSlot{
+                .Type = Key,
+                .Name = TuningType::TuningName,
+                .Descriptor = &TuningType::DescribeType(),
+                .Find = [](const World& Source) -> const void* {
+                    return Source.TryGetResource<TuningType>();
+                },
+                .Write = [](World& Target, const core::Json& Values, bool OverDefaults) -> core::Result<void> {
+                    auto* const Current = Target.template TryGetResource<TuningType>();
+                    TuningType Candidate = OverDefaults ? TuningType{} : *Current;
+                    if (core::Result<void> Written =
+                            TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFlags::LiveTunable);
+                        !Written) {
+                        return Written;
+                    }
+                    *Current = std::move(Candidate);
+                    return {};
+                },
+                .EditCopy =
+                    [](World& Target, const std::function<bool(void*)>& Edit) {
+                        auto* const Current = Target.template TryGetResource<TuningType>();
+                        TuningType Copy = *Current;
+                        if (!Edit(&Copy)) {
+                            return false;
+                        }
+                        *Current = std::move(Copy);
+                        return true;
+                    },
+            }
+        );
+    }
+
+    // Registered tuning resources in registration order.
+    [[nodiscard]] std::span<const TuningSlot> GetTunings() const noexcept {
+        return Tunings;
+    }
+    [[nodiscard]] const TuningSlot* FindTuning(std::string_view Name) const noexcept;
+
+    // The values of a registered tuning resource (code outside systems: inspection, capture metadata, DevTools).
+    template <TuningResource TuningType>
+    [[nodiscard]] const TuningType& GetTuning() const {
+        const auto* const Found = TryGetResource<TuningType>();
+        PLANA_VERIFY(Found != nullptr, "tuning '{}' is not registered in this World", TuningType::TuningName);
+        return *Found;
+    }
+
+    // Raised by every write of the tuning resource, so a reader that caches derived data rebuilds it on a change.
+    template <TuningResource TuningType>
+    [[nodiscard]] u64 GetResourceRevision() const noexcept {
+        const TuningSlot* const Slot = FindTuning(TuningType::TuningName);
+        return Slot != nullptr ? Slot->Revision : 0u;
+    }
+
+    // The one way tuning values change: the fields Values names, written over the current values (PatchTuning) or over
+    // the code defaults (ReplaceTuning: a whole config file), all or nothing. Call them through the tuning domain of
+    // the same name (TuningDomainRegistry), never from systems.
+    [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
+    [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
+    // Hands a copy of the values to Edit and keeps it when Edit returns true (DevTools fields of the domain).
+    [[nodiscard]] bool EditTuning(std::string_view Name, const std::function<bool(void*)>& Edit);
+    // The values as JSON (field keys), filtered by RequiredFlag; null for an unknown name.
+    [[nodiscard]] core::Json TuningToJson(
+        std::string_view Name,
+        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+    ) const;
+
     // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by RequiredFlag
     // (Inspect, fingerprints).
     [[nodiscard]] core::Json SerializeGameResources(
@@ -837,6 +922,7 @@ private:
     // Type-erased owners (shared_ptr<void> keeps the typed deleter); see SetResource.
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     std::vector<GameResourceSlot> GameResources;
+    std::vector<TuningSlot> Tunings;
 
     // One queue per request or message type: what systems send and take (requests) or write and read (messages).
     // Every queue has its type's descriptor, so agents send requests and read and write messages by name; a request

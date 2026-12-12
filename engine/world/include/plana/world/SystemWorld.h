@@ -15,6 +15,7 @@
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorldFwd.h"
 #include "plana/world/Time.h"
+#include "plana/world/TuningResource.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -96,6 +97,11 @@ private:
          ...),
         "Writes<> lists engine state of two modules; a system writes the owned components of one module only "
         "(AGENTS.md rule `write-owner`)"
+    );
+    static_assert(
+        !(TuningResource<WriteTypes> || ...),
+        "a tuning resource is only read (Reads<>): its values change only through its tuning domain (tuning_patch, "
+        "its config file), never in a system (plana/world/TuningResource.h)"
     );
 
 public:
@@ -200,10 +206,13 @@ public:
     }
 
     // --- Resources and engine services ---
-    // A World resource (FixedTime, a game resource) or engine service (PhysicsWorld, the World's DebugDrawBuffer) the
-    // view declares.
+    // A World resource (FixedTime, a game resource, a tuning resource) or engine service (PhysicsWorld, the World's
+    // DebugDrawBuffer) the view declares.
     template <typename ResourceType>
-        requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
+        requires(
+            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            CanRead<ResourceType>
+        )
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
         if constexpr (std::is_same_v<ResourceType, DebugDrawBuffer>) {
             return Target->GetDebugDraw();
@@ -215,7 +224,10 @@ public:
     }
     // The same, or nullptr while the World has none (a resource set only sometimes, like ActiveCamera).
     template <typename ResourceType>
-        requires((NamedResource<ResourceType> || EngineService<ResourceType>) && CanRead<ResourceType>)
+        requires(
+            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            CanRead<ResourceType>
+        )
     [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
     TryGetResource() const noexcept {
         return Target->template TryGetResource<ResourceType>();
@@ -283,6 +295,8 @@ private:
     [[nodiscard]] static constexpr std::string_view NameOf() noexcept {
         if constexpr (EngineService<ResourceType>) {
             return ResourceType::ServiceName;
+        } else if constexpr (TuningResource<ResourceType>) {
+            return ResourceType::TuningName;
         } else {
             return ResourceType::ResourceName;
         }

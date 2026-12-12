@@ -40,13 +40,10 @@ namespace plana::world {
 class World;
 class SceneEditSet;
 struct PrefabPatchBack;
-template <typename Params>
-class TuningStore;
-struct EngineTuningParams;
-using EngineTuningStore = TuningStore<EngineTuningParams>;
 class TuningDomainRegistry;
 struct GlobalTransformComponent;
 struct TransformComponent;
+struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
 }  // namespace plana::world
 
@@ -348,8 +345,6 @@ public:
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
-    [[nodiscard]] core::Result<void> LoadTuning(std::string_view LogicalOrPhysicalPath);
-    [[nodiscard]] core::Result<void> SaveTuning(std::string_view LogicalOrPhysicalPath);
     u32 PollHotReload();
     // DevTools F5 / Ctrl+R: the next Hot Reload poll runs this frame, re-reads every watched file by content (not by
     // timestamp) and reloads the cooked asset manifest, for changes the file watch missed.
@@ -390,11 +385,11 @@ public:
     [[nodiscard]] world::World& GetWorld() noexcept;
     [[nodiscard]] const world::World& GetWorld() const noexcept;
 
-    [[nodiscard]] world::EngineTuningStore& GetEngineTuning() noexcept;
-    [[nodiscard]] const world::EngineTuningStore& GetEngineTuning() const noexcept;
-
     [[nodiscard]] world::TuningDomainRegistry& GetTuningDomainRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
+    // Writes the fields Patch names into a tuning domain, the way the agent's tuning_patch does (TuningDomainRegistry::
+    // PatchDomain). Game-wide values (world tuning resources) are read with GetWorld().GetTuning<T>().
+    [[nodiscard]] core::Result<void> PatchTuning(std::string_view Domain, const core::Json& Patch);
 
     // The live material look overrides each frame's render scene carries (RenderScene::MaterialOverrides; null = none).
     // The agent's material tools (plana/agent/MaterialOverrides.h) edit them; the runtime only hands them to the
@@ -427,10 +422,6 @@ public:
     [[nodiscard]] const world::SystemScheduler& GetSystemScheduler() const noexcept;
 
     [[nodiscard]] gameplay::CameraRigEngine& GetCameraRigEngine() noexcept;
-    [[nodiscard]] RenderTuningStore& GetRenderTuning() noexcept;
-    [[nodiscard]] const RenderTuningStore& GetRenderTuning() const noexcept;
-    [[nodiscard]] RenderQualityTuningStore& GetRenderQualityTuning() noexcept;
-    [[nodiscard]] const RenderQualityTuningStore& GetRenderQualityTuning() const noexcept;
     [[nodiscard]] ToonTuningStore& GetToonTuning() noexcept;
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
@@ -455,7 +446,7 @@ public:
     [[nodiscard]] core::Json CapturePerformanceSnapshot(bool ResetPeaks = false, bool IncludeGpu = true);
     // Reproduction info saved inside every capture PNG (render::CaptureMetadataPngKey): build commit and config,
     // loaded scene, frame and tick, the active camera's Transform/Camera/Projection/Exposure/DepthOfField, timeline
-    // times, "engine" / "render" Tuning and the "render_quality" profile in use. Format and limits: ARCHITECTURE 3.6
+    // times and every world tuning resource ("render", "animation"). Format and limits: ARCHITECTURE 3.6
     // (Capture Metadata).
     [[nodiscard]] core::Json BuildCaptureMetadata();
     // Input replay (ARCHITECTURE 3.6, Input Replay). The runtime always records the input every fixed tick resolved
@@ -596,8 +587,13 @@ private:
     // Moves the viewer camera while it is on, else the active camera when it has a FreeFlyCameraComponent (callers
     // check that the free camera is enabled).
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
-    // What ApplyFreeCameraInput moves: the placed viewer camera, the active FreeFlyCamera's Transform, or nothing.
-    [[nodiscard]] world::TransformComponent* FindFreeFlightTarget();
+    // What ApplyFreeCameraInput moves and how fast: the placed viewer camera, the active FreeFlyCamera's Transform, or
+    // nothing (both null).
+    struct FreeFlightTarget {
+        world::TransformComponent* Transform = nullptr;
+        const world::FreeFlyCameraComponent* Controls = nullptr;
+    };
+    [[nodiscard]] FreeFlightTarget FindFreeFlightTarget();
     // Window mode: locks the mouse on a click in the view while an active camera rig asks for it (LockMouse) and
     // unlocks it when no rig asks (losing window focus also unlocks it, in Platform). The locking click is removed from
     // Input so it does not also act.

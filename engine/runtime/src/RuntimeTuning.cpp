@@ -1,4 +1,4 @@
-// Built-in Tuning domains (engine, render, physics, anim, toon, post-process, ...) registered with the
+// Built-in Tuning domains (world tuning resources, physics, anim, toon, post-process, ...) registered with the
 // TuningDomainRegistry.
 
 #include <algorithm>
@@ -25,9 +25,7 @@ namespace plana::runtime {
 void Runtime::RegisterCoreTuningDomains() {
     Self->TuningRegistry.Clear();
 
-    world::RegisterTuningDomain(Self->TuningRegistry, Self->EngineTuning);
-    world::RegisterTuningDomain(Self->TuningRegistry, Self->RenderTuning);
-    world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->RenderQualityTuning);
+    world::RegisterWorldTuningDomains(Self->TuningRegistry, Self->ActiveWorld);
 
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetCharacterTuning());
     world::RegisterProfiledTuningDomain(Self->TuningRegistry, Self->Physics.GetRagdollTuning());
