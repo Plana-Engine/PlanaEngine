@@ -747,9 +747,21 @@ jobs:
 
       # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a
       # pull request changes. The job summary lists the lines they miss.
-      - name: Changed-line coverage
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.name == 'build' && github.event_name == 'pull_request'
-        run: bash scripts/ci/changed_line_coverage.sh build/headless-debug HEAD^1
+      # Whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request the
+      # changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage
+      # artifact.
+      - name: Coverage
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+        run: bash scripts/ci/coverage.sh build/headless-debug ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+
+      - name: Upload engine coverage numbers
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-coverage
+          path: build/headless-debug/coverage/engine_coverage.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Build cache statistics
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
