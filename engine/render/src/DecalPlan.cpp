@@ -11,7 +11,7 @@ std::vector<u32> PlanDecalDrawOrder(
     u32 MaxDecals
 ) {
     std::vector<u32> Order(Decals.size());
-    std::iota(Order.begin(), Order.end(), 0u);
+    std::ranges::iota(Order, 0u);
     if (Order.size() > MaxDecals) {
         std::vector<f32> DistanceSquared(Decals.size());
         for (usize Index = 0; Index < Decals.size(); ++Index) {

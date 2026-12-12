@@ -1,7 +1,7 @@
 # PlanaEngine Architecture Design Document
 
 > **Vision**: 실사 PBR과 **명조(Wuthering Waves)급 이상의 하이엔드 서브컬처(NPR/PBR 하이브리드) 표현력**을 아우르는 **AI-First AAA 오픈월드 자체 개발 게임 엔진**  
-> **Core Stack**: C++20 · Windows-First · Vulkan 1.3 단일 백엔드 (얇은 RHI 경계 + Slang 셰이더)
+> **Core Stack**: C++23 · Windows-First · Vulkan 1.3 단일 백엔드 (얇은 RHI 경계 + Slang 셰이더)
 
 ---
 
@@ -187,7 +187,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **잡 시스템 (Job System)**: 코어 수에 맞춰 확장되는 Work-Stealing 태스크 그래프(`Dispatch`, `ParallelFor`, `Wait` 인터페이스).
   구현은 Mutex 보호 Work-Stealing + `JobCounter`이며, 프로파일링에서 병목이 되면 내부 큐만 Lock-Free로 바꿉니다.
   모든 서브시스템(렌더 커맨드 기록, 물리, AI, 스트리밍)이 동일한 잡 시스템을 공유합니다.
-- **리플렉션 & 직렬화**: C++20 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
+- **리플렉션 & 직렬화**: C++23 기반의 경량 타입 리플렉션 매크로/템플릿을 제공하여 직렬화, 인스펙터, `plana::agent` JSON 스키마 노출을 단일 정의로 통합합니다.
   정수 범위 및 부동소수점 유한성(`isfinite`)을 엄격히 검증하며, `PatchFromJson`은 복사본 스테이징 기반 **원자적 롤백(Transactional Patch)**을 보장해 잘못된 JSON 입력 시 대상 객체의 부분 변이를 원천 차단합니다.
 - **프로파일링 (`Profiler`)**: `PLANA_ENABLE_TRACY` 옵션으로 토글되는 헤더 격리 래퍼(`PLANA_PROFILE_FRAME`, `PLANA_PROFILE_SCOPE`, `PLANA_PROFILE_THREAD`, `PLANA_PROFILE_PLOT`)를 제공하여 Tracy 미활성 빌드에서는 제로 오버헤드 매크로로 소거합니다.
 - **로그 (`plana/core/Log.h`)**: 엔진·도구 로그는 `PLANA_LOG_<심각도>(분류, 형식, 인자...)`로, 게임 코드는 `plana/gameplay/GameLog.h`의 `PLANA_GAME_LOG_*`(분류 `Game`)로 찍습니다.
@@ -529,7 +529,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 
 | 영역 | 선택 | 선정 이유 |
 | --- | --- | --- |
-| **언어** | C++20 베이스라인 | AAA 업계 표준, 크로스플랫폼 컴파일러 호환성 및 메모리/SIMD/GPU 제어력 확보 |
+| **언어** | C++23 베이스라인 | AAA 업계 표준, 크로스플랫폼 컴파일러 호환성 및 메모리/SIMD/GPU 제어력 확보 |
 | **컴파일러 (1차)** | MSVC (Visual Studio 2022+) / Clang-CL | Windows 네이티브 디버깅 및 빠른 진단 메시지 |
 | **빌드 시스템** | CMake + Ninja + CMakePresets | CLI/CI/에이전트 친화적, 초고속 증분 빌드 |
 | **Debug 빌드** | `core`·`world`·`physics`·`anim`·`runtime`·`render`·`render_extract`와 Jolt는 Debug에서도 최적화(`plana_optimize_in_debug`, 어설션·Debug 검사는 유지) | 실행기는 Debug 빌드로 씬을 열므로 캐릭터·물리가 Debug에서도 60 FPS로 돌아야 함 |
@@ -540,7 +540,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json | 검증된 고성능 오픈소스 활용으로 핵심 차별화 영역에 집중 |
 | **에셋 쿠킹 (`tools/cooker`)** | fastgltf + stb (`stb_image`) + meshoptimizer (`vcpkg` `cooker` feature 분리) | glTF 2.0 임포트, JPEG/PNG 텍스처 디코딩 및 메시 버텍스 캐시·LOD 최적화(런타임 `plana::asset` 무의존 분리, Content-Addressed `.passet` 생성) |
 | **오디오 (`plana::audio`)** | miniaudio (MIT-0) + libopus (BSD) *(선택적 Steam Audio DSP 확장)* | `PLANA_HEADLESS_ONLY`/CI용 내장 Null Offline 결정적 믹싱, 제로 외부 의존성 정적 링크, 48kHz 고압축 스트리밍 및 커스텀 DSP 확장성 |
-| **게임플레이 로직** | C++20 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON `Tuning` / `Hot Reload` + 재빌드 후 이어 플레이(Fast Restart) | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
+| **게임플레이 로직** | C++23 네이티브 단일 언어(`STATIC` `IGameModule`) + 선언적 JSON `Tuning` / `Hot Reload` + 재빌드 후 이어 플레이(Fast Restart) | 스크립트 VM/바인딩 및 DLL ABI 복잡도 제거, ECS 인라인 성능·AI 단일 언어 디버깅 극대화 |
 | **게임·도구 UI (`plana::ui`)** | 자체 ECS UI + Yoga 배치 + FreeType·HarfBuzz·SDF 글자 (후보, M16) | 씬과 같은 엔티티·컴포넌트·`.ui.json` 형식이라 AI가 UI도 같은 도구로 다룸, 게임 UI와 DevTools 공용 기반, 게임 월드와 분리 |
 | **런타임 DevTools UI (`plana::devtools`)** | Dear ImGui (`imgui[docking-experimental,sdl3-binding]`, `vcpkg` `window` feature 분리) | 도킹 창 하나, 씬은 일시정지로 열리고 재생·일시정지·정지·틱 진행(`F1` 도움말) · 리플렉션 인스펙터 · `Tuning` 슬라이더 · 3D 트랜스폼 기즈모 Patch-Back 상한선 고정(중량급 저작 UI 미구축), `core::UiDrawList` Bindless 격리 및 `PLANA_HEADLESS_ONLY` 완전 제거 |
 | **테스트** | Catch2 | 간결한 문법, 유닛/통합/렌더 회귀 테스트 자동화 |
