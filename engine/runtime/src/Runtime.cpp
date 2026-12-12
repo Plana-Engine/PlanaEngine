@@ -40,6 +40,7 @@ namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<RenderTuningParams>();
+    TargetWorld.RegisterTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
@@ -228,10 +229,6 @@ gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
 
 bool Runtime::IsSceneGameModuleMismatched() const noexcept {
     return Self->SceneGameModuleMismatch;
-}
-
-platform::InputActionMap& Runtime::GetInputActionMap() noexcept {
-    return Self->InputActions;
 }
 
 const platform::InputActionMap& Runtime::GetInputActionMap() const noexcept {
@@ -1008,7 +1005,7 @@ core::Json Runtime::Inspect() const {
         {"vfs", Self->Vfs.Inspect()},
         {"file_watcher", Self->Watcher.Inspect()},
         {"asset_manager", Self->Assets.Inspect()},
-        {"input_actions", Self->InputActions.Inspect()},
+        {"input", Self->InputActions.InspectLastResolved()},
         {"physics", Self->Physics.Inspect()},
         {"animation", Self->Animation.Inspect()},
         {"audio", InspectOne("audio")},

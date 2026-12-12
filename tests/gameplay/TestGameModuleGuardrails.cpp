@@ -85,13 +85,12 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     // A game's input contexts are data: the "Dialogue" context and its choice as the active one, as a game's
-    // input_actions.json would hold them.
+    // input_bindings.json would hold them. "contexts" is written whole, so the patch keeps the engine's contexts.
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings")["contexts"];
+    Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
     REQUIRE(Engine.PatchTuning(
-        "input_actions",
-        core::Json{
-            {"default_context", "Dialogue"},
-            {"contexts", {{"Dialogue", {{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}}}}},
-        }
+        "input_bindings",
+        core::Json{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}}
     ));
 
     // Verify VFS dynamic scene enumeration discovers all .scene.json files in sorted order.

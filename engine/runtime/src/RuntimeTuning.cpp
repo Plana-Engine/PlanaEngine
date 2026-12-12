@@ -55,36 +55,6 @@ void Runtime::RegisterCoreTuningDomains() {
         };
         Self->TuningRegistry.RegisterDomain(std::move(AnimationGraphEntry));
     }
-
-    {
-        world::TuningDomainEntry InputEntry{};
-        InputEntry.Name = "input_actions";
-        InputEntry.InspectFunction = [this]() {
-            return Self->InputActions.Inspect();
-        };
-        InputEntry.FromJsonFunction = [this](const core::Json& Root) {
-            return Self->InputActions.FromJson(Root);
-        };
-        InputEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view /*ProfileName*/) {
-            return Self->InputActions.PatchFromJson(Patch);
-        };
-        InputEntry.LoadFromFileFunction = [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            return Self->InputActions.LoadFromFile(VfsRef, Path);
-        };
-        InputEntry.SaveToFileFunction = [this](platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-            return Self->InputActions.SaveToFile(VfsRef, Path);
-        };
-        InputEntry.ResetToDefaultsFunction = [this]() {
-            Self->InputActions.ResetDefaults();
-        };
-        InputEntry.GetRevisionFunction = [this]() {
-            return Self->InputActions.GetRevision();
-        };
-        InputEntry.SnapshotFunction = [this]() {
-            return Self->InputActions.ToJson();
-        };
-        Self->TuningRegistry.RegisterDomain(std::move(InputEntry));
-    }
 }
 
 core::Result<core::Json> Runtime::PatchTuning(

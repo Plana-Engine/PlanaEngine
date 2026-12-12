@@ -10,7 +10,7 @@
 #include "plana/devtools/DevToolsApp.h"
 
 namespace plana::platform {
-class InputActionMap;
+struct InputBindingsParams;
 }
 
 namespace plana::devtools {
@@ -70,7 +70,7 @@ struct DevToolsShortcut {
 // The one list of DevTools keys: DevToolsSession dispatches from it, the menus take their labels from it and the
 // Shortcuts window lists it. Add a DevTools key here, never as a bare ImGui::IsKeyPressed call. Only rows marked
 // InTextInput work while a text box has focus.
-// Function keys belong to the engine and DevTools, never to games (input_actions files reject them): F1 help, F2
+// Function keys belong to the engine and DevTools, never to games (input bindings refuse them): F1 help, F2
 // rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
 // play / pause, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts
 // "Window" row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break
@@ -181,10 +181,10 @@ static_assert(ShortcutChordsAreUnique(), "two DevToolsShortcuts rows share a key
 [[nodiscard]] std::string ShortcutLabel(DevToolsCommand Command);
 
 // Everything the Shortcuts window lists, in order: DevTools keys, View keys, engine window keys, then the live game
-// input bindings (every context of Inputs, so a binding edited in input_actions.json shows after Hot Reload).
-[[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs);
+// input bindings (every context of Inputs, so a binding edited in input_bindings.json shows after Hot Reload).
+[[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs);
 
 // The Shortcuts window (F1, Help > Shortcuts). Draws nothing while Open is false; the close button clears it.
-void DrawShortcutsWindow(bool& Open, const platform::InputActionMap& Inputs);
+void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs);
 
 }  // namespace plana::devtools

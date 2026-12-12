@@ -411,7 +411,7 @@ public:
     // renders and simulates, but its game-rule interactions (course goals, ball launcher, ...) are inert.
     [[nodiscard]] bool IsSceneGameModuleMismatched() const noexcept;
 
-    [[nodiscard]] platform::InputActionMap& GetInputActionMap() noexcept;
+    // The input resolver; its bindings are the World's platform::InputBindingsParams tuning resource.
     [[nodiscard]] const platform::InputActionMap& GetInputActionMap() const noexcept;
 
     [[nodiscard]] physics::PhysicsWorld& GetPhysicsWorld() noexcept;
