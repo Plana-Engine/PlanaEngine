@@ -45,7 +45,7 @@ namespace {
 
 using namespace plana;
 
-// The ParticleInstances resource ParticleSimulation::RegisterComponents put in SimWorld.
+// The ParticleInstances resource the test put in SimWorld.
 [[nodiscard]] particles::ParticleInstances& Instances(world::World& SimWorld) {
     return *SimWorld.TryGetResource<particles::ParticleInstances>();
 }
@@ -472,6 +472,7 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
         Simulation,
@@ -510,6 +511,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
 TEST_CASE("Particles: a burst interval repeats the burst while the effect emits", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
         Simulation,
@@ -551,6 +553,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
 TEST_CASE("Particles: a played effect starts at its position along its direction", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = BurstOnlyEffect();
     Effect["parameters"] = {{"tint", {1.0, 1.0, 1.0, 1.0}}};
@@ -590,6 +593,7 @@ TEST_CASE("Particles: a played effect starts at its position along its direction
 TEST_CASE("Particles: a played effect emits continuously for its duration", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(
         Simulation,
@@ -616,6 +620,7 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[re
 TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     core::Json Effect = BurstOnlyEffect();
     Effect["emitters"][0]["max_particles"] = 20;

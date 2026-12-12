@@ -418,9 +418,6 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
-    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
-        particles::ParticleSimulation::Clear(*Instances);
-    }
     // The game's components, resources and tuning resources join the engine's before the tuning domains are listed,
     // so its tuning files load with the engine's.
     if (Self->Config.GameModule != nullptr) {

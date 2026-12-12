@@ -52,8 +52,7 @@ public:
     // An engine service (plana/world/EngineService.h): the particles.step system declares it to call Step.
     static constexpr std::string_view ServiceName = "ParticleSimulation";
 
-    // ParticleEffectComponent, the play and burst requests and an empty ParticleInstances resource, for scenes and game
-    // code (Runtime registers them).
+    // ParticleEffectComponent and the play and burst requests, for scenes and game code (Runtime registers them).
     static void RegisterComponents(world::World& TargetWorld);
 
     [[nodiscard]] ParticleEffectLibrary& GetEffects() noexcept {
@@ -93,7 +92,8 @@ private:
 // The particle systems and service (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
 //   particles.step (Animation): ParticleSimulation::Step, after game systems sent this tick's requests.
 //   particles.frame (FrameUpdate): ParticleSimulation::AdvanceFrame with the rendered frame's game time.
-// Puts Particles in TargetWorld as an engine service; Particles must outlive TargetWorld's use of it.
+// Puts Particles in TargetWorld as an engine service, and an empty ParticleInstances resource; Particles must outlive
+// TargetWorld's use of it.
 [[nodiscard]] core::Result<void> AddParticleSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,

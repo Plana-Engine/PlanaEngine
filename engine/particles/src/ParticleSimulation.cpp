@@ -40,9 +40,6 @@ void ParticleSimulation::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ParticleEffectComponent>();
     TargetWorld.RegisterRequest<ParticlePlayRequest>();
     TargetWorld.RegisterRequest<ParticleBurstRequest>();
-    if (!TargetWorld.HasResource<ParticleInstances>()) {
-        TargetWorld.SetResource(ParticleInstances{});
-    }
 }
 
 const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
@@ -417,6 +414,7 @@ core::Result<void> AddParticleSystems(
     ParticleSimulation& Particles
 ) {
     TargetWorld.SetService(Particles);
+    TargetWorld.SetResource(ParticleInstances{});
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
                 {.Name = "particles.step", .Stage = world::SystemStage::Animation},
