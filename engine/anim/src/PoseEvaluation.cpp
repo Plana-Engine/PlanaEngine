@@ -94,8 +94,8 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Run.MotionMatching.OwnsTransition = false;
     }
     f32 HalfLifeSec = Animation.TransitionHalfLifeSec;
-    if (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr) {
-        HalfLifeSec = Item.GraphProfile->TurnAround.BlendHalfLifeSec;
+    if (Run.TurnAround.OwnsTransition && Item.Graph != nullptr) {
+        HalfLifeSec = Item.Graph->TurnAround.BlendHalfLifeSec;
     } else if (Run.ActiveState == LocomotionAnimationState::Jumping && Animation.TakeoffTransitionHalfLifeSec > 0.0f) {
         HalfLifeSec = Animation.TakeoffTransitionHalfLifeSec;
     }
@@ -171,7 +171,7 @@ void EvaluateAnimatedPose(
         if (Item.PlayerClip.Clip) {
             State.LastActiveClipPath = Item.PlayerClip.Clip->LogicalPath;
         }
-    } else if (Item.GraphProfile != nullptr) {
+    } else if (Item.Graph != nullptr) {
         SampleAnimationGraphPose(
             Item,
             SafeDeltaSec,
@@ -185,7 +185,7 @@ void EvaluateAnimatedPose(
         );
         BlendLandPose(Item, SafeDeltaSec);
     } else {
-        // No animation graph loaded: hold the bind pose (the missing profile is reported when resolving clips).
+        // No animation graph loaded: hold the bind pose (the library reported the missing file).
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
 
@@ -565,33 +565,6 @@ void RunSpringBoneStage(EvaluationWorkItem& Item) {
 void RunFinishStage(EvaluationWorkItem& Item) {
     MakeMatricesCurrent(Item);
     EvaluateMorphsAndExpressions(Item);
-}
-
-// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
-// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
-void ReportMissingGraphProfile(
-    const AnimationGraphStore& Graphs,
-    const AnimationGraphPlayerComponent* GraphPlayer,
-    world::EntityId Entity,
-    EntityAnimationCache& State
-) {
-    if (GraphPlayer == nullptr || Graphs.HasProfile(GraphPlayer->Profile)) {
-        State.ReportedMissingProfile.clear();
-        return;
-    }
-    if (State.ReportedMissingProfile == GraphPlayer->Profile) {
-        return;
-    }
-    State.ReportedMissingProfile = GraphPlayer->Profile;
-    PLANA_LOG_WARN(
-        Animation,
-        "Entity {}:{} asks for animation graph profile '{}', which is not loaded; {}",
-        Entity.Index,
-        Entity.Generation,
-        GraphPlayer->Profile,
-        Graphs.FindProfile(GraphPlayer->Profile) != nullptr ? "playing the default profile"
-                                                            : "holding the bind pose (no graph loaded)"
-    );
 }
 
 void CacheHumanoidJointIndices(

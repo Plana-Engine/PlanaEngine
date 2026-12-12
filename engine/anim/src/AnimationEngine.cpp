@@ -101,7 +101,7 @@ struct AnimationEngine::ImplState {
     // other modules read is in SkinnedMeshRuntimeComponent.
     std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
     std::unordered_map<RetargetPairKey, RetargetRigPairPtr, RetargetPairKeyHasher> RigPairs;
-    AnimationGraphStore Graphs;
+    AnimationGraphLibrary Graphs;
     // The spring_bone tuning resource as the last prepare read it, shared read-only by that tick's worker jobs.
     SpringBoneTuningParams SpringTuningSnapshot{};
     u64 SpringTuningRevision = 0;
@@ -110,8 +110,13 @@ struct AnimationEngine::ImplState {
     u32 LastSpringJoints = 0;
     u32 LastSpringJointsOverBudget = 0;
     std::vector<EvaluationWorkItem> WorkItems;
-    // Motion matching databases by skeleton, avatar, graph profile and graph revision (rebuildable cache).
-    std::unordered_map<std::string, std::shared_ptr<const MotionDatabase>> MotionDatabases;
+    // Motion matching databases by skeleton, avatar and graph path (rebuildable cache); built again when the graph
+    // file is reloaded (another Graph).
+    struct CachedMotionDatabase {
+        std::shared_ptr<const AnimationGraph> Graph;
+        std::shared_ptr<const MotionDatabase> Database;
+    };
+    std::unordered_map<std::string, CachedMotionDatabase> MotionDatabases;
     std::vector<world::EntityId> RequiredPoseEntities;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
@@ -252,7 +257,7 @@ struct AnimationEngine::ImplState {
         bool WaitIfLoading
     ) {
         bool AllLoaded = true;
-        const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+        const TurnAroundDescription& Settings = Item.Graph->TurnAround;
         for (const std::vector<std::string>* Paths : {&Settings.Clips, &Settings.RunClips}) {
             for (const std::string& ClipPath : *Paths) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
@@ -267,7 +272,7 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    // Resolves the profile's motion matching clips and finds (or builds, once every clip is loaded) the database.
+    // Resolves the graph's motion matching clips and finds (or builds, once every clip is loaded) the database.
     void ResolveMotionMatching(
         asset::AssetManager& Assets,
         EntityAnimationCache& State,
@@ -275,7 +280,7 @@ struct AnimationEngine::ImplState {
         const asset::SkeletonAssetData& Skeleton,
         bool WaitIfLoading
     ) {
-        const MotionMatchingDescription& Settings = Item.GraphProfile->MotionMatching;
+        const MotionMatchingDescription& Settings = Item.Graph->MotionMatching;
         State.MotionDatabaseFrames = 0;
         if (!Settings.IsEnabled()) {
             return;
@@ -293,11 +298,12 @@ struct AnimationEngine::ImplState {
         if (!AllLoaded || State.Joints.Hips < 0 || State.Joints.LeftFoot < 0 || State.Joints.RightFoot < 0) {
             return;
         }
-        const std::string Key = Skeleton.LogicalPath + "|" + State.CachedAvatarPath + "|" + Item.GraphProfile->Name +
-            "|" + std::to_string(Graphs.GetRevision());
-        if (const auto Found = MotionDatabases.find(Key); Found != MotionDatabases.end()) {
-            Item.MotionDatabasePtr = Found->second;
-            State.MotionDatabaseFrames = static_cast<u32>(Found->second->Frames.size());
+        const std::string& GraphPath = Item.GraphPlayer->Graph.GetPath();
+        CachedMotionDatabase& Cached =
+            MotionDatabases[Skeleton.LogicalPath + "|" + State.CachedAvatarPath + "|" + GraphPath];
+        if (Cached.Graph == Item.Graph) {
+            Item.MotionDatabasePtr = Cached.Database;
+            State.MotionDatabaseFrames = static_cast<u32>(Cached.Database->Frames.size());
             return;
         }
         std::vector<f32> Durations;
@@ -326,12 +332,12 @@ struct AnimationEngine::ImplState {
         PLANA_LOG_INFO(
             Animation,
             "Motion matching database '{}': {} frames from {} clips x {} variants",
-            Item.GraphProfile->Name,
+            GraphPath,
             Built->Frames.size(),
             Settings.Clips.size(),
             std::max<usize>(1, Settings.Variants.size())
         );
-        MotionDatabases.emplace(Key, Built);
+        Cached = {.Graph = Item.Graph, .Database = Built};
         State.MotionDatabaseFrames = static_cast<u32>(Built->Frames.size());
         Item.MotionDatabasePtr = std::move(Built);
     }
@@ -424,12 +430,12 @@ struct AnimationEngine::ImplState {
     ) {
         bool GraphExtractsRootMotion = false;
         if (GraphPlayer != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
-            if (const AnimationGraphProfile* Profile = Graphs.FindProfile(GraphPlayer->Profile)) {
+            if (const std::shared_ptr<const AnimationGraph> Graph = Graphs.Get(GraphPlayer->Graph.GetPath())) {
                 const char* StateKey =
                     (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
                     ? Run.TargetCustomStateName.c_str()
                     : core::EnumName(Run.TargetState).data();
-                if (const auto StIt = Profile->StateClips.find(StateKey); StIt != Profile->StateClips.end()) {
+                if (const auto StIt = Graph->StateClips.find(StateKey); StIt != Graph->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
                 }
             }
@@ -461,7 +467,7 @@ struct AnimationEngine::ImplState {
         return false;
     }
 
-    // The clips the Animator plays this tick: its single clip, or the graph profile's blend space, motion matching,
+    // The clips the Animator plays this tick: its single clip, or the graph's blend space, motion matching,
     // turn-around and state clips, and the upper-body layer.
     void ResolveAnimatorClips(
         asset::AssetManager& Assets,
@@ -471,7 +477,7 @@ struct AnimationEngine::ImplState {
         const AnimatorRuntimeComponent& Run,
         bool WaitForAssets
     ) {
-        Item.GraphProfile = Item.GraphPlayer != nullptr ? Graphs.FindProfile(Item.GraphPlayer->Profile) : nullptr;
+        Item.Graph = Item.GraphPlayer != nullptr ? Graphs.Get(Item.GraphPlayer->Graph.GetPath()) : nullptr;
 
         if (Item.ClipPlayer != nullptr) {
             Item.PlayerClip = ResolveClipWithRetarget(
@@ -482,9 +488,9 @@ struct AnimationEngine::ImplState {
                 State.Avatar,
                 WaitForAssets
             );
-        } else if (Item.GraphProfile != nullptr) {
-            Item.GraphSamples2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
-            for (const BlendSpaceSample2D& Sample : Item.GraphProfile->LocomotionSamples2D) {
+        } else if (Item.Graph != nullptr) {
+            Item.GraphSamples2D.reserve(Item.Graph->LocomotionSamples2D.size());
+            for (const BlendSpaceSample2D& Sample : Item.Graph->LocomotionSamples2D) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[Sample.ClipPath];
                 Item.GraphSamples2D.push_back(
                     EvaluateSampleInput{
@@ -504,8 +510,8 @@ struct AnimationEngine::ImplState {
             ResolveMotionMatching(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             ResolveTurnAround(Assets, State, Item, *SkeletonPtr, WaitForAssets);
             if (const auto JumpIt =
-                    Item.GraphProfile->StateClips.find(std::string(core::EnumName(LocomotionAnimationState::Jumping)));
-                JumpIt != Item.GraphProfile->StateClips.end() && !JumpIt->second.LandClipPath.empty()) {
+                    Item.Graph->StateClips.find(std::string(core::EnumName(LocomotionAnimationState::Jumping)));
+                JumpIt != Item.Graph->StateClips.end() && !JumpIt->second.LandClipPath.empty()) {
                 const auto Resolve = [&](const std::string& ClipPath) {
                     return ResolveClipWithRetarget(
                         Assets,
@@ -528,8 +534,7 @@ struct AnimationEngine::ImplState {
                     (Run.TargetState == LocomotionAnimationState::CustomState && !Run.TargetCustomStateName.empty())
                     ? Run.TargetCustomStateName.c_str()
                     : core::EnumName(Run.TargetState).data();
-                if (const auto StIt = Item.GraphProfile->StateClips.find(StateKey);
-                    StIt != Item.GraphProfile->StateClips.end()) {
+                if (const auto StIt = Item.Graph->StateClips.find(StateKey); StIt != Item.Graph->StateClips.end()) {
                     ClipLeaseSlot& Slot = State.GraphClipLeases[StIt->second.ClipPath];
                     Item.ActiveStateClip = ResolveClipWithRetarget(
                         Assets,
@@ -595,14 +600,13 @@ struct AnimationEngine::ImplState {
                 }
             }
         }
-        ReportMissingGraphProfile(Graphs, Item.GraphPlayer, Item.Entity, State);
 
-        // Resolve optional Upper-Body layer clip (from GraphProfile or direct clip path).
+        // Resolve optional Upper-Body layer clip (from the graph or a direct clip path).
         if (!Run.TargetUpperBodyAction.empty() && Run.TargetUpperBodyWeight > 1e-3f) {
             std::string LayerClipPath;
-            if (Item.GraphProfile != nullptr) {
-                if (const auto LayerIt = Item.GraphProfile->UpperBodyLayers.find(Run.TargetUpperBodyAction);
-                    LayerIt != Item.GraphProfile->UpperBodyLayers.end()) {
+            if (Item.Graph != nullptr) {
+                if (const auto LayerIt = Item.Graph->UpperBodyLayers.find(Run.TargetUpperBodyAction);
+                    LayerIt != Item.Graph->UpperBodyLayers.end()) {
                     LayerClipPath = LayerIt->second.ClipPath;
                     Item.UpperLayerAdditive = LayerIt->second.Additive;
                     Item.UpperLayerLooping = LayerIt->second.Looping;
@@ -832,11 +836,11 @@ void AnimationEngine::ResetState() {
     }
 }
 
-AnimationGraphStore& AnimationEngine::GetAnimationGraphStore() noexcept {
+AnimationGraphLibrary& AnimationEngine::GetAnimationGraphs() noexcept {
     return Impl->Graphs;
 }
 
-const AnimationGraphStore& AnimationEngine::GetAnimationGraphStore() const noexcept {
+const AnimationGraphLibrary& AnimationEngine::GetAnimationGraphs() const noexcept {
     return Impl->Graphs;
 }
 
@@ -1316,6 +1320,7 @@ core::Json AnimationEngine::Inspect() const {
         {"last_throttled_entities", Impl ? Impl->LastThrottledEntities : 0u},
         {"last_evaluated_joints", Impl ? Impl->LastEvaluatedJoints : 0u},
         {"last_step_ms", Impl ? Impl->LastStepDurationMs : 0.0},
+        {"animation_graphs", Impl ? Impl->Graphs.Inspect() : core::Json::MakeArray()},
         {"spring_bones",
          {
              {"enabled", Impl ? Impl->SpringTuningSnapshot.Enabled : false},

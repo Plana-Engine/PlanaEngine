@@ -1,5 +1,4 @@
-// Built-in Tuning domains (world tuning resources, physics, anim, toon, post-process, ...) registered with the
-// TuningDomainRegistry.
+// The tuning domains (the world's tuning resources) and the one way their values change while the engine runs.
 
 #include <algorithm>
 #include <chrono>
@@ -21,51 +20,16 @@
 
 namespace plana::runtime {
 
-// NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 void Runtime::RegisterCoreTuningDomains() {
     Self->TuningRegistry.Clear();
 
     world::RegisterWorldTuningDomains(Self->TuningRegistry, Self->ActiveWorld);
-
-    {
-        world::TuningDomainEntry AnimationGraphEntry{};
-        AnimationGraphEntry.Name = "animation_graph";
-        AnimationGraphEntry.InspectFunction = [this]() {
-            return Self->Animation.GetAnimationGraphStore().Inspect();
-        };
-        AnimationGraphEntry.FromJsonFunction = [this](const core::Json& Root) {
-            return Self->Animation.GetAnimationGraphStore().FromJsonText(core::ToCompactJsonText(Root));
-        };
-        AnimationGraphEntry.HasProfiles = true;
-        AnimationGraphEntry.PatchFromJsonFunction = [this](const core::Json& Patch, std::string_view ProfileName) {
-            return Self->Animation.GetAnimationGraphStore().PatchFromJson(Patch, ProfileName);
-        };
-        AnimationGraphEntry.LoadFromFileFunction =
-            [this](const platform::VirtualFileSystem& VfsRef, std::string_view Path) {
-                return Self->Animation.GetAnimationGraphStore().LoadFromFile(VfsRef, Path);
-            };
-        AnimationGraphEntry.ResetToDefaultsFunction = [this]() {
-            Self->Animation.GetAnimationGraphStore() = anim::AnimationGraphStore{};
-        };
-        AnimationGraphEntry.GetRevisionFunction = [this]() {
-            return Self->Animation.GetAnimationGraphStore().GetRevision();
-        };
-        Self->TuningRegistry.RegisterDomain(std::move(AnimationGraphEntry));
-    }
 }
 
-core::Result<core::Json> Runtime::PatchTuning(
-    std::string_view Domain,
-    const core::Json& Patch,
-    std::string_view ProfileName
-) {
-    core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch, ProfileName);
+core::Result<core::Json> Runtime::PatchTuning(std::string_view Domain, const core::Json& Patch) {
+    core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch);
     if (Patched) {
-        core::Json Change{{"domain", Domain}, {"patch", Patch}};
-        if (!ProfileName.empty()) {
-            Change["profile"] = ProfileName;
-        }
-        RecordTuningChange(std::move(Change));
+        RecordTuningChange(core::Json{{"domain", Domain}, {"patch", Patch}});
     }
     return Patched;
 }

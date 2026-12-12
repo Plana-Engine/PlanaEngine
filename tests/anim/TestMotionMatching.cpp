@@ -9,6 +9,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
@@ -557,29 +558,30 @@ TEST_CASE("Removing the motion root puts the hips at the origin facing forward (
     CHECK(After.YawRad == Approx(0.0f).margin(1e-4f));
 }
 
-TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][motionmatching]") {
-    anim::AnimationGraphStore Store;
-    REQUIRE(Store.FromJsonText(
-        R"({
-        "profiles": {
-            "default": {},
-            "matched": {"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
-                                            "trajectory_direction_weight": 2.0,
-                                            "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
-                                            "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
-                                            "run_speed_mps": 2.0, "predict_from_intent": true,
-                                            "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
-                                            "gait_from_speed": true, "gait_flight_also_runs": true,
-                                            "min_remaining_sec": 0.3,
-                                            "turn_clips": ["a/anim_Y"], "turn_clip_min_deg": 120,
-                                            "max_torso_lead_deg": 30,
-                                            "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}}
-        },
-        "default_profile": "default"
-    })"
-    ));
-    const anim::AnimationGraphProfile* Matched = Store.FindProfile("matched");
-    REQUIRE(Matched != nullptr);
+TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
+    const core::Json Root = plana::test::ParseJsonText(
+        R"({"motion_matching": {"clips": ["a/anim_X", "a/anim_Y"], "search_interval_sec": 0.2,
+                                "trajectory_direction_weight": 2.0,
+                                "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
+                                "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
+                                "run_speed_mps": 2.0, "predict_from_intent": true,
+                                "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
+                                "gait_from_speed": true, "gait_flight_also_runs": true,
+                                "min_remaining_sec": 0.3,
+                                "turn_clips": ["a/anim_Y"], "turn_clip_min_deg": 120,
+                                "max_torso_lead_deg": 30,
+                                "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}})"
+    );
+    const core::Result<anim::AnimationGraph> Matched = anim::ParseAnimationGraph(Root);
+    REQUIRE(Matched);
+    const core::Result<anim::AnimationGraph> Empty = anim::ParseAnimationGraph(core::Json::MakeObject());
+    REQUIRE(Empty);
+    // The graph of Root with more motion_matching fields.
+    const auto Patched = [&Root](std::string_view Fields) {
+        core::Json Changed = Root;
+        Changed.MergePatch(core::Json{{"motion_matching", plana::test::ParseJsonText(Fields)}});
+        return anim::ParseAnimationGraph(Changed);
+    };
     CHECK(Matched->MotionMatching.IsEnabled());
     CHECK(Matched->MotionMatching.Clips.size() == 2u);
     CHECK(Matched->MotionMatching.SearchIntervalSec == Approx(0.2f));
@@ -596,124 +598,94 @@ TEST_CASE("Animation graph profiles read and write motion_matching", "[anim][mot
     CHECK(Matched->MotionMatching.GaitFromSpeed);
     CHECK(Matched->MotionMatching.GaitFlightAlsoRuns);
     CHECK(Matched->MotionMatching.MinRemainingSec == Approx(0.3f));
-    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.GaitFromSpeed);
-    const core::Json Saved = Store.ToJson();
-    anim::AnimationGraphStore Reloaded;
-    REQUIRE(Reloaded.FromJsonText(core::ToCanonicalJsonText(Saved)));
-    CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFromSpeed);
-    CHECK(Reloaded.FindProfile("matched")->MotionMatching.GaitFlightAlsoRuns);
-    CHECK(Reloaded.FindProfile("matched")->MotionMatching.MinRemainingSec == Approx(0.3f));
-    CHECK(Reloaded.FindProfile("matched")->MotionMatching.TurnClips == std::vector<std::string>{"a/anim_Y"});
-    CHECK(Reloaded.FindProfile("matched")->MotionMatching.TurnClipMinDeg == Approx(120.0f));
-    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.PredictFromIntent);
+    CHECK_FALSE(Empty->MotionMatching.GaitFromSpeed);
+    CHECK(Matched->MotionMatching.TurnClips == std::vector<std::string>{"a/anim_Y"});
+    CHECK(Matched->MotionMatching.TurnClipMinDeg == Approx(120.0f));
+    CHECK_FALSE(Empty->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
     CHECK(Matched->MotionMatching.Variants[0].TimeScale == Approx(1.3f));
     CHECK(Matched->MotionMatching.Variants[0].SpeedScale == Approx(1.8f));
-    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.IsEnabled());
+    CHECK_FALSE(Empty->MotionMatching.IsEnabled());
 
-    CHECK_FALSE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"search_interval_sec": -1}})"),
-        "matched"
-    ));
-    REQUIRE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"min_cost_improvement": 0.5}})"),
-        "matched"
-    ));
-    CHECK(Store.FindProfile("matched")->MotionMatching.MinCostImprovement == Approx(0.5f));
-    REQUIRE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"upper_body_jump_half_life_sec": 0.2}})"),
-        "matched"
-    ));
-    CHECK(Store.FindProfile("matched")->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
-    REQUIRE(Store.PatchFromJson(
-        plana::test::ParseJsonText(
-            R"({"motion_matching": {"steady_gait_blend": true, "steady_gait_hold_sec": 0.5,
-                "steady_gait_turn_deg": 15, "steady_gait_root_offset_m": 0.08}})"
-        ),
-        "matched"
-    ));
-    const anim::MotionMatchingDescription& Hybrid = Store.FindProfile("matched")->MotionMatching;
+    CHECK_FALSE(Patched(R"({"search_interval_sec": -1})"));
+    const core::Result<anim::AnimationGraph> Costly = Patched(R"({"min_cost_improvement": 0.5})");
+    REQUIRE(Costly);
+    CHECK(Costly->MotionMatching.MinCostImprovement == Approx(0.5f));
+    const core::Result<anim::AnimationGraph> SlowArms = Patched(R"({"upper_body_jump_half_life_sec": 0.2})");
+    REQUIRE(SlowArms);
+    CHECK(SlowArms->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
+    const core::Result<anim::AnimationGraph> HybridGraph = Patched(
+        R"({"steady_gait_blend": true, "steady_gait_hold_sec": 0.5, "steady_gait_turn_deg": 15,
+            "steady_gait_root_offset_m": 0.08})"
+    );
+    REQUIRE(HybridGraph);
+    const anim::MotionMatchingDescription& Hybrid = HybridGraph->MotionMatching;
     CHECK(Hybrid.SteadyGaitBlend);
     CHECK(Hybrid.SteadyGaitHoldSec == Approx(0.5f));
     CHECK(Hybrid.SteadyGaitTurnDeg == Approx(15.0f));
     CHECK(Hybrid.SteadyGaitRootOffsetM == Approx(0.08f));
-    CHECK_FALSE(Store.FindProfile("default")->MotionMatching.SteadyGaitBlend);
-    CHECK(Store.FindProfile("matched")->MotionMatching.Clips.size() == 2u);
-    CHECK(Store.FindProfile("matched")->MotionMatching.Variants.size() == 1u);
-    CHECK_FALSE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"variants": [{"time_scale": 0}]}})"),
-        "matched"
-    ));
-    CHECK_FALSE(
-        Store.PatchFromJson(plana::test::ParseJsonText(R"({"motion_matching": {"root_pull_ratio": -0.5}})"), "matched")
-    );
-    CHECK_FALSE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"min_remaining_sec": -0.1}})"),
-        "matched"
-    ));
+    CHECK_FALSE(Empty->MotionMatching.SteadyGaitBlend);
+    CHECK(Hybrid.Clips.size() == 2u);
+    CHECK(Hybrid.Variants.size() == 1u);
+    CHECK_FALSE(Patched(R"({"variants": [{"time_scale": 0}]})"));
+    CHECK_FALSE(Patched(R"({"root_pull_ratio": -0.5})"));
+    CHECK_FALSE(Patched(R"({"min_remaining_sec": -0.1})"));
     // A turn clip searched only while turning must also be a clip of the database.
-    CHECK_FALSE(Store.PatchFromJson(
-        plana::test::ParseJsonText(R"({"motion_matching": {"turn_clips": ["a/anim_Z"]}})"),
-        "matched"
-    ));
-    CHECK_FALSE(
-        Store.PatchFromJson(plana::test::ParseJsonText(R"({"motion_matching": {"turn_clip_min_deg": -10}})"), "matched")
-    );
+    CHECK_FALSE(Patched(R"({"turn_clips": ["a/anim_Z"]})"));
+    CHECK_FALSE(Patched(R"({"turn_clip_min_deg": -10})"));
 }
 
 TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[anim][motionmatching]") {
-    anim::AnimationGraphStore Store;
     std::string Error;
-    REQUIRE(Store.FromJsonText(
-        R"({"profiles": {"default": {"locomotion_notifies": [
+    const core::Result<anim::AnimationGraph> Graph = anim::ParseAnimationGraph(
+        plana::test::ParseJsonText(
+            R"({"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "left"},
         {"event": "Breath", "phase": 0.5}
-    ]}}})"
-    ));
-    const anim::AnimationGraphProfile* Profile = Store.FindProfile("default");
-    REQUIRE(Profile != nullptr);
-    REQUIRE(Profile->LocomotionNotifies.size() == 2u);
-    CHECK(Profile->LocomotionNotifies[0].Foot == anim::AnimationNotifyFoot::Left);
-    CHECK(Profile->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
+    ]})"
+        )
+    );
+    REQUIRE(Graph);
+    REQUIRE(Graph->LocomotionNotifies.size() == 2u);
+    CHECK(Graph->LocomotionNotifies[0].Foot == anim::AnimationNotifyFoot::Left);
+    CHECK(Graph->LocomotionNotifies[1].Foot == anim::AnimationNotifyFoot::None);
 
-    anim::AnimationGraphStore Rejected;
-    // The message of a refused load, so each case can check which key it names.
-    const auto RejectMessage = [&Rejected](std::string_view Text) {
-        const core::Result<void> Loaded = Rejected.FromJsonText(Text);
+    // The message of a refused graph, so each case can check which key it names.
+    const auto RejectMessage = [](std::string_view Text) {
+        const core::Result<anim::AnimationGraph> Loaded = anim::ParseAnimationGraph(plana::test::ParseJsonText(Text));
         CHECK_FALSE(Loaded);
         return Loaded ? std::string() : Loaded.error().Message;
     };
     Error = RejectMessage(
-        R"({"profiles": {"default": {"locomotion_notifies": [
+        R"({"locomotion_notifies": [
         {"event": "FootstepLeft", "phase": 0.05, "foot": "middle"}
-    ]}}})"
+    ]})"
     );
     CHECK(Error.find("foot") != std::string::npos);
 
     // A misspelled key is an error naming its path, not a silently ignored setting.
     Error = RejectMessage(
-        R"({"profiles": {"default": {"states": {"Jumping": {
+        R"({"states": {"Jumping": {
         "clip": "engine://a/jump", "loopping": true
-    }}}}})"
+    }}})"
     );
-    CHECK(Error.find("profiles.default.states.Jumping") != std::string::npos);
+    CHECK(Error.find("states.Jumping") != std::string::npos);
     CHECK(Error.find("'loopping'") != std::string::npos);
 
     // A clip key without its content root never loads: the state would play nothing.
     Error = RejectMessage(
-        R"({"profiles": {"default": {"states": {"Jumping": {
+        R"({"states": {"Jumping": {
         "clip": "engine://a/jump", "moving_clips": ["engine://a/jump_run", "a/jump_run_mirror"]
-    }}}}})"
+    }}})"
     );
     CHECK(Error.find("moving_clips") != std::string::npos);
-    Error = RejectMessage(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "a/jump"}}}}})");
+    Error = RejectMessage(R"({"states": {"Jumping": {"clip": "a/jump"}}})");
     CHECK(Error.find("engine://") != std::string::npos);
 
     // Air and landing clips: each refused setting names its key.
     const auto JumpingError = [&](std::string_view Fields) {
         return RejectMessage(
-            std::string(R"({"profiles": {"default": {"states": {"Jumping": {"clip": "engine://a/jump", )") +
-            std::string(Fields) + "}}}}}"
+            std::string(R"({"states": {"Jumping": {"clip": "engine://a/jump", )") + std::string(Fields) + "}}}"
         );
     };
     CHECK(JumpingError(R"("air_clip": "a/air")").find("air_clip") != std::string::npos);
@@ -765,20 +737,20 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
             .find("moving_land_clips") != std::string::npos
     );
 
-    // Accepted air and landing clips are written back as read.
-    anim::AnimationGraphStore Jumps;
-    REQUIRE(Jumps.FromJsonText(
-        R"({"profiles": {"default": {"states": {"Jumping": {
+    // Accepted air and landing clips.
+    const core::Result<anim::AnimationGraph> Jumps = anim::ParseAnimationGraph(
+        plana::test::ParseJsonText(
+            R"({"states": {"Jumping": {
         "clip": "engine://a/jump", "moving_clips": ["engine://a/run"],
         "air_clip": "engine://a/air", "moving_air_clips": ["engine://a/run_air"], "air_start_sec": 0.1,
         "air_blend_sec": 0.2, "air_rise_speed_mps": 4, "air_fall_speed_mps": 7,
         "land_clip": "engine://a/land", "moving_land_clips": ["engine://a/run_land"], "land_contact_sec": 0.05,
         "land_blend_out_sec": 0.3
-    }}}}})"
-    ));
-    anim::AnimationGraphStore JumpsReloaded;
-    REQUIRE(JumpsReloaded.FromJsonText(core::ToCanonicalJsonText(Jumps.ToJson())));
-    const anim::AnimationStateClipDescription& Jumping = JumpsReloaded.FindProfile("default")->StateClips.at("Jumping");
+    }}})"
+        )
+    );
+    REQUIRE(Jumps);
+    const anim::AnimationStateClipDescription& Jumping = Jumps->StateClips.at("Jumping");
     CHECK(Jumping.AirClipPath == "engine://a/air");
     CHECK(Jumping.MovingAirClips == std::vector<std::string>{"engine://a/run_air"});
     CHECK(Jumping.AirStartSec == Approx(0.1f));
@@ -789,7 +761,6 @@ TEST_CASE("Animation graph locomotion notifies read the foot they belong to", "[
     CHECK(Jumping.MovingLandClips == std::vector<std::string>{"engine://a/run_land"});
     CHECK(Jumping.LandContactSec == Approx(0.05f));
     CHECK(Jumping.LandBlendOutSec == Approx(0.3f));
-    CHECK_FALSE(Rejected.FromJsonText(R"({"profiles": {"default": {}}, "default_profile": "missing"})"));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -816,10 +787,10 @@ struct MatchedWalk {
     std::vector<core::Mat4> FinalModel;
 };
 
-// The standard animation skeleton with a motion matching graph profile ("motion_matching" by default): the capsule
+// The standard animation skeleton with a motion matching graph (the basic one by default): the capsule
 // speeds up to 1.0 m/s, walks, turns 90 degrees left, walks on and stops. Foot lock and stride warping stay off so the
-// raw matched pose is measured. ProfilePatch holds fields of that profile.
-MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profile = "motion_matching") {
+// raw matched pose is measured. GraphPatch holds fields of that graph.
+MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Graph = test::BasicMotionMatchingGraph) {
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
@@ -827,11 +798,11 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
-    {
-        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-    }
-    if (ProfilePatch != nullptr) {
-        REQUIRE(Animation.GetAnimationGraphStore().PatchFromJson(plana::test::ParseJsonText(ProfilePatch), Profile));
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    if (GraphPatch != nullptr) {
+        REQUIRE(
+            test::LoadPatchedGraph(Animation.GetAnimationGraphs(), Vfs, Graph, plana::test::ParseJsonText(GraphPatch))
+        );
     }
 
     world::World World;
@@ -843,7 +814,7 @@ MatchedWalk RunMatchedWalk(const char* ProfilePatch = nullptr, const char* Profi
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = Profile;
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(Graph);
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const i32 Ticks = 480;
@@ -1043,8 +1014,8 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    const MatchedWalk First = RunMatchedWalk(nullptr, "hybrid_o3de");
-    const MatchedWalk Second = RunMatchedWalk(nullptr, "hybrid_o3de");
+    const MatchedWalk First = RunMatchedWalk(nullptr, test::HybridGraph);
+    const MatchedWalk Second = RunMatchedWalk(nullptr, test::HybridGraph);
     INFO(
         "blend ticks: start " << First.StartBlendTicks << ", straight " << First.StraightBlendTicks << ", stop "
                               << First.StopBlendTicks << "; switches " << First.SourceSwitchCount << ", foot skate "
@@ -1067,8 +1038,8 @@ TEST_CASE(
     "[anim][motionmatching][mannequin]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    const MatchedWalk First = RunMatchedWalk(nullptr, "motion_matching_o3de");
-    const MatchedWalk Second = RunMatchedWalk(nullptr, "motion_matching_o3de");
+    const MatchedWalk First = RunMatchedWalk(nullptr, test::MotionMatchingGraph);
+    const MatchedWalk Second = RunMatchedWalk(nullptr, test::MotionMatchingGraph);
     INFO(
         "database frames " << First.DatabaseFrames << ", jumps " << First.JumpCount << ", foot skate "
                            << First.SteadyFootSkateMps << " m/s"
@@ -1097,7 +1068,7 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
-    REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Entity = World.Spawn("Mannequin");
@@ -1107,7 +1078,8 @@ TEST_CASE(
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "motion_matching_o3de";
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::MotionMatchingGraph);
 
     // Runs at 4 m/s, jumps at 1.5 s (up at 4 m/s under 9.81 m/s^2, so 0.82 s in the air) and runs on after landing.
     const f32 DeltaSec = 1.0f / 60.0f;

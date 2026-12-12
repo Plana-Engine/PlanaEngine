@@ -96,7 +96,7 @@ struct AnimatorRuntimeComponent {
     // Grounded state, when the graph profile enables motion matching (MotionMatching.h).
     LocomotionTrajectoryState Trajectory;
     MotionMatchingState MotionMatching;
-    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraphProfile
+    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraph
     // BlendWeightHalfLifeSec). Empty until the first Grounded pose.
     std::vector<f32> BlendWeights;
     std::vector<f32> BlendWeightsLeading;

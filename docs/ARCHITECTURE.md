@@ -328,11 +328,11 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   다른 게임 로직(탑승, 컷신, 사다리)이 `Transform`을 직접 움직이는 동안은 `CharacterExternalControlComponent` 표시 컴포넌트를 붙여 둡니다.
   차량은 아직 없고, M25(Vehicles)에서 M23 복제·예측 위에 넣습니다.
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
-  VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
+  VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`*.animgraph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
   그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).
   엔티티별 재질·색·UV는 `MaterialOverride`, 옷 파츠가 몸의 포즈를 따라가는 일은 `LeaderPose`입니다.
   `Extract`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
-  `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 프로필을 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
+  `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 파일 하나(`anim::AnimationGraph`)를 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
 - **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 여덟 개가 이 순서로 돕니다.
   `anim.prepare`(요청 받기, 에셋, 이번 틱에 계산할 엔티티) → `anim.state`(시계, 상태 머신, 전환 스냅샷) → `anim.trajectory`(모션 매칭 캐릭터의 예측 경로) → `anim.motion_matching`(쿼리, 검색, 점프 결정) → `anim.pose`(클립·블렌드 공간·모션 매칭 기본 자세, 루트 모션, 관성화, 상체 레이어) → `anim.adjust`(이동 보정, 시선·손 IK) → `anim.spring_bone`(SpringBone 2차 물리) → `anim.finish`(모프·표정, 알림, 본 소켓).

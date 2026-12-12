@@ -1006,78 +1006,16 @@ core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Ro
     return Effect;
 }
 
-std::shared_ptr<const ParticleEffectDescription> ParticleEffectLibrary::Get(std::string_view Path) {
-    if (const auto Found = Entries.find(Path); Found != Entries.end()) {
-        return Found->second.Effect;
-    }
-    Entry& Loaded = Entries[std::string(Path)];
-    std::string Text;
-    if (Files == nullptr || !Files->ReadText(Path, Text)) {
-        Loaded.Error = "file not found";
-        PLANA_LOG_WARN(World, "Particle effect '{}' not found", Path);
-        return nullptr;
-    }
-    NewlyReadPaths.emplace_back(Path);
-    std::optional<core::Json> ParsedRoot = core::Json::Parse(Text);
-    if (!ParsedRoot.has_value()) {
-        Loaded.Error = "malformed JSON";
-        PLANA_LOG_WARN(World, "Particle effect '{}' is not valid JSON", Path);
-        return nullptr;
-    }
-    core::Result<ParticleEffectDescription> Effect = ParseParticleEffect(*ParsedRoot, Path);
-    if (!Effect) {
-        Loaded.Error = Effect.error().Message;
-        PLANA_LOG_WARN(World, "Particle effect '{}' is invalid: {}", Path, Loaded.Error);
-        return nullptr;
-    }
-    Loaded.Effect = std::make_shared<const ParticleEffectDescription>(std::move(*Effect));
-    return Loaded.Effect;
+core::Result<ParticleEffectDescription> ParticleEffectFormat::Parse(const core::Json& Root, std::string_view Path) {
+    return ParseParticleEffect(Root, Path);
 }
 
-core::Result<void> ParticleEffectLibrary::FromJson(std::string_view Path, const core::Json& Root) {
-    core::Result<ParticleEffectDescription> Effect = ParseParticleEffect(Root, Path);
-    if (!Effect) {
-        if (const auto Found = Entries.find(Path); Found != Entries.end()) {
-            Found->second.Error = Effect.error().Message;
-        }
-        return core::Fail(std::move(Effect).error());
+void ParticleEffectFormat::Inspect(const Document& Effect, core::Json& Out) {
+    core::Json Names = core::Json::MakeArray();
+    for (const ParticleEmitterDescription& Emitter : Effect.Emitters) {
+        Names.PushBack(Emitter.Name);
     }
-    Entry& Target = Entries[std::string(Path)];
-    Target.Effect = std::make_shared<const ParticleEffectDescription>(std::move(*Effect));
-    Target.Error.clear();
-    return {};
-}
-
-bool ParticleEffectLibrary::Contains(std::string_view Path) const {
-    return Entries.contains(Path);
-}
-
-std::vector<std::string> ParticleEffectLibrary::TakeNewlyReadPaths() {
-    return std::exchange(NewlyReadPaths, {});
-}
-
-void ParticleEffectLibrary::Clear() {
-    Entries.clear();
-    NewlyReadPaths.clear();
-}
-
-core::Json ParticleEffectLibrary::Inspect() const {
-    core::Json Effects = core::Json::MakeArray();
-    for (const auto& [Path, Loaded] : Entries) {
-        core::Json EffectJson = {{"path", Path}, {"loaded", Loaded.Effect != nullptr}};
-        if (!Loaded.Error.empty()) {
-            EffectJson["error"] = Loaded.Error;
-        }
-        if (Loaded.Effect != nullptr) {
-            core::Json Names = core::Json::MakeArray();
-            for (const ParticleEmitterDescription& Emitter : Loaded.Effect->Emitters) {
-                Names.PushBack(Emitter.Name);
-            }
-            EffectJson["emitters"] = std::move(Names);
-        }
-        Effects.PushBack(std::move(EffectJson));
-    }
-    return Effects;
+    Out["emitters"] = std::move(Names);
 }
 
 }  // namespace plana::particles

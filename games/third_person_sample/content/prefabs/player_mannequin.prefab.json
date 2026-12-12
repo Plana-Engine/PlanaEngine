@@ -9,8 +9,8 @@
       "components": {
         "CharacterMoveInput": {},
         "AnimationGraphPlayer": {
-          "override_clip_path": "",
-          "profile": "default"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
+          "override_clip_path": ""
         },
         "Animator": {
           "enable_root_motion": false,

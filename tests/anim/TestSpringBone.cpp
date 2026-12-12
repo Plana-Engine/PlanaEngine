@@ -16,6 +16,7 @@
 #include "AnimationWriteKey.h"
 #include "PlayerInputGameModule.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -1792,7 +1793,8 @@ TEST_CASE(
             SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
             SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
             auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
-            W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
+            W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+                core::AnimationGraphPath(test::BlendSpaceGraph);
             Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
             W.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,

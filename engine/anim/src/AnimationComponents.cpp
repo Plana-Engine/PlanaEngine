@@ -140,15 +140,16 @@ const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationGraphPlayerComponent>(
             "AnimationGraphPlayer",
-            "The Animator plays an animation graph profile (locomotion blend space or motion matching, states, actions)"
+            "The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
             .ConflictsWith<AnimationClipPlayerComponent>()
             .Field(
-                "Profile",
-                &AnimationGraphPlayerComponent::Profile,
+                "Graph",
+                &AnimationGraphPlayerComponent::Graph,
                 core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "AnimationGraph profile key in animation_graph.json"
+                "Animation graph file (*.animgraph.json), e.g. "
+                "engine://animation_graphs/humanoid_blend_space.animgraph.json"
             )
             .Field(
                 "CustomStateName",
@@ -161,7 +162,7 @@ const core::TypeDescriptor& AnimationGraphPlayerComponent::DescribeType() {
                 "OverrideClipPath",
                 &AnimationGraphPlayerComponent::OverrideClipPath,
                 core::FieldFlags::Default,
-                "Clip played for CustomStateName when the graph profile has no state of that name"
+                "Clip played for CustomStateName when the graph has no state of that name"
             )
             .Build();
     return Description;

@@ -1058,9 +1058,6 @@ TEST_CASE(
                 REQUIRE(Domain != nullptr);
                 CHECK(Domain->LoadFromFileFunction(Vfs, LogicalPath));
                 CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
-            } else if (FileName == "animation_graph.json") {
-                plana::anim::AnimationGraphStore Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");
             }

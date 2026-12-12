@@ -139,8 +139,6 @@ struct EntityAnimationCache {
     world::EntityId LeaderEntity{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
-    // Animator profile name already reported as missing from the animation graph (warn once per name).
-    std::string ReportedMissingProfile;
     std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
 
     std::vector<f32> LastBlendWeights2D;
@@ -218,7 +216,8 @@ struct EvaluationWorkItem {
     AnimatorRuntimeComponent* Carried = nullptr;
     SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
-    const AnimationGraphProfile* GraphProfile = nullptr;
+    // The AnimationGraphPlayer's graph; null = none loaded (the bind pose shows).
+    std::shared_ptr<const AnimationGraph> Graph;
 
     // The clip of the AnimationClipPlayer (or of the external drive).
     ResolvedClipRef PlayerClip{};
@@ -483,15 +482,6 @@ void RunPoseStage(EvaluationWorkItem& Item);
 void RunAdjustStage(EvaluationWorkItem& Item);
 void RunSpringBoneStage(EvaluationWorkItem& Item);
 void RunFinishStage(EvaluationWorkItem& Item);
-
-// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
-// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
-void ReportMissingGraphProfile(
-    const AnimationGraphStore& Graphs,
-    const AnimationGraphPlayerComponent* GraphPlayer,
-    world::EntityId Entity,
-    EntityAnimationCache& State
-);
 
 void CacheHumanoidJointIndices(
     const asset::SkeletonAssetData& Skeleton,

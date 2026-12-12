@@ -181,8 +181,8 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
 
     std::vector<const core::TypeDescriptor*> Types = Engine.GetWorld().GetRegisteredComponents();
     for (const world::TuningDomainEntry& Domain : Engine.GetTuningDomainRegistry().GetEntries()) {
-        if (Domain.ProfileTypeDescriptor != nullptr) {
-            Types.push_back(Domain.ProfileTypeDescriptor);
+        if (Domain.ValuesDescriptor != nullptr) {
+            Types.push_back(Domain.ValuesDescriptor);
         }
     }
     const std::vector<const core::TypeDescriptor*> MessageTypes = Engine.GetWorld().GetMessageTypes();

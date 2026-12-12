@@ -1,21 +1,22 @@
 #pragma once
 
 // One locomotion variant of the Third Person Sample player for the motion quality test (TestMotionQuality.cpp): which
-// fields of the player's components it changes (graph profile, turn speed, transition half-life) and which tuning
-// fields it patches, read from a <id>.variant.json file. The committed setups live in
+// fields of the player's components it changes (graph file, turn speed, transition half-life), which fields of that
+// graph and which tuning fields, read from a <id>.variant.json file. The committed setups live in
 // tests/games/third_person_sample/motion_variants/; experiments live anywhere else (scratch/variants/<date>/) and run
 // with PLANA_MOTION_VARIANTS_DIR.
 //
 //   {
 //       "title": "Hybrid, softer capsule turn",
 //       "player_components": {                            // the agent's entity_patch on the player
-//           "AnimationGraphPlayer": {"profile": "hybrid_o3de"}, "Animator": {"transition_half_life_sec": 0.1},
-//           "CharacterController": {"turn_speed_deg_per_sec": 450.0}
+//           "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"}, "Animator":
+//           {"transition_half_life_sec": 0.1}, "CharacterController": {"turn_speed_deg_per_sec": 450.0}
 //       },
 //       "flat_only": true,                                // skip stairs and slopes
 //       "tuning_patches": [                               // the agent's tuning_patch, applied in order
-//           {"domain": "animation_graph", "fields": {"blend_weight_half_life_sec": 0.1}}  // no profile: the player's
-//       ]
+//           {"domain": "animation", "fields": {"lod_enabled": false}}
+//       ],
+//       "graph_patch": {"blend_weight_half_life_sec": 0.1}  // merged over the player's graph file
 //   }
 
 #include <algorithm>
@@ -29,7 +30,9 @@
 #include <system_error>
 #include <vector>
 
+#include "TestAnimationGraphs.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/runtime/Runtime.h"
@@ -45,8 +48,6 @@ inline constexpr usize MaxMotionVariantsPerRun = 10;
 
 struct MotionTuningPatch {
     std::string Domain;
-    // Empty: for "animation_graph", the profile the player uses (after player_components); other domains have none.
-    std::string Profile;
     core::Json Fields = core::Json::MakeObject();
 };
 
@@ -59,6 +60,8 @@ struct MotionVariant {
     // Stairs and slopes are measured only when false.
     bool FlatOnly = false;
     std::vector<MotionTuningPatch> TuningPatches;
+    // Fields merged over the graph file the player plays (after PlayerComponents); empty: the file as it is.
+    core::Json GraphPatch = core::Json::MakeObject();
 };
 
 // Reads one variant from its file's JSON. Unknown keys, a patch without a domain and fields that are not an object
@@ -77,15 +80,19 @@ struct MotionVariant {
     Reader.Read("flat_only", Parsed.FlatOnly);
     Reader.ReadArray("tuning_patches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
         Item.ReadRequired("domain", Out.Domain);
-        Item.Read("profile", Out.Profile);
         Item.ReadRaw("fields", Out.Fields);
     });
+    Reader.ReadRaw("graph_patch", Parsed.GraphPatch);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         OutError = std::move(Read).error().Message;
         return false;
     }
     if (!Parsed.PlayerComponents.IsObject()) {
         OutError = std::format("{}: \"player_components\" must be an object of components", Parsed.Id);
+        return false;
+    }
+    if (!Parsed.GraphPatch.IsObject()) {
+        OutError = std::format("{}: \"graph_patch\" must be an object of graph fields", Parsed.Id);
         return false;
     }
     for (const MotionTuningPatch& Patch : Parsed.TuningPatches) {
@@ -143,8 +150,9 @@ struct MotionVariant {
     return Paths;
 }
 
-// Patches the player's components like the agent's entity_patch, then applies the tuning patches through the tuning
-// registry like its tuning_patch. The first failure stops and names the patch.
+// Patches the player's components like the agent's entity_patch, merges the graph patch over the player's graph file,
+// then applies the tuning patches through the tuning registry like the agent's tuning_patch. The first failure stops
+// and names the patch.
 [[nodiscard]] inline bool ApplyMotionVariant(
     runtime::Runtime& Engine,
     world::EntityId Player,
@@ -163,13 +171,21 @@ struct MotionVariant {
         OutError = "the player needs an AnimationGraphPlayer";
         return false;
     }
-    for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
-        std::string Profile = Patch.Profile;
-        if (Profile.empty() && Patch.Domain == "animation_graph") {
-            Profile = GraphPlayer->Profile;
+    if (!Variant.GraphPatch.IsEmpty()) {
+        if (const core::Result<void> Loaded = LoadPatchedGraph(
+                Engine.GetAnimationEngine().GetAnimationGraphs(),
+                Engine.GetVfs(),
+                GraphPlayer->Graph.GetPath(),
+                Variant.GraphPatch
+            );
+            !Loaded) {
+            OutError = std::format("{}: graph_patch: {}", Variant.Id, Loaded.error().Message);
+            return false;
         }
+    }
+    for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
         if (const core::Result<core::Json> Patched =
-                Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields, Profile);
+                Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields);
             !Patched) {
             OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, Patched.error().Message);
             return false;

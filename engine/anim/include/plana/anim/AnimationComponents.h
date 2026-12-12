@@ -86,15 +86,15 @@ struct AnimationClipPlayerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// AnimationGraphPlayer plays a profile of the animation graph (content/config/animation_graph.json): the locomotion
-// blend space or motion matching while Grounded, a state clip otherwise.
+// AnimationGraphPlayer plays an animation graph file (anim::AnimationGraph): the locomotion blend space or motion
+// matching while Grounded, a state clip otherwise. Without a graph it holds the bind pose.
 struct AnimationGraphPlayerComponent {
-    std::string Profile = "default";
+    core::AnimationGraphPath Graph;
     // Graph state the entity stays in while it stands on the ground (sitting, an emote loop); empty = the locomotion
     // blend space. Jumping, ragdoll and getting up play over it, and an AnimationActionRequest plays once over it. A
     // state kept here should loop: its on_finish is not followed.
     std::string CustomStateName;
-    // Played for CustomStateName when the graph profile has no state of that name.
+    // Played for CustomStateName when the graph has no state of that name.
     core::AnimationClipPath OverrideClipPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

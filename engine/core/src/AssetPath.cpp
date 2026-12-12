@@ -28,6 +28,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "an avatar";
         case AssetPathKind::ParticleEffect:
             return "a particle effect";
+        case AssetPathKind::AnimationGraph:
+            return "an animation graph";
         case AssetPathKind::Prefab:
             return "a prefab";
         case AssetPathKind::Scene:
@@ -68,6 +70,9 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
             Path,
             DescribeAssetPathKind(Kind)
         );
+    }
+    if (Kind == AssetPathKind::AnimationGraph && !Path.ends_with(AnimationGraphFileSuffix)) {
+        return std::format("'{}' is not an animation graph path: graphs end in {}", Path, AnimationGraphFileSuffix);
     }
     return {};
 }

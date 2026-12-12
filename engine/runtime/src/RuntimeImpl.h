@@ -186,7 +186,7 @@ struct Runtime::Impl {
         u64 HotReloadEvents = 0;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
         // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick it
-        // came before: {"tick", "domain", "patch" (and "profile") or "replace"}. A replay makes them again.
+        // came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
         core::Json TuningChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };

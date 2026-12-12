@@ -102,12 +102,12 @@ void EmitMotionMatchingFootsteps(
         return;
     }
     Motion.LowerFoot = Lower;
-    if (SafeDeltaSec <= 0.0f || Item.GraphProfile == nullptr) {
+    if (SafeDeltaSec <= 0.0f || Item.Graph == nullptr) {
         return;
     }
     const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
     const f32 SpeedMps = glm::length(Item.Input->LocalMoveVelocityMps);
-    for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
+    for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
         if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
             Item.State->LocalNotifies.push_back(
                 AnimationNotifyMessage{
@@ -324,10 +324,10 @@ namespace {
 // whatever the tick rate.
 constexpr f32 ClipProbeRateHz = 60.0f;
 
-// An AnimationGraph Animator standing on the ground whose profile's motion matching database is ready (known from the
+// An AnimationGraph Animator standing on the ground whose graph's motion matching database is ready (known from the
 // state stage on, before the pose is marked animated).
 bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
-    return Item.GraphPlayer != nullptr && Item.GraphProfile != nullptr &&
+    return Item.GraphPlayer != nullptr && Item.Graph != nullptr &&
         Item.Carried->ActiveState == LocomotionAnimationState::Grounded && Item.MotionDatabasePtr &&
         !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
 }
@@ -617,7 +617,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
     // Walk clips come first, run clips after them.
-    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const bool Running = !Settings.RunClips.empty() && Item.Input->LocomotionSpeedMps >= Settings.RunSpeedMps;
     const usize FirstClip = Running ? Settings.Clips.size() : 0u;
     const usize EndClip = Running ? Item.TurnAroundClips.size() : Settings.Clips.size();
@@ -976,7 +976,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     if (SafeDeltaSec <= 0.0f) {
         return;
     }
-    const TurnAroundDescription& Settings = Item.GraphProfile->TurnAround;
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const core::Vec2 Intent = Item.Input->LocalMoveInput;
     const bool HasIntent = glm::length(Intent) > 0.05f;
     const f32 IntentTurnRad = RemainingTurnRad(Intent);
@@ -1069,7 +1069,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     }
     const auto ClipIndex = static_cast<usize>(Turn.ClipIndex);
     const f32 EndSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
-    const f32 Fraction = std::clamp(Turn.ElapsedSec / Item.GraphProfile->TurnAround.DurationSec, 0.0f, 1.0f);
+    const f32 Fraction = std::clamp(Turn.ElapsedSec / Item.Graph->TurnAround.DurationSec, 0.0f, 1.0f);
     const f32 TimeSec = Turn.StartTimeSec + (EndSec - Turn.StartTimeSec) * Fraction;
     const f32 Sign = Turn.TurnYawRad >= 0.0f ? 1.0f : -1.0f;
     const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, Turn.StartTimeSec, 0.0f, Scratch.PoseA, Scratch);
@@ -1123,11 +1123,11 @@ void SampleAnimationGraphPose(
         }
         const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
         MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
-        EvaluateBlendSpace2DWeights(Item.GraphProfile->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
-        SmoothBlendWeights(Item.GraphProfile->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
+        EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
+        SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
-        State.LastBlendClips2D.reserve(Item.GraphProfile->LocomotionSamples2D.size());
-        for (const BlendSpaceSample2D& SampleDescription : Item.GraphProfile->LocomotionSamples2D) {
+        State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
+        for (const BlendSpaceSample2D& SampleDescription : Item.Graph->LocomotionSamples2D) {
             State.LastBlendClips2D.push_back(SampleDescription.ClipPath);
         }
 
@@ -1163,7 +1163,7 @@ void SampleAnimationGraphPose(
         // Emit deterministic footstep/locomotion notifies when phase crosses threshold.
         const f32 PlanarSpeed = std::max(Item.Input->LocomotionSpeedMps, glm::length(QueryVelocity));
         if (SafeDeltaSec > 0.0f) {
-            for (const AnimationNotifyTriggerDescription& Notify : Item.GraphProfile->LocomotionNotifies) {
+            for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
                 if (PlanarSpeed >= Notify.MinSpeedMps &&
                     DidPhaseCrossThreshold(PreviousNormalizedPhase, Run.NormalizedPhase, Notify.NormalizedPhase)) {
                     State.LocalNotifies.push_back(

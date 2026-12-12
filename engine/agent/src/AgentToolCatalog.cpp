@@ -604,10 +604,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Kind = AgentToolKind::Control,
             .Name = "tuning_patch",
             .Run = &CallHandler<&AgentDispatcher::HandleTuningPatch>,
-            .Description =
-                "Patch fields of a registered engine or game tuning domain without restart: patch holds "
-                "fields only (subsystem_inspect tuning shows them), profile names a non-default profile. Live only: "
-                "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
+            .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
+                           "fields only (subsystem_inspect tuning shows them). Live only: "
+                           "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -617,8 +616,6 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                        {"description", "Tuning domain, e.g. render (tone mapper, anti-aliasing, visualization mode)"}}},
                      {"patch",
                       {{"type", "object"}, {"description", R"(Fields to change, e.g. {"tone_mapper": "Aces"})"}}},
-                     {"profile",
-                      {{"type", "string"}, {"description", "Profile to patch; leave out for the default profile"}}},
                  }},
                 {"required", {"domain", "patch"}},
                 {"additionalProperties", false},

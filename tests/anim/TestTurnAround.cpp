@@ -7,6 +7,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -45,21 +46,22 @@ TEST_CASE("Turn-around math: turn direction, turns past 180 degrees and foot dis
     CHECK(anim::FootPoseDistanceM(A, B) == Catch::Approx(0.5f));
 }
 
-TEST_CASE("Turn-around settings round-trip and reject bad values", "[anim][turnaround]") {
-    anim::AnimationGraphStore Store;
-    const auto Patch = [&](const core::Json& TurnAround) {
-        return Store.PatchFromJson({{"turn_around", TurnAround}});
+TEST_CASE("Turn-around settings are read and reject bad values", "[anim][turnaround]") {
+    core::Json Root{{"turn_around", {{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}}};
+    const auto With = [&Root](const core::Json& TurnAround) {
+        core::Json Changed = Root;
+        Changed.MergePatch(core::Json{{"turn_around", TurnAround}});
+        return anim::ParseAnimationGraph(Changed);
     };
-    REQUIRE(Patch({{"clips", {"a"}}, {"run_clips", {"b", "c"}}, {"duration_sec", 0.4}}));
-    // A later patch keeps what it does not name.
-    REQUIRE(Patch({{"min_speed_mps", 1.5}}));
-    const anim::TurnAroundDescription& Settings = Store.FindProfile("default")->TurnAround;
+    const core::Result<anim::AnimationGraph> Graph = With({{"min_speed_mps", 1.5}});
+    REQUIRE(Graph);
+    const anim::TurnAroundDescription& Settings = Graph->TurnAround;
     CHECK(Settings.Clips.size() == 1);
     CHECK(Settings.RunClips.size() == 2);
     CHECK(Settings.DurationSec == Catch::Approx(0.4f));
     CHECK(Settings.MinSpeedMps == Catch::Approx(1.5f));
-    CHECK_FALSE(Patch({{"duration_sec", 0.0}}));
-    CHECK_FALSE(Patch({{"min_angle_deg", -1.0}}));
+    CHECK_FALSE(With({{"duration_sec", 0.0}}));
+    CHECK_FALSE(With({{"min_angle_deg", -1.0}}));
 }
 
 #if defined(PLANA_TEST_CONTENT_DIR)
@@ -84,9 +86,7 @@ struct MannequinDriver {
         Jobs.Initialize(2);
         REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
         REQUIRE(Assets.Initialize(Vfs, Jobs));
-        {
-            REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-        }
+        Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
         Entity = World.Spawn("Mannequin");
         World.AddOrReplace<world::TransformComponent>(Entity);
@@ -95,7 +95,8 @@ struct MannequinDriver {
         Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
         Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
-        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
         World.AddOrReplace<anim::FootLockComponent>(Entity);
         World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     }
@@ -152,7 +153,7 @@ TEST_CASE(
             REQUIRE_FALSE(Driver.Step(SpeedMps).TurnAround.Active);  // starting from rest is not a turn-around
         }
         const f32 DurationSec =
-            Driver.Animation.GetAnimationGraphStore().FindProfile("default")->TurnAround.DurationSec;
+            Driver.Animation.GetAnimationGraphs().Get(test::BlendSpaceGraph)->TurnAround.DurationSec;
         REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
         // The body turns behind the capsule, which is round after a third of a second.
         for (i32 Tick = 0; Tick < 10; ++Tick) {
@@ -187,9 +188,14 @@ TEST_CASE(
     CHECK_FALSE(Driver.Step(0.0f).TurnAround.Active);
 
     REQUIRE(StartTurn(1.6f));
-    REQUIRE(Driver.Animation.GetAnimationGraphStore().PatchFromJson(
-        {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}}
-    ));
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Driver.Animation.GetAnimationGraphs(),
+            Driver.Vfs,
+            test::BlendSpaceGraph,
+            {{"turn_around", {{"clips", core::Json::MakeArray()}, {"run_clips", core::Json::MakeArray()}}}}
+        )
+    );
     CHECK_FALSE(Driver.Step(-1.6f).TurnAround.Active);
 
     // A crouching character turns on its walking steps.

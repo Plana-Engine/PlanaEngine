@@ -121,14 +121,13 @@ core::Result<core::Json> AgentDispatcher::HandleSceneClear(const core::Json& Par
 }
 
 core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Params) {
-    // The tool schema already refused other keys, non-string 'domain' / 'profile' and a missing 'domain' or a missing
+    // The tool schema already refused other keys, a non-string 'domain' and a missing 'domain' or a missing
     // or non-object 'patch'.
     const std::string Domain = *Params["domain"].AsString();
-    const std::string ProfileName = Params.StringOr("profile");
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"], ProfileName);
+    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"]);
     if (!Patched) {
         // Every refusal reads as bad input to the agent, an unknown domain included.
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);

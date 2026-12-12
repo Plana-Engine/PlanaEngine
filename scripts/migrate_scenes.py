@@ -969,6 +969,27 @@ def character_controller_fields(scene: dict) -> None:
             character.setdefault(key, value)
 
 
+# The graph file each named profile of the old animation graph config (content/config/animation_graph.json) became.
+OLD_ANIMATION_GRAPH_PROFILES = {
+    "default": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
+    "hybrid_o3de": "engine://animation_graphs/humanoid_hybrid.animgraph.json",
+    "motion_matching": "engine://animation_graphs/humanoid_motion_matching_basic.animgraph.json",
+    "motion_matching_o3de": "engine://animation_graphs/humanoid_motion_matching.animgraph.json",
+}
+
+
+def animation_graph_files(scene: dict) -> None:
+    """An AnimationGraphPlayer names its graph file; profile (left out: "default") named a part of one config file."""
+    for entity in scene.get("entities", []):
+        player = entity.get("components", {}).get("AnimationGraphPlayer")
+        if not isinstance(player, dict) or "graph" in player:
+            continue
+        profile = player.pop("profile", "default")
+        if profile not in OLD_ANIMATION_GRAPH_PROFILES:
+            raise ValueError(f"AnimationGraphPlayer profile {profile!r} is unknown; set its graph by hand")
+        player["graph"] = OLD_ANIMATION_GRAPH_PROFILES[profile]
+
+
 def drop_removed_components(scene: dict) -> None:
     """Components the engine no longer has are dropped: DebugWireBox (unused debug marker), KinematicMotion (constant
     velocity; a game system moves a kinematic body by its Transform), RenderInterpolation (every entity is drawn
@@ -1009,6 +1030,7 @@ STEPS = [
     fog_component,
     toon_component,
     character_controller_fields,
+    animation_graph_files,
     drop_removed_components,
 ]
 

@@ -11,6 +11,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "TestAgentTools.h"
+#include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestSystem.h"
@@ -45,27 +46,28 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     anim::AnimationEngine AnimationEngine;
-    REQUIRE(AnimationEngine.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-    const anim::AnimationGraphProfile* DefaultProfile = AnimationEngine.GetAnimationGraphStore().FindProfile("default");
-    REQUIRE(DefaultProfile != nullptr);
-    REQUIRE(DefaultProfile->LocomotionSamples2D.size() >= 6u);
+    AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
+    const std::shared_ptr<const anim::AnimationGraph> Graph =
+        AnimationEngine.GetAnimationGraphs().Get(test::BlendSpaceGraph);
+    REQUIRE(Graph != nullptr);
+    REQUIRE(Graph->LocomotionSamples2D.size() >= 6u);
 
     // 1. Verify 2D Gradient Band Interpolation partition-of-unity & exact sample reproduction.
     std::vector<f32> Weights;
-    for (usize SampleIndex = 0; SampleIndex < DefaultProfile->LocomotionSamples2D.size(); ++SampleIndex) {
+    for (usize SampleIndex = 0; SampleIndex < Graph->LocomotionSamples2D.size(); ++SampleIndex) {
         anim::EvaluateBlendSpace2DWeights(
-            DefaultProfile->LocomotionSamples2D,
-            DefaultProfile->LocomotionSamples2D[SampleIndex].VelocityLocal,
+            Graph->LocomotionSamples2D,
+            Graph->LocomotionSamples2D[SampleIndex].VelocityLocal,
             Weights
         );
-        REQUIRE(Weights.size() == DefaultProfile->LocomotionSamples2D.size());
+        REQUIRE(Weights.size() == Graph->LocomotionSamples2D.size());
         CHECK(Weights[SampleIndex] == Catch::Approx(1.0f).margin(1e-4f));
     }
 
     for (plana::i32 X = -3; X <= 3; ++X) {
         for (plana::i32 Z = -3; Z <= 3; ++Z) {
             const core::Vec2 Query{static_cast<f32>(X) * 1.3f, static_cast<f32>(Z) * 1.9f};
-            anim::EvaluateBlendSpace2DWeights(DefaultProfile->LocomotionSamples2D, Query, Weights);
+            anim::EvaluateBlendSpace2DWeights(Graph->LocomotionSamples2D, Query, Weights);
             f32 Sum = 0.0f;
             for (const f32 W : Weights) {
                 CHECK(W >= -1e-6f);
@@ -89,7 +91,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         MpfbMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
         MpfbMesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
         World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
-        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(MpfbEntity).Profile = "default";
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(MpfbEntity).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
     }
 
     const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
@@ -101,7 +104,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         VroidMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
         VroidMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
         World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
-        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(VroidEntity).Profile = "default";
+        World.AddOrReplace<anim::AnimationGraphPlayerComponent>(VroidEntity).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
     }
 
     auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(VroidEntity);
@@ -422,10 +426,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     Jobs.Shutdown();
 }
 
-TEST_CASE(
-    "Root Motion extraction handoff & AgentDispatcher animation_graph/ragdoll live tuning",
-    "[anim][agent][tuning]"
-) {
+TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning", "[anim][agent][tuning]") {
     using namespace plana;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -520,7 +521,7 @@ TEST_CASE(
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
 
-    // 2. AgentDispatcher: the ragdoll body values on the entity (entity_patch), the "animation_graph" live tuning
+    // 2. AgentDispatcher: the ragdoll body values on the entity (entity_patch)
     // domain, entity_inspect.
     agent::AgentDispatcher Dispatcher(Engine);
     const core::Json EntityInspect = Dispatcher.ExecuteRequest({
@@ -821,7 +822,7 @@ TEST_CASE(
     });
     REQUIRE(AllResponse.Contains("result"));
     CHECK_FALSE(AllResponse["result"].Contains("ragdoll"));
-    CHECK(AllResponse["result"].Contains("animation_graph"));
+    CHECK_FALSE(AllResponse["result"].Contains("animation_graph"));
 
     const auto PatchHeroRagdoll = [&](f32 TotalMassKg) {
         return Dispatcher.ExecuteRequest({
@@ -837,21 +838,25 @@ TEST_CASE(
     REQUIRE(PatchHeroRagdoll(84.0f).Contains("result"));
     CHECK(WorldRef.TryGet<physics::RagdollComponent>(Hero)->TotalMassKg == Catch::Approx(84.0f));
 
-    const core::Json GoodAnimationPatch = Dispatcher.ExecuteRequest({
-        {"jsonrpc", "2.0"},
-        {"id", 4},
-        {"method", "tuning_patch"},
-        {"params",
-         {{"domain", "animation_graph"}, {"patch", {{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}}}},
-    });
-    REQUIRE(GoodAnimationPatch.Contains("result"));
+    // 3. The graph file is not a tuning domain: a changed document replaces it while the character plays.
+    const anim::AnimationGraphLibrary& LoadedGraphs = Engine.GetAnimationEngine().GetAnimationGraphs();
+    CHECK(LoadedGraphs.Contains(test::BlendSpaceGraph));
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Engine.GetAnimationEngine().GetAnimationGraphs(),
+            Engine.GetVfs(),
+            test::BlendSpaceGraph,
+            core::Json{{"upper_body_layers", {{"Wave", {{"chest_feather", 0.95f}}}}}}
+        )
+    );
     CHECK(
         Engine.GetAnimationEngine()
-            .GetAnimationGraphStore()
-            .FindProfile("default")
+            .GetAnimationGraphs()
+            .Get(test::BlendSpaceGraph)
             ->UpperBodyLayers.at("Wave")
             .ChestFeatherWeight == Catch::Approx(0.95f)
     );
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     Engine.Shutdown();
 }
