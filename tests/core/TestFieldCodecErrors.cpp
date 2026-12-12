@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
 
 #include "TestResult.h"
 #include "plana/core/Angle.h"
@@ -9,6 +11,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Uuid.h"
 
 namespace {
@@ -172,4 +175,79 @@ TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection
         "MoveOnlyProbe.value: expected 32-bit signed integer"
     );
     CHECK(Probe.Value == 9);
+}
+
+namespace {
+
+// A value with its own descriptor, held whole by other fields (nested, in a name map, or optional).
+struct LimbProbe {
+    f32 LengthM = 1.0f;
+
+    static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<LimbProbe>("LimbProbe", "probe")
+                                                                  .Field("LengthM", &LimbProbe::LengthM)
+                                                                  .AtLeast(0.0)
+                                                                  .Build();
+        return Descriptor;
+    }
+};
+
+using LimbMap = std::unordered_map<plana::core::StringId, LimbProbe, plana::core::StringIdHasher>;
+
+}  // namespace
+
+TEST_CASE("Nested, name-map and optional field codecs read, write and refuse whole values", "[core][reflection]") {
+    using plana::operator""_id;
+
+    SECTION("a reflected struct is written through its own descriptor, its unnamed fields at their defaults") {
+        CHECK(FieldCodec<LimbProbe>::ToJson(LimbProbe{.LengthM = 2.0f}) == Json{{"length_m", 2.0f}});
+        const plana::core::Result<LimbProbe> Read = FieldCodec<LimbProbe>::FromJson(Json::MakeObject());
+        REQUIRE(Read);
+        CHECK(Read->LengthM == 1.0f);
+        CHECK(
+            FailureMessage(FieldCodec<LimbProbe>::FromJson(Json{{"length_m", -1.0f}})).find("length_m") !=
+            std::string::npos
+        );
+        CHECK(FieldCodec<LimbProbe>::Schema()["title"] == "LimbProbe");
+    }
+
+    SECTION("a name map reads every entry and names the one it refuses") {
+        const plana::core::Result<LimbMap> Read =
+            FieldCodec<LimbMap>::FromJson(Json{{"arm", {{"length_m", 0.5f}}}, {"leg", Json::MakeObject()}});
+        REQUIRE(Read);
+        REQUIRE(Read->size() == 2u);
+        CHECK(Read->at("arm"_id).LengthM == 0.5f);
+        CHECK(Read->at("leg"_id).LengthM == 1.0f);
+        CHECK(FieldCodec<LimbMap>::ToJson(*Read) == Json{{"arm", {{"length_m", 0.5f}}}, {"leg", {{"length_m", 1.0f}}}});
+        CHECK(FailureMessage(FieldCodec<LimbMap>::FromJson(Json::MakeArray())).find("object") != std::string::npos);
+        CHECK(
+            FailureMessage(
+                FieldCodec<LimbMap>::FromJson(Json{{"", Json::MakeObject()}})
+            ).find("name cannot be empty") != std::string::npos
+        );
+        CHECK(
+            FailureMessage(FieldCodec<LimbMap>::FromJson(Json{{"tail", {{"length_m", -2.0f}}}})).find("tail") !=
+            std::string::npos
+        );
+        CHECK(FieldCodec<LimbMap>::Schema()["additionalProperties"]["title"] == "LimbProbe");
+    }
+
+    SECTION("an optional value is null when empty and its value otherwise") {
+        using OptionalLimb = std::optional<LimbProbe>;
+        CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt).IsNull());
+        CHECK(FieldCodec<OptionalLimb>::ToJson(LimbProbe{.LengthM = 3.0f}) == Json{{"length_m", 3.0f}});
+        const plana::core::Result<OptionalLimb> Empty = FieldCodec<OptionalLimb>::FromJson(Json());
+        REQUIRE(Empty);
+        CHECK_FALSE(Empty->has_value());
+        const plana::core::Result<OptionalLimb> Held = FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", 3.0f}});
+        REQUIRE(Held);
+        CHECK(Held->value_or(LimbProbe{}).LengthM == 3.0f);
+        CHECK(
+            FailureMessage(FieldCodec<OptionalLimb>::FromJson(Json{{"length_m", -3.0f}})).find("length_m") !=
+            std::string::npos
+        );
+        const Json Schema = FieldCodec<OptionalLimb>::Schema();
+        CHECK(Schema["anyOf"][0]["title"] == "LimbProbe");
+        CHECK(Schema["anyOf"][1]["type"] == "null");
+    }
 }

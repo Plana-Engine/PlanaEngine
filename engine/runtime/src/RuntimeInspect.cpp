@@ -111,7 +111,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
     } else if (Name == "anim") {
         OutResult = Self->Animation.Inspect();
     } else if (Name == "input") {
-        OutResult = Self->InputActions.Inspect();
+        OutResult = Self->InputActions.InspectLastResolved();
     } else if (Name == "camera_rig") {
         OutResult = Self->CameraRig.Inspect();
     } else if (Name == "game") {

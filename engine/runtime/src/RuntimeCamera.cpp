@@ -46,14 +46,16 @@ Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
     // Unreal-style viewport fly: vertical movement and turning only while "look" (RMB) is held. Keys come from the
-    // data-driven "FreeCamera" input context (content/config/input_actions.json, Hot Reload).
+    // data-driven "FreeCamera" input context (input bindings tuning, content/config/input_bindings.json).
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const bool RightMouseHeld =
-        Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "look"_id, Input);
-    const core::Vec2 MoveVector = Self->InputActions.EvaluateContextMoveVector(platform::FreeCameraInputContext, Input);
-    const bool AscendHeld =
-        RightMouseHeld && Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "fly_up"_id, Input);
+        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "look"_id, Input);
+    const core::Vec2 MoveVector =
+        platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
+    const bool AscendHeld = RightMouseHeld &&
+        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_up"_id, Input);
     const bool DescendHeld = RightMouseHeld &&
-        Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "fly_down"_id, Input);
+        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_down"_id, Input);
     const bool HasMove = glm::dot(MoveVector, MoveVector) > 1e-6f || AscendHeld || DescendHeld;
     const bool HasLook = RightMouseHeld && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
     if (!HasMove && !HasLook) {
@@ -67,7 +69,7 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     world::TransformComponent& Transform = *Target.Transform;
     const world::FreeFlyCameraComponent& Controls = *Target.Controls;
     f32 Speed = Controls.MoveSpeedMps;
-    if (Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "sprint"_id, Input)) {
+    if (platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "sprint"_id, Input)) {
         Speed *= Controls.SprintMultiplier;
     }
 

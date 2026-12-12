@@ -28,7 +28,6 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/platform/InputActionMap.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
@@ -1076,10 +1075,6 @@ TEST_CASE(
                 CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "input_actions.json") {
-                plana::platform::InputActionMap Store;
-                CHECK(Store.LoadFromFile(Vfs, LogicalPath));
-                CheckSameTuningValues(plana::platform::InputActionMap{}.ToJson(), Store.ToJson());
             } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

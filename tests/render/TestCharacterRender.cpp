@@ -233,6 +233,48 @@ TEST_CASE(
     }
     CHECK(FoundFaceFrame);
 
+    // 2b. The face center and radius come from the scene's Toon component, scaled with the character.
+    const world::EntityId Heroine = Engine.GetWorld().FindEntityByName("VrmHeroine");
+    REQUIRE(Heroine.IsValid());
+    REQUIRE(
+        Engine.GetWorld().ApplyEntityComponentsJson(Heroine, core::Json{{"Transform", {{"scale", {1.5, 1.5, 1.5}}}}})
+    );
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    struct FaceSample {
+        bool Found = false;
+        f32 RadiusM = 0.0f;
+        core::WorldPosition64 Center{};
+    };
+    const auto FindFace = [&Engine]() {
+        FaceSample Sample;
+        const render::RenderScene Built = Engine.BuildWorldRenderScene({.WaitForAssets = true});
+        for (const render::RenderObject& Object : Built.Objects) {
+            if (Object.HasSkinning && Object.HasFaceFrame) {
+                Sample = {.Found = true, .RadiusM = Object.FaceRadius, .Center = Object.FaceCenterWorld};
+                break;
+            }
+        }
+        return Sample;
+    };
+    const auto* const LookBefore = Engine.GetWorld().TryGet<render_extract::ToonComponent>(Sky);
+    REQUIRE(LookBefore != nullptr);
+    const f32 FaceHeightM = LookBefore->Shading.FaceCenterHeightM;
+    const FaceSample FaceLow = FindFace();
+    REQUIRE(FaceLow.Found);
+    CHECK(FaceLow.RadiusM == Catch::Approx(LookBefore->Shading.FaceRadiusM * 1.5f));
+    REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(
+        Sky,
+        core::Json{{"Toon", {{"shading_face_center_height_m", FaceHeightM + 0.2f}}}}
+    ));
+    const FaceSample FaceHigh = FindFace();
+    REQUIRE(FaceHigh.Found);
+    const core::Vec3 Lift{
+        static_cast<f32>(FaceHigh.Center.X - FaceLow.Center.X),
+        static_cast<f32>(FaceHigh.Center.Y - FaceLow.Center.Y),
+        static_cast<f32>(FaceHigh.Center.Z - FaceLow.Center.Z),
+    };
+    CHECK(glm::length(Lift) == Catch::Approx(0.2f * 1.5f).margin(0.002f));
+
     // 3. Entity patches take effect without a restart: outline + rim + see-through off.
     const core::Json ToonPatch{
         {"shading_outline_enabled", false},
