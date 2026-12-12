@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "values": {
+    "active_context": "Default",
+    "contexts": {
+      "Default": {
+        "axes": {},
+        "camera_look": true,
+        "actions": {
+          "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
+          "interact": ["KeyE", "KeyF", "GamepadWest"],
+          "jump": ["Space", "GamepadSouth"],
+          "primary_action": ["MouseLeft"],
+          "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+        },
+        "move": {
+          "backward": ["KeyS"],
+          "forward": ["KeyW"],
+          "left": ["KeyA"],
+          "right": ["KeyD"]
+        }
+      },
+      "FreeCamera": {
+        "axes": {},
+        "camera_look": true,
+        "actions": {
+          "fly_down": ["KeyQ"],
+          "fly_up": ["KeyE"],
+          "look": ["MouseRight"],
+          "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+        },
+        "move": {
+          "backward": ["KeyS"],
+          "forward": ["KeyW"],
+          "left": ["KeyA"],
+          "right": ["KeyD"]
+        }
+      },
+      "Ui": {
+        "axes": {},
+        "camera_look": false,
+        "move": null,
+        "actions": {
+          "ui_cancel": ["Backspace", "Escape", "GamepadEast", "GamepadStart"],
+          "ui_confirm": ["Enter", "Space", "MouseLeft", "GamepadSouth"]
+        }
+      }
+    },
+    "gamepad": {
+      "axial_deadzone": 0.04,
+      "gamepad_look_sensitivity": 2.6,
+      "invert_look_y": false,
+      "radial_deadzone": 0.14,
+      "signed_axis_response_exponent": 1.85,
+      "stick_response_exponent": 1.6,
+      "trigger_deadzone": 0.06
+    }
+  }
+}

@@ -33,4 +33,5 @@
   공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
 - 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.
 - 씬에는 플레이어 캐릭터가 없고 `PlayerStart`만 있습니다.
+  `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
   플레이어가 참가하면 `first_person_sample.spawn_players`가 `games/first_person_sample/content/prefabs/first_person_character.prefab.json`을 그 자리에 만들고, 같은 시스템이 플레이어의 `Controlled`와 카메라의 `Target`을 그 캐릭터로 함께 정해, 카메라가 그 캐릭터의 눈높이를 따라갑니다.

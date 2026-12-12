@@ -1,6 +1,5 @@
 #include "plana/gameplay/PlayerSpawn.h"
 
-#include <format>
 #include <utility>
 
 #include "plana/core/Assert.h"
@@ -20,13 +19,6 @@ namespace {
             (Character != nullptr && Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
     });
     return Taken;
-}
-
-// Logs FindPlayerStart's failure and fails an assert in builds with asserts; returns it unchanged.
-[[nodiscard]] core::Result<world::EntityId> ReportStartFailure(core::Result<world::EntityId> Failed) {
-    PLANA_LOG_ERROR(Gameplay, "No PlayerStart for a player: {}", Failed.error().Message);
-    PLANA_ASSERT(false, "no PlayerStart for a player: {}", Failed.error().Message);
-    return Failed;
 }
 
 using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<JoinedPlayers>>;
@@ -51,7 +43,7 @@ const core::TypeDescriptor& PlayerStartComponent::DescribeType() {
     return Descriptor;
 }
 
-core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
+std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
     world::EntityId Found{};
     bool AnyStart = false;
     World.Each<PlayerStartComponent, world::TransformComponent>(
@@ -63,17 +55,16 @@ core::Result<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
         }
     );
     if (!AnyStart) {
-        return ReportStartFailure(
-            core::Fail(core::ErrorCode::NotFound, std::format("scene '{}' has no PlayerStart", World.GetSceneName()))
-        );
+        return std::nullopt;
     }
     if (!Found.IsValid()) {
-        return ReportStartFailure(
-            core::Fail(
-                core::ErrorCode::NotFound,
-                std::format("every PlayerStart of scene '{}' has a player's character on it", World.GetSceneName())
-            )
+        PLANA_LOG_ERROR(
+            Gameplay,
+            "No PlayerStart for a player: every PlayerStart of scene '{}' is taken",
+            World.GetSceneName()
         );
+        PLANA_ASSERT(false, "every PlayerStart of scene '{}' has a player's character on it", World.GetSceneName());
+        return std::nullopt;
     }
     return Found;
 }
