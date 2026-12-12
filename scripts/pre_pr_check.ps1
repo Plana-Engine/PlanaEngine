@@ -27,7 +27,7 @@
       8. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
                    Lavapipe, which renders the golden images CI compares
       9. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
-                   (scripts/ci/changed_line_coverage.sh, CI's Linux headless-debug build job)
+                   (scripts/ci/coverage.sh, CI's Linux headless-debug build job)
      10. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
                    request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
