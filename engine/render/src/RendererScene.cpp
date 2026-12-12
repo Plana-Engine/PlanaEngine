@@ -653,7 +653,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         ToonConfig.Shading.OutlineWidthPixels * PixelScale,
         ToonConfig.Shading.OutlineMaxWidthM,
         ToonConfig.Shading.OutlineFadeStartM,
-        ToonConfig.Shading.OutlineFadeEndM,
+        ToonConfig.Shading.OutlineFadeStartM + ToonConfig.Shading.OutlineFadeLengthM,
     };
     Globals.ToonOutlineColorAndBias =
         core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBias};

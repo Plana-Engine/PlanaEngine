@@ -12,8 +12,6 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/render/RenderSettings.h"
-#include "plana/runtime/RenderLookTuningForward.h"
-#include "plana/world/ProfileTuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -24,9 +22,9 @@ namespace plana::runtime {
 // Engine-wide render settings every scene shares (tuning resource "render", `content/config/render.json`): tone
 // mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
 // and the viewport debug views.
-// The scene's toon look lives in the profile it picks through world::EnvironmentComponent ("toon") and its fog in the
-// FogComponent on the environment entity; the camera's own exposure, lens and post-processing are components on the
-// camera entity. RenderSync copies all of them into render::RenderScene each frame.
+// The scene's toon look and fog are the ToonComponent and FogComponent on its environment entity; the camera's own
+// exposure, lens and post-processing are components on the camera entity. RenderSync copies all of them into
+// render::RenderScene each frame.
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
@@ -79,12 +77,11 @@ struct RenderTuningParams {
     void ApplyTo(render::RenderPostProcessSettings& Settings) const;
 };
 
-// Declarative subculture (NPR / PBR hybrid) character shading look profile ("toon" tuning domain,
-// `content/config/toon.json`). Scenes pick a profile through
-// world::EnvironmentComponent::ToonProfile; edits hot-reload with zero restart.
-struct ToonTuningParams {
-    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). The look file
-    // lists them flat under keys derived from the member path: RampSkin.DeepShadowThreshold is
+// Declarative subculture (NPR / PBR hybrid) character shading look of a scene: a component on its environment entity
+// (the one with world::EnvironmentComponent). No component = these defaults.
+struct ToonComponent {
+    // Multi-layer Ramp LUT rows (baked by the renderer into one atlas row per material part role). Scene files list
+    // them flat under keys derived from the member path: RampSkin.DeepShadowThreshold is
     // "ramp_skin_deep_shadow_threshold" (core::JsonKeyFromCppName).
     render::RenderToonRampRow RampDefault{};
     render::RenderToonRampRow RampSkin{
@@ -104,18 +101,14 @@ struct ToonTuningParams {
         .DeepShadowTint = {0.42f, 0.38f, 0.54f},
     };
 
-    // Shading values (and their defaults) shared with render::RenderToonSettings. The look file lists them flat,
-    // next to the ramp fields: Shading.AmbientScale is "shading_ambient_scale".
+    // Shading values (and their defaults) shared with render::RenderToonSettings, listed flat next to the ramp
+    // fields: Shading.AmbientScale is "shading_ambient_scale". The indirect value ratios keep to either side of 1
+    // (field ranges), so the maximum is never below the minimum.
     render::ToonShadingParams Shading{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static core::Result<void> Validate(const ToonTuningParams& Params);
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "toon";
-    }
 
-    // Revision feeds RenderToonSettings::RampRevision so the renderer re-bakes the ramp atlas.
-    [[nodiscard]] render::RenderToonSettings ToRenderSettings(u64 Revision) const;
+    [[nodiscard]] render::RenderToonSettings ToRenderSettings() const;
 };
 
 // Cinematic post-processing of a camera: Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space AO.
@@ -199,28 +192,6 @@ struct FogComponent {
 
     void ApplyTo(render::RenderVolumetricSettings& Settings) const;
 };
-
-// Traits binding a look parameter struct (ToonTuningParams) to the shared
-// world::ProfileTuningStore. Look files may omit fields and profiles: missing fields fall back to
-// the struct defaults on every load.
-template <typename ParamsType>
-struct ProfiledLookTraits {
-    using Params = ParamsType;
-    static constexpr world::ProfileTuningPolicy Policy{
-        .StrictSchemaVersion = false,
-        .RequireProfileOnLoad = false,
-        .ResetFallbackOnLoad = true,
-    };
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return ParamsType::DomainKey();
-    }
-    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate) {
-        return ParamsType::Validate(Candidate);
-    }
-};
-
-// ToonTuningStore is declared in
-// RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an
 // unwrapped RGBA8 strip: Size slices along +X, each Size x Size (R along X, G along Y, B = slice). Text that is no

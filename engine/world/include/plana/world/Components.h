@@ -276,9 +276,8 @@ struct EnvironmentComponent {
     // Physical light units (ARCHITECTURE 3.3): brightness in cd/m2 of the visible sky and of the ambient (IBL)
     // light it casts; exposed by the camera's EV100 like every light.
     f32 SkyLuminanceNits = 28000.0f;
-    // Named look profile resolved by the runtime "toon" tuning domain (empty = its default profile). Post-processing
-    // is the runtime::PostProcessComponent on the camera; the scene's fog is the runtime::FogComponent on this entity.
-    core::StringId ToonProfile;
+    // The scene's character look and fog are the runtime::ToonComponent and runtime::FogComponent on this entity;
+    // post-processing is the runtime::PostProcessComponent on the camera.
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

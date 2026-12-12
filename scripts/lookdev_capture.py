@@ -3,7 +3,7 @@
 
     python scripts/lookdev_capture.py --label before            # -> scratch/lookdev/before/*.png + manifest.json
     python scripts/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
-    python scripts/lookdev_capture.py --label after --patch toon '{"profiles":{"default":{...}}}'   # A/B a Tuning edit
+    python scripts/lookdev_capture.py --label after --patch render '{"auto_exposure_enabled":false}'  # A/B
     python scripts/lookdev_capture.py --label chisa --scene-dir engine://local/scenes/lookdev
 
 Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; scripts/lookdev_compare.py turns two

@@ -509,23 +509,24 @@ DEPTH_OF_FIELD_PROFILES = ("character_closeup", "stage_show")
 
 def depth_of_field_presence(scene: dict) -> None:
     """Bokeh depth of field is on wherever the active camera has a DepthOfField component; it used to also need
-    dof_enabled in the scene's post_process profile. A file whose profile (that of its first Environment, else the
-    default) had it off loses its DepthOfField components, so it looks as before. focus_mode left too: a set
-    focus_target is tracked, so a Manual lens drops its target."""
+    dof_enabled in the scene's post_process profile. A file whose first Environment names a profile that had it off
+    loses its DepthOfField components, so it looks as before. A file that names no profile is left alone: that is also
+    every file post_process_component already ran on, which keeps its lenses. focus_mode left too: a set focus_target
+    is tracked, so a Manual lens drops its target."""
     profile = next(
         (
-            entity["components"]["Environment"].get("post_process_profile", "")
+            entity["components"]["Environment"].get("post_process_profile")
             for entity in scene.get("entities", [])
             if "Environment" in entity.get("components", {})
         ),
-        "",
+        None,
     )
     for entity in scene.get("entities", []):
         components = entity.get("components", {})
         lens = components.get("DepthOfField")
         if not isinstance(lens, dict):
             continue
-        if profile not in DEPTH_OF_FIELD_PROFILES:
+        if profile is not None and profile not in DEPTH_OF_FIELD_PROFILES:
             del components["DepthOfField"]
             continue
         if "focus_mode" in lens and lens.pop("focus_mode") != "TrackTarget" and "focus_target" in lens:
@@ -883,6 +884,36 @@ def fog_component(scene: dict) -> None:
         entity["components"] = dict(sorted(components.items()))
 
 
+# The look profiles of the removed "toon" tuning domain (content/config/toon.json when the profiles became the Toon
+# component), each written over the component defaults.
+OLD_TOON_PROFILES: dict[str, dict] = {
+    "closeup": {
+        "shading_hair_shadow_offset_pixels": 9.0,
+        "shading_outline_width_pixels": 2.0,
+        "shading_rim_strength": 0.45,
+    },
+    "daylight": {"shading_light_max": 0.7},
+}
+
+
+def toon_component(scene: dict) -> None:
+    """The Environment field toon_profile named a profile of the "toon" tuning domain; the look is now the Toon
+    component on the environment entity with the profile's values (no profile or "default": the component defaults, no
+    component)."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        environment = components.get("Environment")
+        if not isinstance(environment, dict) or "toon_profile" not in environment:
+            continue
+        profile = environment.pop("toon_profile")
+        if profile in ("", "default"):
+            continue
+        if profile not in OLD_TOON_PROFILES:
+            raise ValueError(f"toon_profile '{profile}' is no profile the toon domain had")
+        components.setdefault("Toon", dict(OLD_TOON_PROFILES[profile]))
+        entity["components"] = dict(sorted(components.items()))
+
+
 # Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
 DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion", "RenderInterpolation")
 
@@ -925,6 +956,7 @@ STEPS = [
     tag_component,
     post_process_component,
     fog_component,
+    toon_component,
     drop_removed_components,
 ]
 

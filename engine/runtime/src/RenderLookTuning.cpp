@@ -9,7 +9,6 @@
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
-#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::runtime {
 
@@ -57,7 +56,7 @@ namespace {
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------
-// ToonTuningParams
+// ToonComponent
 // ------------------------------------------------------------------------------------------------
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -272,13 +271,16 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 
-const core::TypeDescriptor& ToonTuningParams::DescribeType() {
-    using Self = ToonTuningParams;
+const core::TypeDescriptor& ToonComponent::DescribeType() {
+    using Self = ToonComponent;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
-            "ToonTuningParams",
-            "Subculture NPR/PBR hybrid character shading look (ramp LUT, SSS, rim, face, hair, eye, outline)."
+            "Toon",
+            "Subculture NPR/PBR hybrid character shading look of the scene (ramp LUT, SSS, rim, face, hair, eye, "
+            "outline)."
         )
+            .Requires<world::EnvironmentComponent>()
+            .MarkRootOnly()
             .Field("RampDefault.ShadowThreshold", &Self::RampDefault, &render::RenderToonRampRow::ShadowThreshold)
             .Range(0.0, 1.0)
             .Field("RampDefault.ShadowSoftness", &Self::RampDefault, &render::RenderToonRampRow::ShadowSoftness)
@@ -334,10 +336,11 @@ const core::TypeDescriptor& ToonTuningParams::DescribeType() {
             .Field("Shading.IndirectSkinSaturation", &Self::Shading, &render::ToonShadingParams::IndirectSkinSaturation)
             .Range(0.0, 1.0)
             .Field("Shading.IndirectMinValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMinValueRatio)
-            .AtLeast(0.0)
+            .Range(0.0, 1.0)
             .Field("Shading.SelfShadowSkipM", &Self::Shading, &render::ToonShadingParams::SelfShadowSkipM)
             .Range(0.0, 4.0)
             .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
+            .AtLeast(1.0)
             .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
             .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
             .AtLeast(0.0)
@@ -401,7 +404,8 @@ const core::TypeDescriptor& ToonTuningParams::DescribeType() {
             .AtLeast(0.0)
             .Field("Shading.OutlineFadeStartM", &Self::Shading, &render::ToonShadingParams::OutlineFadeStartM)
             .AtLeast(0.0)
-            .Field("Shading.OutlineFadeEndM", &Self::Shading, &render::ToonShadingParams::OutlineFadeEndM)
+            .Field("Shading.OutlineFadeLengthM", &Self::Shading, &render::ToonShadingParams::OutlineFadeLengthM)
+            .AtLeast(0.01)
             .Field("Shading.OutlineDepthBias", &Self::Shading, &render::ToonShadingParams::OutlineDepthBias)
             .Range(0.0, 0.05)
             .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
@@ -409,26 +413,10 @@ const core::TypeDescriptor& ToonTuningParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<void> ToonTuningParams::Validate(const ToonTuningParams& Params) {
-    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
-    const render::ToonShadingParams& Shade = Params.Shading;
-    if (Shade.IndirectMaxValueRatio < Shade.IndirectMinValueRatio) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "toon IndirectMaxValueRatio must be at least IndirectMinValueRatio"
-        );
-    }
-    if (Shade.OutlineFadeEndM <= Shade.OutlineFadeStartM) {
-        return core::Fail(core::ErrorCode::InvalidData, "toon OutlineFadeEndM must be beyond OutlineFadeStartM");
-    }
-    return {};
-}
-
-render::RenderToonSettings ToonTuningParams::ToRenderSettings(u64 Revision) const {
+render::RenderToonSettings ToonComponent::ToRenderSettings() const {
     render::RenderToonSettings Out{};
 
     Out.RampRows = {RampDefault, RampSkin, RampSkin, RampHair, RampDefault, RampHair, RampDefault, RampDefault};
-    Out.RampRevision = Revision;
 
     Out.Shading = Shading;
     return Out;
@@ -760,5 +748,3 @@ core::Json RenderLookLutCache::Inspect() const {
 }
 
 }  // namespace plana::runtime
-
-template class plana::world::ProfileTuningStore<plana::runtime::ProfiledLookTraits<plana::runtime::ToonTuningParams>>;
