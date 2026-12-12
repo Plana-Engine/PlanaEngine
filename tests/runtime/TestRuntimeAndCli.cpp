@@ -600,7 +600,14 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.IsBuilt());
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline", "stage_order_probe.input"}
+        Names{
+            "audio.update",
+            "world.sync_tick_start_transforms",
+            "runtime.record_tick_start_poses",
+            "gameplay.end_player_joins",
+            "runtime.timeline",
+            "stage_order_probe.input",
+        }
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
@@ -716,7 +723,13 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline"}
+        Names{
+            "audio.update",
+            "world.sync_tick_start_transforms",
+            "runtime.record_tick_start_poses",
+            "gameplay.end_player_joins",
+            "runtime.timeline",
+        }
     );
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==

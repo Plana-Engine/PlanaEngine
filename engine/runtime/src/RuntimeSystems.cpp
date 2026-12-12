@@ -12,6 +12,7 @@
 
 #include "AudioSystems.h"
 #include "HumanoidRuntimeBridge.h"
+#include "InterpolationSystems.h"
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
@@ -79,17 +80,21 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(AddHumanoidSystems(Self->Systems));
+    AddModule(AddInterpolationSystems(Self->Systems));
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
     // included, is subsystem_inspect "systems").
     std::vector<std::string> EngineOrder = {
-        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the end of the
+        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the tick
+        // starts from, before anything moves (edits made between ticks included), then the end of the
         // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
         // character before the game's input systems), then the timeline (performer clip time, camera and sun for this
         // tick, ahead of every anim.* and camera system that reads them).
         "audio.update",
+        "world.sync_tick_start_transforms",
+        "runtime.record_tick_start_poses",
         "gameplay.end_player_joins",
         "runtime.timeline",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:

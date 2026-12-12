@@ -301,7 +301,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`).
   이미 `-Z`를 보는 VRM 0.x 휴머노이드는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
-  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`; 틱 안에서는 `world.sync_transforms`와 애니메이션 뒤의 `world.sync_animated_transforms` 두 시스템).
+  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`; 틱 안에서는 시스템으로만: 틱 시작, 물리 뒤, 카메라 리그 뒤, 애니메이션 뒤).
   위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
   보이기도 같은 계층을 따릅니다(Bevy `Visibility`·`InheritedVisibility`): 씬·게임은 `Visibility`(`Inherited`·`Visible`·`Hidden`, 없으면 `Inherited`)를 쓰고, 부모의 결과를 적용한 최종값은 같은 순회에서 계산하는 런타임 전용 `GlobalVisibility`에 있으며, 렌더링·애니메이션은 이것만 읽습니다(`World::IsVisible`).
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
@@ -381,6 +381,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
   씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
+- **일시정지**: 멈추는 방법은 하나, 시간이 0인 틱(`FixedTime::IsPaused`)이고, 멈추게 하는 쪽은 둘입니다: 도구(DevTools·에이전트의 `Runtime::SetSimulationPaused`)와 게임(`RegisterGameState`에 일시정지 상태로 등록한 상태에 있는 동안, 예: `Esc` 메뉴).
+  둘은 따로 걸려 한쪽이 풀어도 다른 쪽은 남고, 게임이 멈춘 틱(`FixedTime::PausedByGame`)에서는 그 상태의 `AddInState` 시스템만 돌아 메뉴가 스스로 일시정지를 풀 수 있으며 UI는 매 프레임 실시간 시계로 계속 돕니다.
+  게임 일시정지는 게임 상태에서 나오므로 입력 기록에는 도구가 준 시간만 남고, 리플레이가 같은 틱에서 다시 멈춥니다.
 - **플레이어 참가와 스폰**: 씬 파일은 플레이어(`gameplay::PlayerComponent`)를 담지 않고, 캐릭터가 설 자리(`PlayerStart`)만 담습니다.
   같은 씬을 한 명이든 여럿이든, 다시 하기든 그대로 쓰고 나중에 접속한 플레이어도 같은 길로 들어오게 하려는 구조입니다.
   씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템(일시정지 중에도 돔)에서 캐릭터를 줍니다.
@@ -449,6 +452,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `Extract`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞는 법은 `plana/world/DrawPose.h` 한 곳이고, 활성 카메라를 어디에 그릴지(리그가 아직 틱이 안 가져간 시선만큼 미리 돈 모습 포함)는 `gameplay.drawn_camera`가 `Extract` 맨 앞에서 `world::DrawnCamera`에 씁니다.
+       틱이 돌지 않은 프레임과 캡처는 스케줄러의 `Animation` 단계를 시간 0으로 한 번 돌려(Bevy의 프레임 스케줄과 같은 생각), 틱 사이의 편집과 막 불러온 에셋을 같은 시스템으로 반영합니다.
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.

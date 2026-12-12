@@ -7,7 +7,9 @@
 
 #include "TestRuntimeConfig.h"
 #include "TestSystem.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
@@ -490,5 +492,87 @@ TEST_CASE(
         BlendedFrames += Drawn.Camera.WorldOrigin.X < TickX(Engine, Moving.Camera) ? 1u : 0u;
     }
     CHECK(BlendedFrames > 0u);
+    Engine.Shutdown();
+}
+
+namespace {
+
+// An entity whose clip walks its hips 1 m forward in its one second, moved by the clip's root motion.
+[[nodiscard]] world::EntityId SpawnRootMotionWalker(runtime::Runtime& Engine) {
+    asset::SkeletonAssetData Skeleton{};
+    Skeleton.RootJointIndex = 0u;
+    Skeleton.Joints.push_back(
+        asset::SkeletonJointDescription{
+            .Name = "Hips",
+            .ParentIndex = -1,
+            .BindTranslation = core::Vec3{0.0f, 1.0f, 0.0f},
+        }
+    );
+    (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_walker/skeleton", Skeleton);
+    asset::HumanoidAvatarData Avatar{};
+    Avatar.SkeletonLogicalPath = "engine://test_walker/skeleton";
+    Avatar.ReferenceHipsHeightM = 1.0f;
+    Avatar.Bones[static_cast<usize>(asset::HumanoidBoneId::Hips)] = asset::HumanoidBoneMapping{
+        .JointIndex = 0,
+        .JointName = "Hips",
+        .BindModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+        .TPoseModelRotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
+    };
+    Engine.GetAssetManager().RegisterMemoryAvatar("engine://test_walker/avatar", Avatar);
+    asset::AnimationAssetData Walk{};
+    Walk.ClipName = "Walk";
+    Walk.DurationSec = 1.0f;
+    Walk.KeyframeTimes = {0.0f, 1.0f};
+    Walk.KeyframeValues = {0.0f, 1.0f, 0.0f, 0.0f, 1.0f, -1.0f};
+    asset::AnimationChannelBinaryDescription Channel{};
+    Channel.TargetJointIndex = 0u;
+    Channel.TargetProperty = asset::AnimationTargetProperty::Translation;
+    Channel.Interpolation = asset::AnimationInterpolation::Linear;
+    Channel.SampleCount = 2u;
+    Walk.Channels.push_back(Channel);
+    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_walker/anim_walk", Walk);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Walker = World.Spawn("Walker");
+    World.AddOrReplace<world::TransformComponent>(Walker);
+    World.AddOrReplace<world::MeshComponent>(Walker);
+    auto& Skinned = World.AddOrReplace<anim::SkinnedMeshComponent>(Walker);
+    Skinned.SkeletonAssetPath = "engine://test_walker/skeleton";
+    Skinned.AvatarAssetPath = "engine://test_walker/avatar";
+    World.AddOrReplace<anim::AnimatorComponent>(Walker).EnableRootMotion = true;
+    auto& Player = World.AddOrReplace<anim::AnimationClipPlayerComponent>(Walker);
+    Player.ClipAssetPath = "engine://test_walker/anim_walk";
+    Player.Looping = false;
+    return Walker;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Frames without a tick and paused ticks keep the root motion the next tick moves by",
+    "[runtime][render_interpolation][anim]"
+) {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-root-motion-without-tick");
+    Config.DeterministicFrameDeltaSec = FrameSec;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    const world::EntityId Walker = SpawnRootMotionWalker(Engine);
+    const auto WalkedM = [&] {
+        return -std::as_const(Engine.GetWorld()).TryGet<world::TransformComponent>(Walker)->Position.Z;
+    };
+
+    // Half the walk, with frames that run no tick between the ticks.
+    REQUIRE(Engine.StepFrames(72) == 72);
+    REQUIRE(Engine.GetStats().SimTicksExecuted < 40u);
+    CHECK(WalkedM() == Catch::Approx(0.5).margin(0.06));
+
+    // A pause moves nothing and loses nothing.
+    Engine.SetSimulationPaused(true);
+    const f64 HeldM = WalkedM();
+    REQUIRE(Engine.StepFrames(12) == 12);
+    CHECK(WalkedM() == HeldM);
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(100) == 100);
+    CHECK(WalkedM() == Catch::Approx(1.0).margin(0.02));
     Engine.Shutdown();
 }

@@ -4,7 +4,6 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <limits>
 #include <optional>
 #include <string>
 #include <thread>
@@ -12,8 +11,6 @@
 #include <vector>
 
 #include "RuntimeImpl.h"
-#include "RuntimeWriteKey.h"
-#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EngineRates.h"
@@ -94,11 +91,13 @@ struct Runtime::TickPace {
     bool Replaying = false;
 };
 
-// One tick's game time (world::FixedTime): a paused tick has zero dt, a replayed tick its recorded dt.
+// One tick's game time (world::FixedTime): a paused tick has zero dt, a replayed tick its recorded dt, and a tick of a
+// game state that pauses the game zero dt either way.
 struct Runtime::TickTime {
     f64 DeltaSec = 0.0;
     f64 Speed = 1.0;
     bool ReplayCatchingUp = false;
+    bool PausedByGame = false;
 };
 
 struct Runtime::FixedTicksResult {
@@ -344,16 +343,15 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TickCount == 0) {
-        Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, Clock.Deterministic);
+    if (TicksRun == 0 && !RunAnimationWithoutTick(Clock.Deterministic)) {
+        return std::nullopt;
     }
     // Visual-only motion between ticks (particles) follows the frame time at the play speed; while paused only
     // single-stepped ticks move it. Transforms and the camera are drawn between the last two ticks (render
     // interpolation); a replay shows its latest tick.
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec =
-            Self->SimulationPaused ? TickGameTimeSec : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .GameDeltaSec = IsTimeHeld() ? TickGameTimeSec : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
 }
 
@@ -389,8 +387,6 @@ std::optional<f64> Runtime::RunFixedTick(
         PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
     }
 #endif
-    // Before anything of this tick moves: the pose frames drawn between this tick and the next blend from.
-    RecordRenderInterpolation();
     PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInput));
     if (!RunFixedTickStages(Stages)) {
         return std::nullopt;
@@ -447,6 +443,12 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
     RecordTickInput(TickInput, InOutTime.DeltaSec);
+    // After the recording: a recorded tick keeps the time tools gave it, and its replay pauses here again.
+    if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
+        InOutTime.DeltaSec = 0.0;
+        InOutTime.Speed = 0.0;
+        InOutTime.PausedByGame = true;
+    }
     return TickInput;
 }
 
@@ -474,8 +476,23 @@ void Runtime::PublishTickResources(
             .RealTime = std::abs(Time.Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 &&
                 !Time.ReplayCatchingUp,
             .Deterministic = Clock.Deterministic,
+            .PausedByGame = Time.PausedByGame,
         }
     );
+}
+
+bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
+    const world::FixedTime LatestTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
+    world::FixedTime Still = LatestTick;
+    Still.DeltaSec = 0.0;
+    Still.Speed = 0.0;
+    Still.RealTime = false;
+    Still.Deterministic = WaitForAssets;
+    Self->ActiveWorld.SetResource(Still);
+    world::SystemContext Context{.TargetWorld = &Self->ActiveWorld};
+    const bool Ran = RunSystemStage(world::SystemStage::Animation, Context);
+    Self->ActiveWorld.SetResource(LatestTick);
+    return Ran;
 }
 
 bool Runtime::RunFixedTickStages(StageTimes& Stages) {
@@ -662,41 +679,10 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
     ++Self->Stats.FramesWithDroppedSimTime;
 }
 
-void Runtime::RecordRenderInterpolation() {
-    world::World& World = Self->ActiveWorld;
-    World.SyncTransforms();
-    const u64 Tick = Self->Stats.SimTicksExecuted;
-    World.Each<world::GlobalTransformRuntimeComponent>(
-        RuntimeWrite,
-        [&](world::EntityId Entity, world::GlobalTransformRuntimeComponent& Previous) {
-            const auto* Current = std::as_const(World).TryGet<world::GlobalTransformComponent>(Entity);
-            if (Current == nullptr) {
-                // Lost its Transform: nothing to blend; a stale Tick keeps the record unused.
-                Previous.Tick = std::numeric_limits<u64>::max();
-                return;
-            }
-            const auto* Camera = std::as_const(World).TryGet<world::CameraComponent>(Entity);
-            Previous.Position = Current->Position;
-            Previous.Rotation = Current->Rotation;
-            Previous.Scale = Current->Scale;
-            Previous.TeleportSerial = Current->TeleportSerial;
-            Previous.CameraCutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
-            Previous.Tick = Tick;
-            // A LeaderPose follower shows its leader's pose, which the leader's own record holds.
-            const auto* Shown = std::as_const(World).TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
-            if (Shown != nullptr && !Shown->ShowsLeaderPose) {
-                Previous.SkinningMatrices.assign(Shown->SkinningMatrices.begin(), Shown->SkinningMatrices.end());
-            } else {
-                Previous.SkinningMatrices.clear();
-            }
-        }
-    );
-}
-
 f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
     // Paused: the latest tick stays on screen (no wobble between two frozen ticks). Deterministic clock with one tick
     // per frame: each frame shows the tick it ran, as captures and golden images expect.
-    if (Self->SimulationPaused) {
+    if (IsTimeHeld()) {
         return 1.0;
     }
     if (DeterministicClock && !(Self->Config.DeterministicFrameDeltaSec > 0.0)) {

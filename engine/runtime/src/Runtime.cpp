@@ -98,8 +98,8 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
     if (Self->Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock =
-        Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed && !Self->ViewerCamera.Enabled;
+    const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed &&
+        !Self->ViewerCamera.Enabled && !IsGamePaused();
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
@@ -141,6 +141,15 @@ void Runtime::RequestFullReload() noexcept {
 
 bool Runtime::IsSimulationPaused() const noexcept {
     return Self->SimulationPaused;
+}
+
+bool Runtime::IsGamePaused() const noexcept {
+    const auto* const State = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
+    return State != nullptr && State->IsPaused();
+}
+
+bool Runtime::IsTimeHeld() const noexcept {
+    return Self->SimulationPaused || IsGamePaused();
 }
 
 void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept {
@@ -776,7 +785,9 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
         return false;
     }
 
-    Self->Animation.Step(Self->ActiveWorld, Self->Assets, Self->Jobs, 0.0f, WaitForAssets);
+    if (!RunAnimationWithoutTick(WaitForAssets)) {
+        return false;
+    }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
     if (WaitForAssets) {
         Scene.PostProcess.ForceInstantExposure = true;
@@ -988,6 +999,7 @@ core::Json Runtime::Inspect() const {
         {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"simulation_paused", Self->SimulationPaused},
+        {"game_paused", IsGamePaused()},
         {"play_speed", Self->PlaySpeed},
         {"viewer_camera",
          {

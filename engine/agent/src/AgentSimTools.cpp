@@ -178,6 +178,7 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
         {"total_frames", RStats.FramesExecuted},
         {"sim_ticks", RStats.SimTicksExecuted},
         {"simulation_paused", Paused},
+        {"game_paused", TargetRuntime.IsGamePaused()},
     };
     if (Paused) {
         Response["paused_ticks_stepped"] = Frames - TargetRuntime.GetPendingSimulationSteps();
