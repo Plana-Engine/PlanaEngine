@@ -12,7 +12,6 @@
 
 #include "ScreenshotKey.h"
 #include "plana/agent/AgentDispatcher.h"
-#include "plana/agent/AgentIpcClient.h"
 #include "plana/agent/AgentIpcServer.h"
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
@@ -153,62 +152,7 @@ i32 RunCli(
         }
     }
 
-    // 1. Remote attach mode (--connect-port <PORT>, --connect-running): bridge MCP or execute RPCs without booting a
-    // local Runtime.
-    if (Parsed->ConnectPort != 0 || Parsed->ConnectRunning) {
-        agent::AgentIpcClient Client;
-        Client.SetAuthToken(Parsed->AgentToken);
-        if (Parsed->ConnectRunning) {
-            // The MCP bridge starts without an engine and connects on the first tool call, so an agent session opened
-            // before the engine still reaches it.
-            if (!Parsed->RunMcpStdio && !Client.ConnectToRunningEngine()) {
-                std::cerr << Client.GetLastError() << '\n';
-                return 1;
-            }
-        } else if (!Client.Connect(Parsed->ConnectPort)) {
-            std::cerr << "Failed to connect to PlanaEngine IPC server on 127.0.0.1:" << Parsed->ConnectPort << ": "
-                      << Client.GetLastError() << '\n';
-            return 1;
-        }
-
-        const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-        core::Logger::SetConsoleEnabled(false);
-
-        if (Parsed->RunMcpStdio) {
-#if defined(_WIN32)
-            (void)_setmode(_fileno(stdin), _O_BINARY);
-            (void)_setmode(_fileno(stdout), _O_BINARY);
-#endif
-            agent::McpServerBridge Bridge(
-                Client,
-                Parsed->ConnectRunning ? agent::McpReconnect::RunningEngine : agent::McpReconnect::Never
-            );
-            const i32 Rc = Bridge.RunStreamLoop(std::cin, std::cout);
-            core::Logger::SetConsoleEnabled(PreviousConsole);
-            return Rc;
-        }
-
-        i32 RemoteExit = 0;
-        for (const std::string& Command : BatchCommands) {
-            const core::Result<std::string> Sent = Client.SendRawRequest(Command);
-            if (!Sent) {
-                std::cerr << "IPC error: " << Sent.error().Message << '\n';
-                core::Logger::SetConsoleEnabled(PreviousConsole);
-                return 5;
-            }
-            const std::string& Response = *Sent;
-            if (!Response.empty()) {
-                std::cout << Response << '\n';
-            }
-            if (!CheckRpcResponseSucceeded(Response)) {
-                RemoteExit = 5;
-            }
-        }
-        core::Logger::SetConsoleEnabled(PreviousConsole);
-        return RemoteExit;
-    }
-
-    // 2. Local Runtime mode: silence stdout logging when structured JSON/MCP owns stdout.
+    // Silence stdout logging when structured JSON/MCP owns stdout.
     const bool StructuredStdout = Parsed->PrintInspectJson || Parsed->RunMcpStdio || !BatchCommands.empty();
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     if (StructuredStdout) {

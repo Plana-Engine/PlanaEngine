@@ -691,12 +691,8 @@ function Stop-RunningEngine {
         return
     }
 
-    $Exe = Get-PlanaExe -Preset "windows-debug"
-    if ($Script:EnginePort -gt 0 -and (Test-Path $Exe)) {
-        $ShutdownScript = Join-Path $LogDir "launcher_shutdown.jsonl"
-        [System.IO.File]::WriteAllText($ShutdownScript, '{"jsonrpc":"2.0","id":1,"method":"engine_quit","params":{}}' + "`n", (New-Object System.Text.UTF8Encoding($false)))
-        & $Exe --connect-port $Script:EnginePort --rpc-file $ShutdownScript >$null 2>&1
-    }
+    # Closing the window quits the engine the way its close button does.
+    $null = $Script:EngineProcess.CloseMainWindow()
 
     if (-not $Script:EngineProcess.WaitForExit(2500)) {
         Stop-Process -Id $Script:EngineProcess.Id -Force -ErrorAction SilentlyContinue

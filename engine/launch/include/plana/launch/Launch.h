@@ -73,12 +73,9 @@ struct LaunchOptions {
     std::string MovieDirectory;  // --write-movie
     bool PrintInspectJson = false;  // --inspect
 
-    // --agent-port (0 = any free port); a development window run serves on any free port without it, so a separately
-    // opened agent finds the running engine (--connect-running).
+    // --agent-port (0 = any free port); a development window run serves on any free port without it, so an agent
+    // session opened apart finds the running engine (scripts/plana_mcp.py).
     std::optional<u16> AgentPort;
-    u16 ConnectPort = 0;  // --connect-port
-    bool ConnectRunning = false;  // --connect-running
-    std::string AgentToken;  // --agent-token
     bool RunMcpStdio = false;  // --mcp
     std::vector<std::string> InlineRpcCommands;  // --rpc
     std::string RpcFilePath;  // --rpc-file

@@ -55,33 +55,8 @@ std::filesystem::path GetAgentTokenFilePath(const std::filesystem::path& Directo
     return Directory / (std::to_string(Port) + ".token");
 }
 
-std::vector<u16> ListAnnouncedAgentPorts(const std::filesystem::path& Directory) {
-    std::vector<std::pair<std::filesystem::file_time_type, u16>> Found;
-    std::error_code Ec;
-    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Directory, Ec)) {
-        const std::filesystem::path& FilePath = Entry.path();
-        if (FilePath.extension() != ".token") {
-            continue;
-        }
-        const std::string Stem = FilePath.stem().string();
-        u16 Port = 0;
-        const std::from_chars_result Parsed = std::from_chars(Stem.data(), Stem.data() + Stem.size(), Port);
-        if (Parsed.ec != std::errc{} || Parsed.ptr != Stem.data() + Stem.size() || Port == 0) {
-            continue;
-        }
-        std::error_code TimeError;
-        const std::filesystem::file_time_type WriteTime = Entry.last_write_time(TimeError);
-        if (!TimeError) {
-            Found.emplace_back(WriteTime, Port);
-        }
-    }
-    std::ranges::sort(Found, std::ranges::greater{});
-    std::vector<u16> Ports;
-    Ports.reserve(Found.size());
-    for (const auto& [WriteTime, Port] : Found) {
-        Ports.push_back(Port);
-    }
-    return Ports;
+std::filesystem::path GetAgentToolCatalogFilePath(const std::filesystem::path& Directory) {
+    return Directory / "mcp_catalog.json";
 }
 
 std::string GenerateAgentAuthToken() {

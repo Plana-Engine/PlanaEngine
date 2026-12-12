@@ -104,7 +104,8 @@ core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
 using enum LaunchFlagGroup;
 
 // The option table: the one definition of every command-line option, in --help order.
-constexpr std::array<LaunchFlag, 36> LaunchFlagTable = {
+// The count follows the entries, so adding or removing a flag needs no other edit.
+constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--window",
         .ValueName = "",
@@ -430,41 +431,6 @@ constexpr std::array<LaunchFlag, 36> LaunchFlagTable = {
         },
     },
     LaunchFlag{
-        .Name = "--connect-port",
-        .ValueName = "<PORT>",
-        .Help = "Send --rpc/--rpc-file or bridge --mcp to the running engine on <PORT>\n"
-                "instead of starting one",
-        .Group = Agent,
-        .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            return ReadPositiveNumber("--connect-port", Value, Options.ConnectPort);
-        },
-    },
-    LaunchFlag{
-        .Name = "--connect-running",
-        .ValueName = "",
-        .Help = "Like --connect-port, to the newest engine running on this machine (a window\n"
-                "run serves agents); with --mcp it finds the engine again after a restart",
-        .Group = Agent,
-        .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.ConnectRunning = true;
-            return {};
-        },
-    },
-    LaunchFlag{
-        .Name = "--agent-token",
-        .ValueName = "<TOKEN>",
-        .Help = "Token for --connect-port (default: PLANA_AGENT_TOKEN or the token file the\n"
-                "engine on that port wrote)",
-        .Group = Agent,
-        .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.AgentToken = std::string(Value);
-            return {};
-        },
-    },
-    LaunchFlag{
         .Name = "--rpc",
         .ValueName = "<JSON>",
         .Help = "Run one JSON-RPC request and print its response (repeatable)",
@@ -519,7 +485,7 @@ constexpr std::array<LaunchFlag, 36> LaunchFlagTable = {
             return {};
         },
     },
-};
+});
 
 const LaunchFlag* FindFlag(std::string_view Name) {
     for (const LaunchFlag& Flag : LaunchFlagTable) {
@@ -552,9 +518,6 @@ core::Result<void> ResolveOptions(LaunchOptions& Options) {
         !Options.CapturePath.empty() || !Options.GoldenPath.empty() || !Options.MovieDirectory.empty();
     if (WritesImages) {
         Options.Render = true;
-    }
-    if (Options.ConnectRunning && Options.ConnectPort != 0u) {
-        return core::Fail(core::ErrorCode::Refused, "--connect-running finds the engine itself; drop --connect-port");
     }
     if (Options.FrameRateHz > 0u && Options.Mode != runtime::RuntimeMode::Headless) {
         return core::Fail(
@@ -626,7 +589,7 @@ core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, La
     if (core::Result<void> Resolved = ResolveOptions(Options); !Resolved) {
         return core::Fail(std::move(Resolved).error());
     }
-    // A development window serves agents, so a separately opened one finds it (--connect-running); shipping never does.
+    // A development window serves agents, so one opened apart finds it (scripts/plana_mcp.py); shipping never does.
     if (Build == LaunchBuild::Development && Options.Mode == runtime::RuntimeMode::Window &&
         !Options.AgentPort.has_value()) {
         Options.AgentPort = 0;
