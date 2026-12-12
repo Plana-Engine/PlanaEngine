@@ -6,7 +6,7 @@
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/particles/ParticleSimulation.h"
+#include "plana/particles/ParticleComponents.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -54,7 +54,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::DrawnCamera,
         RenderTuningParams,
         world::DebugDrawParams,
-        particles::ParticleSimulation>,
+        particles::ParticleInstances>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager, RenderExtractor>>;
 
 }  // namespace plana::render_extract

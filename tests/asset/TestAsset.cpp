@@ -1069,6 +1069,36 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     Vfs.Shutdown();
 }
 
+TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_manifest_reasons");
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    CHECK(plana::test::FailureMessage(Assets.ReloadManifest()).find("only once initialized") != std::string::npos);
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+
+    CHECK(
+        plana::test::FailureMessage(Assets.ReloadManifest("cooked/missing.json")) ==
+        "asset manifest 'cooked/missing.json' could not be read"
+    );
+    REQUIRE(Vfs.WriteTextAtomic("cooked/old.json", R"({"schema_version": 1, "assets": {}, "models": {}})"));
+    CHECK(
+        plana::test::FailureMessage(Assets.ReloadManifest("cooked/old.json"))
+            .starts_with("asset manifest 'cooked/old.json' is schema_version 1 (expected ")
+    );
+    REQUIRE(Vfs.WriteTextAtomic("cooked/broken.json", R"({"schema_version": 2, "assets": 3, "models": {}})"));
+    CHECK(
+        plana::test::FailureMessage(Assets.ReloadManifest("cooked/broken.json"))
+            .starts_with("malformed asset manifest 'cooked/broken.json': ")
+    );
+    Assets.Shutdown();
+    Vfs.Shutdown();
+}
+
 TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", "[asset]") {
     plana::test::ScopedTemporaryDirectory Temporary("plana_asset_manifest_test");
     plana::platform::VirtualFileSystem Vfs;

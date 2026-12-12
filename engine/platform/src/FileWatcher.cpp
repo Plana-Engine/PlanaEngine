@@ -1,6 +1,7 @@
 #include "plana/platform/FileWatcher.h"
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 
 #include "plana/core/Json.h"
@@ -50,20 +51,20 @@ FileWatcher::FileWatcher()
 
 FileWatcher::~FileWatcher() = default;
 
-bool FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath) {
+core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view PhysicalPath) {
     if (LogicalPath.empty() || PhysicalPath.empty()) {
-        return false;
+        return core::Fail(core::ErrorCode::Internal, "a watched file needs a logical and a physical path");
     }
 
     std::error_code Ec;
     const std::filesystem::path Target = Utf8ToPath(PhysicalPath);
-    if (!std::filesystem::exists(Target, Ec) || std::filesystem::is_directory(Target, Ec)) {
-        return false;
+    if (!std::filesystem::is_regular_file(Target, Ec)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
     }
 
     std::string InitialContent;
     if (!ReadWholeFile(Target, InitialContent)) {
-        return false;
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", PhysicalPath));
     }
 
     const auto WriteTime = std::filesystem::last_write_time(Target, Ec);
@@ -76,7 +77,7 @@ bool FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view Physi
             Existing.LastWriteTime = WriteTime;
             Existing.LastFileSize = SizeBytes;
             Existing.LastContentHash = Hash;
-            return true;
+            return {};
         }
     }
 
@@ -90,7 +91,7 @@ bool FileWatcher::WatchFile(std::string_view LogicalPath, std::string_view Physi
             .Revision = 0,
         }
     );
-    return true;
+    return {};
 }
 
 void FileWatcher::UnwatchFile(std::string_view LogicalPath) {

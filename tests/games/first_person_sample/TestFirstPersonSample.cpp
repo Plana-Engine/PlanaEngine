@@ -73,7 +73,7 @@ public:
     SampleSession() {
         PreviousConsole = plana::core::Logger::IsConsoleEnabled();
         plana::core::Logger::SetConsoleEnabled(false);
-        Initialized = Engine.Initialize(MakeSampleConfig(Module));
+        Initialized = Engine.Initialize(MakeSampleConfig(Module)).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);

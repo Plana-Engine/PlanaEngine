@@ -57,7 +57,7 @@ public:
         Config.Window.Width = Width;
         Config.Window.Height = Height;
         Config.EnableFrameReadback = FrameReadback;
-        Initialized = Engine.Initialize(Config);
+        Initialized = Engine.Initialize(Config).has_value();
         if (Initialized) {
             test::StepJoinTick(Engine);
             Dispatcher.emplace(Engine);

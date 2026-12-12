@@ -93,7 +93,7 @@ struct CaptureSceneFixture {
         Config.CaptureDirectory = (TemporaryRoot / "captures").generic_string();
         Config.InitialScenePath = "engine://scenes/capture.scene.json";
         Config.DeterministicClock = true;
-        return Engine.Initialize(Config);
+        return Engine.Initialize(Config).has_value();
     }
 
     [[nodiscard]] world::TransformComponent& CameraTransform() {

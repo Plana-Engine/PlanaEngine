@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -46,9 +47,10 @@
 namespace plana::runtime {
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-bool Runtime::RegisterEngineSystems() {
+core::Result<void> Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
-    bool AllAdded = true;
+    // Every module still registers after one fails, so the log lists each failure; the first one is returned.
+    std::optional<core::Error> FirstFailure;
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 
     // Module register functions: each adds its systems (with a stage only) and its engine services. The stage table
@@ -56,7 +58,9 @@ bool Runtime::RegisterEngineSystems() {
     const auto AddModule = [&](const core::Result<void>& Added) {
         if (!Added) {
             PLANA_LOG_ERROR(Runtime, "Engine system registration failed: {}", Added.error().Message);
-            AllAdded = false;
+            if (!FirstFailure) {
+                FirstFailure = Added.error().WithContext("engine system registration");
+            }
         }
     };
     // Services several modules' systems use.
@@ -139,32 +143,28 @@ bool Runtime::RegisterEngineSystems() {
     } else {
         (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     }
-    if (AllAdded && Module != nullptr) {
+    if (!FirstFailure && Module != nullptr) {
         gameplay::GameSystemRegistrar Registrar(
             Self->Systems,
             std::format("{}.", Module->GetName()),
             std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>()
         );
-        if (const core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
-            PLANA_LOG_ERROR(
-                Runtime,
-                "GameModule '{}' failed OnRegisterSystems: {}",
-                Module->GetName(),
-                Registered.error().Message
+        if (core::Result<void> Registered = Module->OnRegisterSystems(Registrar); !Registered) {
+            return core::Fail(
+                std::move(Registered)
+                    .error()
+                    .WithContext(std::format("game module '{}' did not register its systems", Module->GetName()))
             );
-            AllAdded = false;
         }
     }
 
-    if (!AllAdded) {
-        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: a module failed to register its systems");
-        return false;
+    if (FirstFailure) {
+        return core::Fail(std::move(*FirstFailure));
     }
-    if (const core::Result<void> Built = Self->Systems.Build(); !Built) {
-        PLANA_LOG_ERROR(Runtime, "Engine system schedule is invalid: {}", Built.error().Message);
-        return false;
+    if (core::Result<void> Built = Self->Systems.Build(); !Built) {
+        return core::Fail(std::move(Built).error().WithContext("the system schedule is invalid"));
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::runtime
