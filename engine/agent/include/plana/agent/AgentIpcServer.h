@@ -4,6 +4,7 @@
 #include <string>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::runtime {
@@ -37,7 +38,9 @@ public:
     AgentIpcServer(const AgentIpcServer&) = delete;
     AgentIpcServer& operator=(const AgentIpcServer&) = delete;
 
-    [[nodiscard]] bool Start(const AgentIpcServerConfig& Config = {});
+    // Listens on 127.0.0.1 and writes the token file; the error says which step failed. Starting a running server
+    // does nothing.
+    [[nodiscard]] core::Result<void> Start(const AgentIpcServerConfig& Config = {});
     void Stop();
 
     [[nodiscard]] bool IsRunning() const noexcept;

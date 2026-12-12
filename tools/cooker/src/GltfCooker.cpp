@@ -1682,15 +1682,13 @@ bool GltfCookJob::SaveCookedContainer(
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes
 ) {
-    const CookedFileWrite Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
-    if (Write == CookedFileWrite::Failed) {
-        Failure = core::Error{
-            .Code = core::ErrorCode::IoFailed,
-            .Message = "Failed writing cooked file: " + (OutputDirectory / CookedFileName(ContentHash)).generic_string()
-        };
+    const core::Result<CookedFileWrite> Write =
+        WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
+    if (!Write) {
+        Failure = Write.error().WithContext("Failed writing cooked file");
         return false;
     }
-    const bool Skipped = (Write == CookedFileWrite::SkippedUpToDate);
+    const bool Skipped = (*Write == CookedFileWrite::SkippedUpToDate);
     if (Skipped) {
         ++Summary.SkippedUpToDateCount;
     }
@@ -2721,9 +2719,9 @@ bool GltfCookJob::CookSkeletonAndAvatar() {
             const std::string AvatarFileName = FlatPrefix + ".avatar.json";
             const std::filesystem::path AvatarOutPath = OutputDirectory / AvatarFileName;
             const std::string AvatarJsonText = asset::HumanoidAvatarToJsonText(CookedAvatar);
-            if (!WriteFileAtomic(AvatarOutPath, core::TextBytes(AvatarJsonText))) {
-                Failure =
-                    core::Error{.Code = core::ErrorCode::IoFailed, .Message = "Failed writing cooked .avatar.json"};
+            if (core::Result<void> Written = WriteFileAtomic(AvatarOutPath, core::TextBytes(AvatarJsonText));
+                !Written) {
+                Failure = Written.error().WithContext("Failed writing cooked .avatar.json");
                 return false;
             }
             const std::string AvatarLogicalKey = Prefix + "/avatar";
@@ -3114,8 +3112,8 @@ bool GltfCookJob::WriteModelEntryAndManifest() {
     }
     ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
 
-    if (!WriteManifest(ManifestFile, ManifestJson)) {
-        Failure = core::Error{.Code = core::ErrorCode::IoFailed, .Message = "Failed writing asset_manifest.json"};
+    if (core::Result<void> Written = WriteManifest(ManifestFile, ManifestJson); !Written) {
+        Failure = Written.error().WithContext("Failed writing asset_manifest.json");
         return false;
     }
     return true;

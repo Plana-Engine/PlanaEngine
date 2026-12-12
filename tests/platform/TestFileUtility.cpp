@@ -1,0 +1,52 @@
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "TestResult.h"
+#include "TestTemporaryPath.h"
+#include "plana/core/ByteIo.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/platform/Platform.h"
+
+TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_utility_errors");
+    const std::string Text = "text";
+
+    // A folder on the way is a file, so the temporary file cannot be created.
+    std::ofstream(Temporary.Path / "file") << "not a folder";
+    const std::filesystem::path UnderFile = Temporary.Path / "file" / "target.txt";
+    CHECK(
+        plana::test::FailureMessage(plana::platform::WriteFileAtomic(UnderFile, plana::core::TextBytes(Text)))
+            .ends_with("cannot be created")
+    );
+
+    // The target is a folder that holds a file, so the temporary file cannot take its place.
+    const std::filesystem::path Folder = Temporary.Path / "folder";
+    std::filesystem::create_directories(Folder);
+    std::ofstream(Folder / "inside.txt") << "kept";
+    const std::string Message =
+        plana::test::FailureMessage(plana::platform::WriteFileAtomic(Folder, plana::core::TextBytes(Text)));
+    CHECK(Message.starts_with("'" + plana::platform::PathToUtf8(Folder) + "' cannot be replaced: "));
+    CHECK(std::filesystem::is_directory(Folder));
+    CHECK(std::filesystem::exists(Folder / "inside.txt"));
+}
+
+TEST_CASE("A headless platform says why it has no clipboard", "[platform]") {
+    const std::array<plana::u8, 16> Rgba{};
+    plana::platform::Platform Headless;
+    REQUIRE(Headless.Initialize(plana::platform::PlatformConfig{}));
+#if defined(PLANA_HEADLESS_ONLY)
+    CHECK(
+        plana::test::FailureMessage(Headless.CopyImageToClipboard(2, 2, Rgba)) ==
+        "this build has no window or clipboard"
+    );
+#else
+    CHECK(
+        plana::test::FailureMessage(Headless.CopyImageToClipboard(2, 2, Rgba)) ==
+        "the clipboard is reached only in window mode"
+    );
+#endif
+    Headless.Shutdown();
+}

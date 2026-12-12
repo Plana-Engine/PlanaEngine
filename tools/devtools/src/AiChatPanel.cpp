@@ -249,9 +249,12 @@ bool AiChatPanel::StartChat() {
     // A private agent server for the chat, so the AI reaches this engine whether or not --agent-port was given.
     if (IpcServer == nullptr) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(*RuntimePtr);
-        if (!IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0})) {
+        if (const core::Result<void> Started = IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0}); !Started) {
             IpcServer.reset();
-            Chat.AddNote(agent::AiChatEntryKind::Error, "Could not start the agent server the AI connects to");
+            Chat.AddNote(
+                agent::AiChatEntryKind::Error,
+                "Could not start the agent server the AI connects to: " + Started.error().Message
+            );
             return false;
         }
         IpcServer->GetDispatcher().SetUndoJournal(&UndoJournal);

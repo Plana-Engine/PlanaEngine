@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/core/Json.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 
@@ -102,8 +103,8 @@ public:
     [[nodiscard]] bool ConsumeScreenshotKeyPress() noexcept;
 
     // Puts an RGBA8 image on the OS clipboard as a bitmap (Windows CF_DIB) and, when Png is given, as image/png
-    // (other OSes). Window mode only: false in headless or when the OS refuses.
-    [[nodiscard]] bool CopyImageToClipboard(
+    // (other OSes). Window mode only: the error says when it is not, or why the image or the OS refused.
+    [[nodiscard]] core::Result<void> CopyImageToClipboard(
         u32 Width,
         u32 Height,
         std::span<const u8> Rgba8,

@@ -87,7 +87,8 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
         }
     }
 
-    const bool Copied = Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, Png);
+    const core::Result<void> Copied =
+        Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, Png);
     if (Saved) {
         PLANA_LOG_INFO(
             Cli,
@@ -95,7 +96,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
             LogicalPath,
             Image.Width,
             Image.Height,
-            Copied ? ", copied to clipboard" : ", clipboard copy failed",
+            Copied ? ", copied to clipboard" : ", clipboard copy failed: " + Copied.error().Message,
             PhysicalPath
         );
     }

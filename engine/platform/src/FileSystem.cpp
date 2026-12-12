@@ -772,8 +772,8 @@ core::Result<void> VirtualFileSystem::WriteBytesAtomic(
             std::format("'{}' resolves to no writable location", LogicalOrPhysicalPath)
         );
     }
-    if (!WriteFileAtomic(Utf8ToPath(Physical), Bytes)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("atomic write failed for '{}'", Physical));
+    if (core::Result<void> Written = WriteFileAtomic(Utf8ToPath(Physical), Bytes); !Written) {
+        return core::Fail(Written.error().WithContext(std::format("atomic write failed for '{}'", Physical)));
     }
     Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);
     return {};

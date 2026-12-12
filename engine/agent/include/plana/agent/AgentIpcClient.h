@@ -26,13 +26,12 @@ public:
     // Directory searched for `<port>.token`; empty uses GetDefaultAgentTokenDirectory().
     void SetTokenDirectory(std::string Directory);
 
-    // Opens the connection and sends `agent.auth`; false (with GetLastError) when either step fails.
-    [[nodiscard]] bool Connect(u16 Port, std::string_view Host = "127.0.0.1");
+    // Opens the connection and sends `agent.auth`; the error says which step failed (no token is NotFound, a token
+    // the server rejects Refused).
+    [[nodiscard]] core::Result<void> Connect(u16 Port, std::string_view Host = "127.0.0.1");
     // Opens the TCP connection only. The server answers nothing but `agent.auth` on it (protocol tests).
-    [[nodiscard]] bool ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
+    [[nodiscard]] core::Result<void> ConnectUnauthenticated(u16 Port, std::string_view Host = "127.0.0.1");
     void Disconnect();
-
-    [[nodiscard]] const std::string& GetLastError() const noexcept;
 
     [[nodiscard]] bool IsConnected() const noexcept;
 
@@ -45,8 +44,8 @@ public:
     [[nodiscard]] core::Result<core::Json> Call(std::string_view Method, const core::Json& Params);
 
 private:
-    // Sends `agent.auth` on the open connection; disconnects (with GetLastError) when it is not accepted.
-    [[nodiscard]] bool Authenticate(std::string_view Token);
+    // Sends `agent.auth` on the open connection; disconnects when it is not accepted.
+    [[nodiscard]] core::Result<void> Authenticate(std::string_view Token);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

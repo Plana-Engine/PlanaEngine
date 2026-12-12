@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "plana/agent/MaterialOverrides.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Uuid.h"
@@ -89,17 +90,17 @@ std::optional<std::string> ReadWholeFile(const std::string& Path) {
 }
 
 // Puts Path back as it was: the old content, or no file.
-bool RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
+core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
     const std::filesystem::path Physical = platform::Utf8ToPath(Path);
     if (Before.has_value()) {
-        return platform::WriteFileAtomic(
-            Physical,
-            std::span<const u8>(reinterpret_cast<const u8*>(Before->data()), Before->size())
-        );
+        return platform::WriteFileAtomic(Physical, core::TextBytes(*Before));
     }
     std::error_code Error;
     std::filesystem::remove(Physical, Error);
-    return !std::filesystem::exists(Physical, Error);
+    if (std::filesystem::exists(Physical, Error)) {
+        return core::Fail(core::ErrorCode::IoFailed, "it cannot be removed");
+    }
+    return {};
 }
 
 }  // namespace
@@ -451,10 +452,12 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
 
     for (const auto& [Path, Before] : Turn.PrefabFilesBefore) {
-        if (RestoreFile(Path, Before)) {
+        if (const core::Result<void> Restored = RestoreFile(Path, Before); Restored) {
             ++Result.PrefabFilesRestored;
         } else {
-            Result.Problems.push_back(std::format("Prefab file '{}' could not be put back", Path));
+            Result.Problems.push_back(
+                std::format("Prefab file '{}' could not be put back: {}", Path, Restored.error().Message)
+            );
         }
     }
     if (!Turn.PrefabFilesBefore.empty()) {

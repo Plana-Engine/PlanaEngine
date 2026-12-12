@@ -19,6 +19,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
+#include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -191,6 +192,48 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
     RuntimeB.Shutdown();
     std::error_code Ec;
     std::filesystem::remove_all(TokenDirectory, Ec);
+}
+
+TEST_CASE("AgentIpcServer and AgentIpcClient say why they cannot start or connect", "[agent][ipc]") {
+    plana::agent::AgentIpcClient Client;
+    CHECK(plana::test::FailureMessage(Client.Connect(0)) == "port 0 is not a valid agent port");
+    CHECK(plana::test::FailureMessage(Client.Connect(4000, "not-an-ip")) == "'not-an-ip' is not an IPv4 address");
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "ipc-errors";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    plana::test::ScopedTemporaryDirectory Tokens("plana_agent_tokens_errors");
+
+    plana::agent::AgentIpcServer Server(Engine);
+    REQUIRE(Server.Start({.Port = 0, .TokenDirectory = (Tokens.Path / "server").string()}));
+    const plana::u16 Port = Server.GetBoundPort();
+    CHECK(Server.Start().has_value());
+
+    plana::agent::AgentIpcServer SamePort(Engine);
+    CHECK(
+        plana::test::FailureMessage(SamePort.Start({.Port = Port, .WriteTokenFile = false}))
+            .ends_with("cannot be bound (another process may hold it)")
+    );
+
+    // A directory where the token file should go is a file, so the file cannot be written.
+    std::ofstream(Tokens.Path / "blocked") << "not a directory";
+    plana::agent::AgentIpcServer Blocked(Engine);
+    CHECK(
+        plana::test::FailureMessage(Blocked.Start({.Port = 0, .TokenDirectory = (Tokens.Path / "blocked").string()}))
+            .ends_with("cannot be written")
+    );
+
+    Client.SetTokenDirectory((Tokens.Path / "empty").string());
+    CHECK(
+        plana::test::FailureMessage(Client.Connect(Port)).starts_with(std::format("no agent token for port {}", Port))
+    );
+
+    Server.Stop();
+    CHECK(plana::test::FailureMessage(Client.Connect(Port)) == std::format("could not connect to 127.0.0.1:{}", Port));
+    Engine.Shutdown();
 }
 
 TEST_CASE("MCP stdio stream framing (NDJSON & Content-Length) and tools/list schema", "[agent][mcp]") {
@@ -862,8 +905,9 @@ TEST_CASE("Agent IPC requires the connection token and drops HTTP requests", "[a
     {
         plana::agent::AgentIpcClient Wrong;
         Wrong.SetAuthToken(std::string(64, 'f'));
-        REQUIRE_FALSE(Wrong.Connect(Port));
-        REQUIRE(Wrong.GetLastError().find("rejected") != std::string::npos);
+        const plana::core::Result<void> Rejected = Wrong.Connect(Port);
+        REQUIRE_FALSE(Rejected);
+        REQUIRE(Rejected.error().Message.find("rejected") != std::string::npos);
     }
 
     // 3. An RPC sent before agent.auth is answered with an auth error and the connection is closed.

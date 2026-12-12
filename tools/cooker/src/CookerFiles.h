@@ -44,11 +44,10 @@ using platform::WriteFileAtomic;
 enum class CookedFileWrite : u8 {
     Written,
     SkippedUpToDate,  // a file of the same size is already there and Force is off
-    Failed,
 };
 
 // Writes ContainerBytes to OutputDirectory/CookedFileName(ContentHash).
-[[nodiscard]] CookedFileWrite WriteCookedFile(
+[[nodiscard]] core::Result<CookedFileWrite> WriteCookedFile(
     const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes,
@@ -66,7 +65,7 @@ enum class CookedFileWrite : u8 {
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
 // Writes the manifest as canonical JSON (atomic).
-[[nodiscard]] bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
+[[nodiscard]] core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
 
 struct CookedFile {
     bool SkippedUpToDate = false;

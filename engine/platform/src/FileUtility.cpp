@@ -1,6 +1,7 @@
 #include "plana/platform/FileUtility.h"
 
 #include <atomic>
+#include <format>
 #include <fstream>
 
 namespace plana::platform {
@@ -21,7 +22,7 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
     return {reinterpret_cast<const char*>(U8String.data()), U8String.size()};
 }
 
-bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
     std::error_code Ec;
     if (TargetPath.has_parent_path()) {
         std::filesystem::create_directories(TargetPath.parent_path(), Ec);
@@ -33,7 +34,10 @@ bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8
     {
         std::ofstream Out(TemporaryPath, std::ios::binary | std::ios::trunc);
         if (!Out.is_open()) {
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("'{}' cannot be created", PathToUtf8(TemporaryPath))
+            );
         }
         if (!Bytes.empty()) {
             Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
@@ -42,7 +46,10 @@ bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8
         if (!Out.good()) {
             Out.close();
             std::filesystem::remove(TemporaryPath, Ec);
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("'{}' could not be written", PathToUtf8(TemporaryPath))
+            );
         }
     }
 
@@ -52,11 +59,15 @@ bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8
         Ec.clear();
         std::filesystem::rename(TemporaryPath, TargetPath, Ec);
         if (Ec) {
+            const std::string Reason = Ec.message();
             std::filesystem::remove(TemporaryPath, Ec);
-            return false;
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("'{}' cannot be replaced: {}", PathToUtf8(TargetPath), Reason)
+            );
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace plana::platform
