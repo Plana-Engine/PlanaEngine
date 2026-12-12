@@ -86,8 +86,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
         World.AddOrReplace<world::TransformComponent>(MpfbEntity);
         World.AddOrReplace<world::MeshComponent>(MpfbEntity);
         auto& MpfbMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(MpfbEntity);
-        MpfbMesh.SkeletonAssetPath = "engine://models/mpfb2_human/skeleton";
-        MpfbMesh.AvatarAssetPath = "engine://models/mpfb2_human/avatar";
+        MpfbMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+        MpfbMesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
         World.AddOrReplace<anim::AnimatorComponent>(MpfbEntity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(MpfbEntity).Profile = "default";
     }
@@ -95,10 +95,11 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const world::EntityId VroidEntity = World.Spawn("VroidHeroineRetargeted");
     {
         World.AddOrReplace<world::TransformComponent>(VroidEntity);
-        World.AddOrReplace<world::MeshComponent>(VroidEntity).MeshAssetPath = "engine://models/vroid_sample_a";
+        World.AddOrReplace<world::MeshComponent>(VroidEntity).MeshAssetPath =
+            core::MeshPath("engine://models/vroid_sample_a");
         auto& VroidMesh = World.AddOrReplace<anim::SkinnedMeshComponent>(VroidEntity);
-        VroidMesh.SkeletonAssetPath = "engine://models/vroid_sample_a/skeleton";
-        VroidMesh.AvatarAssetPath = "engine://models/vroid_sample_a/avatar";
+        VroidMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+        VroidMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
         World.AddOrReplace<anim::AnimatorComponent>(VroidEntity);
         World.AddOrReplace<anim::AnimationGraphPlayerComponent>(VroidEntity).Profile = "default";
     }
@@ -379,10 +380,11 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = TargetSkeletonPath;
-        Mesh.AvatarAssetPath = AvatarPath;
+        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
+        Mesh.AvatarAssetPath = core::AvatarPath(AvatarPath);
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
-        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = ClipPath;
+        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
+            core::AnimationClipPath(ClipPath);
         return Entity;
     };
     const auto HipsRotation = [](const world::World& World, world::EntityId Entity) {
@@ -630,13 +632,13 @@ TEST_CASE(
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
         WorldRef.AddOrReplace<world::MeshComponent>(TurnEntity);
         auto& TurnSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(TurnEntity);
-        TurnSkeleton.SkeletonAssetPath = "engine://test_scaled_rig/skeleton";
-        TurnSkeleton.AvatarAssetPath = "engine://test_scaled_rig/avatar";
+        TurnSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_scaled_rig/skeleton");
+        TurnSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_scaled_rig/avatar");
         WorldRef.AddOrReplace<anim::AnimatorComponent>(TurnEntity).EnableRootMotion = true;
         WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
             TurnEntity,
             anim::AnimationClipPlayerComponent{
-                .ClipAssetPath = "engine://test_scaled_rig/anim_Turn90",
+                .ClipAssetPath = core::AnimationClipPath("engine://test_scaled_rig/anim_Turn90"),
                 .Looping = false
             }
         );
@@ -762,13 +764,13 @@ TEST_CASE(
         WorldRef.AddOrReplace<world::TransformComponent>(WalkEntity).Position = StartPosition;
         WorldRef.AddOrReplace<world::MeshComponent>(WalkEntity);
         auto& WalkSkeleton = WorldRef.AddOrReplace<anim::SkinnedMeshComponent>(WalkEntity);
-        WalkSkeleton.SkeletonAssetPath = "engine://test_turn_walk_rig/skeleton";
-        WalkSkeleton.AvatarAssetPath = "engine://test_turn_walk_rig/avatar";
+        WalkSkeleton.SkeletonAssetPath = core::SkeletonPath("engine://test_turn_walk_rig/skeleton");
+        WalkSkeleton.AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar");
         WorldRef.AddOrReplace<anim::AnimatorComponent>(WalkEntity).EnableRootMotion = true;
         WorldRef.AddOrReplace<anim::AnimationClipPlayerComponent>(
             WalkEntity,
             anim::AnimationClipPlayerComponent{
-                .ClipAssetPath = "engine://test_turn_walk_rig/anim_TurnThenWalk",
+                .ClipAssetPath = core::AnimationClipPath("engine://test_turn_walk_rig/anim_TurnThenWalk"),
                 .Looping = false
             }
         );
@@ -797,7 +799,7 @@ TEST_CASE(
         auto* SwapAnimation = WorldRef.TryGet<anim::AnimatorComponent>(WalkEntity);
         REQUIRE(SwapSkeleton != nullptr);
         REQUIRE(SwapAnimation != nullptr);
-        SwapSkeleton->AvatarAssetPath = "engine://test_turn_walk_rig/avatar_turned";
+        SwapSkeleton->AvatarAssetPath = core::AvatarPath("engine://test_turn_walk_rig/avatar_turned");
         WorldRef.GetOrAdd<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, WalkEntity).CurrentTimeSec = 0.0f;
         const core::WorldPosition64 SwapStartPosition = WalkTransform->Position;
 
@@ -1061,10 +1063,11 @@ TEST_CASE(
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<world::MeshComponent>(Entity);
         auto& Mesh = World.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-        Mesh.SkeletonAssetPath = TargetSkeletonPath;
-        Mesh.AvatarAssetPath = "engine://test_mmd_retarget/target_avatar";
+        Mesh.SkeletonAssetPath = core::SkeletonPath(TargetSkeletonPath);
+        Mesh.AvatarAssetPath = core::AvatarPath("engine://test_mmd_retarget/target_avatar");
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
-        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath = ClipPath;
+        World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
+            core::AnimationClipPath(ClipPath);
         Engine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
         const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(Matrices.size() == Target.Joints.size());

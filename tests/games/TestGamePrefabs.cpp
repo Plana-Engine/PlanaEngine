@@ -28,7 +28,7 @@ namespace {
     }
     for (const auto& Entry : std::filesystem::recursive_directory_iterator(Folder)) {
         const std::string Relative = std::filesystem::relative(Entry.path(), Folder).generic_string();
-        if (Entry.is_regular_file() && Relative.ends_with(plana::world::PrefabFileSuffix)) {
+        if (Entry.is_regular_file() && Relative.ends_with(plana::core::PrefabFileSuffix)) {
             Paths.push_back(std::format("{}prefabs/{}", Prefix, Relative));
         }
     }
@@ -58,7 +58,7 @@ std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, 
     All.insert(All.end(), EnginePaths.begin(), EnginePaths.end());
     for (const std::string& Path : All) {
         CAPTURE(Path);
-        const auto Read = plana::world::ReadPrefabFile(Components, Vfs, plana::world::PrefabPath(Path));
+        const auto Read = plana::world::ReadPrefabFile(Components, Vfs, plana::core::PrefabPath(Path));
         CHECK(Read);
         if (!Read) {
             CAPTURE(Read.error().Message);

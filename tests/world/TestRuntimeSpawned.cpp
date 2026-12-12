@@ -121,7 +121,7 @@ TEST_CASE("Commands.SpawnPrefab marks every entity of the instance spawned at ru
     ComponentWorld Components;
     world::World& World = Components.World;
     World.GetPrefabs().SetFileSystem(&Vfs);
-    const world::EntityRef Ball = World.GetCommands().SpawnPrefab(world::PrefabPath("game://prefabs/ball.prefab.json"));
+    const world::EntityRef Ball = World.GetCommands().SpawnPrefab(core::PrefabPath("game://prefabs/ball.prefab.json"));
     World.ApplyCommands();
     REQUIRE(World.Resolve(Ball).IsValid());
     CHECK(World.IsSpawnedAtRuntime(World.Resolve(Ball)));

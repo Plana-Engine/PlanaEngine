@@ -75,8 +75,8 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     HashCombinePod(Hash, Collider.LocalRotation);
     HashCombinePod(Hash, Collider.Surface);
     HashCombinePod(Hash, WorldScale);
-    if (!Collider.MeshAssetPath.empty()) {
-        HashCombineBytes(Hash, Collider.MeshAssetPath.data(), Collider.MeshAssetPath.size());
+    if (Collider.MeshAssetPath.IsSet()) {
+        HashCombineBytes(Hash, Collider.MeshAssetPath.GetPath().data(), Collider.MeshAssetPath.GetPath().size());
     }
     return Hash;
 }
@@ -211,16 +211,16 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     bool& OutMeshLoaded
 ) {
     ColliderMeshGeometry Geometry;
-    OutMeshLoaded = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath, Geometry);
+    OutMeshLoaded = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath.GetPath(), Geometry);
     if (!OutMeshLoaded) {
-        WarnColliderOnce(Sim, Collider.MeshAssetPath, "could not be loaded; using a box collider");
+        WarnColliderOnce(Sim, Collider.MeshAssetPath.GetPath(), "could not be loaded; using a box collider");
         return {};
     }
     const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
     if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
         WarnColliderOnce(
             Sim,
-            Collider.MeshAssetPath,
+            Collider.MeshAssetPath.GetPath(),
             "is a StaticTriangleMesh on a moving body; using its convex hull"
         );
     }
@@ -251,7 +251,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         if (SkippedTriangles > 0u) {
             WarnColliderOnce(
                 Sim,
-                Collider.MeshAssetPath,
+                Collider.MeshAssetPath.GetPath(),
                 std::format("has {} triangles with out-of-range indices (skipped)", SkippedTriangles)
             );
         }
@@ -262,7 +262,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         if (!Result.IsValid()) {
             WarnColliderOnce(
                 Sim,
-                Collider.MeshAssetPath,
+                Collider.MeshAssetPath.GetPath(),
                 std::format("failed as a triangle mesh ({}); using a box collider", Result.GetError().c_str())
             );
             return {};
@@ -284,7 +284,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     if (!Result.IsValid()) {
         WarnColliderOnce(
             Sim,
-            Collider.MeshAssetPath,
+            Collider.MeshAssetPath.GetPath(),
             std::format("failed as a convex hull ({}); using a box collider", Result.GetError().c_str())
         );
         return {};
@@ -352,7 +352,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             bool MeshLoaded = false;
             BaseShape = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr, MeshLoaded);
             // A mesh that did not load is tried again on the next tick (it may not be cooked yet).
-            if (!MeshLoaded && !Collider.MeshAssetPath.empty() && OutUsedMeshAsset != nullptr) {
+            if (!MeshLoaded && Collider.MeshAssetPath.IsSet() && OutUsedMeshAsset != nullptr) {
                 *OutUsedMeshAsset = false;
             }
             break;

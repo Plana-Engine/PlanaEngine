@@ -62,10 +62,10 @@ private:
     };
 
     void Refresh();
-    void SpawnAtViewportPoint(const world::PrefabPath& Prefab, f32 NdcX, f32 NdcY);
+    void SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY);
     // Loads ready PNGs and keeps one render process going for the next missing thumbnail.
     void UpdateThumbnails();
-    void StartThumbnailRender(const world::PrefabPath& Prefab, Thumbnail& Entry);
+    void StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry);
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);
     void ReleaseThumbnail(Thumbnail& Entry);
 
@@ -73,7 +73,7 @@ private:
     rhi::SamplerHandle ThumbnailSampler{};
     std::string ThumbnailRendererPath;
     std::unique_ptr<agent::AgentDispatcher> Dispatcher;
-    std::vector<world::PrefabPath> Prefabs;
+    std::vector<core::PrefabPath> Prefabs;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;
     std::string RenderingPrefab;

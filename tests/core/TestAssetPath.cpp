@@ -1,0 +1,59 @@
+// core::AssetPath: one path type per kind of content, read from data only in the form of its kind.
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <set>
+#include <string>
+#include <string_view>
+
+#include "TestResult.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
+
+namespace {
+
+using namespace plana;
+using Catch::Matchers::ContainsSubstring;
+
+}  // namespace
+
+TEST_CASE("A content path names its content root", "[core][asset_path]") {
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Mesh, "engine://models/box/mesh_0").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sound, "game://music/theme.ogg").empty());
+    CHECK_THAT(
+        core::CheckAssetPathForm(core::AssetPathKind::Texture, "textures/odd.png"),
+        ContainsSubstring("is not a texture path")
+    );
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "game://").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://textures\\odd.png").empty());
+}
+
+TEST_CASE("Every content path kind has its own words", "[core][asset_path]") {
+    std::set<std::string_view> Names;
+    for (const core::AssetPathKind Kind : core::EnumValues<core::AssetPathKind>) {
+        const std::string_view Name = core::DescribeAssetPathKind(Kind);
+        CHECK_FALSE(Name.empty());
+        CHECK(Names.insert(Name).second);
+    }
+    CHECK(Names.size() == core::EnumValues<core::AssetPathKind>.size());
+}
+
+TEST_CASE("A content path field reads only a path of its kind", "[core][asset_path]") {
+    using Codec = core::FieldCodec<core::AnimationClipPath>;
+    const core::Result<core::AnimationClipPath> Read = Codec::FromJson(core::Json("engine://motions/walk"));
+    REQUIRE(Read);
+    CHECK(Read->GetPath() == "engine://motions/walk");
+    CHECK(Codec::ToJson(*Read) == core::Json("engine://motions/walk"));
+
+    const core::Result<core::AnimationClipPath> None = Codec::FromJson(core::Json(""));
+    REQUIRE(None);
+    CHECK_FALSE(None->IsSet());
+
+    CHECK(test::FailureMessage(Codec::FromJson(core::Json(3))) == "expected an animation clip path string");
+    CHECK_THAT(
+        test::FailureMessage(Codec::FromJson(core::Json("motions/walk"))),
+        ContainsSubstring("is not an animation clip path")
+    );
+}

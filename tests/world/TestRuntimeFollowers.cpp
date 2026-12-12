@@ -153,7 +153,7 @@ TEST_CASE("A spawned prefab has its runtime components before the first tick", "
     LensPairWorld Pair;
     world::World& World = Pair.World;
     World.GetPrefabs().SetFileSystem(&Vfs);
-    const world::EntityRef Lens = World.GetCommands().SpawnPrefab(world::PrefabPath("game://prefabs/lens.prefab.json"));
+    const world::EntityRef Lens = World.GetCommands().SpawnPrefab(core::PrefabPath("game://prefabs/lens.prefab.json"));
     World.ApplyCommands();
     REQUIRE(World.Resolve(Lens).IsValid());
     CHECK(HasFocus(World, World.Resolve(Lens)));

@@ -187,7 +187,7 @@ TEST_CASE(
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(MakeConfig(false)));
     (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test/long_stage_timeline", MakeLongClip());
-    GetTimeline(Engine).ClipPath = "engine://test/long_stage_timeline";
+    GetTimeline(Engine).ClipPath = core::AnimationClipPath("engine://test/long_stage_timeline");
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
 
     // 14,401 ticks: the first anchors at time 0, then 14,400 ticks are exactly 240 s of audio clock.
