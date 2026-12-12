@@ -149,12 +149,14 @@ PaudioSource::~PaudioSource() {
 }
 
 core::Result<void> InitializePaudioSource(std::vector<u8> ContainerBytes, PaudioSource& OutSource) {
-    asset::AssetContainerHeader Header{};
-    std::vector<asset::AssetChunkEntry> Chunks;
-    if (!asset::ParseAssetContainerDirectory(ContainerBytes, Header, Chunks) ||
-        Header.Kind != asset::AssetKind::Audio) {
+    const core::Result<asset::AssetContainerDirectory> Directory = asset::ParseAssetContainerDirectory(ContainerBytes);
+    if (!Directory) {
+        return core::Fail(Directory.error().WithContext("not a .paudio container"));
+    }
+    if (Directory->Header.Kind != asset::AssetKind::Audio) {
         return core::Fail(core::ErrorCode::InvalidData, "not a .paudio container");
     }
+    const std::vector<asset::AssetChunkEntry>& Chunks = Directory->Chunks;
     const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioHeader);
     const asset::AssetChunkEntry* const PacketChunk = asset::FindChunkEntry(Chunks, asset::ChunkAudioPackets);
     const std::optional<asset::AudioHeaderBinaryDescription> ReadHeader = HeaderChunk == nullptr

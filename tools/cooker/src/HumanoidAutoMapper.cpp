@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "plana/core/AsciiText.h"
@@ -68,15 +70,31 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
 
 }  // namespace
 
-bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, core::Json& OutJson) {
-    OutJson = core::Json::MakeObject();
+namespace {
+
+// Text as a JSON object, or why it is not one.
+core::Result<core::Json> ParseGltfJsonObject(std::string_view Text) {
+    std::string ParseError;
+    std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+    if (!Parsed) {
+        return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON does not parse: " + ParseError);
+    }
+    if (!Parsed->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON is not an object");
+    }
+    return std::move(*Parsed);
+}
+
+}  // namespace
+
+core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath) {
     std::ifstream In(FilePath, std::ios::binary | std::ios::ate);
     if (!In.is_open()) {
-        return false;
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' cannot be opened", FilePath.string()));
     }
     const std::streamsize FileLength = In.tellg();
     if (FileLength <= 0) {
-        return false;
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is empty", FilePath.string()));
     }
     In.seekg(0, std::ios::beg);
 
@@ -85,27 +103,21 @@ bool ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath, core::Jso
         In.read(reinterpret_cast<char*>(GlbHdr.data()), sizeof(GlbHdr));
         if (In.good() && GlbHdr[0] == 0x46546C67u && GlbHdr[1] == 2u && GlbHdr[4] == 0x4E4F534Au) {
             const u32 JsonChunkBytes = GlbHdr[3];
-            if (static_cast<u64>(JsonChunkBytes) + 20u <= static_cast<u64>(FileLength)) {
-                std::string JsonString(JsonChunkBytes, '\0');
-                In.read(JsonString.data(), static_cast<std::streamsize>(JsonChunkBytes));
-                if (!In) {
-                    return false;
-                }
-                OutJson = core::Json::Parse(JsonString).value_or(core::Json());
-                return OutJson.IsObject();
+            std::string JsonString(JsonChunkBytes, '\0');
+            if (static_cast<u64>(JsonChunkBytes) + 20u > static_cast<u64>(FileLength) ||
+                !In.read(JsonString.data(), static_cast<std::streamsize>(JsonChunkBytes))) {
+                return core::Fail(core::ErrorCode::InvalidData, "the GLB JSON chunk runs past the end of the file");
             }
-            return false;
+            return ParseGltfJsonObject(JsonString);
         }
         In.seekg(0, std::ios::beg);
     }
 
     std::string Text(static_cast<usize>(FileLength), '\0');
-    In.read(Text.data(), FileLength);
-    if (!In) {
-        return false;
+    if (!In.read(Text.data(), FileLength)) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", FilePath.string()));
     }
-    OutJson = core::Json::Parse(Text).value_or(core::Json());
-    return OutJson.IsObject();
+    return ParseGltfJsonObject(Text);
 }
 
 namespace {

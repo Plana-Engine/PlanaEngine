@@ -1047,15 +1047,13 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
         );
     }
 
-    if (!asset::SerializeAssetContainer(
-            asset::AssetKind::Mesh,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for mesh");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Mesh, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("mesh container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
 
     return Result;
 }
@@ -1088,15 +1086,13 @@ core::Result<CookedMaterial> CookMaterialData(const asset::MaterialAssetData& Ma
         },
     }};
 
-    if (!asset::SerializeAssetContainer(
-            asset::AssetKind::Material,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for material");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Material, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("material container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
 
     return Result;
 }
@@ -1168,15 +1164,13 @@ core::Result<CookedSkeleton> CookSkeletonData(const asset::SkeletonAssetData& Sk
         );
     }
 
-    if (!asset::SerializeAssetContainer(
-            asset::AssetKind::Skeleton,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for skeleton");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Skeleton, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("skeleton container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
     return Result;
 }
 
@@ -1258,15 +1252,13 @@ core::Result<CookedAnimation> CookAnimationData(
         }
     );
 
-    if (!asset::SerializeAssetContainer(
-            asset::AssetKind::Animation,
-            SourceHash,
-            Chunks,
-            Result.ContainerBytes,
-            &Result.ContentHash
-        )) {
-        return core::Fail(core::ErrorCode::Internal, "SerializeAssetContainer failed for animation");
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(asset::AssetKind::Animation, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("animation container"));
     }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
     return Result;
 }
 
@@ -3169,10 +3161,12 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
-    core::Json RawGltfJson = core::Json::MakeObject();
-    (void)ExtractRawGltfJsonFromFile(GltfPath, RawGltfJson);
+    core::Result<core::Json> RawGltfJson = ExtractRawGltfJsonFromFile(GltfPath);
+    if (!RawGltfJson) {
+        return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));
+    }
 
-    GltfCookJob Job(Gltf, std::move(RawGltfJson), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
+    GltfCookJob Job(Gltf, std::move(RawGltfJson).value(), GltfPath, BaseDirectory, OutputDirectory, Options, Summary);
     if (!Job.Run()) {
         return core::Fail(Job.TakeFailure());
     }
