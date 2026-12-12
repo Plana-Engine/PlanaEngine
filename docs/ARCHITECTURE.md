@@ -399,7 +399,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   엔진이 정하는 World 리소스도 같은 열쇠를 답니다(`using WriteKey = ...;`): 시계(`FixedTime`, `FrameTime`)와 런타임이 넘기는 입력(`gameplay::DrawnCameraInput`)은 어느 시스템도 쓰지 못하고, `ActiveCamera`는 `world.select_active_camera`, `DrawnCamera`는 `gameplay.drawn_camera`만 씁니다.
   값 하나에 쓰는 쪽이 하나여야 되감기·리플레이·복제가 "누가 이 값을 바꿨나"를 따지지 않고, 다른 모듈은 요청으로만 그 값을 움직입니다.
   어느 모듈이 계산할지는 한 질문으로 정합니다: **이 값을 그리기 말고 다른 쪽(게임 규칙, DevTools·에이전트 조회, 네트워크, 리플레이, 다른 렌더러)도 알아야 하나?** 그렇다면 주인 모듈의 시스템이 계산해 자기 컴포넌트·리소스에 둡니다(그릴 카메라는 `gameplay.drawn_camera`, 래그돌이 넓히는 컬링 반경은 `physics::RagdollRuntimeComponent::GetDrawBoundsRadiusM`).
-  `render_extract`에는 그리기만을 위한 변환(틱 사이 보간, 거르기, GPU 형식으로 바꾸기)만 둡니다.
+  `render_extract`에는 그리기만을 위한 변환(틱 사이 보간, 거르기, GPU 형식으로 바꾸기)만 둡니다: 기능 모듈에서는 데이터 헤더(`*Component.h`, `*Components.h`; 화면에만 쓰이는 파티클은 `ParticleSimulation.h`)만 include하므로 그 모듈의 시스템·서비스·도우미를 부를 수 없고, 필요한 값은 주인이 계산해 둡니다(`cmake/CheckArchitecture.cmake`).
   플레이어 입력을 캐릭터에 넣는 일은 게임 코드이고(엔진 도우미 `gameplay::ApplyPlayerCharacterInput`을 게임이 자기 시스템으로 등록), 캐릭터 물리는 이동 방향·속도·숙이기만 받으므로 AI와 네트워크가 같은 입구로 캐릭터를 움직입니다.
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 전체 상태(모은 열쇠 수, 추적자 경계 단계, 현재 목표)는 게임 리소스(`world::GameResource`)에 둡니다.
   게임 모듈이 `OnRegisterComponents`에서 `gameplay::GameComponentRegistrar::RegisterGameResource`로 등록하고, 게임 시스템은 컴포넌트처럼 뷰의 `Reads`/`Writes`에 적고 `GetResource`로 읽고 씁니다.
