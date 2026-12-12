@@ -20,6 +20,8 @@ class PhysicsWorld;
 //   physics.step (Physics): Jolt advances one tick; contacts become CollisionMessages (PhysicsWorld::Step).
 //   physics.sync_to_world (TransformSync): where the step left bodies, characters and ragdolls goes back into their
 //   Transform and runtime components (PhysicsWorld::SyncToWorld).
+//   physics.debug_draw (Extract): colliders, contacts, velocities and constraints as debug lines, as
+//   world::DebugDrawParams turns them on (PhysicsWorld::EmitDebugDraw).
 // Puts Physics in TargetWorld as an engine service; Physics must outlive TargetWorld's use of it.
 [[nodiscard]] core::Result<void> AddPhysicsSystems(
     world::SystemScheduler& Systems,

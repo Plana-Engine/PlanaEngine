@@ -9,8 +9,10 @@
 //   a per-frame stage may not add components (render_extract.camera_focus updates it every rendered frame).
 //   render_extract.camera_focus (FrameUpdate): advances every DepthOfFieldRuntimeComponent's smoothed focus distance
 //   once per rendered frame (a camera cut snaps it).
-//   render_extract.extract (Extract, last): the scene of this frame to the renderer; without a renderer only the
-//   debug draw ages.
+//   render_extract.view (Extract, first): the active camera and where this frame draws it (FrameViewState), and where
+//   the debug systems after it see from (world::DebugDrawBuffer::GetViewOrigin).
+//   render_extract.extract (Extract, last): the scene of this frame to the renderer, with the debug lines the Extract
+//   debug systems queued (world::DebugDrawParams); without a renderer only the debug draw ages.
 
 #include <memory>
 #include <optional>
@@ -64,6 +66,18 @@ struct RenderExtractOptions {
     // Draw transforms and the camera blended between the previous and the latest tick by FrameTime::
     // InterpolationAlpha (the per-frame extraction). Off: the latest tick as is (captures, thumbnails).
     bool InterpolateBetweenTicks = false;
+};
+
+// The active camera and where the frame draws it, as render_extract.view resolved them for render_extract.extract.
+struct FrameViewState {
+    // FrameTime::InterpolationAlpha for the per-frame extraction, 1 (the latest tick as is) for a capture.
+    f64 InterpolationAlpha = 1.0;
+    world::EntityId CameraEntity{};
+    // Where the active camera is drawn; nullopt without one.
+    std::optional<world::GlobalTransformComponent> DrawnGameCamera;
+    // The camera is drawn away from its blend between ticks (a rig's look turned ahead of the ticks): its ChildOf
+    // descendants hang on it as drawn.
+    bool CameraDrawnAhead = false;
 };
 
 // The runtime's settings the extraction reads, fixed once the runtime is initialized (from RuntimeConfig).
@@ -147,6 +161,8 @@ public:
         CapturedScene = std::move(Scene);
     }
 
+    // Written by render_extract.view, read by render_extract.extract in the same Extract stage run.
+    FrameViewState FrameView;
     // Previous presented frame's transforms / palettes / morph weights for TAA motion vectors.
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;

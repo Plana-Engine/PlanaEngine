@@ -33,6 +33,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/world/ActiveCamera.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 
@@ -41,6 +42,7 @@ namespace plana::runtime {
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
     TargetWorld.RegisterTuning<platform::InputBindingsParams>();
+    TargetWorld.RegisterTuning<world::DebugDrawParams>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
