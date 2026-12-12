@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::platform {
@@ -18,7 +19,7 @@ namespace plana::platform {
 [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
 
 // Writes through a temporary file next to TargetPath and a rename, so readers never see a partial file. Creates the
-// parent folders. False on any failure (the temporary file is removed).
-[[nodiscard]] bool WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
+// parent folders. The error (IoFailed) says which step failed; the temporary file is removed then.
+[[nodiscard]] core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
 
 }  // namespace plana::platform

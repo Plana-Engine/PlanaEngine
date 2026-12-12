@@ -43,7 +43,7 @@ std::string CookedFileName(const core::Uuid& ContentHash) {
     return ContentHash.ToString() + ".passet";
 }
 
-CookedFileWrite WriteCookedFile(
+core::Result<CookedFileWrite> WriteCookedFile(
     const std::filesystem::path& OutputDirectory,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes,
@@ -55,7 +55,10 @@ CookedFileWrite WriteCookedFile(
         std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
         return CookedFileWrite::SkippedUpToDate;
     }
-    return WriteFileAtomic(PhysicalOut, ContainerBytes) ? CookedFileWrite::Written : CookedFileWrite::Failed;
+    if (core::Result<void> Written = WriteFileAtomic(PhysicalOut, ContainerBytes); !Written) {
+        return core::Fail(Written.error());
+    }
+    return CookedFileWrite::Written;
 }
 
 std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirectory) {
@@ -103,7 +106,7 @@ core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Ki
     };
 }
 
-bool WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
+core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
     const std::string Text = core::ToCanonicalJsonText(Manifest);
     return WriteFileAtomic(ManifestFile, core::TextBytes(Text));
 }
@@ -117,22 +120,19 @@ core::Result<CookedFile> WriteCookedAsset(
     bool Force
 ) {
     CookedFile Result{};
-    const CookedFileWrite Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Force);
-    if (Write == CookedFileWrite::Failed) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            "failed writing cooked file: " + PathToUtf8(OutputDirectory / CookedFileName(ContentHash))
-        );
+    const core::Result<CookedFileWrite> Write = WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Force);
+    if (!Write) {
+        return core::Fail(Write.error().WithContext("failed writing cooked file"));
     }
-    Result.SkippedUpToDate = (Write == CookedFileWrite::SkippedUpToDate);
+    Result.SkippedUpToDate = (*Write == CookedFileWrite::SkippedUpToDate);
     Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
 
     const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
     Result.ManifestPath = PathToUtf8(ManifestFile);
     core::Json Manifest = LoadManifest(ManifestFile);
     Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
-    if (!WriteManifest(ManifestFile, Manifest)) {
-        return core::Fail(core::ErrorCode::IoFailed, "failed writing manifest: " + Result.ManifestPath);
+    if (core::Result<void> Written = WriteManifest(ManifestFile, Manifest); !Written) {
+        return core::Fail(Written.error().WithContext("failed writing manifest"));
     }
     return Result;
 }
