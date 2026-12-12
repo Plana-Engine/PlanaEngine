@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -598,6 +599,86 @@ TEST_CASE("plana::devtools AI chat connects as soon as DevTools opens", "[devtoo
         (void)plana::test::SaveTestImage("devtools_ai_chat_connected", Capture);
         Session.Shutdown();
     }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+namespace {
+
+// Writes the conversation an earlier DevTools run saved in StateDirectory.
+void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_view SessionId) {
+    std::ofstream(StateDirectory / "session.json")
+        << plana::core::ToCompactJsonText(plana::core::Json{{"agent", "claude"}, {"session_id", SessionId}});
+}
+
+[[nodiscard]] std::string ReadSavedAiChatSessionId(const std::filesystem::path& StateDirectory) {
+    std::ifstream Stream(StateDirectory / "session.json");
+    const std::string Text((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
+    return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("session_id");
+}
+
+// Opens DevTools with the AI chat connecting at start, waits for the conversation and returns its saved id.
+[[nodiscard]] std::string ConnectAiChatAndReadSessionId(
+    plana::runtime::Runtime& Engine,
+    const std::filesystem::path& StateDirectory
+) {
+    plana::devtools::DevToolsConfig ToolsConfig{};
+    ToolsConfig.ConnectAiChatAtStart = true;
+    ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+    plana::devtools::DevToolsSession Session;
+    REQUIRE(Session.Initialize(Engine, ToolsConfig));
+    bool Connected = false;
+    for (plana::i32 Attempt = 0; Attempt < 300 && !Connected; ++Attempt) {
+        REQUIRE(Engine.StepFrames(1) == 1);
+        Connected = Session.IsAiChatConnected();
+        if (!Connected) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    REQUIRE(Connected);
+    REQUIRE(Engine.StepFrames(1) == 1);
+    Session.Shutdown();
+    return ReadSavedAiChatSessionId(StateDirectory);
+}
+
+}  // namespace
+
+TEST_CASE("plana::devtools AI chat starts a new conversation on a normal launch", "[devtools][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-fresh-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_devtools_ai_chat_fresh", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    WriteSavedAiChat(StateDirectory, "earlier-session");
+    std::filesystem::create_directories(StateDirectory / "undo");
+    std::ofstream(StateDirectory / "undo" / "checkpoints.json") << "{}";
+
+    // The fake agent names every new conversation fake-session-1; continuing would keep earlier-session.
+    CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "fake-session-1");
+    CHECK_FALSE(std::filesystem::exists(StateDirectory / "undo"));
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::devtools AI chat continues the conversation after a rebuild and restart", "[devtools][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-devtools-ai-chat-restart-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping DevTools AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_devtools_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    WriteSavedAiChat(StateDirectory, "earlier-session");
+    // What the restart script leaves for the restarted engine.
+    std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
+        plana::core::Json{{"result_path", (StateDirectory / "restart_result.json").string()},
+         {"scene_path", "engine://scenes/lookdev_day.scene.json"},
+         {"log_path", (StateDirectory / "rebuild.log").string()}}
+    );
+    std::ofstream(StateDirectory / "restart_result.json")
+        << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
+
+    CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
 }
