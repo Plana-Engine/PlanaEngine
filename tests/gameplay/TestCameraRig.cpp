@@ -3,26 +3,18 @@
 
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
+#include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
-TEST_CASE(
-    "A spring-arm rig sets the field of view of its tuning profile and eases it on a switch",
-    "[gameplay][camera]"
-) {
+TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fields", "[gameplay][camera]") {
     using namespace plana;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-fov")));
     world::World& World = Engine.GetWorld();
-    gameplay::CameraTuningStore& Tuning = Engine.GetCameraRigEngine().GetCameraTuning();
-    const f32 DefaultFovDeg = Tuning.GetProfile("default"_id).BaseFovDeg.Value;
-    gameplay::CameraTuningParams Wide = Tuning.GetProfile("default"_id);
-    Wide.BaseFovDeg = core::Degrees{DefaultFovDeg + 20.0f};
-    Tuning.SetProfile("wide"_id, Wide);
-    const f32 WideFovDeg = Wide.BaseFovDeg.Value;
 
     const world::EntityId Target = World.Spawn("RigTarget");
     World.AddOrReplace<world::TransformComponent>(Target);
@@ -30,39 +22,42 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.GetOrAdd<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{90.0f};
-    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
+    auto& Added = World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
+    Added.Target = World.MakeRef(Target);
+    const f32 DefaultFovDeg = Added.FovDeg.Value;
     const auto FovOf = [&World, Camera] {
         return World.TryGet<world::ProjectionComponent>(Camera)->FovYDeg.Value;
     };
+    const auto ArmOf = [&World, Camera] {
+        return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->CurrentArmLengthM;
+    };
 
-    // The first tick puts the profile's field of view in place of the authored one.
+    // The first tick puts the rig's field of view in place of the authored one and starts the arm at full length.
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(DefaultFovDeg));
+    CHECK(ArmOf() == Catch::Approx(3.6f));
 
-    // A profile switch blends toward the new field of view over the profile blend, then holds it.
-    World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->TuningProfile = "wide"_id;
+    // A field edit (an agent's entity_patch, a prefab reload) takes effect on the next tick.
+    REQUIRE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{{"ThirdPersonCamera", {{"fov_deg", 75.0}, {"arm_length_m", 5.0}}}}
+    ));
     REQUIRE(Engine.StepFrame());
-    CHECK(FovOf() > DefaultFovDeg);
-    CHECK(FovOf() < WideFovDeg);
+    CHECK(FovOf() == Catch::Approx(75.0f));
     REQUIRE(Engine.StepFrames(60) == 60);
-    CHECK(FovOf() == Catch::Approx(WideFovDeg));
+    CHECK(ArmOf() == Catch::Approx(5.0f).margin(0.01f));
+
+    // The look limits cannot cross: a minimum above level or a maximum below it is refused.
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_min_deg", 10.0}}}}));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_max_deg", -5.0}}}}));
 }
 
-TEST_CASE(
-    "A first-person rig takes its field of view and pitch limits from its own tuning profile",
-    "[gameplay][camera]"
-) {
+TEST_CASE("A first-person rig takes its field of view and pitch limits from its own fields", "[gameplay][camera]") {
     using namespace plana;
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-first-person")));
     world::World& World = Engine.GetWorld();
-    gameplay::FirstPersonCameraTuningStore& Tuning = Engine.GetCameraRigEngine().GetFirstPersonCameraTuning();
-    const gameplay::FirstPersonCameraTuningParams Default = Tuning.GetProfile("default"_id);
-    gameplay::FirstPersonCameraTuningParams Narrow = Default;
-    Narrow.FovDeg = core::Degrees{50.0f};
-    Narrow.PitchMaxDeg = core::Degrees{30.0f};
-    Tuning.SetProfile("narrow"_id, Narrow);
 
     const world::EntityId Target = World.Spawn("Eyes");
     World.AddOrReplace<world::TransformComponent>(Target);
@@ -70,7 +65,8 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Camera);
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.GetOrAdd<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{90.0f};
-    World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
+    const auto Default = World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera);
+    World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->Target = World.MakeRef(Target);
     const auto FovOf = [&World, Camera] {
         return World.TryGet<world::ProjectionComponent>(Camera)->FovYDeg.Value;
     };
@@ -87,14 +83,17 @@ TEST_CASE(
         );
     };
 
-    // The default profile: its field of view, and an aim past the limit stops at its pitch limit.
+    // The default fields: their field of view, and an aim past the limit stops at the pitch limit.
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(Default.FovDeg.Value));
     CHECK(PitchOf() == Catch::Approx(Default.PitchMaxDeg.Value));
 
-    // Another profile changes both at once (a first-person rig does not blend profiles).
-    World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->TuningProfile = "narrow"_id;
+    // Other field values change both at once.
+    REQUIRE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_max_deg", 30.0}}}}
+    ));
     AimDown();
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(50.0f));

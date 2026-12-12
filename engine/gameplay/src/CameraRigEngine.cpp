@@ -13,26 +13,11 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
-#include "plana/world/ProfileTuningStoreImpl.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
 
 namespace {
-
-[[nodiscard]] CameraTuningParams BlendCameraParams(
-    const CameraTuningParams& From,
-    const CameraTuningParams& To,
-    f32 Alpha
-) noexcept {
-    const f32 T = std::clamp(Alpha, 0.0f, 1.0f);
-    CameraTuningParams Out = To;
-    Out.ArmLengthM = glm::mix(From.ArmLengthM, To.ArmLengthM, T);
-    Out.PivotOffset = glm::mix(From.PivotOffset, To.PivotOffset, T);
-    Out.ShoulderOffset = glm::mix(From.ShoulderOffset, To.ShoulderOffset, T);
-    Out.BaseFovDeg = core::Lerp(From.BaseFovDeg, To.BaseFovDeg, T);
-    return Out;
-}
 
 // This tick's CameraAimRequests with their camera entity resolved.
 using ResolvedAims = std::vector<std::pair<world::EntityId, CameraAimRequest>>;
@@ -67,12 +52,12 @@ template <typename SourceType>
     const physics::PhysicsWorld& Physics,
     const core::WorldPosition64& PivotWorld,
     const core::Vec3& LookDirection,
-    const CameraTuningParams& Params,
+    const ThirdPersonCameraComponent& Rig,
     world::EntityId TargetEntity,
     world::EntityId SecondaryIgnoreEntity,
     bool& OutOccluded
 ) {
-    const f32 DesiredArmM = Params.ArmLengthM;
+    const f32 DesiredArmM = Rig.ArmLengthM;
     OutOccluded = false;
     if (!Physics.IsInitialized()) {
         return DesiredArmM;
@@ -80,7 +65,7 @@ template <typename SourceType>
     physics::SphereSweepQuery Probe{};
     Probe.Start = PivotWorld;
     Probe.End = PivotWorld.Translated(-LookDirection * DesiredArmM);
-    Probe.Radius = Params.ProbeSphereRadiusM;
+    Probe.Radius = Rig.ProbeSphereRadiusM;
     Probe.LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld);
     Probe.IgnoreEntity1 = TargetEntity;
     Probe.IgnoreEntity2 = SecondaryIgnoreEntity;
@@ -89,7 +74,7 @@ template <typename SourceType>
         return DesiredArmM;
     }
     OutOccluded = true;
-    return std::max(Params.MinWallClearanceDistanceM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
+    return std::max(Rig.MinWallClearanceDistanceM, static_cast<f32>(Hit.Fraction) * DesiredArmM - 0.04f);
 }
 
 // This tick's look input of the player who steers Target (PlayerComponent.Controlled); zero when no player does, so a
@@ -113,23 +98,23 @@ template <typename SourceType>
     return Player != nullptr && Player->Slot == 0u;
 }
 
-// Turns a rig's look by LookDelta input units (a positive x turns right, a positive y looks down); Params is either
-// rig's tuning (CameraTuningParams, FirstPersonCameraTuningParams).
-template <typename LookParams>
+// Turns a rig's look by LookDelta input units (a positive x turns right, a positive y looks down); Rig is either rig
+// component (ThirdPersonCameraComponent, FirstPersonCameraComponent).
+template <typename RigComponent>
 void TurnLook(
     core::Degrees& YawDeg,
     core::Degrees& PitchDeg,
     const core::Vec2& LookDelta,
-    const LookParams& Params
+    const RigComponent& Rig
 ) noexcept {
     if (glm::dot(LookDelta, LookDelta) <= 1e-6f) {
         return;
     }
-    YawDeg = core::WrapSigned(YawDeg - core::Degrees{LookDelta.x * Params.LookSensitivityDegPerUnit});
+    YawDeg = core::WrapSigned(YawDeg - core::Degrees{LookDelta.x * Rig.LookSensitivityDegPerUnit});
     PitchDeg = std::clamp(
-        PitchDeg + core::Degrees{LookDelta.y * Params.LookSensitivityDegPerUnit},
-        Params.PitchMinDeg,
-        Params.PitchMaxDeg
+        PitchDeg + core::Degrees{LookDelta.y * Rig.LookSensitivityDegPerUnit},
+        Rig.PitchMinDeg,
+        Rig.PitchMaxDeg
     );
 }
 
@@ -145,7 +130,6 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
 // cameras were updated; OutMouseLockCount counts those with LockMouse.
 [[nodiscard]] u32 StepFirstPersonCameras(
     CameraRigStepWorld& TargetWorld,
-    const FirstPersonCameraTuningStore& Tuning,
     const PlayerInputs& Inputs,
     const ResolvedAims& Aims,
     u32& OutMouseLockCount
@@ -186,14 +170,13 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
             }
             ++ActiveCount;
             OutMouseLockCount += Rig.LockMouse ? 1u : 0u;
-            const FirstPersonCameraTuningParams& Params = Tuning.GetProfile(Rig.TuningProfile);
             if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
                 Look->YawDeg = core::WrapSigned(Aim->YawDeg);
-                Look->PitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
+                Look->PitchDeg = std::clamp(Aim->PitchDeg, Rig.PitchMinDeg, Rig.PitchMaxDeg);
             }
-            TurnLook(Look->YawDeg, Look->PitchDeg, PlayerLookDelta(ReadWorld, Inputs, TargetEntity), Params);
+            TurnLook(Look->YawDeg, Look->PitchDeg, PlayerLookDelta(ReadWorld, Inputs, TargetEntity), Rig);
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
-                Projection->FovYDeg = Params.FovDeg;
+                Projection->FovYDeg = Rig.FovDeg;
             }
             CameraTransform.Position = TargetTransform->Position.Translated(Rig.EyeOffsetM);
             AimFirstPersonCamera(CameraTransform, Look->YawDeg, Look->PitchDeg);
@@ -204,35 +187,12 @@ void AimFirstPersonCamera(world::TransformComponent& CameraTransform, core::Degr
 
 }  // namespace
 
-const core::TypeDescriptor& CameraTuningParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CameraTuningParams>("CameraTuningParams", "3rd-person spring-arm camera rig profile")
-            .Field("ArmLengthM", &CameraTuningParams::ArmLengthM)
-            .AtLeast(0.2)
-            .Field("PivotOffset", &CameraTuningParams::PivotOffset)
-            .Field("ShoulderOffset", &CameraTuningParams::ShoulderOffset)
-            .Field("ProbeSphereRadiusM", &CameraTuningParams::ProbeSphereRadiusM)
-            .AtLeast(0.02)
-            .Field("MinWallClearanceDistanceM", &CameraTuningParams::MinWallClearanceDistanceM)
-            .AtLeast(0.05)
-            .Field("CollisionRecoverRate", &CameraTuningParams::CollisionRecoverRate)
-            .Field("PitchMinDeg", &CameraTuningParams::PitchMinDeg)
-            .Field("PitchMaxDeg", &CameraTuningParams::PitchMaxDeg)
-            .Field("LookSensitivityDegPerUnit", &CameraTuningParams::LookSensitivityDegPerUnit)
-            .Field("BaseFovDeg", &CameraTuningParams::BaseFovDeg)
-            .Range(20.0, 130.0)
-            .Field("ProfileBlendDurationSec", &CameraTuningParams::ProfileBlendDurationSec)
-            .AtLeast(0.01)
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ThirdPersonCameraComponent>(
             "ThirdPersonCamera",
-            "3rd-person spring-arm orbit & profile-blending chase camera controller."
+            "3rd-person spring-arm orbit camera controller with wall avoidance."
         )
             .Requires<world::CameraComponent, world::TransformComponent>()
             .MarkRootOnly()
@@ -251,10 +211,27 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "rides); "
                 "unset = the target"
             )
-            .Field("TuningProfile", &ThirdPersonCameraComponent::TuningProfile)
             .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
             .Field("StartYawDeg", &ThirdPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &ThirdPersonCameraComponent::StartPitchDeg)
+            .Field("ArmLengthM", &ThirdPersonCameraComponent::ArmLengthM)
+            .AtLeast(0.2)
+            .Field("PivotOffsetM", &ThirdPersonCameraComponent::PivotOffsetM)
+            .Field("ShoulderOffsetM", &ThirdPersonCameraComponent::ShoulderOffsetM)
+            .Field("ProbeSphereRadiusM", &ThirdPersonCameraComponent::ProbeSphereRadiusM)
+            .AtLeast(0.02)
+            .Field("MinWallClearanceDistanceM", &ThirdPersonCameraComponent::MinWallClearanceDistanceM)
+            .AtLeast(0.05)
+            .Field("CollisionRecoverRatePerSec", &ThirdPersonCameraComponent::CollisionRecoverRatePerSec)
+            .AtLeast(0.0)
+            .Field("PitchMinDeg", &ThirdPersonCameraComponent::PitchMinDeg)
+            .Range(-90.0, 0.0)
+            .Field("PitchMaxDeg", &ThirdPersonCameraComponent::PitchMaxDeg)
+            .Range(0.0, 90.0)
+            .Field("LookSensitivityDegPerUnit", &ThirdPersonCameraComponent::LookSensitivityDegPerUnit)
+            .AtLeast(0.0)
+            .Field("FovDeg", &ThirdPersonCameraComponent::FovDeg)
+            .Range(20.0, 130.0)
             .Build();
     return Descriptor;
 }
@@ -264,51 +241,16 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ThirdPersonCameraRuntimeComponent>(
             "ThirdPersonCameraRuntime",
-            "Spring-arm length and profile blend the camera rig computed (runtime only)"
+            "Look direction and spring-arm length the camera rig computed (runtime only)"
         )
             .MarkRuntimeOnly()
             .Field("OrbitYawDeg", &ThirdPersonCameraRuntimeComponent::OrbitYawDeg, TelemetryFlags)
             .Field("OrbitPitchDeg", &ThirdPersonCameraRuntimeComponent::OrbitPitchDeg, TelemetryFlags)
             .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM, TelemetryFlags)
-            .Field("CurrentProfileBlend", &ThirdPersonCameraRuntimeComponent::CurrentProfileBlend, TelemetryFlags)
             .Field("WallOccluded", &ThirdPersonCameraRuntimeComponent::WallOccluded, TelemetryFlags)
             .Field("Followed", &ThirdPersonCameraRuntimeComponent::Followed, TelemetryFlags)
             .Build();
     return Descriptor;
-}
-
-core::Result<void> CameraTuningTraits::Validate(const Params& Candidate) {
-    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
-    if (Candidate.PitchMinDeg >= Candidate.PitchMaxDeg) {
-        return core::Fail(core::ErrorCode::InvalidData, "pitch_min_deg must be below pitch_max_deg");
-    }
-    return {};
-}
-
-const core::TypeDescriptor& FirstPersonCameraTuningParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<FirstPersonCameraTuningParams>(
-            "FirstPersonCameraTuningParams",
-            "First-person camera profile: look turning and field of view"
-        )
-            .Field("LookSensitivityDegPerUnit", &FirstPersonCameraTuningParams::LookSensitivityDegPerUnit)
-            .AtLeast(0.0)
-            .Field("PitchMinDeg", &FirstPersonCameraTuningParams::PitchMinDeg)
-            .Range(-90.0, 90.0)
-            .Field("PitchMaxDeg", &FirstPersonCameraTuningParams::PitchMaxDeg)
-            .Range(-90.0, 90.0)
-            .Field("FovDeg", &FirstPersonCameraTuningParams::FovDeg)
-            .Range(20.0, 130.0)
-            .Build();
-    return Descriptor;
-}
-
-core::Result<void> FirstPersonCameraTuningTraits::Validate(const Params& Candidate) {
-    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are here.
-    if (Candidate.PitchMinDeg >= Candidate.PitchMaxDeg) {
-        return core::Fail(core::ErrorCode::InvalidData, "pitch_min_deg must be below pitch_max_deg");
-    }
-    return {};
 }
 
 const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
@@ -326,11 +268,18 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
                 core::FieldFlags::Default,
                 "Uuid of the character the camera rides on"
             )
-            .Field("TuningProfile", &FirstPersonCameraComponent::TuningProfile)
             .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
             .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &FirstPersonCameraComponent::StartPitchDeg)
+            .Field("PitchMinDeg", &FirstPersonCameraComponent::PitchMinDeg)
+            .Range(-90.0, 0.0)
+            .Field("PitchMaxDeg", &FirstPersonCameraComponent::PitchMaxDeg)
+            .Range(0.0, 90.0)
+            .Field("LookSensitivityDegPerUnit", &FirstPersonCameraComponent::LookSensitivityDegPerUnit)
+            .AtLeast(0.0)
+            .Field("FovDeg", &FirstPersonCameraComponent::FovDeg)
+            .Range(20.0, 130.0)
             .Build();
     return Descriptor;
 }
@@ -403,7 +352,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             // there.
             if (RigRun.Followed.Id != TargetWorld.GetUuid(TargetEntity)) {
                 if (RigRun.Followed.IsSet()) {
-                    RigRun.HasInitializedBlend = false;
+                    RigRun.HasStarted = false;
                     CameraTransform.MarkTeleported();
                 }
                 RigRun.Followed = TargetWorld.MakeRef(TargetEntity);
@@ -411,40 +360,18 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
 
             ++ActiveCount;
             MouseLockCount += Rig.LockMouse ? 1u : 0u;
-            const CameraTuningParams& TargetParams = Tuning.GetProfile(Rig.TuningProfile);
-            if (!RigRun.HasInitializedBlend) {
-                RigRun.ActiveBlendTargetProfile = Rig.TuningProfile;
-                RigRun.BlendStartParams = TargetParams;
-                RigRun.CurrentProfileBlend = 1.0f;
-                RigRun.CurrentArmLengthM = TargetParams.ArmLengthM;
+            if (!RigRun.HasStarted) {
+                RigRun.CurrentArmLengthM = Rig.ArmLengthM;
                 RigRun.OrbitYawDeg = Rig.StartYawDeg;
                 RigRun.OrbitPitchDeg = Rig.StartPitchDeg;
-                RigRun.HasInitializedBlend = true;
-            } else if (RigRun.ActiveBlendTargetProfile != Rig.TuningProfile) {
-                const CameraTuningParams& PreviousTarget = Tuning.GetProfile(RigRun.ActiveBlendTargetProfile);
-                RigRun.BlendStartParams =
-                    BlendCameraParams(RigRun.BlendStartParams, PreviousTarget, RigRun.CurrentProfileBlend);
-                RigRun.ActiveBlendTargetProfile = Rig.TuningProfile;
-                RigRun.CurrentProfileBlend = 0.0f;
+                RigRun.HasStarted = true;
             }
-
-            if (RigRun.CurrentProfileBlend < 1.0f) {
-                const f32 BlendRate = 1.0f / TargetParams.ProfileBlendDurationSec;
-                RigRun.CurrentProfileBlend = std::min(1.0f, RigRun.CurrentProfileBlend + BlendRate * SafeDeltaSec);
-            }
-            const CameraTuningParams Params =
-                BlendCameraParams(RigRun.BlendStartParams, TargetParams, RigRun.CurrentProfileBlend);
 
             if (const CameraAimRequest* Aim = FindAim(Aims, CameraEntity)) {
                 RigRun.OrbitYawDeg = core::WrapSigned(Aim->YawDeg);
-                RigRun.OrbitPitchDeg = std::clamp(Aim->PitchDeg, Params.PitchMinDeg, Params.PitchMaxDeg);
+                RigRun.OrbitPitchDeg = std::clamp(Aim->PitchDeg, Rig.PitchMinDeg, Rig.PitchMaxDeg);
             }
-            TurnLook(
-                RigRun.OrbitYawDeg,
-                RigRun.OrbitPitchDeg,
-                PlayerLookDelta(TargetWorld, Inputs, TargetEntity),
-                Params
-            );
+            TurnLook(RigRun.OrbitYawDeg, RigRun.OrbitPitchDeg, PlayerLookDelta(TargetWorld, Inputs, TargetEntity), Rig);
 
             // Resolve the active pivot entity (defaults to the target unless game logic set PivotOverride this tick).
             const world::EntityId ActivePivotEntity = ResolveOrbitPivot(TargetWorld, Rig, TargetEntity);
@@ -457,8 +384,8 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
             const f32 PitchRad = core::ToRadians(RigRun.OrbitPitchDeg).Value;
 
             const core::Vec3 RightHorizontal = core::YawRight(YawRad);
-            const core::Vec3 PivotOffsetWorld = Params.PivotOffset + RightHorizontal * Params.ShoulderOffset.x +
-                core::Vec3{0.0f, Params.ShoulderOffset.y, 0.0f};
+            const core::Vec3 PivotOffsetWorld = Rig.PivotOffsetM + RightHorizontal * Rig.ShoulderOffsetM.x +
+                core::Vec3{0.0f, Rig.ShoulderOffsetM.y, 0.0f};
             const core::WorldPosition64 PivotWorld = PivotTransform->Position.Translated(PivotOffsetWorld);
 
             const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
@@ -467,7 +394,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
                 Physics,
                 PivotWorld,
                 LookDirection,
-                Params,
+                Rig,
                 TargetEntity,
                 SecondaryIgnoreEntity,
                 RigRun.WallOccluded
@@ -477,13 +404,12 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
                 // Clamp immediately on wall impact so camera never clips inside geometry.
                 RigRun.CurrentArmLengthM = AllowedArmM;
             } else {
-                const f32 RecoverAlpha = 1.0f - std::exp(-Params.CollisionRecoverRate * SafeDeltaSec);
+                const f32 RecoverAlpha = 1.0f - std::exp(-Rig.CollisionRecoverRatePerSec * SafeDeltaSec);
                 RigRun.CurrentArmLengthM = glm::mix(RigRun.CurrentArmLengthM, AllowedArmM, RecoverAlpha);
             }
 
-            // The profile blend above already eases BaseFovDeg when the rig switches profiles.
             if (auto* Projection = TargetWorld.TryGet<world::ProjectionComponent>(CameraEntity)) {
-                Projection->FovYDeg = Params.BaseFovDeg;
+                Projection->FovYDeg = Rig.FovDeg;
             }
 
             CameraTransform.Position = PivotWorld.Translated(-LookDirection * RigRun.CurrentArmLengthM);
@@ -491,7 +417,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
         }
     );
 
-    ActiveCount += StepFirstPersonCameras(TargetWorld, FirstPersonTuning, Inputs, Aims, MouseLockCount);
+    ActiveCount += StepFirstPersonCameras(TargetWorld, Inputs, Aims, MouseLockCount);
     LastActiveRigCount = ActiveCount;
     LastMouseLockRigCount = MouseLockCount;
     return ActiveCount > 0u;
@@ -511,7 +437,7 @@ std::optional<core::Quat> CameraRigEngine::ResolveFirstPersonLook(
     core::Degrees YawDeg = Look->YawDeg;
     core::Degrees PitchDeg = Look->PitchDeg;
     if (IsLocalPlayerTarget(SourceWorld, SourceWorld.Resolve(Rig->Target))) {
-        TurnLook(YawDeg, PitchDeg, PendingLookDelta, FirstPersonTuning.GetProfile(Rig->TuningProfile));
+        TurnLook(YawDeg, PitchDeg, PendingLookDelta, *Rig);
     }
     world::TransformComponent Turned = *CameraTransform;
     AimFirstPersonCamera(Turned, YawDeg, PitchDeg);
@@ -529,8 +455,8 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const auto* RigRun = SourceWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
     const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
     // The rig places a camera in world space, so a camera under a parent (ChildOf) is left as the tick drew it.
-    if (Rig == nullptr || !Rig->Enabled || RigRun == nullptr || !RigRun->HasInitializedBlend ||
-        CameraTransform == nullptr || SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
+    if (Rig == nullptr || !Rig->Enabled || RigRun == nullptr || !RigRun->HasStarted || CameraTransform == nullptr ||
+        SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
         return std::nullopt;
     }
     const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);
@@ -538,11 +464,6 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
         return std::nullopt;
     }
     const world::EntityId PivotEntity = ResolveOrbitPivot(SourceWorld, *Rig, TargetEntity);
-    const CameraTuningParams Params = BlendCameraParams(
-        RigRun->BlendStartParams,
-        Tuning.GetProfile(RigRun->ActiveBlendTargetProfile),
-        RigRun->CurrentProfileBlend
-    );
 
     // The pivot the tick's camera looks at, carried along with the pivot as drawn this frame.
     const f32 TickYawRad = core::ToRadians(RigRun->OrbitYawDeg).Value;
@@ -550,11 +471,11 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     core::Degrees YawDeg = RigRun->OrbitYawDeg;
     core::Degrees PitchDeg = RigRun->OrbitPitchDeg;
     if (IsLocalPlayerTarget(SourceWorld, TargetEntity)) {
-        TurnLook(YawDeg, PitchDeg, PendingLookDelta, Params);
+        TurnLook(YawDeg, PitchDeg, PendingLookDelta, *Rig);
     }
     const f32 YawRad = core::ToRadians(YawDeg).Value;
     const core::Vec3 LookDirection = core::YawPitchForward(YawRad, core::ToRadians(PitchDeg).Value);
-    const core::Vec3 ShoulderShift = (core::YawRight(YawRad) - core::YawRight(TickYawRad)) * Params.ShoulderOffset.x;
+    const core::Vec3 ShoulderShift = (core::YawRight(YawRad) - core::YawRight(TickYawRad)) * Rig->ShoulderOffsetM.x;
     const core::WorldPosition64 PivotWorld =
         CameraTransform->Position.Translated(TickDirection * RigRun->CurrentArmLengthM)
             .Translated(PivotDrawOffset)
@@ -567,7 +488,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
         Physics,
         PivotWorld,
         LookDirection,
-        Params,
+        *Rig,
         TargetEntity,
         PivotEntity != TargetEntity ? PivotEntity : world::EntityId{},
         Occluded
@@ -595,12 +516,7 @@ core::Json CameraRigEngine::Inspect() const {
         {"subsystem", "plana::gameplay::CameraRigEngine"},
         {"active_rigs", LastActiveRigCount},
         {"wants_mouse_lock", WantsMouseLock()},
-        {"tuning", Tuning.Inspect()},
-        {"first_person_tuning", FirstPersonTuning.Inspect()},
     };
 }
 
 }  // namespace plana::gameplay
-
-template class plana::world::ProfileTuningStore<plana::gameplay::CameraTuningTraits>;
-template class plana::world::ProfileTuningStore<plana::gameplay::FirstPersonCameraTuningTraits>;

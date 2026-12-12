@@ -78,7 +78,6 @@ struct Runtime::Impl {
     ToonTuningStore ToonTuning;
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
-    EnvironmentTuningStore EnvironmentTuning;
     // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
     // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
     // snapshot.
@@ -156,7 +155,6 @@ struct Runtime::Impl {
         .RendererLayer = RendererLayer,
         .ToonTuning = ToonTuning,
         .PostProcessTuning = PostProcessTuning,
-        .EnvironmentTuning = EnvironmentTuning,
         .MaterialOverrides = MaterialOverrides,
         .FreeCameraEnabled = FreeCameraEnabled,
         .ViewerCamera = ViewerCamera,
@@ -186,8 +184,10 @@ struct Runtime::Impl {
         // Change counters at the previous recorded tick; a difference is a change the replay will not repeat.
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
-        std::vector<u64> TuningRevisions;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
+        // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick it
+        // came before: {"tick", "domain", "patch" (and "profile") or "replace"}. A replay makes them again.
+        core::Json TuningChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };
     InputRecordingState Recording;
@@ -197,6 +197,9 @@ struct Runtime::Impl {
         std::string Source;
         InputTickLog Ticks;
         u64 NextTick = 0;
+        // The recording's tuning changes and the next one to make.
+        core::Json TuningChanges = core::Json::MakeArray();
+        usize NextTuningChange = 0;
         // Ticks before this one run many per frame, without sound (watch_last_sec).
         u64 FastUntilTick = 0;
         std::string ExpectedStateHash;

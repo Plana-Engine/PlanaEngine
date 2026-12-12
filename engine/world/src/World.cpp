@@ -284,15 +284,6 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, true);
 }
 
-bool World::EditTuning(std::string_view Name, const std::function<bool(void*)>& Edit) {
-    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
-    if (Found == Tunings.end() || !Found->EditCopy(*this, Edit)) {
-        return false;
-    }
-    ++Found->Revision;
-    return true;
-}
-
 core::Json World::TuningToJson(std::string_view Name, core::FieldFlags RequiredFlag) const {
     const TuningSlot* const Slot = FindTuning(Name);
     return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), RequiredFlag) : core::Json{};

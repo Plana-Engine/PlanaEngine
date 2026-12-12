@@ -232,8 +232,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    const f32 Sensitivity =
-        Engine.GetCameraRigEngine().GetFirstPersonCameraTuning().GetProfile("default"_id).LookSensitivityDegPerUnit;
+    const f32 Sensitivity = World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->LookSensitivityDegPerUnit;
     const auto TickLook = [&]() {
         const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
         REQUIRE(Look != nullptr);
@@ -344,8 +343,7 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     // The player stands; the mouse turns the view on frames without a tick too.
     Moving = false;
     REQUIRE(Engine.StepFrames(4) == 4);
-    const f32 Sensitivity =
-        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile("default"_id).LookSensitivityDegPerUnit;
+    const f32 Sensitivity = World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->LookSensitivityDegPerUnit;
     const core::Vec2 MouseStep{1.5f, 0.0f};
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;

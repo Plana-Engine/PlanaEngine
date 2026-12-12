@@ -66,12 +66,14 @@ const runtime::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) 
     return Engine.GetWorld().GetTuning<runtime::RenderTuningParams>();
 }
 
-// The DevTools edit of the "render" tuning domain (the same as its fields in the Tuning panel).
+// The DevTools edit of the "render" tuning domain, sent through Runtime::PatchTuning like its Tuning panel fields.
 void EditRender(runtime::Runtime& Engine, const std::function<void(runtime::RenderTuningParams&)>& Edit) {
-    (void)Engine.GetWorld().EditTuning(runtime::RenderTuningParams::TuningName, [&Edit](void* Values) {
-        Edit(*static_cast<runtime::RenderTuningParams*>(Values));
-        return true;
-    });
+    runtime::RenderTuningParams Copy = RenderParams(Engine);
+    Edit(Copy);
+    (void)Engine.PatchTuning(
+        runtime::RenderTuningParams::TuningName,
+        runtime::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable)
+    );
 }
 
 const core::FieldDescriptor* FindVisualizationField() {

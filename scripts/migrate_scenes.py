@@ -111,9 +111,14 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "linear_velocity": "initial_linear_velocity_mps",
         "initial_angular_velocity_rad": "initial_angular_velocity_rad_per_sec",
     },
-    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField).
+    # It replaces the pivot the rig follows; "focus" is only the lens focus (DepthOfField). The rig values are its own
+    # fields now (they were the one "default" profile of the camera tuning domain), so tuning_profile goes.
     "ThirdPersonCamera": {
         "focus": "pivot_override",
+        "tuning_profile": None,
+    },
+    "FirstPersonCamera": {
+        "tuning_profile": None,
     },
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
@@ -132,9 +137,6 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
 # Component -> {current field key: {old value: new value}}.
 RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {
     "Animator": {"mode": {"LocomotionBlend": "AnimationGraph"}},
-    # The first-person camera has its own tuning domain (first_person_camera), whose default profile is the old
-    # camera "first_person" profile.
-    "FirstPersonCamera": {"tuning_profile": {"first_person": "default"}},
 }
 
 
@@ -690,6 +692,137 @@ def tag_component(scene: dict) -> None:
             entity["components"] = dict(sorted(components.items()))
 
 
+# The fog profiles of the removed "environment" tuning domain (content/config/environment.json when the profiles
+# became the Fog component), each written over the component defaults.
+OLD_FOG_PROFILES: dict[str, dict] = {
+    "light_haze": {
+        "ambient_radiance": [0.01, 0.012, 0.018],
+        "anisotropy": 0.35,
+        "fog_density": 0.012,
+        "fog_enabled": True,
+        "froxel_slices": 96,
+        "froxel_tile_size_pixels": 8,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.025,
+        "height_fog_falloff": 0.5,
+        "local_light_scatter_scale": 3.0,
+        "max_distance_m": 60.0,
+        "spot_beams_enabled": False,
+        "sun_scatter_scale": 1.0,
+        "temporal_blend": 0.85,
+    },
+    "stage_haze": {
+        "ambient_radiance": [0.01, 0.012, 0.018],
+        "anisotropy": 0.35,
+        "fog_density": 0.05,
+        "fog_enabled": True,
+        "froxel_slices": 96,
+        "froxel_tile_size_pixels": 8,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.05,
+        "height_fog_falloff": 0.4,
+        "local_light_scatter_scale": 3.0,
+        "max_distance_m": 40.0,
+        "spot_beams_enabled": False,
+        "sun_scatter_scale": 1.0,
+        "temporal_blend": 0.85,
+    },
+    "stage_haze_beams": {
+        "ambient_radiance": [0.01, 0.012, 0.018],
+        "anisotropy": 0.35,
+        "beam_max_lights": 16,
+        "beam_method": "Raymarch",
+        "beam_steps": 24,
+        "fog_density": 0.05,
+        "fog_enabled": True,
+        "froxel_slices": 64,
+        "froxel_tile_size_pixels": 16,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.05,
+        "height_fog_falloff": 0.4,
+        "local_light_scatter_scale": 3.0,
+        "max_distance_m": 40.0,
+        "spot_beams_enabled": True,
+        "sun_scatter_scale": 1.0,
+        "temporal_blend": 0.85,
+    },
+    "stage_haze_beams_analytic": {
+        "ambient_radiance": [0.01, 0.012, 0.018],
+        "anisotropy": 0.35,
+        "beam_max_lights": 16,
+        "beam_method": "Analytic",
+        "beam_steps": 24,
+        "fog_density": 0.05,
+        "fog_enabled": True,
+        "froxel_slices": 64,
+        "froxel_tile_size_pixels": 16,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.05,
+        "height_fog_falloff": 0.4,
+        "local_light_scatter_scale": 3.0,
+        "max_distance_m": 40.0,
+        "spot_beams_enabled": True,
+        "sun_scatter_scale": 1.0,
+        "temporal_blend": 0.85,
+    },
+    "stage_show": {
+        "ambient_radiance": [0.008, 0.01, 0.016],
+        "anisotropy": 0.4,
+        "beam_max_lights": 8,
+        "beam_method": "Analytic",
+        "beam_steps": 24,
+        "fog_density": 0.035,
+        "fog_enabled": True,
+        "froxel_slices": 96,
+        "froxel_tile_size_pixels": 8,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.04,
+        "height_fog_falloff": 0.35,
+        "local_light_scatter_scale": 2.0,
+        "max_distance_m": 40.0,
+        "spot_beams_enabled": True,
+        "sun_scatter_scale": 1.0,
+        "temporal_blend": 0.85,
+    },
+    "street_night_beams": {
+        "ambient_radiance": [0.0005, 0.0006, 0.001],
+        "anisotropy": 0.4,
+        "beam_max_lights": 8,
+        "beam_method": "Analytic",
+        "beam_steps": 24,
+        "fog_density": 0.02,
+        "fog_enabled": True,
+        "froxel_slices": 96,
+        "froxel_tile_size_pixels": 8,
+        "height_fog_base_y": 0.0,
+        "height_fog_density": 0.02,
+        "height_fog_falloff": 0.35,
+        "local_light_scatter_scale": 2.0,
+        "max_distance_m": 40.0,
+        "spot_beams_enabled": True,
+        "sun_scatter_scale": 0.05,
+        "temporal_blend": 0.85,
+    },
+}
+
+
+def fog_component(scene: dict) -> None:
+    """The Environment field fog_profile named a profile of the "environment" tuning domain; the fog is now the Fog
+    component on the environment entity with the profile's values (no profile or "default": no fog, no component)."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        environment = components.get("Environment")
+        if not isinstance(environment, dict) or "fog_profile" not in environment:
+            continue
+        profile = environment.pop("fog_profile")
+        if profile in ("", "default"):
+            continue
+        if profile not in OLD_FOG_PROFILES:
+            raise ValueError(f"fog_profile '{profile}' is no profile the environment domain had")
+        components.setdefault("Fog", dict(OLD_FOG_PROFILES[profile]))
+        entity["components"] = dict(sorted(components.items()))
+
+
 # Components that left the engine with nothing taking their place (after rename_components: one was renamed first).
 DROPPED_COMPONENTS = ("DebugWireBox", "KinematicMotion", "RenderInterpolation")
 
@@ -730,6 +863,7 @@ STEPS = [
     bone_socket_children,
     directional_light_rotation,
     tag_component,
+    fog_component,
     drop_removed_components,
 ]
 

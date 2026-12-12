@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -50,7 +51,10 @@ struct TuningDomainEntry {
     // Optional reflection editing hook for generic DevTools tuning UI (zero domain hardcoding).
     const core::TypeDescriptor* ProfileTypeDescriptor = nullptr;
     std::function<std::vector<std::string>()> ListProfileNamesFunction;
-    std::function<bool(std::string_view, const std::function<bool(void*)>&)> EditProfileFunction;
+    // Hands a copy of a profile's values (empty name: the default profile or the only set) to the callback and, when
+    // it returns true, gives back the copy's fields. Never writes: the caller sends them as a patch
+    // (runtime::Runtime::PatchTuning), the one way tuning values change while the engine runs.
+    std::function<std::optional<core::Json>(std::string_view, const std::function<bool(void*)>&)> EditCopyFunction;
 };
 
 // Instance-owned registry of declarative JSON tuning domains shared across Runtime Hot Reload,
@@ -134,14 +138,13 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
         }
         return Names;
     };
-    Entry.EditProfileFunction = [&Store](std::string_view ProfileName, const std::function<bool(void*)>& EditCallback) {
-        const core::StringId Profile = core::StringId::FromText(ProfileName);
-        ParamsType Copy = Store.GetProfile(Profile);
-        if (EditCallback(&Copy)) {
-            Store.SetProfile(Profile, Copy);
-            return true;
+    Entry.EditCopyFunction = [&Store](std::string_view ProfileName, const std::function<bool(void*)>& EditCallback)
+        -> std::optional<core::Json> {
+        ParamsType Copy = Store.GetProfile(core::StringId::FromText(ProfileName));
+        if (!EditCallback(&Copy)) {
+            return std::nullopt;
         }
-        return false;
+        return ParamsType::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable);
     };
     Registry.RegisterDomain(std::move(Entry));
 }

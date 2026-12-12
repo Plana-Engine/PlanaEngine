@@ -387,9 +387,18 @@ public:
 
     [[nodiscard]] world::TuningDomainRegistry& GetTuningDomainRegistry() noexcept;
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
-    // Writes the fields Patch names into a tuning domain, the way the agent's tuning_patch does (TuningDomainRegistry::
-    // PatchDomain). Game-wide values (world tuning resources) are read with GetWorld().GetTuning<T>().
-    [[nodiscard]] core::Result<void> PatchTuning(std::string_view Domain, const core::Json& Patch);
+    // The one way tuning values change while the engine runs: the agent's tuning_patch, DevTools fields, capture
+    // restore, AI chat undo, Hot Reload of a config file and a replay all call these. PatchTuning writes the fields
+    // Patch names into a profile (empty: the default profile or the only set) and returns the domain's Inspect();
+    // ReplaceTuning takes a whole config file's JSON. Both check everything before they write, and the input recording
+    // keeps each change at its tick, so a replay makes it again. Game-wide values (world tuning resources) are read
+    // with GetWorld().GetTuning<T>().
+    [[nodiscard]] core::Result<core::Json> PatchTuning(
+        std::string_view Domain,
+        const core::Json& Patch,
+        std::string_view ProfileName = {}
+    );
+    [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
 
     // The live material look overrides each frame's render scene carries (RenderScene::MaterialOverrides; null = none).
     // The agent's material tools (plana/agent/MaterialOverrides.h) edit them; the runtime only hands them to the
@@ -426,8 +435,6 @@ public:
     [[nodiscard]] const ToonTuningStore& GetToonTuning() const noexcept;
     [[nodiscard]] PostProcessTuningStore& GetPostProcessTuning() noexcept;
     [[nodiscard]] const PostProcessTuningStore& GetPostProcessTuning() const noexcept;
-    [[nodiscard]] EnvironmentTuningStore& GetEnvironmentTuning() noexcept;
-    [[nodiscard]] const EnvironmentTuningStore& GetEnvironmentTuning() const noexcept;
     [[nodiscard]] const gameplay::CameraRigEngine& GetCameraRigEngine() const noexcept;
 
     [[nodiscard]] render::Renderer* GetRenderer() noexcept;
@@ -608,9 +615,13 @@ private:
     // Input recording and replay steps of the fixed-tick loop (RuntimeReplay.cpp).
     void BeginInputRecording();
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
+    // Keeps a tuning change Patch/ReplaceTuning made, at the tick it comes before (nothing before the recording
+    // starts: its start state already holds the change).
+    void RecordTuningChange(core::Json Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
-    // Replaces the tick's actions (keeping KnownNames) and game time with the next recorded tick.
+    // Makes the recorded tuning changes of the next recorded tick, then replaces the tick's actions (keeping
+    // KnownNames) and game time with it.
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
 

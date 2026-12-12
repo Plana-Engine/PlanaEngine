@@ -214,7 +214,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   모드별 색은 그 Tuning 필드 설명이 원본입니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.
   모든 씬이 함께 쓰는 엔진 전체 렌더 설정(톤 매퍼, 안티에일리어싱, 자동 노출, 컬링, 그림자·화면 공간 반사·데칼·메시 LOD 예산, 뷰포트 디버그 보기)은 World 튜닝 리소스 `"render"`(`RenderTuningParams`, `content/config/render.json`) 하나에 있습니다.
-  씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`, 안개)은 `Tuning` 프로필(`"toon"`, `"post_process"`, `"environment"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
+  씬마다 다른 룩(Toon 룩, 후처리와 유일한 노출 보정 `exposure_compensation_ev`)은 `Tuning` 프로필(`"toon"`, `"post_process"` 도메인)이 원본이고 씬은 `EnvironmentComponent`로 프로필을 고르며, 안개는 환경 엔티티의 `Fog` 컴포넌트, 하늘 색과 밝기는 `EnvironmentComponent`에 있습니다.
   카메라 렌즈 상태는 카메라 엔티티의 `Projection`·`Exposure`·`DepthOfField` 컴포넌트, 재질 단위 값은 쿠킹된 `MaterialBinaryDescription`에 있습니다.
   렌더러는 이 값을 `RenderScene` 스냅샷으로만 받습니다.
 - **파티클** `[완료 M11: 이펙트 파일·GPU 시뮬레이션·텍스처·조명·반투명 정렬·안개·깊이 버퍼 충돌·리본·메시 / 서브 이미터 등은 후보]`: 이펙트는 `.particle.json` 파일이고, 파티클 하나하나는 GPU에만 있는 화면 표시 전용 캐시입니다(저장·네트워크·결정성 대상 아님).
@@ -286,6 +286,8 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   그 모듈이 컴포넌트 옆에서 `World::RegisterTuning<T>()`로 한 번 등록하고, 같은 이름의 도메인(`RegisterWorldTuningDomains`)이 `tuning_patch`·DevTools·`content/config/<이름>.json`(`{"schema_version", "values"}`)으로만 값을 바꿉니다.
   시스템은 `Reads<T>`로만 읽고(`Writes<T>`는 컴파일 오류), 바뀐 것은 뷰나 World의 `GetResourceRevision<T>()`로 압니다(캐시를 다시 만들 때).
   엔티티마다 다를 수 있는 값은 컴포넌트 필드입니다(자유 비행 카메라 속도는 `FreeFlyCameraComponent`).
+- **튜닝 값을 바꾸는 길 하나**: 실행 중 튜닝 값은 `Runtime::PatchTuning`(필드 일부)과 `Runtime::ReplaceTuning`(설정 파일 전체)으로만 바뀝니다.
+  에이전트 `tuning_patch`, DevTools 튜닝 창·`View` 메뉴(`EditCopyFunction`이 고친 사본의 필드를 돌려줌), `capture_restore`, AI 채팅 되돌리기, 설정 파일 핫 리로드, 리플레이가 모두 이 둘을 부르고, 둘은 다 검사한 뒤에 쓰며 입력 기록에 그 틱의 변경으로 남깁니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
 - **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터 단위이며, 카메라와 광원(방향광·스포트라이트)을 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 로컬 `+X`입니다(Bevy·Godot와 같음).
   코드는 방향을 축 숫자로 쓰지 않고 `core::Axis::Forward`/`Right`/`Up`, `TransformComponent::GetForward()`/`GetRight()`/`SetLookAt`, `core::YawForward`/`YawOf`로 씁니다.
@@ -419,7 +421,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     모듈은 모두 정적 라이브러리로 두고 DLL 플러그인은 쓰지 않습니다.
     `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `plana::ui`·`plana::render`·`plana::audio`뿐이고, `plana::physics`·`plana::anim`은 등록 함수만 두고 항상 부릅니다.
     모듈은 시스템의 단계만 정하고 순서는 `plana::runtime`의 단계 표가 정하므로, 순서를 보려면 표 하나만 읽으면 됩니다.
-- **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)이 같은 `camera` 튜닝 프로필을 씁니다.
+- **카메라 리그 (`plana::gameplay` `CameraRigEngine`)** `[완료]`: 장르 중립 리그 둘(`ThirdPersonCamera`, `FirstPersonCamera`)의 팔 길이·시점 한계·감도·화각은 리그 컴포넌트 필드라, 카메라마다 다르게 두고 `entity_patch`나 프리팹으로 고칩니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** `[예정 M23, 아래 3대 원칙은 지금부터 지킴]`:
   - **서버 권위(Server-Authoritative) + 클라이언트 예측/보간** 구조를 기본으로 하며, Headless `plana::runtime`이 곧 전용 서버 역할을 수행합니다.
     M23에서 실제 UDP 소켓과 단일 PC 디버깅·자동 테스트용 인메모리 가상 소켓(지연·패킷 손실 주입)을 동일한 `INetTransport` 인터페이스로 분리합니다.
@@ -500,6 +502,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **시각 검증 파이프라인** `[완료 M1]`: 테스트 씬을 Headless로 렌더링해 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)** `[완료]`: 엔진이 저장하는 모든 PNG에 화면을 다시 띄우는 데 필요한 정보(빌드, 씬, 틱, 카메라, 타임라인, 모든 World 튜닝 리소스)를 JSON으로 넣고, 에이전트는 `capture_read`/`capture_restore`로 읽고 되살립니다.
 - **입력 리플레이 (Input Replay)** `[완료]`: 시작 상태와 틱마다 풀린 입력 액션만 기록해(3.5 원칙 3) `replay_save`/`replay_play`로 같은 장면을 다시 돌리고, 끝 상태 해시로 같은지 확인합니다.
+  튜닝 변경은 그 틱 앞에 기록해(`tuning_changes`) 리플레이가 다시 하고, 다시 하지 못하는 월드 편집·핫 리로드만 `unrepeated_changes`로 알립니다.
 - **오프라인 영상 출력 (Offline Movie Output)** `[완료]`: `plana --write-movie <DIR>`이 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로 GPU 없는 CI에서도 영상을 만듭니다.
   `--frame-rate <HZ>`는 틱 주기와 다른 가상 화면 주사율로 렌더 보간이 들어간 영상을 만듭니다(소리는 최대 1틱 늦을 수 있음).
 

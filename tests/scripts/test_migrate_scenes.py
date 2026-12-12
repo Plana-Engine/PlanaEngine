@@ -38,10 +38,22 @@ class MigrateScenesTest(unittest.TestCase):
             step(scene)
         self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
 
-    def test_first_person_cameras_use_their_own_default_profile(self):
-        scene = {"entities": [{"components": {"FirstPersonCamera": {"tuning_profile": "first_person"}}}]}
-        migrate_scenes.rename_values(scene)
-        self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {"tuning_profile": "default"}})
+    def test_camera_rigs_drop_their_tuning_profile(self):
+        rigs = {"FirstPersonCamera": {"tuning_profile": "first_person"}, "ThirdPersonCamera": {"tuning_profile": "x"}}
+        scene = {"entities": [{"components": rigs}]}
+        migrate_scenes.rename_fields(scene)
+        self.assertEqual(scene["entities"][0]["components"], {"FirstPersonCamera": {}, "ThirdPersonCamera": {}})
+
+    def test_fog_profiles_become_the_fog_component(self):
+        hazy = {"components": {"Environment": {"fog_profile": "stage_show", "sky_luminance_nits": 3.0}}}
+        clear = {"components": {"Environment": {"fog_profile": "default"}}}
+        scene = {"entities": [hazy, clear]}
+        migrate_scenes.fog_component(scene)
+        self.assertEqual(hazy["components"]["Environment"], {"sky_luminance_nits": 3.0})
+        self.assertEqual(hazy["components"]["Fog"], migrate_scenes.OLD_FOG_PROFILES["stage_show"])
+        self.assertEqual(clear["components"], {"Environment": {}})
+        with self.assertRaises(ValueError):
+            migrate_scenes.fog_component({"entities": [{"components": {"Environment": {"fog_profile": "nope"}}}]})
 
     def test_ragdolls_drop_their_tuning_profile(self):
         scene = {"entities": [{"components": {"Ragdoll": {"enabled": True, "tuning_profile": "default"}}}]}

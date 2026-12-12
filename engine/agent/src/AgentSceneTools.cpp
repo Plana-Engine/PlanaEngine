@@ -128,8 +128,7 @@ core::Result<core::Json> AgentDispatcher::HandleTuningPatch(const core::Json& Pa
     if (UndoJournal != nullptr) {
         UndoJournal->BeforeTuningPatch(TargetRuntime, Domain);
     }
-    core::Result<core::Json> Patched =
-        TargetRuntime.GetTuningDomainRegistry().PatchDomain(Domain, Params["patch"], ProfileName);
+    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params["patch"], ProfileName);
     if (!Patched) {
         // Every refusal reads as bad input to the agent, an unknown domain included.
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);

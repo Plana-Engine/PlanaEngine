@@ -1076,16 +1076,10 @@ TEST_CASE(
                 CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
             } else if (FileName == "character.json") {
                 CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "camera.json") {
-                CheckProfiledTuningFile<plana::gameplay::CameraTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "first_person_camera.json") {
-                CheckProfiledTuningFile<plana::gameplay::FirstPersonCameraTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "toon.json") {
                 CheckProfiledTuningFile<plana::runtime::ToonTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "post_process.json") {
                 CheckProfiledTuningFile<plana::runtime::PostProcessTuningStore>(Vfs, LogicalPath);
-            } else if (FileName == "environment.json") {
-                CheckProfiledTuningFile<plana::runtime::EnvironmentTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "input_actions.json") {
                 plana::platform::InputActionMap Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

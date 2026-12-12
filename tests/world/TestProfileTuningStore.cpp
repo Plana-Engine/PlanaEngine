@@ -1,12 +1,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 #include <string>
 
 #include "TestTemporaryPath.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
-#include "plana/gameplay/CameraRigEngine.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/RenderLookTuning.h"
@@ -118,13 +118,13 @@ TEST_CASE("ProfileTuningStore strict policy: transactional load and patch", "[wo
 }
 
 TEST_CASE("ProfileTuningStore lenient policy: optional profiles and forward schema versions", "[world][tuning]") {
-    plana::gameplay::CameraTuningStore Store;
+    plana::runtime::ToonTuningStore Store;
 
-    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 2);
+    CHECK(Store.ToJson().Find("schema_version")->AsI32() == 1);
     REQUIRE(Store.FromJson(Json{{"schema_version", 7}}));
     CHECK(Store.HasProfile("default"_id));
     CHECK_FALSE(Store.FromJson(Json{{"schema_version", 0}}));
-    CHECK_FALSE(Store.PatchFromJson(Json{{"arm_length_m", 0.0}}));
+    CHECK_FALSE(Store.PatchFromJson(Json{{"ramp_default_shadow_threshold", 2.0}}));
 }
 
 TEST_CASE("ProfileTuningStore ResetFallbackOnLoad restores fields removed from the file", "[world][tuning]") {
@@ -185,10 +185,18 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Domain->PatchFromJsonFunction(Json{{"lod_half_rate_distance_m", 30.0}}, {}));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();
-        CHECK(Domain->EditProfileFunction({}, [](void* Values) {
+        // A DevTools field edit only gives back the edited copy's fields; they change the values as a patch.
+        const std::optional<Json> Edited = Domain->EditCopyFunction({}, [](void* Values) {
             static_cast<AnimationTuningParams*>(Values)->LodHalfRateDistanceM = 40.0f;
             return true;
+        });
+        REQUIRE(Edited.has_value());
+        CHECK(Distance() == Approx(30.0f));
+        CHECK(Target.GetResourceRevision<AnimationTuningParams>() == Revision);
+        CHECK_FALSE(Domain->EditCopyFunction({}, [](void*) {
+            return false;
         }));
+        REQUIRE(Domain->PatchFromJsonFunction(Edited.value_or(Json{}), {}));
         CHECK(Distance() == Approx(40.0f));
         CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
         Revision = Target.GetResourceRevision<AnimationTuningParams>();

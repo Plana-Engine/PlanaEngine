@@ -2,8 +2,8 @@
 
 // Names of the render look stores without their definitions, for headers that only pass the stores by reference
 // (plana/runtime/Runtime.h). Include plana/runtime/RenderLookTuning.h to read or edit look parameters.
-// RenderLookTuning.h defines RenderTuningParams (a world tuning resource), ToonTuningParams, PostProcessTuningParams,
-// EnvironmentTuningParams and ProfiledLookTraits; the store aliases below are declared only here.
+// RenderLookTuning.h defines RenderTuningParams (a world tuning resource), ToonTuningParams, PostProcessTuningParams
+// and ProfiledLookTraits; the store aliases below are declared only here.
 
 namespace plana::world {
 template <typename Traits>
@@ -15,7 +15,6 @@ namespace plana::runtime {
 struct RenderTuningParams;
 struct ToonTuningParams;
 struct PostProcessTuningParams;
-struct EnvironmentTuningParams;
 
 template <typename ParamsType>
 struct ProfiledLookTraits;
@@ -25,6 +24,5 @@ using ProfiledLookStore = world::ProfileTuningStore<ProfiledLookTraits<ParamsTyp
 
 using ToonTuningStore = ProfiledLookStore<ToonTuningParams>;
 using PostProcessTuningStore = ProfiledLookStore<PostProcessTuningParams>;
-using EnvironmentTuningStore = ProfiledLookStore<EnvironmentTuningParams>;
 
 }  // namespace plana::runtime

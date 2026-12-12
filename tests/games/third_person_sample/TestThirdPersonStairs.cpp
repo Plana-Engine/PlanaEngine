@@ -75,15 +75,10 @@ TEST_CASE(
     REQUIRE(CameraRigComponent != nullptr);
     const auto* CameraRigRun = WorldRef.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(CameraEntity);
     REQUIRE(CameraRigRun != nullptr);
-    for (plana::i32 Tick = 0; Tick < 60 && CameraRigRun->CurrentProfileBlend < 1.0f; ++Tick) {
-        REQUIRE(Engine.StepFrame());
-    }
-    REQUIRE(CameraRigRun->CurrentProfileBlend == 1.0f);
     for (plana::i32 Tick = 0; Tick < 60 && CameraRigRun->WallOccluded; ++Tick) {
         REQUIRE(Engine.StepFrame());
     }
-    const f32 DesiredArm =
-        Engine.GetCameraRigEngine().GetCameraTuning().GetProfile(CameraRigComponent->TuningProfile).ArmLengthM;
+    const f32 DesiredArm = CameraRigComponent->ArmLengthM;
     REQUIRE_FALSE(CameraRigRun->WallOccluded);
     REQUIRE(CameraRigRun->CurrentArmLengthM == Catch::Approx(DesiredArm).margin(1e-3));
 

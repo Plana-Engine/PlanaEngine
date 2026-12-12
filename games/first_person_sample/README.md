@@ -24,7 +24,7 @@
 
 ## 구성
 
-- 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 프로필은 `content/config/first_person_camera.json`), `RigidBody`.
+- 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
 - 플레이어는 보이지 않는 캐릭터 캡슐이고, 총은 카메라의 자식으로 놓인 프리팹 `games/first_person_sample/content/prefabs/first_person_gun.prefab.json`입니다.
   총 프리팹은 엔진 내장 도형(`engine://primitives/box`, `cylinder`) 부품, 총구 화염 이펙트, 공 발사기(`ProjectileLauncher`)를 함께 가집니다.
   조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
