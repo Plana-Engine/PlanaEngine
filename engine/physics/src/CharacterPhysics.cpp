@@ -923,21 +923,17 @@ void EmitCharacterDebugDraw(
         const f32 Rad = Record.ActiveTuning.CapsuleRadiusM;
         const f32 HalfH = Record.AppliedCrouchShape ? Record.ActiveTuning.CrouchCapsuleHalfHeightM
                                                     : Record.ActiveTuning.StandingCapsuleHalfHeightM;
-        const core::WorldPosition64 Bot = Record.LastPosition.Translated(core::Vec3{0.0f, Rad, 0.0f});
-        const core::WorldPosition64 Top = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + 2.0f * HalfH, 0.0f});
+        const core::WorldPosition64 Center = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
 
         if (Settings.DrawColliders) {
             const core::Vec4 Color =
                 CharacterRun->IsGrounded ? core::Vec4{0.30f, 1.0f, 0.55f, 1.0f} : core::Vec4{1.0f, 0.65f, 0.20f, 1.0f};
-            OutDebugDraw.AddWireSphere(Bot, Rad, Color, 10, true, 1);
-            OutDebugDraw.AddWireSphere(Top, Rad, Color, 10, true, 1);
-            OutDebugDraw.AddLine(Bot, Top, Color, true, 1);
+            OutDebugDraw.AddWireCapsule(Center, Rad, HalfH, core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, Color);
         }
         if (Settings.DrawVelocities && glm::dot(CharacterRun->VelocityMps, CharacterRun->VelocityMps) > 0.01f) {
-            const core::WorldPosition64 Mid = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
             OutDebugDraw.AddLine(
-                Mid,
-                Mid.Translated(CharacterRun->VelocityMps * 0.25f),
+                Center,
+                Center.Translated(CharacterRun->VelocityMps * 0.25f),
                 core::Vec4{1.0f, 0.40f, 0.15f, 1.0f},
                 true,
                 1

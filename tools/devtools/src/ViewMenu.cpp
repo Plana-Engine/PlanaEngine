@@ -182,17 +182,24 @@ void DrawViewMenu(runtime::Runtime& Engine) {
         ShowFlagItem(Engine, "Physics Constraints", &Params::PhysicsConstraints);
         ShowFlagItem(Engine, "Humanoid Skeleton", &Params::HumanoidSkeleton);
         ShowFlagItem(Engine, "Locomotion Debug", &Params::Locomotion);
+        ShowFlagItem(Engine, "Player Starts", &Params::PlayerStarts);
         ShowFlagItem(Engine, "World Origin Axes", &Params::WorldOriginAxes);
         ImGui::EndMenu();
     }
     ImGui::EndMenu();
 }
 
+void ShowPlayerStarts(runtime::Runtime& Engine) {
+    world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+    Shown.PlayerStarts = true;
+    SetDebugDraw(Engine, Shown);
+}
+
 void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden) {
     const world::DebugDrawParams Shown = ShownDebugDraw(Engine);
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
         return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
-            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.WorldOriginAxes;
+            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.WorldOriginAxes;
     };
     world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {
