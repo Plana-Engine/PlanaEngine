@@ -158,7 +158,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL) music streams, offline mixing, sample clock (no sound card in Headless) |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`: its own `World` and `UiStage` schedule on the UI clock), Yoga layout, text (FreeType SDF glyph atlas, HarfBuzz shaping, string table), the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, `Inspect` helpers; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim`, `gameplay` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`Extract` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | Code that reads world components for drawing goes here, code that only draws goes in `render`. Render extraction (`Extract` stage): reads the world into the frame's `RenderScene` snapshot, the look components (`Toon`, `Fog`, `PostProcess`) and `RenderTuningParams`, the camera focus pull |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table (parse, `--help`), shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `gameplay`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge |
@@ -444,6 +444,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        게임 코드는 시계·스레드·파일·시드 없는 난수·변경 가능한 전역 상태를 쓸 수 없고 `Reads`에 적은 `world::FixedTime` 리소스, 뷰의 `MakeTickRandom`, `gameplay::GamePhysics` 서비스를 씁니다(`cmake/CheckArchitecture.cmake`, clang-tidy `custom-game-*`).
        틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `Extract`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
+       섞는 법은 `plana/world/DrawPose.h` 한 곳이고, 활성 카메라를 어디에 그릴지(리그가 아직 틱이 안 가져간 시선만큼 미리 돈 모습 포함)는 `gameplay.drawn_camera`가 `Extract` 맨 앞에서 `world::DrawnCamera`에 씁니다.
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.

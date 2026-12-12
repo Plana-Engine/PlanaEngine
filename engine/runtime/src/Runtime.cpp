@@ -34,6 +34,7 @@
 #include "plana/runtime/InputTickLog.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DebugDrawBuffer.h"
+#include "plana/world/DrawPose.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
 
@@ -73,6 +74,9 @@ bool Runtime::IsInitialized() const noexcept {
 
 void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
     Self->FreeCameraEnabled = Enabled;
+    if (auto* const Drawn = Self->ActiveWorld.TryGetResource<gameplay::DrawnCameraInput>()) {
+        Drawn->FreeFlyMovesPerFrame = FreeFlyMovesPerFrame();
+    }
 }
 
 void Runtime::SetViewerCameraEnabled(bool Enabled) noexcept {
@@ -402,6 +406,8 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         );
         Self->ActiveWorld.SetResource(world::FrameTime{});
         Self->ActiveWorld.SetResource(world::ActiveCamera{});
+        Self->ActiveWorld.SetResource(world::DrawnCamera{});
+        Self->ActiveWorld.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
         Self->ActiveWorld.SetResource(gameplay::PlayerInputs{});
         if (Self->Config.Mode == RuntimeMode::Window && Self->Config.EnableAudioDevice) {
             const u32 Prefill = audio::ComputeTargetBufferedFrames(Self->Config.GetFixedTimestepSec());
@@ -752,10 +758,18 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
     (void)UpdateActiveCamera();
-    // The Extract stage alone: what is drawn, made from the world as it is, without moving the frame on.
+    // The Extract stage alone: what is drawn, made from the world as it is, without moving the frame on. Without
+    // InterpolateBetweenTicks it draws the latest tick as is (FrameTime::InterpolationAlpha 1 for the run).
+    world::FrameTime& Time = Self->ActiveWorld.GetResource<world::FrameTime>();
+    const world::FrameTime FrameShown = Time;
+    Time.LatestTick = Self->Stats.SimTicksExecuted;
+    if (!Options.InterpolateBetweenTicks) {
+        Time.InterpolationAlpha = 1.0;
+    }
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
     (void)RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    Time = FrameShown;
     return Self->Extractor.EndCapture().value_or(render::RenderScene{});
 }
 

@@ -123,7 +123,9 @@ bool Runtime::RegisterEngineSystems() {
          "world.select_active_camera",
          "render_extract.camera_focus",
          "particles.frame",
-         // Extract: the frame's view first, then the debug lines that cull around it, then the scene.
+         // Extract: the drawn camera and the frame's view first, then the debug lines that cull around it, then the
+         // scene.
+         "gameplay.drawn_camera",
          "render_extract.view",
          "physics.debug_draw",
          "anim.skeleton_debug_draw",

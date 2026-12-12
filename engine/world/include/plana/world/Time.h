@@ -48,8 +48,11 @@ struct FrameTime {
     f64 GameDeltaSec = 0.0;
     // Where this frame falls between the previous fixed tick (0) and the latest one (1): render extraction draws
     // GlobalTransforms and the camera blended from GlobalTransformRuntimeComponent by it. 1 (the latest tick
-    // as is) while paused, during a replay, and on the deterministic clock with one tick per frame.
+    // as is) while paused, during a replay, and on the deterministic clock with one tick per frame, and for a capture
+    // of the latest tick (Runtime::BuildWorldRenderScene).
     f64 InterpolationAlpha = 1.0;
+    // RuntimeStats::SimTicksExecuted: the tick the world state this frame draws is from.
+    u64 LatestTick = 0;
 };
 
 }  // namespace plana::world

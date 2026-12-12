@@ -148,6 +148,19 @@ struct CameraRigView {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// What the runtime knows of this frame's camera that the world does not (it collects the input and runs the free-fly
+// controls), set before the frame's stages: a World resource gameplay.drawn_camera reads.
+struct DrawnCameraInput {
+    static constexpr std::string_view ResourceName = "DrawnCameraInput";
+
+    // Look input the next tick will take (this machine's slot 0 player; zero when the frame shows the latest tick): a
+    // rig camera drawn between ticks already turns by it.
+    core::Vec2 PendingLook{0.0f, 0.0f};
+    // A FreeFlyCamera moves every frame on the wall clock, not in ticks (off on the deterministic clock): it is drawn
+    // where it is.
+    bool FreeFlyMovesPerFrame = false;
+};
+
 // What a camera rig step reads and writes: the rigs, the cameras they move and the players whose look turns them.
 using CameraRigStepWorld = world::SystemWorld<
     world::Reads<

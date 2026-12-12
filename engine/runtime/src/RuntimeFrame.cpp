@@ -526,28 +526,33 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
             .DeltaSec = Clock.FrameDeltaSec,
             .GameDeltaSec = Ticks.GameDeltaSec,
             .InterpolationAlpha = Ticks.InterpolationAlpha,
+            .LatestTick = Self->Stats.SimTicksExecuted,
         }
     );
-    UpdatePendingRigLook(Context.Input, Ticks.InterpolationAlpha);
+    UpdateDrawnCameraInput(Context.Input, Ticks.InterpolationAlpha);
     Context.SimTick = Self->Stats.SimTicksExecuted;
     Context.InterpolationAlpha = Ticks.InterpolationAlpha;
 }
 
-void Runtime::UpdatePendingRigLook(const platform::InputFrame& Input, f64 InterpolationAlpha) {
-    // Look input no tick has taken yet, for the first-person camera drawn this frame: the latched mouse, and the right
-    // stick held for the elapsed part of the next tick (zero when the frame shows the latest tick).
-    Self->PendingRigLook = core::Vec2{0.0f, 0.0f};
-    if (!(InterpolationAlpha < 1.0)) {
-        return;
+void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
+    // Look input no tick has taken yet, for the rig camera drawn this frame: the latched mouse, and the right stick
+    // held for the elapsed part of the next tick (zero when the frame shows the latest tick).
+    gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
+    if (InterpolationAlpha < 1.0) {
+        platform::InputFrame LookInput = Input;
+        LookInput.LookDelta = Self->Latch.RigLookDelta;
+        LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);
+        LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
+        Drawn.PendingLook = platform::InputActionMap::ResolveLookDelta(
+            Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+            LookInput
+        );
     }
-    platform::InputFrame LookInput = Input;
-    LookInput.LookDelta = Self->Latch.RigLookDelta;
-    LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);
-    LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
-    Self->PendingRigLook = platform::InputActionMap::ResolveLookDelta(
-        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
-        LookInput
-    );
+    Self->ActiveWorld.SetResource(Drawn);
+}
+
+bool Runtime::FreeFlyMovesPerFrame() const noexcept {
+    return Self->FreeCameraEnabled && !Self->ExtractConfig.DeterministicClock;
 }
 
 bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
