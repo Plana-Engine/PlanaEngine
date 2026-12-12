@@ -4,7 +4,7 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "0f27ea5c-7d3f-5fc4-a6de-bc04717d7881",
+      "uuid": "13352361-90d8-5dc0-917b-ff5a52daae53",
       "components": {
         "Camera": {
           "is_active": true

@@ -3,15 +3,57 @@
   "schema_version": 5,
   "entities": [
     {
-      "name": "Cameras",
-      "uuid": "3de0cc05-c40e-559c-b3ac-de33cd04a742",
+      "name": "Shot_Wide",
+      "uuid": "1743d381-b4fd-52ec-bb72-01c178317c43",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_materials/cameras.prefab.json"
+          "path": "engine://prefabs/lookdev_materials/shot_wide.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "position": [0.0, 1.6, -3.6],
+          "rotation": [0.0, 0.0, 0.9885545, 0.1508642],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Floor",
+      "uuid": "b05a9fe7-c338-5aba-a470-cbb1bf2c8b17",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_floor.prefab.json"
+        },
+        "Transform": {
+          "position": [1.7, 0.3, -1.7],
+          "rotation": [0.333127, -0.0074718, 0.9426153, 0.0211422],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Metals",
+      "uuid": "6bddd06b-8086-5311-8819-a1ce79412621",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_metals.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.8, -0.55],
+          "rotation": [0.0, 0.0, 0.9804539, 0.1967487],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Specials",
+      "uuid": "0c150c9b-54bb-5f47-b87e-e66fb50ce1dd",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_materials/shot_specials.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.62, -1.5],
+          "rotation": [0.0, 0.0, 0.9939362, 0.1099584],
           "scale": [1.0, 1.0, 1.0]
         }
       }

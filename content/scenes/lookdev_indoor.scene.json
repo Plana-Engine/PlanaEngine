@@ -3,15 +3,71 @@
   "schema_version": 5,
   "entities": [
     {
-      "name": "Cameras",
-      "uuid": "df8db895-2c3e-5cf4-90e7-cdb7c7652099",
+      "name": "Shot_Full",
+      "uuid": "87787085-b2c6-5f8b-b573-f69353cc1fed",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/lookdev_indoor/cameras.prefab.json"
+          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "position": [-0.95, 1.05, -3.7],
+          "rotation": [-0.0841871, 0.0025771, 0.9959801, 0.0304883],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Face",
+      "uuid": "4a69037d-0d0a-54fe-86ae-fe3f118eeb18",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.24, 1.42, -0.72],
+          "rotation": [-0.1600956, 0.0052679, 0.9865535, 0.0324623],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Feet",
+      "uuid": "076e1f80-071e-5a3a-ac32-e97ac7ac3250",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot_feet.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.75, 0.42, -1.55],
+          "rotation": [-0.140289, 0.0120786, 0.9863877, 0.084926],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Kit",
+      "uuid": "f4f61680-73b3-5fb3-abd1-97d8e9e6c4c3",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.74, 1.05, -1.4000000000000001],
+          "rotation": [-0.0459108, 0.0029766, 0.9968482, 0.0646298],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Shot_Medium",
+      "uuid": "7f056e4e-a6bd-5bd3-8894-99f9dee449e3",
+      "components": {
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_indoor/shot_medium.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.75, 1.4, -2.6],
+          "rotation": [-0.0797649, 0.0060227, 0.9939662, 0.0750501],
           "scale": [1.0, 1.0, 1.0]
         }
       }

@@ -985,7 +985,6 @@ ROOT_ONLY_COMPONENTS = {
 }
 # Bundle kinds, by the first component an entity holds in this order; the rest go to "props".
 BUNDLE_KINDS = [
-    ("Camera", "cameras"),
     ("DirectionalLight", "lights"),
     ("PointLight", "lights"),
     ("SpotLight", "lights"),
@@ -1080,10 +1079,11 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
 
     An entity that must stay a root keeps its own instance, sharing one prefab with every such entity whose components
     match apart from Transform and reference fields (the instance keeps the entity's uuid, name, Transform and
-    reference fields). That is an entity with a root-only component, one with reference fields (only an instance root's
-    scene entry can set them) and one a reference names (its uuid must stay). The others go into bundle prefabs, one per
-    kind (lights, cameras, ...), as children of an unmoved root that keep their names and placement; a kind with one
-    entity becomes a prefab of that entity. Returns the new prefab files; the scene is rewritten in place.
+    reference fields). That is an entity with a root-only component, a camera (tools switch cameras by uuid), one with
+    reference fields (only an instance root's scene entry can set them) and one a reference names (its uuid must stay).
+    The others go into bundle prefabs, one per kind (lights, props, ...), as children of an unmoved root that keep their
+    names and placement; a kind with one entity becomes a prefab of that entity. Returns the new prefab files; the
+    scene is rewritten in place.
     """
     entities = scene.get("entities", [])
     inline = [entity for entity in entities if "Prefab" not in entity.get("components", {})]
@@ -1103,9 +1103,8 @@ def split_into_prefabs(scene: dict, scene_path: Path) -> dict[Path, dict]:
 
     def stays_root(entity: dict) -> bool:
         components = set(entity.get("components", {}))
-        return (
-            bool(ROOT_ONLY_COMPONENTS & components) or bool(references[entity["uuid"]]) or entity["uuid"] in referenced
-        )
+        stays = bool(ROOT_ONLY_COMPONENTS & components) or "Camera" in components
+        return stays or bool(references[entity["uuid"]]) or entity["uuid"] in referenced
 
     files: dict[Path, dict] = {}
     used_names: set[str] = set()

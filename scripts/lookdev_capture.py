@@ -93,14 +93,24 @@ def scene_file(content_root, scene_directory, preset):
     return logical, os.path.join(content_root, logical[len("engine://") :])
 
 
-def shot_cameras(path):
-    """{shot: uuid} from the scene's Shot_* camera entities (docs/LOOKDEV.md)."""
+def root_components(entity, content_root):
+    """An entity's components; a prefab instance root's come from its prefab file (engine:// paths only)."""
+    components = entity.get("components", {})
+    path = components.get("Prefab", {}).get("path", "")
+    if not path.startswith("engine://"):
+        return components
+    with open(os.path.join(content_root, path[len("engine://") :]), encoding="utf-8") as handle:
+        return json.load(handle)["entities"][0]["components"]
+
+
+def shot_cameras(path, content_root):
+    """{shot: uuid} from the scene's Shot_* camera instances (docs/LOOKDEV.md); a root keeps the scene's uuid."""
     with open(path, encoding="utf-8") as handle:
         scene = json.load(handle)
     cameras = {}
     for entity in scene["entities"]:
         name = entity.get("name", "")
-        if name.startswith("Shot_") and "Camera" in entity.get("components", {}):
+        if name.startswith("Shot_") and "Camera" in root_components(entity, content_root):
             cameras[name[len("Shot_") :].lower()] = entity["uuid"]
     return cameras
 
@@ -118,7 +128,7 @@ def build_commands(args, content_root):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
             sys.exit(f"missing scene {physical} (copy a preset scene there, docs/LOOKDEV.md)")
-        cameras = shot_cameras(physical)
+        cameras = shot_cameras(physical, content_root)
         if preset_index > 0:
             rpc("scene_load", {"path": logical})
         rpc("sim_step", {"frames": args.warmup_ticks})

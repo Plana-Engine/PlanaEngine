@@ -4,7 +4,7 @@
   "entities": [
     {
       "name": "MainCamera",
-      "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
+      "uuid": "09b8e680-934b-5d91-8f81-0539f0804c5c",
       "components": {
         "FreeFlyCamera": {},
         "Camera": {
