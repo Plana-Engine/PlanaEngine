@@ -56,14 +56,6 @@ Runtime::Runtime()
     RegisterEngineComponents(Self->ActiveWorld);
 }
 
-gameplay::GameModuleContext Runtime::MakeGameContext() noexcept {
-    return gameplay::GameModuleContext{
-        .Physics = gameplay::GamePhysics(Self->Physics),
-        .InputContexts = gameplay::GameInputContexts(Self->InputActions),
-        .TuningRegistry = &Self->TuningRegistry,
-    };
-}
-
 Runtime::~Runtime() {
     try {
         Shutdown();
@@ -449,57 +441,40 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     }
     Self->Animation.ResetState();
     Self->Particles.Clear();
+    // The game's components, resources and tuning resources join the engine's before the tuning domains are listed,
+    // so its tuning files load with the engine's.
+    if (Self->Config.GameModule != nullptr) {
+        gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
+        Self->Config.GameModule->OnRegisterComponents(Components);
+    }
     RegisterCoreTuningDomains();
     for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
         Entry.ResetToDefaultsFunction();
     }
 
-    auto LoadRegisteredDomainsFrom = [&](usize StartIndex) {
-        const auto Entries = Self->TuningRegistry.GetEntries();
-        for (usize Index = StartIndex; Index < Entries.size(); ++Index) {
-            const world::TuningDomainEntry& Entry = Entries[Index];
-            if (Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
-                continue;
-            }
-            if (!Self->Vfs.Exists(Entry.ConfigPath)) {
-                continue;
-            }
-            if (const core::Result<void> Loaded = Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath); !Loaded) {
-                PLANA_LOG_WARN(
-                    Runtime,
-                    "Optional config '{}' failed validation: {}",
-                    Entry.ConfigPath,
-                    Loaded.error().Message
-                );
-                continue;
-            }
-            if (Self->Config.EnableHotReload) {
-                const std::string PhysicsPath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
-                if (!PhysicsPath.empty()) {
-                    (void)Self->Watcher.WatchFile(Entry.ConfigPath, PhysicsPath);
-                }
+    for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
+        if (Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
+            continue;
+        }
+        if (!Self->Vfs.Exists(Entry.ConfigPath)) {
+            continue;
+        }
+        if (const core::Result<void> Loaded = Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath); !Loaded) {
+            PLANA_LOG_WARN(
+                Runtime,
+                "Optional config '{}' failed validation: {}",
+                Entry.ConfigPath,
+                Loaded.error().Message
+            );
+            continue;
+        }
+        if (Self->Config.EnableHotReload) {
+            const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
+            if (!ConfigFilePath.empty()) {
+                (void)Self->Watcher.WatchFile(Entry.ConfigPath, ConfigFilePath);
             }
         }
-    };
-
-    // Load core engine tuning configs BEFORE GameModule::OnInitialize so game modules can safely
-    // layer custom input contexts, profiles, or overrides without being clobbered.
-    const usize CoreDomainCount = Self->TuningRegistry.GetEntries().size();
-    LoadRegisteredDomainsFrom(0u);
-
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
-        Self->Config.GameModule->OnRegisterComponents(Components);
-        gameplay::GameModuleContext GameContext = MakeGameContext();
-        if (!Self->Config.GameModule->OnInitialize(GameContext)) {
-            PLANA_LOG_ERROR(Runtime, "GameModule '{}' failed OnInitialize", Self->Config.GameModule->GetName());
-            return AbortInitialize();
-        }
-        Rollback.GameModuleUp = true;
     }
-
-    // Load any game-module tuning domains registered during GameModule::OnInitialize.
-    LoadRegisteredDomainsFrom(CoreDomainCount);
 
     if (!RegisterEngineSystems()) {
         return AbortInitialize();
@@ -659,11 +634,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
 }
 
 void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
-    // Mirrors Shutdown(): the game module goes first while every engine subsystem is still alive.
-    if (Rollback.GameModuleUp && Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameContext = MakeGameContext();
-        Self->Config.GameModule->OnShutdown(GameContext);
-    }
+    // Mirrors Shutdown().
     Self->TuningRegistry.Clear();
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
@@ -707,10 +678,6 @@ void Runtime::Shutdown() {
         return;
     }
 
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameModuleContext GameContext = MakeGameContext();
-        Self->Config.GameModule->OnShutdown(GameContext);
-    }
     Self->TuningRegistry.Clear();
 
     Self->Assets.Shutdown();

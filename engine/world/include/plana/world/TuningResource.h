@@ -15,10 +15,11 @@ namespace plana::world {
 class World;
 
 // Values the whole game shares, one set per World (render settings, animation LOD distances): the struct itself is
-// the World resource. Its module registers it once (World::RegisterTuning, next to its components); systems read it
-// with Reads<T> and never write it (Writes<T> does not compile). It changes only through the tuning domain of the
-// same name (TuningDomainRegistry: tuning_patch, DevTools, its config file engine://config/<TuningName>.json), which
-// raises World::GetResourceRevision<T>(). Values that may differ per entity or kind are component fields instead.
+// the World resource. Its module registers it once (World::RegisterTuning next to its components; a game:
+// GameComponentRegistrar::RegisterTuning); systems read it with Reads<T> and never write it (Writes<T> does not
+// compile). It changes only through the tuning domain of the same name (TuningDomainRegistry: tuning_patch, DevTools,
+// its config file engine://config/<TuningName>.json, a game's game://config/<TuningName>.json), which raises
+// World::GetResourceRevision<T>(). Values that may differ per entity or kind are component fields instead.
 //   struct AnimationTuningParams {
 //       static constexpr std::string_view TuningName = "animation";
 //       f32 LodHalfRateDistanceM = 28.0f;
@@ -41,6 +42,8 @@ struct TuningSlot {
     std::function<core::Result<void>(World&, const core::Json& Values, bool OverDefaults)> Write;
     // Hands a copy of the values to Edit and keeps it when Edit returns true (DevTools fields).
     std::function<bool(World&, const std::function<bool(void*)>& Edit)> EditCopy;
+    // Registered by the game module (World::RegisterGameTuning): its config file is under game:// instead of engine://.
+    bool GameOwned = false;
     u64 Revision = 1;
 };
 

@@ -469,52 +469,18 @@ public:
     }
 
     // --- Tuning resources ---
-    // Game-wide values (plana/world/TuningResource.h). Each module registers its own once, next to its components;
-    // registering again keeps the values. They survive Clear() and scene loads.
+    // Game-wide values (plana/world/TuningResource.h). Each engine module registers its own once, next to its
+    // components (a game module's: RegisterGameTuning); registering again keeps the values. They survive Clear() and
+    // scene loads.
     template <TuningResource TuningType>
     void RegisterTuning() {
-        const std::type_index Key(typeid(TuningType));
-        for (const TuningSlot& Slot : Tunings) {
-            PLANA_ASSERT(
-                Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
-                "two tuning resources share one TuningName"
-            );
-            if (Slot.Type == Key) {
-                return;
-            }
-        }
-        SetResource(TuningType{});
-        Tunings.push_back(
-            TuningSlot{
-                .Type = Key,
-                .Name = TuningType::TuningName,
-                .Descriptor = &TuningType::DescribeType(),
-                .Find = [](const World& Source) -> const void* {
-                    return Source.TryGetResource<TuningType>();
-                },
-                .Write = [](World& Target, const core::Json& Values, bool OverDefaults) -> core::Result<void> {
-                    auto* const Current = Target.template TryGetResource<TuningType>();
-                    TuningType Candidate = OverDefaults ? TuningType{} : *Current;
-                    if (core::Result<void> Written =
-                            TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFlags::LiveTunable);
-                        !Written) {
-                        return Written;
-                    }
-                    *Current = std::move(Candidate);
-                    return {};
-                },
-                .EditCopy =
-                    [](World& Target, const std::function<bool(void*)>& Edit) {
-                        auto* const Current = Target.template TryGetResource<TuningType>();
-                        TuningType Copy = *Current;
-                        if (!Edit(&Copy)) {
-                            return false;
-                        }
-                        *Current = std::move(Copy);
-                        return true;
-                    },
-            }
-        );
+        AddTuning<TuningType>(false);
+    }
+    // A game module's tuning resource (gameplay::GameComponentRegistrar::RegisterTuning): its file is
+    // game://config/<TuningName>.json.
+    template <TuningResource TuningType>
+    void RegisterGameTuning() {
+        AddTuning<TuningType>(true);
     }
 
     // Registered tuning resources in registration order.
@@ -746,6 +712,53 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
+    template <TuningResource TuningType>
+    void AddTuning(bool GameOwned) {
+        const std::type_index Key(typeid(TuningType));
+        for (const TuningSlot& Slot : Tunings) {
+            PLANA_ASSERT(
+                Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
+                "two tuning resources share one TuningName"
+            );
+            if (Slot.Type == Key) {
+                return;
+            }
+        }
+        SetResource(TuningType{});
+        Tunings.push_back(
+            TuningSlot{
+                .Type = Key,
+                .Name = TuningType::TuningName,
+                .Descriptor = &TuningType::DescribeType(),
+                .Find = [](const World& Source) -> const void* {
+                    return Source.TryGetResource<TuningType>();
+                },
+                .Write = [](World& Target, const core::Json& Values, bool OverDefaults) -> core::Result<void> {
+                    auto* const Current = Target.template TryGetResource<TuningType>();
+                    TuningType Candidate = OverDefaults ? TuningType{} : *Current;
+                    if (core::Result<void> Written =
+                            TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFlags::LiveTunable);
+                        !Written) {
+                        return Written;
+                    }
+                    *Current = std::move(Candidate);
+                    return {};
+                },
+                .EditCopy =
+                    [](World& Target, const std::function<bool(void*)>& Edit) {
+                        auto* const Current = Target.template TryGetResource<TuningType>();
+                        TuningType Copy = *Current;
+                        if (!Edit(&Copy)) {
+                            return false;
+                        }
+                        *Current = std::move(Copy);
+                        return true;
+                    },
+                .GameOwned = GameOwned,
+            }
+        );
+    }
+
     friend class Commands;
     // The view every system gets (plana/world/SystemWorld.h) checks access at compile time and then reaches components
     // without a WriteKey argument.

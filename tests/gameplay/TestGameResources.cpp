@@ -2,16 +2,20 @@
 // GameWorld Reads<R>/Writes<R>, reset by scene loads and seen by Inspect and the simulation hash.
 
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
+#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -126,5 +130,82 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     // A scene load starts the game over.
     Engine.ClearWorldScene();
     CHECK(Engine.GetWorld().TryGetResource<KeysCollectedResource>()->Count == 0u);
+    Engine.Shutdown();
+}
+
+namespace {
+
+// A game's balance values: one set for the whole game, read by its systems, changed only through its tuning domain.
+struct KeyBalanceTuning {
+    static constexpr std::string_view TuningName = "key_balance";
+    u32 KeysToWin = 3;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<KeyBalanceTuning>("KeyBalanceTuning", "Test game tuning: keys needed to win.")
+                .Field(
+                    "KeysToWin",
+                    &KeyBalanceTuning::KeysToWin,
+                    core::FieldFlags::Default | core::FieldFlags::LiveTunable
+                )
+                .Range(1.0, 100.0)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using BalanceWorld = gameplay::GameWorld<world::Reads<KeyBalanceTuning>, world::Writes<>>;
+
+class KeyBalanceGameModule final : public gameplay::IGameModule {
+public:
+    u32 SeenKeysToWin = 0;
+
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "key_balance_game";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterTuning<KeyBalanceTuning>();
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        return Systems.Add<BalanceWorld>(
+            {.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics},
+            [this](BalanceWorld& World) {
+                SeenKeysToWin = World.GetResource<KeyBalanceTuning>().KeysToWin;
+            }
+        );
+    }
+};
+
+}  // namespace
+
+TEST_CASE("A game's tuning resource loads from game://config and its systems read it", "[gameplay][runtime][tuning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameContent("plana_game_tuning");
+    std::filesystem::create_directories(GameContent.Path / "config");
+    {
+        std::ofstream File(GameContent.Path / "config" / "key_balance.json");
+        File << R"({"schema_version": 1, "values": {"keys_to_win": 5}})";
+    }
+
+    KeyBalanceGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-tuning");
+    Config.GameContentRootDirectory = GameContent.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+
+    const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("key_balance");
+    REQUIRE(Domain != nullptr);
+    CHECK(Domain->ConfigPath == "game://config/key_balance.json");
+    CHECK(Engine.GetWorld().GetTuning<KeyBalanceTuning>().KeysToWin == 5u);
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Module.SeenKeysToWin == 5u);
+
+    REQUIRE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 7}}));
+    CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 0}}));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Module.SeenKeysToWin == 7u);
     Engine.Shutdown();
 }
