@@ -58,6 +58,7 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
     for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
         AnimationNames.emplace_back(Stage.SystemName);
     }
+    AnimationNames.emplace_back("anim.skeleton_debug_draw");
     CheckEveryNameTaken(
         [&](world::SystemScheduler& Systems) {
             return anim::AddAnimationSystems(Systems, TargetWorld, Animation);
@@ -70,7 +71,7 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
         [&](world::SystemScheduler& Systems) {
             return physics::AddPhysicsSystems(Systems, TargetWorld, Physics);
         },
-        {"physics.sync_from_world", "physics.step", "physics.sync_to_world"}
+        {"physics.sync_from_world", "physics.step", "physics.sync_to_world", "physics.debug_draw"}
     );
 
     particles::ParticleSimulation Particles;
@@ -83,10 +84,13 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
 
     CheckEveryNameTaken(
         &render_extract::AddRenderExtractSystems,
-        {"render_extract.camera_lens", "render_extract.camera_focus", "render_extract.extract"}
+        {"render_extract.camera_lens", "render_extract.camera_focus", "render_extract.view", "render_extract.extract"}
     );
     CheckEveryNameTaken(
         &runtime::AddHumanoidSystems,
-        {"runtime.root_motion_handoff", "runtime.ragdoll_activation", "runtime.humanoid_post_physics"}
+        {"runtime.root_motion_handoff",
+         "runtime.ragdoll_activation",
+         "runtime.humanoid_post_physics",
+         "runtime.locomotion_debug_draw"}
     );
 }

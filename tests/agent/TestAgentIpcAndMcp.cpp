@@ -426,7 +426,7 @@ TEST_CASE(
                       "tuning_patch",
                       {
                           {"domain", "render"},
-                          {"patch", {{"draw_world_origin_axes", false}, {"anti_aliasing", "None"}}},
+                          {"patch", {{"anti_aliasing", "None"}}},
                       }
     )["isError"]
                       .AsBool()

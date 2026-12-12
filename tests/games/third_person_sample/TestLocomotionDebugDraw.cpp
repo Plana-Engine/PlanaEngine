@@ -1,4 +1,5 @@
-// Locomotion debug draw (RenderTuningParams::DrawLocomotionDebug): the lines a person tunes locomotion by.
+// Locomotion debug draw (runtime.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
+// locomotion by.
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -6,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "HumanoidDebugDraw.h"
+#include "LocomotionDebugDraw.h"
 #include "MotionVariant.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/world/DebugDrawBuffer.h"
@@ -40,7 +41,9 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
 std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
-    render_extract::EmitLocomotionDebugDraw(render_extract::LocomotionDebugDrawWorld(World));
+    REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
+    runtime::LocomotionDebugDrawWorld View(World);
+    runtime::EmitLocomotionDebugDraw(View);
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});
 }
 

@@ -15,6 +15,7 @@
 #include "plana/core/Types.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
 namespace plana::devtools {
@@ -144,12 +145,22 @@ void DrawVisualizationModeItems(runtime::Runtime& Engine) {
     }
 }
 
-void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool render_extract::RenderTuningParams::* Flag) {
-    bool Value = RenderParams(Engine).*Flag;
-    if (ImGui::MenuItem(Label, nullptr, &Value)) {
-        EditRender(Engine, [Flag, Value](render_extract::RenderTuningParams& Params) {
-            Params.*Flag = Value;
-        });
+const world::DebugDrawParams& ShownDebugDraw(const runtime::Runtime& Engine) {
+    return Engine.GetWorld().GetTuning<world::DebugDrawParams>();
+}
+
+// The DevTools edit of the "debug_draw" tuning domain, sent through Runtime::PatchTuning.
+void SetDebugDraw(runtime::Runtime& Engine, const world::DebugDrawParams& Shown) {
+    (void)Engine.PatchTuning(
+        world::DebugDrawParams::TuningName,
+        world::DebugDrawParams::DescribeType().ToJson(&Shown, core::FieldFlags::LiveTunable)
+    );
+}
+
+void ShowFlagItem(runtime::Runtime& Engine, const char* Label, bool world::DebugDrawParams::* Flag) {
+    world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+    if (ImGui::MenuItem(Label, nullptr, &(Shown.*Flag))) {
+        SetDebugDraw(Engine, Shown);
     }
 }
 
@@ -164,34 +175,26 @@ void DrawViewMenu(runtime::Runtime& Engine) {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Show")) {
-        using Params = render_extract::RenderTuningParams;
-        ShowFlagItem(Engine, "Physics Colliders", &Params::DrawPhysicsColliders);
-        ShowFlagItem(Engine, "Physics Contacts", &Params::DrawPhysicsContacts);
-        ShowFlagItem(Engine, "Physics Velocities", &Params::DrawPhysicsVelocities);
-        ShowFlagItem(Engine, "Physics Constraints", &Params::DrawPhysicsConstraints);
-        ShowFlagItem(Engine, "Humanoid Skeleton", &Params::DrawHumanoidSkeleton);
-        ShowFlagItem(Engine, "Locomotion Debug", &Params::DrawLocomotionDebug);
-        ShowFlagItem(Engine, "World Origin Axes", &Params::DrawWorldOriginAxes);
+        using Params = world::DebugDrawParams;
+        ShowFlagItem(Engine, "Physics Colliders", &Params::PhysicsColliders);
+        ShowFlagItem(Engine, "Physics Contacts", &Params::PhysicsContacts);
+        ShowFlagItem(Engine, "Physics Velocities", &Params::PhysicsVelocities);
+        ShowFlagItem(Engine, "Physics Constraints", &Params::PhysicsConstraints);
+        ShowFlagItem(Engine, "Humanoid Skeleton", &Params::HumanoidSkeleton);
+        ShowFlagItem(Engine, "Locomotion Debug", &Params::Locomotion);
+        ShowFlagItem(Engine, "World Origin Axes", &Params::WorldOriginAxes);
         ImGui::EndMenu();
     }
     ImGui::EndMenu();
 }
 
-void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden) {
-    const render_extract::RenderTuningParams& Current = RenderParams(Engine);
-    const DebugDrawFlags Shown{
-        .PhysicsColliders = Current.DrawPhysicsColliders,
-        .PhysicsContacts = Current.DrawPhysicsContacts,
-        .PhysicsVelocities = Current.DrawPhysicsVelocities,
-        .PhysicsConstraints = Current.DrawPhysicsConstraints,
-        .HumanoidSkeleton = Current.DrawHumanoidSkeleton,
-        .WorldOriginAxes = Current.DrawWorldOriginAxes,
-    };
-    const auto AnyOn = [](const DebugDrawFlags& Flags) {
+void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden) {
+    const world::DebugDrawParams Shown = ShownDebugDraw(Engine);
+    const auto AnyOn = [](const world::DebugDrawParams& Flags) {
         return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
-            Flags.HumanoidSkeleton || Flags.WorldOriginAxes;
+            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.WorldOriginAxes;
     };
-    DebugDrawFlags Next{};
+    world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {
         Hidden = Shown;
     } else if (AnyOn(Hidden)) {
@@ -200,14 +203,7 @@ void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden) {
         Next.PhysicsColliders = true;
         Next.HumanoidSkeleton = true;
     }
-    EditRender(Engine, [&Next](render_extract::RenderTuningParams& Params) {
-        Params.DrawPhysicsColliders = Next.PhysicsColliders;
-        Params.DrawPhysicsContacts = Next.PhysicsContacts;
-        Params.DrawPhysicsVelocities = Next.PhysicsVelocities;
-        Params.DrawPhysicsConstraints = Next.PhysicsConstraints;
-        Params.DrawHumanoidSkeleton = Next.HumanoidSkeleton;
-        Params.DrawWorldOriginAxes = Next.WorldOriginAxes;
-    });
+    SetDebugDraw(Engine, Next);
 }
 
 void CycleVisualizationMode(runtime::Runtime& Engine) {

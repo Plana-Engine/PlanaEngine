@@ -351,7 +351,7 @@ struct MotionMatchingState {
     f32 RootYawOffsetRad = 0.0f;
     core::Vec2 PreviousEntityPositionM{0.0f, 0.0f};
     f32 PreviousEntityYawRad = 0.0f;
-    // For the locomotion debug draw (RenderLookTuning::DrawLocomotionDebug), world [x, z] points
+    // For the locomotion debug draw (runtime.locomotion_debug_draw), world [x, z] points
     // MotionTrajectoryTimesSec ahead: the path predicted from the capsule, and the playing clip's own path from the
     // shown root.
     std::array<core::Vec2, MotionTrajectoryTimesSec.size()> PredictedPathWorldM{};

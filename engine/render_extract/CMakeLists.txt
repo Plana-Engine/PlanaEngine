@@ -1,6 +1,5 @@
 add_library(plana_render_extract STATIC
     src/CameraLensSystems.cpp
-    src/HumanoidDebugDraw.cpp
     src/RenderExtract.cpp
     src/RenderLookTuning.cpp
 )

@@ -3,27 +3,18 @@
 #include <vector>
 
 #include "plana/devtools/DevToolsApp.h"
+#include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::devtools {
 
-// DevTools "View" menu: the "render" Tuning Visualization mode (what the viewport shows) and the
-// debug-draw show flags (physics colliders, skeleton, ...). Changes are live only; they reach a tuning file only when
-// the render Tuning is saved for another change.
+// DevTools "View" menu: the "render" Tuning Visualization mode (what the viewport shows) and the "debug_draw" Tuning
+// show flags (physics colliders, skeleton, ...). Changes are live only; they reach a tuning file only when that Tuning
+// is saved for another change.
 void DrawViewMenu(runtime::Runtime& Engine);
-
-// The View > Show debug-draw flags, as a set F6 turns off and back on.
-struct DebugDrawFlags {
-    bool PhysicsColliders = false;
-    bool PhysicsContacts = false;
-    bool PhysicsVelocities = false;
-    bool PhysicsConstraints = false;
-    bool HumanoidSkeleton = false;
-    bool WorldOriginAxes = false;
-};
 
 // F6: any debug drawing on -> all off (remembered in Hidden); all off -> the remembered set back on, or physics
 // colliders and the humanoid skeleton when nothing was remembered.
-void ToggleDebugDrawing(runtime::Runtime& Engine, DebugDrawFlags& Hidden);
+void ToggleDebugDrawing(runtime::Runtime& Engine, world::DebugDrawParams& Hidden);
 
 // F3: the next mode in View > Visualization Mode order, back to the first after the last.
 void CycleVisualizationMode(runtime::Runtime& Engine);

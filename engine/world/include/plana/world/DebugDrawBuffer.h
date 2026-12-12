@@ -8,7 +8,29 @@
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 
+namespace plana::core {
+class TypeDescriptor;
+}  // namespace plana::core
+
 namespace plana::world {
+
+// Which debug lines are drawn (DevTools View > Show, tuning_patch "debug_draw"): a World tuning resource
+// (world::TuningResource, content/config/debug_draw.json). Each module's Extract system reads its own switches and
+// fills the DebugDrawBuffer: physics.debug_draw, anim.skeleton_debug_draw, runtime.locomotion_debug_draw, and the
+// extraction itself for the origin axes.
+struct DebugDrawParams {
+    static constexpr std::string_view TuningName = "debug_draw";
+
+    bool WorldOriginAxes = false;
+    bool PhysicsColliders = false;
+    bool PhysicsContacts = false;
+    bool PhysicsVelocities = false;
+    bool PhysicsConstraints = false;
+    bool HumanoidSkeleton = false;
+    bool Locomotion = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
 
 struct DebugLineCommand {
     core::WorldPosition64 Start{};
@@ -60,6 +82,15 @@ public:
         u32 DurationFrames = 1
     );
 
+    // Where the frame being extracted is seen from (render_extract.view sets it first in the Extract stage): debug
+    // systems leave out what is too far from it to read.
+    void SetViewOrigin(const core::WorldPosition64& Origin) noexcept {
+        ViewOrigin = Origin;
+    }
+    [[nodiscard]] const core::WorldPosition64& GetViewOrigin() const noexcept {
+        return ViewOrigin;
+    }
+
     // Ages transient primitives after the extraction (render_extract.extract) and removes expired entries.
     void EndFrame();
 
@@ -77,6 +108,7 @@ public:
 private:
     std::vector<DebugLineCommand> Lines;
     u64 TotalLinesSubmitted = 0;
+    core::WorldPosition64 ViewOrigin{};
 };
 
 }  // namespace plana::world

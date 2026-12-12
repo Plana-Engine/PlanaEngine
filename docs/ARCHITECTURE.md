@@ -275,6 +275,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
     엔진 모듈의 캐시와 백엔드 객체 표(Jolt 바디, 에셋 임대, 오디오 스트림)는 만든 대상 엔티티의 `EntityId`를 열쇠로 두고, 매 틱 쿼리로 엔티티나 컴포넌트가 사라진 항목을 지웁니다.
 - **단일 원본 & 트랜잭션 패치**: 세대형 `EntityId`(씬 초기화 뒤에도 세대 보존), 리플렉션 값 타입 컴포넌트, 선검증 후 원자적으로 적용하는 패치로 오류가 나도 월드 상태를 그대로 둡니다.
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Extract` 단계에서 `RenderScene`과 함께 추출합니다.
+  무엇을 그릴지는 `debug_draw` World 튜닝(`world::DebugDrawParams`)이고, 각 모듈이 `Extract` 단계의 자기 시스템(`physics.debug_draw`, `anim.skeleton_debug_draw`, `runtime.locomotion_debug_draw`)으로 버퍼를 채우며, 맨 앞의 `render_extract.view`가 이번 프레임의 시점(멀리 있는 것을 거르는 기준)을 정하고 맨 뒤의 `render_extract.extract`가 버퍼를 읽습니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
 - **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
   코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).

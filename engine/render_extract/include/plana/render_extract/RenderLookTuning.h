@@ -60,15 +60,8 @@ struct RenderTuningParams {
     f32 ScreenReflectionMaxDistanceM = 30.0f;
     f32 ScreenReflectionThicknessM = 0.15f;
 
-    // Viewport debug views (DevTools View menu, agent render_capture).
+    // Viewport debug view (DevTools View menu, agent render_capture); debug lines are world::DebugDrawParams.
     render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
-    bool DrawWorldOriginAxes = false;
-    bool DrawPhysicsColliders = false;
-    bool DrawPhysicsContacts = false;
-    bool DrawPhysicsVelocities = false;
-    bool DrawPhysicsConstraints = false;
-    bool DrawHumanoidSkeleton = false;
-    bool DrawLocomotionDebug = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 

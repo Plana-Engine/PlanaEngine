@@ -66,7 +66,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
         core::TypeBuilder<Self>(
             "RenderTuningParams",
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
-            "budget, screen-space reflections and viewport debug views."
+            "budget, screen-space reflections and the viewport debug view."
         )
             .EnumField(
                 "ToneMapper",
@@ -207,49 +207,6 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "LightComplexity (local lights in the pixel's cluster: black 0, blue 1, green 2-3, yellow 4-7, red "
                 "8+); ScreenReflections (screen-space reflection color times its confidence, black = probes / IBL "
                 "only)"
-            )
-            .Field(
-                "DrawWorldOriginAxes",
-                &Self::DrawWorldOriginAxes,
-                core::FieldFlags::Default,
-                "Automatically emit debug RGB axes at world origin (0,0,0)"
-            )
-            .Field(
-                "DrawPhysicsColliders",
-                &Self::DrawPhysicsColliders,
-                core::FieldFlags::Default,
-                "Emit Jolt collider wireframe debug lines"
-            )
-            .Field(
-                "DrawPhysicsContacts",
-                &Self::DrawPhysicsContacts,
-                core::FieldFlags::Default,
-                "Emit Jolt collision contact points and normals"
-            )
-            .Field(
-                "DrawPhysicsVelocities",
-                &Self::DrawPhysicsVelocities,
-                core::FieldFlags::Default,
-                "Emit linear velocity vectors for dynamic bodies and characters"
-            )
-            .Field(
-                "DrawPhysicsConstraints",
-                &Self::DrawPhysicsConstraints,
-                core::FieldFlags::Default,
-                "Emit physics constraint debug wireframes"
-            )
-            .Field(
-                "DrawHumanoidSkeleton",
-                &Self::DrawHumanoidSkeleton,
-                core::FieldFlags::Default,
-                "Emit humanoid skeleton joints and bone sockets as debug wireframes"
-            )
-            .Field(
-                "DrawLocomotionDebug",
-                &Self::DrawLocomotionDebug,
-                core::FieldFlags::Default,
-                "Emit each character's move input, predicted and playing motion matching paths, body offset from the "
-                "capsule, pinned feet and foot IK targets as debug lines"
             )
             .Build();
     return Descriptor;
