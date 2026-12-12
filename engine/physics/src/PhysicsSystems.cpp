@@ -19,7 +19,8 @@ using SyncFromWorldSystemWorld = world::SystemWorld<
         ColliderComponent,
         CharacterControllerComponent,
         CharacterExternalControlComponent,
-        RagdollComponent>,
+        RagdollComponent,
+        SurfaceMaterialsTuningParams>,
     world::Writes<
         PhysicsWorld,
         world::TransformComponent,

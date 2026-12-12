@@ -1,18 +1,15 @@
 #pragma once
 
 #include <span>
-#include <string>
 #include <string_view>
 #include <vector>
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/Json.h"
 #include "plana/core/Math.h"
-#include "plana/core/Result.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
-#include "plana/platform/FileSystem.h"
 
 namespace plana::anim {
 
@@ -21,13 +18,16 @@ namespace plana::anim {
 struct SpringBoneWindParams {
     core::Vec3 Direction{-1.0f, 0.0f, -0.35f};
     f32 Strength = 0.12f;
-    f32 GustAmplitude = 0.18f;
+    f32 GustStrength = 0.18f;
     f32 GustFrequencyHz = 0.45f;
-    f32 SpatialPhasePerMeter = 1.3f;
+    f32 SpatialPhasePerM = 1.3f;
 };
 
-// Global SpringBone balance (`engine://config/spring_bone.json`, tuning domain "spring_bone").
+// SpringBone balance every character shares (tuning resource "spring_bone", `content/config/spring_bone.json`).
+// anim.prepare reads it.
 struct SpringBoneTuningParams {
+    static constexpr std::string_view TuningName = "spring_bone";
+
     bool Enabled = true;
 
     u32 Substeps = 2;
@@ -42,7 +42,7 @@ struct SpringBoneTuningParams {
     f32 DragScale = 1.0f;
     f32 HitRadiusScale = 1.0f;
     // Share of the swing difference to its side neighbors a linked strand closes per reference-rate step.
-    f32 SideShare = 0.85f;
+    f32 SideShareFraction = 0.85f;
 
     // Character root motion faster than these limits is carried by the spring state instead of turning into
     // inertia; beyond the teleport speed the simulation snaps back to the rest pose.
@@ -56,33 +56,8 @@ struct SpringBoneTuningParams {
     f32 AnchorInertiaScale = 0.2f;
 
     SpringBoneWindParams Wind{};
-};
 
-// Declarative live-tuned SpringBone store (tuning domain "spring_bone") supporting Hot Reload & Agent `tuning_patch`.
-class SpringBoneTuningStore {
-public:
-    SpringBoneTuningStore() = default;
-
-    [[nodiscard]] bool LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath);
-    [[nodiscard]] bool FromJsonText(std::string_view JsonText);
-    [[nodiscard]] core::Result<void> FromJson(const core::Json& Root);
-    core::Result<void> SaveToFile(platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) const;
-
-    // RFC 7386 merge-patch against the current values; rejected atomically on any invalid field.
-    [[nodiscard]] core::Result<void> PatchFromJson(const core::Json& Patch);
-
-    void ResetDefaults();
-    [[nodiscard]] const SpringBoneTuningParams& GetParams() const noexcept {
-        return Params;
-    }
-    [[nodiscard]] u64 GetRevision() const noexcept {
-        return Revision;
-    }
-    [[nodiscard]] core::Json Inspect() const;
-
-private:
-    SpringBoneTuningParams Params{};
-    u64 Revision = 1;
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct SpringBoneSimJoint {

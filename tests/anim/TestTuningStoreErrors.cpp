@@ -8,6 +8,7 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/World.h"
 
 using Catch::Matchers::ContainsSubstring;
 
@@ -22,10 +23,11 @@ namespace {
     return Loaded.error().Message;
 }
 
-// Patches a fresh spring bone store and returns the message it is refused with.
+// Patches a fresh spring_bone tuning resource and returns the message it is refused with.
 [[nodiscard]] std::string SpringBoneRefusal(const plana::core::Json& Patch) {
-    plana::anim::SpringBoneTuningStore Store;
-    const plana::core::Result<void> Patched = Store.PatchFromJson(Patch);
+    plana::world::World Tunings;
+    Tunings.RegisterTuning<plana::anim::SpringBoneTuningParams>();
+    const plana::core::Result<void> Patched = Tunings.PatchTuning("spring_bone", Patch);
     REQUIRE_FALSE(Patched);
     CHECK(Patched.error().Code == plana::core::ErrorCode::InvalidData);
     return Patched.error().Message;
@@ -101,46 +103,14 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
 
 TEST_CASE("Spring bone tuning refuses bad values and names the key", "[anim][springbone][tuning]") {
     using plana::core::Json;
-    CHECK_THAT(SpringBoneRefusal(Json{{"enabled", 1}}), ContainsSubstring("'enabled' must be a boolean"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"solver", 3}}), ContainsSubstring("'solver' must be an object"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"multipliers", 3}}), ContainsSubstring("'multipliers' must be an object"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"wind", 3}}), ContainsSubstring("'wind' must be an object"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"enabled", 1}}), ContainsSubstring("enabled"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"solver", 3}}), ContainsSubstring("solver"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"substeps", 1.5}}), ContainsSubstring("substeps"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"reference_rate_hz", "fast"}}), ContainsSubstring("reference_rate_hz"));
     CHECK_THAT(
-        SpringBoneRefusal(Json{{"solver", {{"substeps", 1.5}}}}),
-        ContainsSubstring("'solver.substeps' must be an integer")
+        SpringBoneRefusal(Json{{"inertia_clamp_turn_rate_deg_per_sec", true}}),
+        ContainsSubstring("inertia_clamp_turn_rate_deg_per_sec")
     );
-    CHECK_THAT(
-        SpringBoneRefusal(Json{{"solver", {{"reference_rate_hz", "fast"}}}}),
-        ContainsSubstring("'solver.reference_rate_hz' must be a number")
-    );
-    CHECK_THAT(
-        SpringBoneRefusal(Json{{"multipliers", {{"stiffness", "stiff"}}}}),
-        ContainsSubstring("'multipliers.stiffness' must be a number")
-    );
-    CHECK_THAT(
-        SpringBoneRefusal(Json{{"inertia", {{"clamp_turn_rate_deg_per_sec", true}}}}),
-        ContainsSubstring("'inertia.clamp_turn_rate_deg_per_sec' must be a number")
-    );
-    CHECK_THAT(
-        SpringBoneRefusal(Json{{"wind", {{"strength", "gale"}}}}),
-        ContainsSubstring("'wind.strength' must be a number")
-    );
-    // The first bad key is the one reported.
-    CHECK_THAT(
-        SpringBoneRefusal(Json{{"wind", {{"direction", {1.0, 2.0}}, {"strength", "gale"}}}}),
-        ContainsSubstring("'wind.direction' must be an array of 3 numbers")
-    );
-
-    plana::anim::SpringBoneTuningStore Store;
-    const plana::test::ScopedTemporaryDirectory Folder("spring_bone_files");
-    plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
-    REQUIRE(Store.SaveToFile(Vfs, "engine://config/spring_bone.json"));
-    const plana::core::Result<void> Unmounted = Store.SaveToFile(Vfs, "spring_bone.json");
-    REQUIRE_FALSE(Unmounted);
-    CHECK(Unmounted.error().Code == plana::core::ErrorCode::Refused);
-
-    const plana::core::Result<void> NotObject = Store.FromJson(Json::MakeArray());
-    REQUIRE_FALSE(NotObject);
-    CHECK_THAT(NotObject.error().Message, ContainsSubstring("root must be a JSON object"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"wind_strength", "gale"}}), ContainsSubstring("wind_strength"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"wind_direction", {1.0, 2.0}}}), ContainsSubstring("wind_direction"));
 }

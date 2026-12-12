@@ -6,232 +6,11 @@
 #include <optional>
 #include <utility>
 
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 
 namespace plana::anim {
 
 namespace {
-
-// ---- Tuning JSON ----------------------------------------------------------------------------------
-
-core::Json SerializeParamsToJson(const SpringBoneTuningParams& Params) {
-    return core::Json{
-        {"schema_version", 1},
-        {"enabled", Params.Enabled},
-        {"solver",
-         {
-             {"substeps", Params.Substeps},
-             {"max_catch_up_ticks", Params.MaxCatchUpTicks},
-             {"collision_iterations", Params.CollisionIterations},
-             {"max_joints_per_entity", Params.MaxJointsPerEntity},
-             {"reference_rate_hz", Params.ReferenceRateHz},
-         }},
-        {"multipliers",
-         {
-             {"stiffness", Params.StiffnessScale},
-             {"gravity", Params.GravityScale},
-             {"drag", Params.DragScale},
-             {"hit_radius", Params.HitRadiusScale},
-             {"side_share", Params.SideShare},
-         }},
-        {"inertia",
-         {
-             {"clamp_speed_mps", Params.InertiaClampSpeedMps},
-             {"clamp_turn_rate_deg_per_sec", Params.InertiaClampTurnRateDegPerSec},
-             {"teleport_reset_speed_mps", Params.TeleportResetSpeedMps},
-             {"max_tail_speed_mps", Params.MaxTailSpeedMps},
-             {"anchor_inertia_scale", Params.AnchorInertiaScale},
-         }},
-        {"wind",
-         {
-             {"direction", {Params.Wind.Direction.x, Params.Wind.Direction.y, Params.Wind.Direction.z}},
-             {"strength", Params.Wind.Strength},
-             {"gust_amplitude", Params.Wind.GustAmplitude},
-             {"gust_frequency_hz", Params.Wind.GustFrequencyHz},
-             {"spatial_phase_per_m", Params.Wind.SpatialPhasePerMeter},
-         }},
-    };
-}
-
-core::Result<void> ReadFloatField(
-    const core::Json& Object,
-    const char* Section,
-    const char* Key,
-    f32 MinValue,
-    f32 MaxValue,
-    f32& InOutValue
-) {
-    const auto It = Object.Find(Key);
-    if (It == nullptr) {
-        return {};
-    }
-    if (!It->IsNumber()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::string("spring_bone: '") + Section + "." + Key + "' must be a number"
-        );
-    }
-    const auto Value = static_cast<f32>(It->AsF64().value_or(0.0));
-    if (!std::isfinite(Value)) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::string("spring_bone: '") + Section + "." + Key + "' must be finite"
-        );
-    }
-    InOutValue = std::clamp(Value, MinValue, MaxValue);
-    return {};
-}
-
-core::Result<void> ReadUintField(
-    const core::Json& Object,
-    const char* Section,
-    const char* Key,
-    u32 MinValue,
-    u32 MaxValue,
-    u32& InOutValue
-) {
-    const auto It = Object.Find(Key);
-    if (It == nullptr) {
-        return {};
-    }
-    if (!It->IsInteger()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::string("spring_bone: '") + Section + "." + Key + "' must be an integer"
-        );
-    }
-    const i64 Value = It->AsI64().value_or(0);
-    InOutValue = static_cast<u32>(std::clamp<i64>(Value, static_cast<i64>(MinValue), static_cast<i64>(MaxValue)));
-    return {};
-}
-
-// The object at Root[Key], nullptr when Root has no Key; fails when Key holds something else.
-core::Result<const core::Json*> FindSection(const core::Json& Root, const char* Key) {
-    const auto It = Root.Find(Key);
-    if (It == nullptr) {
-        return nullptr;
-    }
-    if (!It->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::string("spring_bone: '") + Key + "' must be an object");
-    }
-    return It;
-}
-
-// Reads the fields of one section in order and keeps the first failure; later reads are skipped after it.
-class SectionReader final {
-public:
-    void Float(const core::Json& Object, const char* Section, const char* Key, f32 MinValue, f32 MaxValue, f32& Value) {
-        if (Failure.has_value()) {
-            return;
-        }
-        if (core::Result<void> Read = ReadFloatField(Object, Section, Key, MinValue, MaxValue, Value); !Read) {
-            Failure = std::move(Read).error();
-        }
-    }
-    void Uint(const core::Json& Object, const char* Section, const char* Key, u32 MinValue, u32 MaxValue, u32& Value) {
-        if (Failure.has_value()) {
-            return;
-        }
-        if (core::Result<void> Read = ReadUintField(Object, Section, Key, MinValue, MaxValue, Value); !Read) {
-            Failure = std::move(Read).error();
-        }
-    }
-    // The section at Root[Key] (nullptr when absent or after a failure).
-    [[nodiscard]] const core::Json* Find(const core::Json& Root, const char* Key) {
-        if (Failure.has_value()) {
-            return nullptr;
-        }
-        core::Result<const core::Json*> Found = FindSection(Root, Key);
-        if (!Found) {
-            Failure = std::move(Found).error();
-            return nullptr;
-        }
-        return *Found;
-    }
-    void Fail(std::string Message) {
-        if (!Failure.has_value()) {
-            Failure = core::Error{.Code = core::ErrorCode::InvalidData, .Message = std::move(Message)};
-        }
-    }
-    [[nodiscard]] const std::optional<core::Error>& GetFailure() const noexcept {
-        return Failure;
-    }
-
-private:
-    std::optional<core::Error> Failure;
-};
-
-core::Result<SpringBoneTuningParams> ParseParamsFromJson(const core::Json& Root) {
-    if (!Root.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "spring_bone: root must be a JSON object");
-    }
-    SpringBoneTuningParams Parsed{};
-
-    if (const auto It = Root.Find("enabled"); It != nullptr) {
-        if (!It->IsBool()) {
-            return core::Fail(core::ErrorCode::InvalidData, "spring_bone: 'enabled' must be a boolean");
-        }
-        Parsed.Enabled = It->AsBool().value_or(false);
-    }
-
-    SectionReader Reader;
-    if (const core::Json* Solver = Reader.Find(Root, "solver"); Solver != nullptr) {
-        Reader.Uint(*Solver, "solver", "substeps", 1u, 8u, Parsed.Substeps);
-        Reader.Uint(*Solver, "solver", "max_catch_up_ticks", 1u, 8u, Parsed.MaxCatchUpTicks);
-        Reader.Uint(*Solver, "solver", "collision_iterations", 0u, 8u, Parsed.CollisionIterations);
-        Reader.Uint(*Solver, "solver", "max_joints_per_entity", 0u, 4096u, Parsed.MaxJointsPerEntity);
-        Reader.Float(*Solver, "solver", "reference_rate_hz", 1.0f, 1000.0f, Parsed.ReferenceRateHz);
-    }
-    if (const core::Json* Multipliers = Reader.Find(Root, "multipliers"); Multipliers != nullptr) {
-        Reader.Float(*Multipliers, "multipliers", "stiffness", 0.0f, 10.0f, Parsed.StiffnessScale);
-        Reader.Float(*Multipliers, "multipliers", "gravity", -10.0f, 10.0f, Parsed.GravityScale);
-        Reader.Float(*Multipliers, "multipliers", "drag", 0.0f, 10.0f, Parsed.DragScale);
-        Reader.Float(*Multipliers, "multipliers", "hit_radius", 0.0f, 10.0f, Parsed.HitRadiusScale);
-        Reader.Float(*Multipliers, "multipliers", "side_share", 0.0f, 1.0f, Parsed.SideShare);
-    }
-    if (const core::Json* Inertia = Reader.Find(Root, "inertia"); Inertia != nullptr) {
-        Reader.Float(*Inertia, "inertia", "clamp_speed_mps", 0.0f, 1.0e4f, Parsed.InertiaClampSpeedMps);
-        Reader.Float(
-            *Inertia,
-            "inertia",
-            "clamp_turn_rate_deg_per_sec",
-            0.0f,
-            1.0e5f,
-            Parsed.InertiaClampTurnRateDegPerSec
-        );
-        Reader.Float(*Inertia, "inertia", "teleport_reset_speed_mps", 0.0f, 1.0e8f, Parsed.TeleportResetSpeedMps);
-        Reader.Float(*Inertia, "inertia", "max_tail_speed_mps", 0.01f, 1000.0f, Parsed.MaxTailSpeedMps);
-        Reader.Float(*Inertia, "inertia", "anchor_inertia_scale", 0.0f, 1.0f, Parsed.AnchorInertiaScale);
-    }
-    if (const core::Json* Wind = Reader.Find(Root, "wind"); Wind != nullptr) {
-        if (const auto DirectionIt = Wind->Find("direction"); DirectionIt != nullptr) {
-            if (!DirectionIt->IsArray() || DirectionIt->Size() != 3u || !(*DirectionIt)[0].IsNumber() ||
-                !(*DirectionIt)[1].IsNumber() || !(*DirectionIt)[2].IsNumber()) {
-                Reader.Fail("spring_bone: 'wind.direction' must be an array of 3 numbers");
-            } else {
-                const core::Vec3 Direction{
-                    static_cast<f32>((*DirectionIt)[0].AsF64().value_or(0.0)),
-                    static_cast<f32>((*DirectionIt)[1].AsF64().value_or(0.0)),
-                    static_cast<f32>((*DirectionIt)[2].AsF64().value_or(0.0)),
-                };
-                if (!std::isfinite(Direction.x) || !std::isfinite(Direction.y) || !std::isfinite(Direction.z)) {
-                    Reader.Fail("spring_bone: 'wind.direction' must be finite");
-                } else {
-                    Parsed.Wind.Direction = Direction;
-                }
-            }
-        }
-        Reader.Float(*Wind, "wind", "strength", -100.0f, 100.0f, Parsed.Wind.Strength);
-        Reader.Float(*Wind, "wind", "gust_amplitude", 0.0f, 100.0f, Parsed.Wind.GustAmplitude);
-        Reader.Float(*Wind, "wind", "gust_frequency_hz", 0.0f, 100.0f, Parsed.Wind.GustFrequencyHz);
-        Reader.Float(*Wind, "wind", "spatial_phase_per_m", 0.0f, 1000.0f, Parsed.Wind.SpatialPhasePerMeter);
-    }
-    if (Reader.GetFailure().has_value()) {
-        return core::Fail(*Reader.GetFailure());
-    }
-    return Parsed;
-}
 
 // ---- Solver math ----------------------------------------------------------------------------------
 
@@ -413,63 +192,127 @@ bool ClampSwingAngle(
 
 }  // namespace
 
-// ---- SpringBoneTuningStore ------------------------------------------------------------------------
+// ---- SpringBoneTuningParams -----------------------------------------------------------------------
 
-bool SpringBoneTuningStore::LoadFromFile(const platform::VirtualFileSystem& Vfs, std::string_view LogicalPath) {
-    std::string Text;
-    if (!Vfs.ReadText(LogicalPath, Text)) {
-        return false;
-    }
-    return FromJsonText(Text);
-}
-
-bool SpringBoneTuningStore::FromJsonText(std::string_view JsonText) {
-    const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
-    return FromJson(Root).has_value();
-}
-
-core::Result<void> SpringBoneTuningStore::FromJson(const core::Json& Root) {
-    core::Result<SpringBoneTuningParams> Parsed = ParseParamsFromJson(Root);
-    if (!Parsed) {
-        return core::Fail(std::move(Parsed).error());
-    }
-    Params = *Parsed;
-    ++Revision;
-    return {};
-}
-
-core::Result<void> SpringBoneTuningStore::SaveToFile(
-    platform::VirtualFileSystem& Vfs,
-    std::string_view LogicalPath
-) const {
-    const std::string Dump = core::ToCanonicalJsonText(SerializeParamsToJson(Params));
-    return Vfs.WriteTextAtomic(LogicalPath, Dump);
-}
-
-core::Result<void> SpringBoneTuningStore::PatchFromJson(const core::Json& Patch) {
-    if (!Patch.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "spring_bone: patch must be a JSON object");
-    }
-    core::Json Merged = SerializeParamsToJson(Params);
-    Merged.MergePatch(Patch);
-    core::Result<SpringBoneTuningParams> Parsed = ParseParamsFromJson(Merged);
-    if (!Parsed) {
-        return core::Fail(std::move(Parsed).error());
-    }
-    Params = *Parsed;
-    ++Revision;
-    return {};
-}
-
-void SpringBoneTuningStore::ResetDefaults() {
-    Params = SpringBoneTuningParams{};
-    ++Revision;
-}
-
-core::Json SpringBoneTuningStore::Inspect() const {
-    core::Json Out = SerializeParamsToJson(Params);
-    Out["revision"] = Revision;
-    return Out;
+const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = [] {
+        using Self = SpringBoneTuningParams;
+        using Wind = SpringBoneWindParams;
+        core::TypeBuilder<Self> Builder(
+            "SpringBoneTuningParams",
+            "SpringBone secondary physics every character shares"
+        );
+        Builder.Field("Enabled", &Self::Enabled, core::FieldFlags::Default, "Simulate SpringBone chains at all")
+            .Field("Substeps", &Self::Substeps, core::FieldFlags::Default, "Solver substeps per tick")
+            .Range(1.0, 8.0)
+            .Field(
+                "MaxCatchUpTicks",
+                &Self::MaxCatchUpTicks,
+                core::FieldFlags::Default,
+                "Most skipped ticks a throttled character catches up in one step"
+            )
+            .Range(1.0, 8.0)
+            .Field(
+                "CollisionIterations",
+                &Self::CollisionIterations,
+                core::FieldFlags::Default,
+                "Collider passes per substep"
+            )
+            .Range(0.0, 8.0)
+            .Field(
+                "MaxJointsPerEntity",
+                &Self::MaxJointsPerEntity,
+                core::FieldFlags::Default,
+                "Most simulated joints per character; the rest only follow the animation"
+            )
+            .Range(0.0, 4096.0)
+            .Field(
+                "ReferenceRateHz",
+                &Self::ReferenceRateHz,
+                core::FieldFlags::Default,
+                "Step rate the per-step joint values are authored for"
+            )
+            .Range(1.0, 1000.0)
+            .Field("StiffnessScale", &Self::StiffnessScale, core::FieldFlags::Default, "Scales every joint's stiffness")
+            .Range(0.0, 10.0)
+            .Field("GravityScale", &Self::GravityScale, core::FieldFlags::Default, "Scales every joint's gravity")
+            .Range(-10.0, 10.0)
+            .Field("DragScale", &Self::DragScale, core::FieldFlags::Default, "Scales every joint's drag")
+            .Range(0.0, 10.0)
+            .Field(
+                "HitRadiusScale",
+                &Self::HitRadiusScale,
+                core::FieldFlags::Default,
+                "Scales every joint's collision radius"
+            )
+            .Range(0.0, 10.0)
+            .Field(
+                "SideShareFraction",
+                &Self::SideShareFraction,
+                core::FieldFlags::Default,
+                "Share of the swing difference to side neighbors a linked strand closes per reference-rate step"
+            )
+            .Range(0.0, 1.0)
+            .Field(
+                "InertiaClampSpeedMps",
+                &Self::InertiaClampSpeedMps,
+                core::FieldFlags::Default,
+                "Root motion faster than this is carried instead of turning into swing"
+            )
+            .Range(0.0, 1.0e4)
+            .Field(
+                "InertiaClampTurnRateDegPerSec",
+                &Self::InertiaClampTurnRateDegPerSec,
+                core::FieldFlags::Default,
+                "Root turning faster than this is carried instead of turning into swing"
+            )
+            .Range(0.0, 1.0e5)
+            .Field(
+                "TeleportResetSpeedMps",
+                &Self::TeleportResetSpeedMps,
+                core::FieldFlags::Default,
+                "Root motion faster than this snaps the chains back to the rest pose"
+            )
+            .Range(0.0, 1.0e8)
+            .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps, core::FieldFlags::Default, "Fastest a joint tail moves")
+            .Range(0.01, 1000.0)
+            .Field(
+                "AnchorInertiaScale",
+                &Self::AnchorInertiaScale,
+                core::FieldFlags::Default,
+                "Share of a chain anchor's animated motion that turns into swing"
+            )
+            .Range(0.0, 1.0)
+            .Field("Wind.Direction", &Self::Wind, &Wind::Direction, core::FieldFlags::Default, "Wind direction")
+            .Field("Wind.Strength", &Self::Wind, &Wind::Strength, core::FieldFlags::Default, "Steady wind force")
+            .Range(-100.0, 100.0)
+            .Field(
+                "Wind.GustStrength",
+                &Self::Wind,
+                &Wind::GustStrength,
+                core::FieldFlags::Default,
+                "Gust force on top of the steady wind"
+            )
+            .Range(0.0, 100.0)
+            .Field(
+                "Wind.GustFrequencyHz",
+                &Self::Wind,
+                &Wind::GustFrequencyHz,
+                core::FieldFlags::Default,
+                "Gusts per second"
+            )
+            .Range(0.0, 100.0)
+            .Field(
+                "Wind.SpatialPhasePerM",
+                &Self::Wind,
+                &Wind::SpatialPhasePerM,
+                core::FieldFlags::Default,
+                "Gust phase change per meter along the wind, so a gust travels"
+            )
+            .Range(0.0, 1000.0);
+        return Builder.Build();
+    }();
+    return Descriptor;
 }
 
 // ---- Solver ---------------------------------------------------------------------------------------
@@ -485,18 +328,18 @@ core::Vec3 EvaluateSpringBoneWind(
     }
     const core::Vec3 Direction = Wind.Direction / std::sqrt(DirectionLengthSquared);
     f32 Gust = 0.0f;
-    if (Wind.GustAmplitude != 0.0f) {
+    if (Wind.GustStrength != 0.0f) {
         // Travelling wave along the wind direction; the fixed inharmonic overtone only shapes the gust
         // profile (keeps it from reading as a pure sine) and is intentionally not a balance parameter.
         constexpr f64 TwoPi = 2.0 * std::numbers::pi_v<f64>;
         const f64 Along = WorldPosition.x * static_cast<f64>(Direction.x) +
             WorldPosition.y * static_cast<f64>(Direction.y) + WorldPosition.z * static_cast<f64>(Direction.z);
         const f64 Phase = TwoPi * static_cast<f64>(Wind.GustFrequencyHz) * SimTimeSec -
-            static_cast<f64>(Wind.SpatialPhasePerMeter) * Along;
+            static_cast<f64>(Wind.SpatialPhasePerM) * Along;
         const f64 Wave = (std::sin(Phase) + 0.5 * std::sin(2.3 * Phase + 1.7)) / 1.5;
         Gust = std::isfinite(Wave) ? static_cast<f32>(Wave) : 0.0f;
     }
-    return Direction * (Wind.Strength + Wind.GustAmplitude * Gust);
+    return Direction * (Wind.Strength + Wind.GustStrength * Gust);
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -998,7 +841,7 @@ void StepSpringBones(
     const f32 DragMultiplier = Tuning.DragScale * Input.DragScale;
     const f32 WindMultiplier = Input.WindScale;
     const bool WindActive =
-        WindMultiplier != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustAmplitude != 0.0f);
+        WindMultiplier != 0.0f && (Tuning.Wind.Strength != 0.0f || Tuning.Wind.GustStrength != 0.0f);
     const core::DVec3 EntityPositionD = Input.EntityWorldPosition.ToDVec3();
     const bool WasInitialized = Sim.SimInitialized;
     u32 Penetrations = 0;
@@ -1099,7 +942,7 @@ void StepSpringBones(
                 SideSwing /= static_cast<f32>(Joint.SideCount);
             }
             const f32 SideStep = (Linked && WasInitialized && core::IsFiniteVec3(SideSwing))
-                ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShare, 0.0f, 1.0f), RetentionExponent)
+                ? 1.0f - std::pow(1.0f - std::clamp(Tuning.SideShareFraction, 0.0f, 1.0f), RetentionExponent)
                 : 0.0f;
 
             // The anchor's motion over this tick, interpolated like the joint heads below.
