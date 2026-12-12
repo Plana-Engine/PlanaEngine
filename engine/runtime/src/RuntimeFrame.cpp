@@ -268,7 +268,12 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     UpdateMouseLock(Input);
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
     const bool FreeCameraLooking = Self->FreeCameraEnabled &&
-        Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "look"_id, Input);
+        platform::InputActionMap::IsContextActionDown(
+                                       Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+                                       platform::FreeCameraInputContext,
+                                       "look"_id,
+                                       Input
+        );
     Self->Latch.Accumulate(
         Input,
         !InputSuppressed &&
@@ -424,7 +429,11 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
 
     platform::InputFrame ActionInput = Input;
     ActionInput.LookDelta = TickRigLookDelta;
-    platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(ActionInput);
+    platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(
+        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+        Self->ActiveWorld.GetResourceRevision<platform::InputBindingsParams>(),
+        ActionInput
+    );
     InputTickLog::ClearNegativeZeros(TickInput);
     if (Pace.Replaying) {
         InOutTime.ReplayCatchingUp = IsReplayCatchingUp();
@@ -535,7 +544,10 @@ void Runtime::UpdatePendingRigLook(const platform::InputFrame& Input, f64 Interp
     LookInput.LookDelta = Self->Latch.RigLookDelta;
     LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);
     LookInput.HasGamepadAnalog = LookInput.HasGamepadAnalog && LookInput.DeltaSec > 0.0f;
-    Self->PendingRigLook = Self->InputActions.ResolveLookDelta(LookInput);
+    Self->PendingRigLook = platform::InputActionMap::ResolveLookDelta(
+        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+        LookInput
+    );
 }
 
 bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {

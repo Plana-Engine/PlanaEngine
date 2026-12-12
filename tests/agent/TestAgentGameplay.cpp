@@ -52,7 +52,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     REQUIRE(AllTuning.Contains("result"));
     CHECK(AllTuning["result"].Contains("character"));
     CHECK(AllTuning["result"].Contains("surface_materials"));
-    CHECK(AllTuning["result"].Contains("input_actions"));
+    CHECK(AllTuning["result"].Contains("input_bindings"));
 
     const core::Json BadCharacterPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -94,7 +94,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     // Domains without profiles take their fields the same way.
     for (const core::Json& AcceptedParams : {
              core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
-             core::Json{{"domain", "input_actions"}, {"patch", {{"default_context", "Default"}}}},
+             core::Json{{"domain", "input_bindings"}, {"patch", {{"active_context", "Default"}}}},
          }) {
         const core::Json Accepted = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},

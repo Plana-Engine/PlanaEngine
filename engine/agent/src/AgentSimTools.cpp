@@ -31,7 +31,7 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
     const core::Json* Observe =
         (Params.Contains("observe") && !Params["observe"].IsNull()) ? &Params["observe"] : nullptr;
 
-    const platform::InputActionMap& Actions = TargetRuntime.GetInputActionMap();
+    const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();
 
@@ -100,8 +100,11 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
             if (InObject.Contains("actions") && !InObject["actions"].IsNull()) {
                 for (const auto& ActionName : InObject["actions"].Elements()) {
                     const auto& NameRef = *ActionName.AsString();
-                    core::Result<core::StringId> Context =
-                        Actions.ApplyActionToFrame(core::StringId::FromText(NameRef), Frame);
+                    core::Result<core::StringId> Context = platform::InputActionMap::ApplyActionToFrame(
+                        Bindings,
+                        core::StringId::FromText(NameRef),
+                        Frame
+                    );
                     if (!Context) {
                         return core::Fail(
                             core::ErrorCode::NotFound,
@@ -115,7 +118,8 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
                 for (const auto& AxisItem : InObject["axes"].Members()) {
                     const std::string& AxisName = AxisItem.first;
                     const core::Json& AxisValue = AxisItem.second;
-                    core::Result<core::StringId> Context = Actions.ApplyAxisToFrame(
+                    core::Result<core::StringId> Context = platform::InputActionMap::ApplyAxisToFrame(
+                        Bindings,
                         core::StringId::FromText(AxisName),
                         AxisValue.AsF32().value_or(0.0f),
                         Frame

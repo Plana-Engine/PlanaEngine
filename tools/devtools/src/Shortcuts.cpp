@@ -39,7 +39,7 @@ void AppendKeysRow(
     }
 }
 
-void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputActionMap& Inputs) {
+void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputBindingsParams& Inputs) {
     for (const core::StringId ContextName : Inputs.ListContextNames()) {
         const platform::InputContextBindings* Bindings = Inputs.FindContext(ContextName);
         if (Bindings == nullptr) {
@@ -47,10 +47,10 @@ void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputAc
         }
         const std::string Group = std::format("Input: {}", ContextName.GetText());
         if (Bindings->Move.has_value()) {
-            AppendKeysRow(Out, Group, Bindings->Move->Forward, "move forward");
-            AppendKeysRow(Out, Group, Bindings->Move->Backward, "move backward");
-            AppendKeysRow(Out, Group, Bindings->Move->Left, "move left");
-            AppendKeysRow(Out, Group, Bindings->Move->Right, "move right");
+            AppendKeysRow(Out, Group, Bindings->Move->Forward.Keys, "move forward");
+            AppendKeysRow(Out, Group, Bindings->Move->Backward.Keys, "move backward");
+            AppendKeysRow(Out, Group, Bindings->Move->Left.Keys, "move left");
+            AppendKeysRow(Out, Group, Bindings->Move->Right.Keys, "move right");
         }
         std::vector<core::StringId> ActionNames;
         ActionNames.reserve(Bindings->Actions.size());
@@ -59,7 +59,7 @@ void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputAc
         }
         std::ranges::sort(ActionNames, {}, &core::StringId::GetText);
         for (const core::StringId Name : ActionNames) {
-            AppendKeysRow(Out, Group, Bindings->Actions.at(Name), std::string(Name.GetText()));
+            AppendKeysRow(Out, Group, Bindings->Actions.at(Name).Keys, std::string(Name.GetText()));
         }
     }
 }
@@ -117,7 +117,7 @@ std::string ShortcutLabel(DevToolsCommand Command) {
     return KeyChordLabel(FindShortcut(Command).Chord);
 }
 
-std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Inputs) {
+std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs) {
     std::vector<ShortcutInfo> Rows;
     Rows.reserve(DevToolsShortcuts.size());
     for (const DevToolsShortcut& Shortcut : DevToolsShortcuts) {
@@ -134,7 +134,7 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputActionMap& Input
     return Rows;
 }
 
-void DrawShortcutsWindow(bool& Open, const platform::InputActionMap& Inputs) {
+void DrawShortcutsWindow(bool& Open, const platform::InputBindingsParams& Inputs) {
     if (!Open) {
         return;
     }

@@ -1787,7 +1787,10 @@ struct DevToolsSession::ImplState {
                 const physics::PhysicsWorld& PhysicsRef = RuntimePtr->GetPhysicsWorld();
                 ImGui::Text(
                     "Input Context: %s | Jolt Bodies: %u active / %u total | Contacts: %zu",
-                    std::string(RuntimePtr->GetInputActionMap().GetActiveContext().GetText()).c_str(),
+                    std::string(
+                        RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>().ActiveContext.GetText()
+                    )
+                        .c_str(),
                     PhysicsRef.GetActiveBodyCount(),
                     PhysicsRef.GetTotalBodyCount(),
                     PhysicsRef.GetLastStepContactCount()
@@ -1895,7 +1898,7 @@ struct DevToolsSession::ImplState {
         } else {
             DrawDevToolsWindows();
         }
-        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetInputActionMap());
+        DrawShortcutsWindow(ShowShortcuts, RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 
         world::World& WorldRef = RuntimePtr->GetWorld();
         const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
@@ -2332,7 +2335,7 @@ std::vector<ShortcutInfo> DevToolsSession::ListShortcuts() const {
     if (!Impl || Impl->RuntimePtr == nullptr) {
         return {};
     }
-    return CollectShortcuts(Impl->RuntimePtr->GetInputActionMap());
+    return CollectShortcuts(Impl->RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
 }
 
 u64 DevToolsSession::GetBuiltFrames() const noexcept {

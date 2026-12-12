@@ -219,7 +219,7 @@ TEST_CASE("plana::devtools Shortcuts window lists every key from the tables that
         REQUIRE(HasRow("View", Keys));
     }
     REQUIRE(HasRow("Window", "F12 / PrintScreen"));
-    // Game input comes from the live bindings (content/config/input_actions.json).
+    // Game input comes from the live bindings (content/config/input_bindings.json).
     REQUIRE(HasRow("Input: Default", "KeyW"));
     REQUIRE(HasRow("Input: Default", "Space / GamepadSouth"));
     REQUIRE(HasRow("Input: FreeCamera", "KeyQ"));
