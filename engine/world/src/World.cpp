@@ -246,6 +246,58 @@ void World::Clear() {
     NextUuidCounter = 0;
 }
 
+const TuningSlot* World::FindTuning(std::string_view Name) const noexcept {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    return Found == Tunings.end() ? nullptr : &*Found;
+}
+
+namespace {
+
+core::Result<void> WriteTuning(
+    World& Target,
+    std::vector<TuningSlot>& Tunings,
+    std::string_view Name,
+    const core::Json& Values,
+    bool OverDefaults
+) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found == Tunings.end()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("unknown tuning '{}'", Name));
+    }
+    if (!Values.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' tuning values must be a JSON object", Name));
+    }
+    if (core::Result<void> Written = Found->Write(Target, Values, OverDefaults); !Written) {
+        return Written;
+    }
+    ++Found->Revision;
+    return {};
+}
+
+}  // namespace
+
+core::Result<void> World::PatchTuning(std::string_view Name, const core::Json& Values) {
+    return WriteTuning(*this, Tunings, Name, Values, false);
+}
+
+core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json& Values) {
+    return WriteTuning(*this, Tunings, Name, Values, true);
+}
+
+bool World::EditTuning(std::string_view Name, const std::function<bool(void*)>& Edit) {
+    const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
+    if (Found == Tunings.end() || !Found->EditCopy(*this, Edit)) {
+        return false;
+    }
+    ++Found->Revision;
+    return true;
+}
+
+core::Json World::TuningToJson(std::string_view Name, core::FieldFlags RequiredFlag) const {
+    const TuningSlot* const Slot = FindTuning(Name);
+    return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), RequiredFlag) : core::Json{};
+}
+
 core::Result<void> World::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
     const auto Found = RequestQueuesByName.find(std::string(TypeName));
     if (Found == RequestQueuesByName.end()) {
@@ -883,6 +935,11 @@ core::Json World::Inspect() const {
     for (const auto& Pool : Pools) {
         PoolStats[Pool->GetTypeDescriptor().Name] = Pool->Size();
     }
+    core::Json TuningValues = core::Json::MakeObject();
+    for (const TuningSlot& Slot : Tunings) {
+        TuningValues[std::string(Slot.Name)] =
+            core::Json{{"revision", Slot.Revision}, {"values", TuningToJson(Slot.Name)}};
+    }
 
     return core::Json{
         {"subsystem", "plana::world::World"},
@@ -896,6 +953,7 @@ core::Json World::Inspect() const {
         {"recycled_entity_slots", FreeIndices.size()},
         {"component_counts", std::move(PoolStats)},
         {"resource_count", Resources.size()},
+        {"tuning", std::move(TuningValues)},
         {"debug_draw", DebugDraws.Inspect()},
     };
 }

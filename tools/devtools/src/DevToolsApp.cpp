@@ -816,10 +816,8 @@ struct DevToolsSession::ImplState {
             }
             std::string TuningError;
             bool SavedOk = false;
-            if (Entry.Name == "engine" || Entry.SaveToFileFunction) {
-                core::Result<void> Saved = Entry.Name == "engine"
-                    ? RuntimePtr->SaveTuning(Entry.ConfigPath)
-                    : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+            if (Entry.SaveToFileFunction) {
+                core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
                 SavedOk = Saved.has_value();
                 if (!Saved) {
                     TuningError = std::move(Saved).error().Message;
@@ -1142,10 +1140,10 @@ struct DevToolsSession::ImplState {
                 StepOneTick();
                 return;
             case DevToolsCommand::CycleVisualization:
-                CycleVisualizationMode(RuntimePtr->GetRenderTuning());
+                CycleVisualizationMode(*RuntimePtr);
                 return;
             case DevToolsCommand::ToggleDebugDraw:
-                ToggleDebugDrawing(RuntimePtr->GetRenderTuning(), HiddenDebugDraw);
+                ToggleDebugDrawing(*RuntimePtr, HiddenDebugDraw);
                 return;
             case DevToolsCommand::StepBackOneTick:
             case DevToolsCommand::RenameSelected:
@@ -1371,7 +1369,7 @@ struct DevToolsSession::ImplState {
             ImGui::EndMenu();
         }
 
-        DrawViewMenu(RuntimePtr->GetRenderTuning());
+        DrawViewMenu(*RuntimePtr);
 
         if (ImGui::BeginMenu("Panels")) {
             ImGui::MenuItem("Scene Hierarchy", nullptr, &Config.ShowSceneHierarchy);
@@ -1395,7 +1393,7 @@ struct DevToolsSession::ImplState {
 
         ImGui::Separator();
         ImGui::TextDisabled("%s | Tick %" PRIu64, StatusBanner.c_str(), RuntimePtr->GetStats().SimTicksExecuted);
-        if (const char* ModeBadge = GetVisualizationModeBadge(RuntimePtr->GetRenderTuning()); ModeBadge[0] != '\0') {
+        if (const char* ModeBadge = GetVisualizationModeBadge(*RuntimePtr); ModeBadge[0] != '\0') {
             ImGui::Separator();
             ImGui::TextColored(ImVec4{0.45f, 0.85f, 1.0f, 1.0f}, "View: %s", ModeBadge);
         }
@@ -1725,12 +1723,10 @@ struct DevToolsSession::ImplState {
                         DirtyTuningDomains.insert(Entry.Name);
                     }
                 }
-                if (!Entry.ConfigPath.empty() && (Entry.Name == "engine" || Entry.SaveToFileFunction)) {
+                if (!Entry.ConfigPath.empty() && Entry.SaveToFileFunction) {
                     const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
                     if (ImGui::Button(SaveLabel.c_str())) {
-                        core::Result<void> Saved = Entry.Name == "engine"
-                            ? RuntimePtr->SaveTuning(Entry.ConfigPath)
-                            : Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
+                        core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
                         const bool SavedOk = Saved.has_value();
                         const std::string Error = SavedOk ? std::string() : std::move(Saved).error().Message;
                         if (SavedOk) {
@@ -1862,7 +1858,7 @@ struct DevToolsSession::ImplState {
             PlayedSinceOpen = true;
         }
         if (!Io.WantTextInput) {
-            HandleViewHotkeys(RuntimePtr->GetRenderTuning());
+            HandleViewHotkeys(*RuntimePtr);
         }
         if (PendingInjectedKeyRelease.has_value()) {
             Io.AddKeyEvent(PendingInjectedKeyRelease->Key, false);

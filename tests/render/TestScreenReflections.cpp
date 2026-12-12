@@ -10,6 +10,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/RenderLookTuning.h"
+#include "plana/world/World.h"
 
 using namespace plana;
 
@@ -164,26 +165,25 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
 }
 
 TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
-    runtime::RenderTuningStore Render;
-    REQUIRE(Render.PatchFromJson(
+    world::World Target;
+    Target.RegisterTuning<runtime::RenderTuningParams>();
+    REQUIRE(Target.PatchTuning(
+        "render",
         core::Json{
+            {"screen_reflection_quality", "High"},
             {"screen_reflection_max_roughness", 0.4},
             {"screen_reflection_max_distance_m", 12.0},
             {"screen_reflection_thickness_m", 0.3},
         }
     ));
-    // The tier's ray budget and the look's values fill one settings struct, in either order.
-    runtime::RenderQualityTuningStore Quality;
-    REQUIRE(Quality.PatchFromJson(core::Json{{"screen_reflection_quality", "High"}}));
+    // The ray budget and the look's values fill one settings struct.
     render::RenderPostProcessSettings Applied{};
-    Quality.GetProfile(runtime::RenderQualityProfileName(runtime::RenderQuality::High)).ApplyTo(Applied);
-    Render.GetParams().ApplyTo(Applied);
+    Target.GetTuning<runtime::RenderTuningParams>().ApplyTo(Applied);
     CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);
     CHECK(Applied.ScreenReflections.MaxRoughness == 0.4f);
     CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
     CHECK(Applied.ScreenReflections.ThicknessM == 0.3f);
 
-    CHECK_FALSE(Quality.PatchFromJson(core::Json{{"screen_reflection_quality", "Ultra"}}));
-    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_quality", "High"}}));
-    CHECK_FALSE(Render.PatchFromJson(core::Json{{"screen_reflection_max_roughness", 1.5}}));
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_quality", "Ultra"}}));
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_max_roughness", 1.5}}));
 }

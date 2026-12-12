@@ -39,6 +39,7 @@
 namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
+    TargetWorld.RegisterTuning<RenderTuningParams>();
     particles::ParticleSimulation::RegisterComponents(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
@@ -227,20 +228,19 @@ const world::World& Runtime::GetWorld() const noexcept {
     return Self->ActiveWorld;
 }
 
-world::EngineTuningStore& Runtime::GetEngineTuning() noexcept {
-    return Self->EngineTuning;
-}
-
-const world::EngineTuningStore& Runtime::GetEngineTuning() const noexcept {
-    return Self->EngineTuning;
-}
-
 world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() noexcept {
     return Self->TuningRegistry;
 }
 
 const world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() const noexcept {
     return Self->TuningRegistry;
+}
+
+core::Result<void> Runtime::PatchTuning(std::string_view Domain, const core::Json& Patch) {
+    if (core::Result<core::Json> Patched = Self->TuningRegistry.PatchDomain(Domain, Patch, {}); !Patched) {
+        return core::Fail(std::move(Patched).error());
+    }
+    return {};
 }
 
 gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
@@ -293,22 +293,6 @@ const world::SystemScheduler& Runtime::GetSystemScheduler() const noexcept {
 
 gameplay::CameraRigEngine& Runtime::GetCameraRigEngine() noexcept {
     return Self->CameraRig;
-}
-
-RenderTuningStore& Runtime::GetRenderTuning() noexcept {
-    return Self->RenderTuning;
-}
-
-const RenderTuningStore& Runtime::GetRenderTuning() const noexcept {
-    return Self->RenderTuning;
-}
-
-RenderQualityTuningStore& Runtime::GetRenderQualityTuning() noexcept {
-    return Self->RenderQualityTuning;
-}
-
-const RenderQualityTuningStore& Runtime::GetRenderQualityTuning() const noexcept {
-    return Self->RenderQualityTuning;
 }
 
 ToonTuningStore& Runtime::GetToonTuning() noexcept {
@@ -385,7 +369,6 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->SimulationInputSuppressed = false;
     Self->SceneGameModuleMismatch = false;
     Self->WatchedSceneLogicalPath.clear();
-    Self->WatchedTuningLogicalPath.clear();
     Self->WatchedManifestLogicalPath.clear();
     Self->LastLoadedSceneText.clear();
 
@@ -483,7 +466,7 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
         const auto Entries = Self->TuningRegistry.GetEntries();
         for (usize Index = StartIndex; Index < Entries.size(); ++Index) {
             const world::TuningDomainEntry& Entry = Entries[Index];
-            if (Entry.Name == "engine" || Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
+            if (Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
                 continue;
             }
             if (!Self->Vfs.Exists(Entry.ConfigPath)) {
@@ -651,11 +634,6 @@ bool Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->RightMouseLooking = false;
 
     Self->Initialized = true;
-
-    // Load engine://config/engine.json when present.
-    if (Self->Vfs.Exists("engine://config/engine.json")) {
-        (void)LoadTuning("engine://config/engine.json");
-    }
 
     // Load optional initial .scene.json if provided.
     if (!Self->Config.InitialScenePath.empty()) {
@@ -1098,13 +1076,10 @@ core::Json Runtime::Inspect() const {
         {"audio", InspectOne("audio")},
         {"camera_rig", Self->CameraRig.Inspect()},
         {"particles", Self->Particles.Inspect()},
-        {"render_tuning", Self->RenderTuning.Inspect()},
-        {"render_quality", Self->RenderQualityTuning.Inspect()},
         {"toon_look", Self->ToonTuning.Inspect()},
         {"post_process_look", Self->PostProcessTuning.Inspect()},
         {"environment_look", Self->EnvironmentTuning.Inspect()},
         {"color_lut", Self->Extractor.LookLutCache.Inspect()},
-        {"engine_tuning", Self->EngineTuning.Inspect()},
         {"world", Self->ActiveWorld.Inspect()},
         {"systems", Self->Systems.Inspect()},
         {"game_module", InspectOne("game")},

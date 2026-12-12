@@ -19,6 +19,8 @@ class VirtualFileSystem;
 
 namespace plana::world {
 
+class World;
+
 struct TuningDomainEntry {
     // The domain's one name, snake_case: the agent's tuning domain key, the DevTools header and the config file stem.
     std::string Name;
@@ -82,6 +84,11 @@ private:
     std::unordered_map<std::string, usize> NameToIndex;
 };
 
+// Registers a domain for every tuning resource of TargetWorld (plana/world/TuningResource.h), named by its TuningName;
+// TargetWorld must outlive Registry's entries. Its file holds one set of values, a field missing from it takes the
+// code default: {"schema_version": 1, "values": {fields}}.
+void RegisterWorldTuningDomains(TuningDomainRegistry& Registry, World& TargetWorld);
+
 // Registers a profiled store under its traits' DomainKey().
 template <typename StoreType>
 void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
@@ -136,50 +143,6 @@ void RegisterProfiledTuningDomain(TuningDomainRegistry& Registry, StoreType& Sto
         }
         return false;
     };
-    Registry.RegisterDomain(std::move(Entry));
-}
-
-// Registers a one-struct store (world::TuningStore) under its params' DomainKey(). It has no profiles: a profile name
-// in a patch is an error.
-template <typename StoreType>
-void RegisterTuningDomain(TuningDomainRegistry& Registry, StoreType& Store) {
-    using ParamsType = typename StoreType::ParamsType;
-    TuningDomainEntry Entry{};
-    Entry.Name = std::string(ParamsType::DomainKey());
-    Entry.DefaultExpanded = true;
-    Entry.InspectFunction = [&Store]() {
-        return Store.Inspect();
-    };
-    Entry.FromJsonFunction = [&Store](const core::Json& Root) {
-        return Store.FromJson(Root);
-    };
-    Entry.PatchFromJsonFunction = [&Store](const core::Json& FieldPatch, std::string_view /*ProfileName*/) {
-        return Store.PatchFromJson(FieldPatch);
-    };
-    Entry.LoadFromFileFunction = [&Store](const platform::VirtualFileSystem& Vfs, std::string_view Path) {
-        return Store.LoadFromFile(Vfs, Path);
-    };
-    Entry.SaveToFileFunction = [&Store](platform::VirtualFileSystem& Vfs, std::string_view Path) {
-        return Store.SaveToFile(Vfs, Path);
-    };
-    Entry.ResetToDefaultsFunction = [&Store]() {
-        Store.ResetDefaults();
-    };
-    Entry.GetRevisionFunction = [&Store]() {
-        return Store.GetRevision();
-    };
-    Entry.SnapshotFunction = [&Store]() {
-        return Store.ToJson();
-    };
-    Entry.ProfileTypeDescriptor = &ParamsType::DescribeType();
-    Entry.EditProfileFunction =
-        [&Store](std::string_view /*ProfileName*/, const std::function<bool(void*)>& EditCallback) {
-            bool Edited = false;
-            Store.EditParams([&](ParamsType& Params) {
-                Edited = EditCallback(&Params);
-            });
-            return Edited;
-        };
     Registry.RegisterDomain(std::move(Entry));
 }
 

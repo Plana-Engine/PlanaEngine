@@ -97,9 +97,7 @@ std::filesystem::path GetGoldenDirectory() {
 }
 
 void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine) {
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AntiAliasing = render::AntiAliasingMode::None;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}}));
 }
 
 render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer) {

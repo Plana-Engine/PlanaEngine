@@ -189,10 +189,8 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
         CHECK(Mean < 0.85);
     }
 
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AntiAliasing = render::AntiAliasingMode::Taa;
-    });
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(core::Json{{"screen_reflection_quality", "High"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"screen_reflection_quality", "High"}}));
     MakeShotActive("Shot_Floor");
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     CHECK(Engine.GetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
@@ -224,9 +222,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             if (!Engine.Initialize(MakeLookDevConfig("day", 320, 240))) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping anti-aliasing goldens");
             }
-            Engine.GetRenderTuning().EditParams([&Item](runtime::RenderTuningParams& Params) {
-                Params.AntiAliasing = Item.Mode;
-            });
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", core::EnumName(Item.Mode)}}));
             MakeActive(Engine.GetWorld(), "Shot_Medium");
             REQUIRE(Engine.StepFrames(16) == 16ULL);
             render::Renderer* TargetRenderer = Engine.GetRenderer();

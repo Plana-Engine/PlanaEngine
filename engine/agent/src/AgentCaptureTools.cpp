@@ -20,7 +20,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/TimelineComponent.h"
 #include "plana/world/World.h"
 
@@ -65,15 +64,13 @@ std::string EncodeBase64(const std::vector<u8>& Bytes) {
 // back when the capture is done (also on failure), so the capture is live-only like the rest of render_capture.
 class ScopedVisualizationMode final {
 public:
-    explicit ScopedVisualizationMode(runtime::RenderTuningStore& InTuning)
-        : Tuning(InTuning) {}
+    explicit ScopedVisualizationMode(runtime::Runtime& InTarget)
+        : Target(InTarget) {}
     ScopedVisualizationMode(const ScopedVisualizationMode&) = delete;
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
-        if (Active && Tuning.GetParams().VisualizationMode != Previous) {
-            Tuning.EditParams([this](runtime::RenderTuningParams& Params) {
-                Params.VisualizationMode = Previous;
-            });
+        if (Active && CurrentMode() != Previous) {
+            (void)Target.PatchTuning(runtime::RenderTuningParams::TuningName, core::Json{{ModeKey, Previous}});
         }
     }
 
@@ -82,21 +79,29 @@ public:
         if (!Params.Contains("visualization_mode")) {
             return {};
         }
-        const render::VisualizationMode Before = Tuning.GetParams().VisualizationMode;
-        if (const core::Result<void> Patched =
-                Tuning.PatchFromJson(core::Json{{"visualization_mode", Params["visualization_mode"]}});
+        core::Json Before = CurrentMode();
+        if (const core::Result<void> Patched = Target.PatchTuning(
+                runtime::RenderTuningParams::TuningName,
+                core::Json{{ModeKey, Params["visualization_mode"]}}
+            );
             !Patched) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("visualization_mode: {} (modes: {})", Patched.error().Message, ListModeNames())
             );
         }
-        Previous = Before;
+        Previous = std::move(Before);
         Active = true;
         return {};
     }
 
 private:
+    static constexpr std::string_view ModeKey = "visualization_mode";
+
+    [[nodiscard]] core::Json CurrentMode() const {
+        return Target.GetWorld().TuningToJson(runtime::RenderTuningParams::TuningName)[ModeKey];
+    }
+
     static std::string ListModeNames() {
         std::string Names;
         if (const core::FieldDescriptor* Field =
@@ -108,15 +113,15 @@ private:
         return Names;
     }
 
-    runtime::RenderTuningStore& Tuning;
-    render::VisualizationMode Previous = render::VisualizationMode::Lit;
+    runtime::Runtime& Target;
+    core::Json Previous;
     bool Active = false;
 };
 
 // Frames ApplyCaptureView runs at most while waiting for seeked timeline clips to finish loading.
 constexpr u32 MaxClipWaitFrames = 120;
 
-// Puts a captured view back on the scene that is already loaded: "engine" / "render" Tuning, timeline times (seeked
+// Puts a captured view back on the scene that is already loaded: the world tuning resources, timeline times (seeked
 // and paused; steps frames until their clips load) and then the camera. Live only: nothing is recorded for
 // scene_save. Returns what was restored and warnings for what could not be.
 [[nodiscard]] core::Result<core::Json> ApplyCaptureView(runtime::Runtime& TargetRuntime, const core::Json& Metadata) {
@@ -136,20 +141,20 @@ constexpr u32 MaxClipWaitFrames = 120;
     world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
 
-    // 1. Engine-wide Tuning: "engine" (free camera, animation LOD) and "render" (tone mapper, visualization mode,
-    // auto exposure, anti-aliasing, ...).
+    // 1. Game-wide Tuning: every world tuning resource the capture names ("render": tone mapper, visualization mode,
+    // auto exposure, anti-aliasing, ...; "animation": LOD distances).
     if (Metadata.Contains("tuning") && Metadata["tuning"].IsObject()) {
-        const auto RestoreDomain = [&](const std::string& Domain, auto& Store) {
+        for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
+            const std::string Domain(Slot.Name);
             if (!Metadata["tuning"].Contains(Domain)) {
-                return;
+                continue;
             }
             // A capture from another commit can name fields this build lacks: report it and keep the rest of the view.
-            if (const core::Result<void> Patched = Store.PatchFromJson(Metadata["tuning"][Domain]); !Patched) {
+            if (const core::Result<void> Patched = TargetRuntime.PatchTuning(Domain, Metadata["tuning"][Domain]);
+                !Patched) {
                 Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
             }
-        };
-        RestoreDomain(std::string{world::EngineTuningParams::DomainKey()}, TargetRuntime.GetEngineTuning());
-        RestoreDomain(std::string{runtime::RenderTuningParams::DomainKey()}, TargetRuntime.GetRenderTuning());
+        }
     }
 
     // 2. Timelines: seek to the captured time and hold there (paused), so the pose matches the picture.
@@ -256,7 +261,7 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         );
     }
 
-    ScopedVisualizationMode CaptureMode(TargetRuntime.GetRenderTuning());
+    ScopedVisualizationMode CaptureMode(TargetRuntime);
     if (core::Result<void> Applied = CaptureMode.Apply(Params); !Applied) {
         return core::Fail(std::move(Applied).error());
     }
@@ -320,7 +325,8 @@ core::Result<core::Json> AgentDispatcher::HandleRenderCapture(const core::Json& 
         {"non_background_pixels", NonBackgroundPixels},
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
-        {"visualization_mode", TargetRuntime.GetRenderTuning().ToJson()["render"]["visualization_mode"]},
+        {"visualization_mode",
+         TargetRuntime.GetWorld().TuningToJson(runtime::RenderTuningParams::TuningName)["visualization_mode"]},
     };
 
     if (Params.Contains("golden_path") && Params["golden_path"].IsString() &&

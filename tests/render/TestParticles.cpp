@@ -955,9 +955,7 @@ template <typename ModuleType>
         if (!Session.Initialized) {
             return std::nullopt;
         }
-        Session.Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-            Params.AutoExposureEnabled = false;
-        });
+        REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
             REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).Contains("result"));
@@ -1566,9 +1564,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         if (!Engine.Initialize(Config)) {
             PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle depth collision test");
         }
-        Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-            Params.AutoExposureEnabled = false;
-        });
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
         // Two seconds: the first sparks have landed, bounced and come to rest.
         for (i32 Frame = 0; Frame < 120; ++Frame) {
             REQUIRE(Engine.StepFrame());

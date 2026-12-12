@@ -47,9 +47,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
     // Fixed exposure, so the lit / unlit captures compare radiance instead of the auto-exposure response.
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -103,9 +101,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
@@ -164,9 +160,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));

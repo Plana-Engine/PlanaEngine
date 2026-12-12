@@ -27,17 +27,21 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
-world::TransformComponent* Runtime::FindFreeFlightTarget() {
+Runtime::FreeFlightTarget Runtime::FindFreeFlightTarget() {
     // The viewer camera, once placed, replaces the active camera's FreeFlyCamera: its pose is not the world's.
     if (Self->ViewerCamera.Enabled) {
-        return Self->ViewerCamera.Placed ? &Self->ViewerCamera.Pose : nullptr;
+        if (!Self->ViewerCamera.Placed) {
+            return {};
+        }
+        return {.Transform = &Self->ViewerCamera.Pose, .Controls = &Self->ViewerCamera.Controls};
     }
     world::World& World = Self->ActiveWorld;
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
-    if (!std::as_const(World).Has<world::FreeFlyCameraComponent>(CameraEntity)) {
-        return nullptr;
+    const auto* const Controls = std::as_const(World).TryGet<world::FreeFlyCameraComponent>(CameraEntity);
+    if (Controls == nullptr) {
+        return {};
     }
-    return World.TryGet<world::TransformComponent>(CameraEntity);
+    return {.Transform = World.TryGet<world::TransformComponent>(CameraEntity), .Controls = Controls};
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
@@ -56,21 +60,20 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         return;
     }
 
-    const world::EngineTuningParams& Params = Self->EngineTuning.GetParams();
-    f32 Speed = Params.CameraMoveSpeed;
-    if (Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "sprint"_id, Input)) {
-        Speed *= Params.CameraSprintMultiplier;
-    }
-
-    world::TransformComponent* TransformPtr = FindFreeFlightTarget();
-    if (TransformPtr == nullptr) {
+    const FreeFlightTarget Target = FindFreeFlightTarget();
+    if (Target.Transform == nullptr) {
         return;
     }
-    world::TransformComponent& Transform = *TransformPtr;
+    world::TransformComponent& Transform = *Target.Transform;
+    const world::FreeFlyCameraComponent& Controls = *Target.Controls;
+    f32 Speed = Controls.MoveSpeedMps;
+    if (Self->InputActions.IsContextActionDown(platform::FreeCameraInputContext, "sprint"_id, Input)) {
+        Speed *= Controls.SprintMultiplier;
+    }
 
     if (HasLook) {
-        const f32 YawDelta = Input.LookDelta.x * Params.CameraLookSensitivity;
-        const f32 PitchDelta = -Input.LookDelta.y * Params.CameraLookSensitivity;
+        const f32 YawDelta = Input.LookDelta.x * Controls.LookTurnPerPixelRad;
+        const f32 PitchDelta = -Input.LookDelta.y * Controls.LookTurnPerPixelRad;
 
         const core::Vec3 CurrentForward = Transform.GetForward();
         const core::Vec3 CurrentRight = Transform.GetRight();

@@ -242,41 +242,6 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->SceneGameModuleMismatch = false;
 }
 
-core::Result<void> Runtime::LoadTuning(std::string_view LogicalOrPhysicalPath) {
-    if (core::Result<void> Loaded = Self->EngineTuning.LoadFromFile(Self->Vfs, LogicalOrPhysicalPath); !Loaded) {
-        return Loaded;
-    }
-
-    if (!Self->WatchedTuningLogicalPath.empty() && Self->WatchedTuningLogicalPath != LogicalOrPhysicalPath) {
-        Self->Watcher.UnwatchFile(Self->WatchedTuningLogicalPath);
-    }
-    Self->WatchedTuningLogicalPath = std::string(LogicalOrPhysicalPath);
-    if (Self->Config.EnableHotReload) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
-        if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
-        }
-    }
-    return {};
-}
-
-core::Result<void> Runtime::SaveTuning(std::string_view LogicalOrPhysicalPath) {
-    if (core::Result<void> Saved = Self->EngineTuning.SaveToFile(Self->Vfs, LogicalOrPhysicalPath); !Saved) {
-        return Saved;
-    }
-    const bool MatchesWatched = !Self->WatchedTuningLogicalPath.empty() &&
-        (Self->WatchedTuningLogicalPath == LogicalOrPhysicalPath ||
-         Self->Vfs.ResolveWritePath(Self->WatchedTuningLogicalPath) ==
-             Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
-    if (Self->Config.EnableHotReload && MatchesWatched) {
-        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
-        if (!Physical.empty()) {
-            (void)Self->Watcher.WatchFile(Self->WatchedTuningLogicalPath, Physical);
-        }
-    }
-    return {};
-}
-
 void Runtime::WatchShaderSources() {
     Self->ShaderWatcher.Clear();
     const bool Enabled = Self->Config.EnableHotReload &&
@@ -428,19 +393,6 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_INFO(Runtime, "Live-reloaded UI screen '{}' (rev={})", Event.LogicalPath, Event.Revision);
             } else {
                 PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
-            }
-        } else if (!Self->WatchedTuningLogicalPath.empty() && Event.LogicalPath == Self->WatchedTuningLogicalPath) {
-            if (const core::Result<void> Applied = Self->EngineTuning.FromJson(Parsed)) {
-                ++Reloaded;
-                ++Self->Stats.HotReloadEventsApplied;
-                PLANA_LOG_INFO(Runtime, "Live-reloaded tuning '{}' (rev={})", Event.LogicalPath, Event.Revision);
-            } else {
-                PLANA_LOG_WARN(
-                    Runtime,
-                    "Tuning reload validation failed for '{}': {}",
-                    Event.LogicalPath,
-                    Applied.error().Message
-                );
             }
         } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
             if (Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {

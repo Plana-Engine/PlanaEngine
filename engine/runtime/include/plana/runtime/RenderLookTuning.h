@@ -14,7 +14,6 @@
 #include "plana/render/RenderSettings.h"
 #include "plana/runtime/RenderLookTuningForward.h"
 #include "plana/world/ProfileTuningStore.h"
-#include "plana/world/TuningStore.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
@@ -22,72 +21,15 @@ class VirtualFileSystem;
 
 namespace plana::runtime {
 
-// Render quality tiers a person picks in the "render" domain (RenderTuningParams::Quality); each names a profile of
-// the "render_quality" domain (RenderQualityTuningParams) with the same spelling.
-enum class RenderQuality : u8 {
-    Low,
-    Medium,
-    High,
-    Ultra,
-};
-
-// What one render quality tier spends ("render_quality" tuning domain, `content/config/render_quality.json`): every
-// render setting that trades frame time or memory for image quality. High is the code's default profile; Low, Medium
-// and Ultra live only in the file and set every field (test "Every render quality tier sets every budget"), so a new
-// render feature that costs frame time adds its field here and a value for each tier there.
-struct RenderQualityTuningParams {
-    // Sun cascaded shadow map size in texels per cascade (512..8192).
-    i32 SunShadowMapResolution = 2048;
-
-    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
-    // atlas (a point light takes six tiles).
-    i32 LocalShadowMaxLights = 8;
-    i32 LocalShadowAtlasResolution = 2048;
-
-    // Screen-space reflections of Lit PBR surfaces (render::RenderScreenReflectionSettings documents each value).
-    // They run only with RenderTuningParams::AntiAliasing = Taa.
-    render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
-
-    // Decals drawn per frame, the nearest to the camera first (0..4096).
-    i32 MaxDecals = 256;
-
-    // Distance multiplier for automatic mesh LOD selection (> 1 keeps finer LODs further out).
-    f32 MeshLodBias = 1.0f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "render_quality";
-    }
-
-    // Fills the tier's fields of the frame's post-process settings.
-    void ApplyTo(render::RenderPostProcessSettings& Settings) const;
-};
-
-struct RenderQualityTuningTraits {
-    using Params = RenderQualityTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{
-        .ResetFallbackOnLoad = true,
-        .DefaultProfile = "High"_id,
-    };
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return Params::DomainKey();
-    }
-    [[nodiscard]] static core::Result<void> Validate(const Params& /*Candidate*/) {
-        return {};
-    }
-};
-
-// The "render_quality" profile of a tier: profiles are named after the RenderQuality enumerators.
-[[nodiscard]] inline core::StringId RenderQualityProfileName(RenderQuality Quality) {
-    return core::StringId::FromText(core::EnumName(Quality));
-}
-
-// Engine-wide render settings every scene shares ("render" tuning domain, `content/config/render.json`): tone
-// mapping, anti-aliasing, auto exposure, culling, the quality tier, mesh LOD overrides and the viewport debug views.
+// Engine-wide render settings every scene shares (tuning resource "render", `content/config/render.json`): tone
+// mapping, anti-aliasing, auto exposure, culling, what the frame spends on shadows, reflections, decals and mesh LOD,
+// and the viewport debug views.
 // The scene's look lives in the profiles it picks through world::EnvironmentComponent ("post_process", "toon",
 // "environment"); the camera's own exposure and lens are components on the camera entity. RenderSync copies all of
 // them into render::RenderScene each frame.
 struct RenderTuningParams {
+    static constexpr std::string_view TuningName = "render";
+
     render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
     render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Fxaa;
 
@@ -101,13 +43,21 @@ struct RenderTuningParams {
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
 
-    // The "render_quality" profile this frame uses.
-    RenderQuality Quality = RenderQuality::High;
-
+    // Sun cascaded shadow map size in texels per cascade (512..8192).
+    i32 SunShadowMapResolution = 2048;
+    // Local light shadows: at most this many CastShadows spot or point lights get tiles (0..8), in a square depth
+    // atlas (a point light takes six tiles).
+    i32 LocalShadowMaxLights = 8;
+    i32 LocalShadowAtlasResolution = 2048;
+    // Decals drawn per frame, the nearest to the camera first (0..4096).
+    i32 MaxDecals = 256;
+    // Distance multiplier for automatic mesh LOD selection (> 1 keeps finer LODs further out).
+    f32 MeshLodDistanceScale = 1.0f;
     i32 ForceMeshLod = -1;
 
-    // How screen-space reflections look (render::RenderScreenReflectionSettings documents each value); how much they
-    // cost is RenderQualityTuningParams::ScreenReflectionQuality.
+    // Screen-space reflections of Lit PBR surfaces (render::RenderScreenReflectionSettings documents each value); they
+    // run only with AntiAliasing = Taa.
+    render::ScreenReflectionQuality ScreenReflectionQuality = render::ScreenReflectionQuality::Off;
     f32 ScreenReflectionMaxRoughness = 0.5f;
     f32 ScreenReflectionMaxDistanceM = 30.0f;
     f32 ScreenReflectionThicknessM = 0.15f;
@@ -123,9 +73,6 @@ struct RenderTuningParams {
     bool DrawLocomotionDebug = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "render";
-    }
 
     // Fills the engine-wide fields of the frame's post-process settings (not the profile ones: ApplyTo of
     // PostProcessTuningParams).
@@ -280,7 +227,7 @@ struct ProfiledLookTraits {
     }
 };
 
-// RenderTuningStore, ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in
+// ToonTuningStore, PostProcessTuningStore and EnvironmentTuningStore are declared in
 // RenderLookTuningForward.h.
 
 // Parses an Adobe / Resolve `.cube` 3D LUT (LUT_3D_SIZE 2..64, optional DOMAIN_MIN/MAX) into an

@@ -42,9 +42,7 @@ TEST_CASE("Stage showcase lights 100+ local lights with shadows and froxel haze"
     if (!Engine.Initialize(MakeConfig(320, 240))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage showcase test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(8) == 8ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();

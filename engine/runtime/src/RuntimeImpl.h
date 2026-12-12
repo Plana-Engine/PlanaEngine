@@ -36,7 +36,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
-#include "plana/world/EngineTuningStore.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/TuningDomainRegistry.h"
@@ -61,8 +60,6 @@ struct Runtime::Impl {
     platform::FileWatcher ShaderWatcher;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    world::EngineTuningStore EngineTuning;
-    world::EngineTuningService EngineTuningService{.Store = &EngineTuning};
     world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
@@ -78,9 +75,6 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    RenderTuningStore RenderTuning;
-    runtime::RenderTuningService RenderTuningService{.Store = &RenderTuning};
-    RenderQualityTuningStore RenderQualityTuning;
     ToonTuningStore ToonTuning;
     runtime::ToonTuningService ToonTuningService{.Store = &ToonTuning};
     PostProcessTuningStore PostProcessTuning;
@@ -92,7 +86,6 @@ struct Runtime::Impl {
     std::string WatchedSceneLogicalPath;
     // The game UI's screen file (LoadUiScreen), reloaded when it changes.
     std::string WatchedUiScreenLogicalPath;
-    std::string WatchedTuningLogicalPath;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
     // Authored changes since the scene was loaded (agent entity_spawn / entity_patch); SaveScene writes them.
@@ -161,8 +154,6 @@ struct Runtime::Impl {
         .Stats = Stats,
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
-        .RenderTuning = RenderTuning,
-        .RenderQualityTuning = RenderQualityTuning,
         .ToonTuning = ToonTuning,
         .PostProcessTuning = PostProcessTuning,
         .EnvironmentTuning = EnvironmentTuning,

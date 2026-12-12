@@ -190,9 +190,8 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Metadata["camera"]["components"]["Projection"]["fov_y_deg"] == 40.0);
         CHECK(Metadata["tuning"]["render"]["tone_mapper"] == "Aces");
         CHECK(Metadata["tuning"]["render"]["visualization_mode"] == "WorldNormal");
-        CHECK(Metadata["tuning"]["engine"].Contains("camera_move_speed"));
-        CHECK(Metadata["tuning"]["render"]["quality"] == "High");
-        CHECK(Metadata["tuning"]["render_quality"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
+        CHECK(Metadata["tuning"]["animation"].Contains("lod_half_rate_distance_m"));
+        CHECK(Metadata["tuning"]["render"]["local_shadow_max_lights"].AsI64().value_or(0) == 8);
 
         const std::string PngPath = Fixture.Engine.GetVfs().ResolveMountedWritePath("captures/restore_test.png");
         REQUIRE_FALSE(PngPath.empty());
@@ -223,7 +222,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Position.X == 3.0);
         CHECK(Position.Y == 2.0);
         CHECK(Position.Z == 1.0);
-        const runtime::RenderTuningParams& Tuning = Fixture.Engine.GetRenderTuning().GetParams();
+        const auto& Tuning = Fixture.Engine.GetWorld().GetTuning<runtime::RenderTuningParams>();
         CHECK(Tuning.ToneMapper == render::ToneMapOperator::Aces);
         CHECK(Tuning.VisualizationMode == render::VisualizationMode::WorldNormal);
         // A restored view is live state: scene_save must not pick it up.

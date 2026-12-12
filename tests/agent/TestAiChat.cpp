@@ -650,7 +650,7 @@ TEST_CASE("AI chat code checkpoint puts back the files one reply changed", "[age
 
     CHECK(plana::agent::IsRebuildFile("engine/core/src/Log.cpp"));
     CHECK(plana::agent::IsRebuildFile("engine/core/CMakeLists.txt"));
-    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/engine.json"));
+    CHECK_FALSE(plana::agent::IsRebuildFile("content/config/render.json"));
 
     // Outside a repository git status fails, and a file where the undo directory goes cannot hold checkpoints.json.
     const std::filesystem::path NotRepository = Root / "plain";

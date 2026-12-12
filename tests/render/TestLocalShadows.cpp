@@ -134,9 +134,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();
@@ -190,32 +188,25 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
         return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
     };
 
-    // render_quality.json: High keeps a 2048 atlas and 2048 sun cascades, Low halves both, Ultra doubles the sun's.
+    // render.json keeps a 2048 atlas and 2048 sun cascades; the atlas and sun sizes follow the render tuning.
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 2048u);
     CHECK(SunResolution() == 2048u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.Quality = runtime::RenderQuality::Low;
-    });
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"local_shadow_atlas_resolution", 1024}, {"sun_shadow_map_resolution", 1024}, {"local_shadow_max_lights", 2}}
+    ));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 1024u);
     CHECK(SunResolution() == 1024u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.Quality = runtime::RenderQuality::Ultra;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"sun_shadow_map_resolution", 4096}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(SunResolution() == 4096u);
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.Quality = runtime::RenderQuality::Low;
-    });
 
-    // A tier without shadowed local lights draws no tile.
-    REQUIRE(Engine.GetRenderQualityTuning().PatchFromJson(
-        core::Json{{"local_shadow_max_lights", 0}},
-        runtime::RenderQualityProfileName(runtime::RenderQuality::Low)
-    ));
+    // No shadowed local lights draws no tile.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"local_shadow_max_lights", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     CHECK(TargetRenderer->GetDevice().GetValidationStats().ErrorCount == 0u);
@@ -230,9 +221,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot shadow test");
     }
-    Engine.GetRenderTuning().EditParams([](runtime::RenderTuningParams& Params) {
-        Params.AutoExposureEnabled = false;
-    });
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.GetRenderer();

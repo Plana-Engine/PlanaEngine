@@ -40,7 +40,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/EngineTuningStore.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -399,8 +399,8 @@ TEST_CASE(
                       100,
                       "tuning_patch",
                       {
-                          {"domain", "engine"},
-                          {"patch", {{"camera_move_speed", 8.0}}},
+                          {"domain", "animation"},
+                          {"patch", {{"lod_half_rate_distance_m", 28.0}}},
                       }
     )["isError"]
                       .AsBool()
@@ -1473,7 +1473,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("subsystem_inspect", {{"subsystem", "world"}});
         (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
         (void)Invoke("tuning_inspect", plana::core::Json::MakeObject());
-        (void)Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", 8.0}}}});
+        (void)Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
         (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
@@ -1710,7 +1710,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         };
         const plana::world::EntityId Post = Find("Post");
         const plana::world::EntityId Mover = Find("Mover");
-        const plana::f32 CameraSpeedBefore = Fixture.Engine.GetEngineTuning().GetParams().CameraMoveSpeed;
+        const auto LodDistance = [&LiveWorld]() {
+            return LiveWorld.GetTuning<plana::anim::AnimationTuningParams>().LodHalfRateDistanceM;
+        };
+        const plana::f32 LodDistanceBefore = LodDistance();
 
         // A turn that patches, renames, spawns and tunes, while the simulation runs.
         Journal.BeginTurn(Fixture.Engine);
@@ -1720,8 +1723,10 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         );
         (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}});
         (void)Invoke("entity_spawn", {{"name", "Extra"}});
-        (void)
-            Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
+        (void)Invoke(
+            "tuning_patch",
+            {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", LodDistanceBefore + 5.0}}}}
+        );
         (void)Invoke("sim_step", {{"frames", 30}});
         CHECK(Journal.EndTurn());
         const plana::agent::AgentUndoTurnSummary Summary = Journal.GetLastTurnSummary();
@@ -1735,12 +1740,12 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undone.Problems.empty());
         CHECK(Undone.EntitiesRestored == 1u);
         CHECK(Undone.EntitiesRemoved == 1u);
-        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"engine"});
+        CHECK(Undone.TuningDomainsRestored == std::vector<std::string>{"animation"});
         CHECK(PositionOf(Post).X == 0.0);
         CHECK(PositionOf(Post).Z == 5.0);
         CHECK_FALSE(LiveWorld.Has<plana::world::TagComponent>(Post));
         CHECK_FALSE(Find("Extra").IsValid());
-        CHECK(Fixture.Engine.GetEngineTuning().GetParams().CameraMoveSpeed == CameraSpeedBefore);
+        CHECK(LodDistance() == LodDistanceBefore);
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
         CHECK(PositionOf(Mover).X == MoverXAfterTurn);  // simulation progress stays
         CHECK(Journal.GetTurnCount() == 0u);
