@@ -72,17 +72,4 @@ template <typename SourceType>
     return Found;
 }
 
-// The Player of Slot; an invalid id while that slot has not joined. SourceWorld is a World or a system view that
-// reads PlayerComponent.
-template <typename SourceType>
-[[nodiscard]] world::EntityId FindPlayerOfSlot(const SourceType& SourceWorld, u32 Slot) {
-    world::EntityId Found{};
-    SourceWorld.template Each<PlayerComponent>([&](world::EntityId PlayerEntity, const PlayerComponent& Player) {
-        if (!Found.IsValid() && Player.Slot == Slot) {
-            Found = PlayerEntity;
-        }
-    });
-    return Found;
-}
-
 }  // namespace plana::gameplay

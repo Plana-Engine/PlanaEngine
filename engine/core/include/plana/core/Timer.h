@@ -16,7 +16,6 @@ public:
     void Reset() noexcept;
     f64 LapSec() noexcept;
 
-    [[nodiscard]] f64 ElapsedSec() const noexcept;
     [[nodiscard]] f64 ElapsedMs() const noexcept;
 
 private:

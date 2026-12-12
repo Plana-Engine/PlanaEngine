@@ -1614,32 +1614,6 @@ void PhysicsWorld::ActivateBody(world::EntityId Entity) {
     }
 }
 
-void PhysicsWorld::TeleportCharacter(
-    world::EntityId Entity,
-    const core::WorldPosition64& Position,
-    const core::Quat& Rotation,
-    bool ZeroVelocity
-) {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    if (ZeroVelocity) {
-        TeleportTrackedCharacter(Sim, Entity, Position, Rotation);
-    } else {
-        const auto Found = Sim.CharactersByEntity.find(Entity);
-        if (Found != Sim.CharactersByEntity.end() && Found->second != nullptr) {
-            const core::Quat SafeRotation = SafeNormalizeQuat(Rotation);
-            Found->second->LastPosition = Position;
-            Found->second->LastRotation = SafeRotation;
-            if (Found->second->Character != nullptr) {
-                Found->second->Character->SetPosition(ToJoltRVec3(Position));
-                Found->second->Character->SetRotation(ToJoltQuat(SafeRotation));
-            }
-        }
-    }
-}
-
 usize PhysicsWorld::GetLastStepContactCount() const noexcept {
     if (!IsInitialized()) {
         return 0;

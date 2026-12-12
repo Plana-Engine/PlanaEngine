@@ -136,6 +136,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleWorldQuery(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSubsystemInspect(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityInspect(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEntityLocalToWorld(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntitySpawn(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityDespawn(const core::Json& Params);
     // AgentPrefabTools.cpp
@@ -154,23 +155,19 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleTuningGet(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldReadMessages(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleWorldWriteMessage(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogSetLevel(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleSimSetSpeed(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterial(std::string_view Action, const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleTimelineInspect(const core::Json& Params);
 
     // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
     [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);
 
-    // sim_step "observe": validated before stepping, built after the frames ran.
-    [[nodiscard]] static core::Result<void> ValidateObserveSpecification(const core::Json& Specification);
+    // sim_step "observe" (checked by the tool schema before stepping), built after the frames ran.
     [[nodiscard]] core::Json BuildObservation(const core::Json& Specification);
 
     runtime::Runtime& TargetRuntime;

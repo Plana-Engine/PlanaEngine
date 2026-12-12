@@ -378,15 +378,9 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(TargetWorld.EndRequestTick().empty());
 }
 
-TEST_CASE(
-    "World messages are read and written by type name; one written by name reaches the next tick",
-    "[world][ecs]"
-) {
+TEST_CASE("World messages are read by type name", "[world][ecs]") {
     plana::world::World TargetWorld;
     CHECK_FALSE(TargetWorld.ReadMessagesJson("BumpMessage"));
-    CHECK(
-        TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 1}}).error().Code == plana::core::ErrorCode::NotFound
-    );
 
     TargetWorld.RegisterMessage<BumpMessage>();
     const auto Types = TargetWorld.GetMessageTypes();
@@ -398,28 +392,13 @@ TEST_CASE(
     }));
 
     TargetWorld.WriteMessage(BumpMessage{.Strength = 2});
-    REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 7}}));
-    CHECK(
-        TargetWorld.WriteMessageJson("BumpMessage", {{"force", 7}}).error().Code == plana::core::ErrorCode::InvalidData
-    );
-    // Written by name between ticks: this tick's readers do not see it.
     const plana::core::Result<plana::core::Json> ThisTick = TargetWorld.ReadMessagesJson("BumpMessage");
     REQUIRE(ThisTick);
     REQUIRE(ThisTick->Size() == 1);
     CHECK((*ThisTick)[plana::usize{0}]["strength"].AsI64() == 2);
 
-    // A paused tick leaves it waiting; the next tick that delivers starts with it, and the tick after drops it.
-    TargetWorld.ClearMessages(plana::world::WaitingMessages::KeepWaiting);
-    CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
-    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
-    REQUIRE(TargetWorld.ReadMessages<BumpMessage>().size() == 1);
-    CHECK(TargetWorld.ReadMessages<BumpMessage>()[0].Strength == 7);
-    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
-    CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
-
-    REQUIRE(TargetWorld.WriteMessageJson("BumpMessage", {{"strength", 3}}));
-    TargetWorld.Clear();
-    TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
+    // The next tick starts empty.
+    TargetWorld.ClearMessages();
     CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
 }
 TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[world][ecs][scheduler]") {
@@ -531,7 +510,7 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     SystemContext Context{};
     Context.TargetWorld = &TargetWorld;
     for (plana::i32 Tick = 0; Tick < 2; ++Tick) {
-        TargetWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
+        TargetWorld.ClearMessages();
         REQUIRE(Scheduler.RunStage(SystemStage::PostPhysics, Context));
     }
     // Each tick's reader sees exactly that tick's message.

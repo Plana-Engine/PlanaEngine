@@ -171,19 +171,13 @@ public:
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
 
-    // Impulse, force, velocity & character teleport helpers
+    // Impulse, force and velocity helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
     [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
     void ActivateBody(world::EntityId Entity);
-    void TeleportCharacter(
-        world::EntityId Entity,
-        const core::WorldPosition64& Position,
-        const core::Quat& Rotation,
-        bool ZeroVelocity = true
-    );
 
     // Contacts and trigger overlaps of the last step (also written as CollisionMessage World messages).
     [[nodiscard]] usize GetLastStepContactCount() const noexcept;

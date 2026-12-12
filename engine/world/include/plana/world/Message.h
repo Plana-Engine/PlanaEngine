@@ -16,7 +16,7 @@
 // fixed order (SystemScheduler::Build rejects a reader placed before a writer), so each reader sees each message
 // exactly once, in the tick it happened. Messages are cleared when the next fixed tick starts.
 // The writing module registers the type (World::RegisterMessage) so agents read and write it by name
-// (World::ReadMessagesJson, World::WriteMessageJson); a reader resolves its EntityRefs (World::Resolve), since a
+// (World::ReadMessagesJson); a reader resolves its EntityRefs (World::Resolve), since a
 // message an agent wrote carries only the Uuid.
 
 #include <concepts>

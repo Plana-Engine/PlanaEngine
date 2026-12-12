@@ -680,7 +680,8 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
     // 1. Verify the MCP tool catalog: every tool names a dispatcher method (one snake_case name, no '.'), no
-    // duplicates, and it includes tuning_inspect & asset. No fixed tool count, so adding a tool needs no edit here.
+    // duplicates, and subsystem_inspect offers tuning, timeline and asset. No fixed tool count, so adding a tool needs
+    // no edit here.
     const auto Tools = Dispatcher.BuildToolCatalog();
     REQUIRE_FALSE(Tools.empty());
     std::vector<std::string> SeenNames;
@@ -734,22 +735,20 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         );
         CHECK(DottedError == "sim_step params must be a JSON object");
     }
-    bool FoundTuningGet = false;
-    bool FoundAssetInspectEnum = false;
+    std::vector<std::string> InspectTargets;
     for (const auto& Specification : Tools) {
-        if (Specification.Name == "tuning_inspect") {
-            FoundTuningGet = true;
-        }
         if (Specification.Name == "subsystem_inspect") {
             for (const auto& Item : Specification.InputSchema["properties"]["subsystem"]["enum"].Elements()) {
-                if (Item == "asset") {
-                    FoundAssetInspectEnum = true;
+                if (const std::string* Target = Item.AsString()) {
+                    InspectTargets.push_back(*Target);
                 }
             }
         }
     }
-    REQUIRE(FoundTuningGet);
-    REQUIRE(FoundAssetInspectEnum);
+    for (const char* Target : {"tuning", "timeline", "asset"}) {
+        INFO("subsystem_inspect " << Target);
+        CHECK(std::ranges::find(InspectTargets, Target) != InspectTargets.end());
+    }
 
     // 2. Spawn valid entity, then verify failed entity_patch & entity_spawn leave it untouched!
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
@@ -1060,8 +1059,15 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
            {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
            {"Collider", DriftCollider()}}}}
     );
-    (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}});
-    (void)Invoke("entity_patch", {{"name", "Crate"}, {"remove_components", {"Tag"}}});
+    (void)Invoke(
+        "entity_patch",
+        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Post")},
+         {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}}
+    );
+    (void)Invoke(
+        "entity_patch",
+        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Crate")}, {"remove_components", {"Tag"}}}
+    );
     (void)Invoke("sim_step", {{"frames", 30}});
 
     // The simulation really moved Mover and Lamp...
@@ -1088,7 +1094,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
 
     // Destroying a saved entity removes it on the next save; a copy elsewhere keeps the change set.
-    (void)Invoke("entity_despawn", {{"name", "Lamp"}});
+    (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
     (void)Invoke("scene_save", {{"path", "engine://scenes/edits_copy.scene.json"}});
     CHECK_FALSE(Engine.GetSceneEdits().IsEmpty());
     CHECK(FindSaved(ReadSaved("edits_copy.scene.json"), "Lamp") == nullptr);
@@ -1099,7 +1105,8 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
     (void)Invoke(
         "entity_patch",
-        {{"name", "SpawnedByGame"}, {"components", {{"Transform", {{"position", {1.0, 1.0, 1.0}}}}}}}
+        {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "SpawnedByGame")},
+         {"components", {{"Transform", {{"position", {1.0, 1.0, 1.0}}}}}}}
     );
     const plana::core::Json SkipResult = Invoke("scene_save", {{"path", "engine://scenes/edits.scene.json"}});
     CHECK(SkipResult["skipped_uuids"].Size() == 1u);
@@ -1189,7 +1196,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
     Engine.Shutdown();
 }
 
-TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId", "[agent][guardrails]") {
+TEST_CASE("Agent entity targets are a uuid, never a name or an EntityId", "[agent][guardrails]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::runtime::Runtime Engine;
@@ -1206,24 +1213,24 @@ TEST_CASE("Agent entity targets are a uuid or a unique name, never an EntityId",
         OutError.clear();
         return plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, OutError);
     };
-    constexpr const char* FirstUuid = "018f3a10-0000-4000-8000-0000000000b1";
-    constexpr const char* SecondUuid = "018f3a10-0000-4000-8000-0000000000b2";
+    constexpr const char* CrateUuid = "018f3a10-0000-4000-8000-0000000000b1";
     std::string Error;
+    REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", CrateUuid}}, Error));
 
-    REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", FirstUuid}}, Error));
-    REQUIRE(Invoke("entity_spawn", {{"name", "Unique"}}, Error));
-
-    // A unique name works; an EntityId never does (it is not stable across runs).
-    CHECK(Invoke("entity_patch", {{"name", "Unique"}, {"set_name", "Found"}}, Error));
+    // A name never picks an entity (world_query finds its uuid), nor does an EntityId (not stable across runs).
+    CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_name", "x"}}, Error));
+    CHECK_FALSE(Invoke("entity_inspect", {{"name", "Crate"}}, Error));
+    CHECK_FALSE(Invoke("entity_despawn", {{"name", "Crate"}}, Error));
     CHECK_FALSE(Invoke("entity_patch", {{"entity_id", 1}, {"set_name", "x"}}, Error));
     CHECK(Error.find("entity_id") != std::string::npos);
+    CHECK(Invoke("entity_patch", {{"uuid", CrateUuid}, {"set_name", "Found"}}, Error));
+    CHECK(Engine.GetWorld().FindEntityByName("Found").IsValid());
 
-    // Two entities with one name: the name no longer picks one, and the error lists both uuids.
-    REQUIRE(Invoke("entity_spawn", {{"name", "Crate"}, {"uuid", SecondUuid}}, Error));
-    CHECK_FALSE(Invoke("entity_patch", {{"name", "Crate"}, {"set_name", "x"}}, Error));
-    CHECK(Error.find(FirstUuid) != std::string::npos);
-    CHECK(Error.find(SecondUuid) != std::string::npos);
-    CHECK(Invoke("entity_patch", {{"uuid", SecondUuid}, {"set_name", "Second"}}, Error));
+    // A malformed uuid, and one no live entity has.
+    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "not-a-uuid"}}, Error));
+    CHECK(Error == "invalid 'uuid' format");
+    CHECK_FALSE(Invoke("entity_inspect", {{"uuid", "018f3a10-0000-4000-8000-0000000000b9"}}, Error));
+    CHECK(Error.find("no alive entity") != std::string::npos);
 
     Engine.Shutdown();
 }
@@ -1414,14 +1421,16 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         (void)TryInvoke("sim_step", {{"frames", 30}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"name", "Lamp"}, {"components", {{"Transform", {{"scale", {2.0, 2.0, 2.0}}}}}}},
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Lamp")},
+             {"components", {{"Transform", {{"scale", {2.0, 2.0, 2.0}}}}}}},
             Error
         ));
 
         // Mover: one changed field of a component the file has; its drifted position stays out.
         REQUIRE(TryInvoke(
             "entity_patch",
-            {{"name", "Mover"}, {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {2.0, 0.0, 0.0}}}}}}},
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
+             {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {2.0, 0.0, 0.0}}}}}}},
             Error
         ));
 
@@ -1434,9 +1443,12 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         GameAdded.LinearDamping = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
         (void)TryInvoke("sim_step", {{"frames", 10}}, Error);
-        REQUIRE(
-            TryInvoke("entity_patch", {{"name", "Post"}, {"components", {{"RigidBody", {{"enabled", false}}}}}}, Error)
-        );
+        REQUIRE(TryInvoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"RigidBody", {{"enabled", false}}}}}},
+            Error
+        ));
 
         REQUIRE(TryInvoke("scene_save", {{"path", "engine://scenes/agent.scene.json"}}, Error));
         const plana::core::Json Saved = Fixture.ReadSaved();
@@ -1487,14 +1499,18 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("world_query", plana::core::Json::MakeObject());
         (void)Invoke("subsystem_inspect", {{"subsystem", "world"}});
         (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
-        (void)Invoke("tuning_inspect", plana::core::Json::MakeObject());
+        (void)Invoke("subsystem_inspect", {{"subsystem", "tuning"}});
         (void)Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", 8.0}}}});
         (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         // scene_clear empties the world and drops unsaved edits along with it.
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}});
+        (void)Invoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"Tag", {{"tag", "edited"}}}}}}
+        );
         CHECK_FALSE(Fixture.Engine.GetSceneEdits().IsEmpty());
         const plana::core::Json Cleared = Invoke("scene_clear", {{"scene_name", "blank"}});
         CHECK(Cleared["cleared"] == true);
@@ -1528,7 +1544,12 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
         REQUIRE(MoverX() > 0.1);
         REQUIRE(TryInvoke("entity_spawn", {{"name", "Extra"}}, Result));
-        REQUIRE(TryInvoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}}, Result));
+        REQUIRE(TryInvoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"Tag", {{"tag", "edited"}}}}}},
+            Result
+        ));
         // Mover, Post, Extra and the Player of slot 0, which joined when the scene loaded.
         REQUIRE(LiveWorld.GetAliveEntityCount() == 4u);
 
@@ -1661,10 +1682,12 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
              {"params", {{"frames", 20}, {"inputs", {{{"move_axis", {0.5, 1.0}}, {"repeat", 20}}}}}}},
             {{"method", "entity_patch"},
              {"params",
-              {{"name", "Mover"},
+              {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
                {"components", {{"RigidBody", {{"initial_linear_velocity_mps", {0.0, 0.0, -3.0}}}}}}}}},
             {{"method", "sim_step"}, {"params", {{"frames", 25}}}},
-            {{"method", "entity_patch"}, {"params", {{"name", "Post"}, {"look_at", {1.0, 2.0, 3.0}}}}},
+            {{"method", "entity_patch"},
+             {"params",
+              {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}, {"look_at", {1.0, 2.0, 3.0}}}}},
             {{"method", "sim_step"}, {"params", {{"frames", 15}}}},
         });
         for (const plana::core::Json& Step : Script.Elements()) {
@@ -1731,9 +1754,14 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         Journal.BeginTurn(Fixture.Engine);
         (void)Invoke(
             "entity_patch",
-            {{"name", "Post"}, {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
         );
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "edited"}}}}}});
+        (void)Invoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"Tag", {{"tag", "edited"}}}}}}
+        );
         (void)Invoke("entity_spawn", {{"name", "Extra"}});
         (void)
             Invoke("tuning_patch", {{"domain", "engine"}, {"patch", {{"camera_move_speed", CameraSpeedBefore + 5.0}}}});
@@ -1762,8 +1790,12 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         // Destroying an entity and removing a component come back too.
         Journal.BeginTurn(Fixture.Engine);
-        (void)Invoke("entity_despawn", {{"name", "Post"}});
-        (void)Invoke("entity_patch", {{"name", "Mover"}, {"remove_components", {"RigidBody"}}});
+        (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
+        (void)Invoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
+             {"remove_components", {"RigidBody"}}}
+        );
         CHECK(Journal.EndTurn());
         REQUIRE_FALSE(Find("Post").IsValid());
         REQUIRE(LiveWorld.TryGet<plana::physics::RigidBodyComponent>(Mover) == nullptr);
@@ -1783,7 +1815,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(PostChild).Parent = LiveWorld.MakeRef(RestoredPost);
         const plana::core::Uuid PostChildUuid = LiveWorld.GetUuid(PostChild);
         Journal.BeginTurn(Fixture.Engine);
-        const plana::core::Json DespawnResult = Invoke("entity_despawn", {{"name", "Post"}});
+        const plana::core::Json DespawnResult =
+            Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
         CHECK(Journal.EndTurn());
         CHECK(
             DespawnResult["despawned_uuids"] ==
@@ -1806,7 +1839,11 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
 
         // Edits before a scene reload cannot come back; undo says so.
         Journal.BeginTurn(Fixture.Engine);
-        (void)Invoke("entity_patch", {{"name", "Post"}, {"components", {{"Tag", {{"tag", "before reload"}}}}}});
+        (void)Invoke(
+            "entity_patch",
+            {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
+             {"components", {{"Tag", {{"tag", "before reload"}}}}}}
+        );
         (void)Invoke("scene_reload", plana::core::Json::MakeObject());
         CHECK(Journal.EndTurn());
         CHECK(Journal.GetLastTurnSummary().SceneReplaced);
@@ -1985,7 +2022,7 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
     }
 }
 
-TEST_CASE("world_write_message reaches the next running tick and world_read_messages reads it back", "[agent][world]") {
+TEST_CASE("world_read_messages reads the messages systems wrote in the last tick", "[agent][world]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     {
         AgentSceneFixture Fixture("plana_agent_messages");
@@ -1998,35 +2035,11 @@ TEST_CASE("world_write_message reaches the next running tick and world_read_mess
         plana::i32 ErrorCode = 0;
         std::string Error;
 
-        REQUIRE(
-            plana::test::InvokeTool(
-                Dispatcher,
-                "world_write_message",
-                {{"type", "CollisionMessage"}, {"fields", {{"entity_a", MoverUuid}, {"is_trigger_overlap", true}}}},
-                Result,
-                ErrorCode,
-                Error
-            )
+        // What a system wrote this tick, its entity a reference that reads back as the Mover's uuid.
+        REQUIRE(Fixture.Engine.StepFrame());
+        LiveWorld.WriteMessage(
+            plana::physics::CollisionMessage{.EntityA = LiveWorld.MakeRef(Mover), .IsTriggerOverlap = true}
         );
-        CHECK(Result["written"] == true);
-
-        // A paused tick runs no game systems, so the message keeps waiting for the next running tick.
-        const auto SawWrittenMessage = [&LiveWorld, Mover] {
-            bool Saw = false;
-            for (const plana::physics::CollisionMessage& Contact :
-                 LiveWorld.ReadMessages<plana::physics::CollisionMessage>()) {
-                Saw = Saw || (Contact.IsTriggerOverlap && LiveWorld.Resolve(Contact.EntityA) == Mover);
-            }
-            return Saw;
-        };
-        Fixture.Engine.SetSimulationPaused(true);
-        REQUIRE(Fixture.Engine.StepFrame());
-        CHECK_FALSE(SawWrittenMessage());
-        Fixture.Engine.SetSimulationPaused(false);
-        REQUIRE(Fixture.Engine.StepFrame());
-
-        // The tick's readers saw it: it is among the tick's messages, its entity resolving to the Mover.
-        CHECK(SawWrittenMessage());
         REQUIRE(
             plana::test::InvokeTool(
                 Dispatcher,
@@ -2039,28 +2052,15 @@ TEST_CASE("world_write_message reaches the next running tick and world_read_mess
         );
         bool ReadBack = false;
         for (const plana::core::Json& Message : Result["messages"].Elements()) {
-            ReadBack = ReadBack || Message["entity_a"] == MoverUuid;
+            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["is_trigger_overlap"] == true);
         }
         CHECK(ReadBack);
 
-        // An unknown type names the registered ones; an unknown field is refused.
+        // An unknown type names the registered ones.
         CHECK_FALSE(
             plana::test::InvokeTool(Dispatcher, "world_read_messages", {{"type", "Hit"}}, Result, ErrorCode, Error)
         );
         CHECK(Error.find("AnimationNotifyMessage") != std::string::npos);
-        CHECK_FALSE(
-            plana::test::InvokeTool(
-                Dispatcher,
-                "world_write_message",
-                {{"type", "CollisionMessage"}, {"fields", {{"entity", MoverUuid}}}},
-                Result,
-                ErrorCode,
-                Error
-            )
-        );
-        CHECK_FALSE(
-            plana::test::InvokeTool(Dispatcher, "world_write_message", {{"type", "Hit"}}, Result, ErrorCode, Error)
-        );
 
         REQUIRE(
             plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)

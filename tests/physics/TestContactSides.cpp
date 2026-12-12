@@ -36,7 +36,7 @@ TEST_CASE("SidesOf gives each entity of a contact its own side, the normal point
     bool Landed = false;
     constexpr f64 DeltaSec = 1.0 / 60.0;
     for (i32 Tick = 0; Tick < 120 && !Landed; ++Tick) {
-        SimWorld.ClearMessages(plana::world::WaitingMessages::Deliver);
+        SimWorld.ClearMessages();
         test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
         test::StepPhysics(Physics, SimWorld, DeltaSec);
         test::SyncPhysicsToWorld(Physics, SimWorld);

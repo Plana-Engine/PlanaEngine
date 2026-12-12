@@ -21,7 +21,6 @@ import os
 import re
 import sys
 
-sys.dont_write_bytecode = True
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 UI_WORLD_HEADER = os.path.join(ROOT, "engine", "ui", "include", "plana", "ui", "UiWorld.h")
 SOURCE_EXTENSIONS = (".json", ".cpp", ".h")

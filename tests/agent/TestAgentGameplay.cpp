@@ -42,12 +42,12 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         REQUIRE(Response.Contains("result"));
     }
 
-    // 2. Multi-domain tuning_inspect & tuning_patch + transactional rollback.
+    // 2. Every tuning domain (subsystem_inspect tuning), tuning_patch + transactional rollback.
     const core::Json AllTuning = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "tuning_inspect"},
-        {"params", {{"domain", "all"}}},
+        {"method", "subsystem_inspect"},
+        {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(AllTuning.Contains("result"));
     CHECK(AllTuning["result"].Contains("ragdoll"));
@@ -201,7 +201,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
              {
                  {"game", true},
                  {"input", true},
-                 {"entities", {"PlayerMannequin", "NoSuchEntity"}},
+                 {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
                  {"subsystems", {"physics"}},
              }},
         }
