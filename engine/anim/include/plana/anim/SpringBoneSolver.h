@@ -14,11 +14,12 @@
 namespace plana::anim {
 
 // Deterministic global wind field: a travelling gust wave evaluated purely from simulation time and
-// world position (no RNG, no wall clock). Force units match VRM `gravityPower`.
+// world position (no RNG, no wall clock). Force units match VRM `gravityPower`. Calm by default: a world turns wind on
+// with its spring_bone tuning (Strength, GustStrength).
 struct SpringBoneWindParams {
     core::Vec3 Direction{-1.0f, 0.0f, -0.35f};
-    f32 Strength = 0.12f;
-    f32 GustStrength = 0.18f;
+    f32 Strength = 0.0f;
+    f32 GustStrength = 0.0f;
     f32 GustFrequencyHz = 0.45f;
     f32 SpatialPhasePerM = 1.3f;
 };
