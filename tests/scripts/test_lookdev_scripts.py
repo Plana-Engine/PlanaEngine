@@ -92,7 +92,9 @@ class LookDevCaptureTest(unittest.TestCase):
         # The camera made active right before day_kit.png is Shot_Kit, and only that one.
         index = next(i for i, c in enumerate(commands) if c["params"].get("output_path") == "captures/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
-        cameras = lookdev_capture.shot_cameras(os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"))
+        cameras = lookdev_capture.shot_cameras(
+            os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"), os.path.join(ROOT, "content")
+        )
         active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
         self.assertEqual(active, [cameras["kit"]])
 

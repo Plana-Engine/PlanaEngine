@@ -1,0 +1,38 @@
+{
+  "required_game_module": "third_person_sample",
+  "scene_name": "course_goal",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "CourseGoal",
+      "uuid": "f80fe0d7-ab41-504e-9d24-7a449cb37dd0",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [1.5, 1.0, 2.0],
+          "half_height": 0.5,
+          "is_trigger": true,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "CourseGoal": {
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Goal"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

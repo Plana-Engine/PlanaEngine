@@ -1,0 +1,125 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "StageFloor",
+      "uuid": "f9a27a26-a3de-5b0d-88e2-2dbd79d5e61a",
+      "components": {
+        "ChildOf": {
+          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.72, 0.72, 0.75, 1.0],
+          "uv_scale": [10.0, 10.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [20.0, 1.0, 20.0]
+        }
+      }
+    },
+    {
+      "name": "BackWall",
+      "uuid": "56f6b805-e2b4-5b48-9be5-f5a427db8bb3",
+      "components": {
+        "ChildOf": {
+          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.7, 0.7, 0.72, 1.0],
+          "uv_scale": [4.0, 2.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [10.0, 3.0, 0.3]
+        }
+      }
+    },
+    {
+      "name": "LeftBox",
+      "uuid": "3f31b637-4510-5b40-8787-1922ba056f84",
+      "components": {
+        "ChildOf": {
+          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.85, 0.85, 0.85, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Prop"
+        },
+        "Transform": {
+          "position": [1.6, 0.6, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "name": "RightSphere",
+      "uuid": "331b6202-31f9-5a3b-b55d-cea309ee5f23",
+      "components": {
+        "ChildOf": {
+          "parent": "e7476a9b-8562-5b9a-a0ec-11d36b97fae8"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.9, 0.9, 0.9, 1.0],
+          "uv_scale": [2.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Tag": {
+          "tag": "Prop"
+        },
+        "Transform": {
+          "position": [-1.6, 0.75, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.5, 1.5, 1.5]
+        }
+      }
+    }
+  ]
+}

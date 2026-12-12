@@ -1,0 +1,45 @@
+{
+  "required_game_module": "third_person_sample",
+  "scene_name": "slope_30_deg",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Slope30Deg",
+      "uuid": "61650219-ceac-5fc1-adec-f4fc6f583632",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "engine://primitives/ramp",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "ConvexHull",
+          "surface": "Concrete"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.8, 0.79, 0.77, 1.0],
+          "uv_scale": [3.0, 3.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/ramp"
+        },
+        "Tag": {
+          "tag": "Course"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

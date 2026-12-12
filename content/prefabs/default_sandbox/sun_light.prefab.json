@@ -1,0 +1,24 @@
+{
+  "scene_name": "sun_light",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "SunLight",
+      "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
+      "components": {
+        "DirectionalLight": {
+          "color": [1.0, 0.97, 0.92],
+          "illuminance_lux": 27800.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

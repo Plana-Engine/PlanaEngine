@@ -32,7 +32,8 @@ struct ProcessLaunchRequest {
 
 // Starts Request as an independent process in the current working directory and returns without
 // waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this
-// process's output keeps capturing the successor's log.
+// process's output keeps capturing the successor's log, and no other handle (Windows): a socket or file
+// this process closes is closed, whatever the child does.
 // InvalidData for an empty executable path, IoFailed when the OS cannot start it.
 [[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
 

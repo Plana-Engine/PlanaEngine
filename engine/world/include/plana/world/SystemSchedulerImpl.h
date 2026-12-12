@@ -408,7 +408,7 @@ bool BasicSystemScheduler<StageType>::RunStage(StageType Stage, ContextType& Con
         RunningScope& operator=(RunningScope&&) = delete;
     } const Scope(Running);
 
-    // Log lines of the systems carry the simulated tick (the last fixed tick during RenderSync).
+    // Log lines of the systems carry the simulated tick (the last fixed tick during the per-frame stages).
     const auto* const Time = (Context.TargetWorld != nullptr)
         ? std::as_const(*Context.TargetWorld).template TryGetResource<FixedTime>()
         : nullptr;

@@ -1,0 +1,43 @@
+{
+  "required_game_module": "first_person_sample",
+  "scene_name": "player_camera",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "PlayerCamera",
+      "uuid": "19e9ca5d-d1c2-5031-b1a5-13a28c1a37bb",
+      "components": {
+        "Camera": {
+          "is_active": true
+        },
+        "Exposure": {
+          "ev100": 14.5
+        },
+        "FirstPersonCamera": {
+          "enabled": true,
+          "eye_offset_m": [0.0, 1.6, 0.0],
+          "lock_mouse": true,
+          "start_pitch_deg": 0.0,
+          "start_yaw_deg": 0.0,
+          "target": "00000000-0000-0000-0000-000000000000"
+        },
+        "PostProcess": {
+          "exposure_compensation_ev": 1.0
+        },
+        "Projection": {
+          "far_plane_m": 600.0,
+          "fov_y_deg": 75.0,
+          "near_plane_m": 0.05
+        },
+        "Tag": {
+          "tag": "PlayerCamera"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

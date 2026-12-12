@@ -1,0 +1,353 @@
+{
+  "scene_name": "effects",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Effects",
+      "uuid": "f9af23fb-063e-5d23-aeff-572f922c8d43",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "campfire",
+      "uuid": "52e23584-2d23-57bd-bac2-dd45a0dd6677",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/campfire.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [5.0, 0.12, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "welding_sparks",
+      "uuid": "a5c65b5b-bfb9-5b0d-b7d6-898db0e390a6",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/welding_sparks.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [1.7, 0.95, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "magic_aura",
+      "uuid": "f1bcf450-1e0b-56bb-83bb-d6305665b7ee",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/magic_aura.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-1.7, 0.25, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "steam_vent",
+      "uuid": "f1ae113d-cd64-5855-a34e-f411cd3f16dd",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/steam_vent.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-5.0, 0.22, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "dust_motes",
+      "uuid": "b744d7df-a0b9-56a8-a37d-0af2f2d4f984",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/dust_motes.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.0, 2.0, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "water_fountain",
+      "uuid": "628a4da2-22ed-5f56-bd32-9798b1147cd7",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/water_fountain.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [7.0, 0.35, -4.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "fire_pillar",
+      "uuid": "6859a4e1-0a80-53a4-8ab2-476ababc5669",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/fire_pillar.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [3.5, 0.2, -4.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "metal_shards",
+      "uuid": "32d3b5a9-147d-5c79-a0c4-affad4fc8968",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/metal_shards.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.0, 0.85, -4.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "falling_leaves",
+      "uuid": "f588ad33-f8ed-5664-ba70-2958633be1a0",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/falling_leaves.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-3.5, 3.0, -4.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "earth_rubble",
+      "uuid": "176e2fe1-e6b0-5ee0-af18-456d634fa859",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/earth_rubble.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-7.0, 0.05, -4.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "smoke_plume",
+      "uuid": "088df3ae-3940-539b-8a27-8d6def1964f3",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/smoke_plume.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [6.5, 0.4, 4.5],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "explosion",
+      "uuid": "359682da-2e3b-5925-87ed-5feac6c44fd1",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/explosion.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.0, 1.0, 4.5],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "blood_splatter",
+      "uuid": "2c52d31c-ae48-53f7-9544-0f1ffb4fa131",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/blood_splatter.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-9.0, 1.3, 3.7],
+          "rotation": [0.9637149, 0.2669336, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "fireworks",
+      "uuid": "55906e0d-d39d-5340-b5f6-bd53681299e1",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/fireworks.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [0.0, 10.0, 12.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "light_ribbons",
+      "uuid": "b84025ce-428b-5340-84b5-996a8373f87f",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/light_ribbons.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-4.5, 0.3, 4.5],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "mesh_debris",
+      "uuid": "19cc645c-eed0-58c4-bd8c-4d2132ed414e",
+      "components": {
+        "ChildOf": {
+          "parent": "f9af23fb-063e-5d23-aeff-572f922c8d43"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/mesh_debris.particle.json",
+          "enabled": true
+        },
+        "Tag": {
+          "tag": "Effect"
+        },
+        "Transform": {
+          "position": [-8.5, 0.35, 0.0],
+          "rotation": [0.7071068, 0.7071068, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

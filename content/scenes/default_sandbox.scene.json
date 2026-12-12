@@ -6,17 +6,8 @@
       "name": "MainCamera",
       "uuid": "d82d924f-5644-5d51-bfa1-fce422e1a351",
       "components": {
-        "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 14.5
-        },
-        "Projection": {
-          "far_plane_m": 2000.0,
-          "fov_y_deg": 55.0,
-          "near_plane_m": 0.1
+        "Prefab": {
+          "path": "engine://prefabs/default_sandbox/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.8, -6.8],
@@ -29,12 +20,8 @@
       "name": "SunLight",
       "uuid": "f0ff4fb0-df5e-5dfc-8498-e4749f4eb226",
       "components": {
-        "DirectionalLight": {
-          "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 27800.0
-        },
-        "Tag": {
-          "tag": "Lighting"
+        "Prefab": {
+          "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -44,74 +31,16 @@
       }
     },
     {
-      "name": "GroundPlane",
-      "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
+      "name": "Props",
+      "uuid": "6e7e902b-12ee-59c4-aa59-547dc4d2774e",
       "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.76, 0.8, 0.86, 1.0],
-          "uv_scale": [12.0, 12.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/default_sandbox/props.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [24.0, 1.0, 24.0]
-        }
-      }
-    },
-    {
-      "name": "CenterBox",
-      "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.95, 0.42, 0.32, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Tag": {
-          "tag": "Prop"
-        },
-        "Transform": {
-          "position": [1.5, 0.65, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.3, 1.3, 1.3]
-        }
-      }
-    },
-    {
-      "name": "HeroSphere",
-      "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.28, 0.72, 0.96, 1.0],
-          "uv_scale": [2.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/sphere"
-        },
-        "Tag": {
-          "tag": "Prop"
-        },
-        "Transform": {
-          "position": [-1.5, 0.75, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.5, 1.5, 1.5]
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

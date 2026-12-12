@@ -415,7 +415,7 @@ core::Result<void> AddParticleSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "particles.frame", .Stage = world::SystemStage::RenderSync}, &AdvanceParticleFrame)
+        world::MakeSystem({.Name = "particles.frame", .Stage = world::SystemStage::FrameUpdate}, &AdvanceParticleFrame)
     );
 }
 

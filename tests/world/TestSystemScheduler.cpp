@@ -537,8 +537,9 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
     const plana::world::EntityId Late = World.Spawn("Late");
     const plana::world::EntityId Framed = World.Spawn("Framed");
 
-    Error =
-        plana::test::FailureMessage(Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::RenderSync));
+    Error = plana::test::FailureMessage(
+        Scheduler.AddSyncPoint("test.render_flush", plana::world::SystemStage::FrameUpdate)
+    );
     CHECK(Error.find("does not change structure") != std::string::npos);
     REQUIRE(Scheduler.AddSyncPoint("test.flush", plana::world::SystemStage::PrePhysics));
 
@@ -658,7 +659,7 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     using PanelScheduler = plana::world::BasicSystemScheduler<PanelStage>;
     STATIC_REQUIRE(plana::world::StageCount<PanelStage> == 2);
     STATIC_REQUIRE(plana::world::IsFixedTickStage(SystemStage::Animation));
-    STATIC_REQUIRE_FALSE(plana::world::IsFixedTickStage(SystemStage::RenderSync));
+    STATIC_REQUIRE_FALSE(plana::world::IsFixedTickStage(SystemStage::FrameUpdate));
     STATIC_REQUIRE_FALSE(plana::world::IsFixedTickStage(PanelStage::Layout));
 
     plana::world::World Panels;

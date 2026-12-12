@@ -50,14 +50,25 @@ struct PrefabPatchBack {
 // prefab files they came from, one PrefabPatchBack per changed file (sorted by path). Every field change, added or
 // removed component, name or tag of an entity inside an instance goes to its entity in the file, and so does a
 // deleted entity (with its children); on an instance root only what the instance itself owns stays in Edits (its
-// placement, ChildOf, Prefab, name and tag). Links to entities of the same instance become prefab-local uuids. The
-// files are read through Vfs as they are on disk. All or nothing: when any changed file would fail the prefab checks
-// (a link out of the instance, an entity the file no longer has), Edits is left unchanged and the error says why.
-// Nothing is written: the caller writes NewFile and reloads the prefab (PrefabLibrary::Reload).
+// placement, ChildOf, Prefab, name, tag and the reference fields that link out of the instance). Links to entities of
+// the same instance become prefab-local uuids. The files are read through Vfs as they are on disk. All or nothing: when
+// any changed file would fail the prefab checks (a link out of the instance, an entity the file no longer has), Edits
+// is left unchanged and the error says why. Nothing is written: the caller writes NewFile and reloads the prefab
+// (PrefabLibrary::Reload).
 [[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits
 );
+
+// The edits a scene file cannot hold, for a replay's start state: moves out of Edits every field change and removed
+// component of an entity inside a prefab instance, and of an instance root all but what the instance owns (see
+// TakePrefabPatchBacks), and returns them as {"<uuid>": {"name"?, "components": {...}, "removed_components": [...]}}.
+// Spawned and destroyed entities stay (the scene file holds those). ApplyInstanceEdits makes them again after the
+// scene loads.
+[[nodiscard]] core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits);
+// Makes the edits TakeInstanceEdits returned on the entities of Target; a missing entity or a refused value fails with
+// the entity's uuid.
+[[nodiscard]] core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits);
 
 }  // namespace plana::world

@@ -6,35 +6,11 @@
       "name": "ShowcaseCamera",
       "uuid": "971922c1-c0bc-5445-934d-9f9e6e42894e",
       "components": {
-        "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
         "DepthOfField": {
-          "aperture_f_stop": 2.0,
-          "focus_distance_m": 0.75,
-          "focus_smoothing_per_sec": 0.0,
-          "focus_target": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
-          "sensor_height_mm": 24.0
+          "focus_target": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f"
         },
-        "Exposure": {
-          "ev100": 14.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "dof_max_coc_radius_pixels": 14.0,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/tests/character_closeup/showcase_camera.prefab.json"
         },
         "Transform": {
           "position": [0.2, 1.38, -0.72],
@@ -47,26 +23,8 @@
       "name": "SunAndIblSky",
       "uuid": "b08c3216-f08c-5649-8568-5f6df1080fb9",
       "components": {
-        "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "illuminance_lux": 94500.0,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012
-        },
-        "Environment": {
-          "ground_color": [0.2, 0.18, 0.17],
-          "sky_horizon_color": [0.62, 0.76, 0.94],
-          "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.12, 0.3, 0.7]
-        },
-        "Tag": {
-          "tag": "Environment"
-        },
-        "Toon": {
-          "shading_hair_shadow_offset_pixels": 9.0,
-          "shading_outline_width_pixels": 2.0,
-          "shading_rim_strength": 0.45
+        "Prefab": {
+          "path": "engine://prefabs/tests/character_closeup/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -76,78 +34,14 @@
       }
     },
     {
-      "name": "StudioFloor",
-      "uuid": "96ae56f4-375f-50e4-a57b-cf78783f3db2",
+      "name": "Props",
+      "uuid": "cd18acf9-d8a6-54f2-acf4-f4ceb1ea4e37",
       "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.62, 0.62, 0.66, 1.0],
-          "uv_scale": [24.0, 24.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
+        "Prefab": {
+          "path": "engine://prefabs/tests/character_closeup/props.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [24.0, 1.0, 24.0]
-        }
-      }
-    },
-    {
-      "name": "BackdropWall",
-      "uuid": "93166c42-83ec-5428-aef1-49aabe5ed451",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.78, 0.72, 0.8, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [0.0, 1.5, 1.6],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [6.0, 3.0, 0.12]
-        }
-      }
-    },
-    {
-      "name": "BustPedestal",
-      "uuid": "544784cf-de7a-5853-b5e4-949ed52df5a7",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.3, 0.3, 0.36, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [-0.42, 0.48, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.3, 0.96, 0.3]
-        }
-      }
-    },
-    {
-      "name": "ToonTestKitBust",
-      "uuid": "b82793cf-f3d2-5f9b-9a65-29ede6702079",
-      "components": {
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/toon_test_kit"
-        },
-        "Transform": {
-          "position": [-0.42, 1.43, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -157,36 +51,8 @@
       "name": "VrmHeroine",
       "uuid": "39de5a50-bb70-5fa3-b1f3-150e7036cf8f",
       "components": {
-        "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
-          "looping": true
-        },
-        "Animator": {
-          "enable_root_motion": false,
-          "playback_speed": 1.0,
-          "playing": true,
-          "start_time_sec": 0.0
-        },
-        "Expression": {
-          "auto_blink_enabled": false,
-          "blink": 0.0,
-          "happy": 0.35,
-          "relaxed": 0.2
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/vroid_sample_a"
-        },
-        "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
-        },
-        "SpringBone": {
-          "drag_scale": 1.0,
-          "enabled": true,
-          "gravity_scale": 1.0,
-          "stiffness_scale": 1.0,
-          "wind_scale": 1.0
+        "Prefab": {
+          "path": "engine://prefabs/tests/character_closeup/vrm_heroine.prefab.json"
         },
         "Transform": {
           "position": [0.38, 0.0, 0.0],

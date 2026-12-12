@@ -1,0 +1,449 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "827434e8-a32c-537c-87f2-d9100477d1b5",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "uuid": "2f49fd47-2e63-556a-aefb-34555b96b73b",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.32, 0.3, 0.28, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [60.0, 1.0, 60.0]
+        }
+      }
+    },
+    {
+      "name": "FirePit",
+      "uuid": "4ac40f8e-198b-5f9c-a468-56384da7480b",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.12, 0.1, 0.09, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [5.0, 0.05, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 0.1, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Anvil",
+      "uuid": "57e27106-cfa3-56e0-a8bb-0e1a262b361b",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.18, 0.18, 0.2, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [1.7, 0.45, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.6, 0.9, 0.4]
+        }
+      }
+    },
+    {
+      "name": "AuraPlinth",
+      "uuid": "c2067448-6ddd-5d1d-b524-a2e7ae63bcd3",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.35, 0.38, 0.42, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-1.7, 0.1, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.2, 1.4]
+        }
+      }
+    },
+    {
+      "name": "SteamVent",
+      "uuid": "2a835deb-b95b-54e6-98ce-9bdb21da18e2",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-5.0, 0.1, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.2, 0.5]
+        }
+      }
+    },
+    {
+      "name": "GlassPane",
+      "uuid": "642e0eb0-edc9-569d-b474-6e713d4840f7",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://models/particle_showcase_glass/mat_0",
+          "shading_model": "FromMaterial",
+          "tint_color": [1.0, 1.0, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://models/particle_showcase_glass/mesh_0"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-5.0, 0.0, -1.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "FountainBasin",
+      "uuid": "c10f1829-9894-564e-a049-835856f53acc",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.4, 0.42, 0.45, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [7.0, 0.15, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.3, 1.4]
+        }
+      }
+    },
+    {
+      "name": "Brazier",
+      "uuid": "796f380b-e92d-538d-af9f-42a3ffa73c7f",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.15, 0.12, 0.1, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [3.5, 0.1, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.9, 0.2, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Grinder",
+      "uuid": "da9f49d6-d80e-56e1-ac23-c0676f40f65f",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.25, 0.26, 0.3, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.4, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.8, 0.5]
+        }
+      }
+    },
+    {
+      "name": "TreeTrunk",
+      "uuid": "37161649-59ac-5333-8a16-05825a2a95de",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-3.5, 1.4, -3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.3, 2.8, 0.3]
+        }
+      }
+    },
+    {
+      "name": "TreeCrown",
+      "uuid": "ce28b73a-d4bc-5ecd-bd95-cc2e908e9bc1",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.35, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-3.5, 3.4, -3.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.2, 1.6, 2.2]
+        }
+      }
+    },
+    {
+      "name": "Crater",
+      "uuid": "68dcfe54-7568-5f42-9c38-d3265b82aca1",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.22, 0.16, 0.11, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-7.0, 0.02, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.6, 0.04, 1.6]
+        }
+      }
+    },
+    {
+      "name": "BurntCrate",
+      "uuid": "ac5559cb-77fd-58e9-ba9b-aeed7b9e1086",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.08, 0.07, 0.07, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [6.5, 0.2, 4.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.8, 0.4, 0.8]
+        }
+      }
+    },
+    {
+      "name": "TargetDummy",
+      "uuid": "28fd588e-9330-5e01-b79c-c83d05318c29",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.55, 0.45, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/capsule"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-9.0, 0.9, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 1.8, 0.5]
+        }
+      }
+    },
+    {
+      "name": "RibbonPedestal",
+      "uuid": "ef2ef726-ab84-549f-90b1-177eae37aa5e",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.3, 0.34, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/cylinder"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-4.5, 0.15, 4.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.6, 0.3, 0.6]
+        }
+      }
+    },
+    {
+      "name": "DebrisCrate",
+      "uuid": "4f28cdb5-d88e-5957-8f04-e2735c6c6780",
+      "components": {
+        "ChildOf": {
+          "parent": "827434e8-a32c-537c-87f2-d9100477d1b5"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 0.2, 0.12, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [-8.5, 0.15, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.7, 0.3, 0.7]
+        }
+      }
+    }
+  ]
+}
