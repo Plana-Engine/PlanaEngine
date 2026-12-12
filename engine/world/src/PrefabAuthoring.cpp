@@ -430,14 +430,15 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             }
             EraseDescendants(File, std::move(Deleted));
         }
-        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, PrefabPath(Path), File); !Checked) {
+        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, core::PrefabPath(Path), File);
+            !Checked) {
             return core::Fail(
                 Checked.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
             );
         }
         Patches.push_back(
             PrefabPatchBack{
-                .Prefab = PrefabPath(Path),
+                .Prefab = core::PrefabPath(Path),
                 .NewFile = std::move(File),
                 .InstanceCount = InstanceCounts[Path],
             }

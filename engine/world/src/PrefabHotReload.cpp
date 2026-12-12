@@ -184,7 +184,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
 
 }  // namespace
 
-core::Result<void> PrefabLibrary::Reload(World& Target, const PrefabPath& Path, const core::Json& RootJson) {
+core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson) {
     core::Result<PrefabTemplate> Read = ReadPrefabJson(Target, Path, RootJson);
     if (!Read) {
         return core::Fail(std::move(Read).error());

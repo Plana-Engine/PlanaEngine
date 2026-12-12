@@ -25,6 +25,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -96,7 +97,7 @@ template <typename StateEnum>
 // its OnExit and OnEnter systems. Taken by runtime.scene_load; the last one of a tick wins.
 //   Restart: WorldRef.SendRequest(SceneLoadRequest{.NextState = GameStateName(MyState::Playing)})
 struct SceneLoadRequest {
-    std::string Path;
+    core::ScenePath Path;
     core::StringId NextState;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

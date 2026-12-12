@@ -9,6 +9,7 @@
 #include "plana/anim/LocomotionAdjustment.h"
 #include "plana/anim/MotionMatching.h"
 #include "plana/anim/TurnAround.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
@@ -59,7 +60,7 @@ struct AnimatorRuntimeComponent {
     // and time. Frames without a tick (zero-dt refreshes, offscreen captures) keep playing it while Applied is set, so
     // the pose never drops to the Animator's clip between ticks.
     bool ExternalDriveApplied = false;
-    std::string ExternalClipPath;
+    core::AnimationClipPath ExternalClipPath;
     f32 ExternalTimeSec = 0.0f;
 
     // Locomotion / graph state machine.

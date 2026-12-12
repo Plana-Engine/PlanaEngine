@@ -131,7 +131,7 @@ struct EntityAnimationCache {
     f32 RootYawBaseRad = 0.0f;
 
     CachedHumanoidJoints Joints{};
-    std::string CachedSkeletonPath;
+    core::SkeletonPath CachedSkeletonPath;
     std::string CachedAvatarPath;
     asset::SkeletonLease SkeletonLease;
     asset::HumanoidAvatarPtr Avatar;

@@ -669,6 +669,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "physics.debug_draw",
             "anim.skeleton_debug_draw",
             "runtime.locomotion_debug_draw",
+            "gameplay.player_start_debug_draw",
             "render_extract.extract",
         }
     );

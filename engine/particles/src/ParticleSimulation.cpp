@@ -174,7 +174,7 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
         });
     }
     core::Json Result = {
-        {"effect_path", Instance.EffectPath},
+        {"effect_path", Instance.EffectPath.GetPath()},
         {"live_particles", Instance.GetLiveParticleCount()},
         {"spawned_total", Instance.GetSpawnedTotal()},
         {"age_sec", Instance.AgeSec},
@@ -214,7 +214,7 @@ void ParticleSimulation::ResolveInstance(
     std::vector<std::string> Unknown;
     std::vector<ParticleEmitterDescription> Emitters = Source->ResolveEmitters(Instance.Overrides, &Unknown);
     for (const std::string& Name : Unknown) {
-        PLANA_LOG_WARN(World, "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath, Name);
+        PLANA_LOG_WARN(World, "Effect '{}' has no parameter '{}' of that kind", Instance.EffectPath.GetPath(), Name);
     }
     const bool SameEmitters = std::ranges::equal(
         Emitters,
@@ -235,10 +235,10 @@ void ParticleSimulation::ResolveInstance(
 
 // Picks up a reloaded file of the instance's effect.
 void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
-    if (Instance.EffectPath.empty()) {
+    if (!Instance.EffectPath.IsSet()) {
         return;
     }
-    std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Instance.EffectPath);
+    std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Instance.EffectPath.GetPath());
     if (Current != nullptr && Current != Instance.Source) {
         ResolveInstance(Instance, std::move(Current));
     }
@@ -283,10 +283,10 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
 
     // Effects played this tick: one burst of every emitter on the next frame, continuous emission from then on.
     for (ParticlePlayRequest& Request : TargetWorld.TakeRequests<ParticlePlayRequest>()) {
-        if (Request.EffectPath.empty()) {
+        if (!Request.EffectPath.IsSet()) {
             continue;
         }
-        std::shared_ptr<const ParticleEffectDescription> Source = Effects.Get(Request.EffectPath);
+        std::shared_ptr<const ParticleEffectDescription> Source = Effects.Get(Request.EffectPath.GetPath());
         if (Source == nullptr) {
             continue;
         }

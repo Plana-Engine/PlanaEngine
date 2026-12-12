@@ -49,7 +49,8 @@ struct MovingScene {
     World.AddOrReplace<world::CameraComponent>(Scene.Camera);
     Scene.Box = World.Spawn("InterpolatedBox");
     World.AddOrReplace<world::TransformComponent>(Scene.Box).Position = core::WorldPosition64{0.0, 0.5, 0.0};
-    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
+    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath =
+        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
     return Scene;
 }
 
@@ -228,7 +229,8 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     const core::Vec3 HeldOffset{0.2f, -0.2f, -0.5f};
     const world::EntityId Held = World.Spawn("HeldItem");
     World.AddOrReplace<world::TransformComponent>(Held).Position = core::WorldPosition64{0.2, -0.2, -0.5};
-    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath = std::string(asset::BuiltinBoxMeshPath);
+    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
+        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
     World.AddOrReplace<world::ChildOfComponent>(Held).Parent = World.MakeRef(Camera);
     // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);

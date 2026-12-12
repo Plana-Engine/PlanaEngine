@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -142,7 +143,7 @@ struct PostProcessComponent {
     f32 Saturation = 1.0f;
     f32 Contrast = 1.0f;
     // Optional Adobe `.cube` 3D LUT (logical content path, e.g. "engine://config/luts/anime_warm.cube").
-    std::string LutPath;
+    core::ColorLutPath LutPath;
     f32 LutStrength = 1.0f;
 
     // Screen-space ambient occlusion (GTAO; render::RenderAmbientOcclusionSettings documents each value).
@@ -209,7 +210,7 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    std::string LoadedPath;
+    core::ColorLutPath LoadedPath;
     u64 LoadedHotReloadCount = 0;
     u64 LutRevision = 0;
     u32 LutSize = 0;

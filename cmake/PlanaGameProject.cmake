@@ -174,8 +174,8 @@ function(_plana_prefab_functions OUT_VAR CONTENT_DIR ROOT_PREFIX DESCRIPTOR_REL)
         endif()
         string(APPEND _text
             "${_open}// ${ROOT_PREFIX}prefabs/${_rel}\n"
-            "[[nodiscard]] inline world::PrefabPath ${_function}() {\n"
-            "    return world::PrefabPath(\"${ROOT_PREFIX}prefabs/${_rel}\");\n"
+            "[[nodiscard]] inline core::PrefabPath ${_function}() {\n"
+            "    return core::PrefabPath(\"${ROOT_PREFIX}prefabs/${_rel}\");\n"
             "}\n${_close}")
     endforeach()
     set(${OUT_VAR} "${_text}" PARENT_SCOPE)
