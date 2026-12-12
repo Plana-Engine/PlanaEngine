@@ -6,16 +6,8 @@
       "name": "ThumbnailCamera",
       "uuid": "7d0c5a2e-3f61-4b8a-9c47-1e2f3a4b5c6d",
       "components": {
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 14.5
-        },
-        "Projection": {
-          "far_plane_m": 500.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.02
+        "Prefab": {
+          "path": "engine://prefabs/prefab_thumbnail/thumbnail_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.0, -4.0],
@@ -28,18 +20,8 @@
       "name": "SunAndSky",
       "uuid": "8e1d6b3f-4a72-4c9b-8d58-2f3a4b5c6d7e",
       "components": {
-        "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "illuminance_lux": 94500.0
-        },
-        "Environment": {
-          "ground_color": [0.2, 0.2, 0.2],
-          "sky_horizon_color": [0.55, 0.58, 0.62],
-          "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.35, 0.4, 0.48]
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

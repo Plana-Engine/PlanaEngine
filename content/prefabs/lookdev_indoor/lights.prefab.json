@@ -1,0 +1,95 @@
+{
+  "scene_name": "lights",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Lights",
+      "uuid": "0cd9b596-3e09-59a1-85aa-803645084373",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "SunAndSky",
+      "uuid": "0aecd1a1-0a91-559e-96ac-4ac5960ad6b8",
+      "components": {
+        "ChildOf": {
+          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+        },
+        "DirectionalLight": {
+          "color": [1.0, 1.0, 1.0],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 0.0,
+          "shadow_cascade_count": 4,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.012
+        },
+        "Environment": {
+          "ground_color": [0.25, 0.2, 0.16],
+          "sky_horizon_color": [0.62, 0.58, 0.52],
+          "sky_luminance_nits": 15.0,
+          "sky_zenith_color": [0.5, 0.48, 0.45]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.3513578, -0.1171999, -0.8811492, -0.2939185],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "CeilingSpot",
+      "uuid": "ccdc517d-6b9c-52f6-9e07-c08da2c70976",
+      "components": {
+        "ChildOf": {
+          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.95, 0.88],
+          "enabled": true,
+          "inner_cone_deg": 25.0,
+          "intensity_lm": 25645.9,
+          "outer_cone_deg": 40.0,
+          "range_m": 12.0,
+          "toon_key_light": true,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-0.9, 2.8, -1.6],
+          "rotation": [-0.2372961, 0.0888975, 0.9058796, 0.3393669],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "TableLamp",
+      "uuid": "81b140be-1a78-5fab-a697-03fa8b41d78d",
+      "components": {
+        "ChildOf": {
+          "parent": "0cd9b596-3e09-59a1-85aa-803645084373"
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [1.0, 0.75, 0.5],
+          "enabled": true,
+          "intensity_lm": 800.0,
+          "range_m": 6.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [1.4, 1.5, -0.8],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "required_game_module": "third_person_sample",
+  "scene_name": "player_start",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "PlayerStart",
+      "uuid": "9667fc73-65ec-56fb-9f79-24542833f0bb",
+      "components": {
+        "PlayerStart": {},
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

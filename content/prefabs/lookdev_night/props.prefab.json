@@ -1,0 +1,59 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "246b3439-d9c6-5144-8973-868e3afa1b9f",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
+      "components": {
+        "ChildOf": {
+          "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.18, 0.18, 0.18, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        }
+      }
+    },
+    {
+      "name": "LookDevKit",
+      "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
+      "components": {
+        "ChildOf": {
+          "parent": "246b3439-d9c6-5144-8973-868e3afa1b9f"
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/lookdev_kit"
+        },
+        "Transform": {
+          "position": [-0.62, 0.0, -0.1],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

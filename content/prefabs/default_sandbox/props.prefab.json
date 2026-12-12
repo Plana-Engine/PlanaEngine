@@ -1,0 +1,98 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "GroundPlane",
+      "uuid": "0766c878-ebd6-5304-8316-9b5df617536f",
+      "components": {
+        "ChildOf": {
+          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.76, 0.8, 0.86, 1.0],
+          "uv_scale": [12.0, 12.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        }
+      }
+    },
+    {
+      "name": "CenterBox",
+      "uuid": "94576c6d-8c3b-5a5a-a7ab-9eefe134d15e",
+      "components": {
+        "ChildOf": {
+          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.95, 0.42, 0.32, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Prop"
+        },
+        "Transform": {
+          "position": [1.5, 0.65, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.3, 1.3, 1.3]
+        }
+      }
+    },
+    {
+      "name": "HeroSphere",
+      "uuid": "764eb2ea-8eca-5a49-ab89-595930202d37",
+      "components": {
+        "ChildOf": {
+          "parent": "8a94d1ab-c4e7-5262-a08f-a4377b2b1d27"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.28, 0.72, 0.96, 1.0],
+          "uv_scale": [2.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/sphere"
+        },
+        "Tag": {
+          "tag": "Prop"
+        },
+        "Transform": {
+          "position": [-1.5, 0.75, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.5, 1.5, 1.5]
+        }
+      }
+    }
+  ]
+}

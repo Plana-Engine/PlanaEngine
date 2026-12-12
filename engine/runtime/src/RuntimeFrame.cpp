@@ -553,15 +553,23 @@ void Runtime::UpdatePendingRigLook(const platform::InputFrame& Input, f64 Interp
 bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
     Stages.Restart();
     {
-        PLANA_PROFILE_SCOPE("Stage::RenderSync");
+        PLANA_PROFILE_SCOPE("Stage::FrameUpdate");
         world::SystemContext FrameSystemContext{.TargetWorld = &Self->ActiveWorld};
-        if (!RunSystemStage(world::SystemStage::RenderSync, FrameSystemContext)) {
+        if (!RunSystemStage(world::SystemStage::FrameUpdate, FrameSystemContext)) {
+            return false;
+        }
+    }
+    Stages.Lap(world::SystemStage::FrameUpdate);
+    {
+        PLANA_PROFILE_SCOPE("Stage::Extract");
+        world::SystemContext ExtractSystemContext{.TargetWorld = &Self->ActiveWorld};
+        if (!RunSystemStage(world::SystemStage::Extract, ExtractSystemContext)) {
             return false;
         }
         RunFrameHooks(FrameHookPoint::BeforeRender, Context);
         RunUiFrame(Context.FrameDeltaSec);
     }
-    Stages.Lap(world::SystemStage::RenderSync);
+    Stages.Lap(world::SystemStage::Extract);
 
     {
         PLANA_PROFILE_SCOPE("Stage::Render");

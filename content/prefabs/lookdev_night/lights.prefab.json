@@ -1,0 +1,73 @@
+{
+  "scene_name": "lights",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Lights",
+      "uuid": "86b227e4-2910-51c8-a5c1-037030b7deec",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "SunAndSky",
+      "uuid": "db3a44d6-39f0-5ee3-a32e-34a8a1491291",
+      "components": {
+        "ChildOf": {
+          "parent": "86b227e4-2910-51c8-a5c1-037030b7deec"
+        },
+        "DirectionalLight": {
+          "color": [0.62, 0.72, 1.0],
+          "contact_shadow_length_m": 0.15,
+          "illuminance_lux": 8.0,
+          "shadow_cascade_count": 4,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.012
+        },
+        "Environment": {
+          "ground_color": [0.05, 0.05, 0.06],
+          "sky_horizon_color": [0.08, 0.1, 0.2],
+          "sky_luminance_nits": 0.5,
+          "sky_zenith_color": [0.02, 0.04, 0.12]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.9046669, -0.3044238, 0.2825967, 0.0950948],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "StreetLamp",
+      "uuid": "b1691c1b-d783-5940-935b-c872b5909e5f",
+      "components": {
+        "ChildOf": {
+          "parent": "86b227e4-2910-51c8-a5c1-037030b7deec"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.82, 0.58],
+          "enabled": true,
+          "inner_cone_deg": 35.0,
+          "intensity_lm": 14070.5,
+          "outer_cone_deg": 55.0,
+          "range_m": 12.0,
+          "toon_key_light": true,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [1.3, 3.4, -1.9],
+          "rotation": [0.2730739, -0.1130354, 0.8826953, 0.3653802],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

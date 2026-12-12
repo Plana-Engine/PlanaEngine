@@ -1,0 +1,341 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "d2f92912-d8bb-5558-b4dc-6c297237f40a",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "uuid": "0c659d19-a906-50b4-a9ea-3bf5a1f3e5dd",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.18, 0.18, 0.2, 1.0],
+          "uv_scale": [30.0, 30.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [60.0, 1.0, 60.0]
+        }
+      }
+    },
+    {
+      "name": "StageDeck",
+      "uuid": "b0c90330-f7c5-589f-9197-19d5be459a89",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.12, 0.12, 0.14, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [0.0, 0.25, 0.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 0.5, 6.0]
+        }
+      }
+    },
+    {
+      "name": "BackWall",
+      "uuid": "d77817cc-8b05-5928-84b6-ff8aa1062b12",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.05, 0.05, 0.07, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [0.0, 3.0, 3.6],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 6.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "LedPanel0",
+      "uuid": "5b024e7e-673d-5402-a4de-129fed6cf416",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [1.0, 0.25, 0.55, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [4.8, 3.2, 3.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.0, 2.4, 0.06]
+        }
+      }
+    },
+    {
+      "name": "LedPanel1",
+      "uuid": "8d4683b8-cb0c-586c-9368-a720174f4983",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.25, 0.55, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [2.4, 3.2, 3.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.0, 2.4, 0.06]
+        }
+      }
+    },
+    {
+      "name": "LedPanel2",
+      "uuid": "ab044fd0-5187-5d2f-a909-569d62c47368",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.65, 0.3, 1.0, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [0.0, 3.2, 3.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.0, 2.4, 0.06]
+        }
+      }
+    },
+    {
+      "name": "LedPanel3",
+      "uuid": "084b7033-435d-557c-aea6-717dab97833c",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [1.0, 0.75, 0.3, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [-2.3999999999999995, 3.2, 3.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.0, 2.4, 0.06]
+        }
+      }
+    },
+    {
+      "name": "LedPanel4",
+      "uuid": "8773d63b-c41b-5d36-aecd-22d912411e40",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.3, 1.0, 0.8, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [-4.8, 3.2, 3.45],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [2.0, 2.4, 0.06]
+        }
+      }
+    },
+    {
+      "name": "TowerL",
+      "uuid": "c6536488-d493-55c3-b1e5-e12c369362c1",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [6.3, 3.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.4, 6.0, 0.4]
+        }
+      }
+    },
+    {
+      "name": "TowerR",
+      "uuid": "e7f5fd88-84bc-5d49-addc-453ed05c4701",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [-6.3, 3.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.4, 6.0, 0.4]
+        }
+      }
+    },
+    {
+      "name": "TrussFront",
+      "uuid": "85474278-65c3-5025-8f97-a4b45c0740bc",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [0.0, 5.8, -1.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.6, 0.3, 0.3]
+        }
+      }
+    },
+    {
+      "name": "TrussBack",
+      "uuid": "1d07f669-4b0c-531c-846d-8b7a10fd5c10",
+      "components": {
+        "ChildOf": {
+          "parent": "d2f92912-d8bb-5558-b4dc-6c297237f40a"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.2, 0.2, 0.22, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Stage"
+        },
+        "Transform": {
+          "position": [0.0, 5.8, 2.2],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.6, 0.3, 0.3]
+        }
+      }
+    }
+  ]
+}

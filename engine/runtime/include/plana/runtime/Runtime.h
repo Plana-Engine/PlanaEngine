@@ -82,7 +82,8 @@ enum class GraphicsMode : u8 {
 };
 
 // Explicit update pipeline stages matching ARCHITECTURE.md §3.3 (the ECS SystemScheduler stages):
-// Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Animation -> RenderSync -> Render
+// Input -> PrePhysics -> Physics -> TransformSync -> PostPhysics -> Animation -> StateTransition -> FrameUpdate ->
+// Extract -> Render
 
 struct FrameContext {
     u64 FrameIndex = 0;
@@ -222,7 +223,7 @@ struct RuntimeStats {
 
 // Where a frame hook runs in Runtime::StepFrame (tools and tests that observe frames; per-tick logic is a scheduled
 // system, AGENTS.md rule `scheduled-systems`). BeforeTicks: after the frame's input is polled, before its fixed ticks;
-// what it queues is applied at the frame-start sync point. BeforeRender: after the RenderSync systems, before the frame
+// what it queues is applied at the frame-start sync point. BeforeRender: after the Extract systems, before the frame
 // is drawn (also before an offscreen capture).
 enum class FrameHookPoint : u8 {
     BeforeTicks,
@@ -339,8 +340,9 @@ public:
     u32 PollShaderHotReload();
 
     // Extracts an immutable RenderScene snapshot from ActiveWorld (WorldPosition64 -> Camera-Relative), for tools and
-    // tests outside the frame: first what RenderSync's world.sync_frame_transforms and world.select_active_camera do,
-    // then render_extract.extract's extraction.
+    // tests outside the frame: first what FrameUpdate's world.sync_frame_transforms and world.select_active_camera do,
+    // then the Extract stage alone (world::SystemStage::Extract), whose render_extract.extract keeps the scene for the
+    // caller.
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
     // Synchronizes ActiveWorld to Renderer and captures an RGBA8 offscreen image on demand.
@@ -457,8 +459,8 @@ public:
     [[nodiscard]] core::Json InspectReplay() const;
     // "fnv1a64:<16 hex>" of every live entity's Inspectable fields and evaluated pose and every game resource's
     // Inspectable fields, without what changes per
-    // rendered frame instead of per tick (components written by RenderSync systems, FreeFlyCamera viewers).
-    // Equal hashes mean the same simulation state within one build and platform.
+    // rendered frame instead of per tick (components written by FrameUpdate and Extract systems, FreeFlyCamera
+    // viewers). Equal hashes mean the same simulation state within one build and platform.
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
@@ -550,7 +552,7 @@ private:
     // The world::FrameTime resource and the look the first-person camera drawn between ticks turns by.
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdatePendingRigLook(const platform::InputFrame& Input, f64 InterpolationAlpha);
-    // RenderSync stage, BeforeRender hooks, the renderer.
+    // FrameUpdate and Extract stages, BeforeRender hooks, the renderer.
     [[nodiscard]] bool RunFrameStages(const FrameContext& Context, StageTimes& Stages);
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
 
@@ -563,7 +565,7 @@ private:
     void RecordDroppedSimTime(f64 DroppedSec);
     // Sets the world::ActiveCamera resource from world::SelectActiveCamera (warns once when the choice is ambiguous)
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene
-    // (world.select_active_camera in RenderSync), so every reader of the resource sees the camera as it is now.
+    // (world.select_active_camera in FrameUpdate), so every reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
     // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
     // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.

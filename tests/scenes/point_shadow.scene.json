@@ -6,19 +6,8 @@
       "name": "MainCamera",
       "uuid": "0f27ea5c-7d3f-5fc4-a6de-bc04717d7881",
       "components": {
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 5.0
-        },
-        "Projection": {
-          "far_plane_m": 200.0,
-          "fov_y_deg": 50.0,
-          "near_plane_m": 0.1
-        },
-        "Tag": {
-          "tag": "Camera"
+        "Prefab": {
+          "path": "engine://prefabs/tests/point_shadow/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
@@ -28,97 +17,28 @@
       }
     },
     {
-      "name": "NightSky",
-      "uuid": "11e748b7-6b76-5ef7-94f3-0d6a2685e5bb",
+      "name": "Lights",
+      "uuid": "f237ae0d-1182-5b1b-a0c7-444ac54f12d9",
       "components": {
-        "DirectionalLight": {
-          "color": [0.55, 0.62, 0.85],
-          "illuminance_lux": 1.92,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.02
-        },
-        "Environment": {
-          "ground_color": [0.03, 0.03, 0.035],
-          "sky_horizon_color": [0.05, 0.06, 0.09],
-          "sky_luminance_nits": 3.84,
-          "sky_zenith_color": [0.01, 0.015, 0.04]
-        },
-        "Tag": {
-          "tag": "Lighting"
+        "Prefab": {
+          "path": "engine://prefabs/tests/point_shadow/lights.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
-          "rotation": [0.2745014, -0.157, -0.8235041, -0.4709999],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "name": "StageFloor",
-      "uuid": "1d0473fc-ec0c-57bc-b9cd-e4b1634a496c",
+      "name": "Props",
+      "uuid": "14e1bf44-8fda-5fb6-ab9e-06671a2d91c4",
       "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.75, 0.75, 0.78, 1.0],
-          "uv_scale": [10.0, 10.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/tests/point_shadow/props.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [20.0, 1.0, 20.0]
-        }
-      }
-    },
-    {
-      "name": "Occluder",
-      "uuid": "3f22bcbd-02fc-5a5d-b94a-4a416f34d006",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.85, 0.85, 0.85, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Tag": {
-          "tag": "Prop"
-        },
-        "Transform": {
-          "position": [0.6, 0.6, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.2, 1.2, 1.2]
-        }
-      }
-    },
-    {
-      "name": "ShadowPoint",
-      "uuid": "e38a5975-0280-5b23-9795-db556c9c0190",
-      "components": {
-        "PointLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.9, 0.75],
-          "enabled": true,
-          "intensity_lm": 21700.0,
-          "range_m": 10.0,
-          "volumetric_scale": 1.0
-        },
-        "Tag": {
-          "tag": "Lighting"
-        },
-        "Transform": {
-          "position": [2.8, 2.2, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }

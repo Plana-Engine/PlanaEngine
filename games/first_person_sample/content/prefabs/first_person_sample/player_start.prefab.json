@@ -1,0 +1,19 @@
+{
+  "required_game_module": "first_person_sample",
+  "scene_name": "player_start",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "PlayerStart",
+      "uuid": "739a8a30-3a58-5913-afe8-b3242dc168fc",
+      "components": {
+        "PlayerStart": {},
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

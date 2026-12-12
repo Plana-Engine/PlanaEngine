@@ -1,0 +1,52 @@
+{
+  "scene_name": "night_sky",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "NightSky",
+      "uuid": "0a72dd91-f3bf-5eed-94f6-1d4925b95bc4",
+      "components": {
+        "DirectionalLight": {
+          "color": [0.5, 0.58, 0.85],
+          "illuminance_lux": 1.54,
+          "shadow_cascade_count": 2,
+          "shadow_max_distance_m": 30.0,
+          "shadow_normal_bias": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.02, 0.02, 0.025],
+          "sky_horizon_color": [0.03, 0.035, 0.06],
+          "sky_luminance_nits": 3.07,
+          "sky_zenith_color": [0.005, 0.008, 0.02]
+        },
+        "Fog": {
+          "ambient_radiance": [0.008, 0.01, 0.016],
+          "anisotropy": 0.4,
+          "beam_max_lights": 8,
+          "beam_method": "Analytic",
+          "beam_steps": 24,
+          "fog_density": 0.035,
+          "fog_enabled": true,
+          "froxel_slices": 96,
+          "froxel_tile_size_pixels": 8,
+          "height_fog_base_y": 0.0,
+          "height_fog_density": 0.04,
+          "height_fog_falloff": 0.35,
+          "local_light_scatter_scale": 2.0,
+          "max_distance_m": 40.0,
+          "spot_beams_enabled": true,
+          "sun_scatter_scale": 1.0,
+          "temporal_blend": 0.85
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

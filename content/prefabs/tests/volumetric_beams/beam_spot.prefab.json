@@ -1,0 +1,31 @@
+{
+  "scene_name": "beam_spot",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "BeamSpot",
+      "uuid": "d8306a6c-edd8-57f1-8a84-8e587d7c570e",
+      "components": {
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [0.85, 0.9, 1.0],
+          "enabled": true,
+          "inner_cone_deg": 12.0,
+          "intensity_lm": 21700.0,
+          "outer_cone_deg": 18.0,
+          "range_m": 8.0,
+          "toon_key_light": false,
+          "volumetric_scale": 1.0
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

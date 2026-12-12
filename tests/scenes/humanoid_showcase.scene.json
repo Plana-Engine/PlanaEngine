@@ -6,17 +6,8 @@
       "name": "ShowcaseCamera",
       "uuid": "0bdafcf1-bcce-5f45-a4fc-d212b6f1b0b6",
       "components": {
-        "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 14.5
-        },
-        "Projection": {
-          "far_plane_m": 600.0,
-          "fov_y_deg": 46.0,
-          "near_plane_m": 0.1
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/showcase_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.48, -3.35],
@@ -29,21 +20,8 @@
       "name": "SunAndIblSky",
       "uuid": "73de3057-63bc-5b95-bc9a-49dc55ccb4b7",
       "components": {
-        "DirectionalLight": {
-          "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 94500.0,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias": 0.02
-        },
-        "Environment": {
-          "ground_color": [0.16, 0.15, 0.14],
-          "sky_horizon_color": [0.6, 0.76, 0.95],
-          "sky_luminance_nits": 29200.0,
-          "sky_zenith_color": [0.1, 0.28, 0.7]
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -56,32 +34,8 @@
       "name": "PlazaFloor",
       "uuid": "dcdcf269-0b77-5624-9e2c-9543e34de667",
       "components": {
-        "Collider": {
-          "enabled": true,
-          "friction_override": -1.0,
-          "half_extents": [1.0, 0.5, 1.0],
-          "half_height": 0.5,
-          "is_trigger": false,
-          "local_offset": [0.0, -0.5, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "mesh_asset_path": "",
-          "radius": 0.5,
-          "restitution_override": -1.0,
-          "shape": "Box",
-          "surface": "Concrete"
-        },
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.72, 0.75, 0.8, 1.0],
-          "uv_scale": [30.0, 30.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
-        },
-        "Tag": {
-          "tag": "Environment"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/plaza_floor.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -94,32 +48,8 @@
       "name": "IkFootStepBlock",
       "uuid": "238d4585-a2e4-5cf1-8e75-ceed54c3c6e9",
       "components": {
-        "Collider": {
-          "enabled": true,
-          "friction_override": -1.0,
-          "half_extents": [0.5, 0.5, 0.5],
-          "half_height": 0.5,
-          "is_trigger": false,
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "mesh_asset_path": "",
-          "radius": 0.5,
-          "restitution_override": -1.0,
-          "shape": "Box",
-          "surface": "Concrete"
-        },
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.84, 0.68, 0.34, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Tag": {
-          "tag": "Prop"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/ik_foot_step_block.prefab.json"
         },
         "Transform": {
           "position": [-1.08, 0.1, 0.05],
@@ -132,32 +62,8 @@
       "name": "IkSlopeRamp",
       "uuid": "a054c158-2e6c-5c3f-8d75-307573f36b67",
       "components": {
-        "Collider": {
-          "enabled": true,
-          "friction_override": -1.0,
-          "half_extents": [0.5, 0.5, 0.5],
-          "half_height": 0.5,
-          "is_trigger": false,
-          "local_offset": [0.0, 0.0, 0.0],
-          "local_rotation": [1.0, 0.0, 0.0, 0.0],
-          "mesh_asset_path": "",
-          "radius": 0.5,
-          "restitution_override": -1.0,
-          "shape": "Box",
-          "surface": "Concrete"
-        },
-        "MaterialOverride": {
-          "material_asset_path": "engine://materials/checker",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.56, 0.64, 0.74, 1.0],
-          "uv_scale": [2.0, 3.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/box"
-        },
-        "Tag": {
-          "tag": "Prop"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/ik_slope_ramp.prefab.json"
         },
         "Transform": {
           "position": [3.2, 0.22, 1.0],
@@ -170,18 +76,8 @@
       "name": "LookAtBeacon",
       "uuid": "89a0d974-9c6d-59d1-8b45-2dcb33482e26",
       "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.98, 0.78, 0.2, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/sphere"
-        },
-        "Tag": {
-          "tag": "Prop"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/look_at_beacon.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.48, -1.55],
@@ -194,69 +90,8 @@
       "name": "VrmHeroine",
       "uuid": "5d5bcd7c-cb4c-50f0-9905-07c63ef18099",
       "components": {
-        "CharacterMoveInput": {},
-        "PlayerCharacterControl": {},
-        "AnimationGraphPlayer": {
-          "profile": "default"
-        },
-        "Animator": {
-          "enable_root_motion": false,
-          "playback_speed": 1.0,
-          "playing": true,
-          "start_time_sec": 0.0,
-          "upper_body_action": "",
-          "upper_body_weight": 0.0
-        },
-        "CharacterController": {
-          "enabled": true,
-          "tuning_profile": "default"
-        },
-        "Expression": {
-          "aa": 0.05,
-          "angry": 0.0,
-          "auto_blink_enabled": false,
-          "blink": 0.0,
-          "blink_duration_sec": 0.14,
-          "blink_interval_sec": 3.8,
-          "ee": 0.0,
-          "happy": 0.0,
-          "ih": 0.0,
-          "oh": 0.0,
-          "ou": 0.0,
-          "relaxed": 0.25,
-          "sad": 0.0,
-          "surprised": 0.0
-        },
-        "FootPlacement": {
-          "enabled": true,
-          "knee_swivel_angle_deg": 4.0,
-          "max_pelvis_drop_m": 0.38,
-          "pelvis_interp_speed": 14.0,
-          "ray_down_margin_m": 0.55,
-          "ray_up_margin_m": 0.48,
-          "sole_height_m": 0.045
-        },
-        "HandIk": {
-          "enabled": true
-        },
-        "LookAtIk": {
-          "enabled": true,
-          "max_pitch_deg": 50.0,
-          "max_yaw_deg": 75.0,
-          "target_world": [0.0, 1.48, -1.55],
-          "weight": 0.75
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/vroid_sample_a"
-        },
-        "Ragdoll": {
-          "auto_recover_when_settled": true,
-          "enabled": true
-        },
-        "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/vrm_heroine.prefab.json"
         },
         "Transform": {
           "position": [0.82, 0.0, 0.0],
@@ -269,47 +104,8 @@
       "name": "Mannequin",
       "uuid": "0515235a-047b-5942-bd01-9d104edf2d88",
       "components": {
-        "AnimationGraphPlayer": {
-          "profile": "default"
-        },
-        "Animator": {
-          "enable_root_motion": false,
-          "playback_speed": 1.0,
-          "playing": true,
-          "start_time_sec": 0.15,
-          "upper_body_action": "",
-          "upper_body_weight": 0.0
-        },
-        "FootPlacement": {
-          "enabled": true,
-          "knee_swivel_angle_deg": 4.0,
-          "max_pelvis_drop_m": 0.4,
-          "pelvis_interp_speed": 22.0,
-          "ray_down_margin_m": 0.65,
-          "ray_up_margin_m": 0.52,
-          "sole_height_m": 0.06
-        },
-        "LookAtIk": {
-          "enabled": true,
-          "max_pitch_deg": 50.0,
-          "max_yaw_deg": 75.0,
-          "target_world": [0.0, 1.48, -1.55],
-          "weight": 0.7
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
-        },
-        "Ragdoll": {
-          "auto_recover_when_settled": true,
-          "enabled": true
-        },
-        "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
-        },
-        "Tag": {
-          "tag": "HumanoidNpc"
+        "Prefab": {
+          "path": "engine://prefabs/tests/humanoid_showcase/mannequin.prefab.json"
         },
         "Transform": {
           "position": [-0.8, 0.2, 0.05],

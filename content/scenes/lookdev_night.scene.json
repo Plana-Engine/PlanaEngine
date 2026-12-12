@@ -6,26 +6,8 @@
       "name": "Shot_Full",
       "uuid": "e18ef30a-8279-5fda-9669-c266225f67cc",
       "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 5.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.95, 1.05, -3.7],
@@ -38,26 +20,8 @@
       "name": "Shot_Face",
       "uuid": "8f7df03b-b90c-5e93-8312-58af3b1bd0bb",
       "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 5.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.24, 1.42, -0.72],
@@ -70,26 +34,8 @@
       "name": "Shot_Feet",
       "uuid": "09a69124-e9d3-50c5-89a0-8a13a356e653",
       "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 5.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 36.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/shot_feet.prefab.json"
         },
         "Transform": {
           "position": [-0.75, 0.42, -1.55],
@@ -102,26 +48,8 @@
       "name": "Shot_Kit",
       "uuid": "196cf8a8-5a02-54f7-b5ce-8ccc86bb862c",
       "components": {
-        "Camera": {
-          "is_active": false
-        },
-        "Exposure": {
-          "ev100": 5.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/shot.prefab.json"
         },
         "Transform": {
           "position": [-0.74, 1.05, -1.4000000000000001],
@@ -134,27 +62,8 @@
       "name": "Shot_Medium",
       "uuid": "760133b4-b7ab-57b4-b7df-dbc4421cf757",
       "components": {
-        "FreeFlyCamera": {},
-        "Camera": {
-          "is_active": true
-        },
-        "Exposure": {
-          "ev100": 5.5
-        },
-        "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity": 0.08,
-          "bloom_threshold": 1.0,
-          "color_grading_enabled": true,
-          "highlight_tint": [1.04, 1.01, 0.96],
-          "saturation": 1.06,
-          "shadow_tint": [0.95, 0.97, 1.06]
-        },
-        "Projection": {
-          "far_plane_m": 300.0,
-          "fov_y_deg": 30.0,
-          "near_plane_m": 0.05
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/shot_medium.prefab.json"
         },
         "Transform": {
           "position": [-0.75, 1.4, -2.6],
@@ -164,86 +73,28 @@
       }
     },
     {
-      "name": "SunAndSky",
-      "uuid": "db3a44d6-39f0-5ee3-a32e-34a8a1491291",
+      "name": "Lights",
+      "uuid": "b7528d82-8298-5976-a3c3-b857e7f3d1a9",
       "components": {
-        "DirectionalLight": {
-          "color": [0.62, 0.72, 1.0],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 8.0,
-          "shadow_cascade_count": 4,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias": 0.012
-        },
-        "Environment": {
-          "ground_color": [0.05, 0.05, 0.06],
-          "sky_horizon_color": [0.08, 0.1, 0.2],
-          "sky_luminance_nits": 0.5,
-          "sky_zenith_color": [0.02, 0.04, 0.12]
-        },
-        "Tag": {
-          "tag": "Environment"
-        },
-        "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [0.9046669, -0.3044238, 0.2825967, 0.0950948],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "StreetLamp",
-      "uuid": "b1691c1b-d783-5940-935b-c872b5909e5f",
-      "components": {
-        "SpotLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.82, 0.58],
-          "enabled": true,
-          "inner_cone_deg": 35.0,
-          "intensity_lm": 14070.5,
-          "outer_cone_deg": 55.0,
-          "range_m": 12.0,
-          "toon_key_light": true,
-          "volumetric_scale": 0.0
-        },
-        "Transform": {
-          "position": [1.3, 3.4, -1.9],
-          "rotation": [0.2730739, -0.1130354, 0.8826953, 0.3653802],
-          "scale": [1.0, 1.0, 1.0]
-        }
-      }
-    },
-    {
-      "name": "Floor",
-      "uuid": "4f515dfc-ab11-566c-99f6-f1a821c79e1e",
-      "components": {
-        "MaterialOverride": {
-          "material_asset_path": "",
-          "shading_model": "FromMaterial",
-          "tint_color": [0.18, 0.18, 0.18, 1.0],
-          "uv_scale": [1.0, 1.0]
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://primitives/plane"
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/lights.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [24.0, 1.0, 24.0]
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
     {
-      "name": "LookDevKit",
-      "uuid": "a82947b0-0df6-553b-b832-fb99863075c9",
+      "name": "Props",
+      "uuid": "e470dda1-21b4-5898-b82d-c537e53a6dd0",
       "components": {
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/lookdev_kit"
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/props.prefab.json"
         },
         "Transform": {
-          "position": [-0.62, 0.0, -0.1],
+          "position": [0.0, 0.0, 0.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -253,34 +104,8 @@
       "name": "Character",
       "uuid": "99189718-ec17-5b72-a9a0-03eeea799a75",
       "components": {
-        "AnimationClipPlayer": {
-          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle",
-          "looping": true
-        },
-        "Animator": {
-          "enable_root_motion": false,
-          "playback_speed": 1.0,
-          "playing": true,
-          "start_time_sec": 0.0
-        },
-        "Expression": {
-          "auto_blink_enabled": false,
-          "blink": 0.0
-        },
-        "Mesh": {
-          "cast_shadows": true,
-          "mesh_asset_path": "engine://models/vroid_sample_a"
-        },
-        "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/vroid_sample_a/avatar",
-          "skeleton_asset_path": "engine://models/vroid_sample_a/skeleton"
-        },
-        "SpringBone": {
-          "drag_scale": 1.0,
-          "enabled": true,
-          "gravity_scale": 1.0,
-          "stiffness_scale": 1.0,
-          "wind_scale": 0.0
+        "Prefab": {
+          "path": "engine://prefabs/lookdev_night/character.prefab.json"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

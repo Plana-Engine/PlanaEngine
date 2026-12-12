@@ -1,0 +1,58 @@
+{
+  "required_game_module": "first_person_sample",
+  "scene_name": "tower_block",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "TowerBlock",
+      "uuid": "a06fc0fe-e30c-55a9-b45e-3b6dfd1e5d60",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "friction_override": -1.0,
+          "half_extents": [0.5, 0.5, 0.5],
+          "half_height": 0.5,
+          "is_trigger": false,
+          "local_offset": [0.0, 0.0, 0.0],
+          "local_rotation": [1.0, 0.0, 0.0, 0.0],
+          "mesh_asset_path": "",
+          "radius": 0.5,
+          "restitution_override": -1.0,
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.22, 0.5, 0.92, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "RigidBody": {
+          "allow_sleeping": true,
+          "angular_damping": 0.15,
+          "continuous_collision_detection": false,
+          "enabled": true,
+          "gravity_factor": 1.0,
+          "initial_angular_velocity_rad_per_sec": [0.0, 0.0, 0.0],
+          "initial_linear_velocity_mps": [0.0, 0.0, 0.0],
+          "layer": "DynamicProp",
+          "linear_damping": 0.08,
+          "mass_kg": 6.0,
+          "motion_kind": "Dynamic"
+        },
+        "Tag": {
+          "tag": "DynamicProp"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

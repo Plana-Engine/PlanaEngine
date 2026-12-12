@@ -1,0 +1,71 @@
+{
+  "scene_name": "props",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Props",
+      "uuid": "b4c48fd4-5839-53ab-bc50-bfa91427a127",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "StageFloor",
+      "uuid": "a1bb2480-237b-5d53-a3d6-53f122f73f86",
+      "components": {
+        "ChildOf": {
+          "parent": "b4c48fd4-5839-53ab-bc50-bfa91427a127"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.75, 0.75, 0.78, 1.0],
+          "uv_scale": [10.0, 10.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [20.0, 1.0, 20.0]
+        }
+      }
+    },
+    {
+      "name": "Occluder",
+      "uuid": "8c5c2d5b-1240-5762-bf23-cb9160c71a61",
+      "components": {
+        "ChildOf": {
+          "parent": "b4c48fd4-5839-53ab-bc50-bfa91427a127"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "shading_model": "FromMaterial",
+          "tint_color": [0.85, 0.85, 0.85, 1.0],
+          "uv_scale": [1.0, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Tag": {
+          "tag": "Prop"
+        },
+        "Transform": {
+          "position": [0.6, 0.6, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    }
+  ]
+}
