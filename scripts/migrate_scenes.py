@@ -123,6 +123,11 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Timeline": {
         "audio_offset_seconds": "audio_offset_sec",
     },
+    # The ragdoll body values are its own fields now (they were the one "default" profile of the ragdoll tuning
+    # domain), so tuning_profile goes.
+    "Ragdoll": {
+        "tuning_profile": None,
+    },
     # The parking brake is held by physics until the driver first throttles or brakes (VehicleRuntime).
     "Vehicle": {
         "parking_brake_engaged": None,

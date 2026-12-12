@@ -1304,8 +1304,8 @@ TEST_CASE("Agent RPC params outside the tool schema are refused, not ignored", "
         CHECK_FALSE(Tool.InputSchema["additionalProperties"].AsBool().value_or(true));
     }
     // tuning_patch takes fields only inside 'patch'; the domain's reflection refuses unknown ones there.
-    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "ragdoll"}, {"total_mass_kg", 80.0}}, Error));
-    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "ragdoll"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
+    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"exposure_compensation_ev", 1.0}}, Error));
+    CHECK_FALSE(Invoke("tuning_patch", {{"domain", "render"}, {"patch", {{"no_such_field", 1.0}}}}, Error));
     CHECK(Error.find("no_such_field") != std::string::npos);
 
     Engine.Shutdown();

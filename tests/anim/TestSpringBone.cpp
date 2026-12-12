@@ -1766,13 +1766,6 @@ TEST_CASE(
             }
         ));
 
-        physics::RagdollTuningStore& RagdollStore = OutEngine.GetPhysicsWorld().GetRagdollTuning();
-        physics::RagdollTuningParams DeterministicHeroProfile = RagdollStore.GetProfile("default"_id);
-        DeterministicHeroProfile.MinActiveDurationSec = 0.45f;
-        DeterministicHeroProfile.SettleRequiredDurationSec = 0.35f;
-        DeterministicHeroProfile.GetUpDurationSec = 0.55f;
-        RagdollStore.SetProfile("det_hero"_id, DeterministicHeroProfile);
-
         world::World& W = OutEngine.GetWorld();
         const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
         REQUIRE(Hero.IsValid());
@@ -1835,7 +1828,9 @@ TEST_CASE(
                 // Ragdoll hand-off: spring state must reset and resume deterministically after get-up.
                 auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
                 REQUIRE(HeroRagdoll != nullptr);
-                HeroRagdoll->TuningProfile = "det_hero"_id;
+                HeroRagdoll->MinActiveDurationSec = 0.45f;
+                HeroRagdoll->SettleRequiredDurationSec = 0.35f;
+                HeroRagdoll->GetUpDurationSec = 0.55f;
                 W.SendRequest(
                     physics::RagdollActivateRequest{
                         .Target = W.MakeRef(Hero),
