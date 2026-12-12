@@ -665,17 +665,6 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
 void Runtime::RecordRenderInterpolation() {
     world::World& World = Self->ActiveWorld;
     World.SyncTransforms();
-    std::vector<world::EntityId> Missing;
-    std::as_const(World).Each<world::GlobalTransformComponent>(
-        [&](world::EntityId Entity, const world::GlobalTransformComponent& /*Transform*/) {
-            if (!World.Has<world::GlobalTransformRuntimeComponent>(Entity)) {
-                Missing.push_back(Entity);
-            }
-        }
-    );
-    for (const world::EntityId Entity : Missing) {
-        (void)World.AddOrReplace<world::GlobalTransformRuntimeComponent>(RuntimeWrite, Entity);
-    }
     const u64 Tick = Self->Stats.SimTicksExecuted;
     World.Each<world::GlobalTransformRuntimeComponent>(
         RuntimeWrite,

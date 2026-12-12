@@ -621,27 +621,17 @@ struct AnimationEngine::ImplState {
         }
     }
 
-    // Adds the runtime components anim owns where their game components are and removes them where those are gone;
-    // drops the caches of entities without a SkinnedMesh.
-    void MatchRuntimeComponents(AnimationPrepareWorld TargetWorld) {
-        // Every SkinnedMesh entity carries its animation state in an AnimatorRuntimeComponent, which starts from its
-        // Animator. Add the missing ones before any pointer into that pool is taken (the work items below hold them
-        // while the jobs run).
-        std::vector<world::EntityId> MissingCarried;
-        TargetWorld.Each<SkinnedMeshComponent>([&](world::EntityId Entity, const SkinnedMeshComponent&) {
-            if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
-                MissingCarried.push_back(Entity);
+    // Starts the clip clock of every new AnimatorRuntimeComponent (it comes with its SkinnedMesh, World::RuntimeOf)
+    // at its Animator's start time, keeping what a ragdoll wrote before this tick; drops the caches of entities without
+    // a SkinnedMesh.
+    void StartAnimatorClocks(AnimationPrepareWorld TargetWorld) {
+        TargetWorld.Each<AnimatorRuntimeComponent>([&](world::EntityId Entity, AnimatorRuntimeComponent& Carried) {
+            if (!Carried.ClockStarted) {
+                const AnimatorComponent* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+                Carried.CurrentTimeSec = Animator != nullptr ? Animator->StartTimeSec : 0.0f;
+                Carried.ClockStarted = true;
             }
         });
-        TargetWorld.MatchRuntimeComponents<AnimatorRuntimeComponent>();
-        for (const world::EntityId Entity : MissingCarried) {
-            if (auto* Carried = TargetWorld.RuntimeOf<AnimatorRuntimeComponent>(Entity)) {
-                *Carried = MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity));
-            }
-        }
-        TargetWorld.MatchRuntimeComponents<SkinnedMeshRuntimeComponent>();
-        TargetWorld.MatchRuntimeComponents<SpringBoneRuntimeComponent>();
-        TargetWorld.MatchRuntimeComponents<world::BoneSocketRuntimeComponent>();
         // Caches of entities that are gone or lost their SkinnedMesh.
         std::erase_if(CachesByEntity, [&](const auto& Entry) {
             return !TargetWorld.Has<SkinnedMeshComponent>(Entry.first);
@@ -961,7 +951,7 @@ void AnimationEngine::Prepare(
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;
 
-    Impl->MatchRuntimeComponents(TargetWorld);
+    Impl->StartAnimatorClocks(TargetWorld);
 
     // SpringBone wind is a pure function of accumulated simulation time (no wall clock / RNG).
     if (std::isfinite(DeltaSec) && DeltaSec > 0.0f) {
@@ -1213,14 +1203,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
 
     EntityAnimationCache& State = Impl->CachesByEntity[Entity];
-    // A ragdoll before the entity's first anim.prepare: its runtime components start here.
-    if (TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity) == nullptr) {
-        TargetWorld.MatchRuntimeComponents<AnimatorRuntimeComponent>();
-        if (auto* Started = TargetWorld.RuntimeOf<AnimatorRuntimeComponent>(Entity)) {
-            *Started = MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity));
-        }
-    }
-    TargetWorld.MatchRuntimeComponents<SkinnedMeshRuntimeComponent>();
     auto* const RunPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
     auto* const MeshRunPtr = TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(Entity);
     if (RunPtr == nullptr || MeshRunPtr == nullptr) {

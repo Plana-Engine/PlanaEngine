@@ -129,21 +129,16 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     CHECK(View.MakeTickRandom(core::Uuid{1, 2}).NextU64() == View.MakeTickRandom(core::Uuid{1, 2}).NextU64());
 }
 
-TEST_CASE("SystemWorld matches runtime components for the key holder", "[world][ecs][system_world]") {
+TEST_CASE("SystemWorld reaches the runtime component of the key holder", "[world][ecs][system_world]") {
     world::World Target;
-    Target.RegisterComponent<world::DepthOfFieldComponent>();
     Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
     const world::EntityId Camera = Target.Spawn("camera");
+    const world::EntityId Bare = Target.Spawn("bare");
     (void)Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
     const LensWorld View(Target, render_extract::RenderExtractWrite);
-    View.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>();
-    CHECK(View.TryGet<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
     CHECK(View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
-
-    REQUIRE(Target.Remove<world::DepthOfFieldComponent>(Camera));
-    View.MatchRuntimeComponents<world::DepthOfFieldRuntimeComponent>();
-    CHECK_FALSE(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
+    CHECK(View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Bare) == nullptr);
 }
 
 namespace {

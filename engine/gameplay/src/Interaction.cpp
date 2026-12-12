@@ -141,7 +141,6 @@ world::EntityId FindFocus(
 }
 
 void StepInteraction(InteractionWorld& World) {
-    World.MatchRuntimeComponents<InteractorRuntimeComponent>();
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Camera = CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const PlayerInputs& Inputs = World.GetResource<PlayerInputs>();

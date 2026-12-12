@@ -112,7 +112,6 @@ void StartMove(
 }
 
 void StepKinematicMovers(KinematicMoverWorld& World) {
-    World.MatchRuntimeComponents<KinematicMoverRuntimeComponent>();
     const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
 
     std::vector<std::pair<world::EntityId, MoverMoveRequest>> Moves;

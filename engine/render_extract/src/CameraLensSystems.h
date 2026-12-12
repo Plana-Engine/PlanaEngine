@@ -15,7 +15,7 @@
 
 namespace plana::render_extract {
 
-// Adds render_extract.camera_lens and render_extract.camera_focus (listed in RenderExtract.h).
+// Adds render_extract.camera_focus (listed in RenderExtract.h).
 [[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
 // The view-axis distance from the camera to its DepthOfField.FocusTarget entity; a humanoid's focus point is its face
