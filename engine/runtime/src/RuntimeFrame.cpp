@@ -593,7 +593,9 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {
                 Counts.push_back(particles::ParticleLiveCount{.RenderKey = Count.Key, .LiveParticles = Count.Live});
             }
-            Self->Particles.SetLiveParticleCounts(Counts);
+            if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+                particles::ParticleSimulation::SetLiveParticleCounts(*Instances, Counts);
+            }
             if (ReleaseUnusedAssets) {
                 (void)Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
             }

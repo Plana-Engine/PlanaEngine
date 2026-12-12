@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "ParticlesWriteKey.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Random.h"
@@ -39,6 +40,9 @@ void ParticleSimulation::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<ParticleEffectComponent>();
     TargetWorld.RegisterRequest<ParticlePlayRequest>();
     TargetWorld.RegisterRequest<ParticleBurstRequest>();
+    if (!TargetWorld.HasResource<ParticleInstances>()) {
+        TargetWorld.SetResource(ParticleInstances{});
+    }
 }
 
 const core::TypeDescriptor& ParticlePlayRequest::DescribeType() {
@@ -244,10 +248,11 @@ void ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
 }
 
 void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
-    for (auto& [Id, Instance] : EntityInstances) {
+    ParticleInstances& Instances = TargetWorld.GetResource<ParticleInstances>();
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
         Instance.Detached = true;
     }
-    for (ParticleEffectInstance& Instance : PlayedInstances) {
+    for (ParticleEffectInstance& Instance : Instances.PlayedInstances) {
         RefreshInstance(Instance);
     }
 
@@ -259,7 +264,7 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             const world::GlobalTransformComponent& Transform,
             const ParticleEffectComponent& Component) {
             const core::Uuid Id = TargetWorld.GetUuid(Entity);
-            ParticleEffectInstance& Instance = EntityInstances[Id];
+            ParticleEffectInstance& Instance = Instances.EntityInstances[Id];
             if (Instance.EffectPath != Component.EffectPath) {
                 Instance = ParticleEffectInstance{.Id = Id, .EffectPath = Component.EffectPath, .OnEntity = true};
             }
@@ -297,32 +302,35 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             .PendingBursts = 1u,
         };
         ResolveInstance(Instance, std::move(Source));
-        PlayedInstances.push_back(std::move(Instance));
+        Instances.PlayedInstances.push_back(std::move(Instance));
     }
 }
 
-void ParticleSimulation::AdvanceFrame(f32 InFrameDeltaSec) {
-    FrameDeltaSec = std::max(InFrameDeltaSec, 0.0f);
-    ++FrameSerial;
-    for (auto& [Id, Instance] : EntityInstances) {
-        AdvanceInstance(Instance, FrameDeltaSec);
+void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec) {
+    Instances.FrameDeltaSec = std::max(FrameDeltaSec, 0.0f);
+    ++Instances.FrameSerial;
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
+        AdvanceInstance(Instance, Instances.FrameDeltaSec);
     }
-    for (ParticleEffectInstance& Instance : PlayedInstances) {
-        AdvanceInstance(Instance, FrameDeltaSec);
+    for (ParticleEffectInstance& Instance : Instances.PlayedInstances) {
+        AdvanceInstance(Instance, Instances.FrameDeltaSec);
     }
 
     // Detached instances and finished played effects go once their last particle has ended (by time, so this works
     // without graphics too).
-    std::erase_if(EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
+    std::erase_if(Instances.EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
         const ParticleEffectInstance& Instance = Entry.second;
         return Instance.Detached && Instance.DetachedAgeSec >= GetLongestLifetimeSec(Instance);
     });
-    std::erase_if(PlayedInstances, [](const ParticleEffectInstance& Instance) {
+    std::erase_if(Instances.PlayedInstances, [](const ParticleEffectInstance& Instance) {
         return HasPlayedEffectEnded(Instance);
     });
 }
 
-void ParticleSimulation::SetLiveParticleCounts(std::span<const ParticleLiveCount> Counts) {
+void ParticleSimulation::SetLiveParticleCounts(
+    ParticleInstances& Instances,
+    std::span<const ParticleLiveCount> Counts
+) {
     std::unordered_map<u64, u32> ByKey;
     ByKey.reserve(Counts.size());
     for (const ParticleLiveCount& Count : Counts) {
@@ -334,20 +342,20 @@ void ParticleSimulation::SetLiveParticleCounts(std::span<const ParticleLiveCount
             State.LiveParticles = (Found != ByKey.end()) ? Found->second : 0u;
         }
     };
-    for (auto& [Id, Instance] : EntityInstances) {
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
         Apply(Instance);
     }
-    for (ParticleEffectInstance& Instance : PlayedInstances) {
+    for (ParticleEffectInstance& Instance : Instances.PlayedInstances) {
         Apply(Instance);
     }
 }
 
-void ParticleSimulation::Clear() {
-    EntityInstances.clear();
-    PlayedInstances.clear();
+void ParticleSimulation::Clear(ParticleInstances& Instances) {
+    Instances.EntityInstances.clear();
+    Instances.PlayedInstances.clear();
 }
 
-usize ParticleSimulation::GetLiveParticleCount() const noexcept {
+usize ParticleInstances::GetLiveParticleCount() const noexcept {
     usize Count = 0;
     for (const auto& [Id, Instance] : EntityInstances) {
         Count += Instance.GetLiveParticleCount();
@@ -358,18 +366,18 @@ usize ParticleSimulation::GetLiveParticleCount() const noexcept {
     return Count;
 }
 
-core::Json ParticleSimulation::Inspect() const {
-    core::Json Instances = core::Json::MakeArray();
-    for (const auto& [Id, Instance] : EntityInstances) {
-        Instances.PushBack(InspectInstance(Instance));
+core::Json ParticleSimulation::Inspect(const ParticleInstances& Instances) const {
+    core::Json Played = core::Json::MakeArray();
+    for (const auto& [Id, Instance] : Instances.EntityInstances) {
+        Played.PushBack(InspectInstance(Instance));
     }
-    for (const ParticleEffectInstance& Instance : PlayedInstances) {
-        Instances.PushBack(InspectInstance(Instance));
+    for (const ParticleEffectInstance& Instance : Instances.PlayedInstances) {
+        Played.PushBack(InspectInstance(Instance));
     }
     return core::Json{
-        {"live_particles", GetLiveParticleCount()},
-        {"frame_delta_sec", FrameDeltaSec},
-        {"instances", std::move(Instances)},
+        {"live_particles", Instances.GetLiveParticleCount()},
+        {"frame_delta_sec", Instances.FrameDeltaSec},
+        {"instances", std::move(Played)},
         {"effects", Effects.Inspect()},
     };
 }
@@ -383,7 +391,7 @@ namespace {
 
 using ParticlesSystemWorld = world::SystemWorld<
     world::Reads<world::GlobalTransformComponent, ParticleEffectComponent>,
-    world::Writes<ParticleSimulation>,
+    world::Writes<ParticleSimulation, ParticleInstances>,
     world::Sends<>,
     world::Takes<ParticlePlayRequest, ParticleBurstRequest>>;
 
@@ -391,11 +399,12 @@ void StepParticles(ParticlesSystemWorld& World) {
     World.GetResource<ParticleSimulation>().Step(World);
 }
 
-using ParticleFrameSystemWorld = world::SystemWorld<world::Reads<world::FrameTime>, world::Writes<ParticleSimulation>>;
+using ParticleFrameSystemWorld = world::SystemWorld<world::Reads<world::FrameTime>, world::Writes<ParticleInstances>>;
 
-// Particles are a visual-only cache (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
+// Particles are visual only (AGENTS.md rule `multiplayer-ready`): they advance per rendered frame in game time.
 void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
-    World.GetResource<ParticleSimulation>().AdvanceFrame(
+    ParticleSimulation::AdvanceFrame(
+        World.GetResource<ParticleInstances>(),
         static_cast<f32>(World.GetResource<world::FrameTime>().GameDeltaSec)
     );
 }
@@ -409,13 +418,21 @@ core::Result<void> AddParticleSystems(
 ) {
     TargetWorld.SetService(Particles);
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "particles.step", .Stage = world::SystemStage::Animation}, &StepParticles)
+            world::MakeSystem(
+                {.Name = "particles.step", .Stage = world::SystemStage::Animation},
+                &StepParticles,
+                ParticlesWrite
+            )
         );
         !Added) {
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "particles.frame", .Stage = world::SystemStage::FrameUpdate}, &AdvanceParticleFrame)
+        world::MakeSystem(
+            {.Name = "particles.frame", .Stage = world::SystemStage::FrameUpdate},
+            &AdvanceParticleFrame,
+            ParticlesWrite
+        )
     );
 }
 
