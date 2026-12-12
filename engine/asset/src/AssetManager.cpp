@@ -920,11 +920,7 @@ struct AssetManager::ImplState {
             const std::string Failure = Ok ? std::string() : Parsed.error().Message;
             std::shared_ptr<DataType> Data = Ok ? std::make_shared<DataType>(std::move(Parsed).value()) : nullptr;
 
-            {
-                std::scoped_lock Lock(TableMutex);
-                Table.CompleteLoad(JobContext->Handle, std::move(Data), ContentHash);
-            }
-
+            // Counted and logged before the load completes, so a caller woken by the completion already sees both.
             if (Ok) {
                 CompletedAsyncLoads.fetch_add(1, std::memory_order_relaxed);
             } else {
@@ -937,6 +933,10 @@ struct AssetManager::ImplState {
                     JobContext->CookedPath,
                     Failure
                 );
+            }
+            {
+                std::scoped_lock Lock(TableMutex);
+                Table.CompleteLoad(JobContext->Handle, std::move(Data), ContentHash);
             }
             ReleasePendingLoad();
         });
