@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -199,8 +200,8 @@ struct GlobalTransformRuntimeComponent {
     // CameraComponent::CutSerial then (0 without a Camera): a camera cut during the tick snaps the view.
     u32 CameraCutSerial = 0;
     // RuntimeStats::SimTicksExecuted when recorded. Only a record taken right before the latest tick is blended, so an
-    // entity spawned by the tick or a restored world draws its current pose.
-    u64 Tick = 0;
+    // entity spawned by the tick (never recorded yet) or a restored world draws its current pose.
+    u64 Tick = std::numeric_limits<u64>::max();
     // anim::SkinnedMeshRuntimeComponent::SkinningMatrices then (empty without a pose of its own): each joint is
     // blended; a palette of another size (skeleton changed) draws the latest one.
     std::vector<core::Mat4> SkinningMatrices;

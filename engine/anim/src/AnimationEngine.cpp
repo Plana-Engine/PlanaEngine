@@ -622,11 +622,14 @@ struct AnimationEngine::ImplState {
     }
 
     // Starts the clip clock of every new AnimatorRuntimeComponent (it comes with its SkinnedMesh, World::RuntimeOf)
-    // at its Animator's start time; drops the caches of entities without a SkinnedMesh.
+    // at its Animator's start time, keeping what a ragdoll wrote before this tick; drops the caches of entities without
+    // a SkinnedMesh.
     void StartAnimatorClocks(AnimationPrepareWorld TargetWorld) {
         TargetWorld.Each<AnimatorRuntimeComponent>([&](world::EntityId Entity, AnimatorRuntimeComponent& Carried) {
             if (!Carried.ClockStarted) {
-                Carried = MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity));
+                const AnimatorComponent* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+                Carried.CurrentTimeSec = Animator != nullptr ? Animator->StartTimeSec : 0.0f;
+                Carried.ClockStarted = true;
             }
         });
         // Caches of entities that are gone or lost their SkinnedMesh.
@@ -1200,11 +1203,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
     }
 
     EntityAnimationCache& State = Impl->CachesByEntity[Entity];
-    // A ragdoll before the entity's first anim.prepare: its clip clock starts here.
-    if (auto* Started = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
-        Started != nullptr && !Started->ClockStarted) {
-        *Started = MakeAnimatorRuntime(TargetWorld.TryGet<AnimatorComponent>(Entity));
-    }
     auto* const RunPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
     auto* const MeshRunPtr = TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(Entity);
     if (RunPtr == nullptr || MeshRunPtr == nullptr) {

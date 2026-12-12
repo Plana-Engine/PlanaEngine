@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 
 #include "RenderExtractWriteKey.h"
@@ -101,7 +102,9 @@ TEST_CASE("Edits by name add and remove the runtime component", "[world][ecs][ru
         }
     ));
     CHECK(HasFocus(World, Camera));
-    REQUIRE(World.RemoveEntityComponentsByName(Camera, {"DepthOfField"}));
+    // Every named component goes, and the runtime component of each with it.
+    REQUIRE(World.RemoveEntityComponentsByName(Camera, {"Camera", "DepthOfField"}));
+    CHECK_FALSE(World.Has<world::DepthOfFieldComponent>(Camera));
     CHECK_FALSE(HasFocus(World, Camera));
 }
 
@@ -183,19 +186,24 @@ TEST_CASE("A system reaches the runtime component while it walks the game compon
 }
 
 TEST_CASE("A cloned world's runtime components follow the same game components", "[world][ecs][runtime_pairs]") {
-    LensPairWorld Pair;
+    // The clone starts without the mover's pools, so it gets them and their pairing from the source.
+    world::World Source;
+    Source.RegisterComponent<gameplay::KinematicMoverRuntimeComponent>();
     world::World Clone;
-    Pair.World.CloneRegisteredComponentsTo(Clone);
-    const world::EntityId Camera = Clone.Spawn("Camera");
-    (void)Clone.AddOrReplace<world::DepthOfFieldComponent>(Camera);
-    CHECK(HasFocus(Clone, Camera));
+    Source.CloneRegisteredComponentsTo(Clone);
+    const world::EntityId Platform = Clone.Spawn("Platform");
+    (void)Clone.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
+    CHECK(Clone.Has<gameplay::KinematicMoverRuntimeComponent>(Platform));
 }
 
 TEST_CASE("The interpolation record comes and goes with the GlobalTransform", "[world][ecs][runtime_pairs]") {
     world::World World;
     const world::EntityId Box = World.Spawn("Box");
     (void)World.AddOrReplace<world::TransformComponent>(Box);
-    CHECK(World.Has<world::GlobalTransformRuntimeComponent>(Box));
+    // Not recorded before any tick yet, so a frame never blends it from the origin.
+    const auto* Record = World.TryGet<world::GlobalTransformRuntimeComponent>(Box);
+    REQUIRE(Record != nullptr);
+    CHECK(Record->Tick == std::numeric_limits<u64>::max());
     REQUIRE(World.Remove<world::TransformComponent>(Box));
     CHECK_FALSE(World.Has<world::GlobalTransformRuntimeComponent>(Box));
 }
