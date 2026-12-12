@@ -1,6 +1,5 @@
 #include <cstdio>
 #include <exception>
-#include <print>
 #include <string_view>
 #include <vector>
 
@@ -20,10 +19,13 @@ int main(int Argc, char** Argv) {
         }
         return plana::cooker::RunCookerCli(Args);
     } catch (const std::exception& Ex) {
-        std::println(stderr, "[FATAL][Cooker] Unhandled exception: {}", Ex.what());
+        // fputs, not std::println: the fatal path must not throw or allocate.
+        std::fputs("[FATAL][Cooker] Unhandled exception: ", stderr);
+        std::fputs(Ex.what(), stderr);
+        std::fputs("\n", stderr);
         return 1;
     } catch (...) {
-        std::println(stderr, "[FATAL][Cooker] Unhandled unknown exception");
+        std::fputs("[FATAL][Cooker] Unhandled unknown exception\n", stderr);
         return 1;
     }
 }

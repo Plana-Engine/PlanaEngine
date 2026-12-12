@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <exception>
 #include <iostream>
-#include <print>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,10 +53,13 @@ i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runt
     try {
         return RunShippingGame(Argc, Argv, GameModule, Project);
     } catch (const std::exception& Ex) {
-        std::println(stderr, "[FATAL][Launch] Unhandled exception: {}", Ex.what());
+        // fputs, not std::println: the fatal path must not throw or allocate.
+        std::fputs("[FATAL][Launch] Unhandled exception: ", stderr);
+        std::fputs(Ex.what(), stderr);
+        std::fputs("\n", stderr);
         return 1;
     } catch (...) {
-        std::println(stderr, "[FATAL][Launch] Unhandled unknown exception");
+        std::fputs("[FATAL][Launch] Unhandled unknown exception\n", stderr);
         return 1;
     }
 }
