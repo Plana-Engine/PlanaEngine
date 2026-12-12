@@ -71,8 +71,9 @@ core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
         {"assets", core::Json::MakeObject()},
         {"models", core::Json::MakeObject()},
     };
+    // Only a file is read: on Linux a folder of that name opens and then throws on the first read.
     std::error_code Ec;
-    if (!std::filesystem::exists(ManifestFile, Ec)) {
+    if (!std::filesystem::is_regular_file(ManifestFile, Ec)) {
         return Manifest;
     }
     std::ifstream Existing(ManifestFile);
