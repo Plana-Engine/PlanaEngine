@@ -15,6 +15,7 @@
 #include "StbVorbisBackend.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/ContentHash.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
 
@@ -286,7 +287,7 @@ core::Result<AudioCookSummary> CookAudioFile(
     if (!Audio) {
         return core::Fail(Audio.error().WithContext(PathToUtf8(InPath)));
     }
-    const core::Result<CookedAudio> Cooked = CookAudioData(*Audio, asset::ComputeContentHash128(Source), Options);
+    const core::Result<CookedAudio> Cooked = CookAudioData(*Audio, core::ComputeContentHash128(Source), Options);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

@@ -10,9 +10,12 @@
 #include <sstream>
 #include <utility>
 
+#include "ShaderCache.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::rhi {
 
@@ -179,18 +182,61 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
     }
 }
 
-}  // namespace
+// Keeps a fresh compile in the cache with every file Slang read for it. A file that cannot be hashed (a module given
+// as text under a made-up path) would make the entry stale at once, so the result is then not kept. False only when
+// the cache folder cannot be written.
+[[nodiscard]] bool StoreInCache(
+    const std::filesystem::path& CachePath,
+    const shader_cache::SourceFile& MainSource,
+    slang::IModule& Module,
+    const CompiledShaderBlob& Compiled
+) {
+    shader_cache::Entry Entry{
+        .Sources = {MainSource},
+        .SpirvWords = Compiled.SpirvWords,
+        .Reflection = Compiled.Reflection
+    };
+    const std::filesystem::path MainPath = platform::Utf8ToPath(MainSource.Path).lexically_normal();
+    const SlangInt32 DependencyCount = Module.getDependencyFileCount();
+    for (SlangInt32 Index = 0; Index < DependencyCount; ++Index) {
+        const char* DependencyPath = Module.getDependencyFilePath(Index);
+        if (DependencyPath == nullptr) {
+            return true;
+        }
+        const std::filesystem::path Path = platform::Utf8ToPath(DependencyPath);
+        if (Path.lexically_normal() == MainPath) {
+            continue;
+        }
+        const std::optional<core::Uuid> Hash = shader_cache::HashFile(Path);
+        if (!Hash) {
+            return true;
+        }
+        Entry.Sources.push_back({.Path = DependencyPath, .ContentHash = *Hash});
+    }
+    return shader_cache::Store(CachePath, Entry);
+}
 
-core::Json ShaderReflection::ToJson() const {
+core::Json StructFieldsToJson(const std::vector<ReflectedStructField>& Fields) {
     core::Json FieldsJson = core::Json::MakeArray();
-    for (const auto& Field : PushConstantFields) {
+    for (const auto& Field : Fields) {
         FieldsJson.PushBack({
             {"name", Field.Name},
             {"offset_bytes", Field.OffsetBytes},
             {"size_bytes", Field.SizeBytes},
         });
     }
+    return FieldsJson;
+}
 
+void ReadStructField(core::JsonObjectReader& Item, ReflectedStructField& Out) {
+    Item.ReadRequired("name", Out.Name);
+    Item.ReadRequired("offset_bytes", Out.OffsetBytes);
+    Item.ReadRequired("size_bytes", Out.SizeBytes);
+}
+
+}  // namespace
+
+core::Json ShaderReflection::ToJson() const {
     core::Json BindingsJson = core::Json::MakeArray();
     for (const auto& Binding : Bindings) {
         BindingsJson.PushBack({
@@ -199,6 +245,8 @@ core::Json ShaderReflection::ToJson() const {
             {"set", Binding.Set},
             {"binding", Binding.Binding},
             {"count", Binding.Count},
+            {"element_stride_bytes", Binding.ElementStrideBytes},
+            {"element_fields", StructFieldsToJson(Binding.ElementFields)},
         });
     }
 
@@ -218,18 +266,58 @@ core::Json ShaderReflection::ToJson() const {
         {"spirv_entry_point", SpirvEntryPoint},
         {"stage", core::EnumName(Stage)},
         {"push_constant_bytes", PushConstantBytes},
-        {"push_constant_fields", FieldsJson},
+        {"push_constant_fields", StructFieldsToJson(PushConstantFields)},
         {"bindings", BindingsJson},
         {"vertex_inputs", InputsJson},
         {"thread_group_size", {ThreadGroupSize[0], ThreadGroupSize[1], ThreadGroupSize[2]}},
     };
 }
 
+core::Result<ShaderReflection> ShaderReflection::FromJson(const core::Json& Json) {
+    ShaderReflection Parsed;
+    std::vector<u32> GroupSize;
+    core::JsonObjectReader Reader(Json, "shader_reflection");
+    Reader.ReadRequired("entry_point", Parsed.EntryPoint);
+    Reader.ReadRequired("spirv_entry_point", Parsed.SpirvEntryPoint);
+    Reader.ReadRequired("stage", Parsed.Stage);
+    Reader.ReadRequired("push_constant_bytes", Parsed.PushConstantBytes);
+    Reader.ReadArray("push_constant_fields", Parsed.PushConstantFields, ReadStructField);
+    Reader.ReadArray("bindings", Parsed.Bindings, [](core::JsonObjectReader& Item, ReflectedBinding& Out) {
+        Item.ReadRequired("name", Out.Name);
+        Item.ReadRequired("kind", Out.Kind);
+        Item.ReadRequired("set", Out.Set);
+        Item.ReadRequired("binding", Out.Binding);
+        Item.ReadRequired("count", Out.Count);
+        Item.ReadRequired("element_stride_bytes", Out.ElementStrideBytes);
+        Item.ReadArray("element_fields", Out.ElementFields, ReadStructField);
+    });
+    Reader.ReadArray("vertex_inputs", Parsed.VertexInputs, [](core::JsonObjectReader& Item, ReflectedVertexInput& Out) {
+        Item.ReadRequired("name", Out.Name);
+        Item.ReadRequired("semantic", Out.SemanticName);
+        Item.ReadRequired("semantic_index", Out.SemanticIndex);
+        Item.ReadRequired("location", Out.Location);
+        Item.ReadRequired("scalar_count", Out.ScalarCount);
+    });
+    Reader.ReadRequired("thread_group_size", GroupSize);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (GroupSize.size() != Parsed.ThreadGroupSize.size()) {
+        return core::Fail(core::ErrorCode::InvalidData, "shader_reflection.thread_group_size: needs 3 numbers");
+    }
+    std::ranges::copy(GroupSize, Parsed.ThreadGroupSize.begin());
+    return Parsed;
+}
+
 struct ShaderCompiler::ImplState {
     Slang::ComPtr<slang::IGlobalSession> GlobalSession;
     std::string BuildTag;
+    std::filesystem::path CacheDirectory;
     bool Initialized = false;
     u64 CompiledCount = 0;
+    u64 CacheHitCount = 0;
+    // Logged once: a read-only cache folder would otherwise warn for every shader.
+    bool CacheWriteFailed = false;
     u64 FailedCount = 0;
 };
 
@@ -244,10 +332,11 @@ ShaderCompiler::~ShaderCompiler() {
     }
 }
 
-bool ShaderCompiler::Initialize() {
+bool ShaderCompiler::Initialize(const ShaderCompilerConfig& Config) {
     if (Impl->Initialized) {
         return true;
     }
+    Impl->CacheDirectory = Config.CacheDirectory;
 
     SlangGlobalSessionDesc GlobalDescription{};
     GlobalDescription.structureSize = sizeof(SlangGlobalSessionDesc);
@@ -309,6 +398,19 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
         const std::filesystem::path ParentDirectory = std::filesystem::path(Request.SourcePath).parent_path();
         if (!ParentDirectory.empty()) {
             OwnedSearchPaths.push_back(ParentDirectory.string());
+        }
+    }
+
+    const shader_cache::SourceFile MainSource{.Path = VirtualPath, .ContentHash = shader_cache::HashText(SourceText)};
+    std::filesystem::path CachePath;
+    if (!Impl->CacheDirectory.empty()) {
+        CachePath = shader_cache::EntryPath(Impl->CacheDirectory, Request, Impl->BuildTag);
+        if (std::optional<shader_cache::Entry> Cached = shader_cache::Load(CachePath, MainSource)) {
+            Result.SpirvWords = std::move(Cached->SpirvWords);
+            Result.Reflection = std::move(Cached->Reflection);
+            Result.Success = true;
+            ++Impl->CacheHitCount;
+            return Result;
         }
     }
 
@@ -507,6 +609,10 @@ CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) 
 
     Result.Success = true;
     ++Impl->CompiledCount;
+    if (!CachePath.empty() && !StoreInCache(CachePath, MainSource, *Module, Result) && !Impl->CacheWriteFailed) {
+        Impl->CacheWriteFailed = true;
+        PLANA_LOG_WARN(Rhi, "Could not write the shader cache file '{}'", platform::PathToUtf8(CachePath));
+    }
     return Result;
 }
 
@@ -516,6 +622,8 @@ core::Json ShaderCompiler::Inspect() const {
         {"initialized", Impl->Initialized},
         {"slang_build_tag", Impl->BuildTag},
         {"compiled_count", Impl->CompiledCount},
+        {"cache_directory", platform::PathToUtf8(Impl->CacheDirectory)},
+        {"cache_hit_count", Impl->CacheHitCount},
         {"failed_count", Impl->FailedCount},
     };
 }

@@ -24,6 +24,7 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/ContentHash.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Math.h"
@@ -1114,7 +1115,7 @@ core::Result<VmdCookSummary> CookVmdFile(
     HashInput += ModelText;
     HashInput += Resolved.ModelPrefix;
     HashInput += std::to_string(Resolved.SampleRateHz);
-    const core::Uuid SourceHash = asset::ComputeContentHash128(core::TextBytes(HashInput));
+    const core::Uuid SourceHash = core::ComputeContentHash128(core::TextBytes(HashInput));
     const core::Result<CookedAnimation> Cooked = CookAnimationData(Baked->Clip, SourceHash);
     if (!Cooked) {
         return core::Fail(Cooked.error());

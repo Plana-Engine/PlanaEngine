@@ -13,6 +13,7 @@
 #include "CookerFiles.h"
 #include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/ContentHash.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -520,7 +521,7 @@ core::Result<CookedTexture> CookImageSource(
     std::string_view Extension,
     bool GenerateMipmaps
 ) {
-    const core::Uuid SourceHash = asset::ComputeContentHash128(Source);
+    const core::Uuid SourceHash = core::ComputeContentHash128(Source);
     if (ToLowerAscii(Extension) != ".ies") {
         return CookTextureFromBytes(Source, TextureSemantic::BaseColorSrgb, SourceHash, GenerateMipmaps);
     }

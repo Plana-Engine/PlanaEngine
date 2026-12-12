@@ -2,6 +2,7 @@ add_library(plana_core STATIC
     src/Assert.cpp
     src/BuildInfo.cpp
     src/CanonicalJson.cpp
+    src/ContentHash.cpp
     src/FramePacer.cpp
     src/GroundMotion.cpp
     src/Json.cpp
