@@ -52,7 +52,6 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     REQUIRE(AllTuning.Contains("result"));
     CHECK(AllTuning["result"].Contains("ragdoll"));
     CHECK(AllTuning["result"].Contains("character"));
-    CHECK(AllTuning["result"].Contains("camera"));
     CHECK(AllTuning["result"].Contains("surface_materials"));
     CHECK(AllTuning["result"].Contains("input_actions"));
 

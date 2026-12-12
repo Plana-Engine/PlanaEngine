@@ -16,7 +16,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
-#include "plana/world/ProfileTuningStore.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 
@@ -34,71 +33,6 @@ class World;
 
 namespace plana::gameplay {
 
-// Generic 3rd-person spring-arm camera profile. Games define multiple named profiles
-// (e.g. "default", "aim", "chase") and switch ThirdPersonCameraComponent::TuningProfile
-// for smooth interpolated transitions without engine-side genre hardcoding.
-struct CameraTuningParams {
-    f32 ArmLengthM = 3.60f;
-    core::Vec3 PivotOffset{0.0f, 1.52f, 0.0f};
-    core::Vec3 ShoulderOffset{0.36f, 0.06f, 0.0f};
-
-    f32 ProbeSphereRadiusM = 0.22f;
-    f32 MinWallClearanceDistanceM = 0.45f;
-    f32 CollisionRecoverRate = 7.5f;
-
-    core::Degrees PitchMinDeg{-52.0f};
-    core::Degrees PitchMaxDeg{70.0f};
-    f32 LookSensitivityDegPerUnit = 0.22f;
-
-    core::Degrees BaseFovDeg{58.0f};
-
-    f32 ProfileBlendDurationSec = 0.32f;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct CameraTuningTraits {
-    using Params = CameraTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{
-        .SchemaVersion = 2,
-        .StrictSchemaVersion = false,
-        .RequireProfileOnLoad = false
-    };
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "camera";
-    }
-    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
-};
-
-// Named-profile `Tuning` store for CameraTuningParams (see world::ProfileTuningStore).
-using CameraTuningStore = world::ProfileTuningStore<CameraTuningTraits>;
-
-// First-person camera profile (FirstPersonCameraComponent::TuningProfile): how the view turns and how wide it is.
-struct FirstPersonCameraTuningParams {
-    f32 LookSensitivityDegPerUnit = 0.22f;
-    core::Degrees PitchMinDeg{-85.0f};
-    core::Degrees PitchMaxDeg{85.0f};
-    core::Degrees FovDeg{75.0f};
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct FirstPersonCameraTuningTraits {
-    using Params = FirstPersonCameraTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{
-        .SchemaVersion = 1,
-        .StrictSchemaVersion = false,
-        .RequireProfileOnLoad = false
-    };
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "first_person_camera";
-    }
-    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
-};
-
-// Named-profile `Tuning` store for FirstPersonCameraTuningParams (see world::ProfileTuningStore).
-using FirstPersonCameraTuningStore = world::ProfileTuningStore<FirstPersonCameraTuningTraits>;
-
 struct ThirdPersonCameraComponent {
     bool Enabled = true;
     // The entity the camera follows (saved as its Uuid). Game code sets it, usually to the character it gives a player;
@@ -110,7 +44,6 @@ struct ThirdPersonCameraComponent {
     // PivotOverride are ignored by spring-arm wall probes.
     world::EntityRef PivotOverride{};
 
-    core::StringId TuningProfile = world::DefaultTuningProfile;
     // Window mode: lock the mouse while this rig is active so look needs no held button (switching to another window
     // unlocks it, a click in the view locks it again). Off = look by dragging with the right mouse button.
     bool LockMouse = false;
@@ -119,6 +52,21 @@ struct ThirdPersonCameraComponent {
     // game turns it with a CameraAimRequest. Positive pitch looks down.
     core::Degrees StartYawDeg{0.0f};
     core::Degrees StartPitchDeg{16.0f};
+
+    // The spring arm: its length, the pivot it orbits (offset from the followed entity's feet, in world axes) and the
+    // over-the-shoulder shift (x along the camera's right, y up).
+    f32 ArmLengthM = 3.60f;
+    core::Vec3 PivotOffsetM{0.0f, 1.52f, 0.0f};
+    core::Vec3 ShoulderOffsetM{0.36f, 0.06f, 0.0f};
+    // Wall avoidance: the swept sphere, the shortest arm a wall leaves and how fast the arm grows back after one.
+    f32 ProbeSphereRadiusM = 0.22f;
+    f32 MinWallClearanceDistanceM = 0.45f;
+    f32 CollisionRecoverRatePerSec = 7.5f;
+    // Look limits (PitchMinDeg is never above 0 and PitchMaxDeg never below, so the range is never empty) and turning.
+    core::Degrees PitchMinDeg{-52.0f};
+    core::Degrees PitchMaxDeg{70.0f};
+    f32 LookSensitivityDegPerUnit = 0.22f;
+    core::Degrees FovDeg{58.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -135,13 +83,9 @@ struct ThirdPersonCameraRuntimeComponent {
     core::Degrees OrbitYawDeg{0.0f};
     core::Degrees OrbitPitchDeg{16.0f};
     f32 CurrentArmLengthM = 3.60f;
-    f32 CurrentProfileBlend = 1.0f;
     bool WallOccluded = false;
-
-    // Profile switching blends from the parameters in use when TuningProfile changed.
-    core::StringId ActiveBlendTargetProfile;
-    CameraTuningParams BlendStartParams{};
-    bool HasInitializedBlend = false;
+    // False until the rig's first tick (and again for a new Target), which starts the look and arm from the component.
+    bool HasStarted = false;
     // The Target the rig followed last tick; when the rig gets another one (a respawn) it starts over at once.
     world::EntityRef Followed{};
 
@@ -149,15 +93,13 @@ struct ThirdPersonCameraRuntimeComponent {
 };
 
 // First-person camera (on an entity with Camera; it sets the Projection field of view when there is one): sits at
-// the target's eye position and turns with the look input. Look sensitivity, pitch limits and the field of view come
-// from its first_person_camera tuning profile (FirstPersonCameraTuningParams). The target character's
+// the target's eye position and turns with the look input. The target character's
 // CharacterMoveInput.ReferenceYawRad follows the camera yaw, so movement is relative to where the player looks (the
 // game's input system sets it, see ApplyPlayerCharacterInput).
 struct FirstPersonCameraComponent {
     bool Enabled = true;
     // The character the camera rides on (saved as its Uuid). Game code sets it, as ThirdPersonCamera.Target.
     world::EntityRef Target{};
-    core::StringId TuningProfile = world::DefaultTuningProfile;
     // Same as ThirdPersonCamera.LockMouse; first-person look is usually played with the mouse locked.
     bool LockMouse = true;
     // Eye position relative to the target's Transform position (the character's feet), in world axes.
@@ -166,6 +108,11 @@ struct FirstPersonCameraComponent {
     // Look direction the camera starts with, as ThirdPersonCamera.StartYawDeg.
     core::Degrees StartYawDeg{0.0f};
     core::Degrees StartPitchDeg{0.0f};
+    // Look limits and turning, as on ThirdPersonCamera, and the field of view.
+    core::Degrees PitchMinDeg{-85.0f};
+    core::Degrees PitchMaxDeg{85.0f};
+    f32 LookSensitivityDegPerUnit = 0.22f;
+    core::Degrees FovDeg{75.0f};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -186,7 +133,7 @@ struct FirstPersonCameraRuntimeComponent {
 };
 
 // Turns a ThirdPersonCamera or FirstPersonCamera rig to look along YawDeg / PitchDeg (positive pitch looks down; the
-// pitch is kept inside the rig's tuning limits). Taken by gameplay.camera_rig.
+// pitch is kept inside the rig's limits). Taken by gameplay.camera_rig.
 struct CameraAimRequest {
     world::EntityRef Camera{};
     core::Degrees YawDeg{0.0f};
@@ -232,27 +179,14 @@ using CameraRigDrawWorld = world::SystemWorld<
         PlayerComponent>,
     world::Writes<>>;
 
-// Instance-owned camera rigs: the 3rd-person spring arm (Jolt sphere-sweep wall avoidance, smooth named profile
-// transitions, an optional pivot override entity) and the first-person camera.
+// Instance-owned camera rigs: the 3rd-person spring arm (Jolt sphere-sweep wall avoidance, an optional pivot override
+// entity) and the first-person camera. Their values are fields of the rig components.
 class CameraRigEngine {
 public:
     // An engine service (plana/world/EngineService.h): gameplay.camera_rig reaches it through its view.
     static constexpr std::string_view ServiceName = "CameraRigEngine";
 
     static void RegisterComponents(world::World& TargetWorld);
-
-    [[nodiscard]] CameraTuningStore& GetCameraTuning() noexcept {
-        return Tuning;
-    }
-    [[nodiscard]] const CameraTuningStore& GetCameraTuning() const noexcept {
-        return Tuning;
-    }
-    [[nodiscard]] FirstPersonCameraTuningStore& GetFirstPersonCameraTuning() noexcept {
-        return FirstPersonTuning;
-    }
-    [[nodiscard]] const FirstPersonCameraTuningStore& GetFirstPersonCameraTuning() const noexcept {
-        return FirstPersonTuning;
-    }
 
     // Updates all enabled ThirdPersonCameraComponent and FirstPersonCameraComponent entities deterministically by the
     // tick's FixedTime. A rig turns by the look input (PlayerInputs) of the player who steers its Target
@@ -294,8 +228,6 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    CameraTuningStore Tuning;
-    FirstPersonCameraTuningStore FirstPersonTuning;
     u32 LastActiveRigCount = 0;
     u32 LastMouseLockRigCount = 0;
 };
