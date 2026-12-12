@@ -48,7 +48,6 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
-    gameplay::RegisterPlayerCharacterControlComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);

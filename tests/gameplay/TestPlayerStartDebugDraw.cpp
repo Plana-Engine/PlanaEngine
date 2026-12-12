@@ -63,8 +63,4 @@ TEST_CASE(
     CHECK(Shown.TopY == Catch::Approx(2.0 + 1.8).margin(1e-3));
     // The facing arrow reaches past the capsule toward -X.
     CHECK(Shown.LowestX == Catch::Approx(10.0 - (2.0 * 0.35 + 0.3)).margin(1e-3));
-
-    // The capsule follows the character tuning.
-    REQUIRE(Engine.PatchTuning("character", core::Json{{"standing_capsule_half_height_m", 0.75}}));
-    CHECK(DrawPlayerStarts(World).TopY == Catch::Approx(2.0 + 0.7 + 1.5).margin(1e-3));
 }

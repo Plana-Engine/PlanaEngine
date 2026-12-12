@@ -20,6 +20,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -807,14 +808,9 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
         CHECK(ClipHandle.IsValid());
     }
 
-    // Collision capsule (default character tuning profile): covers the mannequin with at most 0.15 m above its head.
-    std::string TuningText;
-    REQUIRE(Vfs.ReadText("engine://config/character.json", TuningText));
-    const core::Json Tuning = plana::test::ParseJsonText(TuningText);
-    const core::Json& Profile = Tuning["profiles"][Tuning.StringOr("default_profile")];
-    const f32 CapsuleHeightM = 2.0f *
-        (Profile["capsule_radius_m"].AsF32().value_or(0.0f) +
-         Profile["standing_capsule_half_height_m"].AsF32().value_or(0.0f));
+    // Collision capsule (a CharacterController's defaults): covers the mannequin with at most 0.15 m above its head.
+    const physics::CharacterControllerComponent Character{};
+    const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCapsuleHalfHeightM);
     CHECK(CapsuleHeightM >= HeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 

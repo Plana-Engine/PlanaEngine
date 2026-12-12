@@ -27,7 +27,7 @@ constexpr std::array<f64, 3> LedgeHeightsM = {0.3, 0.45, 0.6};
 constexpr f64 LedgeFirstXM = -23.0;
 constexpr f64 LedgeSpacingM = 2.0;
 constexpr f64 LedgeStartZM = -6.0;
-// Highest ledge walked onto: max_step_height_m (0.42 in content/config/character.json) plus the edge the
+// Highest ledge walked onto: CharacterController max_step_height_m (0.42) plus the edge the
 // capsule's round bottom rides up after the step.
 constexpr f64 WalkableLedgeM = 0.5;
 

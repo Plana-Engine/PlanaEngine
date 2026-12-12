@@ -709,7 +709,7 @@ TEST_CASE(
                  {"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "GuardrailTestActor")},
                  {"components",
                   {
-                      {"CharacterController", {{"tuning_profile", "third_person"}}},
+                      {"CharacterController", {{"capsule_radius_m", 0.5f}}},
                       {"CharacterControllerRuntime", {{"is_grounded", false}}},
                   }},
              }},
@@ -718,8 +718,8 @@ TEST_CASE(
         const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
         REQUIRE(ActorEntity.IsValid());
         CHECK(
-            Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->TuningProfile ==
-            plana::world::DefaultTuningProfile
+            Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->CapsuleRadiusM ==
+            plana::physics::CharacterControllerComponent{}.CapsuleRadiusM
         );
 
         // Saved .scene.json must omit transient command/telemetry fields, and FromJson must
@@ -901,9 +901,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
 
 namespace {
 
-// AGENTS.md rule `tuning-single-source`: the code defines only the default profile (default-constructed
-// parameters); a tuning file's default profile must hold the same values, so a value never differs between the
-// two. Other profiles live only in the file.
+// AGENTS.md rule `tuning-single-source`: the code defines the default values (default-constructed parameters) and a
+// tuning file holds the same ones, so a value never differs between the two.
 void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::core::Json& FileValues) {
     for (const auto& [Key, CodeValue] : CodeValues.Members()) {
         const plana::core::Json& FileValue = FileValues[Key];
@@ -920,21 +919,6 @@ void CheckSameTuningValues(const plana::core::Json& CodeValues, const plana::cor
         );
         CHECK(FileValue == CodeValue);
     }
-}
-
-template <typename StoreType>
-void CheckProfiledTuningFile(const plana::platform::VirtualFileSystem& Vfs, const std::string& LogicalPath) {
-    StoreType FileStore;
-    const plana::core::Result<void> Loaded = FileStore.LoadFromFile(Vfs, LogicalPath);
-    INFO((Loaded ? std::string() : Loaded.error().Message));
-    CHECK(Loaded);
-    const StoreType CodeStore;
-    const plana::core::Json CodeJson = CodeStore.ToJson();
-    const plana::core::Json FileJson = FileStore.ToJson();
-    CHECK(FileStore.GetDefaultProfileName() == CodeStore.GetDefaultProfileName());
-    const std::string DefaultName{CodeStore.GetDefaultProfileName().GetText()};
-    REQUIRE(FileJson["profiles"].Contains(DefaultName));
-    CheckSameTuningValues(CodeJson["profiles"][DefaultName], FileJson["profiles"][DefaultName]);
 }
 
 }  // namespace
@@ -1074,8 +1058,6 @@ TEST_CASE(
                 REQUIRE(Domain != nullptr);
                 CHECK(Domain->LoadFromFileFunction(Vfs, LogicalPath));
                 CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
-            } else if (FileName == "character.json") {
-                CheckProfiledTuningFile<plana::physics::CharacterTuningStore>(Vfs, LogicalPath);
             } else if (FileName == "animation_graph.json") {
                 plana::anim::AnimationGraphStore Store;
                 CHECK(Store.LoadFromFile(Vfs, LogicalPath));

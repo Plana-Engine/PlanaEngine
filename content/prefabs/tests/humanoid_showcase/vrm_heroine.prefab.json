@@ -7,7 +7,6 @@
       "uuid": "04d547c6-4b7c-5f45-b63f-571c5003552b",
       "components": {
         "CharacterMoveInput": {},
-        "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
           "profile": "default"
         },
@@ -20,8 +19,7 @@
           "upper_body_weight": 0.0
         },
         "CharacterController": {
-          "enabled": true,
-          "tuning_profile": "default"
+          "enabled": true
         },
         "Expression": {
           "aa": 0.05,

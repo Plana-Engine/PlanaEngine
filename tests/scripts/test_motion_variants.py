@@ -57,7 +57,7 @@ class MotionVariantsTest(unittest.TestCase):
             os.path.join(self.folder, "slow_turn.variant.json"),
             {
                 "title": "느린 회전",
-                "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 360.0}}],
+                "tuning_patches": [{"domain": "animation_graph", "fields": {"blend_weight_half_life_sec": 0.1}}],
             },
         )
         write_json(os.path.join(self.folder, "unmeasured.variant.json"), {"title": "아직"})
@@ -78,7 +78,7 @@ class MotionVariantsTest(unittest.TestCase):
             page = handle.read()
         self.assertIn('id="B1"', page)
         self.assertIn('src="B1.mp4"', page)
-        self.assertIn("turn_speed_deg_per_sec = 360.0", page)
+        self.assertIn("blend_weight_half_life_sec = 0.1", page)
         self.assertIn("나빠짐 1", page)
         self.assertIn("0.50초, 시작 +10틱, Grounded: walk", page)
         self.assertIn('id="B2"', page)
