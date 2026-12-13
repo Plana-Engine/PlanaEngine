@@ -23,8 +23,8 @@ class TidyCommand(unittest.TestCase):
         self.assertIn("--extra-arg=-Wno-unknown-warning-option", command(msvc=False))
 
     def test_cl_flags_only_for_msvc_compile_commands(self) -> None:
-        self.assertIn("--extra-arg=/EHsc", command(msvc=True))
-        self.assertNotIn("--extra-arg=/EHsc", command(msvc=False))
+        self.assertIn("--extra-arg=-Wno-unused-command-line-argument", command(msvc=True))
+        self.assertNotIn("--extra-arg=-Wno-unused-command-line-argument", command(msvc=False))
 
 
 if __name__ == "__main__":

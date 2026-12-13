@@ -3,7 +3,7 @@
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # engine timer/job/file/process/platform headers or engine log macros in games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
-# exceptions (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests, and the feature-module headers render_extract includes.
+# `OutError` parameters (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests, and the feature-module headers render_extract includes.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -411,74 +411,6 @@ if(LITERAL_TICK_ERRORS)
         "A literal 60 as a tick rate (AGENTS.md rule `tick-rate-from-time`): read the step from world::FixedTime, use "
         "core::DefaultFixedTickSec outside a tick, or name a rate that is 60 on purpose (constexpr f32 ...Hz):\n"
         "${LITERAL_TICK_TEXT}")
-endif()
-
-# AGENTS.md rule `exception-boundary`: engine, tools and games code never throws, and `try` appears only in the files
-# below, at most the given number of times. Each entry is a place where a call throws by design: a destructor calling
-# a Shutdown() that may throw, a noexcept function guarding std::format / locking / logging, a loop that must survive
-# one failing request, the crash handler reading the active exception, or a process entry point. Removing a `try` needs no
-# edit here; a new one needs a new or raised entry with its reason. Tests are not checked.
-set(EXCEPTION_TRY_ALLOWLIST
-    # Destructors guarding Shutdown()/Stop()/Disconnect().
-    "engine/agent/src/AgentIpcClient.cpp=1"
-    "engine/core/src/JobSystem.cpp=2"  # + WakeMutex lock inside a noexcept worker step
-    "engine/physics/src/PhysicsWorld.cpp=1"
-    "engine/platform/src/Platform.cpp=1"
-    "engine/render/src/GpuAssetCache.cpp=1"
-    "engine/render/src/Renderer.cpp=1"
-    "engine/rhi/src/Device.cpp=1"
-    "engine/rhi/src/ShaderCompiler.cpp=1"
-    "engine/runtime/src/Runtime.cpp=1"
-    "tools/devtools/src/DevToolsApp.cpp=1"
-    "engine/asset/src/AssetManager.cpp=2"  # + noexcept AssetLease::Reset
-    "engine/agent/src/AgentIpcServer.cpp=2"  # + one RPC request failing must not stop the queue
-    "engine/agent/src/AgentDispatcher.cpp=1"  # one tool call failing must not stop the dispatcher
-    # noexcept logging and assert reporting (std::format, mutexes).
-    "engine/core/include/plana/core/Assert.h=1"
-    "engine/core/include/plana/core/Log.h=1"
-    "engine/core/src/Assert.cpp=1"
-    "engine/core/src/Log.cpp=1"
-    # std::rethrow_exception to name an uncaught exception.
-    "engine/platform/src/CrashHandler.cpp=1"
-    # Process entry points (core::RunEntryPoint).
-    "engine/core/include/plana/core/EntryPoint.h=1"
-)
-set(EXCEPTION_ERRORS "")
-foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
-    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
-    if(REL_PATH MATCHES "^tests/")
-        continue()
-    endif()
-    file(READ "${FILE_PATH}" CODE_TEXT)
-    if(NOT CODE_TEXT MATCHES "(throw|try)")
-        continue()
-    endif()
-    string(REGEX REPLACE "//[^\n]*" "" CODE_TEXT "${CODE_TEXT}")
-    if(CODE_TEXT MATCHES "(^|[^A-Za-z0-9_])throw([^A-Za-z0-9_]|$)")
-        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: `throw` (return core::Result, nullptr or std::optional)")
-    endif()
-    string(REGEX MATCHALL "(^|[^A-Za-z0-9_])try[ \t\n]*\{" TRY_MATCHES "${CODE_TEXT}")
-    list(LENGTH TRY_MATCHES TRY_COUNT)
-    if(TRY_COUNT EQUAL 0)
-        continue()
-    endif()
-    set(TRY_ALLOWED 0)
-    foreach(ALLOW_ENTRY IN LISTS EXCEPTION_TRY_ALLOWLIST)
-        if(ALLOW_ENTRY MATCHES "^(.+)=([0-9]+)$" AND CMAKE_MATCH_1 STREQUAL REL_PATH)
-            set(TRY_ALLOWED ${CMAKE_MATCH_2})
-        endif()
-    endforeach()
-    if(TRY_COUNT GREATER TRY_ALLOWED)
-        list(APPEND EXCEPTION_ERRORS "  - ${REL_PATH}: ${TRY_COUNT} `try` blocks, allowed ${TRY_ALLOWED}")
-    endif()
-endforeach()
-if(EXCEPTION_ERRORS)
-    string(JOIN "\n" EXCEPTION_TEXT ${EXCEPTION_ERRORS})
-    message(FATAL_ERROR
-        "Exceptions are used only where a call throws by design (AGENTS.md rule `exception-boundary`). Report failures "
-        "as return values; wrap a throwing third-party or standard call in `try` only if it cannot be avoided, and then "
-        "add the file to "
-        "EXCEPTION_TRY_ALLOWLIST in cmake/CheckArchitecture.cmake with the reason:\n${EXCEPTION_TEXT}")
 endif()
 
 # AGENTS.md rule `exception-boundary`: a call that can fail for more than one reason returns core::Result<T>

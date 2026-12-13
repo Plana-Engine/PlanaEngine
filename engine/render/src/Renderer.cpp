@@ -10,11 +10,7 @@ Renderer::Renderer()
     : Impl(std::make_unique<ImplState>()) {}
 
 Renderer::~Renderer() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][Renderer] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 bool Renderer::Initialize(const RendererConfig& Config) {

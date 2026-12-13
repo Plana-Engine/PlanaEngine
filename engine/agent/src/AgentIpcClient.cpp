@@ -56,11 +56,7 @@ AgentIpcClient::AgentIpcClient()
     : Impl(std::make_unique<ImplState>()) {}
 
 AgentIpcClient::~AgentIpcClient() {
-    try {
-        Disconnect();
-    } catch (...) {
-        std::fputs("[ERROR][AgentIpcClient] Exception during destructor Disconnect\n", stderr);
-    }
+    Disconnect();
 }
 
 void AgentIpcClient::SetAuthToken(std::string Token) {

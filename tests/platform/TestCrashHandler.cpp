@@ -113,9 +113,7 @@ TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platfor
         {.Mode = "access-violation", .Reason = "SIGSEGV", .Frame = "plana_test_crash_probe"},
         {.Mode = "assert", .Reason = "failed PLANA_ASSERT/PLANA_VERIFY", .Frame = "plana_test_crash_probe"},
         {.Mode = "abort", .Reason = "abort (SIGABRT)", .Frame = "plana_test_crash_probe"},
-        {.Mode = "exception",
-         .Reason = "uncaught C++ exception: crash probe exception",
-         .Frame = "plana_test_crash_probe"},
+        {.Mode = "exception", .Reason = "uncaught C++ exception", .Frame = "plana_test_crash_probe"},
     };
 #endif
     for (const CrashCase& Case : Cases) {

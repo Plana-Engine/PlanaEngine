@@ -2035,11 +2035,7 @@ DevToolsSession::DevToolsSession()
     : Impl(std::make_unique<ImplState>()) {}
 
 DevToolsSession::~DevToolsSession() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][DevTools] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 bool DevToolsSession::Initialize(runtime::Runtime& TargetRuntime, const DevToolsConfig& Config) {

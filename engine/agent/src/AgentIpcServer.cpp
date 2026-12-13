@@ -328,11 +328,7 @@ AgentIpcServer::AgentIpcServer(runtime::Runtime& InRuntime)
     : Impl(std::make_unique<ImplState>(InRuntime)) {}
 
 AgentIpcServer::~AgentIpcServer() {
-    try {
-        Stop();
-    } catch (...) {
-        std::fputs("[ERROR][AgentIpcServer] Exception during destructor Stop\n", stderr);
-    }
+    Stop();
 }
 
 core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
@@ -539,22 +535,7 @@ u32 AgentIpcServer::ProcessPendingRequests() {
 
     u32 Processed = 0;
     for (const auto& Item : Batch) {
-        try {
-            std::string Response = Impl->Mcp.HandleMessageText(Item->RequestText);
-            Item->ResponsePromise.set_value(std::move(Response));
-        } catch (const std::exception& Ex) {
-            Item->ResponsePromise.set_value(
-                core::ToCompactJsonText({
-                    {"jsonrpc", "2.0"},
-                    {"id", nullptr},
-                    {"error", {{"code", RpcInternalError}, {"message", Ex.what()}}},
-                })
-            );
-        } catch (...) {
-            Item->ResponsePromise.set_value(
-                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Unhandled server exception"}})"
-            );
-        }
+        Item->ResponsePromise.set_value(Impl->Mcp.HandleMessageText(Item->RequestText));
         ++Processed;
     }
     return Processed;

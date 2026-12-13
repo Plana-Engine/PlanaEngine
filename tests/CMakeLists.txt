@@ -7,6 +7,7 @@ target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options 
 # Crashes on purpose for platform/TestCrashHandler.cpp.
 add_executable(plana_test_crash_probe support/CrashProbe.cpp)
 target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
+plana_enable_exceptions(plana_test_crash_probe)
 
 # The test sources compile in an object library and plana_tests only links them. plana_tests waits for the helper
 # programs and the cooked assets (add_dependencies below), and a target-level dependency makes Ninja build it before
@@ -15,6 +16,7 @@ target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options pla
 # Every Test*.cpp under tests/ (support/TestGpu.cpp included) is a test source: a new file joins on the next build.
 file(GLOB_RECURSE PLANA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp")
 add_library(plana_tests_objects OBJECT ${PLANA_TEST_SOURCES})
+plana_enable_exceptions(plana_tests_objects)
 
 add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)

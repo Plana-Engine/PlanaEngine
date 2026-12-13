@@ -1004,11 +1004,7 @@ AssetManager::AssetManager()
     : Impl(std::make_unique<ImplState>()) {}
 
 AssetManager::~AssetManager() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][AssetManager] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 bool AssetManager::Initialize(
@@ -1668,14 +1664,9 @@ AssetLease<HandleType>& AssetLease<HandleType>::operator=(const AssetLease& Othe
 template <typename HandleType>
 void AssetLease<HandleType>::Reset() noexcept {
     if (Handle.IsValid()) {
-        try {
-            const std::shared_ptr<AssetManagerToken> Locked = ManagerToken.lock();
-            if (AssetManager* Manager = Locked ? Locked->load(std::memory_order_acquire) : nullptr;
-                Manager != nullptr) {
-                Manager->Release(Handle);
-            }
-        } catch (...) {
-            std::fputs("[ERROR][AssetManager] Exception releasing AssetLease\n", stderr);
+        const std::shared_ptr<AssetManagerToken> Locked = ManagerToken.lock();
+        if (AssetManager* Manager = Locked ? Locked->load(std::memory_order_acquire) : nullptr; Manager != nullptr) {
+            Manager->Release(Handle);
         }
         Handle = HandleType{};
     }

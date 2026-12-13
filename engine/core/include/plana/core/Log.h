@@ -126,12 +126,8 @@ void LogFormatted(
     if (!Logger::IsEnabled(Level, Category)) {
         return;
     }
-    try {
-        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
-        Logger::Log(Level, Category, Formatted, Location);
-    } catch (...) {
-        Logger::Log(Level, Category, "<log format failure>", Location);
-    }
+    const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
+    Logger::Log(Level, Category, Formatted, Location);
 }
 
 }  // namespace plana::core

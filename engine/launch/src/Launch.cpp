@@ -5,7 +5,6 @@
 #include <string_view>
 #include <vector>
 
-#include "plana/core/EntryPoint.h"
 #include "plana/core/Log.h"
 
 namespace plana::launch {
@@ -49,9 +48,7 @@ i32 RunShippingGame(
 }  // namespace
 
 i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
-    return core::RunEntryPoint("Launch", [&] {
-        return RunShippingGame(Argc, Argv, GameModule, Project);
-    });
+    return RunShippingGame(Argc, Argv, GameModule, Project);
 }
 
 }  // namespace plana::launch

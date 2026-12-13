@@ -325,11 +325,7 @@ ShaderCompiler::ShaderCompiler()
     : Impl(std::make_unique<ImplState>()) {}
 
 ShaderCompiler::~ShaderCompiler() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][ShaderCompiler] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 bool ShaderCompiler::Initialize(const ShaderCompilerConfig& Config) {

@@ -140,11 +140,7 @@ Device::Device()
     : Impl(std::make_unique<ImplState>()) {}
 
 Device::~Device() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][RHI] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.

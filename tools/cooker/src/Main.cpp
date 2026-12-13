@@ -3,7 +3,6 @@
 #include <vector>
 
 #include "plana/cooker/CookerApp.h"
-#include "plana/core/EntryPoint.h"
 #include "plana/core/Types.h"
 #include "plana/platform/CrashHandler.h"
 
@@ -16,7 +15,5 @@ int main(int Argc, char** Argv) {
             Args.emplace_back(Argv[Index]);
         }
     }
-    return plana::core::RunEntryPoint("Cooker", [&Args] {
-        return plana::cooker::RunCookerCli(Args);
-    });
+    return plana::cooker::RunCookerCli(Args);
 }

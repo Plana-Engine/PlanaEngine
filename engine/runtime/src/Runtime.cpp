@@ -70,11 +70,7 @@ Runtime::Runtime()
 }
 
 Runtime::~Runtime() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][Runtime] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 bool Runtime::IsInitialized() const noexcept {

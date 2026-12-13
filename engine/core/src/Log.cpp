@@ -112,49 +112,45 @@ void Logger::Log(
     std::string_view Message,
     std::source_location Location
 ) noexcept {
-    try {
-        auto& State = GetState();
-        if (!IsEnabled(Level, Category)) {
-            return;
+    auto& State = GetState();
+    if (!IsEnabled(Level, Category)) {
+        return;
+    }
+
+    const auto Now = std::chrono::steady_clock::now().time_since_epoch();
+    const u64 TimestampNs = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Now).count());
+    const u64 ThreadHash = static_cast<u64>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+
+    const LogRecord Record{
+        .Level = Level,
+        .Category = Category,
+        .Message = Message,
+        .Location = Location,
+        .TimestampNs = TimestampNs,
+        .ThreadHash = ThreadHash,
+        .Context = CurrentLogContext,
+    };
+
+    std::vector<LogSink> SinksSnapshot;
+    {
+        std::scoped_lock Lock(State.Mutex);
+        if (State.ConsoleEnabled.load(std::memory_order_relaxed)) {
+            FILE* Stream = (Level >= LogLevel::Warn) ? stderr : stdout;
+            const std::string Line =
+                std::format("[{}][{}] {}\n", LevelToString(Level), CategoryToString(Category), Message);
+            std::fwrite(Line.data(), 1, Line.size(), Stream);
+            std::fflush(Stream);
         }
-
-        const auto Now = std::chrono::steady_clock::now().time_since_epoch();
-        const u64 TimestampNs = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Now).count());
-        const u64 ThreadHash = static_cast<u64>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
-
-        const LogRecord Record{
-            .Level = Level,
-            .Category = Category,
-            .Message = Message,
-            .Location = Location,
-            .TimestampNs = TimestampNs,
-            .ThreadHash = ThreadHash,
-            .Context = CurrentLogContext,
-        };
-
-        std::vector<LogSink> SinksSnapshot;
-        {
-            std::scoped_lock Lock(State.Mutex);
-            if (State.ConsoleEnabled.load(std::memory_order_relaxed)) {
-                FILE* Stream = (Level >= LogLevel::Warn) ? stderr : stdout;
-                const std::string Line =
-                    std::format("[{}][{}] {}\n", LevelToString(Level), CategoryToString(Category), Message);
-                std::fwrite(Line.data(), 1, Line.size(), Stream);
-                std::fflush(Stream);
-            }
-            SinksSnapshot.reserve(State.Sinks.size());
-            for (const auto& Entry : State.Sinks) {
-                SinksSnapshot.push_back(Entry.Callback);
-            }
+        SinksSnapshot.reserve(State.Sinks.size());
+        for (const auto& Entry : State.Sinks) {
+            SinksSnapshot.push_back(Entry.Callback);
         }
+    }
 
-        for (const auto& Sink : SinksSnapshot) {
-            if (Sink) {
-                Sink(Record);
-            }
+    for (const auto& Sink : SinksSnapshot) {
+        if (Sink) {
+            Sink(Record);
         }
-    } catch (...) {
-        std::fputs("[ERROR][Log] Exception inside Logger::Log\n", stderr);
     }
 }
 
