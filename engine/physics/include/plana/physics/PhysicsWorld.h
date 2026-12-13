@@ -171,6 +171,10 @@ public:
     [[nodiscard]] std::vector<RaycastHit> RaycastAll(const RaycastQuery& Query) const;
     [[nodiscard]] SweepHit SweepSphereClosest(const SphereSweepQuery& Query) const;
     [[nodiscard]] SweepHit SweepCapsuleClosest(const CapsuleSweepQuery& Query) const;
+    // The world-space triangles of every static collider that is not a sensor (three positions per triangle,
+    // counter-clockwise seen from outside), in entity order: the level a navigation mesh is built from. Moving bodies,
+    // kinematic ones such as doors included, are left out.
+    [[nodiscard]] std::vector<core::Vec3> CollectStaticTriangles() const;
 
     // Impulse, force and velocity helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
