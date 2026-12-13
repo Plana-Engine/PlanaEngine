@@ -122,7 +122,7 @@ void LogFormatted(
     std::source_location Location,
     std::format_string<Args...> Format,
     Args&&... FormatArgs
-) {
+) noexcept {
     if (!Logger::IsEnabled(Level, Category)) {
         return;
     }

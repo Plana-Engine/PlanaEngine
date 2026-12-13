@@ -39,7 +39,7 @@ AssertionAction ReportAssertionFailureFormatted(
     std::source_location Location,
     std::format_string<Args...> Format,
     Args&&... FormatArgs
-) {
+) noexcept {
     const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
     return ReportAssertionFailure(Expression, Formatted, Location);
 }

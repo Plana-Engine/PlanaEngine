@@ -2,10 +2,13 @@
 # `const bool Ok = ...` into a "dead store".
 # clang-analyzer-unix.BlockInCriticalSection is off: it loses track of the unlock inside MSVC's std::future::get and
 # then reports every later recv/sleep as "blocking inside a critical section". The TSan CI job checks real locking.
+# bugprone-exception-escape is off: engine, tools and games build without exceptions (AGENTS.md rule
+# `exception-boundary`), and in test programs it would flag every noexcept engine function that formats a log line.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
   clang-analyzer-*,
   -clang-analyzer-optin.*,
   -clang-analyzer-deadcode.DeadStores,
@@ -41,10 +44,6 @@ CheckOptions:
   # functions over the limit carry a NOLINTNEXTLINE(readability-function-size) marker until they are split.
   - key: readability-function-size.LineThreshold
     value: 200
-  # Allocation failure is not recoverable here; without this, MSVC STL container moves (which allocate) make
-  # every implicitly movable struct holding an unordered_map trip bugprone-exception-escape.
-  - key: bugprone-exception-escape.IgnoredExceptions
-    value: bad_alloc,bad_array_new_length
   # A class with a custom destructor (RAII guard, owner) must say what copying and moving do; a class that deletes
   # copying may leave moves out, since they are then not generated either.
   - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
