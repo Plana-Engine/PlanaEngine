@@ -185,3 +185,57 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     CHECK(Open["low_pass_hz"].AsF32().value_or(0.0f) > 15000.0f);
     Engine.Shutdown();
 }
+
+TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and play dry outside", "[runtime][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    // A hall around the camera, and a small closet inside it that wins where they overlap.
+    const world::EntityId Hall = World.Spawn("Hall");
+    World.AddOrReplace<world::TransformComponent>(Hall);
+    World.AddOrReplace<world::ReverbZoneComponent>(Hall) =
+        world::ReverbZoneComponent{.HalfExtentsM = {10.0f, 3.0f, 10.0f}, .DecaySec = 2.5f, .WetDb = -6.0f};
+    // The closet's box is 0.5 m scaled by 2: 1 m around its center.
+    const world::EntityId Closet = World.Spawn("Closet");
+    auto& ClosetPlace = World.AddOrReplace<world::TransformComponent>(Closet);
+    ClosetPlace.Position = {5.0, 0.0, 0.0};
+    ClosetPlace.Scale = {2.0f, 2.0f, 2.0f};
+    World.AddOrReplace<world::ReverbZoneComponent>(Closet) =
+        world::ReverbZoneComponent{.HalfExtentsM = {0.5f, 1.5f, 0.5f}, .DecaySec = 0.4f, .WetDb = -12.0f};
+    const auto Reverb = [&Engine] {
+        return Engine.GetAudioEngine().Inspect()["effects_reverb"];
+    };
+
+    // In the hall, the tail fades in over ReverbChangeSec (0.3 s).
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
+    CHECK(Reverb()["wet_gain"].AsF32().value_or(1.0f) < 0.501187f);
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.501187f));
+
+    // Into the closet: its shorter, quieter tail.
+    World.TryGet<world::TransformComponent>(Camera)->Position = {5.0, 0.0, 0.0};
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(Reverb()["decay_sec"].AsF32() == 0.4f);
+    CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.251189f));
+
+    // Just outside the closet's scaled box, the hall again.
+    World.TryGet<world::TransformComponent>(Camera)->Position = {6.2, 0.0, 0.0};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
+
+    // Outside both: dry, and a new sound still goes through the effects bus.
+    World.TryGet<world::TransformComponent>(Camera)->Position = {30.0, 0.0, 0.0};
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Camera)});
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Camera)});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(OnlyStream(Engine)["through_effects"] == true);
+    Engine.Shutdown();
+}

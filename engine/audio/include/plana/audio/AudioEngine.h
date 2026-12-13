@@ -89,6 +89,12 @@ public:
     // Muffles the stream through a low-pass filter at CutoffHz (above 0; clamped below the Nyquist frequency). A stream
     // has no filter until the first call; Inspect lists its cutoff as low_pass_hz (0 = none).
     [[nodiscard]] bool SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz);
+    // Plays the stream through the effects bus, which adds the room reverb (SetEffectsReverb): sound effects, not
+    // music. Inspect lists through_effects.
+    [[nodiscard]] bool SetStreamThroughEffects(AudioStreamHandle Stream);
+    // The effects bus's reverb: a tail falling 60 dB in DecaySec, played at WetGain next to the dry sound (0 = none,
+    // the starting value). Takes effect on the next ReadFrames.
+    void SetEffectsReverb(f32 DecaySec, f32 WetGain);
     // Stream position in its own frames (engine rate), or 0 for an unknown stream.
     [[nodiscard]] u64 GetStreamCursorFrames(AudioStreamHandle Stream) const;
     // Stream length in engine-rate frames, or 0 when unknown.

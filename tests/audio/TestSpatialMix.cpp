@@ -110,3 +110,39 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
     CHECK_FALSE(Engine.SetStreamLowPass(audio::AudioStreamHandle{.Value = 999u}, 500.0f));
     Engine.Shutdown();
 }
+
+TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and nothing when it is dry", "[audio]") {
+    // The energy of the left channel in the window [FromSec, ToSec) after a single click played through the effects
+    // bus with the reverb at DecaySec and WetGain.
+    const auto TailEnergy = [](f32 DecaySec, f32 WetGain, f32 FromSec, f32 ToSec) {
+        audio::AudioEngine Engine;
+        REQUIRE(Engine.Initialize({}));
+        constexpr u32 Frames = 48000;
+        std::vector<f32> Click(usize{Frames} * 2u, 0.0f);
+        Click[0] = 1.0f;
+        Click[1] = 1.0f;
+        const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Click), 2u, "click");
+        REQUIRE(Opened);
+        REQUIRE(Engine.SetStreamThroughEffects(*Opened));
+        Engine.SetEffectsReverb(DecaySec, WetGain);
+        REQUIRE(Engine.Play(*Opened));
+        std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
+        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        const core::Json Reverb = Engine.Inspect()["effects_reverb"];
+        CHECK(Reverb["wet_gain"].AsF32() == WetGain);
+        CHECK(Engine.Inspect()["streams"][usize{0}]["through_effects"] == true);
+        f64 Energy = 0.0;
+        const auto From = static_cast<usize>(FromSec * 48000.0f);
+        const auto To = static_cast<usize>(ToSec * 48000.0f);
+        for (usize Frame = From; Frame < To; ++Frame) {
+            Energy += static_cast<f64>(Mixed[Frame * 2u]) * static_cast<f64>(Mixed[Frame * 2u]);
+        }
+        Engine.Shutdown();
+        return Energy;
+    };
+    CHECK(TailEnergy(1.0f, 0.0f, 0.01f, 1.0f) == 0.0);
+    const f64 LongTail = TailEnergy(2.0f, 1.0f, 0.4f, 0.6f);
+    const f64 ShortTail = TailEnergy(0.2f, 1.0f, 0.4f, 0.6f);
+    CHECK(LongTail > 1.0e-4);
+    CHECK(ShortTail < LongTail * 1.0e-3);
+}

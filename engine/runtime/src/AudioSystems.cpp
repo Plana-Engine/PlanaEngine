@@ -67,7 +67,12 @@ void PlayFootsteps(FootstepsWorld& World) {
 }
 
 using PlaySoundsWorld = world::SystemWorld<
-    world::Reads<world::ActiveCamera, world::GlobalTransformComponent, world::FixedTime, physics::PhysicsWorld>,
+    world::Reads<
+        world::ActiveCamera,
+        world::GlobalTransformComponent,
+        world::FixedTime,
+        world::ReverbZoneComponent,
+        physics::PhysicsWorld>,
     world::Writes<SoundPlayer, audio::AudioEngine, asset::AssetManager>,
     world::Sends<>,
     world::Takes<world::SoundPlayRequest>>;
@@ -113,6 +118,7 @@ void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) 
         PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
         return;
     }
+    (void)Audio.SetStreamThroughEffects(*Opened);
     (void)Audio.Play(*Opened);
     Sounds.GetVoices().push_back(
         SoundVoice{
@@ -160,6 +166,47 @@ bool IsBehindWall(
     return Hit.Hit;
 }
 
+// How long the room reverb takes to come in or fade out when the camera crosses into or out of a zone.
+constexpr f32 ReverbChangeSec = 0.3f;
+
+// The smallest reverb zone whose box holds Listener, or null.
+const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const core::WorldPosition64& Listener) {
+    const world::ReverbZoneComponent* Found = nullptr;
+    f32 FoundVolume = 0.0f;
+    World.Each<world::ReverbZoneComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::ReverbZoneComponent& Zone,
+            const world::GlobalTransformComponent& Place) {
+            const core::Vec3 Local =
+                (glm::inverse(Place.Rotation) * core::Vec3{Listener.OffsetFrom(Place.Position)}) / Place.Scale;
+            const bool Inside = std::abs(Local.x) <= Zone.HalfExtentsM.x && std::abs(Local.y) <= Zone.HalfExtentsM.y &&
+                std::abs(Local.z) <= Zone.HalfExtentsM.z;
+            const core::Vec3 WorldHalfExtents = Zone.HalfExtentsM * Place.Scale;
+            const f32 Volume = WorldHalfExtents.x * WorldHalfExtents.y * WorldHalfExtents.z;
+            if (Inside && (Found == nullptr || Volume < FoundVolume)) {
+                Found = &Zone;
+                FoundVolume = Volume;
+            }
+        }
+    );
+    return Found;
+}
+
+// Moves the room reverb toward the zone the camera is in (dry outside every zone).
+void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
+    SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
+    const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
+    f32 TargetWet = 0.0f;
+    if (Zone != nullptr) {
+        TargetWet = audio::DecibelsToGain(Zone->WetDb);
+        Sounds.GetReverbDecaySec() = Zone->DecaySec;
+    }
+    f32& Wet = Sounds.GetReverbWetGain();
+    const f32 Step = DeltaSec / ReverbChangeSec;
+    Wet = TargetWet > Wet ? std::min(TargetWet, Wet + Step) : std::max(TargetWet, Wet - Step);
+    World.GetResource<audio::AudioEngine>().SetEffectsReverb(Sounds.GetReverbDecaySec(), Wet);
+}
+
 // Starts the tick's sounds, then places every playing sound around the active camera (with no active camera they play
 // centered at full volume), muffles the ones behind a wall and closes the ones that played to their end.
 void PlaySounds(PlaySoundsWorld& World) {
@@ -175,7 +222,9 @@ void PlaySounds(PlaySoundsWorld& World) {
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const f32 OcclusionStep = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec) / OcclusionChangeSec;
+    const auto DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
+    UpdateRoomReverb(World, Listener, DeltaSec);
+    const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
     std::vector<SoundVoice>& Voices = World.GetResource<SoundPlayer>().GetVoices();
     std::erase_if(Voices, [&](SoundVoice& Voice) {
         if (Audio.IsAtEnd(Voice.Stream)) {
