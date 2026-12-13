@@ -136,6 +136,13 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "Ragdoll": {
         "tuning_profile": None,
     },
+    # Horror sample: the restart delay is the chaser's RestartTimer (GameTimer); an exit zone is a Sensor collider.
+    "Chaser": {
+        "restart_delay_sec": None,
+    },
+    "ExitZone": {
+        "half_extents_m": None,
+    },
     # The parking brake is held by physics until the driver first throttles or brakes (VehicleRuntime).
     "Vehicle": {
         "parking_brake_engaged": None,

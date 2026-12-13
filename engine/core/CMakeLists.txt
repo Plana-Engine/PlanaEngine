@@ -4,6 +4,7 @@ add_library(plana_core STATIC
     src/BuildInfo.cpp
     src/CanonicalJson.cpp
     src/FramePacer.cpp
+    src/GameTimer.cpp
     src/GroundMotion.cpp
     src/Json.cpp
     src/JsonObjectReader.cpp

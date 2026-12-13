@@ -5,16 +5,19 @@
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
+#include "plana/games/horror_sample/Messages.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
 
 namespace {
 
-using PickUpWorld = gameplay::
-    GameWorld<world::Reads<gameplay::InteractionMessage, KeyPickupComponent>, world::Writes<KeyRingComponent>>;
+using PickUpWorld = gameplay::GameWorld<
+    world::Reads<gameplay::InteractionMessage, KeyPickupComponent>,
+    world::Writes<KeyRingComponent, KeyPickedUpMessage>>;
 
-// Moves the key of every used pickup onto the ring of the character that used it and removes the pickup.
+// Moves the key of every used pickup onto the ring of the character that used it, removes the pickup and tells the
+// other systems (KeyPickedUpMessage).
 void PickUpKeys(PickUpWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
         const world::EntityId Item = WorldRef.Resolve(Interaction.Target);
@@ -24,6 +27,7 @@ void PickUpKeys(PickUpWorld& WorldRef) {
             continue;
         }
         AddKey(*Ring, Pickup->Key);
+        WorldRef.WriteMessage(KeyPickedUpMessage{.Character = Interaction.Interactor, .Key = Pickup->Key});
         WorldRef.GetCommands().Despawn(Item);
     }
 }

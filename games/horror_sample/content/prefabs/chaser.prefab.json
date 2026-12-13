@@ -21,8 +21,10 @@
         },
         "Chaser": {
           "catch_distance_m": 1.2,
-          "restart_delay_sec": 2.0,
-          "walk_speed_mps": 1.9
+          "walk_speed_mps": 1.9,
+          "restart_timer": {
+            "duration_sec": 2.0
+          }
         },
         "Mesh": {
           "cast_shadows": true,
