@@ -612,10 +612,26 @@ MotionTrajectoryQuery PredictGroundTrajectory(
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
+    const MotionShownPose* Shown,
     const MotionTrajectoryQuery& Trajectory,
     std::array<f32, MotionFeatureCount>& OutQuery
 ) {
     OutQuery.fill(0.0f);
+    if (CurrentFrameIndex >= Database.Frames.size() && Shown != nullptr && Shown->DeltaSec > 0.0f) {
+        // The shown pose as a two-sample track, measured like a database clip.
+        const MotionRoot Root = ComputeMotionRoot(Shown->HipsModel, Database.HipsBindModelRotation);
+        const SampledClip Track{
+            .Hips = {Shown->PreviousHipsM, MatrixPosition(Shown->HipsModel)},
+            .LeftFoot = {Shown->PreviousLeftFootM, Shown->LeftFootM},
+            .RightFoot = {Shown->PreviousRightFootM, Shown->RightFootM},
+            .Roots = {Root, Root},
+        };
+        std::array<f32, MotionFeatureCount> Raw{};
+        WriteRawFeatures(Track, 1, 1.0f / Shown->DeltaSec, 1.0f, Raw.data());
+        for (usize Column = 0; Column < MotionFeatureTrajectoryPositionOffset; ++Column) {
+            OutQuery[Column] = (Raw[Column] - Database.Offset[Column]) / Database.Scale[Column];
+        }
+    }
     if (CurrentFrameIndex < Database.Frames.size()) {
         const std::span<const f32> Row = Database.Row(CurrentFrameIndex);
         std::ranges::copy(Row.first(MotionFeatureTrajectoryPositionOffset), OutQuery.begin());

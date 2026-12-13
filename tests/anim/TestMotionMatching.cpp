@@ -122,6 +122,69 @@ anim::MotionDatabase BuildWalkerDatabase(
 
 }  // namespace
 
+namespace {
+
+// The walker's pose at TimeSec and one tick before, measured as a shown pose.
+anim::MotionShownPose ShownWalkerPose(
+    const asset::SkeletonAssetData& Skeleton,
+    const WalkerClip& Clip,
+    f32 TimeSec,
+    f32 DeltaSec
+) {
+    std::vector<anim::JointLocalTransform> Pose;
+    std::vector<core::Mat4> Model;
+    std::vector<core::Mat4> Skinning;
+    std::vector<u8> Visit;
+    SampleWalker(Skeleton, Clip, TimeSec - DeltaSec, Pose);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    anim::MotionShownPose Shown;
+    Shown.PreviousHipsM = core::Vec3{Model[1][3]};
+    Shown.PreviousLeftFootM = core::Vec3{Model[2][3]};
+    Shown.PreviousRightFootM = core::Vec3{Model[3][3]};
+    SampleWalker(Skeleton, Clip, TimeSec, Pose);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    Shown.HipsModel = Model[1];
+    Shown.LeftFootM = core::Vec3{Model[2][3]};
+    Shown.RightFootM = core::Vec3{Model[3][3]};
+    Shown.DeltaSec = DeltaSec;
+    return Shown;
+}
+
+}  // namespace
+
+TEST_CASE("A motion search with no frame playing starts from the pose shown", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    const WalkerClip Slow{.SpeedMps = 0.5f};
+    const WalkerClip Fast{.SpeedMps = 3.5f, .Hops = true};
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {Slow, Fast});
+    // A straight path at 2 m/s, as far from either clip's speed: the pose decides.
+    const anim::MotionTrajectoryQuery Path =
+        anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
+
+    // The shown pose reads the database frame's pose features: its feet, and the velocities of the feet and hips over
+    // the tick before (the database frame a tick earlier, whose velocities look a tick ahead).
+    const f32 TickSec = 1.0f / Database.SampleRateHz;
+    const auto FastFrame = static_cast<usize>(anim::FindMotionFrame(Database, 1, 2.0f));
+    REQUIRE(FastFrame > 0);
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    const anim::MotionShownPose Shown = ShownWalkerPose(Skeleton, Fast, Database.Frames[FastFrame].TimeSec, TickSec);
+    anim::BuildMotionQuery(Database, Database.Frames.size(), &Shown, Path, Query);
+    for (usize Column = 0; Column < anim::MotionFeatureTrajectoryPositionOffset; ++Column) {
+        INFO("feature " << Column);
+        const usize Frame = Column < 6 ? FastFrame : FastFrame - 1;
+        CHECK(Query[Column] == Approx(Database.Row(Frame)[Column]).margin(0.02f));
+    }
+
+    // The fast body finds the fast clip; without a shown pose the pose part of the query is the database average.
+    const anim::MotionSearchResult FromShown = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.2f);
+    REQUIRE(FromShown.FrameIndex >= 0);
+    CHECK(Database.Frames[static_cast<usize>(FromShown.FrameIndex)].ClipIndex == 1u);
+    anim::BuildMotionQuery(Database, Database.Frames.size(), nullptr, Path, Query);
+    for (usize Column = 0; Column < anim::MotionFeatureTrajectoryPositionOffset; ++Column) {
+        CHECK(Query[Column] == 0.0f);
+    }
+}
+
 TEST_CASE("Motion trajectory prediction follows the velocity spring and the turn rate", "[anim][motionmatching]") {
     const anim::MotionTrajectoryQuery Straight =
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
@@ -193,7 +256,7 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
         const anim::MotionTrajectoryQuery Path =
             anim::PredictMotionTrajectory(VelocityMps, VelocityMps, 0.25f, TurnRate, 10.0f);
         std::array<f32, anim::MotionFeatureCount> Query{};
-        anim::BuildMotionQuery(Database, PoseFrame, Path, Query);
+        anim::BuildMotionQuery(Database, PoseFrame, nullptr, Path, Query);
         return anim::SearchMotionDatabase(Database, Query);
     };
     // The pose part pulls toward the frame playing, so ask for 3 m/s from the middle speed (the turning clip).
@@ -210,7 +273,7 @@ TEST_CASE("Motion database search finds the clip that matches the requested path
     const anim::MotionTrajectoryQuery Path =
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.0f}, core::Vec2{0.0f, -1.0f}, 0.25f, 0.0f, 10.0f);
     std::array<f32, anim::MotionFeatureCount> Query{};
-    anim::BuildMotionQuery(Database, SlowFrame, Path, Query);
+    anim::BuildMotionQuery(Database, SlowFrame, nullptr, Path, Query);
     const anim::MotionSearchResult Excluded = anim::SearchMotionDatabase(Database, Query, 0, 1.0f, 0.2f);
     const anim::MotionDatabaseFrame& Picked = Database.Frames[static_cast<usize>(Excluded.FrameIndex)];
     CHECK((Picked.ClipIndex != 0u || std::abs(Picked.TimeSec - 1.0f) > 0.2f));
@@ -237,7 +300,7 @@ TEST_CASE("Motion matching past trajectory reads where the character came from",
 
     // Without a history the query copies the playing frame's own past.
     std::array<f32, anim::MotionFeatureCount> Query{};
-    anim::BuildMotionQuery(Database, Walking, anim::MotionTrajectoryQuery{}, Query);
+    anim::BuildMotionQuery(Database, Walking, nullptr, anim::MotionTrajectoryQuery{}, Query);
     for (usize Column = anim::MotionFeaturePastPositionOffset; Column < anim::MotionFeatureCount; ++Column) {
         CHECK(Query[Column] == Database.Row(Walking)[Column]);
     }
@@ -343,7 +406,7 @@ TEST_CASE("Motion database playback variants play clips faster with longer strid
     const anim::MotionTrajectoryQuery Path =
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.25f}, core::Vec2{0.0f, -2.25f}, 0.25f, 0.0f, 10.0f);
     std::array<f32, anim::MotionFeatureCount> Query{};
-    anim::BuildMotionQuery(Database, static_cast<usize>(Fast), Path, Query);
+    anim::BuildMotionQuery(Database, static_cast<usize>(Fast), nullptr, Path, Query);
     const anim::MotionSearchResult Best = anim::SearchMotionDatabase(Database, Query);
     REQUIRE(Best.FrameIndex >= 0);
     CHECK(Database.Frames[static_cast<usize>(Best.FrameIndex)].ClipIndex == 1u);
@@ -391,7 +454,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     const anim::MotionTrajectoryQuery Path =
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.7f}, core::Vec2{0.0f, -1.7f}, 0.25f, 0.0f, 0.3f);
     std::array<f32, anim::MotionFeatureCount> Query{};
-    anim::BuildMotionQuery(Database, 10, Path, Query);
+    anim::BuildMotionQuery(Database, 10, nullptr, Path, Query);
     const anim::MotionSearchResult Walk = anim::SearchMotionDatabase(
         Database,
         Query,
@@ -490,7 +553,7 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     const anim::MotionTrajectoryQuery Path =
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -2.0f}, core::Vec2{0.0f, -2.0f}, 0.25f, 0.0f, 0.3f);
     std::array<f32, anim::MotionFeatureCount> Query{};
-    anim::BuildMotionQuery(Database, 10, Path, Query);
+    anim::BuildMotionQuery(Database, 10, nullptr, Path, Query);
     const usize SlowWalkFrame = 20;
     REQUIRE(Database.Frames[SlowWalkFrame].ClipIndex == 0u);
     usize FastFrame = 0;
@@ -1222,6 +1285,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
     anim::BuildMotionQuery(
         Database,
         20,
+        nullptr,
         anim::PredictMotionTrajectory(core::Vec2{0.0f, -1.0f}, core::Vec2{0.0f, -1.0f}, 0.25f, 0.0f, 0.3f),
         Query
     );
