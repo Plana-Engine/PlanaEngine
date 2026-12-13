@@ -4,9 +4,9 @@
     change:
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
         powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -FullTests   # the whole suite in step 7
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 8 and 9 too
-        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 10 too
-    By default it checks only what breaks fast on a PC (steps 1 to 7, step 7 on the changed modules); CI runs every
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Linux       # steps 9 and 10 too
+        powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1 -Mutation    # step 11 too
+    By default it checks only what breaks fast on a PC (steps 1 to 8, step 7 on the changed modules); CI runs every
     step on every pull request, so the switches only bring a CI result forward.
 .DESCRIPTION
     Steps, in order; each prints one PASS/FAIL/SKIP line with its time in the summary, and the script exits 1 when any
@@ -24,14 +24,17 @@
       7. tests   the windows-debug CTest tests tagged with the changed modules ([runtime] for engine/runtime,
                  tests/runtime ...; the whole suite when a changed file is outside engine/, tools/ and tests/<module>/
                  or with -FullTests); skipped tests are listed by name
-      8. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
+      8. linux-tidy  in WSL, clang-tidy on the changed C++ files with the Linux headless-debug build's (GCC)
+                   compile commands: what CI's Linux clang-tidy jobs find and the windows-debug tidy step does not
+                   (libstdc++: unchecked std::optional access, use after move); the incremental Linux build comes first
+      9. linux     only with -Linux: in WSL, the Linux headless-debug build (GCC, gcov) and its full CTest suite on
                    Lavapipe, which renders the golden images CI compares
-      9. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
+     10. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/coverage.sh, CI's Linux headless-debug build job)
-     10. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
+     11. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
                    request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
-    Steps 4 and 6 are scripts/check_changed_files.py; steps 8 to 10 are scripts/wsl_checks.sh, which checks the
+    Steps 4, 6 and 8 are scripts/check_changed_files.py; steps 8 to 11 run in scripts/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/setup_wsl_checks.ps1.
     CI still runs: Release builds (Windows and Linux), the sanitizers, the shipping games, clang-tidy on every file,
@@ -88,7 +91,7 @@ function Write-Summary {
     Write-Host ""
     Write-Host "pre_pr_check summary"
     foreach ($Result in $Script:Results) {
-        Write-Host ("  {0,-4} {1,-8} {2:mm\:ss}  {3}" -f $Result.Status, $Result.Step, $Result.Time, $Result.Detail)
+        Write-Host ("  {0,-4} {1,-10} {2:mm\:ss}  {3}" -f $Result.Status, $Result.Step, $Result.Time, $Result.Detail)
     }
     foreach ($Name in $Script:SkippedTests) {
         Write-Host "    skipped test: $Name"
@@ -166,7 +169,7 @@ try {
         Add-StepResult "tests" "SKIP" ([TimeSpan]::Zero) "build failed"
     }
 
-    # 7-9. The Linux-only CI checks in WSL (scripts/wsl_checks.sh), each in the distro of its CI job's Ubuntu release.
+    # 8-11. The Linux-only CI checks in WSL (scripts/wsl_checks.sh), each in the distro of its CI job's Ubuntu release.
     # With -Mutation the two distros build at the same time: mutation runs in the background, its output shown when it
     # ends.
     $WslScript = ConvertTo-WslPath (Join-Path $PSScriptRoot "wsl_checks.sh")
@@ -191,6 +194,18 @@ try {
             "--", "bash", $WslScript, "mutation", $GitDirectory, $Head, $Base)
         # Windows PowerShell reports no ExitCode for a Start-Process process whose handle was never read.
         $null = $MutationProcess.Handle
+    }
+
+    # Linux clang-tidy on the changed files: on by default, since its findings (libstdc++ only) kept failing CI.
+    if (Test-WslDistro $PlanaWslDistros.coverage.Name) {
+        Write-Host "pre_pr_check: --- linux-tidy ---"
+        $Timer = [Diagnostics.Stopwatch]::StartNew()
+        wsl.exe -d $PlanaWslDistros.coverage.Name -u root -- bash $WslScript tidy $GitDirectory $Head $Base | Out-Host
+        $Status = if ($LASTEXITCODE -eq 0) { "PASS" } else { "FAIL" }
+        $Detail = if ($LASTEXITCODE -eq 3) { "Linux build failed" } else { $Uncommitted }
+        Add-StepResult "linux-tidy" $Status $Timer.Elapsed $Detail
+    } else {
+        Add-StepResult "linux-tidy" "SKIP" ([TimeSpan]::Zero) "no WSL distro $($PlanaWslDistros.coverage.Name); $SetupHint"
     }
 
     if (-not $Linux) {
