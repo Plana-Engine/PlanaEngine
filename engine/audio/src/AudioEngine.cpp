@@ -46,8 +46,12 @@ struct StreamState {
     ma_audio_buffer Buffer{};
     std::unique_ptr<PaudioSource> Paudio;
     ma_sound Sound{};
+    // A low-pass filter between the sound and the engine's output, made by the first SetStreamLowPass.
+    ma_lpf_node LowPass{};
+    f32 LowPassCutoffHz = 0.0f;
     bool SourceReady = false;
     bool SoundReady = false;
+    bool LowPassReady = false;
     // A seek miniaudio applies on the next read; the cursor reports it until then.
     std::optional<u64> PendingSeek;
 
@@ -60,6 +64,9 @@ struct StreamState {
     ~StreamState() {
         if (SoundReady) {
             ma_sound_uninit(&Sound);
+        }
+        if (LowPassReady) {
+            ma_lpf_node_uninit(&LowPass, nullptr);
         }
         if (SourceReady) {
             if (Source == StreamSource::Decoder) {
@@ -346,6 +353,29 @@ bool AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
     return true;
 }
 
+bool AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
+    StreamState* const Found = Self->Find(Stream);
+    if (Found == nullptr || !(CutoffHz > 0.0f)) {
+        return false;
+    }
+    // Below the Nyquist frequency, where the filter is defined.
+    const f64 Cutoff = std::min<f64>(CutoffHz, 0.45 * static_cast<f64>(Self->Config.SampleRate));
+    ma_lpf_node_config Config = ma_lpf_node_config_init(Self->Config.Channels, Self->Config.SampleRate, Cutoff, 2u);
+    if (!Found->LowPassReady) {
+        ma_node_graph* const Graph = ma_engine_get_node_graph(&Self->Engine);
+        if (ma_lpf_node_init(Graph, &Config, nullptr, &Found->LowPass) != MA_SUCCESS) {
+            return false;
+        }
+        Found->LowPassReady = true;
+        (void)ma_node_attach_output_bus(&Found->LowPass, 0, ma_engine_get_endpoint(&Self->Engine), 0);
+        (void)ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
+    } else if (ma_lpf_node_reinit(&Config.lpf, &Found->LowPass) != MA_SUCCESS) {
+        return false;
+    }
+    Found->LowPassCutoffHz = static_cast<f32>(Cutoff);
+    return true;
+}
+
 u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
     StreamState* const Found = Self->Find(Stream);
     if (Found == nullptr) {
@@ -572,6 +602,7 @@ core::Json AudioEngine::Inspect() const {
             {"length_frames", GetStreamLengthFrames(Handle)},
             {"gain", ma_sound_get_volume(&Entry->Sound)},
             {"pan", ma_sound_get_pan(&Entry->Sound)},
+            {"low_pass_hz", Entry->LowPassCutoffHz},
         });
     }
     return core::Json{

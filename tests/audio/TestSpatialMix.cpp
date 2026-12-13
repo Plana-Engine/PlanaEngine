@@ -3,6 +3,8 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <numbers>
 #include <span>
 #include <vector>
 
@@ -65,5 +67,46 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     CHECK_FALSE(Engine.IsAtEnd(*Opened));
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
     CHECK(Engine.IsAtEnd(*Opened));
+    Engine.Shutdown();
+}
+
+TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one passes", "[audio]") {
+    // The loudness (RMS of the left channel, late frames) of a tone at PitchHz, through a filter at CutoffHz or none.
+    const auto Loudness = [](f32 PitchHz, f32 CutoffHz) {
+        audio::AudioEngine Engine;
+        REQUIRE(Engine.Initialize({}));
+        constexpr u32 Frames = 4800;
+        std::vector<f32> Tone(usize{Frames} * 2u, 0.0f);
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            const f32 Value =
+                0.5f * std::sin(2.0f * std::numbers::pi_v<f32> * PitchHz * static_cast<f32>(Frame) / 48000.0f);
+            Tone[usize{Frame} * 2u] = Value;
+            Tone[(usize{Frame} * 2u) + 1u] = Value;
+        }
+        const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Tone), 2u, "tone");
+        REQUIRE(Opened);
+        if (CutoffHz > 0.0f) {
+            REQUIRE(Engine.SetStreamLowPass(*Opened, CutoffHz));
+            CHECK(Engine.Inspect()["streams"][usize{0}]["low_pass_hz"].AsF32() == CutoffHz);
+        }
+        REQUIRE(Engine.Play(*Opened));
+        std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
+        REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
+        f64 Sum = 0.0;
+        constexpr u32 Half = Frames / 2u;
+        for (usize Frame = Half; Frame < Frames; ++Frame) {
+            Sum += static_cast<f64>(Mixed[Frame * 2u]) * static_cast<f64>(Mixed[Frame * 2u]);
+        }
+        Engine.Shutdown();
+        return std::sqrt(Sum / static_cast<f64>(Half));
+    };
+    const f64 HighOpen = Loudness(8000.0f, 0.0f);
+    CHECK(HighOpen > 0.3);
+    CHECK(Loudness(8000.0f, 500.0f) < HighOpen * 0.05);
+    CHECK(Loudness(100.0f, 500.0f) > Loudness(100.0f, 0.0f) * 0.9);
+
+    audio::AudioEngine Engine;
+    REQUIRE(Engine.Initialize({}));
+    CHECK_FALSE(Engine.SetStreamLowPass(audio::AudioStreamHandle{.Value = 999u}, 500.0f));
     Engine.Shutdown();
 }

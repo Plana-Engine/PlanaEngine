@@ -10,7 +10,9 @@
 //     "volume_db": -3.0,             // optional, 0 = as recorded
 //     "volume_variation_db": 2.0,    // optional: each play is up to this much quieter, at random
 //     "min_distance_m": 1.0,         // optional: full volume up to here
-//     "max_distance_m": 30.0         // optional: silent from here
+//     "max_distance_m": 30.0,        // optional: silent from here
+//     "occluded_volume_db": -12.0,   // optional: how much quieter it is behind a wall
+//     "occluded_low_pass_hz": 1000.0 // optional: how muffled it is behind a wall
 //   }
 
 #include <string_view>
@@ -32,6 +34,9 @@ struct SoundCueDescription {
     f32 VolumeDb = 0.0f;
     f32 VolumeVariationDb = 0.0f;
     SpatialAttenuation Attenuation{};
+    // Behind a wall (no straight line from the listener): this much quieter, and muffled above this frequency.
+    f32 OccludedVolumeDb = -12.0f;
+    f32 OccludedLowPassHz = 1000.0f;
 };
 
 // One play of a cue: which of its sounds and how loud.

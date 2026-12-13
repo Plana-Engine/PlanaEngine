@@ -12,8 +12,18 @@ namespace plana::audio {
 
 namespace {
 
-constexpr std::array<std::string_view, 6> CueKeys =
-    {"schema_version", "sounds", "volume_db", "volume_variation_db", "min_distance_m", "max_distance_m"};
+constexpr std::array<std::string_view, 8> CueKeys = {
+    "schema_version",
+    "sounds",
+    "volume_db",
+    "volume_variation_db",
+    "min_distance_m",
+    "max_distance_m",
+    "occluded_volume_db",
+    "occluded_low_pass_hz"
+};
+// Below this a low-pass filter takes out nearly everything.
+constexpr f32 MinLowPassHz = 20.0f;
 
 core::Result<f32> ReadNumber(const core::Json& Root, std::string_view Key, f32 Default, f32 Minimum) {
     const core::Json* Value = Root.Find(Key);
@@ -76,7 +86,11 @@ core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, 
     const core::Result<f32> VariationDb = ReadNumber(Root, "volume_variation_db", 0.0f, 0.0f);
     const core::Result<f32> MinDistanceM = ReadNumber(Root, "min_distance_m", 1.0f, MinAttenuationDistanceM);
     const core::Result<f32> MaxDistanceM = ReadNumber(Root, "max_distance_m", 30.0f, MinAttenuationDistanceM);
-    for (const core::Result<f32>* Read : {&VolumeDb, &VariationDb, &MinDistanceM, &MaxDistanceM}) {
+    const core::Result<f32> OccludedDb =
+        ReadNumber(Root, "occluded_volume_db", -12.0f, std::numeric_limits<f32>::lowest());
+    const core::Result<f32> OccludedHz = ReadNumber(Root, "occluded_low_pass_hz", 1000.0f, MinLowPassHz);
+    for (const core::Result<f32>* Read :
+         {&VolumeDb, &VariationDb, &MinDistanceM, &MaxDistanceM, &OccludedDb, &OccludedHz}) {
         if (!*Read) {
             return core::Fail(Read->error());
         }
@@ -87,6 +101,8 @@ core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, 
     Cue.VolumeDb = *VolumeDb;
     Cue.VolumeVariationDb = *VariationDb;
     Cue.Attenuation = {.MinDistanceM = *MinDistanceM, .MaxDistanceM = *MaxDistanceM};
+    Cue.OccludedVolumeDb = *OccludedDb;
+    Cue.OccludedLowPassHz = *OccludedHz;
     return Cue;
 }
 

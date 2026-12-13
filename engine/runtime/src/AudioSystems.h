@@ -31,6 +31,11 @@ struct SoundVoice {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     f32 VolumeGain = 1.0f;
     audio::SpatialAttenuation Attenuation{};
+    // Behind a wall: the cue's gain and low-pass cutoff (audio::SoundCueDescription).
+    f32 OccludedGain = 1.0f;
+    f32 OccludedLowPassHz = 1000.0f;
+    // How far it has gone behind a wall, 0 (in the open) to 1, moving toward where the line of sight says.
+    f32 Occlusion = 0.0f;
 };
 
 // The sounds audio.play_sounds started, the cues and sound files it read, and its random draws for cue variations (an
@@ -75,7 +80,8 @@ private:
 //   audio.footsteps (Animation, after anim.finish): sends a world::SoundPlayRequest for each Footstep notify of an
 //   entity with a world::FootstepSoundComponent.
 //   audio.play_sounds (Animation, once every emitter transform is final): starts the tick's world::SoundPlayRequest
-//   cues, places every playing sound by where its emitter is from the active camera, and closes finished ones.
+//   cues, places every playing sound by where its emitter is from the active camera, muffles the ones behind a wall
+//   (a physics ray from the camera), and closes finished ones.
 // Puts Audio and Sounds in TargetWorld as engine services; both must outlive TargetWorld's use of them.
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,

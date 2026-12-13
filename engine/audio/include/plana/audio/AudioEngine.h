@@ -86,6 +86,9 @@ public:
     // Sets how loud the stream plays (linear gain) and where it sits between the speakers (-1 left .. 1 right,
     // balance: the far side is turned down). Takes effect on the next ReadFrames.
     [[nodiscard]] bool SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan);
+    // Muffles the stream through a low-pass filter at CutoffHz (above 0; clamped below the Nyquist frequency). A stream
+    // has no filter until the first call; Inspect lists its cutoff as low_pass_hz (0 = none).
+    [[nodiscard]] bool SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz);
     // Stream position in its own frames (engine rate), or 0 for an unknown stream.
     [[nodiscard]] u64 GetStreamCursorFrames(AudioStreamHandle Stream) const;
     // Stream length in engine-rate frames, or 0 when unknown.
