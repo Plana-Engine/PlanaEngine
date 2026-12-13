@@ -644,7 +644,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::StateTransition) ==
-        Names{"gameplay.state_transition", "gameplay.despawn_on_exit", "runtime.scene_load"}
+        Names{"gameplay.state_transition", "gameplay.despawn_on_exit", "gameplay.apply_state_exit", "runtime.scene_load"}
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::FrameUpdate) ==

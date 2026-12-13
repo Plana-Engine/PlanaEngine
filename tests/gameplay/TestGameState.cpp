@@ -48,6 +48,8 @@ public:
     u32 PlayingTicks = 0;
     u32 GameOverEntered = 0;
     usize MenuEntitiesSeenOnExit = 0;
+    u32 PlayingEntered = 0;
+    usize MenuEntitiesSeenOnEnterPlaying = 0;
 
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "flow_game";
@@ -76,6 +78,23 @@ public:
                     World.Each<gameplay::DespawnOnExitComponent>(
                         [this](world::EntityId, const gameplay::DespawnOnExitComponent&) {
                             ++MenuEntitiesSeenOnExit;
+                        }
+                    );
+                }
+            );
+            !Added) {
+            return Added;
+        }
+        if (core::Result<void> Added = Systems.AddOnEnter<StateWorld>(
+                FlowState::Playing,
+                {.Name = "flow_game.enter_playing"},
+                [this](StateWorld& World) {
+                    ++PlayingEntered;
+                    World.Each<gameplay::DespawnOnExitComponent>(
+                        [this](world::EntityId, const gameplay::DespawnOnExitComponent& Despawn) {
+                            if (Despawn.State == "Menu"_id) {
+                                ++MenuEntitiesSeenOnEnterPlaying;
+                            }
                         }
                     );
                 }
@@ -146,6 +165,9 @@ TEST_CASE(
     CHECK(Module.MenuEntitiesSeenOnExit == 2);
     CHECK_FALSE(LiveWorld.IsAlive(MenuCamera));
     CHECK(LiveWorld.IsAlive(Level));
+    // The state entered never sees them: they are gone before its OnEnter systems run.
+    CHECK(Module.PlayingEntered == 1);
+    CHECK(Module.MenuEntitiesSeenOnEnterPlaying == 0);
     // The tick that changed state ran its systems in the old state; the next tick plays.
     CHECK(Module.PlayingTicks == 0);
     REQUIRE(Engine.StepFrame());
@@ -172,6 +194,47 @@ TEST_CASE(
     CHECK(Module.MenuEntered == 2);
     CHECK_FALSE(LiveWorld.IsAlive(Level));
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("Game state: a request before the first tick enters the requested state instead", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-first-request");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+
+    // The initial state is never entered nor left: only the requested one is entered.
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing"_id);
+    CHECK(State->Entered == "Playing"_id);
+    CHECK(State->Exited.IsEmpty());
+    CHECK(Module.PlayingEntered == 1);
+    CHECK(Module.MenuEntered == 0);
+    CHECK(Module.MenuExited == 0);
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Entered.IsEmpty());
+    CHECK(Module.PlayingTicks == 1);
+
+    // A first request to an unknown state is refused and the initial state entered.
+    FlowGameModule UnknownModule;
+    runtime::RuntimeConfig UnknownConfig = test::MakeHeadlessConfig("plana-game-state-first-unknown");
+    UnknownConfig.GameModule = &UnknownModule;
+    runtime::Runtime UnknownEngine;
+    REQUIRE(UnknownEngine.Initialize(UnknownConfig));
+    REQUIRE(UnknownEngine.GetWorld().SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
+    REQUIRE(UnknownEngine.StepFrame());
+    const auto* UnknownState = std::as_const(UnknownEngine.GetWorld()).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(UnknownState != nullptr);
+    CHECK(UnknownState->Current == "Menu"_id);
+    CHECK(UnknownModule.MenuEntered == 1);
+
+    UnknownEngine.Shutdown();
     Engine.Shutdown();
 }
 
