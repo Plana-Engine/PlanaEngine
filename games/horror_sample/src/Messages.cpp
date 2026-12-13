@@ -1,0 +1,41 @@
+#include "plana/games/horror_sample/Messages.h"
+
+#include "plana/gameplay/GameModule.h"
+
+namespace plana::games::horror_sample {
+
+const core::TypeDescriptor& KeyPickedUpMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<KeyPickedUpMessage>("KeyPickedUp", "Horror sample: a character picked up a key.")
+            .Field("Character", &KeyPickedUpMessage::Character)
+            .Field("Key", &KeyPickedUpMessage::Key)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PlayerCaughtMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PlayerCaughtMessage>("PlayerCaught", "Horror sample: the chaser caught a player character.")
+            .Field("Chaser", &PlayerCaughtMessage::Chaser)
+            .Field("Character", &PlayerCaughtMessage::Character)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PlayerEscapedMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<PlayerEscapedMessage>(
+                                                       "PlayerEscaped",
+                                                       "Horror sample: a player character came into an exit zone."
+    )
+                                                       .Field("Character", &PlayerEscapedMessage::Character)
+                                                       .Build();
+    return Descriptor;
+}
+
+void RegisterMessages(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterGameMessage<KeyPickedUpMessage>();
+    Components.RegisterGameMessage<PlayerCaughtMessage>();
+    Components.RegisterGameMessage<PlayerEscapedMessage>();
+}
+
+}  // namespace plana::games::horror_sample

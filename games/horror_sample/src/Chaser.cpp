@@ -8,7 +8,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/games/horror_sample/Flow.h"
-#include "plana/games/horror_sample/Keys.h"
+#include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
@@ -19,47 +19,51 @@ namespace plana::games::horror_sample {
 namespace {
 
 using AppearWorld = gameplay::GameWorld<
-    world::Reads<KeyRingComponent, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
+    world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
     world::Writes<>>;
 using ChaseWorld = gameplay::GameWorld<
     world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
     world::Writes<physics::CharacterMoveInputComponent>>;
 using CatchWorld = gameplay::GameWorld<
     world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
-    world::Writes<>,
-    world::Sends<gameplay::GameStateChangeRequest>>;
+    world::Writes<PlayerCaughtMessage>>;
 using RestartWorld = gameplay::
     GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
 
-// Where each player's character stands.
+struct PlayerCharacter {
+    world::EntityId Entity{};
+    core::WorldPosition64 Position{};
+};
+
+// The player character nearest to From.
 template <typename WorldType>
-[[nodiscard]] std::optional<core::WorldPosition64> NearestPlayerCharacter(
+[[nodiscard]] std::optional<PlayerCharacter> NearestPlayerCharacter(
     WorldType& WorldRef,
     const core::WorldPosition64& From
 ) {
-    std::optional<core::WorldPosition64> Nearest;
+    std::optional<PlayerCharacter> Nearest;
     WorldRef.template Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
                                                           const gameplay::PlayerComponent& Player) {
-        const auto* Transform =
-            WorldRef.template TryGet<world::TransformComponent>(WorldRef.Resolve(Player.Controlled));
-        if (Transform != nullptr && (!Nearest || From.DistanceTo(Transform->Position) < From.DistanceTo(*Nearest))) {
-            Nearest = Transform->Position;
+        const world::EntityId Character = WorldRef.Resolve(Player.Controlled);
+        const auto* Transform = WorldRef.template TryGet<world::TransformComponent>(Character);
+        if (Transform != nullptr &&
+            (!Nearest || From.DistanceTo(Transform->Position) < From.DistanceTo(Nearest->Position))) {
+            Nearest = PlayerCharacter{.Entity = Character, .Position = Transform->Position};
         }
     });
     return Nearest;
 }
 
-// The chaser comes the first time anyone carries a key, at the ChaserStart marker.
+// The chaser comes with the first key picked up, at the ChaserStart marker.
 void ChaserAppears(AppearWorld& WorldRef) {
+    if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty()) {
+        return;
+    }
     bool HasChaser = false;
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, const ChaserComponent& /*Chaser*/) {
         HasChaser = true;
     });
-    bool AnyKey = false;
-    WorldRef.Each<KeyRingComponent>([&](world::EntityId /*Entity*/, const KeyRingComponent& Ring) {
-        AnyKey = AnyKey || !Ring.Keys.empty();
-    });
-    if (HasChaser || !AnyKey) {
+    if (HasChaser) {
         return;
     }
     WorldRef.Each<ChaserStartComponent, world::TransformComponent>(
@@ -83,30 +87,30 @@ void Chase(ChaseWorld& WorldRef) {
             const ChaserComponent& Chaser,
             physics::CharacterMoveInputComponent& Move,
             const world::TransformComponent& Transform) {
-            const std::optional<core::WorldPosition64> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
+            const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
             if (!Target) {
                 Move.MoveInput = core::Vec2{0.0f, 0.0f};
                 return;
             }
             Move.MoveInput = core::Vec2{0.0f, 1.0f};
-            Move.ReferenceYawRad = YawToward(Transform.Position, *Target);
+            Move.ReferenceYawRad = YawToward(Transform.Position, Target->Position);
             Move.MoveSpeedMps = Chaser.WalkSpeedMps;
         }
     );
 }
 
-// A chaser within reach of a player character ends the round.
+// A chaser within reach of a player character catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
-    bool Caught = false;
-    WorldRef.Each<ChaserComponent, world::TransformComponent>(
-        [&](world::EntityId /*Entity*/, const ChaserComponent& Chaser, const world::TransformComponent& Transform) {
-            const std::optional<core::WorldPosition64> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
-            Caught = Caught || (Target && IsCatching(Chaser, Transform.Position, *Target));
+    WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
+                                                                  const ChaserComponent& Chaser,
+                                                                  const world::TransformComponent& Transform) {
+        const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
+        if (Target && IsCatching(Chaser, Transform.Position, Target->Position)) {
+            WorldRef.WriteMessage(
+                PlayerCaughtMessage{.Chaser = WorldRef.MakeRef(Entity), .Character = WorldRef.MakeRef(Target->Entity)}
+            );
         }
-    );
-    if (Caught) {
-        WorldRef.SendRequest(gameplay::ChangeGameState(HorrorState::Caught));
-    }
+    });
 }
 
 // After the caught pause the scene starts again, back in Playing.
@@ -114,7 +118,7 @@ void RestartAfterCatch(RestartWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     bool Restart = false;
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, ChaserComponent& Chaser) {
-        Restart = AdvanceRestartTimer(Chaser, DeltaSec) || Restart;
+        Restart = Chaser.RestartTimer.Tick(DeltaSec) || Restart;
     });
     if (Restart) {
         WorldRef.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Playing)});
@@ -131,7 +135,6 @@ const core::TypeDescriptor& ChaserStartComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ChaserComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserComponent>(
             "Chaser",
@@ -141,9 +144,7 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
             .AtLeast(0.0)
-            .Field("RestartDelaySec", &ChaserComponent::RestartDelaySec)
-            .AtLeast(0.0)
-            .Field("SinceCatchSec", &ChaserComponent::SinceCatchSec, StateFlags)
+            .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Build();
     return Descriptor;
 }
@@ -162,22 +163,17 @@ bool IsCatching(
     return DistanceM <= static_cast<f64>(Chaser.CatchDistanceM);
 }
 
-bool AdvanceRestartTimer(ChaserComponent& Chaser, const f32 DeltaSec) {
-    Chaser.SinceCatchSec += DeltaSec;
-    return Chaser.SinceCatchSec >= Chaser.RestartDelaySec;
-}
-
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<ChaserStartComponent>();
     Components.RegisterComponent<ChaserComponent>();
 }
 
 core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after this tick's pickups: the chaser enters at the next sync point.
+    // PostPhysics; reading KeyPickedUpMessage puts it after horror_sample.pick_up_keys. The chaser enters at the next
+    // sync point.
     world::SystemPlacement Appear{};
     Appear.Name = "horror_sample.chaser_appears";
     Appear.Stage = world::SystemStage::PostPhysics;
-    Appear.After = {"horror_sample.pick_up_keys"};
     if (core::Result<void> Added =
             Systems.AddInState<AppearWorld>(HorrorState::Playing, std::move(Appear), ChaserAppears);
         !Added) {

@@ -9,6 +9,7 @@
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
+#include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Players.h"
 #include "plana/world/World.h"
 
@@ -16,6 +17,7 @@ namespace plana::games::horror_sample {
 
 void HorrorSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
     RegisterFlowComponents(Components);
+    RegisterMessages(Components);
     RegisterKeyComponents(Components);
     RegisterDoorComponents(Components);
     RegisterChaserComponents(Components);

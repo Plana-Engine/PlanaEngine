@@ -423,10 +423,7 @@ TEST_CASE(
     CHECK(Door->Unlocked);
 }
 
-TEST_CASE(
-    "Horror Sample: the chaser faces its target, catches within reach and the exit zone is a box",
-    "[horror_sample]"
-) {
+TEST_CASE("Horror Sample: the chaser faces its target and catches within reach", "[horror_sample]") {
     using namespace plana;
     using namespace plana::games::horror_sample;
 
@@ -438,17 +435,9 @@ TEST_CASE(
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}));
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}));  // Height does not count.
     CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}));
-
-    const ExitZoneComponent Zone{.HalfExtentsM = core::Vec3{1.0f, 1.5f, 2.0f}};
-    CHECK(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.5, 0.0, 4.9}));
-    CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-18.9, 0.0, 3.0}));
-    CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.0, 0.0, 5.1}));
 }
 
-TEST_CASE(
-    "Horror Sample: aim, reach, exit zone and restart delay hold at their edges and away from the origin",
-    "[horror_sample]"
-) {
+TEST_CASE("Horror Sample: aim and reach hold at their edges and away from the origin", "[horror_sample]") {
     using namespace plana;
     using namespace plana::games::horror_sample;
 
@@ -460,19 +449,6 @@ TEST_CASE(
     const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
     CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}));
     CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}));
-
-    // Each face of the box counts as inside.
-    const ExitZoneComponent Zone{.HalfExtentsM = core::Vec3{1.0f, 1.0f, 1.0f}};
-    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {2.0, 2.0, 3.0}));
-    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.0, 3.0}));
-    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 2.0, 4.0}));
-    CHECK_FALSE(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.5, 3.0}));
-
-    // The restart comes on the step that reaches the delay, not before.
-    ChaserComponent Caught{.RestartDelaySec = 2.0f};
-    CHECK_FALSE(AdvanceRestartTimer(Caught, 1.0f));
-    CHECK(AdvanceRestartTimer(Caught, 1.0f));
-    CHECK(Caught.SinceCatchSec == 2.0f);
 }
 
 TEST_CASE(

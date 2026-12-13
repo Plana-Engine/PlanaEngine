@@ -34,9 +34,11 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 - 레벨은 `scripts/generate_horror_sample_level.py`가 만듭니다: 방·문 배치를 바꾸려면 스크립트를 고치고 다시 실행합니다.
   씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`games/horror_sample/content/prefabs/horror_sample/`)의 배치만 담습니다.
 - 기능마다 파일 하나와 등록 함수가 있고, `HorrorSampleModule`은 그것을 나열만 합니다.
+  판에서 일어난 일은 게임 메시지(`Messages.h`)로 주고받아, 쓰는 시스템은 읽는 시스템을 모릅니다.
   - `Players`: 참가한 플레이어에게 `horror_character` 프리팹(보이지 않는 캡슐, `Interactor`, `KeyRing`)을 `PlayerStart`에 만들어 주고, 손전등이 달린 장면 카메라를 그 캐릭터에 태웁니다.
-  - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라집니다.
-  - `Flow`: 판 상태 `HorrorState`(Playing, Caught, Escaped)와 탈출 구역(`ExitZone`); Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
-  - `Chaser`: 첫 열쇠에 `ChaserStart`에서 나타나 가장 가까운 플레이어 캐릭터로 곧장 걷고, 잡으면 Caught로 바꾼 뒤 잠시 후 씬을 다시 불러옵니다(`SceneLoadRequest`).
+  - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
+  - `Flow`: 판 상태 `HorrorState`(Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
+    Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
+  - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 가장 가까운 플레이어 캐릭터로 곧장 걷고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 씬을 다시 불러옵니다(`SceneLoadRequest`).
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
-- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `YawToward`, `IsCatching`, `IsInExitZone`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 로비에서 열쇠 두 개를 거쳐 하역장으로 탈출하는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름을 확인합니다.
+- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `YawToward`, `IsCatching`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 로비에서 열쇠 두 개를 거쳐 하역장으로 탈출하는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름을 확인합니다.

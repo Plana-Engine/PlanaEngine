@@ -319,7 +319,12 @@ def make_prefabs():
         [
             entity(
                 "ExitZone",
-                {"ExitZone": {"half_extents_m": list(EXIT_ZONE_HALF_EXTENTS)}, "Transform": transform()},
+                {
+                    "Collider": box_collider(EXIT_ZONE_HALF_EXTENTS),
+                    "ExitZone": {},
+                    "Sensor": {},
+                    "Transform": transform(),
+                },
                 "exit_zone",
             )
         ],
@@ -473,7 +478,7 @@ def make_chaser_prefab():
                 "ground_deceleration_mps2": 13.0,
             },
             "CharacterMoveInput": {},
-            "Chaser": {"catch_distance_m": 1.2, "restart_delay_sec": 2.0, "walk_speed_mps": 1.9},
+            "Chaser": {"catch_distance_m": 1.2, "restart_timer": {"duration_sec": 2.0}, "walk_speed_mps": 1.9},
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
             "SkinnedMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",
