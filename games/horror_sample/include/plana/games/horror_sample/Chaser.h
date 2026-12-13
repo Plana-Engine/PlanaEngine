@@ -41,6 +41,8 @@ struct ChaserComponent {
     const core::WorldPosition64& ChaserPosition,
     const core::WorldPosition64& PlayerPosition
 );
+// Adds DeltaSec to the time since the catch; true once the restart delay has passed.
+[[nodiscard]] bool AdvanceRestartTimer(ChaserComponent& Chaser, f32 DeltaSec);
 
 // Registers the chaser components and its systems: horror_sample.chaser_appears, horror_sample.chase and
 // horror_sample.catch (all while Playing).

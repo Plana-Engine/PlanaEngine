@@ -114,8 +114,7 @@ void RestartAfterCatch(RestartWorld& WorldRef) {
     const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
     bool Restart = false;
     WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, ChaserComponent& Chaser) {
-        Chaser.SinceCatchSec += DeltaSec;
-        Restart = Restart || Chaser.SinceCatchSec >= Chaser.RestartDelaySec;
+        Restart = AdvanceRestartTimer(Chaser, DeltaSec) || Restart;
     });
     if (Restart) {
         WorldRef.SendRequest(gameplay::SceneLoadRequest{.NextState = gameplay::GameStateName(HorrorState::Playing)});
@@ -161,6 +160,11 @@ bool IsCatching(
 ) {
     const f64 DistanceM = std::hypot(PlayerPosition.X - ChaserPosition.X, PlayerPosition.Z - ChaserPosition.Z);
     return DistanceM <= static_cast<f64>(Chaser.CatchDistanceM);
+}
+
+bool AdvanceRestartTimer(ChaserComponent& Chaser, const f32 DeltaSec) {
+    Chaser.SinceCatchSec += DeltaSec;
+    return Chaser.SinceCatchSec >= Chaser.RestartDelaySec;
 }
 
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
