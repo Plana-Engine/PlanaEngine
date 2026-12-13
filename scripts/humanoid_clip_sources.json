@@ -766,59 +766,115 @@
       ]
     },
     {
-      "file": "cmu/16/16_09.amc",
-      "skeleton": "cmu/16/16.asf",
+      "file": "cmu/127/127_25.amc",
+      "skeleton": "cmu/127/127.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_09",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpRunCMU16_09_Takeoff",
+      "name": "JumpLeapCMU12725_Takeoff",
       "window_sec": [
-        2.34,
-        2.57
+        0.37,
+        0.6
       ],
       "hold_hips_height_from_sec": 0.134
     },
     {
-      "file": "cmu/16/16_09.amc",
-      "skeleton": "cmu/16/16.asf",
+      "file": "cmu/127/127_25.amc",
+      "skeleton": "cmu/127/127.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_09",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpRunCMU16_09_Air",
+      "name": "JumpLeapCMU12725_Air",
       "window_sec": [
-        2.47,
-        3.0
+        0.5,
+        1.03
       ],
       "hips_height_line": true
     },
     {
-      "file": "cmu/16/16_09.amc",
-      "skeleton": "cmu/16/16.asf",
+      "file": "cmu/127/127_25.amc",
+      "skeleton": "cmu/127/127.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 16, take 16_09",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpRunCMU16_09_Land",
+      "name": "JumpLeapCMU12725_Land",
       "window_sec": [
-        2.94,
-        3.57
+        1.11,
+        1.53
+      ]
+    },
+    {
+      "file": "cmu/127/127_27.amc",
+      "skeleton": "cmu/127/127.asf",
+      "source_fps": 120,
+      "match_torso_lean": true,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "fps": 30,
+      "loop": false,
+      "find_loop": false,
+      "in_place": true,
+      "mirror": true,
+      "name": "JumpLeapCMU12727_Takeoff",
+      "window_sec": [
+        0.44,
+        0.67
+      ],
+      "hold_hips_height_from_sec": 0.134
+    },
+    {
+      "file": "cmu/127/127_27.amc",
+      "skeleton": "cmu/127/127.asf",
+      "source_fps": 120,
+      "match_torso_lean": true,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "fps": 30,
+      "loop": false,
+      "find_loop": false,
+      "in_place": true,
+      "mirror": true,
+      "name": "JumpLeapCMU12727_Air",
+      "window_sec": [
+        0.57,
+        0.93
+      ],
+      "hips_height_line": true
+    },
+    {
+      "file": "cmu/127/127_27.amc",
+      "skeleton": "cmu/127/127.asf",
+      "source_fps": 120,
+      "match_torso_lean": true,
+      "license": "free to use, attribution requested",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "fps": 30,
+      "loop": false,
+      "find_loop": false,
+      "in_place": true,
+      "mirror": true,
+      "name": "JumpLeapCMU12727_Land",
+      "window_sec": [
+        1.01,
+        1.43
       ]
     }
   ]
