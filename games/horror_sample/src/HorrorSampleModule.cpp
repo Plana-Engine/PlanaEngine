@@ -7,8 +7,10 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/games/horror_sample/Chaser.h"
 #include "plana/games/horror_sample/Doors.h"
+#include "plana/games/horror_sample/Drawers.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
+#include "plana/games/horror_sample/Memos.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Players.h"
 #include "plana/world/World.h"
@@ -20,6 +22,8 @@ void HorrorSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& 
     RegisterMessages(Components);
     RegisterKeyComponents(Components);
     RegisterDoorComponents(Components);
+    RegisterDrawerComponents(Components);
+    RegisterMemoComponents(Components);
     RegisterChaserComponents(Components);
 }
 
@@ -34,6 +38,12 @@ core::Result<void> HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemReg
         return Added;
     }
     if (core::Result<void> Added = RegisterDoorSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = RegisterDrawerSystems(Systems); !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = RegisterMemoSystems(Systems); !Added) {
         return Added;
     }
     return RegisterChaserSystems(Systems);

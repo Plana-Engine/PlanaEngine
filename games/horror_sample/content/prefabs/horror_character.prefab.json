@@ -10,6 +10,7 @@
         "CharacterMoveInput": {},
         "Interactor": {},
         "KeyRing": {},
+        "MemoLog": {},
         "CharacterController": {
           "enabled": true,
           "sprint_speed_mps": 4.5,

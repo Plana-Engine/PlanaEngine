@@ -13,6 +13,16 @@ const core::TypeDescriptor& KeyPickedUpMessage::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& MemoReadMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<MemoReadMessage>("MemoRead", "Horror sample: a character read a memo.")
+            .Field("Character", &MemoReadMessage::Character)
+            .Field("Memo", &MemoReadMessage::Memo)
+            .Field("FirstTime", &MemoReadMessage::FirstTime)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& PlayerCaughtMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PlayerCaughtMessage>("PlayerCaught", "Horror sample: the chaser caught a player character.")
@@ -34,6 +44,7 @@ const core::TypeDescriptor& PlayerEscapedMessage::DescribeType() {
 
 void RegisterMessages(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameMessage<KeyPickedUpMessage>();
+    Components.RegisterGameMessage<MemoReadMessage>();
     Components.RegisterGameMessage<PlayerCaughtMessage>();
     Components.RegisterGameMessage<PlayerEscapedMessage>();
 }

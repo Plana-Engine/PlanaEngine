@@ -1,0 +1,61 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "office_drawer",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Drawer",
+      "uuid": "0b7f99ad-314e-580b-b54a-6b10d36dc4c1",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "half_extents": [0.25, 0.06, 0.3],
+          "local_offset": [0.0, -0.06, 0.0],
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "Drawer": {
+          "contents": "game://prefabs/horror_sample/access_card.prefab.json",
+          "open_distance_m": 0.4
+        },
+        "Interactable": {
+          "max_distance_m": 2.5,
+          "prompt": "prompt.drawer"
+        },
+        "KinematicMover": {
+          "move_duration_sec": 0.5
+        },
+        "RigidBody": {
+          "layer": "DynamicProp",
+          "motion_kind": "Kinematic"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "DrawerBox",
+      "uuid": "79ebd9e0-29bb-52c9-b629-89931901ffed",
+      "components": {
+        "ChildOf": {
+          "parent": "0b7f99ad-314e-580b-b54a-6b10d36dc4c1"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.3, 0.2, 0.13, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, -0.06, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.5, 0.12, 0.6]
+        }
+      }
+    }
+  ]
+}

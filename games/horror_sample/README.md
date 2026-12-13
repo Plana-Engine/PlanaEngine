@@ -13,7 +13,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 | 마우스 이동 (또는 우스틱) | 시점 회전 |
 | `W` / `A` / `S` / `D` (또는 좌스틱) | 이동 (걷기 2 m/s) |
 | `Left Shift` | 달리기 (4.5 m/s) |
-| `E` / `F` (또는 패드 서쪽 버튼) | 바라보는 문 열기·닫기, 열쇠 줍기 |
+| `E` / `F` (또는 패드 서쪽 버튼) | 타이틀에서 시작; 바라보는 문·서랍 열기·닫기, 열쇠 줍기, 메모 읽기 |
 
 ## 호텔 1층
 
@@ -23,11 +23,13 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   서쪽: 주방(잠김).
   동쪽: 세탁실.
   가운데: 식당, 바, 린넨실.
-- 열쇠 순서: 바 카운터의 사무실 열쇠 → 사무실 책상의 출입 카드 → 주방 → 주방 뒷문으로 하역장.
+- 열쇠 순서: 바 카운터의 사무실 열쇠 → 사무실 책상 서랍 속 출입 카드 → 주방 → 주방 뒷문으로 하역장.
+- 메모 3장이 로비 데스크, 사무실 책상, 주방 조리대에 있습니다; 읽은 메모는 캐릭터의 `MemoLog`에 남고, 글은 M16 UI가 생기면 화면에 띄웁니다.
 - 빛은 카메라에 붙은 손전등과 복도 모퉁이·로비의 희미한 비상등뿐이고, 하역장만 달빛을 받습니다.
 - 첫 열쇠를 주우면 동쪽 복도에 추적자(표준 마네킹)가 나타나 걸어서(1.9 m/s) 쫓아오고, 1.2 m 안에 들면 잡혀 2초 뒤 처음부터 다시 합니다.
   지금은 길찾기 없이 곧장 다가오는 임시 추적자라 벽과 닫힌 문에 막힙니다(M15에서 교체).
-- 하역장 마당의 탈출 구역에 들어가면 탈출입니다.
+- 하역장 마당의 탈출 구역에 들어가면 탈출이고, 4초 뒤 타이틀로 돌아갑니다.
+- 씬은 타이틀(`Title`)에서 열리고 `interact`를 누르면 판이 시작됩니다; 화면 표시는 M16 UI 때 붙입니다.
 
 ## 구성
 
@@ -37,8 +39,10 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   판에서 일어난 일은 게임 메시지(`Messages.h`)로 주고받아, 쓰는 시스템은 읽는 시스템을 모릅니다.
   - `Players`: 참가한 플레이어에게 `horror_character` 프리팹(보이지 않는 캡슐, `Interactor`, `KeyRing`)을 `PlayerStart`에 만들어 주고, 손전등이 달린 장면 카메라를 그 캐릭터에 태웁니다.
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
-  - `Flow`: 판 상태 `HorrorState`(Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
+  - `Flow`: 판 상태 `HorrorState`(Title, Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.
     Playing을 벗어나면 모든 캐릭터가 멈추고, 플레이어 조작은 Playing에서만 됩니다.
   - `Chaser`: 첫 `KeyPickedUp` 메시지에 `ChaserStart`에서 나타나 가장 가까운 플레이어 캐릭터로 곧장 걷고, 잡으면 `PlayerCaught` 메시지를 남기며, Caught에서 `RestartTimer`(`GameTimer`)가 끝나면 씬을 다시 불러옵니다(`SceneLoadRequest`).
+  - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
+  - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
-- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `YawToward`, `IsCatching`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 로비에서 열쇠 두 개를 거쳐 하역장으로 탈출하는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름을 확인합니다.
+- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `YawToward`, `IsCatching`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름을 확인합니다.
