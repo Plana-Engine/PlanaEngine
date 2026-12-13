@@ -39,7 +39,8 @@ public:
     // A new entity: its whole scene entry. Later edits to it update that entry.
     void RecordSpawn(const World& SourceWorld, EntityId Entity);
     // Changed fields (scene JSON keys) of one component. Only those fields are kept, never the rest of the
-    // component, so a value the simulation moved is never saved; a component the file lacks gets just them.
+    // component, so a value the simulation moved is never saved; a component the file lacks gets just them. A
+    // component removed and added back is kept whole, so none of the file's old values come back.
     void RecordFields(
         const World& SourceWorld,
         EntityId Entity,

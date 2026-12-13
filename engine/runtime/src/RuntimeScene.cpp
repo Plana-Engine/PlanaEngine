@@ -71,26 +71,12 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
         return Loaded;
     }
 
-    Self->Physics.ResetSimulationState();
-    Self->Animation.ResetState();
-    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
-        particles::ParticleSimulation::Clear(*Instances);
-    }
-    // A player of the world just cleared may still wait here (nobody pressed Play).
-    Self->ActiveWorld.SetResource(gameplay::JoinedPlayers{});
-    Self->SceneEdits.Clear();
-    Self->Extractor.MotionHistory.Clear();
+    Self->ResetAfterWorldReplacement();
     if (Self->ViewerCamera.ScenePath != LogicalPath) {
         // Another scene: the viewer camera starts again where its active camera is drawn.
         Self->ViewerCamera.Placed = false;
         Self->ViewerCamera.ScenePath = std::string(LogicalPath);
     }
-    Self->Latch.Reset();
-    Self->Stepper.Reset();
-    Self->Pacer.Reset();
-    Self->Recording.StartPending = true;
-    Self->SceneStarted = false;
-    Self->ReleaseAssetsAfterNextFrame = true;
     if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalPath) {
         Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
     }
@@ -158,7 +144,13 @@ core::Result<void> Runtime::SaveScene(
     core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     std::string BaseText;
-    if (!LoadedPath.empty() && Self->Vfs.ReadText(LoadedPath, BaseText)) {
+    if (!LoadedPath.empty()) {
+        if (!Self->Vfs.ReadText(LoadedPath, BaseText)) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("loaded scene file '{}' can no longer be read; restore or reload it first", LoadedPath)
+            );
+        }
         Root = core::Json::Parse(BaseText).value_or(core::Json());
         if (!Root.IsObject()) {
             return core::Fail(
@@ -249,25 +241,29 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
         Self->WatchedSceneLogicalPath.clear();
     }
     Self->LastLoadedSceneText.clear();
-    Self->SceneEdits.Clear();
-    Self->Extractor.MotionHistory.Clear();
-    Self->Latch.Reset();
-    Self->Stepper.Reset();
-    Self->Pacer.Reset();
-    Self->Recording.StartPending = true;
-    Self->SceneStarted = false;
-    Self->ReleaseAssetsAfterNextFrame = true;
     Self->ActiveWorld.Clear();
-    Self->Physics.ResetSimulationState();
-    Self->Animation.ResetState();
-    if (auto* const Instances = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
-        particles::ParticleSimulation::Clear(*Instances);
-    }
-    // A player of the world just cleared may still wait here (nobody pressed Play).
-    Self->ActiveWorld.SetResource(gameplay::JoinedPlayers{});
+    Self->ResetAfterWorldReplacement();
     Self->ActiveWorld.SetSceneName(NewSceneName);
     Self->ActiveWorld.SetRequiredGameModule({});
     Self->SceneGameModuleMismatch = false;
+}
+
+void Runtime::Impl::ResetAfterWorldReplacement() {
+    Physics.ResetSimulationState();
+    Animation.ResetState();
+    if (auto* const Instances = ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+        particles::ParticleSimulation::Clear(*Instances);
+    }
+    // A player of the world just replaced may still wait here (nobody pressed Play).
+    ActiveWorld.SetResource(gameplay::JoinedPlayers{});
+    SceneEdits.Clear();
+    Extractor.MotionHistory.Clear();
+    Latch.Reset();
+    Stepper.Reset();
+    Pacer.Reset();
+    Recording.StartPending = true;
+    SceneStarted = false;
+    ReleaseAssetsAfterNextFrame = true;
 }
 
 void Runtime::WatchShaderSources() {

@@ -212,6 +212,10 @@ struct Runtime::Impl {
     };
     ReplayState Replay;
     bool Initialized = false;
+
+    // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before (simulation
+    // caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of that.
+    void ResetAfterWorldReplacement();
 };
 
 // Watches one file for hot reload. A file that cannot be watched is logged and stays unwatched: hot reload is a

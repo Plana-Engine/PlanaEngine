@@ -8,7 +8,11 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/World.h"
 
 // Agent tools refuse a request the tool schema lets through, and name why.
 
@@ -123,6 +127,25 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             ErrorMessage(Call("entity_patch", {{"uuid", Uuid}, {"remove_components", {"NoSuchComponent"}}})) ==
             "unknown component type 'NoSuchComponent'"
         );
+    }
+
+    SECTION("entity_patch refuses removing engine state before it changes anything") {
+        const std::string Uuid = "5c1d2e3f-4a5b-4c6d-8e7f-0123456789ab";
+        REQUIRE(Call("entity_spawn", {{"name", "Probe"}, {"uuid", Uuid}}).Contains("result"));
+        const core::Json EditsBefore = Engine.GetSceneEdits().Inspect();
+        CHECK(
+            ErrorMessage(Call(
+                "entity_patch",
+                {{"uuid", Uuid}, {"set_name", "Renamed"}, {"remove_components", {"RigidBodyRuntime"}}}
+            )) == "RigidBodyRuntime is engine state only its module adds or removes"
+        );
+        core::Uuid ProbeUuid;
+        REQUIRE(core::Uuid::TryParse(Uuid, ProbeUuid));
+        const world::World& World = Engine.GetWorld();
+        const auto* Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(ProbeUuid));
+        REQUIRE(Name != nullptr);
+        CHECK(Name->Name == "Probe");
+        CHECK(Engine.GetSceneEdits().Inspect() == EditsBefore);
     }
 
     SECTION("Debug draw, subsystem inspect and play speed") {
