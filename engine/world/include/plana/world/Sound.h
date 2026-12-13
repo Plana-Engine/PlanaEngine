@@ -23,6 +23,19 @@ struct SoundPlayRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A sound that belongs to a place (a humming fridge, a dripping pipe): played at its entity for as long as it has this
+// component, and only while the listener is within its cue's max distance (so a far-off loop holds no voice). Looping
+// plays the cue over and over without a gap; otherwise it plays once after a random wait of
+// MinIntervalSec..MaxIntervalSec, again and again.
+struct AmbientSoundComponent {
+    core::SoundCuePath Cue;
+    bool Looping = true;
+    f32 MinIntervalSec = 5.0f;
+    f32 MaxIntervalSec = 15.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // A room's reverb: while the active camera is inside the box (HalfExtentsM around the entity, in its axes and scaled
 // by its scale, so one prefab fits rooms of any size), sound
 // effects ring with a tail falling 60 dB in DecaySec, played WetDb under the dry sound. Where boxes overlap, the

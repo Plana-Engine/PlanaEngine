@@ -444,6 +444,15 @@ bool AudioEngine::SetStreamThroughEffects(AudioStreamHandle Stream) {
     return ma_node_attach_output_bus(Last, 0, Self->OutputOf(*Found), 0) == MA_SUCCESS;
 }
 
+bool AudioEngine::SetStreamLooping(AudioStreamHandle Stream, bool Looping) {
+    StreamState* const Found = Self->Find(Stream);
+    if (Found == nullptr) {
+        return false;
+    }
+    ma_sound_set_looping(&Found->Sound, Looping ? MA_TRUE : MA_FALSE);
+    return true;
+}
+
 void AudioEngine::SetEffectsReverb(f32 DecaySec, f32 WetGain) {
     if (Self->Room != nullptr) {
         Self->Room->SetParams(DecaySec, WetGain);
@@ -678,6 +687,7 @@ core::Json AudioEngine::Inspect() const {
             {"pan", ma_sound_get_pan(&Entry->Sound)},
             {"low_pass_hz", Entry->LowPassCutoffHz},
             {"through_effects", Entry->ToEffects},
+            {"looping", ma_sound_is_looping(&Entry->Sound) == MA_TRUE},
         });
     }
     return core::Json{

@@ -239,3 +239,58 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     CHECK(OnlyStream(Engine)["through_effects"] == true);
     Engine.Shutdown();
 }
+
+TEST_CASE(
+    "An ambient sound loops at its entity while it has the component, or plays once every interval",
+    "[runtime][audio]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    // A one-second hum, looping.
+    const world::EntityId Fridge = World.Spawn("Fridge");
+    World.AddOrReplace<world::TransformComponent>(Fridge);
+    World.AddOrReplace<world::AmbientSoundComponent>(Fridge).Cue = core::SoundCuePath(Hum);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    CHECK(OnlyStream(Engine)["looping"] == true);
+    // Past the end of the hum it still plays.
+    REQUIRE(Engine.StepFrames(90) == 90ULL);
+    CHECK(OnlyStream(Engine)["playing"] == true);
+    // A camera beyond the cue's 30 m stops the loop, and coming back starts it again.
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera).Position = {0.0, 0.0, 40.0};
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    World.TryGet<world::TransformComponent>(Camera)->Position = {0.0, 0.0, 10.0};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    REQUIRE(World.Despawn(Camera));
+    REQUIRE(World.Remove<world::AmbientSoundComponent>(Fridge));
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+
+    // A blip every half second: none before the first wait is over, one right after.
+    const world::EntityId Pipe = World.Spawn("Pipe");
+    World.AddOrReplace<world::TransformComponent>(Pipe);
+    World.AddOrReplace<world::AmbientSoundComponent>(Pipe) = world::AmbientSoundComponent{
+        .Cue = core::SoundCuePath(Blip),
+        .Looping = false,
+        .MinIntervalSec = 0.5f,
+        .MaxIntervalSec = 0.5f,
+    };
+    REQUIRE(Engine.StepFrames(29) == 29ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    CHECK(OnlyStream(Engine)["looping"] == false);
+    // The blip ends, and the next one comes half a second after the first.
+    REQUIRE(Engine.StepFrames(20) == 20ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    REQUIRE(Engine.StepFrames(10) == 10ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    Engine.Shutdown();
+}

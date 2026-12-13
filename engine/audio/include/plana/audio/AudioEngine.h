@@ -92,6 +92,8 @@ public:
     // Plays the stream through the effects bus, which adds the room reverb (SetEffectsReverb): sound effects, not
     // music. Inspect lists through_effects.
     [[nodiscard]] bool SetStreamThroughEffects(AudioStreamHandle Stream);
+    // Plays the stream over and over from its start when it reaches its end (it never IsAtEnd).
+    [[nodiscard]] bool SetStreamLooping(AudioStreamHandle Stream, bool Looping);
     // The effects bus's reverb: a tail falling 60 dB in DecaySec, played at WetGain next to the dry sound (0 = none,
     // the starting value). Takes effect on the next ReadFrames.
     void SetEffectsReverb(f32 DecaySec, f32 WetGain);

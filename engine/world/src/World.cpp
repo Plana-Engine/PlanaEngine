@@ -48,6 +48,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TimelineComponent>();
     RegisterComponent<FootstepSoundComponent>();
     RegisterComponent<ReverbZoneComponent>();
+    RegisterComponent<AmbientSoundComponent>();
     RegisterComponent<TimelineRuntimeComponent>();
     RegisterComponent<ReflectionProbeComponent>();
     RegisterComponent<PrefabComponent>();
