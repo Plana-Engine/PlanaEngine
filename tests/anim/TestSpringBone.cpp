@@ -1573,7 +1573,7 @@ TEST_CASE(
     CHECK(Params.Substeps == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.33f));
 
-    // 2. Agent JSON-RPC tuning_patch / subsystem_inspect tuning go through Runtime::PatchTuning and the world's
+    // 2. Agent JSON-RPC tuning_patch / world_query include_resources go through Runtime::PatchTuning and the world's
     // tunings.
     agent::AgentDispatcher Dispatcher(Engine);
     const u64 RevisionBeforePatch = Revision();
@@ -1601,12 +1601,13 @@ TEST_CASE(
     const core::Json GetResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "subsystem_inspect"},
-        {"params", {{"subsystem", "tuning"}}},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(GetResponse.Contains("result"));
     CHECK(
-        core::ToCompactJsonText(GetResponse["result"]["spring_bone"]).find("wind_gust_strength") != std::string::npos
+        core::ToCompactJsonText(GetResponse["result"]["resources"]["spring_bone"]).find("wind_gust_strength") !=
+        std::string::npos
     );
 
     // Animation reports the revision its last tick ran with.

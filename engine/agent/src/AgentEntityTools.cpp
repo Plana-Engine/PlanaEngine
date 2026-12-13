@@ -145,6 +145,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     const std::string UuidFilter = Reader.ReadString("uuid");
     const bool IncludeComponents = Reader.ReadBool("include_components", true);
     const bool IncludeSchemas = Reader.ReadBool("include_schemas", false);
+    const bool IncludeResources = Reader.ReadBool("include_resources", false);
     const auto Limit = static_cast<usize>(Reader.ReadU64("limit", 10000));
     const auto Offset = static_cast<usize>(Reader.ReadU64("offset", 0));
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -220,6 +221,18 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
         {"entities", std::move(MatchedEntities)},
     };
 
+    if (IncludeResources) {
+        // Tunings by the name tuning_patch takes, game resources by their type name, each its fields as JSON.
+        core::Json Resources = core::Json::MakeObject();
+        for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
+            Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name);
+        }
+        for (const auto& [Name, Fields] : WorldRef.SerializeGameResources().Members()) {
+            Resources[Name] = Fields;
+        }
+        Response["resources"] = std::move(Resources);
+    }
+
     if (IncludeSchemas) {
         core::Json Schemas = core::Json::MakeObject();
         for (const core::TypeDescriptor* Description : WorldRef.GetRegisteredComponents()) {
@@ -258,6 +271,12 @@ core::Result<core::Json> AgentDispatcher::HandleSubsystemInspect(const core::Jso
     }
     if (core::Json Response; TargetRuntime.InspectSubsystem(Target, Response)) {
         return Response;
+    }
+    if (Target == "tuning") {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "tuning values are World resources: read them with world_query {\"include_resources\": true}"
+        );
     }
 
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown subsystem '{}'", Target));

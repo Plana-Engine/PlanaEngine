@@ -11,14 +11,13 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
-#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 17> SubsystemNames = {
+constexpr std::array<std::string_view, 16> SubsystemNames = {
     "world",
     "render",
     "rhi",
@@ -26,7 +25,6 @@ constexpr std::array<std::string_view, 17> SubsystemNames = {
     "jobs",
     "vfs",
     "watcher",
-    "tuning",
     "asset",
     "physics",
     "anim",
@@ -104,8 +102,6 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
         OutResult = Self->Vfs.Inspect();
     } else if (Name == "watcher") {
         OutResult = Self->Watcher.Inspect();
-    } else if (Name == "tuning") {
-        OutResult = world::InspectTunings(Self->ActiveWorld);
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
     } else if (Name == "physics") {
@@ -125,7 +121,6 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
             {"state", core::Json::MakeObject()},
-            {"resources", Self->ActiveWorld.SerializeGameResources()},
         };
         if (Module != nullptr && Self->Initialized) {
             OutResult["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));

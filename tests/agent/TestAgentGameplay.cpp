@@ -43,17 +43,17 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         REQUIRE(Response.Contains("result"));
     }
 
-    // 2. Every tuning domain (subsystem_inspect tuning), tuning_patch + transactional rollback.
+    // 2. Every tuning domain (world_query include_resources), tuning_patch + transactional rollback.
     const core::Json AllTuning = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "subsystem_inspect"},
-        {"params", {{"subsystem", "tuning"}}},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"].Contains("animation"));
-    CHECK(AllTuning["result"].Contains("surface_materials"));
-    CHECK(AllTuning["result"].Contains("input_bindings"));
+    CHECK(AllTuning["result"]["resources"].Contains("animation"));
+    CHECK(AllTuning["result"]["resources"].Contains("surface_materials"));
+    CHECK(AllTuning["result"]["resources"].Contains("input_bindings"));
 
     const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
