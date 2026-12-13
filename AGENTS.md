@@ -12,6 +12,7 @@ Every rule below applies these; when a change or a new rule is unclear, decide b
 
 - **No Path to a Mistake** (`no-path-to-mistake`): Leave no way to do a job wrongly.
   Remove the shortcut, alias or second way instead of documenting which one to avoid.
+  Bug fixes too: no exception for one function, scene or test and no hidden condition; fix the cause in the structure, and when that seems impossible, explain why and get the user's OK first.
 - **Force the Correct Implementation** (`force-correct`): Pick the highest rung that fits: a structure where the wrong code cannot be written > a compile error > a static check or test > a line in the docs.
 - **Clear to a New Agent** (`clear-to-new-agent`): Code quality and consistency come first.
   Write so an agent with no history understands it at once: one way per job, the existing pattern over a new one, names that say what a thing is.
@@ -104,7 +105,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **ECS State Placement** (`ecs-state-placement`): Per-entity data -> component (plain value struct); game-wide state that belongs to no entity -> a game resource (`world::GameResource`, declared in the system's view), never `IGameModule` members; shared balance -> `Tuning` (one set for the whole game: a world tuning resource, `world::TuningResource`, only read by systems); SDK handles/caches -> private tables of an engine service, keyed by `EntityId`, pruned by query each tick (no despawn hooks); what other modules read per entity -> a `*RuntimeComponent`, never a subsystem lookup.
   State a later tick reads back lives on the entity: what an engine system computes in its owner's `*RuntimeComponent` (rule `write-owner`), the game's in a field of its own component (large state: a `MarkRuntimeOnly()` component); engine services (`world::EngineService`) hold only caches whose loss never changes results.
   Link entities with `world::EntityRef`, never a bare `EntityId` or a name.
-  Details, `FieldFlags` and field ranges: ARCHITECTURE 3.3.
+  Why: ARCHITECTURE 3.3.
   Checked part: any `EntityId` (member, container, optional) in a `*Component` struct (`cmake/CheckArchitecture.cmake`), structural changes in `Each` (assert), cache-reset tests (anim, physics).
 - **One Axis Convention (Cameras Included)** (`axis-convention`): Right-handed, `+Y` up, meters; every entity (cameras and lights included) faces local `-Z` with local `+X` as its right (Bevy and Godot use the same).
   Code names directions with `core::Axis::Forward` / `Right` / `Up`, `TransformComponent::GetForward()` and the `core::YawForward` family, never with axis literals.
@@ -113,12 +114,12 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Checked part: axis unit tests (`tests/core/TestAxisConvention.cpp`); scenes older than schema 5 are turned by `scripts/migrate_scenes.py`.
 - **`Inspect()` & Clean Protocol Streams** (`inspect-and-clean-streams`): Major subsystems expose `core::Json Inspect() const` for the CLI and `plana::agent`.
   When JSON or MCP owns `stdout` (`--mcp`, `--inspect`, `--rpc`), call `core::Logger::SetConsoleEnabled(false)` before subsystem init.
-- **Names Tools Cannot Pick** (`names`): Type suffixes have fixed meanings: `Config` = given at creation, fixed; `Params` = tuning profile values (hot reload, `tuning_patch`; `Gpu*Params` = shader constants); `Settings` = per-frame values the renderer or debug draw reads; `Description` = resource creation or binary record; `Options` = input of one call or command line; `State` = mutable runtime state; `Info` = read-only query result; `Request` = one-shot command sent with `World::SendRequest`; `Message` = event written with `World::WriteMessage`; `Resource` = game resource (`world::GameResource`).
-  Undo = reverting person or agent edits (`agent::AgentUndoJournal`; from M21 the `UndoStack` of `EditorCommand`s, never a bare `Command`), Rewind = moving the simulation back to an earlier tick, Replay = playing recorded input again; ECS structural changes are `world::Commands`.
+- **Names Tools Cannot Pick** (`names`): Type suffixes have fixed meanings: `Config` = given at creation, fixed; `Params` = tuning values (a tuning resource, `tuning_patch`; `Gpu*Params` = shader constants); `Settings` = per-frame values the renderer or debug draw reads; `Description` = resource creation or binary record; `Options` = input of one call or command line; `State` = mutable runtime state; `Info` = read-only query result; `Request` = one-shot command sent with `World::SendRequest`; `Message` = event written with `World::WriteMessage`; `Resource` = game resource (`world::GameResource`).
+  Undo = reverting person or agent edits (`agent::AgentUndoJournal`; from M21 the planned `UndoStack`; never a bare `Command`), Rewind = moving the simulation back to an earlier tick, Replay = playing recorded input again; ECS structural changes are `world::Commands`.
   Namespaces and directories are `lower_case` and match the CMake target.
   A constructor parameter that would shadow a member takes the `In` prefix (`Skeleton(InSkeleton)`); narrowing conversions are written as `static_cast`; angular velocities stay `f32`.
   Checked part: case, `Plana`/`plana_` prefixes, abbreviations (`BANNED_ABBREVIATIONS` in `cmake/CheckStyle.cmake`, `scripts/check_python_names.py`), unit suffixes on reflected fields (`tests/core/TestUnitSuffixes.cpp`), `core::Degrees`/`core::Radians` angles, fixed-width integers (`i32`, `u8`, `usize`; clang-tidy `custom-fixed-width-integers`), suffix synonyms (`cmake/CheckArchitecture.cmake`), `-Wshadow`/`-Wconversion`; each failure names the replacement.
-- **Names Are StringIds** (`string-ids`): A name that code compares or looks up (input actions, tuning profiles, animation states, systems, component, request and message types) is a `core::StringId`: `"jump"_id` in code, `core::StringId::FromText` for names read from data.
+- **Names Are StringIds** (`string-ids`): A name that code compares or looks up (input actions, tuning names, animation states, systems, component, request and message types) is a `core::StringId`: `"jump"_id` in code, `core::StringId::FromText` for names read from data.
   A content path kept in a component, request or tuning value is the `core::AssetPath` of its kind (`core::MeshPath`, `core::PrefabPath`); other paths, log lines and text shown on screen stay `std::string`; a closed set of names the engine knows is an enum.
   Checked part: a `std::string` never converts to a `StringId` or an `AssetPath`, nor a path of one kind to another (compile error); a path read from data names its content root (`core::CheckAssetPathForm`).
 - **Local-Only Content** (`local-only-content`): Assets whose license forbids redistribution and everything derived from them live only in gitignored paths (`content/local/<kind>/<asset>/`, `content/cooked/`, `build/`, `downloads/`, `scratch/`); never commit, upload or reference them from committed files.
@@ -159,7 +160,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Headless Builds** (`headless-builds`): Every subsystem compiles and passes tests with both `PLANA_HEADLESS_ONLY=ON` and `OFF`.
   **Checked:** CI builds and tests `headless-*` and `windows-*` presets.
-- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s: a call that can fail for more than one reason returns `core::Result<T>`, a lookup with one way to fail returns `bool`, `std::optional` or `nullptr`; `try` only wraps a call that throws by design; JSON is `core::Json`.
+- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s: a call that can fail for more than one reason returns `core::Result<T>` (a failure is made only with `core::Fail`), a lookup with one way to fail returns `bool`, `std::optional` or `nullptr`; `try` only wraps a call that throws by design; JSON is `core::Json`.
   Details: ARCHITECTURE 3.1.
   **Checked:** `cmake/CheckArchitecture.cmake` (`throw`/`try` allowlist, `OutError` parameters, nlohmann/json outside `engine/core/src`).
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
@@ -167,7 +168,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`; change both in one commit; a new config file joins the audit).
   Values that differ per kind of entity are component fields, kept in its prefab, never a tuning domain or a named profile.
   Details: ARCHITECTURE 3.3 (`world::TuningResource`).
-  **Checked:** CTest static config audit.
+  **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
   Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch, and a `switch` over an engine enum lists every enumerator with no `default:`.
   C++ writes JSON with `core::ToCanonicalJsonText` (never `dump(2)`), one-line wire messages (JSON-RPC, MCP, ACP) with `core::ToCompactJsonText`.
