@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <unordered_map>
 #include <utility>
 
@@ -250,6 +251,13 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
     const world::FixedTime& Time = TargetWorld.GetResource<world::FixedTime>();
     const f32 TickSec = static_cast<f32>(Time.DeltaSec);
     const std::vector<ParticleBurstRequest> Bursts = TargetWorld.TakeRequests<ParticleBurstRequest>();
+    // Once effects still playing after this tick, per effect file, for max_instances.
+    struct PlayingOnce {
+        world::EntityId Entity;
+        core::Uuid Id;
+        f32 PlayedSec = 0.0f;
+    };
+    std::map<const ParticleEffectDescription*, std::vector<PlayingOnce>> Playing;
     TargetWorld.Each<world::GlobalTransformComponent, ParticleEffectComponent, ParticleEffectRuntimeComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
@@ -286,10 +294,32 @@ void ParticleSimulation::Step(ParticleStepWorld TargetWorld) {
             // A Once effect whose file is missing or invalid (logged by the library) ends at once.
             if ((Instance.Source == nullptr) || (Runtime.PlayedSec >= GetOnceEmissionEndSec(Instance))) {
                 TargetWorld.GetCommands().Despawn(Entity);
+            } else {
+                Playing[Instance.Source.get()].push_back({.Entity = Entity, .Id = Id, .PlayedSec = Runtime.PlayedSec});
             }
             Runtime.PlayedSec += TickSec;
         }
     );
+    // Over max_instances, the oldest Once effects end (their particles finish).
+    for (auto& [Effect, Entries] : Playing) {
+        if (Entries.size() <= Effect->MaxInstances) {
+            continue;
+        }
+        std::ranges::sort(Entries, [](const PlayingOnce& Left, const PlayingOnce& Right) {
+            return Left.PlayedSec != Right.PlayedSec ? Left.PlayedSec > Right.PlayedSec : Left.Id < Right.Id;
+        });
+        for (usize Index = 0; Index < Entries.size() - Effect->MaxInstances; ++Index) {
+            TargetWorld.GetCommands().Despawn(Entries[Index].Entity);
+        }
+        if (OverfullEffects.insert(Effect->Path).second) {
+            PLANA_LOG_WARN(
+                World,
+                "{}: more than max_instances {} Once effects at a time; the oldest end early",
+                Effect->Path,
+                Effect->MaxInstances
+            );
+        }
+    }
 }
 
 void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec) {

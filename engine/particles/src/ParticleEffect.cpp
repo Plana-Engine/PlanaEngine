@@ -530,6 +530,14 @@ core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Ro
     if (Require(Object, "emitters")) {
         Object.ReadArray("emitters", Effect.Emitters, ReadEmitter);
     }
+    Object.Read("max_instances", Effect.MaxInstances);
+    if (!Object.HasError() && Effect.MaxInstances == 0u) {
+        Object.Fail("max_instances", "expected >= 1");
+    }
+    Object.Read("cull_distance_m", Effect.CullDistanceM);
+    if (!Object.HasError() && !(Effect.CullDistanceM > 0.0f)) {
+        Object.Fail("cull_distance_m", "expected > 0");
+    }
     if (!Object.HasError() && Effect.Emitters.empty()) {
         Object.Fail("emitters", "expected a list of at least one emitter");
     }
