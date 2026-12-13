@@ -9,48 +9,22 @@
       "components": {
         "Collider": {
           "enabled": true,
-          "half_extents": [
-            0.5,
-            0.5,
-            0.5
-          ],
-          "local_offset": [
-            0.0,
-            0.0,
-            0.0
-          ],
+          "half_extents": [0.5, 0.5, 0.5],
+          "local_offset": [0.0, 0.0, 0.0],
           "shape": "Box",
           "surface": "Wood"
         },
-        "Transform": {
-          "position": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
-        },
         "MaterialOverride": {
-          "tint_color": [
-            0.36,
-            0.25,
-            0.17,
-            1.0
-          ]
+          "tint_color": [0.36, 0.25, 0.17, 1.0]
         },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }

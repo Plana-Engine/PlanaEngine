@@ -13,9 +13,12 @@ middle); the access card lies in the office and opens the kitchen; the kitchen's
 dock. Entity uuids are derived from entity names, so running the script again keeps them.
 """
 
-import json
 import os
+import sys
 import uuid
+
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from format_json import write_canonical  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 GAME_CONTENT = os.path.join(ROOT, "games", "horror_sample", "content")
@@ -523,9 +526,7 @@ def make_scene():
 
 def write_json(path, document):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as output:
-        json.dump(document, output, ensure_ascii=False, indent=2)
-        output.write("\n")
+    write_canonical(path, document)
 
 
 def make_character_prefab():

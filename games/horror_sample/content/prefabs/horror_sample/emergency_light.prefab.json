@@ -9,31 +9,14 @@
       "components": {
         "PointLight": {
           "cast_shadows": false,
-          "color": [
-            1.0,
-            0.42,
-            0.3
-          ],
+          "color": [1.0, 0.42, 0.3],
           "intensity_lm": 150.0,
           "range_m": 7.0
         },
         "Transform": {
-          "position": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     }
