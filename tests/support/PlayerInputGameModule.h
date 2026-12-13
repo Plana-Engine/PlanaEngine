@@ -11,7 +11,7 @@ namespace plana::test {
 
 // A game module with only the usual player controls (gameplay::ApplyPlayerCharacterInput), for tests that play an
 // engine scene (humanoid_showcase) with input frames: without a game, nothing writes a character's inputs. Like a game,
-// it gives the joining player a character: the scene's first one with PlayerCharacterControl, placed in the scene.
+// it gives the joining player a character: the scene's first one with a CharacterMoveInput, placed in the scene.
 class PlayerInputGameModule final : public gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
@@ -38,11 +38,11 @@ public:
 
 private:
     using TakeCharacterWorld = gameplay::
-        GameWorld<world::Reads<gameplay::PlayerCharacterControlComponent>, world::Writes<gameplay::PlayerComponent>>;
+        GameWorld<world::Reads<physics::CharacterMoveInputComponent>, world::Writes<gameplay::PlayerComponent>>;
 
     static void TakeSceneCharacter(TakeCharacterWorld& World, gameplay::PlayerComponent& Player) {
-        World.Each<gameplay::PlayerCharacterControlComponent>(
-            [&](world::EntityId Character, const gameplay::PlayerCharacterControlComponent& /*Control*/) {
+        World.Each<physics::CharacterMoveInputComponent>(
+            [&](world::EntityId Character, const physics::CharacterMoveInputComponent& /*MoveInput*/) {
                 if (!World.Resolve(Player.Controlled).IsValid()) {
                     Player.Controlled = World.MakeRef(Character);
                 }

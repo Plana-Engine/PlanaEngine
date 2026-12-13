@@ -172,6 +172,9 @@ struct Runtime::Impl {
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
+        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does not
+        // hold it.
+        core::StringId StartGameState;
         // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
         // loading.
         core::Json StartInstanceEdits;
@@ -183,7 +186,7 @@ struct Runtime::Impl {
         u64 HotReloadEvents = 0;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
         // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick it
-        // came before: {"tick", "domain", "patch" (and "profile") or "replace"}. A replay makes them again.
+        // came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
         core::Json TuningChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };

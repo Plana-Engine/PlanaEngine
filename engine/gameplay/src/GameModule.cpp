@@ -133,7 +133,11 @@ core::Result<void> GameSystemRegistrar::AddErased(
         [Body = std::move(Run), Condition, RunsWhenPaused, InGameState](world::SystemContext& RunContext) {
             const world::World& Target = *RunContext.TargetWorld;
             const auto* const Time = Target.TryGetResource<world::FixedTime>();
-            if (Time == nullptr || (Time->IsPaused() && !RunsWhenPaused)) {
+            if (Time == nullptr) {
+                return;
+            }
+            const bool RunsOnThisPause = RunsWhenPaused || (Time->PausedByGame && Condition.When == RunWhen::InState);
+            if (Time->IsPaused() && !RunsOnThisPause) {
                 return;
             }
             if (InGameState) {

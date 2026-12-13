@@ -2,10 +2,16 @@
   "flat_only": true,
   "player_components": {
     "AnimationGraphPlayer": {
-      "profile": "motion_matching_o3de"
+      "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
     },
     "CharacterController": {
-      "tuning_profile": "motion_matching_o3de_follow"
+      "face_before_accelerating": true,
+      "ground_acceleration_mps2": 5.0,
+      "ground_deceleration_mps2": 5.0,
+      "ground_turn_friction_per_sec": 3.0,
+      "jump_takeoff_delay_sec": 0.13,
+      "turn_speed_deg_per_sec": 270.0,
+      "turn_follows_animation_blend": 1.0
     }
   },
   "title": "100STYLE motion matching, capsule follows the animation's turn"

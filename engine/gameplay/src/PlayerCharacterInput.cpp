@@ -9,31 +9,6 @@
 
 namespace plana::gameplay {
 
-const core::TypeDescriptor& PlayerCharacterControlComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<PlayerCharacterControlComponent>(
-            "PlayerCharacterControl",
-            "The local player steers this character on foot (walk, sprint, crouch, jump) at these speeds."
-        )
-            .Requires<physics::CharacterMoveInputComponent>()
-            .MarkRootOnly()
-            .Field("WalkSpeedMps", &PlayerCharacterControlComponent::WalkSpeedMps)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field("SprintSpeedMps", &PlayerCharacterControlComponent::SprintSpeedMps)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field("CrouchSpeedMps", &PlayerCharacterControlComponent::CrouchSpeedMps)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Build();
-    return Descriptor;
-}
-
-void RegisterPlayerCharacterControlComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterComponent<PlayerCharacterControlComponent>();
-}
-
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     // Character -> look yaw of the rig that follows it (the rigs' state from the last tick's gameplay.camera_rig).
     std::vector<std::pair<world::EntityId, core::Radians>> LookYaws;
@@ -54,8 +29,7 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
         const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
         auto* const MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
-        const auto* const Control = World.TryGet<PlayerCharacterControlComponent>(Entity);
-        if (Character == nullptr || MoveIntent == nullptr || Control == nullptr || !Character->Enabled) {
+        if (Character == nullptr || MoveIntent == nullptr || !Character->Enabled) {
             return;
         }
         const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
@@ -70,11 +44,11 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         // The capsule in use is last tick's (physics switches it after this system).
         const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
         if (CharacterRun != nullptr && CharacterRun->UsingCrouchShape) {
-            MoveIntent->MoveSpeedMps = Control->CrouchSpeedMps;
+            MoveIntent->MoveSpeedMps = Character->CrouchSpeedMps;
         } else if (Input.IsActionDown("sprint"_id)) {
-            MoveIntent->MoveSpeedMps = Control->SprintSpeedMps;
+            MoveIntent->MoveSpeedMps = Character->SprintSpeedMps;
         } else {
-            MoveIntent->MoveSpeedMps = Control->WalkSpeedMps;
+            MoveIntent->MoveSpeedMps = Character->WalkSpeedMps;
         }
         if (Input.WasActionPressed("jump"_id)) {
             World.SendRequest(physics::CharacterJumpRequest{.Target = World.MakeRef(Entity)});

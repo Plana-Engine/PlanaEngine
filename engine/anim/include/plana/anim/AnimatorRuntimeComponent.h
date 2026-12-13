@@ -71,8 +71,9 @@ struct AnimatorRuntimeComponent {
     // Index in the state's MovingClips playing since the state started, or -1 for its normal clip.
     i32 StateMovingClip = -1;
     // Landing clip playing since touchdown: its time, and which (-1 = the standing one, else MovingLandClips index);
-    // LandingTimeSec < 0 = none.
+    // LandingTimeSec < 0 = none. LandingStateKey: the state it belongs to (GraphStateKey).
     f32 LandingTimeSec = -1.0f;
+    std::string LandingStateKey;
     i32 LandingMovingClip = -1;
     std::string ActiveUpperBodyAction;
 
@@ -96,7 +97,7 @@ struct AnimatorRuntimeComponent {
     // Grounded state, when the graph profile enables motion matching (MotionMatching.h).
     LocomotionTrajectoryState Trajectory;
     MotionMatchingState MotionMatching;
-    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraphProfile
+    // Eased weights of the 2D blend space's clips, and the first of the two lags they follow (AnimationGraph
     // BlendWeightHalfLifeSec). Empty until the first Grounded pose.
     std::vector<f32> BlendWeights;
     std::vector<f32> BlendWeightsLeading;
@@ -105,7 +106,7 @@ struct AnimatorRuntimeComponent {
     bool RagdollDriven = false;
 
     // Root motion of the last tick's pose, read by runtime.root_motion_handoff before physics; anim.prepare starts it
-    // again from zero every tick.
+    // again from zero on every tick that moves (a paused tick or a frame without one keeps it).
     RootMotionDelta PendingRootMotion{};
 
     // Simulated time skipped by distance-based update throttling, applied on the next evaluated tick.

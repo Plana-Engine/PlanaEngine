@@ -28,7 +28,11 @@ namespace plana::runtime {
 namespace {
 
 using RootMotionHandoffWorld = world::SystemWorld<
-    world::Reads<anim::AnimatorComponent, anim::AnimatorRuntimeComponent, physics::CharacterControllerComponent>,
+    world::Reads<
+        anim::AnimatorComponent,
+        anim::AnimatorRuntimeComponent,
+        physics::CharacterControllerComponent,
+        world::FixedTime>,
     world::Writes<world::TransformComponent>,
     world::Sends<physics::CharacterAnimationTurnRequest, physics::CharacterRootMotionRequest>>;
 
@@ -162,8 +166,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld, const physics::
             const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * Intent;
             Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
         }
-        Input.LocalMoveLimits =
-            physics::GroundMoveLimitsOf(Physics.GetCharacterTuning().GetProfile(Character.TuningProfile));
+        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
         const BodyPosture Body = DecideBodyPosture(ActiveWorld, Physics, Entity, Transform, &CharacterRun);
         Input.Posture = Body.Posture;
@@ -250,11 +253,6 @@ void SolveFootPlacement(
             const auto* Animator = ActiveWorld.TryGet<anim::AnimatorComponent>(Entity);
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
             if (Animator == nullptr || Run == nullptr) {
-                return;
-            }
-            // Zero dt (paused tick): keep last tick's foot targets. Re-probing from the already IK-adjusted pose
-            // would move the targets and the legs on every paused frame.
-            if (!(StepDeltaSec > 0.0f)) {
                 return;
             }
             // Planted only on the ground (as runtime decided this tick) and below the foot IK's top speed.
@@ -359,9 +357,7 @@ void SolveFootPlacement(
                 if (HitL || HitR) {
                     const f32 LowestFootDelta = std::min({0.0f, HitL ? LeftDeltaY : 0.0f, HitR ? RightDeltaY : 0.0f});
                     const f32 TargetPelvisOffset = std::clamp(LowestFootDelta / ScaleY, -Foot.MaxPelvisDropM, 0.0f);
-                    const f32 InterpAlpha = (StepDeltaSec > 0.0f)
-                        ? (1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec))
-                        : 0.0f;  // Zero dt (paused tick): hold, never snap to the target.
+                    const f32 InterpAlpha = 1.0f - std::exp(-Foot.PelvisInterpSpeed * StepDeltaSec);
                     FootRun.PelvisHeightOffsetM =
                         glm::mix(FootRun.PelvisHeightOffsetM, TargetPelvisOffset, InterpAlpha);
 
@@ -385,7 +381,7 @@ void SolveFootPlacement(
                 }
             } else {
                 const f32 BlendOutRate = Foot.BlendOutSpeed;
-                const f32 DecayAlpha = (StepDeltaSec > 0.0f) ? std::min(1.0f, StepDeltaSec * BlendOutRate) : 0.0f;
+                const f32 DecayAlpha = std::min(1.0f, StepDeltaSec * BlendOutRate);
                 FootRun.Weight = glm::mix(FootRun.Weight, 0.0f, DecayAlpha);
                 FootRun.PelvisHeightOffsetM = glm::mix(FootRun.PelvisHeightOffsetM, 0.0f, DecayAlpha);
                 if (FootRun.Weight < 1e-3f) {
@@ -398,6 +394,9 @@ void SolveFootPlacement(
 
 // runtime.root_motion_handoff
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
+    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
+        return;  // Nothing moves; anim.prepare keeps the motion for the next tick that does.
+    }
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent& Transform, const anim::AnimatorComponent& /*Animator*/) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
@@ -465,8 +464,12 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     }
 }
 
-// runtime.humanoid_post_physics
+// runtime.humanoid_post_physics. A paused tick steps no physics, so there is nothing new to hand over: a character
+// physics never stepped would read as in the air, and probing the feet again from the IK-adjusted pose would move them.
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
+    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
+        return;
+    }
     PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     WriteLocomotionInput(ActiveWorld, Physics);

@@ -94,10 +94,10 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Run.MotionMatching.OwnsTransition = false;
     }
     f32 HalfLifeSec = Animation.TransitionHalfLifeSec;
-    if (Run.TurnAround.OwnsTransition && Item.GraphProfile != nullptr) {
-        HalfLifeSec = Item.GraphProfile->TurnAround.BlendHalfLifeSec;
-    } else if (Run.ActiveState == LocomotionAnimationState::Jumping && Animation.TakeoffTransitionHalfLifeSec > 0.0f) {
-        HalfLifeSec = Animation.TakeoffTransitionHalfLifeSec;
+    if (Run.TurnAround.OwnsTransition && Item.Graph != nullptr) {
+        HalfLifeSec = Item.Graph->TurnAround.BlendHalfLifeSec;
+    } else if (Item.ActiveStateEnterHalfLifeSec > 0.0f) {
+        HalfLifeSec = Item.ActiveStateEnterHalfLifeSec;
     }
     HalfLifeSec = std::max(0.0f, HalfLifeSec);
     std::vector<f32>& JointHalfLifeSec = WorkerScratch().BoneMask;
@@ -142,7 +142,7 @@ void EvaluateAnimatedPose(
     f32 RootPreviousEvaluationTime = PreviousGlobalTime;
     f32 RootCurrentEvaluationTime = Run.CurrentTimeSec;
     bool RootLooping = Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping;
-    bool CheckStateOnFinish = false;
+    bool CheckActionFinish = false;
 
     State.LastBlendWeights2D.clear();
     State.LastBlendClips2D.clear();
@@ -171,7 +171,7 @@ void EvaluateAnimatedPose(
         if (Item.PlayerClip.Clip) {
             State.LastActiveClipPath = Item.PlayerClip.Clip->LogicalPath;
         }
-    } else if (Item.GraphProfile != nullptr) {
+    } else if (Item.Graph != nullptr) {
         SampleAnimationGraphPose(
             Item,
             SafeDeltaSec,
@@ -181,11 +181,11 @@ void EvaluateAnimatedPose(
             RootPreviousEvaluationTime,
             RootCurrentEvaluationTime,
             RootLooping,
-            CheckStateOnFinish
+            CheckActionFinish
         );
         BlendLandPose(Item, SafeDeltaSec);
     } else {
-        // No animation graph loaded: hold the bind pose (the missing profile is reported when resolving clips).
+        // No animation graph loaded: hold the bind pose (the library reported the missing file).
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
 
@@ -201,32 +201,20 @@ void EvaluateAnimatedPose(
         );
     }
 
-    // Transition out of non-looping AnimationGraph states (e.g. Rolling -> Grounded) when clip finishes.
-    if (CheckStateOnFinish && Item.ActiveStateClip.Clip && SafeDeltaSec > 0.0f) {
+    // A one-shot action whose clip has ended goes on to its on_finish state, or ends (the next tick plays what it
+    // leads to).
+    if (CheckActionFinish && Item.ActiveStateClip.Clip && SafeDeltaSec > 0.0f) {
         const f32 ClipDuration = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSec);
         if (ClipDuration > 1e-4f && Run.StateLocalTimeSec >= ClipDuration) {
-            const std::string FinishedName =
-                (Run.ActiveState == LocomotionAnimationState::CustomState && !Run.ActiveCustomStateName.empty())
-                ? Run.ActiveCustomStateName
-                : std::string(core::EnumName(Run.ActiveState));
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
                     .Source = {},
-                    .EventName = "StateFinished:" + FinishedName,
+                    .EventName = "StateFinished:" + Run.ActionStateName,
                     .NormalizedPhase = 1.0f,
                     .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
                 }
             );
-            // Only a one-shot action follows on_finish (the next tick plays what it leads to); a state the Animator
-            // keeps holds its last frame. "Grounded" and "Jumping" end the action: the posture comes from physics.
-            if (!Run.ActionStateName.empty() && Run.ActiveState == LocomotionAnimationState::CustomState &&
-                Run.ActiveCustomStateName == Run.ActionStateName) {
-                if (Item.ActiveStateOnFinish == "Grounded" || Item.ActiveStateOnFinish == "Jumping") {
-                    Run.ActionStateName.clear();
-                } else {
-                    Run.ActionStateName = Item.ActiveStateOnFinish;
-                }
-            }
+            Run.ActionStateName = Item.ActiveStateOnFinish;
         }
     }
 
@@ -318,13 +306,14 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.ActionRestart = false;
         Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
         Run.PendingInertialization = !Item.MeshRun->LocalPoses.empty();
-        const bool Landed = Run.ActiveState == LocomotionAnimationState::Jumping &&
+        const bool Landed = Run.ActiveState != LocomotionAnimationState::Grounded &&
             Run.TargetState == LocomotionAnimationState::Grounded;
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
             MatchPhaseToShownPose(Item, SafeDeltaSec);
         }
         Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandContactSec : -1.0f;
         Run.LandingMovingClip = Run.StateMovingClip;
+        Run.LandingStateKey = GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
         const f32 StartSec = StateStartSec(Item);
         Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, SafeDeltaSec);
         Run.ActiveState = Run.TargetState;
@@ -567,31 +556,9 @@ void RunFinishStage(EvaluationWorkItem& Item) {
     EvaluateMorphsAndExpressions(Item);
 }
 
-// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
-// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
-void ReportMissingGraphProfile(
-    const AnimationGraphStore& Graphs,
-    const AnimationGraphPlayerComponent* GraphPlayer,
-    world::EntityId Entity,
-    EntityAnimationCache& State
-) {
-    if (GraphPlayer == nullptr || Graphs.HasProfile(GraphPlayer->Profile)) {
-        State.ReportedMissingProfile.clear();
-        return;
-    }
-    if (State.ReportedMissingProfile == GraphPlayer->Profile) {
-        return;
-    }
-    State.ReportedMissingProfile = GraphPlayer->Profile;
-    PLANA_LOG_WARN(
-        Animation,
-        "Entity {}:{} asks for animation graph profile '{}', which is not loaded; {}",
-        Entity.Index,
-        Entity.Generation,
-        GraphPlayer->Profile,
-        Graphs.FindProfile(GraphPlayer->Profile) != nullptr ? "playing the default profile"
-                                                            : "holding the bind pose (no graph loaded)"
-    );
+std::string_view GraphStateKey(LocomotionAnimationState State, std::string_view CustomStateName) noexcept {
+    return State == LocomotionAnimationState::CustomState && !CustomStateName.empty() ? CustomStateName
+                                                                                      : core::EnumName(State);
 }
 
 void CacheHumanoidJointIndices(

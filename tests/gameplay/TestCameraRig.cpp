@@ -5,6 +5,8 @@
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
+#include "plana/gameplay/Player.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -98,4 +100,34 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(50.0f));
     CHECK(PitchOf() == Catch::Approx(30.0f));
+}
+
+TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][camera]") {
+    using namespace plana;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-camera-rig-paused-look")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Target = World.Spawn("RigTarget");
+    World.AddOrReplace<world::TransformComponent>(Target);
+    const world::EntityId Camera = World.Spawn("RigCamera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
+    World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("Player")) =
+        gameplay::PlayerComponent{.Slot = 1, .Controlled = World.MakeRef(Target)};
+    REQUIRE(Engine.StepFrame());
+    const auto LookAndStep = [&] {
+        platform::ResolvedInputActions Look{};
+        Look.LookDelta = core::Vec2{10.0f, 0.0f};
+        REQUIRE(Engine.SubmitPlayerInput(1u, Look));
+        REQUIRE(Engine.StepFrame());
+        return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->OrbitYawDeg.Value;
+    };
+
+    const f32 StartYawDeg = World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->OrbitYawDeg.Value;
+    Engine.SetSimulationPaused(true);
+    CHECK(LookAndStep() == StartYawDeg);
+    Engine.SetSimulationPaused(false);
+    CHECK(LookAndStep() < StartYawDeg);
 }

@@ -36,7 +36,11 @@ class MigrateScenesTest(unittest.TestCase):
         scene = {"entities": [{"components": {"Animator": {"mode": "LocomotionBlend", "idle_clip_path": "x"}}}]}
         for step in migrate_scenes.STEPS:
             step(scene)
-        self.assertEqual(scene["entities"][0]["components"], {"AnimationGraphPlayer": {}, "Animator": {}})
+        blend_space = "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        self.assertEqual(
+            scene["entities"][0]["components"],
+            {"AnimationGraphPlayer": {"graph": blend_space}, "Animator": {}},
+        )
 
     def test_camera_rigs_drop_their_tuning_profile(self):
         rigs = {"FirstPersonCamera": {"tuning_profile": "first_person"}, "ThirdPersonCamera": {"tuning_profile": "x"}}
@@ -340,7 +344,7 @@ class MigrateScenesTest(unittest.TestCase):
         scene = {
             "schema_version": 5,
             "entities": [
-                {"name": "Steered", "uuid": steered, "components": {"PlayerCharacterControl": {}}},
+                {"name": "Steered", "uuid": steered, "components": {"CharacterMoveInput": {}}},
                 {"name": "Host", "components": {"Player": {"slot": 0, "controlled": steered}}},
                 {"name": "Guest", "components": {"Player": {"slot": 1}}},
             ],
@@ -348,11 +352,46 @@ class MigrateScenesTest(unittest.TestCase):
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual([entity["name"] for entity in scene["entities"]], ["Steered"])
-        self.assertEqual(scene["entities"][0]["components"], {"PlayerCharacterControl": {}})
+        self.assertEqual(scene["entities"][0]["components"], {"CharacterMoveInput": {}})
         before = json.dumps(scene, sort_keys=True)
         for step in migrate_scenes.STEPS:
             step(scene)
         self.assertEqual(json.dumps(scene, sort_keys=True), before)
+
+    def test_character_profile_and_player_speeds_become_controller_fields(self):
+        scene = {
+            "entities": [
+                {
+                    "components": {
+                        "CharacterController": {"enabled": True, "tuning_profile": "third_person"},
+                        "PlayerCharacterControl": {"walk_speed_mps": 2.0},
+                    }
+                },
+                {"components": {"CharacterController": {"tuning_profile": "default"}}},
+                {"components": {"CharacterController": {"jump_takeoff_delay_sec": 0.2}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.character_controller_fields(scene)
+        self.assertEqual(
+            [entity["components"] for entity in scene["entities"]],
+            [
+                {
+                    "CharacterController": {
+                        "enabled": True,
+                        "ground_acceleration_mps2": 12.0,
+                        "ground_deceleration_mps2": 13.0,
+                        "jump_takeoff_delay_sec": 0.13,
+                        "walk_speed_mps": 2.0,
+                    }
+                },
+                {"CharacterController": {}},
+                {"CharacterController": {"jump_takeoff_delay_sec": 0.2}},
+            ],
+        )
+        unknown = {"entities": [{"components": {"CharacterController": {"tuning_profile": "no_such"}}}]}
+        with self.assertRaises(ValueError):
+            migrate_scenes.character_controller_fields(unknown)
 
     def test_free_fly_camera_is_on_while_present(self):
         scene = {
@@ -524,6 +563,32 @@ class MigrateScenesTest(unittest.TestCase):
             {"CharacterController": {"enabled": True}, "CharacterMoveInput": {}, "PlayerCharacterControl": {}},
         )
         self.assertEqual(components[2], {"CharacterController": {}})
+
+    def test_animation_graph_profile_becomes_its_graph_file(self):
+        blend_space = "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        scene = {
+            "entities": [
+                {"components": {"AnimationGraphPlayer": {"profile": "motion_matching_o3de"}}},
+                {"components": {"AnimationGraphPlayer": {"custom_state_name": "Sit"}}},  # no profile: the default one
+                {"components": {"Animator": {}}},
+            ]
+        }
+        for _ in range(2):  # a second run changes nothing
+            migrate_scenes.animation_graph_files(scene)
+        components = [entity["components"] for entity in scene["entities"]]
+        self.assertEqual(
+            components[0],
+            {
+                "AnimationGraphPlayer": {
+                    "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json",
+                }
+            },
+        )
+        self.assertEqual(components[1], {"AnimationGraphPlayer": {"custom_state_name": "Sit", "graph": blend_space}})
+        self.assertEqual(components[2], {"Animator": {}})
+        unknown = {"entities": [{"components": {"AnimationGraphPlayer": {"profile": "tank"}}}]}
+        with self.assertRaises(ValueError):
+            migrate_scenes.animation_graph_files(unknown)
 
     def test_socket_attachment_becomes_a_bone_socket_child(self):
         humanoid = "00000000-0000-4000-8000-000000000001"

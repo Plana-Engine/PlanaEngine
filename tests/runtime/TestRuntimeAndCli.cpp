@@ -415,7 +415,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
     };
     const plana::core::Json Defaults = InspectAllWithoutRevisions();
 
-    REQUIRE(EngineRuntime.GetPhysicsWorld().GetCharacterTuning().PatchFromJson({{"capsule_radius_m", 0.5}}));
+    REQUIRE(EngineRuntime.PatchTuning("surface_materials", {{"ice_friction", 0.07}}));
     REQUIRE(EngineRuntime.PatchTuning("animation", {{"lod_half_rate_distance_m", 40.0}}));
     REQUIRE(InspectAllWithoutRevisions() != Defaults);
 
@@ -499,23 +499,17 @@ public:
 };
 
 // Game code gets GamePhysics, not PhysicsWorld: it can query but never step, sync, reset or shut down
-// the simulation, nor edit tuning stores (compile-time guarantee).
+// the simulation (compile-time guarantee).
 template <typename T>
 concept CanStepPhysics = requires(T& Physics, plana::physics::PhysicsStepWorld View) { Physics.Step(View, 0.0); };
 template <typename T>
 concept CanResetPhysics = requires(T& Physics) { Physics.ResetSimulationState(); };
 template <typename T>
 concept CanShutdownPhysics = requires(T& Physics) { Physics.Shutdown(); };
-template <typename T>
-concept CanEditCharacterTuning = requires(T& Physics) {
-    { Physics.GetCharacterTuning() } -> std::same_as<plana::physics::CharacterTuningStore&>;
-};
 static_assert(CanStepPhysics<plana::physics::PhysicsWorld>);
 static_assert(!CanStepPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanResetPhysics<plana::gameplay::GamePhysics>);
 static_assert(!CanShutdownPhysics<plana::gameplay::GamePhysics>);
-static_assert(CanEditCharacterTuning<plana::physics::PhysicsWorld>);
-static_assert(!CanEditCharacterTuning<plana::gameplay::GamePhysics>);
 
 // A game system reaches only the components its GameWorld declares: Reads types come back const, Writes types
 // mutable, anything else (adding or removing components, or naming entities without Writes<Name>) does not compile.
@@ -600,7 +594,14 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.IsBuilt());
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline", "stage_order_probe.input"}
+        Names{
+            "audio.update",
+            "world.sync_tick_start_transforms",
+            "runtime.record_tick_start_poses",
+            "gameplay.end_player_joins",
+            "runtime.timeline",
+            "stage_order_probe.input",
+        }
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
@@ -717,7 +718,13 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
-        Names{"audio.update", "gameplay.end_player_joins", "runtime.timeline"}
+        Names{
+            "audio.update",
+            "world.sync_tick_start_transforms",
+            "runtime.record_tick_start_poses",
+            "gameplay.end_player_joins",
+            "runtime.timeline",
+        }
     );
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==

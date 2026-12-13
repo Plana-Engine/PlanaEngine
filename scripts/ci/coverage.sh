@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest): fails when the tests run less than
+# CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest). Always reports the whole-engine line
+# coverage of engine/tools/games, in total and per module (scripts/ci/coverage_summary.py: one line in the log, a table
+# in the job summary, ${BUILD_DIR}/coverage/engine_coverage.json); that part never fails.
+# With a base commit it also checks the change: it fails when the tests run less than
 # MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
 # not compile (Windows-only, SDL3 window or DevTools code) carry no coverage data and are not counted. A line that
 # starts a PLANA_LOG_* call is not counted either: most log lines sit on error paths tests cannot reach (a Vulkan call
@@ -7,11 +10,11 @@
 # diff_without_moved_lines.py) are not counted either. Every other changed line still counts. The per-file report,
 # with the uncovered line numbers, goes to the job summary.
 #
-# usage: scripts/ci/changed_line_coverage.sh <build dir> <base commit>
+# usage: scripts/ci/coverage.sh <build dir> [<base commit>]
 set -euo pipefail
 
 BUILD_DIR="$1"
-BASE="$2"
+BASE="${2:-}"
 MIN_PERCENT=80
 REPORT_DIR="${BUILD_DIR}/coverage"
 
@@ -43,7 +46,15 @@ gcovr --root . \
     --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
     --exclude-lines-by-pattern '^\s*PLANA_LOG_[A-Z]+\(.*' \
     --cobertura "${REPORT_DIR}/coverage.xml" \
+    --json-summary "${REPORT_DIR}/summary.json" \
     "${BUILD_DIR}"
+
+python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}/summary.json" \
+    --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" --json "${REPORT_DIR}/engine_coverage.json"
+
+if [ -z "${BASE}" ]; then
+    exit 0
+fi
 
 python3 scripts/ci/diff_without_moved_lines.py "${BASE}" "${REPORT_DIR}/changed.diff"
 

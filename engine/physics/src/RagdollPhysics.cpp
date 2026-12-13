@@ -15,7 +15,6 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
-#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::physics {
 

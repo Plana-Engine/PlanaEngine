@@ -270,7 +270,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
     SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, -1.0f};
-    const f32 TurnSpeedDegPerSec = physics::CharacterTuningParams{}.TurnSpeedDegPerSec;
+    const f32 TurnSpeedDegPerSec = physics::CharacterControllerComponent{}.TurnSpeedDegPerSec;
     const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
     for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
         const plana::core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
@@ -301,11 +301,6 @@ TEST_CASE(
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
         REQUIRE(Physics.Initialize(Jobs));
-        physics::CharacterTuningParams Tuning{};
-        Tuning.GroundAccelerationMps2 = 4.0f;
-        Tuning.GroundDecelerationMps2 = 4.0f;
-        Tuning.GroundTurnFrictionPerSec = TurnFrictionPerSec;
-        Physics.GetCharacterTuning().SetProfile("turning"_id, Tuning);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
@@ -314,7 +309,10 @@ TEST_CASE(
         FloorCollider.HalfExtents = plana::core::Vec3{200.0f, 0.5f, 200.0f};
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = core::WorldPosition64{0.0, 0.95, 0.0};
-        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "turning"_id;
+        auto& Character = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        Character.GroundAccelerationMps2 = 4.0f;
+        Character.GroundDecelerationMps2 = 4.0f;
+        Character.GroundTurnFrictionPerSec = TurnFrictionPerSec;
         SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveSpeedMps = 1.5f;
 
         const auto StepTicks = [&](plana::i32 Ticks) {
@@ -492,6 +490,74 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
     Jobs.Shutdown();
 }
 
+TEST_CASE("A changed character field reaches that character only, while it runs", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    const auto SpawnCharacter = [&](std::string_view Name, f64 X) {
+        const world::EntityId Entity = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity).Position = plana::core::WorldPosition64{X, 0.05, 0.0};
+        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Entity);
+        return Entity;
+    };
+    const world::EntityId Changed = SpawnCharacter("Changed", -3.0);
+    const world::EntityId Other = SpawnCharacter("Other", 3.0);
+    const auto StepTicks = [&](i32 Ticks) {
+        constexpr f64 TickSec = 1.0 / 60.0;
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
+            plana::test::StepPhysics(Physics, SimWorld, TickSec);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        }
+    };
+    // The top of the capsule of the character at X: a ray straight down from well above it.
+    const auto CapsuleTopM = [&](f64 X) {
+        const physics::RaycastHit Hit = Physics.RaycastClosest(
+            physics::RaycastQuery{
+                .Origin = plana::core::WorldPosition64{X, 5.0, 0.0},
+                .Direction = plana::core::Vec3{0.0f, -1.0f, 0.0f},
+                .MaxDistance = 10.0,
+            }
+        );
+        REQUIRE(Hit.Hit);
+        return Hit.Position.Y;
+    };
+    StepTicks(20);
+    const f64 TopBefore = CapsuleTopM(-3.0);
+    CHECK(TopBefore == Catch::Approx(1.8).margin(0.05));
+
+    // 0.2 m less half height is 0.4 m less capsule; the jump speed is read from the same component.
+    auto* const Controller = SimWorld.TryGet<physics::CharacterControllerComponent>(Changed);
+    Controller->StandingCapsuleHalfHeightM -= 0.2f;
+    Controller->JumpVelocityMps = 3.0f;
+    StepTicks(2);
+    CHECK(CapsuleTopM(-3.0) == Catch::Approx(TopBefore - 0.4).margin(0.02));
+    CHECK(CapsuleTopM(3.0) == Catch::Approx(TopBefore).margin(0.02));
+
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Changed)});
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Other)});
+    StepTicks(1);
+    const auto UpSpeedMps = [&](world::EntityId Entity) {
+        return SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity)->VelocityMps.y;
+    };
+    CHECK(UpSpeedMps(Changed) == Catch::Approx(3.0f).margin(0.3));
+    CHECK(UpSpeedMps(Other) == Catch::Approx(5.4f).margin(0.3));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is over", "[physics][character]") {
     using namespace plana;
 
@@ -503,16 +569,13 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
     REQUIRE(Physics.Initialize(Jobs));
-    physics::CharacterTuningParams Tuning{};
-    Tuning.JumpTakeoffDelaySec = 0.13f;
-    Physics.GetCharacterTuning().SetProfile("push_off"_id, Tuning);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
     SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = plana::core::Vec3{50.0f, 0.5f, 50.0f};
     const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{0.0, 0.05, 0.0};
-    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "push_off"_id;
+    SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).JumpTakeoffDelaySec = 0.13f;
     const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
         return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
     };
@@ -562,10 +625,6 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
         REQUIRE(Physics.Initialize(Jobs));
-        physics::CharacterTuningParams Tuning{};
-        Tuning.TurnSpeedDegPerSec = 540.0f;
-        Tuning.TurnFollowsAnimationBlend = Blend;
-        Physics.GetCharacterTuning().SetProfile("following"_id, Tuning);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(Floor).Position = plana::core::WorldPosition64{0.0, -0.5, 0.0};
@@ -575,7 +634,9 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         const world::EntityId Walker = SimWorld.Spawn("Walker");
         SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position =
             plana::core::WorldPosition64{0.0, 0.95, 0.0};
-        SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).TuningProfile = "following"_id;
+        auto& Character = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+        Character.TurnSpeedDegPerSec = 540.0f;
+        Character.TurnFollowsAnimationBlend = Blend;
 
         const auto StepTicks = [&](plana::i32 Ticks, f32 TurnDeg, bool Report) {
             for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {

@@ -24,8 +24,10 @@ class World;
 
 // The stages of the game World (ARCHITECTURE.md 3.3), shared by engine subsystems and game modules.
 // Input..StateTransition run once per fixed simulation tick; FrameUpdate, Extract and Render run once per rendered
-// frame. A capture outside the frame (Runtime::BuildWorldRenderScene) runs Extract alone, so Extract systems only read
-// the world as it is and write what is drawn from it, while what moves on with each frame belongs in FrameUpdate.
+// frame. A frame that ran no tick, and a capture, run Animation once with no time passing (world::FixedTime::IsPaused),
+// so poses follow edits made since the last tick. A capture outside the frame (Runtime::BuildWorldRenderScene) runs
+// Extract alone, so Extract systems only read the world as it is and write what is drawn from it, while what moves on
+// with each frame belongs in FrameUpdate.
 enum class SystemStage : u8 {
     Input = 0,
     PrePhysics = 1,

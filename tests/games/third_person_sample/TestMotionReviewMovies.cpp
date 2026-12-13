@@ -309,17 +309,18 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     REQUIRE(Result.FramesWritten > 600u);
 }
 
-// The scene with only its animation graph profile changed.
-[[nodiscard]] test::MotionVariant GraphProfileVariant(std::string_view Profile) {
+// The scene with only its player's animation graph changed.
+[[nodiscard]] test::MotionVariant GraphVariant(std::string_view Id, std::string_view Graph) {
     core::Json GraphPlayer = core::Json::MakeObject();
-    GraphPlayer["profile"] = std::string(Profile);
+    GraphPlayer["graph"] = std::string(Graph);
     core::Json Components = core::Json::MakeObject();
     Components["AnimationGraphPlayer"] = std::move(GraphPlayer);
-    return {.Id = std::string(Profile), .Title = std::string(Profile), .PlayerComponents = std::move(Components)};
+    return {.Id = std::string(Id), .Title = std::string(Id), .PlayerComponents = std::move(Components)};
 }
 
-void RecordProfile(const std::filesystem::path& MovieRoot, std::string_view Profile) {
-    RecordVariant(MovieRoot / std::string(Profile), GraphProfileVariant(Profile));
+// The movie's folder is Id, the name .github/workflows/ci.yml encodes it by.
+void RecordGraph(const std::filesystem::path& MovieRoot, std::string_view Id, std::string_view Graph) {
+    RecordVariant(MovieRoot / std::string(Id), GraphVariant(Id, Graph));
 }
 
 [[nodiscard]] std::filesystem::path ReviewMovieRoot() {
@@ -336,7 +337,7 @@ TEST_CASE(
     if (MovieRoot.empty()) {
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
-    RecordProfile(MovieRoot / "motion", "default");
+    RecordGraph(MovieRoot / "motion", "default", test::BlendSpaceGraph);
 }
 
 TEST_CASE(
@@ -347,7 +348,7 @@ TEST_CASE(
     if (MovieRoot.empty()) {
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
-    RecordProfile(MovieRoot / "motion", "motion_matching");
+    RecordGraph(MovieRoot / "motion", "motion_matching", test::BasicMotionMatchingGraph);
 }
 
 TEST_CASE(
@@ -358,7 +359,7 @@ TEST_CASE(
     if (MovieRoot.empty()) {
         SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
     }
-    RecordProfile(MovieRoot / "motion", "hybrid_o3de");
+    RecordGraph(MovieRoot / "motion", "hybrid_o3de", test::HybridGraph);
 }
 
 TEST_CASE(

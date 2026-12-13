@@ -13,6 +13,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -78,13 +79,16 @@ template <typename SourceType>
 }
 
 // This tick's look input of the player who steers Target (PlayerComponent.Controlled); zero when no player does, so a
-// rig follows only its own player's mouse or stick.
+// rig follows only its own player's mouse or stick, and on a paused tick, so a pause menu does not turn the camera.
 template <typename SourceType>
 [[nodiscard]] core::Vec2 PlayerLookDelta(
     const SourceType& SourceWorld,
     const PlayerInputs& Inputs,
     world::EntityId Target
 ) {
+    if (SourceWorld.template GetResource<world::FixedTime>().IsPaused()) {
+        return core::Vec2{0.0f, 0.0f};
+    }
     const world::EntityId PlayerEntity = FindControllingPlayer(SourceWorld, Target);
     const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(PlayerEntity);
     return Player != nullptr && Player->Slot < MaxPlayerSlots ? Inputs.Slots[Player->Slot].LookDelta

@@ -11,11 +11,13 @@
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -263,5 +265,28 @@ TEST_CASE("Agent sim_step advances ticks while the simulation is paused", "[runt
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
     CHECK(DescribeDiff(Continuous, Capture(Engine)) == "");
 
+    Engine.Shutdown();
+}
+
+TEST_CASE("Characters of a scene opened paused stand on the ground", "[runtime][sim_step][anim]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeShowcaseConfig()));
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(5) == 5);
+    usize Characters = 0;
+    const world::World& TargetWorld = Engine.GetWorld();
+    TargetWorld.Each<physics::CharacterControllerComponent, anim::LocomotionInputRuntimeComponent>(
+        [&](world::EntityId /*Entity*/,
+            const physics::CharacterControllerComponent& /*Character*/,
+            const anim::LocomotionInputRuntimeComponent& Input) {
+            ++Characters;
+            CHECK(Input.Posture == anim::LocomotionAnimationState::Grounded);
+            CHECK(Input.OnGround);
+        }
+    );
+    CHECK(Characters > 0u);
     Engine.Shutdown();
 }

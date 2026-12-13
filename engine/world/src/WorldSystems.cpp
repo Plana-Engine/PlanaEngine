@@ -33,6 +33,14 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
+            {.Name = "world.sync_tick_start_transforms", .Stage = SystemStage::Input},
+            &SyncTransformsSystem,
+            WorldWrite
+        ));
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
             {.Name = "world.sync_transforms", .Stage = SystemStage::TransformSync},
             &SyncTransformsSystem,
             WorldWrite

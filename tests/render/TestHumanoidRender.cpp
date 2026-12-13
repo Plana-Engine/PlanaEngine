@@ -7,6 +7,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
@@ -75,7 +76,8 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         BodySkeleton.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
         BodySkeleton.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
         WorldRef.AddOrReplace<anim::AnimatorComponent>(ModularBody);
-        WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(ModularBody);
+        WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(ModularBody).Graph =
+            core::AnimationGraphPath(test::BlendSpaceGraph);
     }
     const core::Uuid ModularBodyUuid = WorldRef.GetUuid(ModularBody);
     std::vector<world::EntityId> ModularParts;
@@ -247,7 +249,8 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
             }
 
             auto& Animation = WorldRef.AddOrReplace<anim::AnimatorComponent>(Entity);
-            WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Profile = "default";
+            WorldRef.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+                core::AnimationGraphPath(test::BlendSpaceGraph);
             Animation.StartTimeSec = static_cast<f32>(Index % 10) * 0.08f;
             WorldRef.AddOrReplace<anim::AnimatorRuntimeComponent>(
                 anim::AnimationWrite,

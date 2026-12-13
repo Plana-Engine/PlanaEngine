@@ -7,6 +7,7 @@
 
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
+#include "TestAnimationGraphs.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTypes.h"
@@ -1183,9 +1184,16 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
-    {
-        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-    }
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    // The Animator's half-life is what this measures: the jump state brings none of its own.
+    REQUIRE(
+        test::LoadPatchedGraph(
+            Animation.GetAnimationGraphs(),
+            Vfs,
+            test::BlendSpaceGraph,
+            core::Json{{"states", {{"Jumping", {{"enter_half_life_sec", 0.0}}}}}}
+        )
+    );
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
@@ -1196,7 +1204,8 @@ TransitionRun RunWalkThenJump(f32 TransitionHalfLifeSec) {
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity).TransitionHalfLifeSec = TransitionHalfLifeSec;
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::BlendSpaceGraph);
     World.AddOrReplace<anim::FootLockComponent>(Entity);
     World.AddOrReplace<anim::LocomotionLeanComponent>(Entity);
     World.AddOrReplace<anim::StrideWarpingComponent>(Entity);
@@ -1273,9 +1282,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
-    {
-        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-    }
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
 
     world::World World;
     anim::AnimationEngine::RegisterComponents(World);
@@ -1286,7 +1293,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::BlendSpaceGraph);
     if (GroundFoot) {
         World.AddOrReplace<anim::FootPlacementComponent>(Entity);
     }
@@ -1354,10 +1362,8 @@ TEST_CASE(
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
-    {
-        REQUIRE(Animation.GetAnimationGraphStore().LoadFromFile(Vfs, "engine://config/animation_graph.json"));
-    }
-    const f32 HalfLifeSec = Animation.GetAnimationGraphStore().FindProfile("default")->BlendWeightHalfLifeSec;
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    const f32 HalfLifeSec = Animation.GetAnimationGraphs().Get(test::BlendSpaceGraph)->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);
 
     world::World World;
@@ -1369,7 +1375,8 @@ TEST_CASE(
     Mesh.SkeletonAssetPath = core::SkeletonPath("engine://models/mpfb2_human/skeleton");
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/mpfb2_human/avatar");
     World.AddOrReplace<anim::AnimatorComponent>(Entity);
-    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity);
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
+        core::AnimationGraphPath(test::BlendSpaceGraph);
 
     const f32 DeltaSec = 1.0f / 60.0f;
     const auto StepAt = [&](f32 SpeedMps) {

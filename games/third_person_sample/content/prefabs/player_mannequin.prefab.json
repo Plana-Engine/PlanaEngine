@@ -8,23 +8,23 @@
       "uuid": "f59a090f-8b68-48f8-b219-bc2994ad744d",
       "components": {
         "CharacterMoveInput": {},
-        "PlayerCharacterControl": {},
         "AnimationGraphPlayer": {
-          "override_clip_path": "",
-          "profile": "default"
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
+          "override_clip_path": ""
         },
         "Animator": {
           "enable_root_motion": false,
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,
-          "takeoff_transition_half_life_sec": 0.03,
           "upper_body_action": "",
           "upper_body_weight": 0.0
         },
         "CharacterController": {
           "enabled": true,
-          "tuning_profile": "third_person"
+          "ground_acceleration_mps2": 12.0,
+          "ground_deceleration_mps2": 13.0,
+          "jump_takeoff_delay_sec": 0.13
         },
         "CourseRunner": {
           "enabled": true

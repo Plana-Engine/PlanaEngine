@@ -6,6 +6,7 @@
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -50,36 +51,32 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         {"params", {{"subsystem", "tuning"}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"].Contains("character"));
+    CHECK(AllTuning["result"].Contains("animation"));
     CHECK(AllTuning["result"].Contains("surface_materials"));
     CHECK(AllTuning["result"].Contains("input_bindings"));
 
-    const core::Json BadCharacterPatch = Dispatcher.ExecuteRequest({
+    const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 5.0f}}}}},
+        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 0.5f}}}}},
     });
-    CHECK(BadCharacterPatch.Contains("error"));
+    CHECK(BadPatch.Contains("error"));
 
-    const core::Json GoodCharacterPatch = Dispatcher.ExecuteRequest({
+    const core::Json GoodPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 4},
         {"method", "tuning_patch"},
-        {"params", {{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 46.0f}}}}},
+        {"params", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 46.0f}}}}},
     });
-    REQUIRE(GoodCharacterPatch.Contains("result"));
-    CHECK(
-        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default"_id).MaxSlopeAngleDeg.Value ==
-        Catch::Approx(46.0f)
-    );
+    REQUIRE(GoodPatch.Contains("result"));
+    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
-    // A patch holds fields only: the file format, fields next to 'patch', an unknown profile and a profile on a
-    // domain without profiles are refused.
+    // A patch holds fields only: the file format, fields next to 'patch', and a key the tool does not have
+    // (a profile) are refused.
     for (const core::Json& RefusedParams : {
-             core::Json{{"domain", "character"}, {"max_slope_angle_deg", 47.0f}},
-             core::Json{{"domain", "character"}, {"patch", {{"profiles", {{"default", core::Json::MakeObject()}}}}}},
-             core::Json{{"domain", "character"}, {"patch", {{"max_slope_angle_deg", 47.0f}}}, {"profile", "tank"}},
+             core::Json{{"domain", "animation"}, {"lod_half_rate_distance_m", 47.0f}},
+             core::Json{{"domain", "animation"}, {"patch", {{"values", {{"lod_half_rate_distance_m", 47.0f}}}}}},
              core::Json{{"domain", "surface_materials"}, {"patch", core::Json::MakeObject()}, {"profile", "default"}},
          }) {
         const core::Json Refused = Dispatcher.ExecuteRequest({
@@ -91,7 +88,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(RefusedParams));
         CHECK(Refused.Contains("error"));
     }
-    // Domains without profiles take their fields the same way.
+    // Every domain takes its fields the same way.
     for (const core::Json& AcceptedParams : {
              core::Json{{"domain", "surface_materials"}, {"patch", {{"ice_friction", 0.05f}}}},
              core::Json{{"domain", "input_bindings"}, {"patch", {{"active_context", "Default"}}}},
@@ -105,10 +102,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         INFO(core::ToCompactJsonText(AcceptedParams));
         CHECK(Accepted.Contains("result"));
     }
-    CHECK(
-        Engine.GetPhysicsWorld().GetCharacterTuning().GetProfile("default"_id).MaxSlopeAngleDeg.Value ==
-        Catch::Approx(46.0f)
-    );
+    CHECK(Engine.GetWorld().GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == Catch::Approx(46.0f));
 
     // 3. Scripted sim_step with 'repeat': the player walks forward after a short wait.
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");

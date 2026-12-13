@@ -10,6 +10,7 @@
 #include "MotionVariant.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
 #include "plana/physics/CharacterComponents.h"
 
@@ -53,8 +54,10 @@ TEST_CASE(
 
     CHECK(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t", "flat_only": true,
-                      "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 450.0}}]})"),
+            ParseText(
+                R"({"title": "t", "flat_only": true,
+                      "graph_patch": {"blend_weight_half_life_sec": 0.1}})"
+            ),
             "softer_turn",
             Variant,
             Error
@@ -62,8 +65,8 @@ TEST_CASE(
     );
     CHECK(Variant.Id == "softer_turn");
     CHECK(Variant.FlatOnly);
-    REQUIRE(Variant.TuningPatches.size() == 1);
-    CHECK(Variant.TuningPatches[0].Profile.empty());
+    CHECK(Variant.TuningPatches.empty());
+    CHECK(Variant.GraphPatch.Size() == 1);
 
     CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"title": "t", "flat_onyl": true})"), "typo", Variant, Error));
     CHECK(Error.find("flat_onyl") != std::string::npos);
@@ -75,20 +78,22 @@ TEST_CASE(
     CHECK(Error.find("title") != std::string::npos);
     CHECK_FALSE(
         test::ParseMotionVariant(
-            ParseText(R"({"title": "t", "tuning_patches": [{"domain": "character"}]})"),
+            ParseText(R"({"title": "t", "tuning_patches": [{"domain": "animation"}]})"),
             "no_fields",
             Variant,
             Error
         )
     );
     CHECK(Error.find("fields") != std::string::npos);
+    CHECK_FALSE(test::ParseMotionVariant(ParseText(R"({"title": "t", "graph_patch": []})"), "list", Variant, Error));
+    CHECK(Error.find("graph_patch") != std::string::npos);
 
     CHECK_FALSE(test::ReadMotionVariantFile("scene.json", Error).has_value());
     CHECK(Error.find(".variant.json") != std::string::npos);
 }
 
 TEST_CASE(
-    "Third Person Sample: a motion variant sets the player's profiles and patches the profile it uses",
+    "Third Person Sample: a motion variant sets the player's fields and patches the graph it plays",
     "[game_project][third_person_sample][motion_variants]"
 ) {
     test::ThirdPersonSampleSession Session(false);
@@ -98,10 +103,12 @@ TEST_CASE(
     REQUIRE(
         test::ParseMotionVariant(
             ParseText(R"({"title": "t",
-                      "player_components": {"AnimationGraphPlayer": {"profile": "hybrid_o3de"},
+                      "player_components": {"AnimationGraphPlayer":
+                                                {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"},
                                             "Animator": {"transition_half_life_sec": 0.125},
-                                            "CharacterController": {"tuning_profile": "motion_matching_o3de"}},
-                      "tuning_patches": [{"domain": "character", "fields": {"turn_speed_deg_per_sec": 123.0}}]})"),
+                                            "CharacterController": {"turn_speed_deg_per_sec": 123.0}},
+                      "tuning_patches": [{"domain": "animation", "fields": {"lod_half_rate_distance_m": 21.0}}],
+                      "graph_patch": {"blend_weight_half_life_sec": 0.25}})"),
             "patched",
             Variant,
             Error
@@ -110,14 +117,18 @@ TEST_CASE(
     INFO(Error);
     REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));
     world::World& World = Session.Engine.GetWorld();
-    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Profile == "hybrid_o3de");
+    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Graph.GetPath() == test::HybridGraph);
     CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
+    CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TurnSpeedDegPerSec == 123.0f);
     CHECK(
-        World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TuningProfile == "motion_matching_o3de"_id
+        Session.Engine.GetAnimationEngine().GetAnimationGraphs().Get(test::HybridGraph)->BlendWeightHalfLifeSec == 0.25f
     );
-    const core::Result<core::Json> Character = Session.Engine.GetTuningDomainRegistry().InspectDomain("character");
-    REQUIRE(Character);
-    CHECK((*Character)["config"]["profiles"]["motion_matching_o3de"]["turn_speed_deg_per_sec"].AsF64() == 123.0);
+    CHECK(World.GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == 21.0f);
+
+    test::MotionVariant BadGraph = Variant;
+    BadGraph.GraphPatch = ParseText(R"({"no_such_field": 1})");
+    CHECK_FALSE(test::ApplyMotionVariant(Session.Engine, Session.Player, BadGraph, Error));
+    CHECK(Error.find("graph_patch") != std::string::npos);
 
     test::MotionVariant BadComponent = Variant;
     BadComponent.PlayerComponents = ParseText(R"({"Animator": {"no_such_field": 1}})");

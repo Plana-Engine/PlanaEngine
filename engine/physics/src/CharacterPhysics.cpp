@@ -19,23 +19,22 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
-#include "plana/world/ProfileTuningStoreImpl.h"
 
 namespace plana::physics {
 
-core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning) {
+core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character) {
     return core::GroundMoveLimits{
-        .AccelerationMps2 = Tuning.GroundAccelerationMps2,
-        .DecelerationMps2 = Tuning.GroundDecelerationMps2,
-        .TurnRateRadPerSec = glm::radians(Tuning.TurnSpeedDegPerSec),
-        .TurnFrictionPerSec = Tuning.GroundTurnFrictionPerSec,
-        .FaceBeforeAccelerating = Tuning.FaceBeforeAccelerating,
+        .AccelerationMps2 = Character.GroundAccelerationMps2,
+        .DecelerationMps2 = Character.GroundDecelerationMps2,
+        .TurnRateRadPerSec = glm::radians(Character.TurnSpeedDegPerSec),
+        .TurnFrictionPerSec = Character.GroundTurnFrictionPerSec,
+        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating,
     };
 }
 
 namespace {
 
-// Radius and HalfHeight come from CharacterTuningParams, whose declared ranges keep them above Jolt's minimum.
+// Radius and HalfHeight come from CharacterControllerComponent, whose declared ranges keep them above Jolt's minimum.
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
     const SurfacePhysicsMaterial* CharacterMaterial =
         Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
@@ -52,77 +51,6 @@ namespace {
 
 }  // namespace
 
-const core::TypeDescriptor& CharacterTuningParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CharacterTuningParams>(
-            "CharacterTuningParams",
-            "Declarative Jolt CharacterVirtual locomotion tuning."
-        )
-            .Field("CapsuleRadiusM", &CharacterTuningParams::CapsuleRadiusM)
-            .Range(0.08, 2.0)
-            .Step(0.01)
-            .Field("StandingCapsuleHalfHeightM", &CharacterTuningParams::StandingCapsuleHalfHeightM)
-            .Range(0.1, 3.0)
-            .Step(0.01)
-            .Field("CrouchCapsuleHalfHeightM", &CharacterTuningParams::CrouchCapsuleHalfHeightM)
-            .Range(0.05, 3.0)
-            .Step(0.01)
-            .Field("CharacterMassKg", &CharacterTuningParams::CharacterMassKg)
-            .AtLeast(5.0)
-            .Step(1.0)
-            .Field("MaxPushStrengthN", &CharacterTuningParams::MaxPushStrengthN)
-            .AtLeast(10.0)
-            .Step(10.0)
-            .Field("GroundAccelerationMps2", &CharacterTuningParams::GroundAccelerationMps2)
-            .AtLeast(0.0)
-            .Step(0.5)
-            .Field("GroundDecelerationMps2", &CharacterTuningParams::GroundDecelerationMps2)
-            .AtLeast(0.0)
-            .Step(0.5)
-            .Field("AirControlAccelerationMps2", &CharacterTuningParams::AirControlAccelerationMps2)
-            .AtLeast(0.0)
-            .Step(0.5)
-            .Field("GroundTurnFrictionPerSec", &CharacterTuningParams::GroundTurnFrictionPerSec)
-            .AtLeast(0.0)
-            .Step(0.5)
-            .Field("FaceBeforeAccelerating", &CharacterTuningParams::FaceBeforeAccelerating)
-            .Field("JumpVelocityMps", &CharacterTuningParams::JumpVelocityMps)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field("CoyoteTimeSec", &CharacterTuningParams::CoyoteTimeSec)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("JumpBufferTimeSec", &CharacterTuningParams::JumpBufferTimeSec)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("JumpTakeoffDelaySec", &CharacterTuningParams::JumpTakeoffDelaySec)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("GravityScale", &CharacterTuningParams::GravityScale)
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field("MaxSlopeAngleDeg", &CharacterTuningParams::MaxSlopeAngleDeg)
-            .Range(15.0, 80.0)
-            .Step(0.5)
-            .Field("MaxStepHeightM", &CharacterTuningParams::MaxStepHeightM)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("StickToFloorStepDownM", &CharacterTuningParams::StickToFloorStepDownM)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("PerchRadiusM", &CharacterTuningParams::PerchRadiusM)
-            .AtLeast(0.0)
-            .Step(0.01)
-            .Field("TurnSpeedDegPerSec", &CharacterTuningParams::TurnSpeedDegPerSec)
-            .AtLeast(0.0)
-            .Step(5.0)
-            .Field("TurnFollowsAnimationBlend", &CharacterTuningParams::TurnFollowsAnimationBlend)
-            .Range(0.0, 1.0)
-            .Step(0.05)
-            .Build();
-    return Descriptor;
-}
-
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
@@ -132,7 +60,76 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Requires<world::TransformComponent>()
             .MarkRootOnly()
             .Field("Enabled", &CharacterControllerComponent::Enabled)
-            .Field("TuningProfile", &CharacterControllerComponent::TuningProfile)
+            .Field("CapsuleRadiusM", &CharacterControllerComponent::CapsuleRadiusM)
+            .Range(0.08, 2.0)
+            .Step(0.01)
+            .Field("StandingCapsuleHalfHeightM", &CharacterControllerComponent::StandingCapsuleHalfHeightM)
+            .Range(0.1, 3.0)
+            .Step(0.01)
+            .Field("CrouchCapsuleHalfHeightM", &CharacterControllerComponent::CrouchCapsuleHalfHeightM)
+            .Range(0.05, 3.0)
+            .Step(0.01)
+            .Field("CharacterMassKg", &CharacterControllerComponent::CharacterMassKg)
+            .AtLeast(5.0)
+            .Step(1.0)
+            .Field("MaxPushStrengthN", &CharacterControllerComponent::MaxPushStrengthN)
+            .AtLeast(10.0)
+            .Step(10.0)
+            .Field("WalkSpeedMps", &CharacterControllerComponent::WalkSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("SprintSpeedMps", &CharacterControllerComponent::SprintSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("CrouchSpeedMps", &CharacterControllerComponent::CrouchSpeedMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("GroundAccelerationMps2", &CharacterControllerComponent::GroundAccelerationMps2)
+            .AtLeast(0.0)
+            .Step(0.5)
+            .Field("GroundDecelerationMps2", &CharacterControllerComponent::GroundDecelerationMps2)
+            .AtLeast(0.0)
+            .Step(0.5)
+            .Field("AirControlAccelerationMps2", &CharacterControllerComponent::AirControlAccelerationMps2)
+            .AtLeast(0.0)
+            .Step(0.5)
+            .Field("GroundTurnFrictionPerSec", &CharacterControllerComponent::GroundTurnFrictionPerSec)
+            .AtLeast(0.0)
+            .Step(0.5)
+            .Field("FaceBeforeAccelerating", &CharacterControllerComponent::FaceBeforeAccelerating)
+            .Field("JumpVelocityMps", &CharacterControllerComponent::JumpVelocityMps)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("CoyoteTimeSec", &CharacterControllerComponent::CoyoteTimeSec)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("JumpBufferTimeSec", &CharacterControllerComponent::JumpBufferTimeSec)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("JumpTakeoffDelaySec", &CharacterControllerComponent::JumpTakeoffDelaySec)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("GravityScale", &CharacterControllerComponent::GravityScale)
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("MaxSlopeAngleDeg", &CharacterControllerComponent::MaxSlopeAngleDeg)
+            .Range(15.0, 80.0)
+            .Step(0.5)
+            .Field("MaxStepHeightM", &CharacterControllerComponent::MaxStepHeightM)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("StickToFloorStepDownM", &CharacterControllerComponent::StickToFloorStepDownM)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("PerchRadiusM", &CharacterControllerComponent::PerchRadiusM)
+            .AtLeast(0.0)
+            .Step(0.01)
+            .Field("TurnSpeedDegPerSec", &CharacterControllerComponent::TurnSpeedDegPerSec)
+            .AtLeast(0.0)
+            .Step(5.0)
+            .Field("TurnFollowsAnimationBlend", &CharacterControllerComponent::TurnFollowsAnimationBlend)
+            .Range(0.0, 1.0)
+            .Step(0.05)
             .Build();
     return Descriptor;
 }
@@ -189,20 +186,6 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
     return Descriptor;
 }
 
-core::Result<void> CharacterTuningTraits::Validate(const Params& Candidate) {
-    // Single-field bounds are the .Range / .AtLeast declarations above; only relations between fields are checked here.
-    if (Candidate.CrouchCapsuleHalfHeightM > Candidate.StandingCapsuleHalfHeightM) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "crouch_capsule_half_height_m must not exceed standing_capsule_half_height_m"
-        );
-    }
-    if (Candidate.PerchRadiusM > Candidate.CapsuleRadiusM) {
-        return core::Fail(core::ErrorCode::InvalidData, "perch_radius_m must not exceed capsule_radius_m");
-    }
-    return {};
-}
-
 namespace {
 
 // A rounded capsule foot also touches a ledge edge on the way up, and Jolt reports that as ground. Standing needs the
@@ -252,8 +235,8 @@ namespace {
     return SafeNormalizeQuat(Rotation) * (core::YawForward(KeptRad) * Length);
 }
 
-[[nodiscard]] f32 MaxSlopeAngleRad(const CharacterTuningParams& Tuning) {
-    return core::ToRadians(Tuning.MaxSlopeAngleDeg).Value;
+[[nodiscard]] f32 MaxSlopeAngleRad(const CharacterControllerComponent& Character) {
+    return core::ToRadians(Character.MaxSlopeAngleDeg).Value;
 }
 
 // True when the character stands only on a ledge edge under the rim of its round capsule bottom, with its axis more
@@ -264,7 +247,7 @@ namespace {
 [[nodiscard]] bool IsPerchedOnEdge(
     const JoltSimulationState& Sim,
     const JPH::CharacterVirtual& Character,
-    const CharacterTuningParams& Tuning,
+    const CharacterControllerComponent& Tuning,
     const core::Vec3& MoveDirection,
     const JPH::ObjectLayerFilter& ObjectFilter,
     const JPH::BodyFilter& BodyFilter
@@ -357,11 +340,7 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     Sim.NextCharacterId = 1u;
 }
 
-void SyncCharactersFromWorld(
-    PhysicsWorld::ImplState& State,
-    JoltSimulationState& Sim,
-    CharacterSourceWorld TargetWorld
-) {
+void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncCharactersFromWorld");
 
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
@@ -389,7 +368,6 @@ void SyncCharactersFromWorld(
             if (!Character.Enabled) {
                 return;
             }
-            const CharacterTuningParams& Tuning = State.CharacterTuning.GetProfile(Character.TuningProfile);
             const bool ExternallyControlled = TargetWorld.Has<CharacterExternalControlComponent>(Entity);
             const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
 
@@ -408,13 +386,11 @@ void SyncCharactersFromWorld(
 
                 auto Record = std::make_unique<TrackedCharacterRecord>();
                 Record->Entity = Entity;
-                Record->ProfileName = Character.TuningProfile;
-                Record->ActiveTuning = Tuning;
-                Record->AppliedTuningRevision = State.CharacterTuning.GetRevision();
+                Record->ActiveTuning = Character;
                 Record->StandingShape =
-                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
+                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
                 Record->CrouchingShape =
-                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
+                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
                 Record->LastPosition = Transform.Position;
                 Record->LastRotation = SafeRotation;
                 Record->CachedState = CharacterRun.State;
@@ -433,10 +409,10 @@ void SyncCharactersFromWorld(
                     (CharacterRun.State != CharacterMovementState::Ragdoll);
                 CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
                 CharacterSettings.mInnerBodyLayer = ToObjectLayer(PhysicsLayer::Character);
-                CharacterSettings.mMass = Tuning.CharacterMassKg;
-                CharacterSettings.mMaxStrength = Tuning.MaxPushStrengthN;
-                CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Tuning);
-                CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM);
+                CharacterSettings.mMass = Character.CharacterMassKg;
+                CharacterSettings.mMaxStrength = Character.MaxPushStrengthN;
+                CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Character);
+                CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM);
                 CharacterSettings.mEnhancedInternalEdgeRemoval = true;
 
                 Record->Character = new JPH::CharacterVirtual(
@@ -491,20 +467,17 @@ void SyncCharactersFromWorld(
                 (CharacterRun.State != CharacterMovementState::ExternalControl) &&
                 (CharacterRun.State != CharacterMovementState::Ragdoll);
 
-            if (Record.AppliedTuningRevision != State.CharacterTuning.GetRevision() ||
-                Record.ProfileName != Character.TuningProfile) {
-                Record.ProfileName = Character.TuningProfile;
-                Record.ActiveTuning = Tuning;
-                Record.AppliedTuningRevision = State.CharacterTuning.GetRevision();
+            if (Record.ActiveTuning != Character) {
+                Record.ActiveTuning = Character;
                 Record.StandingShape =
-                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.StandingCapsuleHalfHeightM);
+                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
                 Record.CrouchingShape =
-                    BuildFootAnchoredCapsule(Sim, Tuning.CapsuleRadiusM, Tuning.CrouchCapsuleHalfHeightM);
+                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
                 if (Record.Character != nullptr) {
-                    Record.Character->SetMass(Tuning.CharacterMassKg);
-                    Record.Character->SetMaxStrength(Tuning.MaxPushStrengthN);
-                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Tuning));
-                    Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Tuning.CapsuleRadiusM));
+                    Record.Character->SetMass(Character.CharacterMassKg);
+                    Record.Character->SetMaxStrength(Character.MaxPushStrengthN);
+                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Character));
+                    Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM));
                     const JPH::Shape* TargetShape =
                         Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
                     const QueryBodyExclusionFilter BodyFilter(
@@ -570,7 +543,7 @@ void StepCharacters(
             continue;
         }
 
-        const CharacterTuningParams& Tuning = Record.ActiveTuning;
+        const CharacterControllerComponent& Tuning = Record.ActiveTuning;
 
         // 0. Active Jolt Ragdoll owns entity collision & transform; keep CharacterVirtual dormant.
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
@@ -956,7 +929,6 @@ core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World*
         }
         Array.PushBack({
             {"entity_index", Record.Entity.Index},
-            {"profile", Record.ProfileName.GetText()},
             {"state", StateString},
             {"grounded", Grounded},
         });
@@ -1002,5 +974,3 @@ void TeleportTrackedCharacter(
 }
 
 }  // namespace plana::physics
-
-template class plana::world::ProfileTuningStore<plana::physics::CharacterTuningTraits>;

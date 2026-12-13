@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -68,10 +69,6 @@ public:
 
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const {
         return World->IsBodyActive(Entity);
-    }
-
-    [[nodiscard]] const physics::CharacterTuningStore& GetCharacterTuning() const noexcept {
-        return std::as_const(*World).GetCharacterTuning();
     }
 
 private:
@@ -150,7 +147,8 @@ struct EventSystemPlacement {
 // the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
 // AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other
 // Input systems. These event systems run on paused ticks too, so a state an agent changes or a scene it loads while
-// paused is entered fully.
+// paused is entered fully. While a paused state pauses the game, that state's AddInState systems run too (a pause menu
+// that reads Esc), with no time passing.
 class GameSystemRegistrar {
 public:
     // States is the game's GameStateResource, or nullptr for a game without one.
@@ -333,16 +331,22 @@ public:
         Target.RegisterGameTuning<TuningType>();
     }
     // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
-    // A game has one state enum; registering a second is a bug.
+    // The game is paused while it is in one of PausedStates (an Esc menu). A game has one state enum; registering a
+    // second is a bug.
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
-    void RegisterGameState(StateEnum Initial) {
+    void RegisterGameState(StateEnum Initial, std::initializer_list<StateEnum> PausedStates = {}) {
         std::vector<core::StringId> Names;
         Names.reserve(core::EnumValues<StateEnum>.size());
         for (const StateEnum Value : core::EnumValues<StateEnum>) {
             Names.push_back(GameStateName(Value));
         }
-        const core::Result<void> Set = SetGameStates(Target, std::move(Names), GameStateName(Initial));
+        std::vector<core::StringId> PausedNames;
+        for (const StateEnum Paused : PausedStates) {
+            PausedNames.push_back(GameStateName(Paused));
+        }
+        const core::Result<void> Set =
+            SetGameStates(Target, std::move(Names), GameStateName(Initial), std::move(PausedNames));
         PLANA_VERIFY(Set.has_value(), "RegisterGameState: {}", Set.has_value() ? "" : Set.error().Message);
     }
 

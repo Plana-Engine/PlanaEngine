@@ -277,8 +277,6 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
 - **디버그 드로우 데이터 스트림 격리**: `Physics`·`AI` 등 시뮬레이션 모듈이 `Render`를 역참조하지 않도록 `plana::world`에 GPU 비의존적인 `DebugDrawBuffer`(선분·구·박스 프리미티브 큐)를 두고 `Extract` 단계에서 `RenderScene`과 함께 추출합니다.
   무엇을 그릴지는 `debug_draw` World 튜닝(`world::DebugDrawParams`)이고, 각 모듈이 `Extract` 단계의 자기 시스템(`physics.debug_draw`, `anim.skeleton_debug_draw`, `runtime.locomotion_debug_draw`, `gameplay.player_start_debug_draw`)으로 버퍼를 채우며, 맨 앞의 `render_extract.view`가 이번 프레임의 시점(멀리 있는 것을 거르는 기준)을 정하고 맨 뒤의 `render_extract.extract`가 버퍼를 읽습니다.
 - **전역 가시성 (`Inspect()`)**: 모든 주요 서브시스템은 경량 `Inspect() -> JSON` 인터페이스를 제공하여 `plana::agent`가 ECS와 서브시스템 내부 상태를 함께 조회할 수 있게 합니다.
-- **프로필 `Tuning` 스토어 (`ProfileTuningStore<Traits>`)**: 프로필형 `Tuning` 도메인은 모두 이 템플릿 하나를 쓰고 `Traits`만 선언합니다.
-  코드에는 기본 프로필 값(`Params{}`)만 있고 다른 프로필은 JSON에만 있으며, CTest 정적 설정 감사가 파일의 기본 프로필과 코드 기본값을 비교합니다(AGENTS.md 규칙 `tuning-single-source`).
 - **`System`과 서브시스템 이름**: `System`은 `SystemScheduler`에 이름으로 등록되어 한 단계에서 도는 ECS 시스템(`anim.pose`, `gameplay.camera_rig` 같은 함수)에만 씁니다.
   상태와 단계 함수를 가진 엔진 서브시스템 객체는 `*Engine`(`AnimationEngine`, `AudioEngine`, `CameraRigEngine`)이나 `*World`(`PhysicsWorld`)로 부릅니다.
   `Runtime`·`World`의 getter는 `Get` + 돌려주는 타입 이름입니다(`GetPhysicsWorld`, `GetResource`).
@@ -286,12 +284,11 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   텍스트를 다루면 끝에 `Text`를 붙입니다(`FromJsonText`, `HumanoidAvatarToJsonText`).
   씬 재로드는 엔티티를 UUID로 맞추는 별도 동작이라 `HotReloadFromJson`입니다.
 - **`Tuning` 도메인 이름**: 도메인마다 snake_case 이름 하나만 씁니다.
-  에이전트 `subsystem_inspect` `tuning` 결과와 `tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름이고, 프로필형 도메인은 `Traits::DomainKey()`가 이름을 정합니다.
-  프로필형 도메인의 스토어는 `world::ProfileTuningStore`이고, 형식 이름은 `<이름>TuningStore`(`CharacterTuningStore`), 접근 함수는 `Get<이름>Tuning()`입니다.
+  에이전트 `subsystem_inspect` `tuning` 결과와 `tuning_patch`의 도메인 키, DevTools 제목, 설정 파일 `content/config/<이름>.json`이 모두 이 이름입니다.
 - **World 튜닝 리소스 (`world::TuningResource`)**: 게임 전체가 하나만 쓰는 값(`"render"`, `"animation"`, `"spring_bone"`, `"surface_materials"`)은 `TuningName`을 가진 `*TuningParams` 구조체 자체가 World 리소스입니다.
   그 모듈이 컴포넌트 옆에서 `World::RegisterTuning<T>()`로 한 번 등록하고, 같은 이름의 도메인(`RegisterWorldTuningDomains`)이 `tuning_patch`·DevTools·`content/config/<이름>.json`(`{"schema_version", "values"}`)으로만 값을 바꿉니다.
   시스템은 `Reads<T>`로만 읽고(`Writes<T>`는 컴파일 오류), 바뀐 것은 뷰나 World의 `GetResourceRevision<T>()`로 압니다(캐시를 다시 만들 때).
-  엔티티마다 다를 수 있는 값은 컴포넌트 필드입니다(자유 비행 카메라 속도는 `FreeFlyCameraComponent`).
+  엔티티마다 다를 수 있는 값은 컴포넌트 필드이고 종류별 값은 프리팹에 둡니다(캐릭터 크기·속도·점프는 `CharacterControllerComponent`, 자유 비행 카메라 속도는 `FreeFlyCameraComponent`).
 - **튜닝 값을 바꾸는 길 하나**: 실행 중 튜닝 값은 `Runtime::PatchTuning`(필드 일부)과 `Runtime::ReplaceTuning`(설정 파일 전체)으로만 바뀝니다.
   에이전트 `tuning_patch`, DevTools 튜닝 창·`View` 메뉴(`EditCopyFunction`이 고친 사본의 필드를 돌려줌), `capture_restore`, AI 채팅 되돌리기, 설정 파일 핫 리로드, 리플레이가 모두 이 둘을 부르고, 둘은 다 검사한 뒤에 쓰며 입력 기록에 그 틱의 변경으로 남깁니다.
 - **대규모 좌표계 (Large World Coordinates)** `[부분: WorldPosition64·JPH_DOUBLE_PRECISION·Camera-Relative 렌더링 완료 / Listener-Relative 오디오 M14 · 수십 km 정밀도 검증 M26 예정]`: 월드 공간과 물리는 `double` 좌표(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)로 유지하고, 렌더링·오디오 직전에만 카메라/리스너 기준 상대 `float` 좌표로 바꿉니다.
@@ -301,7 +298,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   모델은 glTF처럼 `+Z` 정면으로 만들어지고, 쿠커가 가져올 때 한 번 `+Y` 축으로 180도 돌려 엔진의 `-Z` 정면에 맞춥니다(`tools/cooker/include/plana/cooker/SourceConventions.h`).
   이미 `-Z`를 보는 VRM 0.x 휴머노이드는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
 - **트랜스폼 계층 (`ChildOf` / `Transform` / `GlobalTransform`)**: 부모는 `ChildOf` 컴포넌트(Bevy `ChildOf`)이고, 위치가 없는 엔티티도 가질 수 있습니다.
-  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`; 틱 안에서는 `world.sync_transforms`와 애니메이션 뒤의 `world.sync_animated_transforms` 두 시스템).
+  `Transform`은 부모가 있으면 부모 기준, 없으면 월드 값이고, 월드 포즈는 저장하지 않는 런타임 전용 `GlobalTransform`에 있고, `World::SyncTransforms`만 씁니다(`WorldWriteKey`; 틱 안에서는 시스템으로만: 틱 시작, 물리 뒤, 카메라 리그 뒤, 애니메이션 뒤).
   위치를 바꾸는 쪽은 `Transform`만 쓰고 보여 주는 쪽은 `GlobalTransform`을 읽습니다.
   보이기도 같은 계층을 따릅니다(Bevy `Visibility`·`InheritedVisibility`): 씬·게임은 `Visibility`(`Inherited`·`Visible`·`Hidden`, 없으면 `Inherited`)를 쓰고, 부모의 결과를 적용한 최종값은 같은 순회에서 계산하는 런타임 전용 `GlobalVisibility`에 있으며, 렌더링·애니메이션은 이것만 읽습니다(`World::IsVisible`).
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없고, 엔티티를 지우면 자손도 지워집니다.
@@ -327,15 +324,15 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   노면 재질, 캐릭터 컨트롤러, 휴머노이드 래그돌을 선언적 `Tuning` JSON + `Hot Reload`로 제공합니다.
   충돌 시 래그돌 전환 판정 같은 장르 규칙은 게임 모듈에 두고, 엔진은 컴포넌트 입력(`CharacterMoveInputComponent` 이동 의도, `HandIkComponent` 목표)과 요청(`RagdollActivateRequest`, `CharacterJumpRequest` 등)만 받고, 시뮬레이션 결과는 `CharacterControllerRuntimeComponent`·`RagdollRuntimeComponent`에 씁니다.
   캐릭터는 Unreal `AddMovementInput`처럼 플레이어 입력 시스템이나 AI가 `CharacterMoveInputComponent`(이동 방향·기준 yaw·속도·웅크리기)를 쓰고 물리는 읽기만 합니다.
-  없으면 의도가 없어 멈춰 서고, `CharacterControllerComponent`에는 설정(`Enabled`, `TuningProfile`)만 남습니다.
+  없으면 의도가 없어 멈춰 서고, `CharacterControllerComponent`에는 캐릭터마다의 설정(캡슐 크기, 걷기·달리기·웅크리기 속도, 가속, 점프)만 있습니다.
   다른 게임 로직(탑승, 컷신, 사다리)이 `Transform`을 직접 움직이는 동안은 `CharacterExternalControlComponent` 표시 컴포넌트를 붙여 둡니다.
   차량은 아직 없고, M25(Vehicles)에서 M23 복제·예측 위에 넣습니다.
 - **애니메이션 & 2차 물리 (`plana::anim`)** `[완료 M4~M6 · MMD IK·부여 본·강체→SpringBone·VMD 타임라인 재생 M8]`: GPU·물리와 무관한 CPU 전용 계층입니다.
-  VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`animation_graph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
+  VRM 1.0 55본 표준 휴머노이드로 리타깃하고, 블렌드 공간·`*.animgraph.json` 그래프·모션 매칭, 관성화 상태 전환, 기능별 IK·이동 보정 컴포넌트, SpringBone 2차 물리, 표정·모프를 계산합니다.
   그려지는 메시는 모두 `Mesh`(에셋 경로, 그림자)이고, 스킨 모델이면 뼈대와 휴머노이드 아바타를 갖는 `SkinnedMesh`가 함께 있어야 합니다(없으면 그리지 않고 오류로 알림).
   엔티티별 재질·색·UV는 `MaterialOverride`, 옷 파츠가 몸의 포즈를 따라가는 일은 `LeaderPose`입니다.
   `Extract`는 본 팔레트와 활성 모프 채널만 `RenderScene`으로 추출하고 스키닝은 GPU에서 합니다.
-  `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 프로필을 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
+  `Animator`는 재생 속도·시계·상태 전환·상체 레이어·루트 모션처럼 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 클립 하나를 트는 `AnimationClipPlayer`와 그래프 파일 하나(`anim::AnimationGraph`)를 트는 `AnimationGraphPlayer` 중 하나가 정합니다(둘 다 없으면 바인드 포즈).
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다(3.5 "게임 → 엔진 명령").
 - **애니메이션 단계** `[완료]`: 한 틱의 애니메이션은 이름 있는 시스템 여덟 개가 이 순서로 돕니다.
   `anim.prepare`(요청 받기, 에셋, 이번 틱에 계산할 엔티티) → `anim.state`(시계, 상태 머신, 전환 스냅샷) → `anim.trajectory`(모션 매칭 캐릭터의 예측 경로) → `anim.motion_matching`(쿼리, 검색, 점프 결정) → `anim.pose`(클립·블렌드 공간·모션 매칭 기본 자세, 루트 모션, 관성화, 상체 레이어) → `anim.adjust`(이동 보정, 시선·손 IK) → `anim.spring_bone`(SpringBone 2차 물리) → `anim.finish`(모프·표정, 알림, 본 소켓).
@@ -344,7 +341,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   순서의 기준은 `AnimationStageOrder`(`AnimationEngine.h`)입니다.
 - **표준 휴머노이드** `[완료]`: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본 뼈 규격(`HumanoidBoneId`, `+Y` 위, 엔진 축 규칙대로 `-Z` 정면, T-포즈 기준)이고 쿠커가 VRM·PM·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
   샘플 게임·영상·테스트에 보이는 사람은 표준 마네킹 `ual_mannequin` 하나이고, 모든 휴머노이드 클립은 표준 애니메이션 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
-  기본 캐릭터 캡슐(`content/config/character.json`)은 마네킹 키에 맞춥니다.
+  기본 캐릭터 캡슐(`CharacterControllerComponent` 기본값)은 마네킹 키에 맞춥니다.
   검사: `[standard-humanoid]` 테스트.
 - **오디오 (`plana::audio`)** `[완료 M8: 백엔드·오프라인 믹싱·오디오 클럭·.paudio·장치 출력 / 예정: 효과음·사운드 큐·3D 음향 · 차폐·잔향 M14 · 스트리밍 M26 · 보이스 가상화 M28]`: miniaudio를 PIMPL로 격리하고 장치 없이 호출 스레드에서 믹싱합니다.
   `audio.update` 시스템이 틱마다 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력 링에서 듣기만 하며 틱 클럭이 장치 시계를 따라갑니다.
@@ -381,6 +378,9 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   상태는 마지막 고정 틱 단계 `StateTransition`에서만 `GameStateChangeRequest`(게임 시스템의 `Sends<>`, 에이전트의 `world_send_request`)로 바뀌므로 한 틱의 시스템은 모두 한 상태에서 돕니다.
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
   씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
+- **일시정지**: 멈추는 방법은 하나, 시간이 0인 틱(`FixedTime::IsPaused`)이고, 멈추게 하는 쪽은 둘입니다: 도구(DevTools·에이전트의 `Runtime::SetSimulationPaused`)와 게임(`RegisterGameState`에 일시정지 상태로 등록한 상태에 있는 동안, 예: `Esc` 메뉴).
+  둘은 따로 걸려 한쪽이 풀어도 다른 쪽은 남고, 게임이 멈춘 틱(`FixedTime::PausedByGame`)에서는 그 상태의 `AddInState` 시스템만 돌아 메뉴가 스스로 일시정지를 풀 수 있으며 UI는 매 프레임 실시간 시계로 계속 돕니다.
+  게임 일시정지는 게임 상태에서 나오므로 입력 기록에는 도구가 준 시간만 남고, 리플레이가 같은 틱에서 다시 멈춥니다.
 - **플레이어 참가와 스폰**: 씬 파일은 플레이어(`gameplay::PlayerComponent`)를 담지 않고, 캐릭터가 설 자리(`PlayerStart`)만 담습니다.
   같은 씬을 한 명이든 여럿이든, 다시 하기든 그대로 쓰고 나중에 접속한 플레이어도 같은 길로 들어오게 하려는 구조입니다.
   씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템(일시정지 중에도 돔)에서 캐릭터를 줍니다.
@@ -449,6 +449,7 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
        틱 주기는 게임의 `fixed_tick_hz`이고(게임 없는 `plana.exe`·엔진 테스트는 `core::DefaultFixedTickHz` 60Hz, 개발 빌드는 `--tick-rate`로 바꿈, 리플레이는 주기가 다르면 거부), 틱 길이는 `FixedTime::StepSec`에서만 읽으며 한계값은 틱당이 아니라 초당으로 적습니다(AGENTS.md 규칙 `tick-rate-from-time`).
        틱 사이에 그리는 프레임(60Hz 틱 위의 144Hz 화면)은 `Extract`가 엔티티와 카메라를 이전 틱과 마지막 틱 사이에서 `FrameTime::InterpolationAlpha`로 섞어 그립니다(렌더 보간, Godot 물리 보간·Bevy 고정 틱 보간).
        섞는 법은 `plana/world/DrawPose.h` 한 곳이고, 활성 카메라를 어디에 그릴지(리그가 아직 틱이 안 가져간 시선만큼 미리 돈 모습 포함)는 `gameplay.drawn_camera`가 `Extract` 맨 앞에서 `world::DrawnCamera`에 씁니다.
+       틱이 돌지 않은 프레임과 캡처는 스케줄러의 `Animation` 단계를 시간 0으로 한 번 돌려(Bevy의 프레임 스케줄과 같은 생각), 틱 사이의 편집과 막 불러온 에셋을 같은 시스템으로 반영합니다.
        섞은 자세는 화면에만 쓰여 시뮬레이션·물리·피킹은 틱 상태(`GlobalTransform`)를 쓰므로, 화면 주사율이 게임 결과를 바꾸지 않습니다.
        카메라 리그 시점만은 마지막 틱 시점에 아직 틱이 가져가지 않은 시점 입력을 더해 그려 마우스가 틱을 기다리지 않고, 그 입력을 가져가는 틱이 같은 시점을 계산합니다.
     2. **엔티티는 안정 ID(`Uuid`)로 가리킵니다**: `EntityId`는 한 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.

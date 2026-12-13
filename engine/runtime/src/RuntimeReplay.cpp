@@ -16,6 +16,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -138,6 +139,8 @@ void Runtime::BeginInputRecording() {
         }
     }
     Recording.TuningChanges = core::Json::MakeArray();
+    const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
+    Recording.StartGameState = GameState != nullptr ? GameState->Current : core::StringId{};
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
     Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
     Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
@@ -200,6 +203,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"start_instance_edits", Recording.StartInstanceEdits},
         {"tuning", Recording.Tuning},
         {"world_seed", Recording.WorldSeed},
+        {"start_game_state", Recording.StartGameState.GetText()},
         {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
         {"start_tick", Recording.StartTick},
         {"tick_count", Recording.Ticks.GetTickCount()},
@@ -343,6 +347,15 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         );
     }
 
+    if (const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
+        GameState != nullptr) {
+        // A replay started from a pause menu or another state than the recording would play on in that state.
+        gameplay::GameStateResource Started = *GameState;
+        Started.Current = core::StringId::FromText(Recording.StringOr("start_game_state"));
+        Started.Exited = {};
+        Started.Entered = {};
+        Self->ActiveWorld.SetResource(std::move(Started));
+    }
     Self->ActiveWorld.SetDeterministicSeed(Recording["world_seed"].AsU64().value_or(0));
     Self->Stats.SimTicksExecuted = Recording["start_tick"].AsU64().value_or(0);
     Self->SimulationPaused = false;
@@ -433,10 +446,7 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
             if (const core::Result<void> Replaced = ReplaceTuning(Domain, Change["replace"]); !Replaced) {
                 Problem = Replaced.error().Message;
             }
-        } else if (
-            const core::Result<core::Json> Patched = PatchTuning(Domain, Change["patch"], Change.StringOr("profile"));
-            !Patched
-        ) {
+        } else if (const core::Result<core::Json> Patched = PatchTuning(Domain, Change["patch"]); !Patched) {
             Problem = Patched.error().Message;
         }
         if (!Problem.empty()) {

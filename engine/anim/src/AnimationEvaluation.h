@@ -139,8 +139,6 @@ struct EntityAnimationCache {
     world::EntityId LeaderEntity{};
     ClipLeaseSlot PlayerClipLease{};
     ClipLeaseSlot OverrideClipLease{};
-    // Animator profile name already reported as missing from the animation graph (warn once per name).
-    std::string ReportedMissingProfile;
     std::unordered_map<std::string, ClipLeaseSlot> GraphClipLeases;
 
     std::vector<f32> LastBlendWeights2D;
@@ -218,7 +216,8 @@ struct EvaluationWorkItem {
     AnimatorRuntimeComponent* Carried = nullptr;
     SkinnedMeshRuntimeComponent* MeshRun = nullptr;
     asset::SkeletonAssetPtr Skeleton;
-    const AnimationGraphProfile* GraphProfile = nullptr;
+    // The AnimationGraphPlayer's graph; null = none loaded (the bind pose shows).
+    std::shared_ptr<const AnimationGraph> Graph;
 
     // The clip of the AnimationClipPlayer (or of the external drive).
     ResolvedClipRef PlayerClip{};
@@ -228,7 +227,7 @@ struct EvaluationWorkItem {
     std::vector<ResolvedClipRef> MovingStateClips;
     f32 MovingStateSpeedMps = 0.0f;
     f32 FallStartSec = 0.0f;
-    // Air pose of the Jumping state (AnimationStateClipDescription::AirClipPath): the clip shown, sampled by vertical
+    // Air pose of the active state (AnimationStateClipDescription::AirClipPath): the clip shown, sampled by vertical
     // speed; MovingAirClips pairs with MovingStateClips.
     ResolvedClipRef AirStateClip{};
     std::vector<ResolvedClipRef> MovingAirClips;
@@ -236,7 +235,7 @@ struct EvaluationWorkItem {
     f32 AirBlendSec = 0.1f;
     f32 AirRiseSpeedMps = 5.0f;
     f32 AirFallSpeedMps = 6.0f;
-    // Landing clips of the Jumping state (AnimationStateClipDescription::LandClipPath), resolved in every state.
+    // Landing clips of the state shown (until it gives way to Grounded) or just left (while they play).
     ResolvedClipRef LandClip{};
     std::vector<ResolvedClipRef> MovingLandClips;
     f32 LandContactSec = 0.0f;
@@ -248,6 +247,8 @@ struct EvaluationWorkItem {
     bool ActiveStateLooping = false;
     bool ActiveStateExtractsRootMotion = false;
     std::string ActiveStateOnFinish;
+    // The active state's AnimationStateClipDescription::EnterHalfLifeSec.
+    f32 ActiveStateEnterHalfLifeSec = 0.0f;
 
     // Motion matching of the Grounded state (null database = off or still loading: the 2D blend space plays).
     std::vector<ResolvedClipRef> MotionClips;
@@ -446,7 +447,7 @@ void SampleAnimationGraphPose(
     f32& RootPreviousEvaluationTime,
     f32& RootCurrentEvaluationTime,
     bool& RootLooping,
-    bool& CheckStateOnFinish
+    bool& CheckActionFinish
 );
 
 // Extracts root motion translation + yaw deltas on Hips and locks the horizontal offset out of the visual pose.
@@ -484,14 +485,8 @@ void RunAdjustStage(EvaluationWorkItem& Item);
 void RunSpringBoneStage(EvaluationWorkItem& Item);
 void RunFinishStage(EvaluationWorkItem& Item);
 
-// An AnimationGraph animator whose profile is not in the animation graph plays the default profile instead, or holds
-// the bind pose when no graph is loaded. Reported once per profile name, so a misspelled name does not go unnoticed.
-void ReportMissingGraphProfile(
-    const AnimationGraphStore& Graphs,
-    const AnimationGraphPlayerComponent* GraphPlayer,
-    world::EntityId Entity,
-    EntityAnimationCache& State
-);
+// Key of a state in AnimationGraph::StateClips: the posture's name, or the custom state's own.
+[[nodiscard]] std::string_view GraphStateKey(LocomotionAnimationState State, std::string_view CustomStateName) noexcept;
 
 void CacheHumanoidJointIndices(
     const asset::SkeletonAssetData& Skeleton,

@@ -287,10 +287,15 @@ public:
     // or a slot past MaxPlayerSlots.
     [[nodiscard]] bool SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& Actions);
 
+    // The pause of tools (DevTools, agents). The game pauses itself with a paused game state (IsGamePaused); the two
+    // are apart, so resuming one never resumes the other, and either makes the ticks paused ticks.
     // A paused tick still runs every system with zero dt, which must leave the world unchanged (no smoothing
     // that snaps to its target at dt 0; tests/runtime/TestSimulationStep.cpp). Resuming drops any pending single steps.
     void SetSimulationPaused(bool Paused) noexcept;
     [[nodiscard]] bool IsSimulationPaused() const noexcept;
+    // True while the game is in a state it registered as paused (gameplay::GameStateResource::PausedStates): ticks
+    // move nothing, a requested single step included, until the game leaves the state.
+    [[nodiscard]] bool IsGamePaused() const noexcept;
     // While paused, runs the next `Ticks` fixed ticks at normal speed and then stays paused (DevTools
     // Simulation > Step, F10). Requests add up; ignored when not paused. Step-back needs tick snapshots (planned).
     void RequestSimulationStep(u32 Ticks = 1) noexcept;
@@ -377,15 +382,10 @@ public:
     [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
     // The one way tuning values change while the engine runs: the agent's tuning_patch, DevTools fields, capture
     // restore, AI chat undo, Hot Reload of a config file and a replay all call these. PatchTuning writes the fields
-    // Patch names into a profile (empty: the default profile or the only set) and returns the domain's Inspect();
-    // ReplaceTuning takes a whole config file's JSON. Both check everything before they write, and the input recording
-    // keeps each change at its tick, so a replay makes it again. Game-wide values (world tuning resources) are read
-    // with GetWorld().GetTuning<T>().
-    [[nodiscard]] core::Result<core::Json> PatchTuning(
-        std::string_view Domain,
-        const core::Json& Patch,
-        std::string_view ProfileName = {}
-    );
+    // Patch names and returns the domain's Inspect(); ReplaceTuning takes a whole config file's JSON. Both check
+    // everything before they write, and the input recording keeps each change at its tick, so a replay makes it again.
+    // Game-wide values (world tuning resources) are read with GetWorld().GetTuning<T>().
+    [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
 
     // The live material look overrides each frame's render scene carries (RenderScene::MaterialOverrides; null = none).
@@ -547,6 +547,9 @@ private:
     // Every fixed-tick stage of world::SystemStage in order.
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
+    // The Animation stage with no time passing, for a frame that ran no tick and for a capture: poses follow edits
+    // and assets that finished loading since the last tick (WaitForAssets loads them here).
+    [[nodiscard]] bool RunAnimationWithoutTick(bool WaitForAssets);
     void DropUntakenRequests(u64 Tick);
     // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
     void ApplyPendingSceneLoad();
@@ -570,9 +573,8 @@ private:
     // and returns it. Runs before the free-fly camera moves, before every tick and in BuildWorldRenderScene
     // (world.select_active_camera in FrameUpdate), so every reader of the resource sees the camera as it is now.
     world::EntityId UpdateActiveCamera();
-    // Right before a tick's systems run: syncs GlobalTransforms and copies each into the entity's
-    // GlobalTransformRuntimeComponent, the pose frames between this tick and the next blend from.
-    void RecordRenderInterpolation();
+    // Paused by tools or by the game.
+    [[nodiscard]] bool IsTimeHeld() const noexcept;
     // The FrameTime::InterpolationAlpha of this frame from the fixed stepper's leftover fraction (see FrameTime).
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
     // Moves the viewer camera while it is on, else the active camera when it has a FreeFlyCameraComponent (callers

@@ -10,7 +10,8 @@
 // with a TeleportRequest and change a velocity with a SetVelocityRequest (AGENTS.md rule `write-owner`).
 namespace plana::physics {
 
-// Starts a jump of Target's character (buffered for CharacterTuningParams::JumpBufferTimeSec). Taken by physics.step.
+// Starts a jump of Target's character (buffered for CharacterControllerComponent::JumpBufferTimeSec). Taken by
+// physics.step.
 struct CharacterJumpRequest {
     world::EntityRef Target{};
 
@@ -28,7 +29,7 @@ struct CharacterRootMotionRequest {
 };
 
 // The animation's own turn this step (RootMotionDelta::TurnYawDeltaRad), which the character's facing follows by
-// CharacterTuningParams::TurnFollowsAnimationBlend. Taken by physics.step; several in one tick add up.
+// CharacterControllerComponent::TurnFollowsAnimationBlend. Taken by physics.step; several in one tick add up.
 struct CharacterAnimationTurnRequest {
     world::EntityRef Target{};
     f32 YawDeltaRad = 0.0f;

@@ -2,7 +2,7 @@
   "flat_only": true,
   "player_components": {
     "AnimationGraphPlayer": {
-      "profile": "hybrid_o3de"
+      "graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"
     }
   },
   "title": "Hybrid: blend space steady gait, O3DE motion matching starts, stops and turns"

@@ -97,9 +97,10 @@ def describe_changes(variant):
         values = ", ".join(f"{key} = {value}" for key, value in fields.items())
         lines.append(f"{component}: {values}")
     for patch in variant.get("tuning_patches", []):
-        profile = f" ({patch['profile']})" if patch.get("profile") else ""
         fields = ", ".join(f"{key} = {value}" for key, value in patch["fields"].items())
-        lines.append(f"{patch['domain']}{profile}: {fields}")
+        lines.append(f"{patch['domain']}: {fields}")
+    if graph_patch := variant.get("graph_patch"):
+        lines.append("graph: " + ", ".join(f"{key} = {value}" for key, value in graph_patch.items()))
     return lines or ["씬 그대로 (기준)"]
 
 

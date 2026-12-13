@@ -203,8 +203,8 @@ public:
     // ResetCaches() plus the scene clock (SpringBone wind time). Call when the world itself is replaced.
     void ResetState();
 
-    [[nodiscard]] AnimationGraphStore& GetAnimationGraphStore() noexcept;
-    [[nodiscard]] const AnimationGraphStore& GetAnimationGraphStore() const noexcept;
+    [[nodiscard]] AnimationGraphLibrary& GetAnimationGraphs() noexcept;
+    [[nodiscard]] const AnimationGraphLibrary& GetAnimationGraphs() const noexcept;
 
     void SetViewerWorldPosition(const core::WorldPosition64& ViewerPosition) noexcept;
     void SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept;
@@ -223,8 +223,8 @@ public:
     void RunStage(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
     void Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs);
 
-    // Every AnimationStage in order and then the world poses: a whole tick of animation, for tools and tests without a
-    // system scheduler.
+    // Every AnimationStage in order and then the world poses: a whole tick of animation for tests without a system
+    // scheduler. The runtime runs the Animation stage instead.
     void Step(
         world::World& TargetWorld,
         asset::AssetManager& Assets,

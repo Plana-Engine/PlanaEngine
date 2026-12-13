@@ -24,7 +24,7 @@ option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compil
 set(PLANA_SANITIZER "" CACHE STRING "Sanitizer build: empty (none), address or thread")
 set_property(CACHE PLANA_SANITIZER PROPERTY STRINGS "" address thread)
 # Line coverage (GCC/Clang, gcov format). Linux CI turns it on for headless-debug and fails a pull request whose
-# changed lines the tests do not run (scripts/ci/changed_line_coverage.sh).
+# changed lines the tests do not run (scripts/ci/coverage.sh).
 option(PLANA_ENABLE_COVERAGE "Instrument every target for gcov line coverage" OFF)
 
 if(NOT PLANA_HEADLESS_ONLY)

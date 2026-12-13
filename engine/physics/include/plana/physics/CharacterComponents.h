@@ -1,23 +1,12 @@
 #pragma once
 
-#include <string>
-#include <string_view>
-#include <unordered_map>
-
 #include "plana/core/Angle.h"
 #include "plana/core/GroundMotion.h"
-#include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
-#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/world/Entity.h"
-#include "plana/world/ProfileTuningStore.h"
-
-namespace plana::platform {
-class VirtualFileSystem;
-}
 
 namespace plana::physics {
 
@@ -31,12 +20,29 @@ enum class CharacterMovementState : u8 {
     RecoveringFromRagdoll = 6,
 };
 
-struct CharacterTuningParams {
+// Defined in engine/physics/src only: World gives a writable physics *RuntimeComponent to the caller passing one.
+struct PhysicsWriteKey;
+
+// A capsule character that physics moves (Jolt CharacterVirtual): its size and how it moves, per character (a prefab
+// keeps a kind of character's values). What it is asked to do each tick is CharacterMoveInputComponent (none: it
+// stands still), a jump is a CharacterJumpRequest, and the movement physics produces is
+// CharacterControllerRuntimeComponent.
+struct CharacterControllerComponent {
+    bool Enabled = true;
+
+    // The capsule, standing and crouching (half heights leave out the round ends; crouching is the lower one).
     f32 CapsuleRadiusM = 0.35f;
     f32 StandingCapsuleHalfHeightM = 0.55f;
     f32 CrouchCapsuleHalfHeightM = 0.25f;
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
+
+    // Ground speeds the player's controls ask for (gameplay::ApplyPlayerCharacterInput; an AI may read them too).
+    // The crouch speed applies while the character uses its crouching capsule
+    // (CharacterControllerRuntimeComponent.UsingCrouchShape).
+    f32 WalkSpeedMps = 1.6f;
+    f32 SprintSpeedMps = 4.0f;
+    f32 CrouchSpeedMps = 1.6f;
 
     f32 GroundAccelerationMps2 = 34.0f;
     f32 GroundDecelerationMps2 = 28.0f;
@@ -64,6 +70,7 @@ struct CharacterTuningParams {
     // How far the capsule axis may hang past a ledge edge it stands on, like Unreal's perch radius. The round bottom
     // of the capsule rests on an edge anywhere under it, so without this limit a character standing with its axis
     // past the edge hangs in the air beside the ledge. Further out it slides off unless it is steering onto the ledge.
+    // At the capsule radius or above nothing slides off.
     f32 PerchRadiusM = 0.1f;
     f32 TurnSpeedDegPerSec = 540.0f;
     // Who turns the body while it moves: 0 = the capsule turns itself at TurnSpeedDegPerSec and the animation is
@@ -72,36 +79,13 @@ struct CharacterTuningParams {
     // that reports no turn of its own (a blend space) leaves the capsule turning itself.
     f32 TurnFollowsAnimationBlend = 0.0f;
 
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
-};
-
-struct CharacterTuningTraits {
-    using Params = CharacterTuningParams;
-    static constexpr world::ProfileTuningPolicy Policy{};
-    [[nodiscard]] static std::string_view DomainKey() noexcept {
-        return "character";
-    }
-    [[nodiscard]] static core::Result<void> Validate(const Params& Candidate);
-};
-
-// Named-profile `Tuning` store for CharacterTuningParams (see world::ProfileTuningStore).
-using CharacterTuningStore = world::ProfileTuningStore<CharacterTuningTraits>;
-
-// The ground rules a character with this tuning moves by (on full-grip ground).
-[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterTuningParams& Tuning);
-
-// Defined in engine/physics/src only: World gives a writable physics *RuntimeComponent to the caller passing one.
-struct PhysicsWriteKey;
-
-// A capsule character that physics moves (Jolt CharacterVirtual): its settings only. What it is asked to do each tick
-// is CharacterMoveInputComponent (none: it stands still), a jump is a CharacterJumpRequest, and the movement physics
-// produces is CharacterControllerRuntimeComponent.
-struct CharacterControllerComponent {
-    bool Enabled = true;
-    core::StringId TuningProfile = world::DefaultTuningProfile;
+    [[nodiscard]] bool operator==(const CharacterControllerComponent&) const = default;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// The ground rules a character moves by (on full-grip ground).
+[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character);
 
 // Where a character is asked to move this tick, like Unreal's AddMovementInput: the player's input system or an AI
 // writes it, physics only reads it (AGENTS.md rule `write-owner`). A character without one has no intent and stands
@@ -145,8 +129,8 @@ struct CharacterControllerRuntimeComponent {
 
     f32 CoyoteTimerSec = 0.0f;
     f32 JumpBufferTimerSec = 0.0f;
-    // Push-off still to go after a jump press on the ground (CharacterTuningParams::JumpTakeoffDelaySec); the jump
-    // starts when it runs out.
+    // Push-off still to go after a jump press on the ground (CharacterControllerComponent::JumpTakeoffDelaySec); the
+    // jump starts when it runs out.
     f32 JumpTakeoffTimerSec = 0.0f;
     bool UsingCrouchShape = false;
     // Horizontal part of VelocityMps that obstacles take away, smoothed: a character pushing against a wall keeps its
