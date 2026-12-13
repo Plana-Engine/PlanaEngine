@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/world/Sound.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
@@ -50,6 +51,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<PrefabComponent>();
     RegisterComponent<RuntimeSpawnedComponent>();
     RegisterRequest<TimelineSeekRequest>();
+    RegisterRequest<SoundPlayRequest>();
 }
 
 World::~World() noexcept = default;

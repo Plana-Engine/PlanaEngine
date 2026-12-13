@@ -1,13 +1,20 @@
 #pragma once
 
+#include <map>
 #include <string>
+#include <string_view>
+#include <vector>
 
+#include "plana/audio/AudioEngine.h"
+#include "plana/audio/SpatialMix.h"
+#include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
-namespace plana::audio {
-class AudioEngine;
-}  // namespace plana::audio
+namespace plana::platform {
+class VirtualFileSystem;
+}  // namespace plana::platform
 
 namespace plana::world {
 class World;
@@ -15,14 +22,56 @@ class World;
 
 namespace plana::runtime {
 
-// The audio systems and service (AGENTS.md rule `scheduled-systems`). They live in the runtime because plana::audio
+// A one-shot sound that is playing (world::SoundPlayRequest).
+struct SoundVoice {
+    audio::AudioStreamHandle Stream{};
+    world::EntityRef Emitter{};
+    // Where it plays: the emitter's position, kept once the emitter is gone.
+    core::WorldPosition64 Position{0.0, 0.0, 0.0};
+    f32 VolumeGain = 1.0f;
+    audio::SpatialAttenuation Attenuation{};
+};
+
+// The sounds audio.play_sounds started and the sound files it read (an engine service: output only, nothing the
+// simulation reads back, so losing it only cuts sounds short).
+class SoundPlayer {
+public:
+    static constexpr std::string_view ServiceName = "SoundPlayer";
+
+    explicit SoundPlayer(const platform::VirtualFileSystem& InVfs) noexcept
+        : Vfs(InVfs) {}
+
+    // Stops and closes every playing sound (scene change, shutdown).
+    void Release(audio::AudioEngine& Audio);
+
+    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
+        return Vfs;
+    }
+    [[nodiscard]] std::vector<SoundVoice>& GetVoices() noexcept {
+        return Voices;
+    }
+    // Encoded bytes of each sound file read so far, by path ("" when it could not be read, so it is tried once).
+    [[nodiscard]] std::map<std::string, std::vector<u8>, std::less<>>& GetFiles() noexcept {
+        return Files;
+    }
+
+private:
+    std::vector<SoundVoice> Voices;
+    std::map<std::string, std::vector<u8>, std::less<>> Files;
+    const platform::VirtualFileSystem& Vfs;
+};
+
+// The audio systems and services (AGENTS.md rule `scheduled-systems`). They live in the runtime because plana::audio
 // does not know the World (its AudioClock is a world resource); the runtime's stage table orders them.
 //   audio.update (Input): mixes the tick's frames and advances the AudioClock before anything reads the time.
-// Puts Audio in TargetWorld as an engine service; Audio must outlive TargetWorld's use of it.
+//   audio.play_sounds (Animation, once every emitter transform is final): starts the tick's world::SoundPlayRequest
+//   sounds, places every playing sound by where its emitter is from the active camera, and closes finished ones.
+// Puts Audio and Sounds in TargetWorld as engine services; both must outlive TargetWorld's use of them.
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    audio::AudioEngine& Audio
+    audio::AudioEngine& Audio,
+    SoundPlayer& Sounds
 );
 
 }  // namespace plana::runtime

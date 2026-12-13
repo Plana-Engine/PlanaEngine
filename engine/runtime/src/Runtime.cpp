@@ -628,6 +628,7 @@ void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Timelines.Release(Self->Audio);
+    Self->Sounds.Release(Self->Audio);
     if (Rollback.AudioUp) {
         Self->Audio.Shutdown();
     }
@@ -678,6 +679,7 @@ void Runtime::Shutdown() {
     (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
     (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Timelines.Release(Self->Audio);
+    Self->Sounds.Release(Self->Audio);
     Self->Audio.Shutdown();
     Self->Physics.Shutdown();
     Self->Jobs.Shutdown();

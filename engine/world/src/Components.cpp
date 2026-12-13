@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "plana/world/Sound.h"
 #include "plana/world/TimelineComponent.h"
 
 namespace plana::world {
@@ -789,6 +790,20 @@ const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
             .Field("Target", &TimelineSeekRequest::Target, core::FieldFlags::Default, "Entity with a Timeline")
             .Field("TimeSec", &TimelineSeekRequest::TimeSec, core::FieldFlags::Default, "Timeline time")
             .AtLeast(0.0)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity")
+            .Field("Sound", &SoundPlayRequest::Sound, core::FieldFlags::Default, "Sound file")
+            .Field("Emitter", &SoundPlayRequest::Emitter, core::FieldFlags::Default, "Entity it plays at and follows")
+            .Field("VolumeDb", &SoundPlayRequest::VolumeDb, core::FieldFlags::Default, "Loudness on top of the file's")
+            .Field("MinDistanceM", &SoundPlayRequest::MinDistanceM, core::FieldFlags::Default, "Full volume within")
+            .AtLeast(0.01)
+            .Field("MaxDistanceM", &SoundPlayRequest::MaxDistanceM, core::FieldFlags::Default, "Silent from")
+            .AtLeast(0.01)
             .Build();
     return Descriptor;
 }

@@ -2,9 +2,15 @@
 
 #include <algorithm>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
+#include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/Components.h"
+#include "plana/world/Sound.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -40,16 +46,116 @@ void UpdateAudio(AudioUpdateWorld& World) {
     }
 }
 
+using PlaySoundsWorld = world::SystemWorld<
+    world::Reads<world::ActiveCamera, world::GlobalTransformComponent>,
+    world::Writes<SoundPlayer, audio::AudioEngine, asset::AssetManager>,
+    world::Sends<>,
+    world::Takes<world::SoundPlayRequest>>;
+
+// The encoded bytes of Sound, read once (a cooked sound is named by its manifest key, anything else is a file); empty
+// when it cannot be read.
+const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& Assets, const core::SoundPath& Sound) {
+    const std::string& Path = Sound.GetPath();
+    if (const auto Found = Sounds.GetFiles().find(Path); Found != Sounds.GetFiles().end()) {
+        return Found->second;
+    }
+    std::vector<u8> Bytes;
+    const std::string Cooked = Assets.ResolveCookedPath(Path);
+    if (!(!Cooked.empty() && Sounds.GetVfs().ReadBytes(Cooked, Bytes)) && !Sounds.GetVfs().ReadBytes(Path, Bytes)) {
+        PLANA_LOG_WARN(Runtime, "Sound '{}' not found", Path);
+        Bytes.clear();
+    }
+    return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
+}
+
+// Starts a requested sound at its emitter; dropped (with a warning) when the emitter or the file is missing.
+void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) {
+    SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter));
+    if (Emitter == nullptr) {
+        PLANA_LOG_WARN(Runtime, "Sound '{}' dropped: its emitter is gone", Request.Sound.GetPath());
+        return;
+    }
+    const std::vector<u8>& Bytes = ReadSoundFile(Sounds, World.GetResource<asset::AssetManager>(), Request.Sound);
+    if (Bytes.empty()) {
+        return;
+    }
+    core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Request.Sound.GetPath());
+    if (!Opened) {
+        PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Request.Sound.GetPath(), Opened.error().Message);
+        return;
+    }
+    (void)Audio.Play(*Opened);
+    Sounds.GetVoices().push_back(
+        SoundVoice{
+            .Stream = *Opened,
+            .Emitter = Request.Emitter,
+            .Position = Emitter->Position,
+            .VolumeGain = audio::DecibelsToGain(Request.VolumeDb),
+            .Attenuation = {.MinDistanceM = Request.MinDistanceM, .MaxDistanceM = Request.MaxDistanceM},
+        }
+    );
+}
+
+// Starts the tick's sounds, then places every playing sound around the active camera (with no active camera they play
+// centered at full volume) and closes the ones that played to their end.
+void PlaySounds(PlaySoundsWorld& World) {
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    if (!Audio.IsInitialized()) {
+        (void)World.TakeRequests<world::SoundPlayRequest>();
+        return;
+    }
+    for (const world::SoundPlayRequest& Request : World.TakeRequests<world::SoundPlayRequest>()) {
+        StartSound(World, Request);
+    }
+    const world::EntityId CameraEntity = world::ActiveCameraOf(World);
+    const auto* Listener =
+        CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
+    std::vector<SoundVoice>& Voices = World.GetResource<SoundPlayer>().GetVoices();
+    std::erase_if(Voices, [&](SoundVoice& Voice) {
+        if (Audio.IsAtEnd(Voice.Stream)) {
+            Audio.CloseStream(Voice.Stream);
+            return true;
+        }
+        if (const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Voice.Emitter))) {
+            Voice.Position = Emitter->Position;
+        }
+        audio::SpatialMix Mix{};
+        if (Listener != nullptr) {
+            const core::Vec3 Offset{Voice.Position.OffsetFrom(Listener->Position)};
+            Mix = audio::ComputeSpatialMix(glm::inverse(Listener->Rotation) * Offset, Voice.Attenuation);
+        }
+        (void)Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain, Mix.Pan);
+        return false;
+    });
+}
+
 }  // namespace
+
+void SoundPlayer::Release(audio::AudioEngine& Audio) {
+    for (const SoundVoice& Voice : Voices) {
+        Audio.CloseStream(Voice.Stream);
+    }
+    Voices.clear();
+}
 
 core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    audio::AudioEngine& Audio
+    audio::AudioEngine& Audio,
+    SoundPlayer& Sounds
 ) {
     TargetWorld.SetService(Audio);
+    TargetWorld.SetService(Sounds);
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
+        world::MakeSystem({.Name = "audio.play_sounds", .Stage = world::SystemStage::Animation}, &PlaySounds)
     );
 }
 

@@ -81,6 +81,11 @@ public:
     // on the target frame, never on where the stream was before.
     [[nodiscard]] bool SeekToFrame(AudioStreamHandle Stream, u64 Frame);
     [[nodiscard]] bool IsPlaying(AudioStreamHandle Stream) const;
+    // Whether the stream played to its end (a one-shot sound that is done).
+    [[nodiscard]] bool IsAtEnd(AudioStreamHandle Stream) const;
+    // Sets how loud the stream plays (linear gain) and where it sits between the speakers (-1 left .. 1 right,
+    // balance: the far side is turned down). Takes effect on the next ReadFrames.
+    [[nodiscard]] bool SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan);
     // Stream position in its own frames (engine rate), or 0 for an unknown stream.
     [[nodiscard]] u64 GetStreamCursorFrames(AudioStreamHandle Stream) const;
     // Stream length in engine-rate frames, or 0 when unknown.
