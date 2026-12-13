@@ -40,9 +40,12 @@ AssertionAction ReportAssertionFailureFormatted(
     std::format_string<Args...> Format,
     Args&&... FormatArgs
 ) noexcept {
-    // The format string is checked at compile time, so std::format throws only when out of memory, which ends the
-    // process (noexcept).
-    return ReportAssertionFailure(Expression, std::format(Format, std::forward<Args>(FormatArgs)...), Location);
+    try {
+        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
+        return ReportAssertionFailure(Expression, Formatted, Location);
+    } catch (...) {
+        return ReportAssertionFailure(Expression, "<assert format failure>", Location);
+    }
 }
 
 inline AssertionAction ReportAssertionFailureFormatted(

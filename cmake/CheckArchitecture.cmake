@@ -415,7 +415,7 @@ endif()
 
 # AGENTS.md rule `exception-boundary`: engine, tools and games code never throws, and `try` appears only in the files
 # below, at most the given number of times. Each entry is a place where a call throws by design: a destructor calling
-# a Shutdown() that may throw, a noexcept function guarding locking / logging sinks, a loop that must survive
+# a Shutdown() that may throw, a noexcept function guarding std::format / locking / logging, a loop that must survive
 # one failing request, the crash handler reading the active exception, or a process entry point. Removing a `try` needs no
 # edit here; a new one needs a new or raised entry with its reason. Tests are not checked.
 set(EXCEPTION_TRY_ALLOWLIST
@@ -433,7 +433,9 @@ set(EXCEPTION_TRY_ALLOWLIST
     "engine/asset/src/AssetManager.cpp=2"  # + noexcept AssetLease::Reset
     "engine/agent/src/AgentIpcServer.cpp=2"  # + one RPC request failing must not stop the queue
     "engine/agent/src/AgentDispatcher.cpp=1"  # one tool call failing must not stop the dispatcher
-    # noexcept logging and assert reporting (mutexes, sinks and handlers the caller installs).
+    # noexcept logging and assert reporting (std::format, mutexes).
+    "engine/core/include/plana/core/Assert.h=1"
+    "engine/core/include/plana/core/Log.h=1"
     "engine/core/src/Assert.cpp=1"
     "engine/core/src/Log.cpp=1"
     # std::rethrow_exception to name an uncaught exception.

@@ -782,8 +782,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
     REQUIRE(EngineRuntime.StepFrame());
-    const StageOrderProbeResource* Seen =
-        std::as_const(EngineRuntime.GetWorld()).TryGetResource<StageOrderProbeResource>();
+    const auto* Seen = std::as_const(EngineRuntime.GetWorld()).TryGetResource<StageOrderProbeResource>();
     REQUIRE(Seen != nullptr);
     REQUIRE(Seen->Ran.size() >= 3);
     CHECK(

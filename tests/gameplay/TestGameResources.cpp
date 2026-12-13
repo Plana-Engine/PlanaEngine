@@ -136,7 +136,7 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     // One key per simulated tick, and the reader runs after the writer within each tick.
     CHECK(Keys->Count >= 3u);
     CHECK(Keys->AllFound);
-    const KeysSeenResource* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeysSeenResource>();
+    const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeysSeenResource>();
     REQUIRE(Seen != nullptr);
     CHECK(Seen->LastSeenCount == Keys->Count);
     // Nothing but the resource changes in an empty scene, so the hash moving means it is hashed.

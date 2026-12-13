@@ -126,9 +126,12 @@ void LogFormatted(
     if (!Logger::IsEnabled(Level, Category)) {
         return;
     }
-    // The format string is checked at compile time, so std::format throws only when out of memory, which ends the
-    // process (noexcept).
-    Logger::Log(Level, Category, std::format(Format, std::forward<Args>(FormatArgs)...), Location);
+    try {
+        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
+        Logger::Log(Level, Category, Formatted, Location);
+    } catch (...) {
+        Logger::Log(Level, Category, "<log format failure>", Location);
+    }
 }
 
 }  // namespace plana::core
