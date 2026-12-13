@@ -98,6 +98,11 @@ class [[nodiscard]] Result final {
     static_assert(!std::is_reference_v<T>, "Result holds values; return a pointer for a reference");
     static_assert(!std::is_same_v<std::remove_cv_t<T>, Error>, "Result<Error> cannot tell failure from success");
 
+    // T&, const T& and T&&, or void for Result<void>, where `void&` would not compile even in an unused declaration.
+    using Reference = std::add_lvalue_reference_t<T>;
+    using ConstReference = std::add_lvalue_reference_t<const T>;
+    using RvalueReference = std::add_rvalue_reference_t<T>;
+
 public:
     using value_type = T;  // NOLINT(readability-identifier-naming): std::expected name
 
@@ -124,21 +129,54 @@ public:
         return has_value();
     }
 
-    template <typename SelfType>
+    // Reading the value: const overloads with written-out return types. clang-tidy's unchecked-optional-access follows
+    // an optional inside a Result (`if (Port->has_value()) { Use(**Port); }`) only through these, not through `this`
+    // parameters or `auto&`.
+    // NOLINTNEXTLINE(readability-identifier-naming): std::expected name
+    [[nodiscard]] Reference value() &
         requires(!std::is_void_v<T>)
-    [[nodiscard]] auto&& value(this SelfType&& Self) {  // NOLINT(readability-identifier-naming): std::expected name
-        PLANA_VERIFY(Self.has_value(), "Result::value() on a failure: {}", Self.Storage.error().Message);
-        return std::forward<SelfType>(Self).Storage.value();
+    {
+        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", Storage.error().Message);
+        return Storage.value();
     }
-    template <typename SelfType>
+    // NOLINTNEXTLINE(readability-identifier-naming): std::expected name
+    [[nodiscard]] ConstReference value() const&
         requires(!std::is_void_v<T>)
-    [[nodiscard]] auto&& operator*(this SelfType&& Self) {
-        return std::forward<SelfType>(Self).value();
+    {
+        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", Storage.error().Message);
+        return Storage.value();
     }
-    template <typename SelfType>
+    // NOLINTNEXTLINE(readability-identifier-naming): std::expected name
+    [[nodiscard]] RvalueReference value() &&
         requires(!std::is_void_v<T>)
-    [[nodiscard]] auto* operator->(this SelfType&& Self) {
-        return &Self.value();
+    {
+        PLANA_VERIFY(has_value(), "Result::value() on a failure: {}", Storage.error().Message);
+        return std::move(Storage).value();
+    }
+    [[nodiscard]] Reference operator*() &
+        requires(!std::is_void_v<T>)
+    {
+        return value();
+    }
+    [[nodiscard]] ConstReference operator*() const&
+        requires(!std::is_void_v<T>)
+    {
+        return value();
+    }
+    [[nodiscard]] RvalueReference operator*() &&
+        requires(!std::is_void_v<T>)
+    {
+        return std::move(*this).value();
+    }
+    [[nodiscard]] T* operator->()
+        requires(!std::is_void_v<T>)
+    {
+        return &value();
+    }
+    [[nodiscard]] const T* operator->() const
+        requires(!std::is_void_v<T>)
+    {
+        return &value();
     }
 
     // The value, or Fallback when this is a failure (the error is dropped: log it first if it matters).
