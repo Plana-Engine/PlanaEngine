@@ -50,9 +50,10 @@ inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& P
     Session.Step(60);
 }
 
-// "<state>: <clip>" of the player this tick: the clip motion matching plays, else the heaviest blend space clip, else
-// the state's own clip. The animation engine's inspection is slow for every tick, so each name is looked up once per
-// state, motion matching clip and heaviest blend space clip, and kept in Names.
+// "<state>: <clip>[ + landing: <clip>]" of the player this tick: the clip motion matching plays, else the heaviest
+// blend space clip, else the state's own clip (the one picked for the speed), and the landing clip laid over it. The
+// animation engine's inspection is slow for every tick, so each name is looked up once per state, motion matching clip,
+// heaviest blend space clip, state clip and landing clip, and kept in Names.
 [[nodiscard]] inline std::string DescribeAnimation(
     const ThirdPersonSampleSession& Session,
     std::map<std::string, std::string>& Names
@@ -63,11 +64,13 @@ inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& P
     }
     const auto Heaviest = std::ranges::max_element(Run->BlendWeights);
     const std::string Key = std::format(
-        "{}/{}/{}/{}",
+        "{}/{}/{}/{}/{}/{}",
         core::EnumName(Run->ActiveState),
         Run->ActiveCustomStateName,
         Run->MotionMatching.Active ? Run->MotionMatching.ClipIndex : -1,
-        Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest)
+        Heaviest == Run->BlendWeights.end() ? -1 : std::distance(Run->BlendWeights.begin(), Heaviest),
+        Run->StateMovingClip,
+        Run->LandingTimeSec >= 0.0f ? Run->LandingMovingClip : -2
     );
     if (const auto Found = Names.find(Key); Found != Names.end()) {
         return Found->second;
@@ -89,6 +92,10 @@ inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& P
     }
     const std::string State = Animation.StringOr("active_custom_state");
     std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
+    // A landing clip laid over the pose shows more than the clip under it.
+    if (const std::string Landing = Animation.StringOr("landing_clip"); !Landing.empty()) {
+        Name += std::format(" + landing: {}", Landing);
+    }
     Names.emplace(Key, Name);
     return Name;
 }
