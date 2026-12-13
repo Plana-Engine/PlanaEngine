@@ -73,7 +73,8 @@ void PlaceOnSurface(ThirdPersonSampleSession& Session, f64 X, f64 Z, f32 YawDeg)
 void StepUntilFeetStill(ThirdPersonSampleSession& Session, f64 MaxSec) {
     constexpr f64 StillSpeedMps = 0.05;
     constexpr i32 ProbeTicks = 3;
-    const f64 ProbeSec = ProbeTicks * std::as_const(Session.Engine.GetWorld()).TryGetResource<world::FixedTime>()->DeltaSec;
+    const f64 ProbeSec =
+        ProbeTicks * std::as_const(Session.Engine.GetWorld()).TryGetResource<world::FixedTime>()->DeltaSec;
     const auto Feet = [&Session] {
         const std::optional<core::WorldPosition64> Left = Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot);
         const std::optional<core::WorldPosition64> Right = Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot);

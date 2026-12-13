@@ -289,9 +289,7 @@ TEST_CASE(
     const auto& Controller = *World.TryGet<physics::CharacterControllerComponent>(Player);
     const f64 TickSec = std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec;
     Step(
-        static_cast<plana::i32>(
-            std::ceil(Controller.WalkSpeedMps / Controller.GroundAccelerationMps2 / TickSec)
-        ) + 4,
+        static_cast<plana::i32>(std::ceil(Controller.WalkSpeedMps / Controller.GroundAccelerationMps2 / TickSec)) + 4,
         1.0f
     );
     CHECK(World.TryGet<anim::LocomotionInputRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);

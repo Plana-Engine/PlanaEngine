@@ -119,7 +119,8 @@ TEST_CASE(
     const f64 WalkMps = Controller.WalkSpeedMps;
     const f64 AccelerationSec = WalkMps / Controller.GroundAccelerationMps2;
     const f64 WalkSec = AccelerationSec + (WalkToLedgeM - 0.5 * WalkMps * AccelerationSec) / WalkMps;
-    const i32 WalkTicks = static_cast<i32>(std::ceil(WalkSec / std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec));
+    const i32 WalkTicks =
+        static_cast<i32>(std::ceil(WalkSec / std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec));
 
     for (usize Index = 0; Index < LedgeHeightsM.size(); ++Index) {
         const f64 HeightM = LedgeHeightsM[Index];
