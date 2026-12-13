@@ -34,6 +34,9 @@
      11. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
                    request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
+    A docs-only change (every changed file under docs/ or a .md file, CI's rule in .github/workflows/ci.yml `changes`)
+    stops after step 4 with what CI runs for it, the repository checks (cmake/Check*.cmake), plus the windows-debug
+    configure when docs/ARCHITECTURE.md changes (cmake/VerifyModuleDag.cmake reads its module table then).
     Steps 4, 6 and 8 are scripts/check_changed_files.py; steps 8 to 11 run in scripts/wsl_checks.sh, which checks the
     committed HEAD only, in WSL distros on the CI jobs' Ubuntu releases. They are SKIP on a PC without them: make them
     once with scripts/setup_wsl_checks.ps1.
@@ -137,6 +140,21 @@ try {
 
     # 4. Formatting of the changed files.
     $null = Invoke-Step "format" { python -B scripts/check_changed_files.py --step format }
+
+    # A docs-only change builds and tests nothing, as in CI (see the header).
+    $Changed = @(git diff --name-only origin/main...HEAD)
+    if ($Changed.Count -gt 0 -and -not ($Changed | Where-Object { $_ -notmatch '^docs/|\.md$' })) {
+        $null = Invoke-Step "checks" {
+            foreach ($Check in Get-ChildItem (Join-Path $RepoRoot "cmake\Check*.cmake")) {
+                cmake "-DSOURCE_ROOT=$RepoRoot" -P $Check.FullName
+                if ($LASTEXITCODE -ne 0) { return }
+            }
+        }
+        if ($Changed -contains "docs/ARCHITECTURE.md") {
+            $null = Invoke-Step "configure" { cmake --preset $Preset }
+        }
+        exit (Write-Summary)
+    }
 
     # 5. Build (configure included); clang-tidy runs as each file compiles.
     $Built = Invoke-Step "build" { & (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset -SkipTests }
