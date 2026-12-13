@@ -23,6 +23,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
+#include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -951,9 +952,11 @@ TEST_CASE(
     // A game's scenes may hold that game's own components, so they are checked with its module's components too.
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPersonModule;
     plana::games::first_person_sample::FirstPersonSampleModule FirstPersonModule;
+    plana::games::horror_sample::HorrorSampleModule HorrorModule;
     const std::map<std::string, plana::gameplay::IGameModule*, std::less<>> GameModules{
         {std::string(ThirdPersonModule.GetName()), &ThirdPersonModule},
         {std::string(FirstPersonModule.GetName()), &FirstPersonModule},
+        {std::string(HorrorModule.GetName()), &HorrorModule},
     };
     struct ContentRootToAudit {
         std::filesystem::path Root;

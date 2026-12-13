@@ -1,0 +1,35 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "floor",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Floor",
+      "uuid": "a7f8b8d9-89f6-5036-bf62-0b9bfae69abf",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "half_extents": [0.5, 0.5, 0.5],
+          "is_trigger": false,
+          "local_offset": [0.0, -0.5, 0.0],
+          "shape": "Box",
+          "surface": "Concrete"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://materials/checker",
+          "tint_color": [0.55, 0.54, 0.52, 1.0],
+          "uv_scale": [20.0, 10.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "flashlight",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Flashlight",
+      "uuid": "577b77b9-b627-5d6d-94b9-79af002b0ef7",
+      "components": {
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.95, 0.86],
+          "inner_cone_deg": 10.0,
+          "intensity_lm": 1200.0,
+          "outer_cone_deg": 26.0,
+          "range_m": 20.0
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}
