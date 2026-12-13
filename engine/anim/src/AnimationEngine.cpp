@@ -1425,6 +1425,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         Out["active_state"] = core::EnumName(Run->ActiveState);
         Out["active_custom_state"] = Run->ActiveCustomStateName;
         Out["active_clip"] = EffectiveState->LastActiveClipPath;
+        Out["landing_clip"] = EffectiveState->LastLandingClipPath;
         Out["ragdoll_driven"] = Run->RagdollDriven;
         Out["state_local_time_sec"] = Run->StateLocalTimeSec;
         Out["skeleton_path"] = EffectiveState->CachedSkeletonPath.GetPath();

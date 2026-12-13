@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
@@ -67,9 +68,27 @@ struct ColliderComponent {
     SurfaceType Surface = SurfaceType::Default;
     f32 FrictionOverride = -1.0f;
     f32 RestitutionOverride = -1.0f;
-    bool IsTrigger = false;
     core::MeshPath MeshAssetPath;
     bool Enabled = true;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Makes the entity's collider a sensor (Bevy/Avian `Sensor`, a trigger volume): it blocks nothing and nothing pushes
+// it. Each physics step finds the characters and bodies inside it (SensorRuntimeComponent) and writes a
+// SensorEnteredMessage or SensorExitedMessage for each one that came in or went out. Static sensors and other sensors
+// are never inside one.
+struct SensorComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// What is inside a sensor after the last physics step, sorted by entity (runtime only, never saved). Physics adds it
+// to every sensor and alone writes it.
+struct SensorRuntimeComponent {
+    using WriteKey = PhysicsWriteKey;
+    using RuntimeOf = SensorComponent;
+
+    std::vector<world::EntityRef> Inside;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

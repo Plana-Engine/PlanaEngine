@@ -2108,7 +2108,7 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         // What a system wrote this tick, its entity a reference that reads back as the Mover's uuid.
         REQUIRE(Fixture.Engine.StepFrame());
         LiveWorld.WriteMessage(
-            plana::physics::CollisionMessage{.EntityA = LiveWorld.MakeRef(Mover), .IsTriggerOverlap = true}
+            plana::physics::CollisionMessage{.EntityA = LiveWorld.MakeRef(Mover), .RelativeSpeedMps = 3.0f}
         );
         REQUIRE(
             plana::test::InvokeTool(
@@ -2122,7 +2122,7 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         );
         bool ReadBack = false;
         for (const plana::core::Json& Message : Result["messages"].Elements()) {
-            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["is_trigger_overlap"] == true);
+            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
         }
         CHECK(ReadBack);
 

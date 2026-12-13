@@ -1225,6 +1225,9 @@ TEST_CASE(
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
         LandingPlayed = LandingPlayed || Run->LandingTimeSec >= 0.0f;
         LandingEnded = LandingEnded || (LandingPlayed && Run->LandingTimeSec < 0.0f);
+        // The inspection names the landing clip laid over the pose while it plays, and none otherwise.
+        const std::string LandingClip = Animation.InspectEntity(World, Entity).StringOr("landing_clip");
+        CHECK(LandingClip.empty() == (Run->LandingTimeSec < 0.0f));
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
         const asset::HumanoidAvatarData* Avatar = plana::anim::FindEntityAvatar(World, Entity);
         REQUIRE(Avatar != nullptr);

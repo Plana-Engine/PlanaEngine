@@ -187,9 +187,6 @@ void FireProjectiles(FireWorld& WorldRef) {
 // Records the first body each ball touched in the physics step that just ran.
 void RecordProjectileHits(HitsWorld& WorldRef) {
     for (const physics::CollisionMessage& Contact : WorldRef.ReadMessages<physics::CollisionMessage>()) {
-        if (Contact.IsTriggerOverlap) {
-            continue;
-        }
         for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
             const world::EntityId BallEntity = Side.Mine;
             const world::EntityId OtherEntity = Side.Other;

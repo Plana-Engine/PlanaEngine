@@ -1002,6 +1002,15 @@ def drop_removed_components(scene: dict) -> None:
             components.pop(name, None)
 
 
+def sensor_component(scene: dict) -> None:
+    """Collider.is_trigger left for the Sensor marker component (Bevy/Avian): a trigger collider gets a Sensor."""
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        collider = components.get("Collider")
+        if isinstance(collider, dict) and collider.pop("is_trigger", False):
+            components.setdefault("Sensor", {})
+
+
 # Run in order on every scene; a step leaves scenes that are already current unchanged.
 STEPS = [
     set_current_schema_version,
@@ -1034,6 +1043,7 @@ STEPS = [
     character_controller_fields,
     animation_graph_files,
     drop_removed_components,
+    sensor_component,
 ]
 
 
