@@ -126,7 +126,7 @@ flowchart TD
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon; draws a `RenderScene` and reads no world component |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World`, resources, requests, messages, `SystemScheduler`, scenes, tuning resources, components that `render`/`audio` read through snapshots |
-| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, play and burst requests, emitter spawning; the GPU simulates the particles |
+| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, burst request, emitter spawning; the GPU simulates the particles |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
@@ -182,7 +182,8 @@ flowchart TD
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
-  엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
+  이펙트는 언제나 `ParticleEffectComponent`를 단 엔티티이고, 한 번 터지는 효과는 `Once` 엔티티를 스폰하면 방출이 끝난 뒤 스스로 사라집니다.
+  있는 이펙트에 대한 버스트만 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
 - **확장 경로**: 시간대·대기 산란(M27), VRAM 스트리밍 예산·HLOD(M26), 날씨 파티클·데칼(M28) 순서로 도시 규모로 넓힙니다.
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
