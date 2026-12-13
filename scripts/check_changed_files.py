@@ -33,8 +33,10 @@ PINNED_TOOLS = {"clang-format": "22.1.3", "clang-tidy": "22.1.8", "ruff": "0.16.
 
 CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
-# Same flags CMakeLists.txt gives clang-tidy for an MSVC compile command (C++ exceptions; cl-only flags).
+# Same flags CMakeLists.txt gives clang-tidy: for an MSVC compile command C++ exceptions and cl-only flags, for a
+# GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
 MSVC_TIDY_ARGS = ["--extra-arg=/EHsc", "--extra-arg=-Wno-unused-command-line-argument"]
+GCC_TIDY_ARGS = ["--extra-arg=-Wno-unknown-warning-option"]
 DIAGNOSTIC_LINE = re.compile(r"(error|warning):")
 MISSING_HEADER = re.compile(r"'([^']+)' file not found")
 
@@ -134,7 +136,7 @@ def tidy_command(file: str, config: Path, build_directory: Path, msvc: bool) -> 
         "--checks=custom-*",
         f"--config-file={config}",
         f"-p={build_directory}",
-        *(MSVC_TIDY_ARGS if msvc else []),
+        *(MSVC_TIDY_ARGS if msvc else GCC_TIDY_ARGS),
         file,
     ]
 

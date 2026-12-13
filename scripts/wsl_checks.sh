@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The Linux-only CI checks, run on a PC inside the WSL distros scripts/setup_wsl_checks.ps1 makes; the linux, coverage
-# and mutation steps of scripts/pre_pr_check.ps1 call it. Each step runs the CI job's own script and preset on the CI
-# job's Ubuntu release, so the thresholds, the lines counted and the Lavapipe golden images are CI's:
+# The Linux-only CI checks, run on a PC inside the WSL distros scripts/setup_wsl_checks.ps1 makes; the linux-tidy,
+# linux, coverage and mutation steps of scripts/pre_pr_check.ps1 call it. Each step runs the CI job's own script and
+# preset on the CI job's Ubuntu release, so the thresholds, the lines counted and the Lavapipe golden images are CI's:
+#   tidy      distro plana-linux: Linux headless-debug clang-tidy jobs, on the changed files only
 #   coverage  distro plana-linux (Ubuntu 26.04, GCC 15, Mesa 26 like ubuntu-latest): Linux headless-debug build job,
 #             scripts/ci/coverage.sh
 #   mutation  distro plana-mutation (Ubuntu 24.04, Clang 19, Mull 0.39 like the Mutation job):
@@ -12,6 +13,11 @@
 # Runs from several worktrees take turns (flock). Only committed changes are checked: the clone fetches the commit.
 #
 #   wsl_checks.sh setup <coverage|mutation>                     # once per distro, as root: packages, vcpkg, venv
+#   wsl_checks.sh tidy <git dir> <head commit> <base commit>
+#       GCC headless-debug build (the coverage step's build directory and settings, so the two share one build), then
+#       clang-tidy on the files changed since <base> with GCC's compile commands (scripts/check_changed_files.py,
+#       CI's pinned clang-tidy and config): the Linux clang-tidy jobs' findings that MSVC's compile commands do not
+#       show (libstdc++: unchecked std::optional access, use after move). Exits 3 when the build fails.
 #   wsl_checks.sh coverage <git dir> <head commit> <base commit>
 #       GCC headless-debug with gcov (PLANA_ENABLE_COVERAGE), the full CTest suite on Lavapipe, then changed-line
 #       coverage. Exits 3 when the build or a test fails (coverage is then not measured, as in CI).
@@ -87,12 +93,28 @@ checkout() {
     echo "wsl_checks: checked out $(git log -1 --format='%h %s'), base $(git log -1 --format=%h "${base}")"
 }
 
-coverage() {
-    local base="$1"
-    # The Linux headless-debug build job's environment (.github/workflows/ci.yml), on Lavapipe only (WSL also has a
-    # Direct3D 12 based Vulkan driver).
+# The Linux headless-debug build job's environment (.github/workflows/ci.yml), on Lavapipe only (WSL also has a
+# Direct3D 12 based Vulkan driver). The tidy and coverage steps both use it, so they share one build directory.
+linux_build_environment() {
     export PLANA_ENABLE_COVERAGE=ON PLANA_REQUIRE_GPU=1 VK_DRIVER_FILES="${LAVAPIPE_ICD}"
     export CMAKE_CXX_COMPILER_LAUNCHER=ccache
+}
+
+tidy() {
+    local base="$1"
+    linux_build_environment
+    # The build writes the generated headers the changed files may include.
+    if ! cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF ||
+        ! cmake --build --preset headless-debug; then
+        echo "wsl_checks: the Linux headless-debug build failed; clang-tidy did not run." >&2
+        return 3
+    fi
+    python3 -B scripts/check_changed_files.py --step tidy --base "${base}" --build-directory build/headless-debug
+}
+
+coverage() {
+    local base="$1"
+    linux_build_environment
     export CTEST_PARALLEL_LEVEL="${CTEST_PARALLEL_LEVEL:-$(($(nproc) / 2))}"
     # Counts of an earlier run would add lines this commit's tests never run.
     if [ -d build/headless-debug ]; then
@@ -137,7 +159,7 @@ case "${1:-}" in
     setup)
         setup "${2:-}"
         ;;
-    coverage | mutation)
+    tidy | coverage | mutation)
         if [ "$#" -ne 4 ]; then
             sed -n '2,/^set -euo/p' "$0" >&2
             exit 2
