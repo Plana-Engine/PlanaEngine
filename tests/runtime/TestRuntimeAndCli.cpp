@@ -29,6 +29,7 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -498,15 +499,63 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
 namespace {
 
+// What the probe systems saw: the order they ran in, whether they read this machine's input, and their tick steps.
+struct StageOrderProbeResource {
+    static constexpr std::string_view ResourceName = "StageOrderProbe";
+    std::vector<std::string> Ran;
+    bool AllDeltasPositive = true;
+    bool SawResolvedInput = false;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<StageOrderProbeResource>(
+                "StageOrderProbe",
+                "Test game resource: what the stage order probe systems saw."
+            )
+                .Field("Ran", &StageOrderProbeResource::Ran)
+                .Field("AllDeltasPositive", &StageOrderProbeResource::AllDeltasPositive)
+                .Field("SawResolvedInput", &StageOrderProbeResource::SawResolvedInput)
+                .Build();
+        return Descriptor;
+    }
+};
+
 using ProbeWorld = plana::gameplay::GameWorld<
     plana::world::Reads<plana::world::FixedTime, plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
-    plana::world::Writes<>>;
+    plana::world::Writes<StageOrderProbeResource>>;
 
-// Registers one game system per engine anchor and records the order they run in.
+void RecordProbeRun(ProbeWorld& World, std::string Name) {
+    StageOrderProbeResource& Probe = World.GetResource<StageOrderProbeResource>();
+    Probe.Ran.push_back(std::move(Name));
+    // The scene has no Player entity: a default one reads slot 0, this machine's input.
+    Probe.SawResolvedInput = Probe.SawResolvedInput ||
+        !World.GetResource<plana::gameplay::PlayerInputs>()
+             .ForPlayer(plana::gameplay::PlayerComponent{})
+             .ActiveContext.IsEmpty();
+    Probe.AllDeltasPositive = Probe.AllDeltasPositive && World.GetResource<plana::world::FixedTime>().DeltaSec > 0.0;
+}
+
+void ProbeInput(ProbeWorld& World) {
+    RecordProbeRun(World, "stage_order_probe.input");
+}
+
+void ProbePrePhysics(ProbeWorld& World) {
+    RecordProbeRun(World, "stage_order_probe.pre_physics");
+}
+
+void ProbePostPhysics(ProbeWorld& World) {
+    RecordProbeRun(World, "stage_order_probe.post_physics");
+}
+
+// Registers one game system per engine anchor; each records its name when it runs.
 class StageOrderProbeModule final : public plana::gameplay::IGameModule {
 public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "stage_order_probe";
+    }
+
+    void OnRegisterComponents(plana::gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameResource<StageOrderProbeResource>();
     }
 
     plana::core::Result<void> OnRegisterSystems(plana::gameplay::GameSystemRegistrar& Systems) override {
@@ -520,7 +569,8 @@ public:
         );
         RejectedForeignName = !Foreign && Foreign.error().Code == plana::core::ErrorCode::InvalidData &&
             Foreign.error().Message == "game system 'physics.extra' must be named 'stage_order_probe.<system>'";
-        const auto Add = [&](const std::string& Name,
+        const auto Add = [&](void (*Run)(ProbeWorld&),
+                             const std::string& Name,
                              plana::world::SystemStage Stage,
                              std::vector<std::string> After,
                              std::vector<std::string> Before) {
@@ -529,25 +579,17 @@ public:
             Description.Stage = Stage;
             Description.After = std::move(After);
             Description.Before = std::move(Before);
-            return Systems.Add<ProbeWorld>(std::move(Description), [this, Name](ProbeWorld& World) {
-                const plana::world::FixedTime& Time = World.GetResource<plana::world::FixedTime>();
-                Ran.push_back(Name);
-                LastSimTick = Time.Tick;
-                // The scene has no Player entity: a default one reads slot 0, this machine's input.
-                SawResolvedInput = SawResolvedInput ||
-                    !World.GetResource<plana::gameplay::PlayerInputs>()
-                         .ForPlayer(plana::gameplay::PlayerComponent{})
-                         .ActiveContext.IsEmpty();
-                AllDeltasPositive = AllDeltasPositive && Time.DeltaSec > 0.0;
-            });
+            return Systems.Add<ProbeWorld>(std::move(Description), Run);
         };
         for (plana::core::Result<void> Added : {
-                 Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
-                 Add("stage_order_probe.pre_physics",
+                 Add(ProbeInput, "stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
+                 Add(ProbePrePhysics,
+                     "stage_order_probe.pre_physics",
                      plana::world::SystemStage::PrePhysics,
                      {"character.root_motion_handoff"},
                      {"character.ragdoll_activation"}),
-                 Add("stage_order_probe.post_physics",
+                 Add(ProbePostPhysics,
+                     "stage_order_probe.post_physics",
                      plana::world::SystemStage::PostPhysics,
                      {},
                      {"character.humanoid_post_physics"}),
@@ -559,11 +601,8 @@ public:
         return {};
     }
 
-    std::vector<std::string> Ran;
-    plana::u64 LastSimTick = 0;
+    // Checked while the module registers its systems, before the World runs anything.
     bool RejectedForeignName = false;
-    bool AllDeltasPositive = true;
-    bool SawResolvedInput = false;
 };
 
 // Game code gets GamePhysics, not PhysicsWorld: it can query but never step, sync, reset or shut down
@@ -743,12 +782,15 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(Systems.GetStageOrder(SystemStage::Render).empty());
 
     REQUIRE(EngineRuntime.StepFrame());
-    REQUIRE(Probe.Ran.size() >= 3);
+    const StageOrderProbeResource* Seen =
+        std::as_const(EngineRuntime.GetWorld()).TryGetResource<StageOrderProbeResource>();
+    REQUIRE(Seen != nullptr);
+    REQUIRE(Seen->Ran.size() >= 3);
     CHECK(
-        Names(Probe.Ran.begin(), Probe.Ran.begin() + 3) ==
+        Names(Seen->Ran.begin(), Seen->Ran.begin() + 3) ==
         Names{"stage_order_probe.input", "stage_order_probe.pre_physics", "stage_order_probe.post_physics"}
     );
-    CHECK(Probe.SawResolvedInput);
+    CHECK(Seen->SawResolvedInput);
     CHECK(Probe.RejectedForeignName);
     CHECK_FALSE(Systems.HasSystem("physics.extra"));
     CHECK(EngineRuntime.GetWorld().HasResource<plana::gameplay::GamePhysics>());
@@ -771,15 +813,15 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
 
     // Paused ticks never reach game systems (engine systems still run them with dt 0); a requested single
     // step runs them once at normal speed.
-    const plana::usize RanBeforePause = Probe.Ran.size();
+    const plana::usize RanBeforePause = Seen->Ran.size();
     EngineRuntime.SetSimulationPaused(true);
     REQUIRE(EngineRuntime.StepFrames(5) == 5);
-    CHECK(Probe.Ran.size() == RanBeforePause);
+    CHECK(Seen->Ran.size() == RanBeforePause);
     EngineRuntime.RequestSimulationStep(1);
     REQUIRE(EngineRuntime.StepFrame());
-    CHECK(Probe.Ran.size() == RanBeforePause + 3);
+    CHECK(Seen->Ran.size() == RanBeforePause + 3);
     EngineRuntime.SetSimulationPaused(false);
-    CHECK(Probe.AllDeltasPositive);
+    CHECK(Seen->AllDeltasPositive);
 
     EngineRuntime.Shutdown();
     CHECK(EngineRuntime.GetSystemScheduler().GetSystemCount() == 0);

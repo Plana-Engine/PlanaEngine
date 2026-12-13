@@ -132,24 +132,25 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
 
 namespace {
 
+using JoinWorld = gameplay::GameWorld<world::Reads<>, world::Writes<gameplay::PlayerComponent>>;
+
+// What each joined player controlled when it arrived, one entry per call of the joined system. The test counts calls
+// across scene loads, which put every game resource back to its default, so the record lives outside the World.
+std::vector<world::EntityRef> ControlledOnJoin;
+
+void RecordJoin(JoinWorld& /*World*/, gameplay::PlayerComponent& Player) {
+    ControlledOnJoin.push_back(Player.Controlled);
+}
+
 // Counts the joined systems' calls and remembers what each joined player controlled when it arrived.
 class JoinCountingModule final : public gameplay::IGameModule {
 public:
-    using JoinWorld = gameplay::GameWorld<world::Reads<>, world::Writes<gameplay::PlayerComponent>>;
-
-    std::vector<world::EntityRef> ControlledOnJoin;
-
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "join_test";
     }
 
     [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
-        return Systems.AddOnPlayerJoined<JoinWorld>(
-            {.Name = "join_test.count_joins"},
-            [this](JoinWorld& /*World*/, gameplay::PlayerComponent& Player) {
-                ControlledOnJoin.push_back(Player.Controlled);
-            }
-        );
+        return Systems.AddOnPlayerJoined<JoinWorld>({.Name = "join_test.count_joins"}, RecordJoin);
     }
 };
 
@@ -160,6 +161,7 @@ TEST_CASE(
     "[gameplay][player][runtime]"
 ) {
     const test::ScopedConsoleSilence Silence;
+    ControlledOnJoin.clear();
     JoinCountingModule Module;
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-player-join", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
@@ -172,7 +174,7 @@ TEST_CASE(
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
     REQUIRE(Player.IsValid());
     CHECK_FALSE(World.Resolve(World.TryGet<gameplay::PlayerComponent>(Player)->Controlled).IsValid());
-    CHECK(Module.ControlledOnJoin.empty());
+    CHECK(ControlledOnJoin.empty());
 
     // While paused the player waits; the joined system runs on the first tick that moves, and only once. A scene
     // loaded meanwhile joins its player instead of the first one, not as well.
@@ -180,21 +182,21 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(3) == 3u);
     REQUIRE(Engine.LoadScene(PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"));
     REQUIRE(Engine.StepFrame());
-    CHECK(Module.ControlledOnJoin.empty());
+    CHECK(ControlledOnJoin.empty());
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrame());
-    REQUIRE(Module.ControlledOnJoin.size() == 1u);
-    CHECK_FALSE(World.Resolve(Module.ControlledOnJoin[0]).IsValid());
+    REQUIRE(ControlledOnJoin.size() == 1u);
+    CHECK_FALSE(World.Resolve(ControlledOnJoin[0]).IsValid());
     REQUIRE(Engine.StepFrame());
-    CHECK(Module.ControlledOnJoin.size() == 1u);
+    CHECK(ControlledOnJoin.size() == 1u);
 
     // A restart (SceneLoadRequest) loads the scene again and the player joins again.
     World.SendRequest(gameplay::SceneLoadRequest{});
     REQUIRE(Engine.StepFrame());
-    CHECK(Module.ControlledOnJoin.size() == 1u);
+    CHECK(ControlledOnJoin.size() == 1u);
     CHECK(World.FindEntityByName("PlayerSlot0").IsValid());
     REQUIRE(Engine.StepFrame());
-    CHECK(Module.ControlledOnJoin.size() == 2u);
+    CHECK(ControlledOnJoin.size() == 2u);
 }
 
 TEST_CASE(
