@@ -120,7 +120,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
 // One test case per scene so CTest runs the four scenes in parallel.
 TEST_CASE(
     "Offscreen capture leaves the simulation bit-identical: third person sample",
-    "[runtime][render][determinism]"
+    "[runtime][render][determinism][slow]"
 ) {
     CheckCaptureLeavesSimulationIdentical(
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .WithThirdPersonSample = true}

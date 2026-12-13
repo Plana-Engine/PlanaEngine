@@ -51,7 +51,7 @@ std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
 
 TEST_CASE(
     "Third Person Sample: locomotion debug draw shows the move input and both motion matching paths ahead",
-    "[game_project][third_person_sample][anim]"
+    "[game_project][third_person_sample][anim][slow]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);

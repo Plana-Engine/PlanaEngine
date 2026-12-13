@@ -92,6 +92,7 @@ endif()
 # CTest may run tests in parallel (CI sets CTEST_PARALLEL_LEVEL). Wall-clock timing tests, tagged [perf], run alone
 # so other processes cannot stall their measured frames.
 # Each test's Catch2 tags are its CTest labels (scripts/pre_pr_check.ps1 runs the changed modules' tests by label).
+# Tests that take minutes under the sanitizers are tagged [slow]: CI deals them to the sanitizer test shards in turn.
 catch_discover_tests(plana_tests TEST_SPEC "~[perf]" ADD_TAGS_AS_LABELS)
 catch_discover_tests(plana_tests TEST_SPEC "[perf]" ADD_TAGS_AS_LABELS PROPERTIES RUN_SERIAL TRUE)
 

@@ -62,7 +62,10 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", "[third_person_sample][game_project]") {
+TEST_CASE(
+    "Third Person Sample: an agent hops up the riser course to the goal",
+    "[third_person_sample][game_project][slow]"
+) {
     using namespace plana;
 
     const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
@@ -184,7 +187,7 @@ TEST_CASE("Third Person Sample: each runner keeps its own course result", "[thir
 
 TEST_CASE(
     "Third Person Sample: stairs are walked smoothly and a ledge is a fall at once",
-    "[third_person_sample][game_project][anim]"
+    "[third_person_sample][game_project][anim][slow]"
 ) {
     using namespace plana;
 

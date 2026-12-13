@@ -56,7 +56,7 @@ TEST_CASE("First Person Sample golden image", "[games][first_person_sample][rend
     CheckSampleGolden("game://scenes/first_person_sample.scene.json", Module, "first_person_sample_320x240.png");
 }
 
-TEST_CASE("Third Person Sample golden image", "[games][third_person_sample][render][golden]") {
+TEST_CASE("Third Person Sample golden image", "[games][third_person_sample][render][golden][slow]") {
     games::third_person_sample::ThirdPersonSampleModule Module;
     CheckSampleGolden("game://scenes/third_person_sample.scene.json", Module, "third_person_sample_320x240.png");
 }

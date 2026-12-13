@@ -224,7 +224,10 @@ void RequireOneOwnerPerEntity(const EngineWriteRecorder& Recorder) {
 
 }  // namespace
 
-TEST_CASE("Engine systems write only their own runtime components (third-person sample)", "[runtime][write-owner]") {
+TEST_CASE(
+    "Engine systems write only their own runtime components (third-person sample)",
+    "[runtime][write-owner][slow]"
+) {
     test::ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
     const EngineWriteRecorder Recorder(Session.Engine);

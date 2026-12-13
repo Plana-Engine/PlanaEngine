@@ -281,7 +281,10 @@ TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][worl
     CHECK(Edits.GetRecordCount() == 2u);
 }
 
-TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded state", "[runtime][replay][agent]") {
+TEST_CASE(
+    "Replay of a recorded Third Person Sample session ends in the recorded state",
+    "[runtime][replay][agent][slow]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr u64 Frames = 150;
     std::string RecordedHash;
@@ -411,7 +414,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
     }
 }
 
-TEST_CASE("A scene opened paused plays like one opened running, and its replay matches", "[runtime][replay]") {
+TEST_CASE("A scene opened paused plays like one opened running, and its replay matches", "[runtime][replay][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     constexpr u64 Frames = 40;
     test::ThirdPersonSampleSession Running(test::SampleSessionStart::BeforeFirstTick);
@@ -449,7 +452,7 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
 }
 
-TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning]") {
+TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning][slow]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);

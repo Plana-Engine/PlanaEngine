@@ -958,7 +958,7 @@ void MeasureCommittedVariant(std::string_view VariantId) {
 
 TEST_CASE(
     "Third Person Sample: motion quality of the scene setup is measured",
-    "[game_project][third_person_sample][anim][motion_quality]"
+    "[game_project][third_person_sample][anim][motion_quality][slow]"
 ) {
     MeasureCommittedVariant("scene");
 }
@@ -992,7 +992,7 @@ TEST_CASE(
 // follow does not pull a standing body across the floor).
 TEST_CASE(
     "Third Person Sample: a teleported motion matching player stands on its capsule",
-    "[game_project][third_person_sample][anim][motion_quality]"
+    "[game_project][third_person_sample][anim][motion_quality][slow]"
 ) {
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);

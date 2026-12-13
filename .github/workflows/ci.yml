@@ -505,7 +505,8 @@ jobs:
       TIDY_SHARD: ${{ matrix.tidy_shard }}
       # Tests run under the sanitizers 3 to 10 times slower, so those presets split them by CTest number: `tests 1/3`
       # runs tests 1, 4, 7, ..., `tests 2/3` runs 2, 5, 8, .... ASan, the slowest, splits them 6 ways so that its shards
-      # are not the last jobs of the merge queue run.
+      # are not the last jobs of the merge queue run. Tests tagged [slow] (5 to 15 minutes each under ASan) are dealt
+      # to the shards in turn instead, so that no shard gets several of them.
       TEST_SHARD: ${{ matrix.test_shard }}
       SHARDS: ${{ matrix.shards }}
       # Build cache entry of this job (see the Windows job); the test shards of a sanitizer preset share one.
@@ -716,7 +717,12 @@ jobs:
           elif [ -z "$TEST_SHARD" ]; then
             ctest --preset "$PRESET"
           else
-            ctest --preset "$PRESET" -I "$TEST_SHARD,,$SHARDS"
+            numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
+            mine=$({
+              numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+              numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
+            } | paste -sd, -)
+            ctest --preset "$PRESET" -I "0,0,0,$mine"
           fi
 
       # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, DevTools, CLI or
