@@ -741,15 +741,6 @@ AnimationEngine::~AnimationEngine() {
 
 namespace {
 
-// Whether any entity hangs on a bone socket, whose world pose then changes with the pose just evaluated.
-bool HasBoneSockets(const world::World& TargetWorld) {
-    bool Found = false;
-    TargetWorld.Each<world::BoneSocketComponent>([&](world::EntityId /*Entity*/, const world::BoneSocketComponent&) {
-        Found = true;
-    });
-    return Found;
-}
-
 // Where the socket (or joint) named SocketName sits in the host's model space this tick; Found false while the host has
 // no pose or no such socket or joint. An avatar socket adds its own offset, rotation and scale to its joint.
 [[nodiscard]] world::BoneSocketRuntimeComponent PlaceBoneSocket(
@@ -861,26 +852,6 @@ void AnimationEngine::SetViewerWorldPosition(const core::WorldPosition64& Viewer
 void AnimationEngine::SetLodThrottleConfig(const AnimationLodThrottleConfig& Config) noexcept {
     if (Impl) {
         Impl->ThrottleConfig = Config;
-    }
-}
-
-void AnimationEngine::Step(
-    world::World& TargetWorld,
-    asset::AssetManager& Assets,
-    core::JobSystem& Jobs,
-    f32 DeltaSec,
-    bool WaitForAssets
-) {
-    Prepare(AnimationPrepareWorld(TargetWorld, AnimationWrite), Assets, DeltaSec, WaitForAssets);
-    for (const AnimationStageSystem& Stage : AnimationStageOrder) {
-        if (Stage.Stage != AnimationStage::Prepare && Stage.Stage != AnimationStage::Finish) {
-            RunStage(Stage.Stage, AnimationStageWorld(TargetWorld, AnimationWrite), Jobs);
-        }
-    }
-    Finish(AnimationFinishWorld(TargetWorld, AnimationWrite), Assets, Jobs);
-    // world.sync_animated_transforms: bone socket children follow the bones just placed.
-    if (HasBoneSockets(std::as_const(TargetWorld))) {
-        TargetWorld.SyncTransforms();
     }
 }
 

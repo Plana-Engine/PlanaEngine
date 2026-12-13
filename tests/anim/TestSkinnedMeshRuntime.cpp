@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "TestAnimationTick.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
@@ -39,7 +40,7 @@ TEST_CASE(
     World.AddOrReplace<anim::LeaderPoseComponent>(Follower).Leader = World.MakeRef(Leader);
     const world::EntityId Extra = SpawnMesh("Extra");
 
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
 
     // The prepare stage adds the component; the leader's holds its palette, the follower shows the leader's.
     const auto* LeaderRun = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Leader);
@@ -62,12 +63,12 @@ TEST_CASE(
     CHECK_FALSE(anim::FindSkinningPalette(World, Leader).empty());
 
     // A despawned entity and one that lost its SkinnedMesh leave the caches on the next prepare stage.
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 3ULL);
     REQUIRE(World.Despawn(Extra));
     REQUIRE(World.Remove<anim::LeaderPoseComponent>(Follower));
     REQUIRE(World.Remove<anim::SkinnedMeshComponent>(Follower));
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Animation.Inspect()["tracked_entities"].AsU64().value_or(0ULL) == 1ULL);
     CHECK_FALSE(World.Has<anim::SkinnedMeshRuntimeComponent>(Follower));
     CHECK(anim::FindPoseOwner(World, Follower) == Follower);

@@ -12,6 +12,7 @@
 #include "RuntimeWriteKey.h"
 #include "TestAgentTools.h"
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestSystem.h"
@@ -111,7 +112,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     auto* VroidAnimation = World.TryGet<anim::AnimatorComponent>(VroidEntity);
     REQUIRE(VroidAnimation != nullptr);
 
-    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
 
     const auto MpfbPalette = plana::anim::FindSkinningPalette(World, MpfbEntity);
     const auto VroidPalette = plana::anim::FindSkinningPalette(World, VroidEntity);
@@ -217,7 +218,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
     VroidAnimation->UpperBodyWeight = 0.0f;
-    AnimationEngine.Step(World, Assets, Jobs, 0.10f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.10f);
 
     const i32 RightFootIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightFoot);
     const i32 RightHandIndex = VroidAvatar->FindJointIndex(asset::HumanoidBoneId::RightHand);
@@ -238,7 +239,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     VroidAnimation->UpperBodyAction = "Wave";
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.25f;
-    AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
 
     const core::Vec3 MaskedFootPosition{
         plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
@@ -252,7 +253,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     VroidAnimation->UpperBodyAction = "HitRecoil";
     VroidAnimation->UpperBodyWeight = 1.0f;
     World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.12f;
-    AnimationEngine.Step(World, Assets, Jobs, 0.0f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
 
     const core::Vec3 AdditiveFootPosition{
         plana::anim::FindModelSpaceMatrices(World, VroidEntity)[static_cast<usize>(RightFootIndex)][3]
@@ -277,7 +278,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     bool SawRightFootstep = false;
     for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
         World.ClearMessages();
-        AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
         for (const anim::AnimationNotifyMessage& Ev : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             if (World.Resolve(Ev.Source) == VroidEntity && Ev.EventName == "FootstepLeft") {
                 SawLeftFootstep = true;
@@ -405,7 +406,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
         world::World World;
         anim::AnimationEngine::RegisterComponents(World);
         const world::EntityId Entity = SpawnRetargeted(World, AvatarPath);
-        Engine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
         return HipsRotation(World, Entity);
     };
     const core::Quat PlainAlone = PoseAlone("engine://test_retarget_pair/plain_avatar");
@@ -418,7 +419,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     anim::AnimationEngine::RegisterComponents(World);
     const world::EntityId Plain = SpawnRetargeted(World, "engine://test_retarget_pair/plain_avatar");
     const world::EntityId Turned = SpawnRetargeted(World, "engine://test_retarget_pair/turned_avatar");
-    Shared.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Shared, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(SameRotation(HipsRotation(World, Plain), PlainAlone));
     CHECK(SameRotation(HipsRotation(World, Turned), TurnedAlone));
 
@@ -1118,7 +1119,7 @@ TEST_CASE(
         World.AddOrReplace<anim::AnimatorComponent>(Entity);
         World.AddOrReplace<anim::AnimationClipPlayerComponent>(Entity).ClipAssetPath =
             core::AnimationClipPath(ClipPath);
-        Engine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Engine, World, Assets, Jobs, 1.0f / 60.0f);
         const auto Matrices = plana::anim::FindModelSpaceMatrices(World, Entity);
         REQUIRE(Matrices.size() == Target.Joints.size());
         return glm::quat_cast(Matrices[TargetThigh]);

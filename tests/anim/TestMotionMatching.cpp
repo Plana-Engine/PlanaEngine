@@ -10,6 +10,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
@@ -869,7 +870,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
-        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
         for (const anim::AnimationNotifyMessage& Event : World.ReadMessages<anim::AnimationNotifyMessage>()) {
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
             Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
@@ -1127,7 +1128,7 @@ TEST_CASE(
         Motion.OnGround = !InAir;
         Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
         World.ClearMessages();
-        Animation.Step(World, Assets, Jobs, DeltaSec, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
 
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
         LandingPlayed = LandingPlayed || Run->LandingTimeSec >= 0.0f;

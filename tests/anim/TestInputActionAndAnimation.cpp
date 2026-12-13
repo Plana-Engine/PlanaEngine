@@ -10,6 +10,7 @@
 #include "AnimationWriteKey.h"
 #include "RuntimeWriteKey.h"
 #include "TestAnimationGraphs.h"
+#include "TestAnimationTick.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -404,14 +405,14 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     GraphPlayer.Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
     World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps = 0.0f;
 
-    AnimationEngine.Step(World, Assets, Jobs, 0.1f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.1f);
     const auto IdlePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(IdlePalette.size() == JointCount);
     const plana::core::Mat4 IdleThighMatrix = IdlePalette[static_cast<usize>(ThighIndex)];
 
     World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Player).LocomotionSpeedMps =
         5.5f;  // Run blend region
-    AnimationEngine.Step(World, Assets, Jobs, 0.25f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.25f);
     const auto RunPalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(RunPalette.size() == JointCount);
     const plana::core::Mat4 RunThighMatrix = RunPalette[static_cast<usize>(ThighIndex)];
@@ -429,7 +430,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     GraphPlayer.OverrideClipPath = core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
     GraphPlayer.CustomStateName = "RunOverride";
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
-        AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
     const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
     REQUIRE(OverridePalette.size() == JointCount);
@@ -573,13 +574,13 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
 
     // Step 0 should start directly in RunOverride (no transition from Grounded) and
     // retain asset handles inside AnimationEngine.
-    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() == 0u);
     REQUIRE_FALSE(plana::anim::FindSkinningPalette(World, Npc).empty());
 
     // The next prepare stage drops the caches of despawned entities, releasing their leases.
     REQUIRE(World.Despawn(Npc));
-    AnimationEngine.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
 
@@ -704,20 +705,20 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
                 core::AnimationGraphPath(test::BlendSpaceGraph);
         }
         // The first tick evaluates everyone (no pose yet to hold).
-        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
 
         // Over four ticks the half-rate animator skips two and the quarter-rate one three.
         u32 ThrottledSum = 0;
         for (i32 Tick = 0; Tick < 4; ++Tick) {
-            Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+            test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
             ThrottledSum += Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u);
         }
         CHECK(ThrottledSum == 5u);
         CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
 
         // A zero-dt refresh evaluates everyone and does not move the throttle phase.
-        Animation.Step(World, Assets, Jobs, 0.0f, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"].AsU32().value_or(99u) == 0u);
         CHECK(Animation.Inspect()["steps_executed"].AsU64().value_or(0ULL) == 5ULL);
     }
@@ -745,7 +746,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         CHECK(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
 
         // Every stage in order poses it (the bind pose: it has no Animator).
-        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         CHECK_FALSE(plana::anim::FindModelSpaceMatrices(World, Statue).empty());
     }
 }
@@ -780,7 +781,7 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
         return Weight;
     };
     // A quarter into the blink the eyes are sin(pi / 4) closed.
-    Animation.Step(World, Assets, Jobs, 0.05f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 0.05f);
     const auto BlinkTimerSec = [&] {
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Face);
         REQUIRE(Run != nullptr);
@@ -789,10 +790,10 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-5));
     CHECK(BlinkWeight() == Catch::Approx(0.70710678f).margin(0.01));
     // After the blink the eyes stay open until the next interval.
-    Animation.Step(World, Assets, Jobs, 0.25f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 0.25f);
     CHECK(BlinkTimerSec() == Catch::Approx(0.30f).margin(1e-5));
     CHECK(BlinkWeight() == Catch::Approx(0.0f).margin(1e-3));
     // The timer wraps at the interval.
-    Animation.Step(World, Assets, Jobs, 0.75f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 0.75f);
     CHECK(BlinkTimerSec() == Catch::Approx(0.05f).margin(1e-4));
 }

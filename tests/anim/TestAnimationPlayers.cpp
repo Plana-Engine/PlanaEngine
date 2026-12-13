@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "TestAnimationTick.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -89,7 +90,7 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
         core::AnimationClipPath("engine://models/mpfb2_human/anim_RunFwd");
 
     for (i32 Tick = 0; Tick < 5; ++Tick) {
-        Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     }
     const std::span<const core::Mat4> StillPose = anim::FindModelSpaceMatrices(World, Still);
     const std::span<const core::Mat4> RunningPose = anim::FindModelSpaceMatrices(World, Running);
@@ -134,8 +135,8 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     Mesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
     World.AddOrReplace<anim::SpringBoneComponent>(Heroine);
 
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     const auto* SpringRun = World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine);
     REQUIRE(SpringRun != nullptr);
     CHECK(SpringRun->Simulation.SimInitialized);
@@ -148,10 +149,10 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     // Dropping the caches keeps the swing (it is on the entity); removing the SpringBone removes it.
     const u32 ResetsBefore = SpringRun->Simulation.ResetCount;
     Animation.ResetCaches();
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     REQUIRE(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) != nullptr);
     CHECK(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine)->Simulation.ResetCount == ResetsBefore);
     REQUIRE(World.Remove<anim::SpringBoneComponent>(Heroine));
-    Animation.Step(World, Assets, Jobs, 1.0f / 60.0f, true);
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) == nullptr);
 }
