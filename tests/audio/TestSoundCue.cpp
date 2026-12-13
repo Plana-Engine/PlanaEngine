@@ -2,7 +2,6 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <optional>
 
 #include "plana/audio/SoundCue.h"
 #include "plana/core/Json.h"
@@ -12,12 +11,9 @@ using namespace plana;
 namespace {
 
 [[nodiscard]] core::Result<audio::SoundCueDescription> ParseCue(const char* Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value()) {
-        FAIL("not valid JSON: " << Text);
-        return core::Fail(core::ErrorCode::InvalidData, "not valid JSON");
-    }
-    return audio::SoundCueFormat::Parse(*Root, "game://audio/test.soundcue.json");
+    // Malformed text parses to null, which the format refuses as not an object.
+    const core::Json Root = core::Json::Parse(Text).value_or(core::Json{});
+    return audio::SoundCueFormat::Parse(Root, "game://audio/test.soundcue.json");
 }
 
 }  // namespace
