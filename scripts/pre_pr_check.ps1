@@ -144,7 +144,7 @@ try {
     # A docs-only change builds and tests nothing, as in CI (see the header).
     $Changed = @(git diff --name-only origin/main...HEAD)
     if ($Changed.Count -gt 0 -and -not ($Changed | Where-Object { $_ -notmatch '^docs/|\.md$' })) {
-        $null = Invoke-Step "repo-checks" {
+        $null = Invoke-Step "checks" {
             foreach ($Check in Get-ChildItem (Join-Path $RepoRoot "cmake\Check*.cmake")) {
                 cmake "-DSOURCE_ROOT=$RepoRoot" -P $Check.FullName
                 if ($LASTEXITCODE -ne 0) { return }
