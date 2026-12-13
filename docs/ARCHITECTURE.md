@@ -33,92 +33,79 @@
 
 ```mermaid
 flowchart TD
-    subgraph Tooling["Game Targets, Tools & AI Control Plane"]
-        Games["games/*<br/>(Title-Specific IGameModule)"]
-        CLI["plana::cli<br/>(Headless Runner / Test)"]
-        Agent["plana::agent<br/>(MCP Server / Live IPC)"]
-        DevTools["plana::devtools<br/>(Runtime DevTools)"]
-        Cooker["tools/cooker<br/>(Offline Asset Cooker)"]
+    subgraph Tools["Tools & Executables"]
+        Games["games/*"]
+        CLI["cli"]
+        DevTools["devtools"]
+        Agent["agent"]
+        Launch["launch"]
+        Cooker["cooker"]
     end
 
-    subgraph Host["Composition Root"]
-        Runtime["plana::runtime<br/>(Frame Loop / Lifecycle)"]
+    subgraph Composition["Composition"]
+        Runtime["runtime"]
     end
 
-    subgraph Gameplay["Gameplay Framework & Networking"]
-        Game["plana::gameplay<br/>(IGameModule / Game State)"]
-        Net["plana::net (planned)<br/>(Replication / Prediction / AOI)"]
+    subgraph GameApi["Game API & Extract"]
+        Gameplay["gameplay"]
+        RenderExtract["render_extract"]
     end
 
-    subgraph Subsystems["Engine Subsystems"]
-        Render["plana::render<br/>(Render Graph / PBR / Toon)"]
-        RenderExtract["plana::render_extract<br/>(World -> RenderScene)"]
-        Physics["plana::physics<br/>(Jolt / Character / Ragdoll)"]
-        Anim["plana::anim<br/>(Humanoid / IK / SpringBone)"]
-        AI["plana::ai (planned)<br/>(NavMesh / Perception / Behavior)"]
-        Audio["plana::audio<br/>(Mixing / Audio Clock)"]
-        Particles["plana::particles<br/>(Effect Files / Emitters)"]
-        UI["plana::ui<br/>(ECS UI / HUD & Menus)"]
+    subgraph Features["Engine Features"]
+        Physics["physics"]
+        Anim["anim"]
+        Particles["particles"]
+        UI["ui"]
+        Audio["audio"]
+        Render["render"]
     end
 
-    subgraph Data["World Data & Runtime Assets"]
-        World["plana::world<br/>(ECS / Scheduler / Scenes)"]
-        Asset["plana::asset<br/>(Async Loader / Hot Reload)"]
+    subgraph Base["Data & Base"]
+        World["world"]
+        Asset["asset"]
+        RHI["rhi"]
+        Platform["platform"]
     end
 
-    subgraph HAL["Hardware Abstraction & Foundation"]
-        RHI["plana::rhi<br/>(Thin Vulkan 1.3 Backend)"]
-        Platform["plana::platform<br/>(SDL3 / Input / VFS)"]
-        Core["plana::core<br/>(Jobs / Math / Reflection / Log)"]
-    end
-
-    Games --> Game
-    Games -.->|"executable entry"| CLI
-    CLI --> Runtime
-    CLI --> Agent
-    CLI -.->|"optional (!PLANA_HEADLESS_ONLY)"| DevTools
-    DevTools --> Runtime
+    Games --> Gameplay
+    Games -.->|dev build exe| CLI
+    CLI --> Launch
+    CLI --> DevTools
     DevTools --> Agent
     Agent --> Runtime
+    Launch --> Runtime
     Cooker --> Asset
 
-    Runtime --> Game
-    Runtime -.->|planned| Net
-    Runtime --> UI
-    Runtime --> Render
+    Runtime --> Gameplay
     Runtime --> RenderExtract
-    RenderExtract --> Render
-    Runtime --> Physics
-    Runtime --> Anim
+    Runtime --> UI
     Runtime --> Audio
-    Runtime --> Particles
 
-    Game --> Physics
-    Game --> Anim
-    Game --> Particles
-    Game --> Asset
-    Game -.->|planned| AI
-    AI -.-> Physics
-    Net -.-> World
+    Gameplay --> Physics
+    Gameplay --> Anim
+    Gameplay --> Particles
+    RenderExtract --> Render
+    RenderExtract --> Physics
+    RenderExtract --> Anim
+    RenderExtract --> Particles
 
-    Render --> RHI
-    Render --> Asset
     Physics --> World
     Physics --> Asset
     Anim --> World
     Anim --> Asset
-    Audio --> Asset
     Particles --> World
     UI --> World
+    Audio --> Asset
+    Render --> Asset
+    Render --> RHI
 
     World --> Platform
     Asset --> Platform
     RHI --> Platform
-    Platform --> Core
 ```
 
-화살표 A → B는 "A가 B를 링크해 쓴다"이고, 위가 쓰는 쪽, 아래가 기반입니다.
-층 사이의 주요 간선만 그리며(`core`는 생략, 점선은 계획된 모듈이나 실행 파일 진입점), 정확한 의존성은 2.1 표가 기준입니다.
+화살표 A → B는 "A에서 B에 닿을 수 있다"이고, 다른 경로로 이미 닿는 간선은 빼고 그렸습니다(`core`는 생략, 모두 `platform` → `core`).
+정확한 직접 링크는 CMake가 검사하는 2.1 표가 기준이며, 예를 들어 `agent`와 `devtools`는 `runtime` 아래의 `render`, `world` 등도 직접 씁니다.
 
 ### 2.1 모듈 의존성 표
 
@@ -151,6 +138,7 @@ flowchart TD
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `devtools` (window builds) | Development entry point of `plana` and game executables |
 | `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person course sample |
 | `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample |
+| `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample: a dark hotel floor, flashlight, keys and locked doors |
 
 *게임 프로젝트(`games/*`)는 `plana_project.json`에서 발견되어 자동으로 DAG 검사를 받습니다([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
 계획된 `plana::ai`, `plana::net`의 의존성도 목록에 미리 있습니다.*

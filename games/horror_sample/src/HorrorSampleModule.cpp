@@ -5,7 +5,10 @@
 
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/games/horror_sample/Chaser.h"
 #include "plana/games/horror_sample/Doors.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Players.h"
 #include "plana/world/World.h"
@@ -25,18 +28,26 @@ namespace {
 }  // namespace
 
 void HorrorSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
+    RegisterFlowComponents(Components);
     RegisterKeyComponents(Components);
     RegisterDoorComponents(Components);
+    RegisterChaserComponents(Components);
 }
 
 core::Result<void> HorrorSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     if (core::Result<void> Added = RegisterPlayerSystems(Systems); !Added) {
         return Added;
     }
+    if (core::Result<void> Added = RegisterFlowSystems(Systems); !Added) {
+        return Added;
+    }
     if (core::Result<void> Added = RegisterKeySystems(Systems); !Added) {
         return Added;
     }
-    return RegisterDoorSystems(Systems);
+    if (core::Result<void> Added = RegisterDoorSystems(Systems); !Added) {
+        return Added;
+    }
+    return RegisterChaserSystems(Systems);
 }
 
 core::Json HorrorSampleModule::Inspect(const world::World& WorldRef) const {
@@ -68,6 +79,19 @@ core::Json HorrorSampleModule::Inspect(const world::World& WorldRef) const {
         });
     });
 
+    core::Json Chasers = core::Json::MakeArray();
+    WorldRef.Each<ChaserComponent, world::TransformComponent>(
+        [&](world::EntityId Entity, const ChaserComponent& /*Chaser*/, const world::TransformComponent& Transform) {
+            Chasers.PushBack({
+                {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
+                {"position", gameplay::WorldPositionToJson(Transform.Position)},
+            });
+        }
+    );
+
+    const auto* State = WorldRef.TryGetResource<gameplay::GameStateResource>();
+    Json["state"] = State != nullptr ? std::string(State->Current.GetText()) : std::string{};
+    Json["chasers"] = std::move(Chasers);
     Json["key_rings"] = std::move(Carriers);
     Json["doors"] = std::move(Doors);
     Json["key_pickups"] = std::move(Pickups);

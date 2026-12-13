@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <string>
 
@@ -11,9 +13,12 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameInspect.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
+#include "plana/games/horror_sample/Chaser.h"
 #include "plana/games/horror_sample/Doors.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/physics/PhysicsRequests.h"
@@ -149,6 +154,90 @@ void PressInteract(SampleSession& Session) {
     Session.Step(1, {{"actions", {"interact"}}});
     // The door swings for its move duration (0.8 s).
     Session.Step(60);
+}
+
+// The active player camera's view, as an agent observes it.
+[[nodiscard]] const plana::world::GlobalTransformComponent& CameraView(plana::world::World& World) {
+    const plana::world::EntityId Camera = World.FindEntityByName("PlayerCamera");
+    const auto* View = World.TryGet<plana::world::GlobalTransformComponent>(Camera);
+    REQUIRE(View != nullptr);
+    return *View;
+}
+
+[[nodiscard]] plana::f32 LookUnitsPerDeg(plana::world::World& World) {
+    plana::f32 SensitivityDegPerUnit = 0.0f;
+    World.Each<plana::gameplay::FirstPersonCameraComponent>(
+        [&](plana::world::EntityId /*Entity*/, const plana::gameplay::FirstPersonCameraComponent& Rig) {
+            SensitivityDegPerUnit = Rig.LookSensitivityDegPerUnit;
+        }
+    );
+    REQUIRE(SensitivityDegPerUnit > 0.0f);
+    return 1.0f / SensitivityDegPerUnit;
+}
+
+// The look_delta that turns the camera to look along Direction (yaw and pitch both), as a mouse move would.
+[[nodiscard]] plana::core::Json LookToward(plana::world::World& World, const plana::core::Vec3& Direction) {
+    using namespace plana;
+    const core::Vec3 Forward = CameraView(World).GetForward();
+    const core::Vec3 Wanted = glm::normalize(Direction);
+    const f32 TurnDeg =
+        core::ToDegrees(core::WrapSigned(core::Radians{core::YawOf(Wanted) - core::YawOf(Forward)})).Value;
+    const f32 DownDeg = core::ToDegrees(core::Radians{std::asin(-Wanted.y) - std::asin(-Forward.y)}).Value;
+    const f32 Units = LookUnitsPerDeg(World);
+    // A positive x turns right (the yaw goes down); a positive y looks down.
+    return core::Json{{"look_delta", {-TurnDeg * Units, DownDeg * Units}}};
+}
+
+// Runs (sprint held) to (X, Z) on the ground, turning toward it every few frames; false when it does not get there
+// (or the round ends on the way).
+[[nodiscard]] bool RunTo(SampleSession& Session, plana::f64 X, plana::f64 Z) {
+    using namespace plana;
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    for (i32 Leg = 0; Leg < 200; ++Leg) {
+        const auto* State = World.TryGetResource<gameplay::GameStateResource>();
+        if (State == nullptr || !State->IsIn(games::horror_sample::HorrorState::Playing)) {
+            return false;
+        }
+        const core::WorldPosition64 At = World.TryGet<world::TransformComponent>(Character)->Position;
+        const core::Vec3 Toward{static_cast<f32>(X - At.X), 0.0f, static_cast<f32>(Z - At.Z)};
+        const f32 DistanceM = glm::length(Toward);
+        if (DistanceM < 0.3f) {
+            Session.Step(10);  // Come to a stop.
+            return true;
+        }
+        Session.Step(1, LookToward(World, Toward));
+        const i32 Frames = std::clamp(static_cast<i32>(DistanceM / 4.5f * 60.0f), 1, 8);
+        Session.Step(Frames, {{"keys", {"KeyW", "LeftShift"}}});
+    }
+    return false;
+}
+
+// Looks at (X, Y, Z) and presses interact when the interactor focuses Target; false when it does not.
+[[nodiscard]] bool UseAt(
+    SampleSession& Session,
+    plana::world::EntityId Target,
+    plana::f64 X,
+    plana::f64 Y,
+    plana::f64 Z
+) {
+    using namespace plana;
+    world::World& World = Session.Engine.GetWorld();
+    const core::WorldPosition64 Eye = CameraView(World).Position;
+    Session.Step(
+        1,
+        LookToward(
+            World,
+            core::Vec3{static_cast<f32>(X - Eye.X), static_cast<f32>(Y - Eye.Y), static_cast<f32>(Z - Eye.Z)}
+        )
+    );
+    Session.Step(1);
+    const auto* Focus = World.TryGet<gameplay::InteractorRuntimeComponent>(FindPlayerCharacter(World));
+    if (Focus == nullptr || World.Resolve(Focus->Focused) != Target) {
+        return false;
+    }
+    PressInteract(Session);
+    return true;
 }
 
 }  // namespace
@@ -287,4 +376,114 @@ TEST_CASE(
     const auto* Door = World.TryGet<DoorComponent>(OfficeDoor);
     CHECK(Door->Open);
     CHECK(Door->Unlocked);
+}
+
+TEST_CASE(
+    "Horror Sample: the chaser faces its target, catches within reach and the exit zone is a box",
+    "[horror_sample]"
+) {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    // Yaw 0 faces -Z and a positive yaw turns toward -X.
+    CHECK(std::abs(YawToward({0.0, 0.0, 0.0}, {0.0, 0.0, -5.0}).Value) < 1e-5f);
+    CHECK(std::abs(YawToward({0.0, 0.0, 0.0}, {-5.0, 0.0, 0.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
+
+    const ChaserComponent Chaser{};
+    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}));
+    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}));  // Height does not count.
+    CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}));
+
+    const ExitZoneComponent Zone{.HalfExtentsM = core::Vec3{1.0f, 1.5f, 2.0f}};
+    CHECK(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.5, 0.0, 4.9}));
+    CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-18.9, 0.0, 3.0}));
+    CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.0, 0.0, 5.1}));
+}
+
+TEST_CASE(
+    "Horror Sample: the first key brings the chaser, its catch ends the round and the scene starts again",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
+    CHECK(Session.GameState()["state"] == "Playing");
+    CHECK(Session.GameState()["chasers"].IsEmpty());
+
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
+    PressInteract(Session);
+    const core::Json WithKey = Session.GameState();
+    INFO("game state: " << core::ToCompactJsonText(WithKey));
+    REQUIRE(WithKey["chasers"].Size() == 1u);
+
+    // Put the player in the chaser's reach: the round is caught, and after the pause the scene starts again.
+    const world::EntityId Chaser = World.FindEntityByName("Chaser");
+    REQUIRE(Chaser.IsValid());
+    const core::WorldPosition64 ChaserAt = World.TryGet<world::TransformComponent>(Chaser)->Position;
+    World.SendRequest(
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {ChaserAt.X - 1.0, 0.0, ChaserAt.Z}}
+    );
+    Session.Step(2);
+    CHECK(Session.GameState()["state"] == "Caught");
+    Session.Step(150);
+    const core::Json Restarted = Session.GameState();
+    INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
+    CHECK(Restarted["state"] == "Playing");
+    CHECK(Restarted["chasers"].IsEmpty());
+    CHECK(Restarted["key_pickups"].Size() == 2u);
+    REQUIRE(Restarted["key_rings"].Size() == 1u);
+    CHECK(Restarted["key_rings"][0]["keys"].IsEmpty());
+}
+
+TEST_CASE(
+    "Horror Sample: an agent escapes through the loading dock with sim_step inputs alone",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const auto Find = [&World](const char* Name) {
+        const world::EntityId Entity = World.FindEntityByName(Name);
+        REQUIRE(Entity.IsValid());
+        return Entity;
+    };
+
+    // Lobby -> corridor.
+    REQUIRE(RunTo(Session, 0.0, 7.5));
+    REQUIRE(UseAt(Session, Find("LobbyDoor"), 0.0, 1.2, 6.0));
+    REQUIRE(RunTo(Session, 0.0, 5.0));
+    // West and north round the ring to the bar, for the office key; the chaser comes.
+    REQUIRE(RunTo(Session, -13.0, 5.0));
+    REQUIRE(RunTo(Session, -13.0, -5.0));
+    REQUIRE(RunTo(Session, 0.0, -5.2));
+    REQUIRE(UseAt(Session, Find("BarDoor"), 0.0, 1.2, -4.0));
+    REQUIRE(RunTo(Session, 0.0, -2.0));
+    REQUIRE(UseAt(Session, Find("OfficeKeyItem"), 0.0, 0.85, -1.0));
+    CHECK(Session.GameState()["chasers"].Size() == 1u);
+    // The office, for the access card.
+    REQUIRE(RunTo(Session, 0.0, -5.0));
+    REQUIRE(RunTo(Session, -9.0, -5.0));
+    REQUIRE(UseAt(Session, Find("OfficeDoor"), -9.0, 1.2, -6.0));
+    REQUIRE(RunTo(Session, -9.0, -7.6));
+    REQUIRE(RunTo(Session, -12.5, -8.0));
+    REQUIRE(UseAt(Session, Find("AccessCardItem"), -14.0, 0.85, -8.0));
+    // The kitchen, and out through its back door.
+    REQUIRE(RunTo(Session, -9.0, -7.6));
+    REQUIRE(RunTo(Session, -9.0, -5.0));
+    REQUIRE(RunTo(Session, -13.0, -5.0));
+    REQUIRE(RunTo(Session, -12.9, 0.0));
+    REQUIRE(UseAt(Session, Find("KitchenDoor"), -14.0, 1.2, 0.0));
+    REQUIRE(RunTo(Session, -16.0, 0.0));
+    REQUIRE(RunTo(Session, -16.0, 3.0));
+    REQUIRE(UseAt(Session, Find("LoadingDockDoor"), -18.0, 1.2, 3.0));
+    // The round ends at the edge of the yard's exit zone, so this run stops there.
+    (void)RunTo(Session, -20.0, 3.0);
+
+    const core::Json End = Session.GameState();
+    INFO("game state: " << core::ToCompactJsonText(End));
+    CHECK(End["state"] == "Escaped");
 }

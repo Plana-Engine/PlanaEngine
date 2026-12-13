@@ -12,7 +12,7 @@ class GameSystemRegistrar;
 
 namespace plana::games::horror_sample {
 
-// Registers horror_sample.spawn_players (on join) and horror_sample.player_character_input (Input).
+// Registers horror_sample.spawn_players (on join) and horror_sample.player_character_input (Input, while Playing).
 [[nodiscard]] core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems);
 
 }  // namespace plana::games::horror_sample
