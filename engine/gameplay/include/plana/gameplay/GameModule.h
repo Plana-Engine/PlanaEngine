@@ -102,6 +102,11 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
         "(plana/world/GameResource.h, registered with GameComponentRegistrar::RegisterGameResource)"
     );
     static_assert(
+        ((!world::ReflectableMessage<WriteTypes> || world::GameMessage<WriteTypes>) && ...),
+        "Writes<> lists an engine message; its module alone writes it and games read it from Reads<>. A game writes "
+        "only its own messages (IsMessage = world::GameMessageTag, plana/world/Message.h)"
+    );
+    static_assert(
         ((!world::EngineService<ReadTypes> || GameService<ReadTypes>) && ...) &&
             (!world::EngineService<WriteTypes> && ...),
         "Reads<>/Writes<> lists an engine service; a game reads only gameplay::GamePhysics (in Reads<>)"
@@ -113,11 +118,11 @@ struct CheckedGameWorld<world::Reads<ReadTypes...>, world::Writes<WriteTypes...>
 
 // What a game system body gets instead of the World: the engine's one system view (world::SystemWorld) with the
 // game's rules checked at compile time. Its Writes<> holds no engine state (a *RuntimeComponent), authoring-only
-// component, engine resource or engine service; it takes no requests. The tick's time is the world::FixedTime resource,
-// input the PlayerInputs resource and scene queries the GamePhysics service, each declared in Reads<> like every other
-// thing the system touches. Game systems run only on ticks that advance time: a paused tick (or a simulation speed of
-// 0) skips them, so FixedTime::DeltaSec is > 0 and no "am I paused?" check is needed. The one exception is a state that
-// pauses the game: its own systems run with a DeltaSec of 0 (GameSystemRegistrar).
+// component, engine resource, engine service or engine message; it takes no requests. The tick's time is the
+// world::FixedTime resource, input the PlayerInputs resource and scene queries the GamePhysics service, each declared
+// in Reads<> like every other thing the system touches. Game systems run only on ticks that advance time: a paused tick
+// (or a simulation speed of 0) skips them, so FixedTime::DeltaSec is > 0 and no "am I paused?" check is needed. The one
+// exception is a state that pauses the game: its own systems run with a DeltaSec of 0 (GameSystemRegistrar).
 template <typename ReadList, typename WriteList, typename SendList = world::Sends<>>
 using GameWorld = typename CheckedGameWorld<ReadList, WriteList, SendList>::Type;
 
@@ -310,8 +315,8 @@ private:
     const GameStateResource* States = nullptr;
 };
 
-// What IGameModule::OnRegisterComponents may do to the World: register the game's components and game resources,
-// and its game state. The game reaches the World's entities and resources only from its systems, through
+// What IGameModule::OnRegisterComponents may do to the World: register the game's components, game resources and
+// game messages, and its game state. The game reaches the World's entities and resources only from its systems, through
 // gameplay::GameWorld.
 class GameComponentRegistrar final {
 public:
@@ -325,6 +330,12 @@ public:
     template <world::GameResource ResourceType>
     void RegisterGameResource() {
         Target.RegisterGameResource<ResourceType>();
+    }
+    // What happens in the game for any number of its systems to read (plana/world/Message.h): a key picked up, the
+    // player caught. Systems write it with Writes<T> and read it with Reads<T>; agents read it by name.
+    template <world::GameMessage MessageType>
+    void RegisterGameMessage() {
+        Target.RegisterMessage<MessageType>();
     }
     // Values the whole game shares (plana/world/TuningResource.h): game systems read them with Reads<T>; they change
     // only through the tuning domain of the same name, loaded from game://config/<TuningName>.json.

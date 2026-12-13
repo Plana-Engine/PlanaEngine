@@ -567,7 +567,7 @@ public:
     // system declares the type in Writes, readers in Reads; the scheduler runs readers after writers.
 
     // Makes the type readable and writable by name (agents); the writing module calls it where it registers its
-    // components.
+    // components, before anything writes the type.
     template <ReflectableMessage MessageType>
     void RegisterMessage() {
         (void)GetEventQueue<MessageType>();
@@ -575,6 +575,11 @@ public:
 
     template <ReflectableMessage MessageType>
     void WriteMessage(MessageType Message) {
+        PLANA_ASSERT(
+            EventQueues.contains(std::type_index(typeid(MessageType))),
+            "a message type is written before it is registered: its module calls World::RegisterMessage, a game "
+            "GameComponentRegistrar::RegisterGameMessage"
+        );
         GetEventQueue<MessageType>().Entries.push_back(std::move(Message));
     }
 
