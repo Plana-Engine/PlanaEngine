@@ -20,6 +20,7 @@
         },
         "Memo": {
           "memo": "front_desk_note",
+          "read_sound": "game://audio/paper.soundcue.json",
           "text": "프런트 인수인계: 사무실 열쇠는 바 카운터 위에 두었습니다. 사무실 책상 서랍도 잠그지 않았습니다."
         },
         "Transform": {

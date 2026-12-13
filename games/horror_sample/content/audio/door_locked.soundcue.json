@@ -1,0 +1,5 @@
+{
+  "max_distance_m": 15.0,
+  "schema_version": 1,
+  "sounds": ["game://audio/door_locked.wav"]
+}

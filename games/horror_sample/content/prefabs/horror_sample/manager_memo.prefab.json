@@ -20,6 +20,7 @@
         },
         "Memo": {
           "memo": "night_manager_note",
+          "read_sound": "game://audio/paper.soundcue.json",
           "text": "야간 지배인: 복도에서 누가 천천히 걷는 소리가 난다. 뛰면 들킨다. 하역장 출입 카드는 서랍에 넣어 두었다."
         },
         "Transform": {

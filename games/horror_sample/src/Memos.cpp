@@ -7,6 +7,7 @@
 #include "plana/gameplay/Interaction.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Messages.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
@@ -15,7 +16,8 @@ namespace {
 
 using ReadMemosWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, MemoComponent>,
-    world::Writes<MemoLogComponent, MemoReadMessage>>;
+    world::Writes<MemoLogComponent, MemoReadMessage>,
+    world::Sends<world::SoundPlayRequest>>;
 
 // Every used memo is read by the character that used it.
 void ReadMemos(ReadMemosWorld& WorldRef) {
@@ -26,6 +28,9 @@ void ReadMemos(ReadMemosWorld& WorldRef) {
             continue;
         }
         const bool FirstTime = AddMemo(*Log, Memo->Memo);
+        if (Memo->ReadSound.IsSet()) {
+            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Memo->ReadSound, .Emitter = Interaction.Target});
+        }
         WorldRef.WriteMessage(
             MemoReadMessage{.Character = Interaction.Interactor, .Memo = Memo->Memo, .FirstTime = FirstTime}
         );
@@ -39,6 +44,7 @@ const core::TypeDescriptor& MemoComponent::DescribeType() {
         core::TypeBuilder<MemoComponent>("Memo", "Horror sample note that the character using it (interact) reads.")
             .Field("Memo", &MemoComponent::Memo)
             .Field("Text", &MemoComponent::Text)
+            .Field("ReadSound", &MemoComponent::ReadSound)
             .Build();
     return Descriptor;
 }

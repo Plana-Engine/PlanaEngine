@@ -16,7 +16,8 @@
         },
         "Drawer": {
           "contents": "game://prefabs/horror_sample/access_card.prefab.json",
-          "open_distance_m": 0.4
+          "open_distance_m": 0.4,
+          "slide_sound": "game://audio/drawer_slide.soundcue.json"
         },
         "Interactable": {
           "max_distance_m": 2.5,

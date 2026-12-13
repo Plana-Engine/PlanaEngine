@@ -1,0 +1,6 @@
+{
+  "max_distance_m": 25.0,
+  "schema_version": 1,
+  "sounds": ["game://audio/footstep_1.wav", "game://audio/footstep_2.wav", "game://audio/footstep_3.wav"],
+  "volume_variation_db": 3.0
+}

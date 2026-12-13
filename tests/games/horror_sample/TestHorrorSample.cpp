@@ -9,6 +9,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -210,6 +211,16 @@ void PressInteract(SampleSession& Session) {
     Session.Step(60);
 }
 
+// The sound files playing now, as the audio engine reports them.
+[[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
+    std::vector<std::string> Names;
+    for (const plana::core::Json& Stream : Session.Engine.GetAudioEngine().Inspect()["streams"].Elements()) {
+        const std::string* Name = Stream["name"].AsString();
+        Names.push_back(Name != nullptr ? *Name : std::string{});
+    }
+    return Names;
+}
+
 // The active player camera's view, as an agent observes it.
 [[nodiscard]] const plana::world::GlobalTransformComponent& CameraView(plana::world::World& World) {
     const plana::world::EntityId Camera = World.FindEntityByName("PlayerCamera");
@@ -392,7 +403,10 @@ TEST_CASE(
     );
     REQUIRE(World.Resolve(Focus->Focused) == Door);
     CHECK(Focus->Prompt == "prompt.door");
-    PressInteract(Session);
+    // The door creaks open where it stands.
+    Session.Step(1, {{"actions", {"interact"}}});
+    CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_open.wav"});
+    Session.Step(60);
 
     const core::Json After = Session.GameState();
     const core::Json* Opened = FindByName(After["doors"], "LobbyDoor");
@@ -513,10 +527,27 @@ TEST_CASE(
     const core::Json WithKey = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(WithKey));
     REQUIRE(WithKey["chasers"].Size() == 1u);
-
-    // Put the player in the chaser's reach: the round is caught, and after the pause the scene starts again.
+    // The chaser is heard walking: a footstep (its walk animation's notify through its FootstepSound) within its first
+    // steps. The player stands down the east corridor from it, so its way is open.
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
+    const core::WorldPosition64 ChaserStart = World.TryGet<world::TransformComponent>(Chaser)->Position;
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Character),
+            .Position = {ChaserStart.X, 0.0, ChaserStart.Z - 4.0}
+        }
+    );
+    bool HeardFootstep = false;
+    for (i32 Frame = 0; Frame < 90 && !HeardFootstep; ++Frame) {
+        Session.Step(1);
+        HeardFootstep = std::ranges::any_of(SoundsPlaying(Session), [](const std::string& Name) {
+            return Name.starts_with("game://audio/footstep_");
+        });
+    }
+    CHECK(HeardFootstep);
+
+    // Put the player in the chaser's reach: the round is caught, and after the pause the scene starts again.
     const core::WorldPosition64 ChaserAt = World.TryGet<world::TransformComponent>(Chaser)->Position;
     World.SendRequest(
         physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {ChaserAt.X - 1.0, 0.0, ChaserAt.Z}}

@@ -12,6 +12,7 @@
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {

@@ -26,6 +26,9 @@
             "duration_sec": 2.0
           }
         },
+        "FootstepSound": {
+          "cue": "game://audio/footstep.soundcue.json"
+        },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"

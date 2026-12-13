@@ -20,6 +20,7 @@
         },
         "Memo": {
           "memo": "kitchen_note",
+          "read_sound": "game://audio/paper.soundcue.json",
           "text": "주방: 하역장 문은 뒷문 밖입니다. 출입 카드가 있어야 주방 문이 열립니다."
         },
         "Transform": {
