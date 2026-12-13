@@ -10,6 +10,7 @@
 #include "plana/anim/AnimationTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Sound.h"
@@ -22,6 +23,8 @@ using namespace plana;
 namespace {
 
 constexpr const char* Blip = "engine://audio/blip.soundcue.json";
+// A two-second tone: long enough to watch it go behind a wall and come out.
+constexpr const char* Hum = "engine://audio/hum.soundcue.json";
 
 // The one playing sound's stream as the audio engine reports it.
 [[nodiscard]] core::Json OnlyStream(runtime::Runtime& Engine) {
@@ -140,5 +143,45 @@ TEST_CASE(
     REQUIRE(World.Remove<world::FootstepSoundComponent>(Walker));
     REQUIRE(Engine.StepFrames(20) == 20ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the wall is gone", "[runtime][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera).Position = {0.0, 1.0, 0.0};
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    // A long sound 4 m ahead, behind a wall 2 m ahead.
+    const world::EntityId Emitter = World.Spawn("Emitter");
+    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {0.0, 1.0, -4.0};
+    const world::EntityId Wall = World.Spawn("Wall");
+    World.AddOrReplace<world::TransformComponent>(Wall).Position = {0.0, 1.0, -2.0};
+    auto& WallCollider = World.AddOrReplace<physics::ColliderComponent>(Wall);
+    WallCollider.Shape = physics::ColliderShapeKind::Box;
+    WallCollider.HalfExtents = core::Vec3{3.0f, 3.0f, 0.1f};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Emitter)});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const core::Json Starting = OnlyStream(Engine);
+    // Fully behind the wall within OcclusionChangeSec (0.15 s): the cue's -12 dB and its 1000 Hz cutoff.
+    REQUIRE(Engine.StepFrames(10) == 10ULL);
+    const core::Json Behind = OnlyStream(Engine);
+    const f32 OpenGain = 0.25f * (26.0f / 29.0f);
+    CHECK(Behind["gain"].AsF32().value_or(0.0f) == Catch::Approx(OpenGain * 0.251189f));
+    CHECK(Behind["low_pass_hz"].AsF32().value_or(0.0f) == Catch::Approx(1000.0f));
+    // On its way in, it was between the two.
+    CHECK(Starting["gain"].AsF32().value_or(0.0f) < OpenGain);
+    CHECK(Starting["gain"].AsF32().value_or(0.0f) > OpenGain * 0.251189f);
+
+    REQUIRE(World.Despawn(Wall));
+    REQUIRE(Engine.StepFrames(12) == 12ULL);
+    const core::Json Open = OnlyStream(Engine);
+    CHECK(Open["gain"].AsF32().value_or(0.0f) == Catch::Approx(OpenGain));
+    CHECK(Open["low_pass_hz"].AsF32().value_or(0.0f) > 15000.0f);
     Engine.Shutdown();
 }

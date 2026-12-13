@@ -264,7 +264,7 @@ flowchart TD
   `plana::audio`는 월드를 모르고 스냅샷만 받습니다.
   단발 효과음은 고정 틱 시스템이 `world::SoundPlayRequest`(사운드 큐 `.soundcue.json`, 소리 나는 엔티티)를 보내고, `audio.play_sounds`가 활성 카메라 기준 위치로 바꾼 거리 감쇠·패닝(`audio::ComputeSpatialMix`)만 믹서에 넘깁니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
-  차폐·잔향은 M14 후반입니다.
+  벽 너머 소리는 같은 시스템이 카메라에서 쏜 물리 레이로 줄이고 로우패스로 먹먹하게 하며, 잔향은 M14 후반입니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.

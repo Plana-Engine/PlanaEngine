@@ -1,12 +1,15 @@
 #include "AudioSystems.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Log.h"
+#include "plana/physics/PhysicsTypes.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
@@ -64,7 +67,7 @@ void PlayFootsteps(FootstepsWorld& World) {
 }
 
 using PlaySoundsWorld = world::SystemWorld<
-    world::Reads<world::ActiveCamera, world::GlobalTransformComponent>,
+    world::Reads<world::ActiveCamera, world::GlobalTransformComponent, world::FixedTime, physics::PhysicsWorld>,
     world::Writes<SoundPlayer, audio::AudioEngine, asset::AssetManager>,
     world::Sends<>,
     world::Takes<world::SoundPlayRequest>>;
@@ -118,12 +121,47 @@ void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) 
             .Position = Emitter->Position,
             .VolumeGain = audio::DecibelsToGain(Choice.VolumeDb),
             .Attenuation = Cue->Attenuation,
+            .OccludedGain = audio::DecibelsToGain(Cue->OccludedVolumeDb),
+            .OccludedLowPassHz = Cue->OccludedLowPassHz,
         }
     );
 }
 
+// How long a sound takes to go fully behind a wall or come out (smooths the change so it does not click).
+constexpr f32 OcclusionChangeSec = 0.15f;
+// The line of sight stops this short of the emitter, so the furniture an emitter sits in (a drawer in its desk) does
+// not hide it.
+constexpr f64 OcclusionEmitterClearanceM = 0.5;
+// The cutoff of a sound in the open: above what anyone hears, so the filter changes nothing.
+constexpr f32 OpenLowPassHz = 20000.0f;
+
+// Whether something solid (static world or a prop, not a character) stands between the listener and the emitter.
+bool IsBehindWall(
+    const physics::PhysicsWorld& Physics,
+    const core::WorldPosition64& Listener,
+    const core::WorldPosition64& Emitter,
+    world::EntityId EmitterEntity
+) {
+    const core::Vec3 Offset{Emitter.OffsetFrom(Listener)};
+    const f64 Distance = glm::length(Offset);
+    if (Distance <= OcclusionEmitterClearanceM) {
+        return false;
+    }
+    const physics::RaycastHit Hit = Physics.RaycastClosest(
+        physics::RaycastQuery{
+            .Origin = Listener,
+            .Direction = Offset / static_cast<f32>(Distance),
+            .MaxDistance = Distance - OcclusionEmitterClearanceM,
+            .LayerMask = physics::LayerBit(physics::PhysicsLayer::StaticWorld) |
+                physics::LayerBit(physics::PhysicsLayer::DynamicProp),
+            .IgnoreEntity1 = EmitterEntity,
+        }
+    );
+    return Hit.Hit;
+}
+
 // Starts the tick's sounds, then places every playing sound around the active camera (with no active camera they play
-// centered at full volume) and closes the ones that played to their end.
+// centered at full volume), muffles the ones behind a wall and closes the ones that played to their end.
 void PlaySounds(PlaySoundsWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     if (!Audio.IsInitialized()) {
@@ -136,21 +174,36 @@ void PlaySounds(PlaySoundsWorld& World) {
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
+    const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
+    const f32 OcclusionStep = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec) / OcclusionChangeSec;
     std::vector<SoundVoice>& Voices = World.GetResource<SoundPlayer>().GetVoices();
     std::erase_if(Voices, [&](SoundVoice& Voice) {
         if (Audio.IsAtEnd(Voice.Stream)) {
             Audio.CloseStream(Voice.Stream);
             return true;
         }
-        if (const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Voice.Emitter))) {
+        const world::EntityId EmitterEntity = World.Resolve(Voice.Emitter);
+        if (const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(EmitterEntity)) {
             Voice.Position = Emitter->Position;
         }
         audio::SpatialMix Mix{};
         if (Listener != nullptr) {
             const core::Vec3 Offset{Voice.Position.OffsetFrom(Listener->Position)};
             Mix = audio::ComputeSpatialMix(glm::inverse(Listener->Rotation) * Offset, Voice.Attenuation);
+            const bool Behind =
+                Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
+            const f32 Target = Behind ? 1.0f : 0.0f;
+            const f32 Before = Voice.Occlusion;
+            Voice.Occlusion =
+                Target > Before ? std::min(Target, Before + OcclusionStep) : std::max(Target, Before - OcclusionStep);
+            if (Voice.Occlusion > 0.0f || Before > 0.0f) {
+                // Between the open and the occluded cutoff on a log scale, as pitch is heard.
+                const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
+                (void)Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
+            }
         }
-        (void)Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain, Mix.Pan);
+        const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
+        (void)Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
         return false;
     });
 }
