@@ -1,5 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string_view>
+#include <print>
+#include "plana/core/CanonicalJson.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -34,7 +38,14 @@ void CheckSampleGolden(std::string_view ScenePath, gameplay::IGameModule& Module
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sample game golden");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    REQUIRE(Engine.StepFrames(SettleFrames) == SettleFrames);
+    for (u64 F = 0; F < SettleFrames; ++F) {
+        REQUIRE(Engine.StepFrames(1) == 1);
+        Engine.GetWorld().Each<anim::AnimatorRuntimeComponent>([&](world::EntityId E, const anim::AnimatorRuntimeComponent&) {
+            const core::Json J = Engine.GetAnimationEngine().InspectEntity(Engine.GetWorld(), E);
+            std::println(stderr, "PROBE {} {} {}", static_cast<i32>(F), core::ToCompactJsonText(J["motion_matching"]["last_search"]), J.StringOr("active_clip"));
+            std::println(stderr, "PROBE2 {} {}", static_cast<i32>(F), core::ToCompactJsonText(core::Json{J["motion_matching"]["clip_index"].AsF64().value_or(-9.0) * 1000.0 + J["motion_matching"]["clip_time_sec"].AsF64().value_or(0.0)}));
+        });
+    }
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
 
