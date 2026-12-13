@@ -222,11 +222,25 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
     const core::GroundMoveLimits& Limits
 );
 
-// Builds a normalized query: pose features copied from the database row of the frame now playing, trajectory
-// features from Trajectory (its past too when HasPast, else the playing row's past).
+// The feature joints in the pose shown now (the hips' model matrix, the feet's model positions) and one tick (DeltaSec)
+// before: the pose a search starts from when no frame plays (after a jump, a teleport).
+struct MotionShownPose {
+    core::Mat4 HipsModel{1.0f};
+    core::Vec3 LeftFootM{0.0f};
+    core::Vec3 RightFootM{0.0f};
+    core::Vec3 PreviousHipsM{0.0f};
+    core::Vec3 PreviousLeftFootM{0.0f};
+    core::Vec3 PreviousRightFootM{0.0f};
+    f32 DeltaSec = 0.0f;
+};
+
+// Builds a normalized query: pose features copied from the database row of the frame now playing, or, when none
+// plays (CurrentFrameIndex out of range), measured on Shown (nullptr: the database average, as for a character that
+// shows no pose yet); trajectory features from Trajectory (its past too when HasPast, else the playing row's past).
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
+    const MotionShownPose* Shown,
     const MotionTrajectoryQuery& Trajectory,
     std::array<f32, MotionFeatureCount>& OutQuery
 );

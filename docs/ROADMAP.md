@@ -91,7 +91,7 @@ flowchart TB
 - **M9 Play-time Development**: DevTools AI 채팅(ACP로 로컬 AI 코딩 에이전트 연결), 재빌드 후 재시작, AI 답변 되돌리기, 입력 기록과 재생, Visualization mode, 오프라인 영상 출력, AI 직접 플레이(`sim_step`).
 - **M10 Locomotion Animation**: 표준 마네킹 이동 애니메이션의 클립 데이터, 보정(관성화, 발 고정, 보폭 워핑), 모션 매칭.
   저장소에는 재배포 가능한 모션 캡처만 넣습니다(클립별 출처: `scripts/humanoid_clip_sources.json`).
-  **(확정)** 플레이어 기본 방식은 블렌드 공간 그래프이고, 모션 매칭과 하이브리드 그래프는 실험용입니다.
+  **(확정)** 플레이어 기본 방식은 모션 매칭 그래프(한 배우가 모든 걸음을 찍은 O3DE 모캡, 걷기 1.25m/s, 발 고정)이고, 블렌드 공간과 하이브리드 그래프는 비교용입니다.
 - **M11 Particle System**: `.particle.json` 이펙트(이미터별 모듈 목록, 노드 그래프·식 언어 없음), GPU 시뮬레이션, 조명·반투명 정렬·안개·깊이 충돌·리본·메시([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
   후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡, 거리별 LOD(날씨 파티클과 데칼은 M28).
 - **M12 Prefabs**: 실행 중 만드는 물체는 모두 `.prefab.json`이고 `Commands.SpawnPrefab` 하나로 띄웁니다([PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
@@ -457,7 +457,6 @@ flowchart TB
   **착수 조건**: 원격 확인 요청이 계속 잦을 때.
 - **Visualization mode 더하기**: 오버드로·셰이더 복잡도·밉/텍셀 밀도·트리거 볼륨.
   **착수 조건**: 그 문제를 찾아야 할 때.
-- **하이브리드 그래프를 플레이어 기본 방식으로**: **착수 조건**: 사용자가 비교 영상을 보고 고를 때.
 - **게임 시스템 묶음**(Bevy `SystemSet`의 `chain` + `run_if`): 지금은 시스템마다 `After`/`Before`와 상태를 적어, 묶음을 더하면 순서를 정하는 두 번째 길이 생기므로 두지 않습니다.
   **착수 조건**: 같은 단계·순서·상태 지정이 여러 게임 시스템에 거듭 나타날 때.
 

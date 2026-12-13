@@ -612,10 +612,26 @@ MotionTrajectoryQuery PredictGroundTrajectory(
 void BuildMotionQuery(
     const MotionDatabase& Database,
     usize CurrentFrameIndex,
+    const MotionShownPose* Shown,
     const MotionTrajectoryQuery& Trajectory,
     std::array<f32, MotionFeatureCount>& OutQuery
 ) {
     OutQuery.fill(0.0f);
+    if (CurrentFrameIndex >= Database.Frames.size() && Shown != nullptr && Shown->DeltaSec > 0.0f) {
+        // The shown pose as a two-sample track, measured like a database clip.
+        const MotionRoot Root = ComputeMotionRoot(Shown->HipsModel, Database.HipsBindModelRotation);
+        const SampledClip Track{
+            .Hips = {Shown->PreviousHipsM, MatrixPosition(Shown->HipsModel)},
+            .LeftFoot = {Shown->PreviousLeftFootM, Shown->LeftFootM},
+            .RightFoot = {Shown->PreviousRightFootM, Shown->RightFootM},
+            .Roots = {Root, Root},
+        };
+        std::array<f32, MotionFeatureCount> Raw{};
+        WriteRawFeatures(Track, 1, 1.0f / Shown->DeltaSec, 1.0f, Raw.data());
+        for (usize Column = 0; Column < MotionFeatureTrajectoryPositionOffset; ++Column) {
+            OutQuery[Column] = (Raw[Column] - Database.Offset[Column]) / Database.Scale[Column];
+        }
+    }
     if (CurrentFrameIndex < Database.Frames.size()) {
         const std::span<const f32> Row = Database.Row(CurrentFrameIndex);
         std::ranges::copy(Row.first(MotionFeatureTrajectoryPositionOffset), OutQuery.begin());
@@ -817,6 +833,11 @@ MotionSearchResult SearchMotionDatabase(
     f32 ExcludeWindowSec,
     const MotionGaitQuery& Gait
 ) {
+    // A frame wins only when it is cheaper than the best so far by more than this share of its cost, so frames that
+    // tie keep the first one. A query that is its own mirror image (standing still, or before any pose was shown)
+    // costs a clip and its mirror the same; rounding that differs between machines (libm, FMA) must not pick
+    // between them, or one machine shows the left foot forward and another the right.
+    constexpr f32 TieCostRatio = 1.0e-4f;
     MotionSearchResult Best{.FrameIndex = -1, .Cost = std::numeric_limits<f32>::infinity()};
     if (Query.size() != MotionFeatureCount) {
         return Best;
@@ -836,12 +857,13 @@ MotionSearchResult SearchMotionDatabase(
         }
         // Stop summing once this frame cannot win (the result is the same; most frames end early).
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
+        const f32 WinsBelow = Best.Cost * (1.0f - TieCostRatio);
         f32 Cost = GaitCost(Database, Frame, Gait);
-        for (usize Column = 0; Column < MotionFeatureCount && Cost < Best.Cost; ++Column) {
+        for (usize Column = 0; Column < MotionFeatureCount && Cost < WinsBelow; ++Column) {
             const f32 Delta = Query[Column] - Row[Column];
             Cost += Delta * Delta;
         }
-        if (Cost < Best.Cost) {
+        if (Cost < WinsBelow) {
             Best = MotionSearchResult{.FrameIndex = static_cast<i64>(Frame), .Cost = Cost};
         }
     }

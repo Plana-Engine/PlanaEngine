@@ -117,9 +117,9 @@
       "land_clip": "engine://models/mpfb2_human/anim_JumpCMU13_41_Land",
       "land_contact_sec": 0.03,
       "looping": false,
-      "moving_air_clips": ["engine://models/mpfb2_human/anim_JumpRunCMU16_09_Air", "engine://models/mpfb2_human/anim_JumpRunCMU16_09_AirMirror"],
-      "moving_clips": ["engine://models/mpfb2_human/anim_JumpRunCMU16_09_Takeoff", "engine://models/mpfb2_human/anim_JumpRunCMU16_09_TakeoffMirror"],
-      "moving_land_clips": ["engine://models/mpfb2_human/anim_JumpRunCMU16_09_Land", "engine://models/mpfb2_human/anim_JumpRunCMU16_09_LandMirror"],
+      "moving_air_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_AirMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_AirMirror"],
+      "moving_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_TakeoffMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_TakeoffMirror"],
+      "moving_land_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_LandMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_LandMirror"],
       "moving_speed_mps": 1.0
     },
     "Rolling": {

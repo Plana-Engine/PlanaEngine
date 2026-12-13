@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -26,6 +28,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -285,7 +288,13 @@ TEST_CASE(
 
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(plana::core::WorldPosition64{0.0, 0.0, -3.0});
-    Step(10, 1.0f);
+    // Long enough for the capsule to reach its walk speed (its acceleration is the prefab's), then a few ticks more.
+    const auto& Controller = *World.TryGet<physics::CharacterControllerComponent>(Player);
+    const f64 TickSec = std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec;
+    Step(
+        static_cast<plana::i32>(std::ceil(Controller.WalkSpeedMps / Controller.GroundAccelerationMps2 / TickSec)) + 4,
+        1.0f
+    );
     CHECK(World.TryGet<anim::LocomotionInputRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
@@ -305,7 +314,14 @@ TEST_CASE(
     REQUIRE(Tick < 180);
     CHECK(PlayerPosition().Y > 2.1);
     Step(1, 1.0f);
-    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= 0.5f);
+    // The jump state starts where its clips fall (the graph's fall_start_sec), past the take-off.
+    const std::shared_ptr<const anim::AnimationGraph> Graph = Engine.GetAnimationEngine().GetAnimationGraphs().Get(
+        World.TryGet<anim::AnimationGraphPlayerComponent>(Player)->Graph.GetPath()
+    );
+    REQUIRE(Graph != nullptr);
+    const f32 FallStartSec = Graph->StateClips.at("Jumping").FallStartSec;
+    REQUIRE(FallStartSec > 0.0f);
+    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= FallStartSec);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);

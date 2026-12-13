@@ -8,14 +8,18 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "TestGpu.h"
 #include "ThirdPersonSampleSession.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
+#include "plana/world/Time.h"
+#include "plana/world/World.h"
 
 namespace {
 
@@ -107,13 +111,23 @@ TEST_CASE(
     ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);
     Session.Step(10);
+    // Ticks to walk WalkToLedgeM from standing at the prefab's walk speed and acceleration: 2.5 m to the ledge and
+    // 1 m onto it, not past it.
+    constexpr f64 WalkToLedgeM = 3.5;
+    world::World& World = Session.Engine.GetWorld();
+    const auto& Controller = *World.TryGet<physics::CharacterControllerComponent>(Session.Player);
+    const f64 WalkMps = Controller.WalkSpeedMps;
+    const f64 AccelerationSec = WalkMps / Controller.GroundAccelerationMps2;
+    const f64 WalkSec = AccelerationSec + (WalkToLedgeM - 0.5 * WalkMps * AccelerationSec) / WalkMps;
+    const i32 WalkTicks =
+        static_cast<i32>(std::ceil(WalkSec / std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec));
 
     for (usize Index = 0; Index < LedgeHeightsM.size(); ++Index) {
         const f64 HeightM = LedgeHeightsM[Index];
         INFO("ledge " << HeightM << " m");
         Session.PlacePlayer(core::WorldPosition64{LedgeXM(Index), 0.05, LedgeStartZM + 2.5}, 0.0f);
         Session.Step(20);
-        Session.Step(135, true);  // about 3.5 m at the walk speed: onto the ledge, not past it
+        Session.Step(WalkTicks, true);
         const world::TransformComponent& Transform = Session.PlayerTransform();
         INFO("player at " << Transform.Position.X << ", " << Transform.Position.Y << ", " << Transform.Position.Z);
         if (HeightM < WalkableLedgeM) {

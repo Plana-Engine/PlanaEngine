@@ -348,6 +348,51 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
     }
 }
 
+namespace {
+
+// The pose shown (and the one a tick before) measured for a search that has no playing frame to start from;
+// nullopt before the character shows two poses.
+std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& Item, f32 DeltaSec) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    const std::vector<JointLocalTransform>& Pose = TransitionSourcePose(Run, *Item.MeshRun);
+    if (Pose.empty() || Run.PreviousLocalPoses.size() != Pose.size() || DeltaSec <= 0.0f) {
+        return std::nullopt;
+    }
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    const auto& Joints = Item.State->Joints;
+    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
+        ComputeModelAndSkinningMatrices(
+            *Item.Skeleton,
+            Source,
+            Scratch.SourceModelMatrices,
+            Item.MeshRun->SkinningMatrices,
+            Scratch.VisitState
+        );
+        return std::array<core::Mat4, 3>{
+            Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)],
+            Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)],
+            Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)],
+        };
+    };
+    const std::array<core::Mat4, 3> Previous = Measure(Run.PreviousLocalPoses);
+    const std::array<core::Mat4, 3> Now = Measure(Pose);
+    // The pose shown travels with the capsule (a jump's clips play in place): the previous pose sits where the capsule
+    // was a tick ago, as a database clip's own root motion would have put it.
+    const core::Vec2 VelocityMps = Item.Input->LocalMoveVelocityMps;
+    const core::Vec3 TravelM = core::Vec3{VelocityMps.x, 0.0f, VelocityMps.y} * DeltaSec;
+    return MotionShownPose{
+        .HipsModel = Now[0],
+        .LeftFootM = core::Vec3{Now[1][3]},
+        .RightFootM = core::Vec3{Now[2][3]},
+        .PreviousHipsM = core::Vec3{Previous[0][3]} - TravelM,
+        .PreviousLeftFootM = core::Vec3{Previous[1][3]} - TravelM,
+        .PreviousRightFootM = core::Vec3{Previous[2][3]} - TravelM,
+        .DeltaSec = DeltaSec,
+    };
+}
+
+}  // namespace
+
 void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
         return;
@@ -387,9 +432,12 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
             Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
     if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
         std::array<f32, MotionFeatureCount> Query{};
+        const std::optional<MotionShownPose> Shown =
+            CurrentFrame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, SafeDeltaSec);
         BuildMotionQuery(
             Database,
             CurrentFrame >= 0 ? static_cast<usize>(CurrentFrame) : Database.Frames.size(),
+            Shown.has_value() ? &*Shown : nullptr,
             Trajectory,
             Query
         );
