@@ -1,0 +1,62 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "office_door",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Door",
+      "uuid": "b2cc13e2-8ac1-55d2-8b3b-3d3409b5c045",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "half_extents": [0.5, 1.05, 0.03],
+          "is_trigger": false,
+          "local_offset": [0.5, 1.05, 0.0],
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "Door": {
+          "open_angle_deg": 100.0,
+          "required_key": "office_key"
+        },
+        "Interactable": {
+          "max_distance_m": 2.5,
+          "prompt": "prompt.door"
+        },
+        "KinematicMover": {
+          "move_duration_sec": 0.8
+        },
+        "RigidBody": {
+          "layer": "DynamicProp",
+          "motion_kind": "Kinematic"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "DoorPanel",
+      "uuid": "a69c23f9-0a87-558d-846a-4925855ed2e2",
+      "components": {
+        "ChildOf": {
+          "parent": "b2cc13e2-8ac1-55d2-8b3b-3d3409b5c045"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.42, 0.16, 0.12, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.5, 1.05, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 2.1, 0.06]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "default_language": "ko",
+  "default_scene": "game://scenes/horror_sample.scene.json",
+  "description": "어두운 호텔 1층을 손전등 하나로 돌아다니며 열쇠를 찾아 잠긴 문을 열고 하역장 출구로 빠져나갑니다.",
+  "display_name": "공포 샘플",
+  "executable": "plana_horror_sample",
+  "fixed_tick_hz": 60,
+  "gravity_mps2": 9.81,
+  "languages": ["ko"],
+  "max_contacts": 10240,
+  "max_physics_bodies": 65536,
+  "module_class": "plana::games::horror_sample::HorrorSampleModule",
+  "module_header": "plana/games/horror_sample/HorrorSampleModule.h",
+  "module_target": "plana_horror_sample_lib",
+  "name": "horror_sample",
+  "schema_version": 1,
+  "ui_reference_height_pixels": 1080,
+  "ui_reference_width_pixels": 1920
+}

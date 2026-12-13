@@ -1,0 +1,54 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "access_card",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "KeyItem",
+      "uuid": "a04b829b-4db0-5952-b3f1-69d0e01c26e4",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "half_extents": [0.15, 0.05, 0.15],
+          "is_trigger": false,
+          "local_offset": [0.0, 0.05, 0.0],
+          "shape": "Box",
+          "surface": "Metal"
+        },
+        "Interactable": {
+          "max_distance_m": 2.0,
+          "prompt": "prompt.take_access_card"
+        },
+        "KeyPickup": {
+          "key": "access_card"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "KeyMesh",
+      "uuid": "e4cce64e-ef23-5e9f-beb3-4fec2a6e695b",
+      "components": {
+        "ChildOf": {
+          "parent": "a04b829b-4db0-5952-b3f1-69d0e01c26e4"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.2, 0.55, 0.9, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.015, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.12, 0.03, 0.06]
+        }
+      }
+    }
+  ]
+}
