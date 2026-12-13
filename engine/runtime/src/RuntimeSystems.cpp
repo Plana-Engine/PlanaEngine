@@ -126,6 +126,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          // waits for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
+         "gameplay.apply_state_exit",
          "runtime.scene_load",
          "world.sync_frame_transforms",
          "world.select_active_camera",

@@ -11,7 +11,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 using Catch::Matchers::ContainsSubstring;
@@ -27,20 +27,14 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
 
     plana::world::World Saved;
     plana::physics::PhysicsWorld::RegisterComponents(Saved);
-    plana::world::TuningDomainRegistry SavedDomains;
-    plana::world::RegisterWorldTuningDomains(SavedDomains, Saved);
-    const plana::world::TuningDomainEntry* SavedDomain = SavedDomains.Find("surface_materials");
-    REQUIRE(SavedDomain != nullptr);
+    REQUIRE(Saved.FindTuning("surface_materials") != nullptr);
     REQUIRE(Saved.PatchTuning("surface_materials", Json{{"ice_friction", 0.07}}));
-    REQUIRE(SavedDomain->SaveToFileFunction(Vfs, "engine://config/surfaces.json"));
+    REQUIRE(plana::world::SaveTuningFile(Saved, "surface_materials", Vfs, "engine://config/surfaces.json"));
 
     plana::world::World Loaded;
     plana::physics::PhysicsWorld::RegisterComponents(Loaded);
-    plana::world::TuningDomainRegistry LoadedDomains;
-    plana::world::RegisterWorldTuningDomains(LoadedDomains, Loaded);
-    const plana::world::TuningDomainEntry* LoadedDomain = LoadedDomains.Find("surface_materials");
-    REQUIRE(LoadedDomain != nullptr);
-    REQUIRE(LoadedDomain->LoadFromFileFunction(Vfs, "engine://config/surfaces.json"));
+    REQUIRE(Loaded.FindTuning("surface_materials") != nullptr);
+    REQUIRE(plana::world::LoadTuningFile(Loaded, "surface_materials", Vfs, "engine://config/surfaces.json"));
     const auto& Surfaces = Loaded.GetTuning<SurfaceMaterialsTuningParams>();
     CHECK(Surfaces.Get(SurfaceType::Ice).Friction == Catch::Approx(0.07f));
     CHECK(

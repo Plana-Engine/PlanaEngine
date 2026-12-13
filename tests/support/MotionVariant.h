@@ -36,7 +36,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 namespace plana::test {
@@ -184,9 +183,7 @@ struct MotionVariant {
         }
     }
     for (const MotionTuningPatch& Patch : Variant.TuningPatches) {
-        if (const core::Result<core::Json> Patched =
-                Engine.GetTuningDomainRegistry().PatchDomain(Patch.Domain, Patch.Fields);
-            !Patched) {
+        if (const core::Result<void> Patched = Engine.GetWorld().PatchTuning(Patch.Domain, Patch.Fields); !Patched) {
             OutError = std::format("{}: {} patch failed: {}", Variant.Id, Patch.Domain, Patched.error().Message);
             return false;
         }

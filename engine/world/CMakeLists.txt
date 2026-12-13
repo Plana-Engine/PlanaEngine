@@ -9,7 +9,7 @@ add_library(plana_world STATIC
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
     src/SystemScheduler.cpp
-    src/TuningDomainRegistry.cpp
+    src/TuningFile.cpp
     src/TransformSync.cpp
     src/World.cpp
     src/WorldSystems.cpp

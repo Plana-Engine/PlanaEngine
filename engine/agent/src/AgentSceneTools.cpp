@@ -14,7 +14,6 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {

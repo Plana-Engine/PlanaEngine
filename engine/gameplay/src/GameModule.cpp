@@ -27,12 +27,12 @@ world::SystemPlacement GameSystemRegistrar::ToStateTransition(EventSystemPlaceme
         .Before = std::move(Placement.Before),
     };
     // gameplay.state_transition has set GameStateResource::Exited and Entered; the state left keeps its entities for
-    // its OnExit systems, and the state entered sees them gone.
+    // its OnExit systems, and the state entered sees them gone (despawned and applied by gameplay.apply_state_exit).
     Result.After.emplace_back("gameplay.state_transition");
     if (When == RunWhen::OnExit) {
         Result.Before.emplace_back("gameplay.despawn_on_exit");
     } else {
-        Result.After.emplace_back("gameplay.despawn_on_exit");
+        Result.After.emplace_back("gameplay.apply_state_exit");
     }
     return Result;
 }

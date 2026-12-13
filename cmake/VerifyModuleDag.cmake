@@ -28,10 +28,10 @@ set(_plana_module_dependencies
     "plana::render_extract|core platform asset render world particles physics anim"
     "plana::runtime|core platform asset rhi render world particles physics anim character audio gameplay render_extract ui ai net"
     "plana::launch|core runtime"
-    "plana::agent|core platform render world gameplay render_extract runtime"
+    "plana::agent|core platform render world render_extract runtime"
     "plana::cooker_lib|core platform asset"
     "plana::devtools|core platform asset rhi render world physics anim gameplay render_extract runtime agent"
-    "plana::cli_lib|core platform rhi render audio gameplay runtime launch agent devtools"
+    "plana::cli_lib|core platform rhi render audio runtime launch agent devtools"
 )
 
 # Engine modules a target links (PRIVATE and PUBLIC), as canonical plana::<name>, existing targets only.

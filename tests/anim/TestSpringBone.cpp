@@ -37,7 +37,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -1555,12 +1555,17 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
 
     // 1. Domain registered and the declarative config was loaded at startup.
-    REQUIRE(Engine.GetTuningDomainRegistry().HasDomain("spring_bone"));
-    const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("spring_bone");
+    const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("spring_bone");
     REQUIRE(Domain != nullptr);
-    CHECK(Domain->ConfigPath == "engine://config/spring_bone.json");
-    REQUIRE(Domain->SaveToFileFunction);
-    CHECK(Domain->SaveToFileFunction(Engine.GetVfs(), "engine://config/spring_bone_saved.json"));
+    CHECK(world::TuningConfigPath(*Domain) == "engine://config/spring_bone.json");
+    CHECK(
+        world::SaveTuningFile(
+            Engine.GetWorld(),
+            "spring_bone",
+            Engine.GetVfs(),
+            "engine://config/spring_bone_saved.json"
+        )
+    );
     const auto& Params = Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
     const auto Revision = [&Engine] {
         return Engine.GetWorld().GetResourceRevision<anim::SpringBoneTuningParams>();
@@ -1568,7 +1573,8 @@ TEST_CASE(
     CHECK(Params.Substeps == 3u);
     CHECK(Params.Wind.Strength == Catch::Approx(0.33f));
 
-    // 2. Agent JSON-RPC tuning_patch / subsystem_inspect tuning go through the TuningDomainRegistry.
+    // 2. Agent JSON-RPC tuning_patch / subsystem_inspect tuning go through Runtime::PatchTuning and the world's
+    // tunings.
     agent::AgentDispatcher Dispatcher(Engine);
     const u64 RevisionBeforePatch = Revision();
     const core::Json GoodPatch = Dispatcher.ExecuteRequest({

@@ -11,13 +11,14 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 16> SubsystemNames = {
+constexpr std::array<std::string_view, 17> SubsystemNames = {
     "world",
     "render",
     "rhi",
@@ -34,6 +35,7 @@ constexpr std::array<std::string_view, 16> SubsystemNames = {
     "game",
     "audio",
     "timeline",
+    "systems",
 };
 
 // One Timeline's state; before its first tick there is no runtime state yet: zero time, nothing loaded.
@@ -103,7 +105,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
     } else if (Name == "watcher") {
         OutResult = Self->Watcher.Inspect();
     } else if (Name == "tuning") {
-        OutResult = Self->TuningRegistry.InspectAll();
+        OutResult = world::InspectTunings(Self->ActiveWorld);
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
     } else if (Name == "physics") {
@@ -112,6 +114,8 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
         OutResult = Self->Animation.Inspect();
     } else if (Name == "input") {
         OutResult = Self->InputActions.InspectLastResolved();
+    } else if (Name == "systems") {
+        OutResult = Self->Systems.Inspect();
     } else if (Name == "camera_rig") {
         OutResult = Self->CameraRig.Inspect();
     } else if (Name == "game") {

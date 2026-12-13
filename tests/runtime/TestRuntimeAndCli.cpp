@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <catch2/catch_approx.hpp>
@@ -37,7 +38,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Time.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[runtime][platform][input]") {
@@ -76,6 +77,74 @@ TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions"
     REQUIRE(Out2.WasKeyReleased(plana::platform::KeyCode::Space));
 
     PlatformLayer.Shutdown();
+}
+
+TEST_CASE("A key pressed and released between two polls still shows its press", "[runtime][platform][input]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // What the window poll records from the OS events of a quick tap: down and up again before the frame ends.
+    platform::InputFrame Tap{};
+    Tap.RecordKeyEvent(platform::KeyCode::Space, true);
+    Tap.RecordKeyEvent(platform::KeyCode::Space, false);
+    Tap.AddKeyDownChanges({});
+    CHECK(Tap.WasKeyPressed(platform::KeyCode::Space));
+    CHECK(Tap.WasKeyReleased(platform::KeyCode::Space));
+    CHECK_FALSE(Tap.IsKeyDown(platform::KeyCode::Space));
+
+    // An injected frame keeps the tap it carries, and the key is up again on the next poll.
+    platform::Platform PlatformLayer;
+    platform::PlatformConfig PlatformSettings{};
+    PlatformSettings.Mode = platform::PlatformMode::Headless;
+    REQUIRE(PlatformLayer.Initialize(PlatformSettings));
+    PlatformLayer.InjectInput(Tap);
+    PlatformLayer.InjectInput(platform::InputFrame{});
+    const platform::InputFrame Polled = PlatformLayer.PollEvents(0, 1.0f / 60.0f);
+    CHECK(Polled.WasKeyPressed(platform::KeyCode::Space));
+    CHECK(Polled.WasKeyReleased(platform::KeyCode::Space));
+    CHECK_FALSE(Polled.IsKeyDown(platform::KeyCode::Space));
+    const platform::InputFrame Next = PlatformLayer.PollEvents(1, 1.0f / 60.0f);
+    CHECK_FALSE(Next.WasKeyPressed(platform::KeyCode::Space));
+    CHECK_FALSE(Next.WasKeyReleased(platform::KeyCode::Space));
+    PlatformLayer.Shutdown();
+
+    // The fixed tick sees the tap as a press of the action bound to the key.
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 1;
+    runtime::Runtime EngineRuntime;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    EngineRuntime.ClearWorldScene("quick_tap_test");
+    EngineRuntime.GetPlatform().InjectInput(Tap);
+    REQUIRE(EngineRuntime.StepFrame());
+    core::Json Input;
+    REQUIRE(EngineRuntime.InspectSubsystem("input", Input));
+    CHECK(Input["actions_pressed"] == core::Json::MakeArray({"jump"}));
+    CHECK(Input["actions_down"] == core::Json::MakeArray());
+    EngineRuntime.Shutdown();
+}
+
+TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspect]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.WorkerThreads = 1;
+    runtime::Runtime EngineRuntime;
+    REQUIRE(EngineRuntime.Initialize(Config));
+    CHECK(
+        std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") !=
+        runtime::Runtime::GetSubsystemNames().end()
+    );
+    core::Json Systems;
+    REQUIRE(EngineRuntime.InspectSubsystem("systems", Systems));
+    const core::Json Full = EngineRuntime.Inspect();
+    CHECK(Systems == Full["systems"]);
+    EngineRuntime.Shutdown();
 }
 
 TEST_CASE("Platform Headless has no window to show full screen", "[runtime][platform]") {
@@ -321,7 +390,6 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
-        CHECK(EngineRuntime.GetTuningDomainRegistry().GetEntries().empty());
         CHECK(Rejecting.RegisterCalls == 1);
 
         LifecycleProbeModule Accepting(true);
@@ -406,10 +474,10 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
     const auto InspectAllWithoutRevisions = [&EngineRuntime]() {
         plana::core::Json Values = plana::core::Json::MakeObject();
-        for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningDomainRegistry().GetEntries()) {
-            plana::core::Json Domain = Entry.InspectFunction();
+        for (const plana::world::TuningSlot& Slot : EngineRuntime.GetWorld().GetTunings()) {
+            plana::core::Json Domain = plana::world::InspectTuning(EngineRuntime.GetWorld(), Slot.Name);
             REQUIRE(Domain.Erase("revision"));
-            Values[Entry.Name] = std::move(Domain);
+            Values[std::string(Slot.Name)] = std::move(Domain);
         }
         return Values;
     };
@@ -644,7 +712,12 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::StateTransition) ==
-        Names{"gameplay.state_transition", "gameplay.despawn_on_exit", "runtime.scene_load"}
+        Names{
+            "gameplay.state_transition",
+            "gameplay.despawn_on_exit",
+            "gameplay.apply_state_exit",
+            "runtime.scene_load"
+        }
     );
     CHECK(
         Systems.GetStageOrder(SystemStage::FrameUpdate) ==

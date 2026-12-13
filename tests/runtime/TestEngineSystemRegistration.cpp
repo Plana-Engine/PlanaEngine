@@ -7,6 +7,7 @@
 #include "plana/anim/AnimationSystems.h"
 #include "plana/character/CharacterSystems.h"
 #include "plana/core/Result.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsSystems.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -51,6 +52,11 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "world.sync_animated_transforms"}
+    );
+
+    CheckEveryNameTaken(
+        &gameplay::AddGameStateSystems,
+        {"gameplay.state_transition", "gameplay.despawn_on_exit", "gameplay.apply_state_exit"}
     );
 
     anim::AnimationEngine Animation;

@@ -21,7 +21,6 @@ target_link_libraries(plana_cli_lib
         plana::platform
         plana::rhi
         plana::audio
-        plana::gameplay
         plana::agent
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )
