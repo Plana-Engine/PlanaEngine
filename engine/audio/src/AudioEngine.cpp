@@ -331,6 +331,21 @@ bool AudioEngine::IsPlaying(AudioStreamHandle Stream) const {
     return Found != nullptr && ma_sound_is_playing(&Found->Sound) == MA_TRUE;
 }
 
+bool AudioEngine::IsAtEnd(AudioStreamHandle Stream) const {
+    const StreamState* const Found = Self->Find(Stream);
+    return Found != nullptr && ma_sound_at_end(&Found->Sound) == MA_TRUE;
+}
+
+bool AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
+    StreamState* const Found = Self->Find(Stream);
+    if (Found == nullptr) {
+        return false;
+    }
+    ma_sound_set_volume(&Found->Sound, Gain);
+    ma_sound_set_pan(&Found->Sound, Pan);
+    return true;
+}
+
 u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
     StreamState* const Found = Self->Find(Stream);
     if (Found == nullptr) {
@@ -555,6 +570,8 @@ core::Json AudioEngine::Inspect() const {
             {"playing", IsPlaying(Handle)},
             {"cursor_frames", GetStreamCursorFrames(Handle)},
             {"length_frames", GetStreamLengthFrames(Handle)},
+            {"gain", ma_sound_get_volume(&Entry->Sound)},
+            {"pan", ma_sound_get_pan(&Entry->Sound)},
         });
     }
     return core::Json{

@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "AudioSystems.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/anim/AnimationEngine.h"
@@ -161,6 +162,8 @@ struct Runtime::Impl {
 
     // runtime.timeline's clips and music streams (TimelineSystems.h).
     TimelinePlayer Timelines{Vfs, Config};
+    // audio.play_sounds's playing sounds and sound files (AudioSystems.h).
+    SoundPlayer Sounds{Vfs};
     // The scene load the running tick asked for (SceneLoadSystems.h).
     PendingSceneLoad SceneLoad;
 

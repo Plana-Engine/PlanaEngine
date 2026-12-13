@@ -69,7 +69,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     Self->ActiveWorld.SetService(Self->Jobs);
     Self->ActiveWorld.SetService(Self->Extractor);
     AddModule(world::AddWorldSystems(Self->Systems));
-    AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio));
+    AddModule(AddAudioSystems(Self->Systems, Self->ActiveWorld, Self->Audio, Self->Sounds));
     AddModule(AddTimelineSystems(Self->Systems, Self->ActiveWorld, Self->Timelines));
     AddModule(physics::AddPhysicsSystems(Self->Systems, Self->ActiveWorld, Self->Physics));
     AddModule(gameplay::AddCameraRigSystems(Self->Systems, Self->ActiveWorld, Self->CameraRig));
@@ -113,8 +113,8 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "world.sync_camera_transforms",
         "gameplay.interaction",
     };
-    // Animation: one system per AnimationStage, the world poses of bone socket children, then particles, once game
-    // systems have sent their play and burst requests and every emitter transform is final.
+    // Animation: one system per AnimationStage, the world poses of bone socket children, then particles and sounds,
+    // once game systems have sent their play and burst requests and every emitter transform is final.
     for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
         EngineOrder.emplace_back(Stage.SystemName);
     }
@@ -122,6 +122,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
+         "audio.play_sounds",
          // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
          // waits for the end of the tick.
          "gameplay.state_transition",
