@@ -235,7 +235,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     };
     CHECK(
         ParseError(WithStartModule({{"type", "Spin"}})) ==
-        "emitters[0].init[0].type: unknown init module 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
+        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
         "Color, Rotation)"
     );
     CHECK(
@@ -244,12 +244,12 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray(),
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
-        "emitters[0].update[0].type: unknown update module 'Size' (known: Acceleration, Drag, SizeOverLife, "
+        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, SizeOverLife, "
         "ColorOverLife, DepthCollision)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
-              .starts_with("emitters[0].init[0].color"));
-    CHECK(ParseError(WithStartModule({{"type", "Size"}})).find("missing \"m\"") != std::string::npos);
+              .starts_with("emitters[0].init[0]: unknown key 'color'"));
+    CHECK(ParseError(WithStartModule({{"type", "Size"}})).find(".m: is required") != std::string::npos);
     CHECK(
         ParseError(WithStartModule({{"type", "Size"}, {"m", {{"random", {0.3, 0.1}}}}})).find("larger") !=
         std::string::npos
@@ -321,7 +321,7 @@ TEST_CASE(
     CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
     core::Json Missing = Collision;
     REQUIRE(Missing.Erase("friction"));
-    CHECK(ParseError(WithUpdateModule(Missing)).find("missing \"friction\"") != std::string::npos);
+    CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
 }
 
 TEST_CASE(
@@ -370,7 +370,7 @@ TEST_CASE(
     CHECK(
         ParseError(
             WithRender({{"type", "Sprite"}, {"texture", "t"}, {"flipbook", {{"columns", 2}}}})
-        ).find("missing \"rows\"") != std::string::npos
+        ).find(".rows: is required") != std::string::npos
     );
     CHECK(ParseError(WithRender({{"type", "Sprite"}, {"texture", ""}})).starts_with("emitters[0].render.texture"));
     CHECK(ParseError(WithRender({{"type", "Sprite"}, {"velocity_stretch_sec", -1.0}}))
@@ -381,7 +381,7 @@ TEST_CASE(
                 core::Json::MakeObject(),
                 core::Json::MakeArray({{{"type", "Rotation"}, {"angle_deg", 10.0}}})
             )
-        ).find("missing \"speed_deg_per_sec\"") != std::string::npos
+        ).find(".speed_deg_per_sec: is required") != std::string::npos
     );
 }
 
@@ -440,7 +440,7 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
     CHECK(Emitter.MaterialPath == "engine://materials/checker");
     CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(360.0f));
 
-    CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with(R"(emitters[0].render: a Mesh needs "mesh")"));
+    CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with("emitters[0].render.mesh: is required"));
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", ""}})).starts_with("emitters[0].render.mesh: expected"));
     // The camera-facing renderers' look keys mean nothing on a mesh, and the mesh keys nothing on them.
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", "m"}, {"blend_mode", "Additive"}}))
