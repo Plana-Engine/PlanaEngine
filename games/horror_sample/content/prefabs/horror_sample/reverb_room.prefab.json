@@ -1,0 +1,23 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "reverb_room",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ReverbZone",
+      "uuid": "34174075-5256-5b99-922f-31779e8000a2",
+      "components": {
+        "ReverbZone": {
+          "decay_sec": 0.6,
+          "half_extents_m": [0.5, 0.5, 0.5],
+          "wet_db": -16.0
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}

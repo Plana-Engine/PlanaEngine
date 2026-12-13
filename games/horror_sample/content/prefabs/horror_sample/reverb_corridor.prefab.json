@@ -1,0 +1,23 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "reverb_corridor",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ReverbZone",
+      "uuid": "a98afb7b-2e2a-573a-befa-180fa8855fa0",
+      "components": {
+        "ReverbZone": {
+          "decay_sec": 1.6,
+          "half_extents_m": [0.5, 0.5, 0.5],
+          "wet_db": -12.0
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}
