@@ -577,7 +577,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         {"params", {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
     });
     REQUIRE(EntityInspect.Contains("result"));
-    CHECK(EntityInspect["result"].Contains("world"));
     CHECK(EntityInspect["result"].Contains("physics"));
     const core::Json& AnimationEntityInspect = EntityInspect["result"]["anim"];
     CHECK(AnimationEntityInspect["active_state"] == "Grounded");
@@ -863,12 +862,12 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const core::Json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "subsystem_inspect"},
-        {"params", {{"subsystem", "tuning"}}},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllResponse.Contains("result"));
-    CHECK_FALSE(AllResponse["result"].Contains("ragdoll"));
-    CHECK_FALSE(AllResponse["result"].Contains("animation_graph"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("ragdoll"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("animation_graph"));
 
     const auto PatchHeroRagdoll = [&](f32 TotalMassKg) {
         return Dispatcher.ExecuteRequest({

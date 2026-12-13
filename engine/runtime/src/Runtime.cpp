@@ -983,7 +983,7 @@ core::Json Runtime::Inspect() const {
     const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
         core::Json Result;
-        (void)InspectSubsystem(Name, Result);
+        (void)InspectEngineState(Name, Result);
         return Result;
     };
     core::Json Json{

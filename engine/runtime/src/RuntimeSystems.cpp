@@ -85,7 +85,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
-    // included, is subsystem_inspect "systems").
+    // included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
         // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the tick
         // starts from, before anything moves (edits made between ticks included), then the end of the

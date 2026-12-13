@@ -361,9 +361,9 @@ public static class RealtimeRecorder {
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
         $Perf = Get-Perf $Agent
-        $Timelines = @((Invoke-Agent $Agent "subsystem_inspect" @{ subsystem = "timeline" }).timelines)
+        $Timelines = @((Invoke-Agent $Agent "world_query" @{ with_components = @("Timeline") }).entities)
         if ($Timelines.Count -eq 0) { $HasTimeline = $false; $Timeline = $null } else { $Timeline = $Timelines[0] }
-        $TimelineReady = (-not $HasTimeline) -or ($Timeline.clip_ready -and $Timeline.audio_ready)
+        $TimelineReady = (-not $HasTimeline) -or ($Timeline.components.TimelineRuntime.clip_ready -and $Timeline.components.TimelineRuntime.audio_ready)
         if ($Perf.PendingAssets -eq 0 -and $TimelineReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
@@ -375,7 +375,7 @@ public static class RealtimeRecorder {
     }
     if ($HasTimeline) { Reset-Timeline $false }
     if ($Seconds -le 0) {
-        if ($HasTimeline) { $Seconds = [double]$Timeline.duration_sec + 0.5 } else { $Seconds = 20 }
+        if ($HasTimeline) { $Seconds = [double]$Timeline.components.TimelineRuntime.duration_sec + 0.5 } else { $Seconds = 20 }
     }
     Start-Sleep -Seconds 2   # first frames compile pipelines; let the held frame settle
 

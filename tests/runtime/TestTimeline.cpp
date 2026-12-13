@@ -11,6 +11,7 @@
 #include "TestAnimationTick.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -576,12 +577,39 @@ TEST_CASE("Agents play, pause and seek a timeline with the shared edit tools", "
     const auto SetPlaying = [&Call, &TimelineUuid](bool Playing) {
         return Call("entity_patch", {{"uuid", TimelineUuid}, {"components", {{"Timeline", {{"playing", Playing}}}}}});
     };
-    // subsystem_inspect timeline lists every Timeline; this scene has one.
+    // Every Timeline with its TimelineRuntime (world_query) and the audio clock (engine_state audio), as an agent
+    // reads them; this scene has one. Before its first tick there is no TimelineRuntime yet: zero time.
     const auto InspectTimelines = [&Call] {
-        const core::Json Response = Call("subsystem_inspect", {{"subsystem", "timeline"}});
-        REQUIRE(Response.Contains("result"));
-        REQUIRE(Response["result"]["timelines"].Size() == 1u);
-        return Response["result"];
+        const core::Json Query = Call("world_query", core::Json::MakeObject());
+        REQUIRE(Query.Contains("result"));
+        const test::WorldQueryNames Names(Query["result"]["entities"]);
+        const auto Binding = [&Names](const core::Json& Ref) {
+            return core::Json{{"resolved", Names.Resolves(Ref)}, {"name", Names.NameOf(Ref)}};
+        };
+        core::Json Timelines = core::Json::MakeArray();
+        for (const core::Json& Entity : Query["result"]["entities"].Elements()) {
+            const core::Json& Timeline = Entity["components"]["Timeline"];
+            if (!Timeline.IsObject()) {
+                continue;
+            }
+            const core::Json& Run = Entity["components"]["TimelineRuntime"];
+            Timelines.PushBack({
+                {"uuid", Entity["uuid"]},
+                {"playing", Timeline["playing"].AsBool().value_or(false) && !Run["at_end"].AsBool().value_or(false)},
+                {"time_sec", Run["time_sec"].AsF64().value_or(0.0)},
+                {"clip_ready", Run["clip_ready"].AsBool().value_or(false)},
+                {"bindings",
+                 {
+                     {"performer", Binding(Timeline["performer"])},
+                     {"camera", Binding(Timeline["camera"])},
+                     {"light", Binding(Timeline["light"])},
+                 }},
+            });
+        }
+        REQUIRE(Timelines.Size() == 1u);
+        const core::Json Audio = Call("engine_state", {{"subsystem", "audio"}});
+        REQUIRE(Audio.Contains("result"));
+        return core::Json{{"timelines", std::move(Timelines)}, {"audio_clock", Audio["result"]["clock"]}};
     };
 
     // Before its first tick too.

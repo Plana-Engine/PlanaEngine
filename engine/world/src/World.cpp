@@ -945,11 +945,6 @@ core::Json World::Inspect() const {
     for (const auto& Pool : Pools) {
         PoolStats[Pool->GetTypeDescriptor().Name] = Pool->Size();
     }
-    core::Json TuningValues = core::Json::MakeObject();
-    for (const TuningSlot& Slot : Tunings) {
-        TuningValues[std::string(Slot.Name)] =
-            core::Json{{"revision", Slot.Revision}, {"values", TuningToJson(Slot.Name)}};
-    }
 
     return core::Json{
         {"subsystem", "plana::world::World"},
@@ -963,7 +958,6 @@ core::Json World::Inspect() const {
         {"recycled_entity_slots", FreeIndices.size()},
         {"component_counts", std::move(PoolStats)},
         {"resource_count", Resources.size()},
-        {"tuning", std::move(TuningValues)},
         {"debug_draw", DebugDraws.Inspect()},
     };
 }

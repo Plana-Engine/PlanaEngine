@@ -89,12 +89,4 @@ core::Json InspectTuning(const World& Source, std::string_view Name) {
     };
 }
 
-core::Json InspectTunings(const World& Source) {
-    core::Json Result = core::Json::MakeObject();
-    for (const TuningSlot& Slot : Source.GetTunings()) {
-        Result[std::string(Slot.Name)] = InspectTuning(Source, Slot.Name);
-    }
-    return Result;
-}
-
 }  // namespace plana::world

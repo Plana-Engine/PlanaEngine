@@ -5,6 +5,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
@@ -37,23 +38,23 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         const core::Json Response = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "subsystem_inspect"},
+            {"method", "engine_state"},
             {"params", {{"subsystem", Subsystem}}},
         });
         REQUIRE(Response.Contains("result"));
     }
 
-    // 2. Every tuning domain (subsystem_inspect tuning), tuning_patch + transactional rollback.
+    // 2. Every tuning domain (world_query include_resources), tuning_patch + transactional rollback.
     const core::Json AllTuning = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 2},
-        {"method", "subsystem_inspect"},
-        {"params", {{"subsystem", "tuning"}}},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllTuning.Contains("result"));
-    CHECK(AllTuning["result"].Contains("animation"));
-    CHECK(AllTuning["result"].Contains("surface_materials"));
-    CHECK(AllTuning["result"].Contains("input_bindings"));
+    CHECK(AllTuning["result"]["resources"].Contains("animation"));
+    CHECK(AllTuning["result"]["resources"].Contains("surface_materials"));
+    CHECK(AllTuning["result"]["resources"].Contains("input_bindings"));
 
     const core::Json BadPatch = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -130,7 +131,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect, step + observe", "[agent]") {
+TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, step + observe", "[agent]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -156,12 +157,15 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     };
 
     // Game-rule state is visible before playing.
-    const core::Json Game = Call("subsystem_inspect", {{"subsystem", "game"}});
+    const auto WorldQuery = [&Call](const core::Json& Params) {
+        return Call("world_query", Params)["result"];
+    };
+    const core::Json Game = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
-    REQUIRE(Game["result"]["state"]["runners"].Size() >= 1u);
-    CHECK(Game["result"]["state"]["runners"][0]["finished"] == false);
-    CHECK(Engine.Inspect()["game_module"]["state"]["runners"].Size() >= 1u);
+    const core::Json Course = test::ReadCourseState(WorldQuery);
+    REQUIRE(Course["runners"].Size() >= 1u);
+    CHECK(Course["runners"][0]["finished"] == false);
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -191,10 +195,10 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
              })},
             {"observe",
              {
-                 {"game", true},
+                 {"query", {{"with_components", {"CourseRunner"}}}},
                  {"input", true},
                  {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
-                 {"subsystems", {"physics"}},
+                 {"engine_state", {"physics"}},
              }},
         }
     );
@@ -204,14 +208,13 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     CHECK(Result["resolved_inputs"]["actions"]["jump"] == "Default");
 
     const core::Json& Observed = Result["observe"];
-    REQUIRE(Observed["game"]["state"]["runners"].Size() >= 1u);
-    CHECK(Observed["game"]["state"]["runners"][0]["name"] == "PlayerMannequin");
+    REQUIRE(Observed["query"]["entities"].Size() >= 1u);
+    CHECK(Observed["query"]["entities"][0]["name"] == "PlayerMannequin");
     CHECK(Observed["input"]["active_context"] == "Default");
     REQUIRE(Observed["entities"].Size() == 2u);
     CHECK(Observed["entities"][0]["name"] == "PlayerMannequin");
-    CHECK(Observed["entities"][0].Contains("world"));
     CHECK(Observed["entities"][1].Contains("error"));
-    CHECK(Observed["subsystems"].Contains("physics"));
+    CHECK(Observed["engine_state"].Contains("physics"));
     CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();

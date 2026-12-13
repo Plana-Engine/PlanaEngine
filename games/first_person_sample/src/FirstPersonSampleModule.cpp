@@ -9,7 +9,6 @@
 
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
-#include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
@@ -299,41 +298,6 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     Hits.Name = "first_person_sample.projectile_hits";
     Hits.Stage = world::SystemStage::PostPhysics;
     return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits);
-}
-
-core::Json FirstPersonSampleModule::Inspect(const world::World& WorldRef) const {
-    core::Json Json = core::Json::MakeObject();
-
-    core::Json Launchers = core::Json::MakeArray();
-    WorldRef.Each<ProjectileLauncherComponent>([&](world::EntityId Entity,
-                                                   const ProjectileLauncherComponent& Launcher) {
-        Launchers.PushBack({
-            {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-            {"enabled", Launcher.Enabled},
-            {"shots_fired", Launcher.ShotsFired},
-            {"cooldown_remaining_sec", Launcher.CooldownRemainingSec},
-        });
-    });
-
-    core::Json Projectiles = core::Json::MakeArray();
-    WorldRef.Each<ProjectileComponent, world::TransformComponent>(
-        [&](world::EntityId Entity, const ProjectileComponent& Projectile, const world::TransformComponent& Transform) {
-            if (Projectile.RemainingLifetimeSec <= 0.0f) {
-                return;
-            }
-            Projectiles.PushBack({
-                {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-                {"launcher", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Projectile.Launcher))},
-                {"position", gameplay::WorldPositionToJson(Transform.Position)},
-                {"remaining_lifetime_sec", Projectile.RemainingLifetimeSec},
-                {"first_hit", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Projectile.FirstHit))},
-            });
-        }
-    );
-
-    Json["launchers"] = std::move(Launchers);
-    Json["projectiles"] = std::move(Projectiles);
-    return Json;
 }
 
 }  // namespace plana::games::first_person_sample

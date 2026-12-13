@@ -208,20 +208,22 @@ core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
         }
         Out["entities"] = std::move(Entities);
     }
-    if (Specification.Contains("subsystems")) {
-        core::Json Subsystems = core::Json::MakeObject();
-        for (const core::Json& Name : Specification["subsystems"].Elements()) {
-            core::Result<core::Json> Inspected = HandleSubsystemInspect({{"subsystem", Name}});
+    if (Specification.Contains("engine_state")) {
+        core::Json Parts = core::Json::MakeObject();
+        for (const core::Json& Name : Specification["engine_state"].Elements()) {
+            core::Result<core::Json> Inspected = HandleEngineState({{"subsystem", Name}});
             if (Inspected) {
-                Subsystems[*Name.AsString()] = std::move(Inspected).value();
+                Parts[*Name.AsString()] = std::move(Inspected).value();
             } else {
-                Subsystems[*Name.AsString()] = {{"error", Inspected.error().Message}};
+                Parts[*Name.AsString()] = {{"error", Inspected.error().Message}};
             }
         }
-        Out["subsystems"] = std::move(Subsystems);
+        Out["engine_state"] = std::move(Parts);
     }
-    if (Specification["game"].AsBool().value_or(false)) {
-        (void)TargetRuntime.InspectSubsystem("game", Out["game"]);
+    if (Specification.Contains("query")) {
+        // Through InvokeMethod, so the nested params meet world_query's schema like a direct call.
+        core::Result<core::Json> Queried = InvokeMethod("world_query", Specification["query"], nullptr);
+        Out["query"] = Queried ? std::move(Queried).value() : core::Json{{"error", Queried.error().Message}};
     }
     if (Specification["input"].AsBool().value_or(false)) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();
