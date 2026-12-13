@@ -129,7 +129,7 @@ flowchart TD
 | `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, play and burst requests, emitter spawning; the GPU simulates the particles |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
-| `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL), offline mixing, sample clock |
+| `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
@@ -262,7 +262,7 @@ flowchart TD
 - **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱합니다.
   `audio.update`가 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
   `plana::audio`는 월드를 모르고 스냅샷만 받습니다.
-  단발 효과음은 고정 틱 시스템이 `world::SoundPlayRequest`(소리 파일, 소리 나는 엔티티)를 보내고, `audio.play_sounds`가 활성 카메라 기준 위치로 바꾼 거리 감쇠·패닝(`audio::ComputeSpatialMix`)만 믹서에 넘깁니다.
+  단발 효과음은 고정 틱 시스템이 `world::SoundPlayRequest`(사운드 큐 `.soundcue.json`, 소리 나는 엔티티)를 보내고, `audio.play_sounds`가 활성 카메라 기준 위치로 바꾼 거리 감쇠·패닝(`audio::ComputeSpatialMix`)만 믹서에 넘깁니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
   차폐·잔향은 M14 후반입니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.

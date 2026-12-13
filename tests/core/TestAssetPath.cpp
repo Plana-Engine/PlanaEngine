@@ -21,6 +21,8 @@ using Catch::Matchers::ContainsSubstring;
 TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::Mesh, "engine://models/box/mesh_0").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sound, "game://music/theme.ogg").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.soundcue.json").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.wav").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.animgraph.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.json").empty());
     CHECK_THAT(

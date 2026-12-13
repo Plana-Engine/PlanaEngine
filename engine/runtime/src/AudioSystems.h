@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "plana/audio/AudioEngine.h"
+#include "plana/audio/SoundCue.h"
 #include "plana/audio/SpatialMix.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -32,8 +33,8 @@ struct SoundVoice {
     audio::SpatialAttenuation Attenuation{};
 };
 
-// The sounds audio.play_sounds started and the sound files it read (an engine service: output only, nothing the
-// simulation reads back, so losing it only cuts sounds short).
+// The sounds audio.play_sounds started, the cues and sound files it read, and its random draws for cue variations (an
+// engine service: output only, nothing the simulation reads back, so losing it only cuts sounds short).
 class SoundPlayer {
 public:
     static constexpr std::string_view ServiceName = "SoundPlayer";
@@ -47,6 +48,11 @@ public:
     [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
         return Vfs;
     }
+    [[nodiscard]] audio::SoundCueLibrary& GetCues() noexcept {
+        return Cues;
+    }
+    // The next random draw for ChooseSoundCuePlay: the same sequence on every run.
+    [[nodiscard]] u32 NextDraw() noexcept;
     [[nodiscard]] std::vector<SoundVoice>& GetVoices() noexcept {
         return Voices;
     }
@@ -56,6 +62,8 @@ public:
     }
 
 private:
+    audio::SoundCueLibrary Cues;
+    u32 DrawCount = 0;
     std::vector<SoundVoice> Voices;
     std::map<std::string, std::vector<u8>, std::less<>> Files;
     const platform::VirtualFileSystem& Vfs;
@@ -64,8 +72,10 @@ private:
 // The audio systems and services (AGENTS.md rule `scheduled-systems`). They live in the runtime because plana::audio
 // does not know the World (its AudioClock is a world resource); the runtime's stage table orders them.
 //   audio.update (Input): mixes the tick's frames and advances the AudioClock before anything reads the time.
+//   audio.footsteps (Animation, after anim.finish): sends a world::SoundPlayRequest for each Footstep notify of an
+//   entity with a world::FootstepSoundComponent.
 //   audio.play_sounds (Animation, once every emitter transform is final): starts the tick's world::SoundPlayRequest
-//   sounds, places every playing sound by where its emitter is from the active camera, and closes finished ones.
+//   cues, places every playing sound by where its emitter is from the active camera, and closes finished ones.
 // Puts Audio and Sounds in TargetWorld as engine services; both must outlive TargetWorld's use of them.
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,

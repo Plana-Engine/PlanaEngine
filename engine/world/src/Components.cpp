@@ -797,13 +797,19 @@ const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
 const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity")
-            .Field("Sound", &SoundPlayRequest::Sound, core::FieldFlags::Default, "Sound file")
+            .Field("Cue", &SoundPlayRequest::Cue, core::FieldFlags::Default, "Sound cue")
             .Field("Emitter", &SoundPlayRequest::Emitter, core::FieldFlags::Default, "Entity it plays at and follows")
-            .Field("VolumeDb", &SoundPlayRequest::VolumeDb, core::FieldFlags::Default, "Loudness on top of the file's")
-            .Field("MinDistanceM", &SoundPlayRequest::MinDistanceM, core::FieldFlags::Default, "Full volume within")
-            .AtLeast(0.01)
-            .Field("MaxDistanceM", &SoundPlayRequest::MaxDistanceM, core::FieldFlags::Default, "Silent from")
-            .AtLeast(0.01)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& FootstepSoundComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FootstepSoundComponent>(
+            "FootstepSound",
+            "Plays a sound cue at an animated entity on each Footstep notify of its animation"
+        )
+            .Field("Cue", &FootstepSoundComponent::Cue)
             .Build();
     return Descriptor;
 }

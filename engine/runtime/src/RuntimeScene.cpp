@@ -354,8 +354,10 @@ u32 Runtime::PollHotReload() {
         return 0;
     }
 
-    // Particle effect, animation graph and prefab files load on first use; watch each one once it has been read.
+    // Particle effect, sound cue, animation graph and prefab files load on first use; watch each one once it has been
+    // read.
     std::vector<std::string> FirstReadPaths = Self->Particles.GetEffects().TakeNewlyReadPaths();
+    std::ranges::move(Self->Sounds.GetCues().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->Animation.GetAnimationGraphs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     std::ranges::move(Self->ActiveWorld.GetPrefabs().TakeNewlyReadPaths(), std::back_inserter(FirstReadPaths));
     for (const std::string& FirstReadPath : FirstReadPaths) {
@@ -443,6 +445,14 @@ u32 Runtime::PollHotReload() {
                     Event.LogicalPath,
                     Applied.error().Message
                 );
+            }
+        } else if (Self->Sounds.GetCues().Contains(Event.LogicalPath)) {
+            if (const core::Result<void> Applied = Self->Sounds.GetCues().FromJson(Event.LogicalPath, Parsed)) {
+                ++Reloaded;
+                ++Self->Stats.HotReloadEventsApplied;
+                PLANA_LOG_INFO(Runtime, "Live-reloaded sound cue '{}'", Event.LogicalPath);
+            } else {
+                PLANA_LOG_WARN(Runtime, "Sound cue '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
             }
         } else if (Self->Animation.GetAnimationGraphs().Contains(Event.LogicalPath)) {
             if (const core::Result<void> Applied =

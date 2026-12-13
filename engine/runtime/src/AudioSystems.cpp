@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
@@ -46,6 +47,22 @@ void UpdateAudio(AudioUpdateWorld& World) {
     }
 }
 
+using FootstepsWorld = world::SystemWorld<
+    world::Reads<anim::AnimationNotifyMessage, world::FootstepSoundComponent>,
+    world::Writes<>,
+    world::Sends<world::SoundPlayRequest>,
+    world::Takes<>>;
+
+// A footstep sound at each animated entity that puts a foot down this tick and has a FootstepSoundComponent.
+void PlayFootsteps(FootstepsWorld& World) {
+    for (const anim::AnimationNotifyMessage& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
+        const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(World.Resolve(Notify.Source));
+        if (Footsteps != nullptr && Footsteps->Cue.IsSet() && Notify.EventName.starts_with("Footstep")) {
+            World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
+        }
+    }
+}
+
 using PlaySoundsWorld = world::SystemWorld<
     world::Reads<world::ActiveCamera, world::GlobalTransformComponent>,
     world::Writes<SoundPlayer, audio::AudioEngine, asset::AssetManager>,
@@ -68,22 +85,29 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
 }
 
-// Starts a requested sound at its emitter; dropped (with a warning) when the emitter or the file is missing.
+// Starts one play of a requested cue at its emitter; dropped (with a warning) when the emitter, the cue or the file is
+// missing.
 void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter));
     if (Emitter == nullptr) {
-        PLANA_LOG_WARN(Runtime, "Sound '{}' dropped: its emitter is gone", Request.Sound.GetPath());
+        PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
         return;
     }
-    const std::vector<u8>& Bytes = ReadSoundFile(Sounds, World.GetResource<asset::AssetManager>(), Request.Sound);
+    const std::shared_ptr<const audio::SoundCueDescription> Cue = Sounds.GetCues().Get(Request.Cue.GetPath());
+    if (Cue == nullptr) {
+        return;
+    }
+    const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(*Cue, Sounds.NextDraw());
+    const core::SoundPath& Sound = Cue->Sounds[Choice.SoundIndex];
+    const std::vector<u8>& Bytes = ReadSoundFile(Sounds, World.GetResource<asset::AssetManager>(), Sound);
     if (Bytes.empty()) {
         return;
     }
-    core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Request.Sound.GetPath());
+    core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Sound.GetPath());
     if (!Opened) {
-        PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Request.Sound.GetPath(), Opened.error().Message);
+        PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
         return;
     }
     (void)Audio.Play(*Opened);
@@ -92,8 +116,8 @@ void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) 
             .Stream = *Opened,
             .Emitter = Request.Emitter,
             .Position = Emitter->Position,
-            .VolumeGain = audio::DecibelsToGain(Request.VolumeDb),
-            .Attenuation = {.MinDistanceM = Request.MinDistanceM, .MaxDistanceM = Request.MaxDistanceM},
+            .VolumeGain = audio::DecibelsToGain(Choice.VolumeDb),
+            .Attenuation = Cue->Attenuation,
         }
     );
 }
@@ -133,6 +157,17 @@ void PlaySounds(PlaySoundsWorld& World) {
 
 }  // namespace
 
+u32 SoundPlayer::NextDraw() noexcept {
+    // A counter through a 32-bit integer hash (lowbias32): well spread draws in the same order on every run.
+    u32 Value = ++DrawCount;
+    Value ^= Value >> 16u;
+    Value *= 0x7FEB352Du;
+    Value ^= Value >> 15u;
+    Value *= 0x846CA68Bu;
+    Value ^= Value >> 16u;
+    return Value;
+}
+
 void SoundPlayer::Release(audio::AudioEngine& Audio) {
     for (const SoundVoice& Voice : Voices) {
         Audio.CloseStream(Voice.Stream);
@@ -150,6 +185,12 @@ core::Result<void> AddAudioSystems(
     TargetWorld.SetService(Sounds);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
+        );
+        !Added) {
+        return Added;
+    }
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps)
         );
         !Added) {
         return Added;
