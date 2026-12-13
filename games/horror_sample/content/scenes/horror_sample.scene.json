@@ -973,6 +973,34 @@
       }
     },
     {
+      "name": "ChaserStart",
+      "uuid": "18b19379-04b8-5a88-993b-0497a4bdc4a5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_start.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 0.0, 0.0],
+          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ExitZone",
+      "uuid": "45edc6ee-3b30-5a4f-9cf2-2c9ad0ac10b1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/exit_zone.prefab.json"
+        },
+        "Transform": {
+          "position": [-20.0, 1.5, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
       "name": "EmergencyLightNorthWest",
       "uuid": "f21d8d28-f394-5d3c-ad84-29e9debe02f9",
       "components": {

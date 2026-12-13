@@ -116,6 +116,11 @@ EMERGENCY_LIGHTS = [
     ("EmergencyLightLobby", (-4.0, 9.0)),
 ]
 PLAYER_START = (0.0, 9.0)
+# The chaser appears in the east corridor, facing west, when the first key is picked up.
+CHASER_START = (13.0, 0.0)
+# The exit: the loading-dock yard past the kitchen's back door.
+EXIT_ZONE_CENTER = (-20.0, 1.5, 3.0)
+EXIT_ZONE_HALF_EXTENTS = (1.8, 1.5, 2.8)
 CEILING_EXTENT = ((-18.0, 18.0), (-10.0, 10.0))
 FLOOR_EXTENT = ((-22.0, 18.0), (-10.0, 10.0))
 
@@ -307,6 +312,19 @@ def make_prefabs():
         "flashlight",
     )
     prefabs["flashlight"] = prefab_document("flashlight", [flashlight])
+    prefabs["chaser_start"] = prefab_document(
+        "chaser_start", [entity("ChaserStart", {"ChaserStart": {}, "Transform": transform()}, "chaser_start")]
+    )
+    prefabs["exit_zone"] = prefab_document(
+        "exit_zone",
+        [
+            entity(
+                "ExitZone",
+                {"ExitZone": {"half_extents_m": list(EXIT_ZONE_HALF_EXTENTS)}, "Transform": transform()},
+                "exit_zone",
+            )
+        ],
+    )
     return prefabs
 
 
@@ -403,6 +421,11 @@ def make_scene():
         )
         if key is not None:
             entities.append(instance(f"{key.title().replace('_', '')}Item", key, (x, table_height, z)))
+    # Yaw +90 degrees turns the marker's forward (-Z) toward -X, down the corridor.
+    entities.append(
+        instance("ChaserStart", "chaser_start", (CHASER_START[0], 0.0, CHASER_START[1]), DOOR_ROTATIONS["-x"])
+    )
+    entities.append(instance("ExitZone", "exit_zone", EXIT_ZONE_CENTER))
     for name, (x, z) in EMERGENCY_LIGHTS:
         entities.append(instance(name, "emergency_light", (x, WALL_HEIGHT_M - 0.3, z)))
     return {
@@ -437,8 +460,36 @@ def make_character_prefab():
     return prefab_document("horror_character", [character])
 
 
+def make_chaser_prefab():
+    """The chaser the game spawns at the ChaserStart marker (Chaser.cpp): the engine's standard mannequin on the
+    humanoid locomotion graph, a character that walks where the game's chase system points it."""
+    chaser = entity(
+        "Chaser",
+        {
+            "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"},
+            "Animator": {"playing": True},
+            "CharacterController": {
+                "enabled": True,
+                "ground_acceleration_mps2": 12.0,
+                "ground_deceleration_mps2": 13.0,
+            },
+            "CharacterMoveInput": {},
+            "Chaser": {"catch_distance_m": 1.2, "restart_delay_sec": 2.0, "walk_speed_mps": 1.9},
+            "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
+            "SkinnedMesh": {
+                "avatar_asset_path": "engine://models/ual_mannequin/avatar",
+                "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",
+            },
+            "Transform": transform(),
+        },
+        "chaser",
+    )
+    return prefab_document("chaser", [chaser])
+
+
 def main():
     write_json(os.path.join(GAME_CONTENT, "prefabs", "horror_character.prefab.json"), make_character_prefab())
+    write_json(os.path.join(GAME_CONTENT, "prefabs", "chaser.prefab.json"), make_chaser_prefab())
     prefab_root = os.path.join(GAME_CONTENT, "prefabs", PREFAB_FOLDER)
     for name, document in make_prefabs().items():
         write_json(os.path.join(prefab_root, f"{name}.prefab.json"), document)
