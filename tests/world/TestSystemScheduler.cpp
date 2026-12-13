@@ -479,6 +479,7 @@ TEST_CASE("SystemScheduler tags log lines with the running system and tick", "[w
 
 TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][scheduler][message]") {
     plana::world::World TargetWorld;
+    TargetWorld.RegisterMessage<BumpMessage>();
     SystemScheduler Scheduler;
     std::string Error;
     std::vector<plana::usize> SeenCounts;
