@@ -1,7 +1,6 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
 #include <optional>
-#include <span>
 #include <utility>
 
 #include "plana/core/EnumNames.h"
@@ -20,29 +19,22 @@ namespace plana::games::third_person_sample {
 namespace {
 
 using CourseGoalWorld = gameplay::GameWorld<
-    world::Reads<world::FixedTime, CourseGoalComponent, physics::CollisionMessage>,
+    world::Reads<world::FixedTime, CourseGoalComponent, physics::SensorEnteredMessage>,
     world::Writes<CourseRunnerComponent>>;
 
-// Records the first goal each runner enters. Goals are trigger volumes, so the physics step reports an overlap event
-// when a runner's character enters one; no goal geometry is computed here.
+// Records the first goal each runner enters. Goals are sensors, so the physics step reports when a runner's character
+// comes into one; no goal geometry is computed here.
 void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
-    const std::span<const physics::CollisionMessage> Contacts = WorldRef.ReadMessages<physics::CollisionMessage>();
-    for (const physics::CollisionMessage& Contact : Contacts) {
-        if (!Contact.IsTriggerOverlap) {
+    for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
+        const world::EntityId GoalEntity = WorldRef.Resolve(Entered.Sensor);
+        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(WorldRef.Resolve(Entered.Other));
+        const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
+        if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
             continue;
         }
-        for (const physics::ContactSide& Side : physics::SidesOf(WorldRef, Contact)) {
-            const world::EntityId RunnerEntity = Side.Mine;
-            const world::EntityId GoalEntity = Side.Other;
-            auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(RunnerEntity);
-            const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
-            if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
-                continue;
-            }
-            Runner->Finished = true;
-            Runner->FinishedSimTick = WorldRef.GetResource<world::FixedTime>().Tick;
-            Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
-        }
+        Runner->Finished = true;
+        Runner->FinishedSimTick = WorldRef.GetResource<world::FixedTime>().Tick;
+        Runner->FinishedGoal = WorldRef.MakeRef(GoalEntity);
     }
 }
 

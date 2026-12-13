@@ -104,7 +104,6 @@ void HashCombinePod(u64& Seed, const ValueType& Value) noexcept {
     HashCombinePod(Hash, Collider.Surface);
     HashCombinePod(Hash, Collider.FrictionOverride);
     HashCombinePod(Hash, Collider.RestitutionOverride);
-    HashCombinePod(Hash, Collider.IsTrigger);
     return Hash;
 }
 
@@ -437,9 +436,6 @@ std::vector<CollisionMessage> WorldContactListener::DrainSortedEvents() {
         if (Lhs.EntityB.Entity != Rhs.EntityB.Entity) {
             return Lhs.EntityB.Entity < Rhs.EntityB.Entity;
         }
-        if (Lhs.IsTriggerOverlap != Rhs.IsTriggerOverlap) {
-            return Lhs.IsTriggerOverlap < Rhs.IsTriggerOverlap;
-        }
         if (Lhs.NormalImpulseNs != Rhs.NormalImpulseNs) {
             return Lhs.NormalImpulseNs > Rhs.NormalImpulseNs;
         }
@@ -469,7 +465,10 @@ void WorldContactListener::OnContactAdded(
     const JPH::ContactManifold& Manifold,
     JPH::ContactSettings& /*Settings*/
 ) {
-    const bool IsSensor = Body1.IsSensor() || Body2.IsSensor();
+    // A sensor reports what is inside it after the step (UpdateSensors), not as contacts.
+    if (Body1.IsSensor() || Body2.IsSensor()) {
+        return;
+    }
 
     world::EntityId EntityA = world::EntityId::Unpack64(Body1.GetUserData());
     world::EntityId EntityB = world::EntityId::Unpack64(Body2.GetUserData());
@@ -517,7 +516,6 @@ void WorldContactListener::OnContactAdded(
         .RelativeSpeedMps = glm::length(RelativeVelocity),
         .SurfaceA = SurfA,
         .SurfaceB = SurfB,
-        .IsTriggerOverlap = IsSensor,
     };
 
     std::scoped_lock Lock(Mutex);
@@ -581,7 +579,11 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
     TargetWorld.RegisterRequest<SetVelocityRequest>();
+    TargetWorld.RegisterComponent<SensorComponent>();
+    TargetWorld.RegisterComponent<SensorRuntimeComponent>();
     TargetWorld.RegisterMessage<CollisionMessage>();
+    TargetWorld.RegisterMessage<SensorEnteredMessage>();
+    TargetWorld.RegisterMessage<SensorExitedMessage>();
 }
 
 void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager) {
@@ -892,6 +894,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             return;
         }
 
+        const bool IsSensor = TargetWorld.TryGet<SensorComponent>(Entity) != nullptr;
         // Jolt finds the entity of a body through its user data (contacts, ray hits).
         const u64 EntityKey = Entity.Pack64();
         auto ExistingIt = Sim.BodiesByEntity.find(Entity);
@@ -904,9 +907,9 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
             EffectiveRigidBody = *RigidBodyPtr;
         } else {
             EffectiveRigidBody.MotionKind = BodyMotionKind::Static;
-            EffectiveRigidBody.Layer = Collider.IsTrigger ? PhysicsLayer::TriggerSensor : PhysicsLayer::StaticWorld;
+            EffectiveRigidBody.Layer = IsSensor ? PhysicsLayer::TriggerSensor : PhysicsLayer::StaticWorld;
         }
-        if (Collider.IsTrigger) {
+        if (IsSensor) {
             EffectiveRigidBody.Layer = PhysicsLayer::TriggerSensor;
         } else if (EffectiveRigidBody.MotionKind == BodyMotionKind::Static && RigidBodyPtr == nullptr) {
             EffectiveRigidBody.Layer = PhysicsLayer::StaticWorld;
@@ -939,7 +942,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                 ToObjectLayer(EffectiveRigidBody.Layer)
             );
             Settings.mUserData = EntityKey;
-            Settings.mIsSensor = Collider.IsTrigger;
+            Settings.mIsSensor = IsSensor;
             Settings.mFriction = Friction;
             Settings.mRestitution = Restitution;
             Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
@@ -972,7 +975,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                         .Surface = Collider.Surface,
                         .FrictionOverride = Collider.FrictionOverride,
                         .RestitutionOverride = Collider.RestitutionOverride,
-                        .IsSensor = Collider.IsTrigger,
+                        .IsSensor = IsSensor,
                         .Owner = BodyOwnerKind::StandaloneCollider,
                         .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
                         .SettingsHash = SettingsHash,
@@ -989,7 +992,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
         TrackedBodyRecord& Record = ExistingIt->second;
 
         // Rebuild body cleanly if motion kind or sensor flag changed via live patching.
-        if (Record.MotionKind != EffectiveRigidBody.MotionKind || Record.IsSensor != Collider.IsTrigger ||
+        if (Record.MotionKind != EffectiveRigidBody.MotionKind || Record.IsSensor != IsSensor ||
             Record.Layer != EffectiveRigidBody.Layer) {
             BodyInterface.RemoveBody(Record.BodyId);
             BodyInterface.DestroyBody(Record.BodyId);
@@ -1006,7 +1009,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                 ToObjectLayer(EffectiveRigidBody.Layer)
             );
             Settings.mUserData = EntityKey;
-            Settings.mIsSensor = Collider.IsTrigger;
+            Settings.mIsSensor = IsSensor;
             Settings.mFriction = Friction;
             Settings.mRestitution = Restitution;
             Settings.mLinearDamping = EffectiveRigidBody.LinearDamping;
@@ -1041,7 +1044,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
                         .Surface = Collider.Surface,
                         .FrictionOverride = Collider.FrictionOverride,
                         .RestitutionOverride = Collider.RestitutionOverride,
-                        .IsSensor = Collider.IsTrigger,
+                        .IsSensor = IsSensor,
                         .Owner = BodyOwnerKind::StandaloneCollider,
                         .ShapeHash = UsedMesh ? ShapeHash : 0ULL,
                         .SettingsHash = SettingsHash,
@@ -1176,6 +1179,75 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     );
 }
 
+// The entities of the bodies (characters included) that overlap the sensor body now, sorted, once each. The sensor's
+// object layer decides what it can hold (ObjectLayerPairCollisionFilter: never static bodies or other sensors).
+[[nodiscard]] std::vector<world::EntityId> FindSensorOverlaps(JoltSimulationState& Sim, JPH::BodyID SensorBody) {
+    std::vector<world::EntityId> Inside;
+    const JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
+    const JPH::RefConst<JPH::Shape> Shape = Bodies.GetShape(SensorBody);
+    if (Shape == nullptr) {
+        return Inside;
+    }
+    const JPH::RMat44 Transform = Bodies.GetCenterOfMassTransform(SensorBody);
+    const JPH::ObjectLayer Layer = Bodies.GetObjectLayer(SensorBody);
+    JPH::CollideShapeSettings Settings;
+    JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> Hits;
+    Sim.JoltSystem.GetNarrowPhaseQuery().CollideShape(
+        Shape,
+        JPH::Vec3::sReplicate(1.0f),
+        Transform,
+        Settings,
+        Transform.GetTranslation(),
+        Hits,
+        Sim.JoltSystem.GetDefaultBroadPhaseLayerFilter(Layer),
+        Sim.JoltSystem.GetDefaultLayerFilter(Layer),
+        JPH::IgnoreSingleBodyFilter(SensorBody)
+    );
+    for (const JPH::CollideShapeResult& Hit : Hits.mHits) {
+        const world::EntityId Entity = world::EntityId::Unpack64(Bodies.GetUserData(Hit.mBodyID2));
+        if (Entity.IsValid()) {
+            Inside.push_back(Entity);
+        }
+    }
+    std::ranges::sort(Inside);
+    const auto Repeated = std::ranges::unique(Inside);
+    Inside.erase(Repeated.begin(), Repeated.end());
+    return Inside;
+}
+
+// Each sensor's SensorRuntimeComponent takes what is inside it after the step; what came in and what went out since
+// the last step become SensorEnteredMessage / SensorExitedMessage, by sensor, then by entity.
+void UpdateSensors(JoltSimulationState& Sim, PhysicsStepWorld& TargetWorld) {
+    TargetWorld.Each<SensorComponent, SensorRuntimeComponent>(
+        [&](world::EntityId Sensor, const SensorComponent& /*Marker*/, SensorRuntimeComponent& Runtime) {
+            const auto Body = Sim.BodiesByEntity.find(Sensor);
+            const std::vector<world::EntityId> Now = (Body == Sim.BodiesByEntity.end() || !Body->second.IsSensor)
+                ? std::vector<world::EntityId>{}
+                : FindSensorOverlaps(Sim, Body->second.BodyId);
+            const world::EntityRef SensorRef = TargetWorld.MakeRef(Sensor);
+            std::vector<world::EntityRef> Inside;
+            Inside.reserve(Now.size());
+            for (const world::EntityId Entity : Now) {
+                Inside.push_back(TargetWorld.MakeRef(Entity));
+            }
+            for (const world::EntityRef& Before : Runtime.Inside) {
+                if (!std::ranges::binary_search(Now, Before.Entity)) {
+                    TargetWorld.WriteMessage(SensorExitedMessage{.Sensor = SensorRef, .Other = Before});
+                }
+            }
+            for (const world::EntityRef& After : Inside) {
+                const bool WasInside = std::ranges::any_of(Runtime.Inside, [&](const world::EntityRef& Before) {
+                    return Before.Entity == After.Entity;
+                });
+                if (!WasInside) {
+                    TargetWorld.WriteMessage(SensorEnteredMessage{.Sensor = SensorRef, .Other = After});
+                }
+            }
+            Runtime.Inside = std::move(Inside);
+        }
+    );
+}
+
 }  // namespace
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
@@ -1208,6 +1280,7 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
         Contact.EntityB.Id = TargetWorld.GetUuid(Contact.EntityB.Entity);
         TargetWorld.WriteMessage(Contact);
     }
+    UpdateSensors(Sim, TargetWorld);
     Sim.LastStepDurationMs = StepTimer.ElapsedMs();
     Sim.LastFixedDeltaSec = FixedDeltaSec;
     ++Sim.StepsExecuted;
@@ -1638,7 +1711,7 @@ void PhysicsWorld::EmitDebugDraw(
 
             if (Settings.DrawColliders) {
                 core::Vec4 WireColor{0.25f, 0.90f, 0.45f, 1.0f};
-                if (Collider->IsTrigger) {
+                if (TargetWorld.TryGet<SensorComponent>(Entity) != nullptr) {
                     WireColor = core::Vec4{0.95f, 0.78f, 0.20f, 1.0f};
                 } else if (RigidBody != nullptr && RigidBody->MotionKind == BodyMotionKind::Dynamic) {
                     WireColor = core::Vec4{0.20f, 0.80f, 1.0f, 1.0f};

@@ -35,8 +35,8 @@
 - 이동·카메라·애니메이션은 엔진 기능입니다: `CharacterController`, `ThirdPersonCamera`, `AnimationGraphPlayer`(`content/animation_graphs/`).
 - 캐릭터는 표준 마네킹 `content/models/ual_mannequin`(Quaternius Universal Animation Library, CC0)이고, 표준 애니메이션 뼈대 `mpfb2_human`의 클립을 휴머노이드 리타깃으로 재생합니다(ARCHITECTURE "표준 휴머노이드").
 - 게임 모듈(`ThirdPersonSampleModule`)은 목표 판정만 담당하고, 에이전트는 달리는 캐릭터와 목표를 `world_query`로 읽습니다.
-  목표는 트리거 콜라이더에 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다.
-  판정은 물리 단계가 보고한 트리거 진입 이벤트만 읽습니다.
+  목표는 콜라이더에 `Sensor`와 `CourseGoal`을 붙인 엔티티이고, 코스를 도는 캐릭터마다 `CourseRunner`가 자기 결과(완주 여부·틱·목표)를 따로 가집니다.
+  판정은 물리 단계가 보고한 센서 진입 메시지(`SensorEnteredMessage`)만 읽습니다.
 - 플레이어 마네킹은 프리팹 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`입니다(이동·애니메이션·발 IK 컴포넌트 값이 모두 여기에 있음).
   씬에는 프리팹 경로와 놓인 위치만 적혀 있으므로, 캐릭터 설정을 바꿀 때는 프리팹 파일을 고칩니다.
 - 씬은 `games/third_person_sample/content/scenes/third_person_sample.scene.json`이며, DevTools나 에이전트 편집 명령으로 고칩니다.

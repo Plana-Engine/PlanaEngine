@@ -7,12 +7,12 @@
       "name": "CourseGoal",
       "uuid": "f80fe0d7-ab41-504e-9d24-7a449cb37dd0",
       "components": {
+        "Sensor": {},
         "Collider": {
           "enabled": true,
           "friction_override": -1.0,
           "half_extents": [1.5, 1.0, 2.0],
           "half_height": 0.5,
-          "is_trigger": true,
           "local_offset": [0.0, 0.0, 0.0],
           "local_rotation": [1.0, 0.0, 0.0, 0.0],
           "mesh_asset_path": "",

@@ -264,27 +264,23 @@ TEST_CASE(
     CharacterRay.LayerMask = physics::LayerBit(physics::PhysicsLayer::Character);
     CHECK(Physics.RaycastClosest(CharacterRay).Entity == Driver);
 
-    // Static TriggerSensor volume must fire IsTriggerOverlap contact with active Character inner
-    // body!
+    // A static sensor around the character holds it: a character's inner body comes into sensors.
     const world::EntityId ZoneTrigger = World.Spawn("ZoneTrigger");
     World.AddOrReplace<world::TransformComponent>(ZoneTrigger).Position =
         OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, 0.0f});
     auto& TriggerCollider = World.AddOrReplace<physics::ColliderComponent>(ZoneTrigger);
     TriggerCollider.Shape = physics::ColliderShapeKind::Box;
     TriggerCollider.HalfExtents = core::Vec3{1.0f, 1.0f, 1.0f};
-    TriggerCollider.IsTrigger = true;
+    World.AddOrReplace<physics::SensorComponent>(ZoneTrigger);
 
     World.ClearMessages();
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
     plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
     bool SawCharacterTrigger = false;
-    for (const physics::CollisionMessage& Contact : World.ReadMessages<physics::CollisionMessage>()) {
-        if (Contact.IsTriggerOverlap &&
-            ((World.Resolve(Contact.EntityA) == Driver && World.Resolve(Contact.EntityB) == ZoneTrigger) ||
-             (World.Resolve(Contact.EntityA) == ZoneTrigger && World.Resolve(Contact.EntityB) == Driver))) {
-            SawCharacterTrigger = true;
-        }
+    for (const physics::SensorEnteredMessage& Entered : World.ReadMessages<physics::SensorEnteredMessage>()) {
+        SawCharacterTrigger = SawCharacterTrigger ||
+            (World.Resolve(Entered.Sensor) == ZoneTrigger && World.Resolve(Entered.Other) == Driver);
     }
     CHECK(SawCharacterTrigger);
     REQUIRE(World.Despawn(ZoneTrigger));
