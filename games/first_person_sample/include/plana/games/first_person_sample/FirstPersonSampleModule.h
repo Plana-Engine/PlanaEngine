@@ -29,10 +29,10 @@ struct ProjectileLauncherComponent {
     // The oldest ball is removed when a new one would exceed this count (keeps the Debug build fast).
     u32 MaxLiveProjectiles = 24;
     // Particle effects: a burst of the ParticleEffect entity at the muzzle (an entity of the same gun prefab) on every
-    // shot, and the effect file played where a ball first hits something, thrown back from the surface. Unset / empty
-    // = no effect.
+    // shot, and the effect prefab (a Once ParticleEffect) spawned where a ball first hits something, facing back out
+    // of the surface. Unset / empty = no effect.
     world::EntityRef MuzzleFlash{};
-    core::ParticleEffectPath ImpactEffectPath;
+    core::PrefabPath ImpactEffect;
 
     // Live telemetry.
     f32 CooldownRemainingSec = 0.0f;

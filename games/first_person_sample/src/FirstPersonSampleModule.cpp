@@ -13,7 +13,7 @@
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/first_person_sample/Prefabs.h"
-#include "plana/particles/ParticleSimulation.h"
+#include "plana/particles/ParticleComponents.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
@@ -70,7 +70,7 @@ using FireWorld = gameplay::GameWorld<
 using HitsWorld = gameplay::GameWorld<
     world::Reads<ProjectileLauncherComponent, physics::CollisionMessage>,
     world::Writes<ProjectileComponent>,
-    world::Sends<particles::ParticlePlayRequest>>;
+    world::Sends<>>;
 
 // Live balls of one launcher, for the MaxLiveProjectiles limit.
 struct LauncherBalls {
@@ -199,12 +199,13 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
             // The debris flies back out of the other body.
             const core::Vec3 AwayFromSurface = -Side.NormalToOther;
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
-            if (const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity)) {
-                WorldRef.SendRequest(
-                    particles::ParticlePlayRequest{
-                        .EffectPath = Launcher->ImpactEffectPath,
+            const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity);
+            if (Launcher != nullptr && Launcher->ImpactEffect.IsSet()) {
+                (void)WorldRef.GetCommands().SpawnPrefab(
+                    Launcher->ImpactEffect,
+                    world::PrefabSpawnOptions{
                         .Position = Contact.ContactPoint,
-                        .Direction = AwayFromSurface,
+                        .Rotation = core::RotationFacing(AwayFromSurface),
                     }
                 );
             }
@@ -234,7 +235,7 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("MuzzleDistanceM", &ProjectileLauncherComponent::MuzzleDistanceM)
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
             .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
-            .Field("ImpactEffectPath", &ProjectileLauncherComponent::ImpactEffectPath)
+            .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec, TelemetryFlags)
             .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired, TelemetryFlags)
             .Build();

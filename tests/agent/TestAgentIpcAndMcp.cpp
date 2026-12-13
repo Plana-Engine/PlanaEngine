@@ -35,7 +35,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
-#include "plana/particles/ParticleSimulation.h"
+#include "plana/particles/ParticleComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/render/GoldenImage.h"

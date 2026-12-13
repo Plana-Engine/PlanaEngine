@@ -79,6 +79,10 @@ BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
 # Component -> {old key: new key, or None when the field was removed}.
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    # The impact effect is a prefab with a Once ParticleEffect now (the effect file path has no prefab to map to).
+    "ProjectileLauncher": {
+        "impact_effect_path": None,
+    },
     "Animator": {
         "anim_graph_profile": "animation_graph_profile",
         "current_time_seconds": "current_time_sec",

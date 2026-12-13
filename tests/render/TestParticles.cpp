@@ -36,8 +36,8 @@
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
-// Particle effect files (particles::ParticleEffectDescription: parsing, parameters, curves), their spawning
-// (particles::ParticleSimulation: effects on entities and played effects, game time, detaching, hot reload), the GPU
+// Particle effect files (particles::ParticleEffectDescription: parsing, curves), their spawning
+// (particles::ParticleSimulation: effects on entities and Once effects, game time, detaching, hot reload), the GPU
 // slot ranges; the first-person sample's muzzle flash and impact debris; and the particle pass drawing them (frames
 // saved for review when PLANA_TEST_IMAGE_DIR is set).
 
@@ -83,16 +83,38 @@ void LoadEffect(
     }
 }
 
-[[nodiscard]] world::EntityId AddEffectEntity(world::World& SimWorld, const char* Path = TestEffectPath) {
+[[nodiscard]] world::EntityId AddEffectEntity(
+    world::World& SimWorld,
+    const char* Path = TestEffectPath,
+    bool Once = false,
+    world::TransformComponent Transform = {}
+) {
     const world::EntityId Entity = SimWorld.Spawn("Effect");
-    SimWorld.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{});
+    SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
     particles::ParticleEffectComponent Component{};
     Component.EffectPath = core::ParticleEffectPath(Path);
+    Component.Once = Once;
     SimWorld.AddOrReplace<particles::ParticleEffectComponent>(Entity, Component);
     return Entity;
 }
 
-// Count frames, each one fixed tick (Step) and one rendered frame of FrameDeltaSec game time.
+// A Once effect entity (a one-shot effect spawned at a place).
+[[nodiscard]] world::EntityId AddOnceEffectEntity(
+    world::World& SimWorld,
+    world::TransformComponent Transform = {},
+    const char* Path = TestEffectPath
+) {
+    return AddEffectEntity(SimWorld, Path, true, Transform);
+}
+
+// The one effect instance in SimWorld.
+[[nodiscard]] const particles::ParticleEffectInstance& OnlyInstance(world::World& SimWorld) {
+    REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
+    return Instances(SimWorld).EntityInstances.begin()->second;
+}
+
+// Count frames, each one fixed tick (Step, whose despawns are applied) and one rendered frame, both of FrameDeltaSec
+// game time.
 void StepFrames(
     particles::ParticleSimulation& Simulation,
     world::World& SimWorld,
@@ -100,7 +122,10 @@ void StepFrames(
     f32 FrameDeltaSec = TickSec
 ) {
     for (i32 Index = 0; Index < Count; ++Index) {
+        SimWorld.SetResource(world::FixedTime{.DeltaSec = static_cast<f64>(FrameDeltaSec)});
+        SimWorld.SyncTransforms();
         Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
+        SimWorld.ApplyCommands();
         particles::ParticleSimulation::AdvanceFrame(Instances(SimWorld), FrameDeltaSec);
     }
 }
@@ -141,7 +166,6 @@ void StepFrames(
 TEST_CASE("Particles: an effect file folds its modules into emitters", "[render][particles][world]") {
     const core::Json Effect = {
         {"schema_version", 1},
-        {"parameters", {{"tint", {1.0, 0.5, 0.25, 1.0}}, {"speed", 3.0}}},
         {"emitters",
          core::Json::MakeArray({
              {
@@ -152,9 +176,9 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
                   core::Json::MakeArray({
                       {{"type", "Lifetime"}, {"sec", {{"random", {0.1, 0.3}}}}},
                       {{"type", "SpawnSphere"}, {"radius_m", 0.2}},
-                      {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", {{"parameter", "speed"}}}},
+                      {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", 3.0}},
                       {{"type", "Size"}, {"m", 0.12}},
-                      {{"type", "Color"}, {"color", {{"parameter", "tint"}}}},
+                      {{"type", "Color"}, {"color", {1.0, 0.5, 0.25, 1.0}}},
                   })},
                  {"update",
                   core::Json::MakeArray({
@@ -177,7 +201,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     REQUIRE(Parsed.Emitters.size() == 2u);
 
-    const std::vector<particles::ParticleEmitterDescription> Defaults = Parsed.ResolveEmitters({});
+    const std::vector<particles::ParticleEmitterDescription>& Defaults = Parsed.Emitters;
     const particles::ParticleEmitterDescription& Flash = Defaults[0];
     CHECK(Flash.Name == "flash");
     CHECK(Flash.MaxParticles == 32u);
@@ -203,18 +227,6 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
     // An emitter that lists no modules gets the defaults.
     CHECK(Defaults[1].BurstCount == 0u);
     CHECK(Defaults[1].SizeOverLife.Evaluate(0.5f) == Catch::Approx(1.0f));
-
-    // Overrides replace parameters of the same kind; others are reported.
-    const std::vector<particles::ParticleParameterOverride> Overrides = {
-        {.Name = "speed", .Value = {.Value = core::Vec4{8.0f, 0.0f, 0.0f, 0.0f}, .Size = 1u}},
-        {.Name = "missing", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 0.0f}, .Size = 1u}},
-        {.Name = "tint", .Value = {.Value = core::Vec4{0.0f, 1.0f, 0.0f, 1.0f}, .Size = 4u}},
-    };
-    std::vector<std::string> Unknown;
-    const std::vector<particles::ParticleEmitterDescription> Overridden = Parsed.ResolveEmitters(Overrides, &Unknown);
-    CHECK(Overridden[0].SpeedMps.Max == Catch::Approx(8.0f));
-    CHECK(Overridden[0].Color.Min.x == Catch::Approx(0.0f));
-    CHECK(Unknown == std::vector<std::string>{"missing"});
 }
 
 TEST_CASE("Particles: a wrong effect file names the place of its first problem", "[render][particles][world]") {
@@ -244,11 +256,6 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     );
     CHECK(
         ParseError(
-            WithStartModule({{"type", "Color"}, {"color", {{"parameter", "nope"}}}})
-        ).find("no parameter 'nope'") != std::string::npos
-    );
-    CHECK(
-        ParseError(
             OneEmitterEffect(
                 core::Json::MakeObject(),
                 core::Json::MakeArray(),
@@ -274,10 +281,6 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     core::Json SameNames = BurstOnlyEffect();
     SameNames["emitters"].PushBack(SameNames["emitters"][0]);
     CHECK(ParseError(SameNames).find("share this name") != std::string::npos);
-    core::Json ColorAsNumber = BurstOnlyEffect();
-    ColorAsNumber["parameters"] = {{"tint", 1.0}};
-    ColorAsNumber["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
-    CHECK(ParseError(ColorAsNumber).find("is a number, expected a color") != std::string::npos);
 }
 
 TEST_CASE(
@@ -533,19 +536,20 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 
-    // Played: the burst at Play restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec.
-    // The instance ends once the last particles' lifetime has passed.
-    SimWorld.SendRequest(
-        particles::ParticlePlayRequest{
-            .EffectPath = core::ParticleEffectPath(TestEffectPath),
-            .Direction = core::Vec3{0.0f, 1.0f, 0.0f}
-        }
-    );
+    // Once: the start burst restarts the interval, so the next one comes at 0.5 s; 1.0 s is past duration_sec. The
+    // entity is despawned there and the instance ends once the last particles' lifetime has passed.
+    SimWorld.GetCommands().Despawn(Entity);
+    SimWorld.ApplyCommands();
+    StepFrames(Simulation, SimWorld, 1, 0.25f);
+    REQUIRE(Instances(SimWorld).EntityInstances.empty());
+    const world::EntityId Once = AddOnceEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 3, 0.25f);
-    REQUIRE(Instances(SimWorld).PlayedInstances.size() == 1u);
-    CHECK(Instances(SimWorld).PlayedInstances.front().GetSpawnedTotal() == 10u);
-    StepFrames(Simulation, SimWorld, 3, 0.25f);
-    CHECK(Instances(SimWorld).PlayedInstances.empty());
+    CHECK(OnlyInstance(SimWorld).GetSpawnedTotal() == 10u);
+    StepFrames(Simulation, SimWorld, 2, 0.25f);
+    CHECK_FALSE(SimWorld.IsAlive(Once));
+    REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
+    StepFrames(Simulation, SimWorld, 1, 0.25f);
+    CHECK(Instances(SimWorld).EntityInstances.empty());
 
     CHECK(
         ParseError(OneEmitterEffect({{"burst_interval_sec", -1.0}}, core::Json::MakeArray()))
@@ -598,51 +602,41 @@ TEST_CASE(
     CHECK(Instances(TinyWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 1u + (2u * 256u));
 }
 
-TEST_CASE("Particles: a played effect starts at its position along its direction", "[render][particles][world]") {
+TEST_CASE("Particles: a Once effect starts at its entity's place along its forward", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
-    core::Json Effect = BurstOnlyEffect();
-    Effect["parameters"] = {{"tint", {1.0, 1.0, 1.0, 1.0}}};
-    Effect["emitters"][0]["init"].PushBack({{"type", "Color"}, {"color", {{"parameter", "tint"}}}});
-    LoadEffect(Simulation, Effect);
+    LoadEffect(Simulation, BurstOnlyEffect());
 
-    SimWorld.SendRequest(
-        particles::ParticlePlayRequest{
-            .EffectPath = core::ParticleEffectPath(TestEffectPath),
-            .Position = core::WorldPosition64{10.0, 2.0, -3.0},
-            .Direction = core::Vec3{2.0f, 0.0f, 0.0f},
-            .Parameters = {{.Name = "tint", .Value = {.Value = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}, .Size = 4u}}},
-        }
-    );
+    world::TransformComponent Placed{};
+    Placed.Position = core::WorldPosition64{10.0, 2.0, -3.0};
+    Placed.Rotation = core::RotationFacing(core::Vec3{2.0f, 0.0f, 0.0f});
+    const world::EntityId Once = AddOnceEffectEntity(SimWorld, Placed);
     StepFrames(Simulation, SimWorld, 1);
-    REQUIRE(Instances(SimWorld).PlayedInstances.size() == 1u);
-    const particles::ParticleEffectInstance& Played = Instances(SimWorld).PlayedInstances.front();
+    const particles::ParticleEffectInstance& Played = OnlyInstance(SimWorld);
     CHECK(Played.Origin.X == Catch::Approx(10.0));
     CHECK(Played.Origin.Y == Catch::Approx(2.0));
     CHECK(Played.Axis.x == Catch::Approx(1.0f));
-    CHECK(Played.Emitters[0].Color.Min.y == Catch::Approx(0.0f));
     CHECK(Played.States[0].FrameSpawnCount == 12u);
+    // A burst-only effect's emission ends with its start burst: the entity goes on the next tick, its particles fly on.
     StepFrames(Simulation, SimWorld, 1);
-    CHECK(Instances(SimWorld).PlayedInstances.front().States[0].FrameSpawnCount == 0u);
+    CHECK_FALSE(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 0u);
 
-    // A missing file and a burst of an unknown entity are dropped; the played effect goes once its particles' lifetime
-    // (0.5 s) has passed.
-    SimWorld.SendRequest(
-        particles::ParticlePlayRequest{
-            .EffectPath = core::ParticleEffectPath("engine://particles/missing.particle.json")
-        }
-    );
+    // A missing file ends a Once effect at once, and a burst of an unknown entity is dropped; the instance goes once
+    // its particles' lifetime (0.5 s) has passed.
+    const world::EntityId Missing =
+        AddOnceEffectEntity(SimWorld, world::TransformComponent{}, "engine://particles/missing.particle.json");
     SimWorld.SendRequest(particles::ParticleBurstRequest{.Effect = world::EntityRef{.Id = core::Uuid{7u, 7u}}});
     StepFrames(Simulation, SimWorld, 1);
-    CHECK(Instances(SimWorld).PlayedInstances.size() == 1u);
+    CHECK_FALSE(SimWorld.IsAlive(Missing));
     CHECK(Simulation.GetEffects().Inspect().Size() == 2u);
     StepFrames(Simulation, SimWorld, 30);
-    CHECK(Instances(SimWorld).PlayedInstances.empty());
+    CHECK(Instances(SimWorld).EntityInstances.empty());
 }
 
-TEST_CASE("Particles: a played effect emits continuously for its duration", "[render][particles][world]") {
+TEST_CASE("Particles: a Once effect emits continuously for its duration", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
     SimWorld.SetResource(particles::ParticleInstances{});
@@ -654,22 +648,17 @@ TEST_CASE("Particles: a played effect emits continuously for its duration", "[re
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    SimWorld.SendRequest(
-        particles::ParticlePlayRequest{
-            .EffectPath = core::ParticleEffectPath(TestEffectPath),
-            .Direction = core::Vec3{0.0f, 1.0f, 0.0f}
-        }
-    );
+    const world::EntityId Once = AddOnceEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 20);
-    REQUIRE(Instances(SimWorld).PlayedInstances.size() == 1u);
-    CHECK(Instances(SimWorld).PlayedInstances.front().GetSpawnedTotal() >= 19u);
-    StepFrames(Simulation, SimWorld, 20);  // past 0.5 s: no more spawns, the instance waits for its particles
-    REQUIRE(Instances(SimWorld).PlayedInstances.size() == 1u);
-    const u64 Spawned = Instances(SimWorld).PlayedInstances.front().GetSpawnedTotal();
+    CHECK(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).GetSpawnedTotal() >= 19u);
+    StepFrames(Simulation, SimWorld, 20);  // past 0.5 s: no more spawns, the entity is gone, its particles finish
+    CHECK_FALSE(SimWorld.IsAlive(Once));
+    const u64 Spawned = OnlyInstance(SimWorld).GetSpawnedTotal();
     CHECK(Spawned >= 29u);
     CHECK(Spawned <= 31u);
-    StepFrames(Simulation, SimWorld, 10);  // past 0.5 s + 0.25 s
-    CHECK(Instances(SimWorld).PlayedInstances.empty());
+    StepFrames(Simulation, SimWorld, 20);  // past 0.5 s + 0.25 s
+    CHECK(Instances(SimWorld).EntityInstances.empty());
 }
 
 TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
@@ -915,7 +904,7 @@ public:
         });
     }
 
-    // Particles ever spawned by the effect on this entity, and by the played effects of one file (no live counts
+    // Particles ever spawned by the effect on this entity, and by every effect of one file (no live counts
     // without graphics: the GPU counts them).
     [[nodiscard]] u64 SpawnedParticlesOf(const char* EntityName) {
         const world::EntityId Entity = Engine.GetWorld().FindEntityByName(EntityName);
@@ -930,18 +919,18 @@ public:
         return Count;
     }
 
-    [[nodiscard]] u64 PlayedParticlesOf(std::string_view EffectPath) {
+    [[nodiscard]] u64 ParticlesOfEffect(std::string_view EffectPath) {
         u64 Count = 0;
         const core::Json Inspect = Engine.Inspect();
         for (const core::Json& Instance : Inspect["particles"]["instances"].Elements()) {
-            if (Instance.StringOr("effect_path") == EffectPath && !Instance.Contains("entity_uuid")) {
+            if (Instance.StringOr("effect_path") == EffectPath) {
                 Count += Instance["spawned_total"].AsU64().value_or(0);
             }
         }
         return Count;
     }
 
-    // Turns every effect on entities on or off; off also stops the first-person launcher playing its impact effect.
+    // Turns every effect on entities on or off; off also stops the first-person launcher spawning its impact effect.
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
         SimWorld.Each<particles::ParticleEffectComponent>(
@@ -953,7 +942,7 @@ public:
             if (!Enabled) {
                 SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
                     [](world::EntityId, games::first_person_sample::ProjectileLauncherComponent& Launcher) {
-                        Launcher.ImpactEffectPath = {};
+                        Launcher.ImpactEffect = {};
                     }
                 );
             }
@@ -989,13 +978,13 @@ TEST_CASE(
 
     REQUIRE(Session.Step(1, OneAction("primary_action")).Contains("result"));
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
-    CHECK(Session.PlayedParticlesOf(ImpactDebrisEffect) == 0u);
+    CHECK(Session.ParticlesOfEffect(ImpactDebrisEffect) == 0u);
 
     // The ball reaches the block wall 10 m ahead within half a second and throws up debris.
     u64 MostDebris = 0;
     for (i32 Frame = 0; Frame < 30; ++Frame) {
         REQUIRE(Session.Step(1).Contains("result"));
-        MostDebris = std::max(MostDebris, Session.PlayedParticlesOf(ImpactDebrisEffect));
+        MostDebris = std::max(MostDebris, Session.ParticlesOfEffect(ImpactDebrisEffect));
     }
     CHECK(Session.SpawnedParticlesOf("MuzzleFlash") == 10u);
     CHECK(MostDebris >= 16u);

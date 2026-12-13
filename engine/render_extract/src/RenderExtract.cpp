@@ -424,9 +424,6 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     for (const auto& [Id, Instance] : Particles.EntityInstances) {
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
-    for (const particles::ParticleEffectInstance& Instance : Particles.PlayedInstances) {
-        ExtractInstanceParticles(Scene, Instance, Exposure);
-    }
 }
 
 // Meshes without a SkinnedMesh: built-in primitives are emitted ahead of cooked meshes (the order the scene objects had

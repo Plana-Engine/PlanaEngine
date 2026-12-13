@@ -17,12 +17,8 @@ namespace plana::particles {
 
 namespace {
 
-using Binder = std::function<void(ParticleEmitterDescription&, const ParticleParameterValue&)>;
-
-// Parse state of one file: the effect being built, the emitter being parsed and the first error.
+// Parse state of one file: the first error.
 struct ParseContext {
-    ParticleEffectDescription& Effect;
-    usize EmitterIndex = 0;
     std::string Error;
 
     bool Fail(std::string_view Where, std::string_view Message) {
@@ -96,67 +92,7 @@ bool ReadVector3(ParseContext& Context, const core::Json& Value, std::string_vie
     return true;
 }
 
-// `{"parameter": "name"}`: checks the parameter exists with the expected size and records where it goes.
-bool BindParameter(
-    ParseContext& Context,
-    const core::Json& Value,
-    std::string_view Where,
-    u32 ExpectedSize,
-    Binder Apply
-) {
-    static constexpr std::array<std::string_view, 1> Keys = {"parameter"};
-    if (!CheckKeys(Context, Value, Where, Keys) || !Value.Contains("parameter") || !Value["parameter"].IsString()) {
-        return Context.Fail(Where, R"(expected {"parameter": "name"})");
-    }
-    const std::string Name = *Value["parameter"].AsString();
-    const auto Found = Context.Effect.Parameters.find(Name);
-    if (Found == Context.Effect.Parameters.end()) {
-        return Context.Fail(Where, std::format(R"(no parameter '{}' in "parameters")", Name));
-    }
-    if (Found->second.Size != ExpectedSize) {
-        return Context.Fail(
-            Where,
-            std::format(
-                "parameter '{}' is a {}, expected a {}",
-                Name,
-                Found->second.Size == 4u ? "color" : "number",
-                ExpectedSize == 4u ? "color" : "number"
-            )
-        );
-    }
-    Context.Effect.Bindings.push_back(
-        ParticleEffectDescription::ParameterBinding{
-            .Parameter = Name,
-            .EmitterIndex = Context.EmitterIndex,
-            .Apply = std::move(Apply),
-        }
-    );
-    return true;
-}
-
-// A number, or `{"parameter": name}` (a number parameter).
-bool ReadScalar(
-    ParseContext& Context,
-    const core::Json& Value,
-    std::string_view Where,
-    f32 ParticleEmitterDescription::* Field,
-    ParticleEmitterDescription& Emitter
-) {
-    if (Value.IsObject()) {
-        return BindParameter(
-            Context,
-            Value,
-            Where,
-            1u,
-            [Field](ParticleEmitterDescription& Target, const ParticleParameterValue& Parameter) {
-                Target.*Field = Parameter.Value.x;
-            }
-        );
-    }
-    return ReadNumber(Context, Value, Where, Emitter.*Field);
-}
-
-// A number, `{"random": [min, max]}` or `{"parameter": name}`: drawn once per particle at spawn.
+// A number or `{"random": [min, max]}`: drawn once per particle at spawn.
 bool ReadRange(
     ParseContext& Context,
     const core::Json& Value,
@@ -181,26 +117,15 @@ bool ReadRange(
         Emitter.*Field = Range;
         return true;
     }
-    if (Value.IsObject()) {
-        return BindParameter(
-            Context,
-            Value,
-            Where,
-            1u,
-            [Field](ParticleEmitterDescription& Target, const ParticleParameterValue& Parameter) {
-                Target.*Field = ParticleRange{.Min = Parameter.Value.x, .Max = Parameter.Value.x};
-            }
-        );
-    }
     if (!Value.IsNumber()) {
-        return Context.Fail(Where, R"(expected a number, {"random": [min, max]} or {"parameter": "name"})");
+        return Context.Fail(Where, R"(expected a number or {"random": [min, max]})");
     }
     const f32 Constant = Value.AsF32().value_or(0.0f);
     Emitter.*Field = ParticleRange{.Min = Constant, .Max = Constant};
     return true;
 }
 
-// A color, `{"random": [color, color]}` or `{"parameter": name}`.
+// A color or `{"random": [color, color]}`.
 bool ReadColorRange(
     ParseContext& Context,
     const core::Json& Value,
@@ -215,17 +140,6 @@ bool ReadColorRange(
         }
         return ReadColor(Context, Bounds[0], std::format("{}.random[0]", Where), Emitter.Color.Min) &&
             ReadColor(Context, Bounds[1], std::format("{}.random[1]", Where), Emitter.Color.Max);
-    }
-    if (Value.IsObject()) {
-        return BindParameter(
-            Context,
-            Value,
-            Where,
-            4u,
-            [](ParticleEmitterDescription& Target, const ParticleParameterValue& Parameter) {
-                Target.Color = ParticleColorRange{.Min = Parameter.Value, .Max = Parameter.Value};
-            }
-        );
     }
     core::Vec4 Constant{};
     if (!ReadColor(Context, Value, Where, Constant)) {
@@ -343,13 +257,7 @@ bool ReadSpawn(
         return Context.Fail(Where, R"(expected {"rate_per_sec", "burst_count", "burst_interval_sec", "duration_sec"})");
     }
     if (Spawn.Contains("rate_per_sec") &&
-        !ReadScalar(
-            Context,
-            Spawn["rate_per_sec"],
-            std::format("{}.rate_per_sec", Where),
-            &ParticleEmitterDescription::SpawnRatePerSec,
-            Emitter
-        )) {
+        !ReadNumber(Context, Spawn["rate_per_sec"], std::format("{}.rate_per_sec", Where), Emitter.SpawnRatePerSec)) {
         return false;
     }
     if (Spawn.Contains("burst_count")) {
@@ -416,13 +324,7 @@ bool ReadStartModule(
         }
         case ParticleStartModule::SpawnSphere: {
             return Fields({"radius_m"}) &&
-                ReadScalar(
-                       Context,
-                       Module["radius_m"],
-                       At("radius_m"),
-                       &ParticleEmitterDescription::SpawnSphereRadiusM,
-                       Emitter
-                );
+                ReadNumber(Context, Module["radius_m"], At("radius_m"), Emitter.SpawnSphereRadiusM);
         }
         case ParticleStartModule::ConeVelocity: {
             f32 AngleDeg = 0.0f;
@@ -489,14 +391,7 @@ bool ReadUpdateModule(
             return Fields({"mps2"}) && ReadVector3(Context, Module["mps2"], At("mps2"), Emitter.AccelerationMps2);
         }
         case ParticleUpdateModule::Drag: {
-            if (!Fields({"per_sec"}) ||
-                !ReadScalar(
-                    Context,
-                    Module["per_sec"],
-                    At("per_sec"),
-                    &ParticleEmitterDescription::DragPerSec,
-                    Emitter
-                )) {
+            if (!Fields({"per_sec"}) || !ReadNumber(Context, Module["per_sec"], At("per_sec"), Emitter.DragPerSec)) {
                 return false;
             }
             return Emitter.DragPerSec >= 0.0f || Context.Fail(At("per_sec"), "expected >= 0");
@@ -758,13 +653,7 @@ bool ReadRender(
         }
     }
     if (Render.Contains("emissive_nits") &&
-        !ReadScalar(
-            Context,
-            Render["emissive_nits"],
-            std::format("{}.emissive_nits", Where),
-            &ParticleEmitterDescription::EmissiveNits,
-            Emitter
-        )) {
+        !ReadNumber(Context, Render["emissive_nits"], std::format("{}.emissive_nits", Where), Emitter.EmissiveNits)) {
         return false;
     }
     if (Render.Contains("texture")) {
@@ -785,12 +674,11 @@ bool ReadRender(
         }
     }
     if (Render.Contains("velocity_stretch_sec")) {
-        if (!ReadScalar(
+        if (!ReadNumber(
                 Context,
                 Render["velocity_stretch_sec"],
                 std::format("{}.velocity_stretch_sec", Where),
-                &ParticleEmitterDescription::VelocityStretchSec,
-                Emitter
+                Emitter.VelocityStretchSec
             )) {
             return false;
         }
@@ -888,26 +776,6 @@ bool ReadEmitter(
     return true;
 }
 
-bool ReadParameters(ParseContext& Context, const core::Json& Parameters) {
-    if (!Parameters.IsObject()) {
-        return Context.Fail("parameters", R"(expected {"name": number or [r, g, b, a], ...})");
-    }
-    for (const auto& [Name, Value] : Parameters.Members()) {
-        const std::string Where = std::format("parameters.{}", Name);
-        ParticleParameterValue Parameter{};
-        if (Value.IsNumber()) {
-            Parameter =
-                ParticleParameterValue{.Value = core::Vec4{Value.AsF32().value_or(0.0f), 0.0f, 0.0f, 0.0f}, .Size = 1u};
-        } else if (!ReadColor(Context, Value, Where, Parameter.Value)) {
-            return Context.Fail(Where, "expected a number or a color [r, g, b, a]");
-        } else {
-            Parameter.Size = 4u;
-        }
-        Context.Effect.Parameters.emplace(Name, Parameter);
-    }
-    return true;
-}
-
 }  // namespace
 
 f32 ParticleCurve::Evaluate(f32 LifeFraction) const noexcept {
@@ -946,43 +814,15 @@ core::Vec4 ParticleGradient::Evaluate(f32 LifeFraction) const noexcept {
     return Keys.back().Color;
 }
 
-std::vector<ParticleEmitterDescription> ParticleEffectDescription::ResolveEmitters(
-    std::span<const ParticleParameterOverride> Overrides,
-    std::vector<std::string>* OutUnknown
-) const {
-    std::vector<ParticleEmitterDescription> Resolved = Emitters;
-    for (const ParameterBinding& Binding : Bindings) {
-        ParticleParameterValue Value = Parameters.at(Binding.Parameter);
-        for (const ParticleParameterOverride& Override : Overrides) {
-            if (Override.Name == Binding.Parameter && Override.Value.Size == Value.Size) {
-                Value = Override.Value;
-            }
-        }
-        Binding.Apply(Resolved[Binding.EmitterIndex], Value);
-    }
-    if (OutUnknown != nullptr) {
-        for (const ParticleParameterOverride& Override : Overrides) {
-            const auto Found = Parameters.find(Override.Name);
-            if (Found == Parameters.end() || Found->second.Size != Override.Value.Size) {
-                OutUnknown->push_back(Override.Name);
-            }
-        }
-    }
-    return Resolved;
-}
-
 core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Root, std::string_view Path) {
     ParticleEffectDescription Effect{};
     Effect.Path = std::string(Path);
-    ParseContext Context{.Effect = Effect};
-    static constexpr std::array<std::string_view, 3> Keys = {"schema_version", "parameters", "emitters"};
+    ParseContext Context{};
+    static constexpr std::array<std::string_view, 2> Keys = {"schema_version", "emitters"};
     bool Valid = Root.IsObject() || Context.Fail("(root)", "expected an object");
     Valid = Valid && CheckKeys(Context, Root, "(root)", Keys);
     if (Valid && (!Root.Contains("schema_version") || Root["schema_version"] != ParticleEffectSchemaVersion)) {
         Valid = Context.Fail("schema_version", std::format("expected {}", ParticleEffectSchemaVersion));
-    }
-    if (Valid && Root.Contains("parameters")) {
-        Valid = ReadParameters(Context, Root["parameters"]);
     }
     if (Valid && (!Root.Contains("emitters") || !Root["emitters"].IsArray() || Root["emitters"].IsEmpty())) {
         Valid = Context.Fail("emitters", "expected a list of at least one emitter");
@@ -991,7 +831,6 @@ core::Result<ParticleEffectDescription> ParseParticleEffect(const core::Json& Ro
         const core::Json& Emitters = Root["emitters"];
         Effect.Emitters.resize(Emitters.Size());
         for (usize Index = 0; Valid && Index < Emitters.Size(); ++Index) {
-            Context.EmitterIndex = Index;
             Valid = ReadEmitter(Context, Emitters[Index], std::format("emitters[{}]", Index), Effect.Emitters[Index]);
             for (usize Other = 0; Valid && Other < Index; ++Other) {
                 if (Effect.Emitters[Other].Name == Effect.Emitters[Index].Name) {

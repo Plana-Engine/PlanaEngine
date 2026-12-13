@@ -14,7 +14,7 @@
 #include "plana/particles/ParticleEffect.h"
 #include "plana/world/EntityRef.h"
 
-// The particles' data: the component and requests game code uses, and the instances drawn this frame
+// The particles' data: the component and request game code uses, and the instances drawn this frame
 // (ParticleInstances), which the particles systems write and render extraction reads. The systems that change them are
 // in ParticleSimulation.h.
 
@@ -25,13 +25,28 @@ struct ParticlesWriteKey;
 
 // A particle effect file (`.particle.json`, ParticleEffectDescription) played on the entity: it emits along the
 // entity's forward (core::Axis::Forward), continuously while enabled and in bursts that game code requests
-// (ParticleBurstRequest). Particles are not entities: the GPU simulates them (ParticleSimulation only decides when they
-// start), they are visual only (never read by gameplay, physics or the network) and keep flying in world space after
-// they leave the entity, also when it is destroyed.
+// (ParticleBurstRequest). An effect that plays once at a place (an impact) is an entity spawned with Once set.
+// Particles are not entities: the GPU simulates them (ParticleSimulation only decides when they start), they are visual
+// only (never read by gameplay, physics or the network) and keep flying in world space after they leave the entity,
+// also when it is destroyed.
 struct ParticleEffectComponent {
     bool Enabled = true;
     // Content path of the effect file (`game://particles/muzzle_flash.particle.json`).
     core::ParticleEffectPath EffectPath;
+    // Plays the effect once from the tick it starts: one burst of every emitter, continuous emission for each
+    // emitter's duration_sec, then particles.step despawns the entity (its particles still finish).
+    bool Once = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Fixed-tick time a Once effect has played (runtime only, never saved): particles.step is its only writer (AGENTS.md
+// rule `write-owner`) and despawns the entity when it reaches the end of the effect's emission.
+struct ParticleEffectRuntimeComponent {
+    using WriteKey = ParticlesWriteKey;
+    using RuntimeOf = ParticleEffectComponent;
+
+    f32 PlayedSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -54,18 +69,17 @@ struct ParticleEmitterState {
     u32 LiveParticles = 0;
 };
 
-// One playing effect: on an entity (ParticleEffectComponent) or played once at a place (ParticlePlayRequest).
+// The playing effect of one entity's ParticleEffectComponent.
 struct ParticleEffectInstance {
-    // The entity's Uuid, or a generated one for a played effect.
+    // The entity's Uuid.
     core::Uuid Id{};
     core::ParticleEffectPath EffectPath;
-    // The loaded file the emitters were resolved from (a hot reload swaps it).
+    // The loaded file the emitters come from (a hot reload swaps it).
     std::shared_ptr<const ParticleEffectDescription> Source;
-    std::vector<ParticleParameterOverride> Overrides;
-    // Emitters with the parameters applied, one state each.
+    // The file's emitters, one state each.
     std::vector<ParticleEmitterDescription> Emitters;
     std::vector<ParticleEmitterState> States;
-    // Where emission happens and the effect's forward (an entity instance follows its entity every tick).
+    // Where emission happens and the effect's forward (it follows its entity every tick).
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     core::Vec3 Axis = core::Axis::Forward;
     // Game time since the instance started, and since it was detached.
@@ -73,28 +87,14 @@ struct ParticleEffectInstance {
     f32 DetachedAgeSec = 0.0f;
     // Bursts of every emitter waiting for the next frame with time passing.
     u32 PendingBursts = 0;
-    bool OnEntity = false;
-    // Emits continuously (an entity's component is enabled; always true for a played effect, whose emitters stop at
-    // their DurationSec).
+    // The component's Enabled and Once.
     bool Enabled = true;
+    bool Once = false;
     // The entity (or its ParticleEffect component) is gone: the instance only lets its particles finish.
     bool Detached = false;
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
     [[nodiscard]] u64 GetSpawnedTotal() const noexcept;
-};
-
-// Request (World::SendRequest): play the effect file once at Position along Direction: one burst of every emitter,
-// then continuous emission for each emitter's DurationSec. Parameters override the file's named parameters (C++ only;
-// not reflected). Missing or invalid files are logged and dropped.
-struct ParticlePlayRequest {
-    core::ParticleEffectPath EffectPath;
-    core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    // Zero = world forward (core::Axis::Forward).
-    core::Vec3 Direction{0.0f, 0.0f, 0.0f};
-    std::vector<ParticleParameterOverride> Parameters;
-
-    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 // Request (World::SendRequest): one burst of every emitter of the ParticleEffect on Effect, at the entity along its
@@ -119,9 +119,8 @@ struct ParticleInstances {
     // Only the particles systems write it (AGENTS.md rule `write-owner`).
     using WriteKey = ParticlesWriteKey;
 
-    // Effects on entities, by the entity's Uuid, and effects played at a place.
+    // Effects on entities, by the entity's Uuid.
     std::map<core::Uuid, ParticleEffectInstance> EntityInstances;
-    std::vector<ParticleEffectInstance> PlayedInstances;
     // Game time of the last rendered frame and how many have run (the renderer simulates each frame once).
     f32 FrameDeltaSec = 0.0f;
     u64 FrameSerial = 0;
