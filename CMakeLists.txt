@@ -256,6 +256,10 @@ define_property(TARGET PROPERTY PLANA_CPP_EXCEPTIONS
     FULL_DOCS "Set by plana_enable_exceptions() on test programs; read by plana_compiler_options.")
 function(plana_enable_exceptions Target)
     set_target_properties(${Target} PROPERTIES PLANA_CPP_EXCEPTIONS ON)
+    # clang-tidy in cl mode ignores the /EHsc of the compile command once -std:c++latest is on it.
+    if(MSVC AND CMAKE_CXX_CLANG_TIDY)
+        set_target_properties(${Target} PROPERTIES CXX_CLANG_TIDY "${CMAKE_CXX_CLANG_TIDY};--extra-arg=/EHsc")
+    endif()
 endfunction()
 
 # ------------------------------------------------------------------------------
