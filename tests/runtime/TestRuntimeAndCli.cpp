@@ -136,7 +136,10 @@ TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspe
     Config.WorkerThreads = 1;
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
-    CHECK(std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") != runtime::Runtime::GetSubsystemNames().end());
+    CHECK(
+        std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") !=
+        runtime::Runtime::GetSubsystemNames().end()
+    );
     core::Json Systems;
     REQUIRE(EngineRuntime.InspectSubsystem("systems", Systems));
     const core::Json Full = EngineRuntime.Inspect();
