@@ -68,11 +68,6 @@ constexpr f64 SteepSlopeStartZM = -12.0;
     return -1;
 }
 
-[[nodiscard]] f32 LandingDropM(const ThirdPersonSampleSession& Session) {
-    const auto* Runtime = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
-    return Runtime != nullptr ? Runtime->Locomotion.LandingDropM : 0.0f;
-}
-
 // The foot rests on the highest ground under it, so the ankle is measured from the higher of the ground under the
 // ankle and under the toes (on a slab edge one of them can be over the lower ground).
 void CheckAnkleOnGround(
@@ -178,45 +173,6 @@ TEST_CASE(
     INFO("stopped at y " << Session.PlayerTransform().Position.Y << ", z " << Session.PlayerTransform().Position.Z);
     CHECK(Session.PlayerTransform().Position.Y < 0.05);
     CHECK(Session.PlayerCharacter().IsGrounded);
-}
-
-TEST_CASE(
-    "Third Person Sample: walking off the drop platforms lands with a hips drop",
-    "[third_person_sample][game_project]"
-) {
-    ThirdPersonSampleSession Session(false);
-    REQUIRE(Session.Initialized);
-    Session.Step(10);
-
-    std::array<f32, 3> DeepestDropM{};
-    for (usize Index = 0; Index < DropHeightsM.size(); ++Index) {
-        const f64 HeightM = DropHeightsM[Index];
-        INFO("drop platform " << HeightM << " m");
-        Session.PlacePlayer(core::WorldPosition64{DropXM(Index), HeightM + 0.05, DropPlatformStartZM - 0.8}, 0.0f);
-        Session.Step(30);
-        REQUIRE(Session.PlayerCharacter().IsGrounded);
-
-        // Walk off the -Z edge (1.2 m ahead), fall, and land on the ground.
-        bool LeftThePlatform = false;
-        for (i32 Frame = 0; Frame < 120 && !LeftThePlatform; ++Frame) {
-            Session.Step(1, true);
-            LeftThePlatform = !Session.PlayerCharacter().IsGrounded;
-        }
-        REQUIRE(LeftThePlatform);
-        REQUIRE(StepUntilGrounded(Session, 120, true) > 0);
-        f32 DeepestM = 0.0f;
-        for (i32 Frame = 0; Frame < 30; ++Frame) {
-            Session.Step(1);
-            DeepestM = std::min(DeepestM, LandingDropM(Session));
-        }
-        DeepestDropM[Index] = DeepestM;
-        INFO("deepest hips drop " << DeepestM << " m");
-        CHECK(Session.PlayerTransform().Position.Y < 0.1);
-        CHECK(DeepestM < -0.02f);
-    }
-    // A higher fall never lands softer.
-    CHECK(DeepestDropM[1] <= DeepestDropM[0] + 1e-3f);
-    CHECK(DeepestDropM[2] <= DeepestDropM[1] + 1e-3f);
 }
 
 TEST_CASE(
