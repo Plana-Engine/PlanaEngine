@@ -1,5 +1,7 @@
 add_library(plana_horror_sample_lib STATIC
+    src/Chaser.cpp
     src/Doors.cpp
+    src/Flow.cpp
     src/HorrorSampleModule.cpp
     src/Keys.cpp
     src/Players.cpp
