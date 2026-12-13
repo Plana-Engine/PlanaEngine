@@ -742,115 +742,115 @@
       ]
     },
     {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_05.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_05",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12725_Takeoff",
+      "name": "JumpLeapCMU4905_Takeoff",
       "window_sec": [
-        0.37,
-        0.6
+        0.2,
+        0.43
       ],
       "hold_hips_height_from_sec": 0.134
     },
     {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_05.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_05",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12725_Air",
+      "name": "JumpLeapCMU4905_Air",
       "window_sec": [
-        0.5,
-        1.03
+        0.43,
+        0.9
       ],
       "hips_height_line": true
     },
     {
-      "file": "cmu/127/127_25.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_05.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_25",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_05",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12725_Land",
+      "name": "JumpLeapCMU4905_Land",
       "window_sec": [
-        1.11,
-        1.53
+        0.87,
+        1.3
       ]
     },
     {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_04.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_04",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12727_Takeoff",
+      "name": "JumpLeapCMU4904_Takeoff",
       "window_sec": [
-        0.44,
-        0.67
+        1.07,
+        1.3
       ],
       "hold_hips_height_from_sec": 0.134
     },
     {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_04.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_04",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12727_Air",
+      "name": "JumpLeapCMU4904_Air",
       "window_sec": [
-        0.57,
-        0.93
+        1.3,
+        1.77
       ],
       "hips_height_line": true
     },
     {
-      "file": "cmu/127/127_27.amc",
-      "skeleton": "cmu/127/127.asf",
+      "file": "cmu/49/49_04.amc",
+      "skeleton": "cmu/49/49.asf",
       "source_fps": 120,
       "match_torso_lean": true,
       "license": "free to use, attribution requested",
-      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 127, take 127_27",
+      "source_label": "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), subject 49, take 49_04",
       "fps": 30,
       "loop": false,
       "find_loop": false,
       "in_place": true,
       "mirror": true,
-      "name": "JumpLeapCMU12727_Land",
+      "name": "JumpLeapCMU4904_Land",
       "window_sec": [
-        1.01,
-        1.43
+        1.74,
+        2.06
       ]
     }
   ]

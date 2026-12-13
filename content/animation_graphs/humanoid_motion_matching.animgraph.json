@@ -106,8 +106,8 @@
     "Jumping": {
       "air_blend_sec": 0.1,
       "air_clip": "engine://models/mpfb2_human/anim_JumpCMU13_41_Air",
-      "air_fall_speed_mps": 6.0,
-      "air_rise_speed_mps": 5.4,
+      "air_fall_speed_mps": 3.5,
+      "air_rise_speed_mps": 3.5,
       "air_start_sec": 0.13,
       "clip": "engine://models/mpfb2_human/anim_JumpCMU13_41_Takeoff",
       "enter_half_life_sec": 0.03,
@@ -117,9 +117,9 @@
       "land_clip": "engine://models/mpfb2_human/anim_JumpCMU13_41_Land",
       "land_contact_sec": 0.03,
       "looping": false,
-      "moving_air_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_AirMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_AirMirror"],
-      "moving_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_TakeoffMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_TakeoffMirror"],
-      "moving_land_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU12725_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU12725_LandMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU12727_LandMirror"],
+      "moving_air_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU4905_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU4905_AirMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_Air", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_AirMirror"],
+      "moving_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU4905_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU4905_TakeoffMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_Takeoff", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_TakeoffMirror"],
+      "moving_land_clips": ["engine://models/mpfb2_human/anim_JumpLeapCMU4905_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU4905_LandMirror", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_Land", "engine://models/mpfb2_human/anim_JumpLeapCMU4904_LandMirror"],
       "moving_speed_mps": 1.0
     },
     "Rolling": {
