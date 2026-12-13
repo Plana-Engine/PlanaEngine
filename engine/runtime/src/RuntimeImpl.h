@@ -13,6 +13,7 @@
 #include "AudioSystems.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+#include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
@@ -164,6 +165,8 @@ struct Runtime::Impl {
     TimelinePlayer Timelines{Vfs, Config};
     // audio.play_sounds's playing sounds and sound files (AudioSystems.h).
     SoundPlayer Sounds{Vfs};
+    // The level's navigation mesh (plana/ai/Navigation.h).
+    ai::NavigationService Navigation;
     // The scene load the running tick asked for (SceneLoadSystems.h).
     PendingSceneLoad SceneLoad;
 
