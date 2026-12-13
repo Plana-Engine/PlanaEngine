@@ -63,16 +63,6 @@
           "ray_up_margin_m": 0.52,
           "sole_height_m": 0.06
         },
-        "LandingAbsorption": {
-          "enabled": true,
-          "fall_speed_fraction": 1.4,
-          "hard_landing_speed_mps": 9.0,
-          "max_drop_m": 0.32,
-          "recover_half_life_sec": 0.18,
-          "running_scale": 0.5,
-          "running_speed_mps": 4.0,
-          "spine_bend_deg_per_m": 70.0
-        },
         "LocomotionLean": {
           "body_fraction": 0.5,
           "enabled": false,
