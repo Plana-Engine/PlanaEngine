@@ -162,14 +162,8 @@ void TransitionGameState(StateTransitionWorld& World) {
     }
     State->Exited = {};
     State->Entered = {};
-    if (State->Current.IsEmpty()) {
-        State->Current = State->Initial;
-        State->Entered = State->Initial;
-        return;
-    }
-    if (Requests.empty()) {
-        return;
-    }
+    // The first tick enters the initial state, or the requested one when a request came before it.
+    core::StringId Next = State->Current.IsEmpty() ? State->Initial : State->Current;
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(
             Gameplay,
@@ -178,10 +172,16 @@ void TransitionGameState(StateTransitionWorld& World) {
             Requests.back().Next.GetText()
         );
     }
-    const core::StringId Next = Requests.back().Next;
-    if (!State->Has(Next)) {
-        PLANA_LOG_ERROR(Gameplay, "GameStateChangeRequest to unknown state '{}' refused", Next.GetText());
-        return;
+    if (!Requests.empty()) {
+        if (State->Has(Requests.back().Next)) {
+            Next = Requests.back().Next;
+        } else {
+            PLANA_LOG_ERROR(
+                Gameplay,
+                "GameStateChangeRequest to unknown state '{}' refused",
+                Requests.back().Next.GetText()
+            );
+        }
     }
     if (Next == State->Current) {
         return;
@@ -217,12 +217,16 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
         !Added) {
         return Added;
     }
-    return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "gameplay.despawn_on_exit", .Stage = world::SystemStage::StateTransition},
-            &DespawnOnExit
-        )
-    );
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "gameplay.despawn_on_exit", .Stage = world::SystemStage::StateTransition},
+                &DespawnOnExit
+            )
+        );
+        !Added) {
+        return Added;
+    }
+    return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);
 }
 
 }  // namespace plana::gameplay

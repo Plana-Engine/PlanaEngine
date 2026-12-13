@@ -10,10 +10,12 @@
 // One tick's transition, in the StateTransition stage:
 //   gameplay.state_transition   takes the request; GameStateResource says what was left (Exited) and entered (Entered)
 //   OnExit systems              of the state left
-//   gameplay.despawn_on_exit    despawns the entities of the state left
+//   gameplay.despawn_on_exit    queues the despawn of the entities of the state left
+//   gameplay.apply_state_exit   sync point: they are gone
 //   OnEnter systems             of the state entered
 //   sync point                  the stage's queued spawns and despawns apply
-// The first tick enters the initial state the same way (OnEnter runs; nothing is left).
+// The first tick enters the initial state the same way (OnEnter runs; nothing is left), or the requested state when a
+// GameStateChangeRequest came before it (the initial state is then never entered nor left).
 //
 // A state registered as paused (an Esc menu: RegisterGameState(FlowState::Menu, {FlowState::Paused})) pauses the game:
 // from the tick after it is entered until it is left, every tick is a paused one (world::FixedTime::IsPaused), of the
@@ -127,6 +129,7 @@ void RegisterGameStateTypes(world::World& TargetWorld);
 // The game state systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
 //   gameplay.state_transition (StateTransition): takes GameStateChangeRequest and moves GameStateResource
 //   gameplay.despawn_on_exit (StateTransition): despawns the DespawnOnExitComponent entities of the state left
+//   gameplay.apply_state_exit (StateTransition): sync point after it, so OnEnter systems see those entities gone
 [[nodiscard]] core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems);
 
 }  // namespace plana::gameplay
