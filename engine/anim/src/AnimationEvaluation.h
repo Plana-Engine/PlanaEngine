@@ -121,6 +121,8 @@ struct EntityAnimationCache {
     AnimationClipPlayerComponent DrivenClipPlayer;
 
     std::string LastActiveClipPath;
+    // The landing clip laid over the pose this tick (empty when no landing plays).
+    std::string LastLandingClipPath;
 
     // Cached clip-start (t = 0) Hips yaw for the active Root Motion clip, so the per-tick yaw lock and
     // translation re-basing never re-sample the clip start pose. Keyed by weak ownership (immune to a

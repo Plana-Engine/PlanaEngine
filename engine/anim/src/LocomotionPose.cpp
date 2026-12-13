@@ -350,6 +350,58 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
 
 namespace {
 
+// Model matrices of the joints the pose features read (hips, left foot, right foot) in Pose: the one measure of a pose
+// that every match against the pose shown (motion matching's fresh search, state clips, turn-arounds, the blend
+// space's phase) starts from.
+std::array<core::Mat4, 3> MeasureFeatureJoints(
+    const EvaluationWorkItem& Item,
+    std::span<const JointLocalTransform> Pose,
+    AnimationWorkerScratch& Scratch
+) {
+    const auto& Joints = Item.State->Joints;
+    ComputeModelAndSkinningMatrices(
+        *Item.Skeleton,
+        Pose,
+        Scratch.SourceModelMatrices,
+        Item.MeshRun->SkinningMatrices,
+        Scratch.VisitState
+    );
+    return {
+        Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)],
+        Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)],
+        Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)],
+    };
+}
+
+// Feet of Pose (and their velocity since PreviousPose) around the point under the hips.
+FootPoseFeature MeasureFootPose(
+    const EvaluationWorkItem& Item,
+    std::span<const JointLocalTransform> Pose,
+    std::span<const JointLocalTransform> PreviousPose,
+    f32 DeltaSec,
+    AnimationWorkerScratch& Scratch
+) {
+    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
+        const std::array<core::Mat4, 3> Joints = MeasureFeatureJoints(Item, Source, Scratch);
+        const core::Vec3 Hips{Joints[0][3]};
+        const core::Vec3 Ground{Hips.x, 0.0f, Hips.z};
+        return std::array<core::Vec3, 2>{core::Vec3{Joints[1][3]} - Ground, core::Vec3{Joints[2][3]} - Ground};
+    };
+    FootPoseFeature Feature;
+    Feature.PositionsM = Measure(Pose);
+    const std::array<core::Vec3, 2> Previous = Measure(PreviousPose);
+    for (usize Foot = 0; Foot < Previous.size(); ++Foot) {
+        Feature.VelocitiesMps[Foot] = (Feature.PositionsM[Foot] - Previous[Foot]) / std::max(DeltaSec, 1e-4f);
+    }
+    return Feature;
+}
+
+// The feet of the pose shown (the last tick's base pose) and their velocity since the one a tick before.
+FootPoseFeature MeasureShownFootPose(const EvaluationWorkItem& Item, f32 DeltaSec, AnimationWorkerScratch& Scratch) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    return MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, DeltaSec, Scratch);
+}
+
 // The pose shown (and the one a tick before) measured for a search that has no playing frame to start from;
 // nullopt before the character shows two poses.
 std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& Item, f32 DeltaSec) {
@@ -359,23 +411,8 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
         return std::nullopt;
     }
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    const auto& Joints = Item.State->Joints;
-    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
-        ComputeModelAndSkinningMatrices(
-            *Item.Skeleton,
-            Source,
-            Scratch.SourceModelMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
-        );
-        return std::array<core::Mat4, 3>{
-            Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)],
-            Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)],
-            Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)],
-        };
-    };
-    const std::array<core::Mat4, 3> Previous = Measure(Run.PreviousLocalPoses);
-    const std::array<core::Mat4, 3> Now = Measure(Pose);
+    const std::array<core::Mat4, 3> Previous = MeasureFeatureJoints(Item, Run.PreviousLocalPoses, Scratch);
+    const std::array<core::Mat4, 3> Now = MeasureFeatureJoints(Item, Pose, Scratch);
     // The pose shown travels with the capsule (a jump's clips play in place): the previous pose sits where the capsule
     // was a tick ago, as a database clip's own root motion would have put it.
     const core::Vec2 VelocityMps = Item.Input->LocalMoveVelocityMps;
@@ -622,47 +659,13 @@ f32 SampleTurnAroundClip(
     return ClipYawRad;
 }
 
-// Feet of Pose (and their velocity since PreviousPose) around the point under the hips.
-FootPoseFeature MeasureFootPose(
-    const EvaluationWorkItem& Item,
-    std::span<const JointLocalTransform> Pose,
-    std::span<const JointLocalTransform> PreviousPose,
-    f32 DeltaSec,
-    AnimationWorkerScratch& Scratch
-) {
-    const auto& Joints = Item.State->Joints;
-    const auto Measure = [&](std::span<const JointLocalTransform> Source) {
-        ComputeModelAndSkinningMatrices(
-            *Item.Skeleton,
-            Source,
-            Scratch.SourceModelMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
-        );
-        const core::Vec3 Hips{Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)][3]};
-        const core::Vec3 Ground{Hips.x, 0.0f, Hips.z};
-        return std::array<core::Vec3, 2>{
-            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)][3]} - Ground,
-            core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Joints.RightFoot)][3]} - Ground,
-        };
-    };
-    FootPoseFeature Feature;
-    Feature.PositionsM = Measure(Pose);
-    const std::array<core::Vec3, 2> Previous = Measure(PreviousPose);
-    for (usize Foot = 0; Foot < Previous.size(); ++Foot) {
-        Feature.VelocitiesMps[Foot] = (Feature.PositionsM[Foot] - Previous[Foot]) / std::max(DeltaSec, 1e-4f);
-    }
-    return Feature;
-}
-
 // The clip that turns the way the character goes and the entry time whose feet are closest to the pose shown.
 void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
-    const FootPoseFeature Shown =
-        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
     // Walk clips come first, run clips after them.
@@ -806,8 +809,10 @@ void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         : std::nullopt;
     if (!Weight) {
         Run.LandingTimeSec = -1.0f;
+        Item.State->LastLandingClipPath.clear();
         return;
     }
+    Item.State->LastLandingClipPath = Clip.Clip->LogicalPath;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
     BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
@@ -834,8 +839,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
         return -1;
     }
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    const FootPoseFeature Shown =
-        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
     i32 Best = -1;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (usize Index = 0; Index < Item.MovingStateClips.size(); ++Index) {
@@ -899,8 +903,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
     if (Strongest == Item.GraphSamples2D.size()) {
         return;
     }
-    const FootPoseFeature Shown =
-        MeasureFootPose(Item, TransitionSourcePose(Run, *Item.MeshRun), Run.PreviousLocalPoses, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
     const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (i32 Step = 0; Step < PhaseSteps; ++Step) {
