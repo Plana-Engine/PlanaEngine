@@ -833,6 +833,11 @@ MotionSearchResult SearchMotionDatabase(
     f32 ExcludeWindowSec,
     const MotionGaitQuery& Gait
 ) {
+    // A frame wins only when it is cheaper than the best so far by more than this share of its cost, so frames that
+    // tie keep the first one. A query that is its own mirror image (standing still, or before any pose was shown)
+    // costs a clip and its mirror the same; rounding that differs between machines (libm, FMA) must not pick
+    // between them, or one machine shows the left foot forward and another the right.
+    constexpr f32 TieCostRatio = 1.0e-4f;
     MotionSearchResult Best{.FrameIndex = -1, .Cost = std::numeric_limits<f32>::infinity()};
     if (Query.size() != MotionFeatureCount) {
         return Best;
@@ -852,12 +857,13 @@ MotionSearchResult SearchMotionDatabase(
         }
         // Stop summing once this frame cannot win (the result is the same; most frames end early).
         const f32* Row = Database.Features.data() + Frame * MotionFeatureCount;
+        const f32 WinsBelow = Best.Cost * (1.0f - TieCostRatio);
         f32 Cost = GaitCost(Database, Frame, Gait);
-        for (usize Column = 0; Column < MotionFeatureCount && Cost < Best.Cost; ++Column) {
+        for (usize Column = 0; Column < MotionFeatureCount && Cost < WinsBelow; ++Column) {
             const f32 Delta = Query[Column] - Row[Column];
             Cost += Delta * Delta;
         }
-        if (Cost < Best.Cost) {
+        if (Cost < WinsBelow) {
             Best = MotionSearchResult{.FrameIndex = static_cast<i64>(Frame), .Cost = Cost};
         }
     }

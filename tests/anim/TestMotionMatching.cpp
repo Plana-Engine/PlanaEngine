@@ -415,6 +415,34 @@ TEST_CASE("Motion database playback variants play clips faster with longer strid
     CHECK(BuildWalkerDatabase(Skeleton, Clips).Clips.size() == 2u);
 }
 
+TEST_CASE("Motion search keeps the first of frames that cost the same", "[anim][motionmatching]") {
+    const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
+    // The same clip twice: the two frames at 1 s have the same features, as a mirrored clip and its source have for a
+    // query that is its own mirror image.
+    const std::vector<WalkerClip> Clips{WalkerClip{.SpeedMps = 1.0f}, WalkerClip{.SpeedMps = 1.0f}};
+    const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, Clips);
+    const auto First = static_cast<usize>(anim::FindMotionFrame(Database, 0, 1.0f));
+    const auto Second = static_cast<usize>(anim::FindMotionFrame(Database, 1, 1.0f));
+    REQUIRE(First < Second);
+    // The query sits a little off both frames; the second frame is moved toward it by Share of that distance.
+    constexpr usize Column = anim::MotionFeatureHipsVelocityOffset;
+    constexpr f32 OffsetM = 0.01f;
+    std::array<f32, anim::MotionFeatureCount> Query{};
+    std::ranges::copy(Database.Row(First), Query.begin());
+    Query[Column] += OffsetM;
+    const auto SearchWithSecondMoved = [&](f32 Share) {
+        anim::MotionDatabase Moved = Database;
+        Moved.Features[(Second * anim::MotionFeatureCount) + Column] += Share * OffsetM;
+        return anim::SearchMotionDatabase(Moved, Query).FrameIndex;
+    };
+    // The second frame cheaper only by rounding (a few millionths of the cost): the first stays, whatever the last
+    // bits of the costs say on this machine.
+    CHECK(SearchWithSecondMoved(1.0e-6f) == static_cast<i64>(First));
+    // A real difference picks the cheaper frame.
+    CHECK(SearchWithSecondMoved(0.1f) == static_cast<i64>(Second));
+    CHECK(SearchWithSecondMoved(-0.1f) == static_cast<i64>(First));
+}
+
 TEST_CASE("Motion database root path filters out the gait sway and labels running frames", "[anim][motionmatching]") {
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const anim::MotionDatabase Database = BuildWalkerDatabase(
