@@ -146,7 +146,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.MoveAxis = plana::core::Vec2{0.0f, 1.0f};
     Frame1.SetKeyDown(platform::KeyCode::Space, true);
     Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
-    Frame1.ComputeKeyTransitions({});
+    Frame1.AddKeyDownChanges({});
 
     const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Bindings, Revision, Frame1);
     CHECK(FootResolved.ActiveContext == "Default"_id);
@@ -193,7 +193,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame2.RawRightTrigger = 0.85f;
     Frame2.RawLeftStick = plana::core::Vec2{-0.75f, 0.0f};
     Frame2.SetKeyDown(platform::KeyCode::GamepadEast, true);
-    Frame2.ComputeKeyTransitions({});
+    Frame2.AddKeyDownChanges({});
 
     const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Bindings, Revision, Frame2);
     CHECK(CustomResolved.ActiveContext == "CustomMount"_id);
@@ -207,7 +207,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     platform::InputFrame Frame3 = Frame2;
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
-    Frame3.ComputeKeyTransitions({});
+    Frame3.AddKeyDownChanges({});
     const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Bindings, Revision, Frame3);
     CHECK(UiBlocked.ActiveContext == "Ui"_id);
     CHECK(UiBlocked.GetAxis("throttle"_id) == 0.0f);
@@ -253,7 +253,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     RawKeyFrame.SetKeyDown(platform::KeyCode::KeyI, true);
     RawKeyFrame.SetKeyDown(platform::KeyCode::Digit1, true);
     RawKeyFrame.SetKeyDown(platform::KeyCode::Equals, true);
-    RawKeyFrame.ComputeKeyTransitions({});
+    RawKeyFrame.AddKeyDownChanges({});
     const platform::ResolvedInputActions RpgResolved = ActionMap.Evaluate(Bindings, Revision, RawKeyFrame);
     CHECK(RpgResolved.IsActionDown("inventory"_id));
     CHECK(RpgResolved.WasActionPressed("inventory"_id));

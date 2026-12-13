@@ -553,6 +553,51 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     );
 }
 
+TEST_CASE(
+    "Particles: bursts due over a long frame start at once, at most the emitter's capacity",
+    "[render][particles][world]"
+) {
+    world::World SimWorld;
+    particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    LoadEffect(
+        Simulation,
+        OneEmitterEffect(
+            {{"burst_count", 5}, {"burst_interval_sec", 0.5}},
+            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+        )
+    );
+    // A 10 s frame after the first burst holds 20 intervals: the next frame starts all 20 bursts, as twenty 0.5 s
+    // frames would have.
+    static_cast<void>(AddEffectEntity(SimWorld));
+    StepFrames(Simulation, SimWorld, 1, 10.0f);
+    REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
+    CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
+    StepFrames(Simulation, SimWorld, 1, 10.0f);
+    CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 105u);
+
+    // An interval too small to change a float sum (it once never ended the frame): after the first burst, every
+    // frame starts the emitter's 256 particles, the most it holds.
+    world::World TinyWorld;
+    particles::ParticleSimulation::RegisterComponents(TinyWorld);
+    TinyWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation TinySimulation;
+    LoadEffect(
+        TinySimulation,
+        OneEmitterEffect(
+            {{"burst_count", 1}, {"burst_interval_sec", 1e-9}},
+            core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+        )
+    );
+    static_cast<void>(AddEffectEntity(TinyWorld));
+    StepFrames(TinySimulation, TinyWorld, 1, 0.25f);
+    REQUIRE(Instances(TinyWorld).EntityInstances.size() == 1u);
+    CHECK(Instances(TinyWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 1u);
+    StepFrames(TinySimulation, TinyWorld, 2, 0.25f);
+    CHECK(Instances(TinyWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 1u + (2u * 256u));
+}
+
 TEST_CASE("Particles: a played effect starts at its position along its direction", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);

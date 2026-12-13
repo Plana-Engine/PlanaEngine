@@ -2,6 +2,7 @@
 #include <string>
 #include <string_view>
 
+#include "JsonRpcErrorCodes.h"
 #include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
@@ -149,4 +150,13 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE("A tool that fails inside the engine answers a JSON-RPC internal error", "[agent][errors]") {
+    // An engine failure is not an unknown method (-32601) nor bad params (-32602).
+    STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::Internal) == -32603);
+    STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::InvalidData) == -32602);
+    STATIC_CHECK(agent::RpcCodeForToolFailure("prefab_spawn", core::ErrorCode::NotFound) == -32602);
+    STATIC_CHECK(agent::RpcCodeForToolFailure("render_capture", core::ErrorCode::Internal) == -32000);
+    STATIC_CHECK(agent::RpcCodeForToolFailure("engine_rebuild_restart", core::ErrorCode::InvalidData) == -32000);
 }

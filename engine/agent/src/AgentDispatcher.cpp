@@ -150,12 +150,8 @@ core::Result<core::Json> AgentDispatcher::InvokeMethod(
 
     core::Result<core::Json> Result = Tool->Run(*this, Params);
     if (!Result) {
-        // render_capture and engine_rebuild_restart fail while running, the other tools on what their params ask.
-        const i32 RpcCode = (Method == "render_capture" || Method == "engine_rebuild_restart") ? RpcExecutionError
-            : (Result.error().Code == core::ErrorCode::Internal)                               ? RpcMethodNotFound
-                                                                                               : RpcInvalidParams;
         const core::ErrorCode Code = Result.error().Code;
-        return Refuse(RpcCode, Code, std::move(Result).error().Message);
+        return Refuse(RpcCodeForToolFailure(Method, Code), Code, std::move(Result).error().Message);
     }
     return Result;
 }
