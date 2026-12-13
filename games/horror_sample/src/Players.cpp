@@ -8,6 +8,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -56,11 +57,12 @@ core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems)
         return Added;
     }
 
-    // Input: the player's keyboard and pad drive the player character.
+    // Input: the player's keyboard and pad drive the player character while the round runs.
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "horror_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    return Systems.Add<gameplay::PlayerCharacterInputWorld>(
+    return Systems.AddInState<gameplay::PlayerCharacterInputWorld>(
+        HorrorState::Playing,
         std::move(PlayerInput),
         gameplay::ApplyPlayerCharacterInput
     );

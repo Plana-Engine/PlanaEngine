@@ -1,0 +1,21 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "exit_zone",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "ExitZone",
+      "uuid": "55bd4219-f5fa-52c3-866a-4c0e322f97b0",
+      "components": {
+        "ExitZone": {
+          "half_extents_m": [1.8, 1.5, 2.8]
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}
