@@ -38,7 +38,6 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
-#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -60,7 +59,6 @@ struct Runtime::Impl {
     platform::FileWatcher ShaderWatcher;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    world::TuningDomainRegistry TuningRegistry;
     platform::InputActionMap InputActions;
     physics::PhysicsWorld Physics;
     // The physics queries game systems declare (World service, set when a game module is loaded).
@@ -178,7 +176,7 @@ struct Runtime::Impl {
         // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
         // loading.
         core::Json StartInstanceEdits;
-        // Domain name -> SnapshotFunction() of every tuning domain that has one.
+        // Tuning name -> its values in the file format (world::TuningFileJson), for every tuning.
         core::Json Tuning;
         u64 WorldSeed = 0;
         // Change counters at the previous recorded tick; a difference is a change the replay will not repeat.

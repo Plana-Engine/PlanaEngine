@@ -54,7 +54,7 @@
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 
 namespace plana::devtools {
 
@@ -810,24 +810,22 @@ struct DevToolsSession::ImplState {
 
         std::string TuningWarning;
         u32 SavedTuningCount = 0;
-        for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
-            if (!DirtyTuningDomains.contains(Entry.Name) || Entry.ConfigPath.empty()) {
+        for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
+            const std::string Name(Slot.Name);
+            if (!DirtyTuningDomains.contains(Name)) {
                 continue;
             }
-            std::string TuningError;
-            bool SavedOk = false;
-            if (Entry.SaveToFileFunction) {
-                core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
-                SavedOk = Saved.has_value();
-                if (!Saved) {
-                    TuningError = std::move(Saved).error().Message;
-                }
-            }
-            if (SavedOk) {
-                DirtyTuningDomains.erase(Entry.Name);
+            core::Result<void> Saved = world::SaveTuningFile(
+                RuntimePtr->GetWorld(),
+                Slot.Name,
+                RuntimePtr->GetVfs(),
+                world::TuningConfigPath(Slot)
+            );
+            if (Saved) {
+                DirtyTuningDomains.erase(Name);
                 ++SavedTuningCount;
             } else if (TuningWarning.empty()) {
-                TuningWarning = std::format("{} ({})", Entry.Name, TuningError);
+                TuningWarning = std::format("{} ({})", Name, Saved.error().Message);
             }
         }
 
@@ -1689,17 +1687,17 @@ struct DevToolsSession::ImplState {
     }
 
     // A tuning domain's fields; an edit goes through Runtime::PatchTuning like an agent's tuning_patch.
-    void DrawTuningFields(const world::TuningDomainEntry& Entry) {
-        const std::optional<core::Json> Edited = Entry.EditCopyFunction([&](void* MutablePtr) {
-            return DrawReflectedStructFields(*Entry.ValuesDescriptor, MutablePtr);
+    void DrawTuningFields(const world::TuningSlot& Slot) {
+        const std::optional<core::Json> Edited = Slot.EditCopy(RuntimePtr->GetWorld(), [&](void* MutablePtr) {
+            return DrawReflectedStructFields(*Slot.Descriptor, MutablePtr);
         });
         if (!Edited.has_value()) {
             return;
         }
-        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Entry.Name, *Edited)) {
-            DirtyTuningDomains.insert(Entry.Name);
+        if (const core::Result<core::Json> Patched = RuntimePtr->PatchTuning(Slot.Name, *Edited)) {
+            DirtyTuningDomains.insert(std::string(Slot.Name));
         } else {
-            StatusBanner = std::format("{}: {}", Entry.Name, Patched.error().Message);
+            StatusBanner = std::format("{}: {}", Slot.Name, Patched.error().Message);
         }
     }
 
@@ -1708,30 +1706,26 @@ struct DevToolsSession::ImplState {
             return;
         }
         if (ImGui::Begin("Tuning & PostFX", &Config.ShowTuning)) {
-            for (const world::TuningDomainEntry& Entry : RuntimePtr->GetTuningDomainRegistry().GetEntries()) {
-                if (Entry.ValuesDescriptor == nullptr || !Entry.EditCopyFunction) {
+            for (const world::TuningSlot& Slot : RuntimePtr->GetWorld().GetTunings()) {
+                const std::string Name(Slot.Name);
+                if (!ImGui::CollapsingHeader(Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
                     continue;
                 }
-                const char* HeaderLabel = Entry.Name.c_str();
-                const ImGuiTreeNodeFlags Flags =
-                    Entry.DefaultExpanded ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
-                if (!ImGui::CollapsingHeader(HeaderLabel, Flags)) {
-                    continue;
-                }
-                ImGui::PushID(Entry.Name.c_str());
-                DrawTuningFields(Entry);
-                if (!Entry.ConfigPath.empty() && Entry.SaveToFileFunction) {
-                    const std::string SaveLabel = std::format("Save {}", Entry.ConfigPath);
-                    if (ImGui::Button(SaveLabel.c_str())) {
-                        core::Result<void> Saved = Entry.SaveToFileFunction(RuntimePtr->GetVfs(), Entry.ConfigPath);
-                        const bool SavedOk = Saved.has_value();
-                        const std::string Error = SavedOk ? std::string() : std::move(Saved).error().Message;
-                        if (SavedOk) {
-                            DirtyTuningDomains.erase(Entry.Name);
-                            StatusBanner = std::format("Saved {}", Entry.ConfigPath);
-                        } else {
-                            StatusBanner = std::format("Save {} failed: {}", Entry.ConfigPath, Error);
-                        }
+                ImGui::PushID(Name.c_str());
+                DrawTuningFields(Slot);
+                const std::string ConfigPath = world::TuningConfigPath(Slot);
+                const std::string SaveLabel = std::format("Save {}", ConfigPath);
+                if (ImGui::Button(SaveLabel.c_str())) {
+                    if (const core::Result<void> Saved = world::SaveTuningFile(
+                            RuntimePtr->GetWorld(),
+                            Slot.Name,
+                            RuntimePtr->GetVfs(),
+                            ConfigPath
+                        )) {
+                        DirtyTuningDomains.erase(Name);
+                        StatusBanner = std::format("Saved {}", ConfigPath);
+                    } else {
+                        StatusBanner = std::format("Save {} failed: {}", ConfigPath, Saved.error().Message);
                     }
                 }
                 ImGui::PopID();

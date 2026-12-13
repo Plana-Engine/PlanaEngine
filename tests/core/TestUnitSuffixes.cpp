@@ -16,7 +16,6 @@
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
-#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 // AGENTS.md rule `names`: every reflected floating-point or vector field names its unit at the end of its
@@ -180,9 +179,9 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
     REQUIRE(Engine.Initialize(Config));
 
     std::vector<const core::TypeDescriptor*> Types = Engine.GetWorld().GetRegisteredComponents();
-    for (const world::TuningDomainEntry& Domain : Engine.GetTuningDomainRegistry().GetEntries()) {
-        if (Domain.ValuesDescriptor != nullptr) {
-            Types.push_back(Domain.ValuesDescriptor);
+    for (const world::TuningSlot& Domain : Engine.GetWorld().GetTunings()) {
+        if (Domain.Descriptor != nullptr) {
+            Types.push_back(Domain.Descriptor);
         }
     }
     const std::vector<const core::TypeDescriptor*> MessageTypes = Engine.GetWorld().GetMessageTypes();

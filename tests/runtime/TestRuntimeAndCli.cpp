@@ -38,7 +38,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Time.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Platform Headless synthetic InputFrame injection and key transitions", "[runtime][platform][input]") {
@@ -390,7 +390,6 @@ TEST_CASE("Runtime::Initialize failure unwinds every started subsystem and stays
         REQUIRE_FALSE(EngineRuntime.Initialize(Config));
         CHECK_FALSE(EngineRuntime.IsInitialized());
         CHECK_FALSE(EngineRuntime.GetPhysicsWorld().IsInitialized());
-        CHECK(EngineRuntime.GetTuningDomainRegistry().GetEntries().empty());
         CHECK(Rejecting.RegisterCalls == 1);
 
         LifecycleProbeModule Accepting(true);
@@ -475,10 +474,10 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
 
     const auto InspectAllWithoutRevisions = [&EngineRuntime]() {
         plana::core::Json Values = plana::core::Json::MakeObject();
-        for (const plana::world::TuningDomainEntry& Entry : EngineRuntime.GetTuningDomainRegistry().GetEntries()) {
-            plana::core::Json Domain = Entry.InspectFunction();
+        for (const plana::world::TuningSlot& Slot : EngineRuntime.GetWorld().GetTunings()) {
+            plana::core::Json Domain = plana::world::InspectTuning(EngineRuntime.GetWorld(), Slot.Name);
             REQUIRE(Domain.Erase("revision"));
-            Values[Entry.Name] = std::move(Domain);
+            Values[std::string(Slot.Name)] = std::move(Domain);
         }
         return Values;
     };

@@ -24,7 +24,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -261,14 +261,10 @@ void AgentUndoJournal::BeforeTuningPatch(const runtime::Runtime& SourceRuntime, 
     if (!Impl->Current.has_value() || Impl->Current->TuningBefore.contains(Domain)) {
         return;
     }
-    const world::TuningDomainEntry* Entry = SourceRuntime.GetTuningDomainRegistry().Find(Domain);
-    if (Entry == nullptr) {
+    if (SourceRuntime.GetWorld().FindTuning(Domain) == nullptr) {
         return;  // the patch fails anyway
     }
-    Impl->Current->TuningBefore.emplace(
-        std::string(Domain),
-        Entry->SnapshotFunction ? Entry->SnapshotFunction() : core::Json{}
-    );
+    Impl->Current->TuningBefore.emplace(std::string(Domain), world::TuningFileJson(SourceRuntime.GetWorld(), Domain));
 }
 
 void AgentUndoJournal::BeforeMaterialChange(const runtime::Runtime& SourceRuntime) {
@@ -432,11 +428,7 @@ AgentUndoResult AgentUndoJournal::UndoLastTurn(runtime::Runtime& TargetRuntime) 
     }
 
     for (const auto& [Domain, Snapshot] : Turn.TuningBefore) {
-        if (Snapshot.IsNull()) {
-            Result.Problems.push_back(
-                std::format("Tuning '{}' cannot be undone here; reload its file to reset it", Domain)
-            );
-        } else if (const core::Result<void> Restored = TargetRuntime.ReplaceTuning(Domain, Snapshot); !Restored) {
+        if (const core::Result<void> Restored = TargetRuntime.ReplaceTuning(Domain, Snapshot); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
             Result.TuningDomainsRestored.push_back(Domain);

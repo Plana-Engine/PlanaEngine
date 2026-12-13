@@ -40,7 +40,6 @@ namespace plana::world {
 class World;
 class SceneEditSet;
 struct PrefabPatchBack;
-class TuningDomainRegistry;
 struct GlobalTransformComponent;
 struct TransformComponent;
 struct FreeFlyCameraComponent;
@@ -378,8 +377,6 @@ public:
     [[nodiscard]] world::World& GetWorld() noexcept;
     [[nodiscard]] const world::World& GetWorld() const noexcept;
 
-    [[nodiscard]] world::TuningDomainRegistry& GetTuningDomainRegistry() noexcept;
-    [[nodiscard]] const world::TuningDomainRegistry& GetTuningDomainRegistry() const noexcept;
     // The one way tuning values change while the engine runs: the agent's tuning_patch, DevTools fields, capture
     // restore, AI chat undo, Hot Reload of a config file and a replay all call these. PatchTuning writes the fields
     // Patch names and returns the domain's Inspect(); ReplaceTuning takes a whole config file's JSON. Both check
@@ -489,7 +486,6 @@ private:
         bool PlatformUp = false;
     };
     void RollBackInitialize(const InitializationRollback& Rollback);
-    void RegisterCoreTuningDomains();
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.

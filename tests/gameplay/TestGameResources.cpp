@@ -15,7 +15,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -196,9 +196,9 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
 
-    const world::TuningDomainEntry* Domain = Engine.GetTuningDomainRegistry().Find("key_balance");
+    const world::TuningSlot* Domain = Engine.GetWorld().FindTuning("key_balance");
     REQUIRE(Domain != nullptr);
-    CHECK(Domain->ConfigPath == "game://config/key_balance.json");
+    CHECK(world::TuningConfigPath(*Domain) == "game://config/key_balance.json");
     CHECK(Engine.GetWorld().GetTuning<KeyBalanceTuning>().KeysToWin == 5u);
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Module.SeenKeysToWin == 5u);

@@ -23,7 +23,7 @@
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 
 namespace plana::runtime {
 
@@ -133,10 +133,8 @@ void Runtime::BeginInputRecording() {
     Edits.ApplyTo(StartScene, Skipped);
     Recording.StartScene = StartScene;
     Recording.Tuning = core::Json::MakeObject();
-    for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
-        if (Entry.SnapshotFunction) {
-            Recording.Tuning[Entry.Name] = Entry.SnapshotFunction();
-        }
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        Recording.Tuning[std::string(Slot.Name)] = world::TuningFileJson(Self->ActiveWorld, Slot.Name);
     }
     Recording.TuningChanges = core::Json::MakeArray();
     const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
