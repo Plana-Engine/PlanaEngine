@@ -390,6 +390,8 @@ struct DevToolsSession::ImplState {
     bool InitialSelectionDone = false;
     // The scene has run since it was opened or stopped (Editing vs Paused, DevToolsPlayState).
     bool PlayedSinceOpen = true;
+    // The simulation ran in the previous UI frame: a frame that finds it running again clears the selection.
+    bool WasRunning = true;
     // The View > Show flags F6 turned off, turned back on by the next F6.
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -1848,9 +1850,16 @@ struct DevToolsSession::ImplState {
         }
         // Running counts as played however it started (Play, the AI's sim tools, a test), so a later pause shows
         // Paused.
-        if (!RuntimePtr->IsSimulationPaused()) {
+        const bool Running = !RuntimePtr->IsSimulationPaused();
+        if (Running) {
             PlayedSinceOpen = true;
         }
+        // Play (or a resume) starts: nothing stays selected, so no gizmo or outline sits on the moving scene.
+        if (Running && !WasRunning) {
+            SelectedEntity = {};
+            InitialSelectionDone = true;
+        }
+        WasRunning = Running;
         if (!Io.WantTextInput) {
             HandleViewHotkeys(*RuntimePtr);
         }

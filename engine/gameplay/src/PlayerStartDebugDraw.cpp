@@ -5,7 +5,9 @@
 namespace plana::gameplay {
 
 void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
-    if (!World.GetResource<world::DebugDrawParams>().PlayerStarts) {
+    // An editor's marker: gone once the scene plays.
+    if (!World.GetResource<world::DebugDrawParams>().PlayerStarts ||
+        World.GetResource<world::FrameTime>().SceneStarted) {
         return;
     }
     const physics::CharacterControllerComponent Shape{};

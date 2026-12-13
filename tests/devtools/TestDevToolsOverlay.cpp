@@ -469,9 +469,17 @@ TEST_CASE("plana::devtools StartPaused opens every scene paused until Play", "[d
 
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
 
+    // An entity selected while editing stays selected until Play, which clears it.
+    const plana::world::EntityId Selected = Engine.GetWorld().GetAliveEntitiesSorted().front();
+    Session.SelectEntity(Selected);
+    REQUIRE(Engine.StepFrames(1) == 1);
+    CHECK(Session.GetSelectedEntity() == Selected);
+
     // Play, then load another scene: it opens paused again, not yet played.
     Engine.SetSimulationPaused(false);
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Playing);
+    REQUIRE(Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Engine.GetWorld().IsAlive(Session.GetSelectedEntity()));
     REQUIRE(Session.LoadScene("engine://scenes/default_sandbox.scene.json"));
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.GetPlayState() == plana::devtools::DevToolsPlayState::Editing);
