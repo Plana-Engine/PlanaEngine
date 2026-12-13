@@ -120,13 +120,13 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     EngineRuntime.GetPlatform().InjectInput(Tap);
     REQUIRE(EngineRuntime.StepFrame());
     core::Json Input;
-    REQUIRE(EngineRuntime.InspectSubsystem("input", Input));
+    REQUIRE(EngineRuntime.InspectEngineState("input", Input));
     CHECK(Input["actions_pressed"] == core::Json::MakeArray({"jump"}));
     CHECK(Input["actions_down"] == core::Json::MakeArray());
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspect]") {
+TEST_CASE("engine_state \"systems\" is the full schedule", "[runtime][inspect]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -137,11 +137,11 @@ TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspe
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
-        std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") !=
-        runtime::Runtime::GetSubsystemNames().end()
+        std::ranges::find(runtime::Runtime::GetEngineStateNames(), "systems") !=
+        runtime::Runtime::GetEngineStateNames().end()
     );
     core::Json Systems;
-    REQUIRE(EngineRuntime.InspectSubsystem("systems", Systems));
+    REQUIRE(EngineRuntime.InspectEngineState("systems", Systems));
     const core::Json Full = EngineRuntime.Inspect();
     CHECK(Systems == Full["systems"]);
     EngineRuntime.Shutdown();
@@ -1142,7 +1142,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     const plana::core::Json Audio = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "subsystem_inspect"},
+        {"method", "engine_state"},
         {"params", {{"subsystem", "audio"}}},
     });
     REQUIRE(Audio.Contains("result"));

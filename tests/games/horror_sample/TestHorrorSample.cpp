@@ -92,15 +92,18 @@ public:
             return Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
         };
         Json Chasers = Json::MakeArray();
-        for (const Json& Entity : Call("world_query", {{"with_components", {"Chaser", "Transform"}}})["entities"].Elements()) {
+        const Json ChaserEntities = Call("world_query", {{"with_components", {"Chaser", "Transform"}}})["entities"];
+        for (const Json& Entity : ChaserEntities.Elements()) {
             Chasers.PushBack({{"name", Entity["name"]}, {"position", Entity["components"]["Transform"]["position"]}});
         }
         Json Rings = Json::MakeArray();
-        for (const Json& Entity : Entities("KeyRing").Elements()) {
+        const Json RingEntities = Entities("KeyRing");
+        for (const Json& Entity : RingEntities.Elements()) {
             Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
         }
         Json Doors = Json::MakeArray();
-        for (const Json& Entity : Entities("Door").Elements()) {
+        const Json DoorEntities = Entities("Door");
+        for (const Json& Entity : DoorEntities.Elements()) {
             const Json& Door = Entity["components"]["Door"];
             Doors.PushBack({
                 {"name", Entity["name"]},
@@ -110,11 +113,12 @@ public:
             });
         }
         Json Pickups = Json::MakeArray();
-        for (const Json& Entity : Entities("KeyPickup").Elements()) {
+        const Json PickupEntities = Entities("KeyPickup");
+        for (const Json& Entity : PickupEntities.Elements()) {
             Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
         }
         return Json{
-            {"state", Call("subsystem_inspect", {{"subsystem", "game"}})["game_state"]},
+            {"state", Call("engine_state", {{"subsystem", "game"}})["game_state"]},
             {"chasers", std::move(Chasers)},
             {"key_rings", std::move(Rings)},
             {"doors", std::move(Doors)},

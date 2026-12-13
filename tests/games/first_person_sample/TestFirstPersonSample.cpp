@@ -103,10 +103,13 @@ public:
     // The launchers and the live balls with their game values, read with world_query as an agent reads them.
     [[nodiscard]] plana::core::Json GameState() {
         using plana::core::Json;
-        const plana::test::WorldQueryNames Names(Call("world_query", {{"include_components", false}})["result"]["entities"]);
+        const plana::test::WorldQueryNames Names(
+            Call("world_query", {{"include_components", false}})["result"]["entities"]
+        );
         Json Launchers = Json::MakeArray();
-        for (const Json& Entity :
-             Call("world_query", {{"with_components", {"ProjectileLauncher"}}})["result"]["entities"].Elements()) {
+        const Json LauncherEntities =
+            Call("world_query", {{"with_components", {"ProjectileLauncher"}}})["result"]["entities"];
+        for (const Json& Entity : LauncherEntities.Elements()) {
             const Json& Launcher = Entity["components"]["ProjectileLauncher"];
             Launchers.PushBack({
                 {"name", Entity["name"]},
@@ -116,8 +119,9 @@ public:
             });
         }
         Json Projectiles = Json::MakeArray();
-        for (const Json& Entity :
-             Call("world_query", {{"with_components", {"Projectile", "Transform"}}})["result"]["entities"].Elements()) {
+        const Json ProjectileEntities =
+            Call("world_query", {{"with_components", {"Projectile", "Transform"}}})["result"]["entities"];
+        for (const Json& Entity : ProjectileEntities.Elements()) {
             const Json& Projectile = Entity["components"]["Projectile"];
             if (Projectile["remaining_lifetime_sec"].AsF64().value_or(0.0) <= 0.0) {
                 continue;
@@ -153,7 +157,7 @@ TEST_CASE(
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
-    const core::Json Start = Session.Call("subsystem_inspect", {{"subsystem", "game"}});
+    const core::Json Start = Session.Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "first_person_sample");
     const core::Json StartState = Session.GameState();
@@ -168,8 +172,7 @@ TEST_CASE(
     REQUIRE(WallBefore.size() == 24u);
 
     // One shot straight ahead (+Z) at eye height: the wall is 10 m away.
-    const core::Json Shot =
-        Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}});
+    const core::Json Shot = Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}});
     REQUIRE(Shot.Contains("result"));
     const core::Json ShotState = Session.GameState();
     INFO("game state after the shot: " << core::ToCompactJsonText(ShotState));
@@ -250,8 +253,7 @@ TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_per
     REQUIRE(GunParent != nullptr);
     GunParent->Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
 
-    const core::Json Shot =
-        Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}});
+    const core::Json Shot = Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}});
     REQUIRE(Shot.Contains("result"));
     const core::Json ShotState = Session.GameState();
     CHECK(ShotState["launchers"][0]["shots_fired"] == 0);
@@ -273,8 +275,7 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     Launcher->ProjectileLifetimeSec = 0.5f;
 
     // Three presses on frames 0, 2 and 4: the oldest ball makes room for the third.
-    const core::Json Burst =
-        Session.Call("sim_step", {{"frames", 6}, {"inputs", BuildFireInputs(6)}});
+    const core::Json Burst = Session.Call("sim_step", {{"frames", 6}, {"inputs", BuildFireInputs(6)}});
     REQUIRE(Burst.Contains("result"));
     const core::Json BurstState = Session.GameState();
     INFO("game state after the burst: " << core::ToCompactJsonText(BurstState));

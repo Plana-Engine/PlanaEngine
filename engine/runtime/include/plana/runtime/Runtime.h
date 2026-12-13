@@ -463,12 +463,13 @@ public:
 
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] core::Json Inspect() const;
-    // Names InspectSubsystem accepts, in the order the agent `subsystem_inspect` tool lists them.
-    [[nodiscard]] static std::span<const std::string_view> GetSubsystemNames() noexcept;
-    // One subsystem's Inspect() JSON by name (see GetSubsystemNames): "audio" adds the world::AudioClock resource,
-    // "game" is the attached IGameModule name, scene requirement and its Inspect() game-rule state. False for an
-    // unknown name. Tools inspect subsystems through this instead of linking the subsystem modules.
-    [[nodiscard]] bool InspectSubsystem(std::string_view Name, core::Json& OutResult) const;
+    // Names InspectEngineState accepts, in the order the agent `engine_state` tool lists them.
+    [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
+    // One engine part's internal state by name (see GetEngineStateNames): what lives outside the World's entities
+    // and resources, which world_query reads. "audio" adds the world::AudioClock resource, "game" is the attached
+    // IGameModule name, its scene requirement and the game state it is in. False for an unknown name. Tools read
+    // engine state through this instead of linking the subsystem modules.
+    [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
     // One entity's engine-owned state: {"physics": ..., "anim": ...} (agent `entity_inspect`).
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
     // For editing tools that set an entity's Transform as scene data (agent entity_patch, undo): when physics moves

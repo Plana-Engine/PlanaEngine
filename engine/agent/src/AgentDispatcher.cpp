@@ -137,6 +137,10 @@ core::Result<core::Json> AgentDispatcher::InvokeMethod(
         std::string Message = std::format("Unknown tool '{}'", Method);
         if (Method.find('.') != std::string_view::npos) {
             Message += "; tool names use '_', never '.' (tools/list has them all)";
+        } else if (Method == "subsystem_inspect") {
+            Message +=
+                "; World values (entities, components, tunings, game resources) are world_query, engine "
+                "internals engine_state";
         }
         return Refuse(RpcMethodNotFound, core::ErrorCode::NotFound, std::move(Message));
     }

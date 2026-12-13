@@ -43,9 +43,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     };
 
     std::vector<AgentToolSpecification> Tools;
-    core::Json SubsystemTargets = core::Json::MakeArray({"all", "agent"});
-    for (const std::string_view Name : runtime::Runtime::GetSubsystemNames()) {
-        SubsystemTargets.PushBack(Name);
+    core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
+    for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
+        EngineStateTargets.PushBack(Name);
     }
     core::Json LogCategoryNames = core::Json::MakeArray();
     for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
@@ -59,7 +59,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Description = "The one way to read the World: alive entities and their component values (filters, "
                            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
                            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
-                           "request and message schemas. Engine internals outside the World are subsystem_inspect",
+                           "request and message schemas. Engine internals outside the World are engine_state, one "
+                           "entity's engine internals entity_inspect, timings perf_inspect",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -83,19 +84,20 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
-            .Name = "subsystem_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandleSubsystemInspect>,
+            .Name = "engine_state",
+            .Run = &CallHandler<&AgentDispatcher::HandleEngineState>,
             .Description =
-                "Inspect live engine subsystem state as structured JSON ('all' = every subsystem). 'game' returns "
-                "the running game module, its scene match and the game state it is in (game values: world_query); "
-                "'timeline' every Timeline's time, duration, audio clock, cut / seek counts and bindings (play or "
-                "pause with entity_patch {Timeline: {playing}}, seek with world_send_request TimelineSeekRequest "
-                "{target: <uuid>, time_sec}). One entity's state is entity_inspect",
+                "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
+                "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
+                "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
+                "its scene match and the game state it is in. Entities, components and resources (tunings, game "
+                "values, Timeline and TimelineRuntime) are world_query; one entity's engine internals "
+                "entity_inspect; timings perf_inspect",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
-                     {"subsystem", {{"type", "string"}, {"enum", SubsystemTargets}}},
+                     {"subsystem", {{"type", "string"}, {"enum", EngineStateTargets}}},
                  }},
             },
         }
@@ -106,9 +108,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Kind = AgentToolKind::Query,
             .Name = "entity_inspect",
             .Run = &CallHandler<&AgentDispatcher::HandleEntityInspect>,
-            .Description = "Inspect one entity by uuid (world_query finds it by name): its components (world) and its "
-                           "live engine state (physics: Jolt body/character/ragdoll; anim: graph, blend space, IK, "
-                           "retarget, morphs)",
+            .Description = "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
+                           "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
+                           "values are world_query {uuid}",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"uuid", {{"type", "string"}}}}},
@@ -289,7 +291,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
-                "query (world_query params: game values), subsystems, input, capture}. While the simulation is paused (DevTools), each frame advances one "
+                "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
+                "paused (DevTools), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
             .InputSchema = {
@@ -322,7 +325,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                        {"properties",
                         {
                             {"entities", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"subsystems", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                            {"engine_state", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                             {"query", {{"type", "object"}}},
                             {"input", {{"type", "boolean"}}},
                             {"capture", {{"type", {"boolean", "object"}}}},

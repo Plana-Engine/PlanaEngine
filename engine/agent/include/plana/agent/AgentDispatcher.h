@@ -135,7 +135,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleEngineRebuildRestart(const core::Json& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleWorldQuery(const core::Json& Params);
-    [[nodiscard]] core::Result<core::Json> HandleSubsystemInspect(const core::Json& Params);
+    [[nodiscard]] core::Result<core::Json> HandleEngineState(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityInspect(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityLocalToWorld(const core::Json& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntitySpawn(const core::Json& Params);

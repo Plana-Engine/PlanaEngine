@@ -165,7 +165,7 @@ TEST_CASE("Multi-instance AgentIpcServer isolation over ephemeral RuntimeConfig 
         REQUIRE(Answer.Contains("result"));
         return Answer["result"];
     };
-    const plana::core::Json InspectCall = CallTool("subsystem_inspect", {{"subsystem", "all"}});
+    const plana::core::Json InspectCall = CallTool("engine_state", {{"subsystem", "all"}});
     REQUIRE_FALSE(InspectCall["isError"].AsBool().value_or(true));
     REQUIRE(InspectCall["structuredContent"]["instance_name"] == "instance-alpha");
 
@@ -723,7 +723,8 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     plana::agent::AgentDispatcher Dispatcher(EngineRuntime);
 
     // 1. Verify the MCP tool catalog: every tool names a dispatcher method (one snake_case name, no '.'), no
-    // duplicates, and subsystem_inspect offers tuning, timeline and asset. No fixed tool count, so adding a tool needs
+    // duplicates, engine_state offers asset and world_query reads tunings and Timelines. No fixed tool count, so adding
+    // a tool needs
     // no edit here.
     const auto Tools = Dispatcher.BuildToolCatalog();
     REQUIRE_FALSE(Tools.empty());
@@ -766,6 +767,20 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         );
         CHECK(DottedCode == -32601);
         CHECK(DottedError.find("'_'") != std::string::npos);
+        // The retired subsystem_inspect is refused too, and the error names the tools that replaced it.
+        CHECK_FALSE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "subsystem_inspect",
+                plana::core::Json::MakeObject(),
+                DottedResult,
+                DottedCode,
+                DottedError
+            )
+        );
+        CHECK(DottedCode == -32601);
+        CHECK(DottedError.find("world_query") != std::string::npos);
+        CHECK(DottedError.find("engine_state") != std::string::npos);
         CHECK_FALSE(
             plana::test::InvokeTool(
                 Dispatcher,
@@ -780,7 +795,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
     }
     std::vector<std::string> InspectTargets;
     for (const auto& Specification : Tools) {
-        if (Specification.Name == "subsystem_inspect") {
+        if (Specification.Name == "engine_state") {
             for (const auto& Item : Specification.InputSchema["properties"]["subsystem"]["enum"].Elements()) {
                 if (const std::string* Target = Item.AsString()) {
                     InspectTargets.push_back(*Target);
@@ -788,10 +803,16 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
             }
         }
     }
-    for (const char* Target : {"tuning", "timeline", "asset"}) {
-        INFO("subsystem_inspect " << Target);
-        CHECK(std::ranges::find(InspectTargets, Target) != InspectTargets.end());
-    }
+    CHECK(std::ranges::find(InspectTargets, "asset") != InspectTargets.end());
+    const plana::core::Json WorldValues = Dispatcher.ExecuteRequest({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"include_schemas", true}, {"limit", 0}}},
+    });
+    REQUIRE(WorldValues.Contains("result"));
+    CHECK(WorldValues["result"]["resources"].Contains("animation"));
+    CHECK(WorldValues["result"]["component_schemas"].Contains("Timeline"));
 
     // 2. Spawn valid entity, then verify failed entity_patch & entity_spawn leave it untouched!
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
@@ -1541,7 +1562,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             return Result;
         };
         (void)Invoke("world_query", plana::core::Json::MakeObject());
-        (void)Invoke("subsystem_inspect", {{"subsystem", "world"}});
+        (void)Invoke("engine_state", {{"subsystem", "world"}});
         (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
         (void)Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
         (void)Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});

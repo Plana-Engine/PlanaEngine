@@ -1,4 +1,4 @@
-// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch, entity_local_to_world,
+// Agent entity tools: world_query, engine_state, entity_inspect/spawn/despawn/patch, entity_local_to_world,
 // world_send_request and world_read_messages.
 
 #include <array>
@@ -227,7 +227,8 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
         for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
             Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name);
         }
-        for (const auto& [Name, Fields] : WorldRef.SerializeGameResources().Members()) {
+        const core::Json GameResources = WorldRef.SerializeGameResources();
+        for (const auto& [Name, Fields] : GameResources.Members()) {
             Resources[Name] = Fields;
         }
         Response["resources"] = std::move(Resources);
@@ -254,7 +255,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSubsystemInspect(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEngineState(const core::Json& Params) {
     AgentParamsReader Reader(Params);
     const std::string Target = Reader.ReadString("subsystem", "all");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -269,14 +270,8 @@ core::Result<core::Json> AgentDispatcher::HandleSubsystemInspect(const core::Jso
     if (Target == "agent") {
         return Inspect();
     }
-    if (core::Json Response; TargetRuntime.InspectSubsystem(Target, Response)) {
+    if (core::Json Response; TargetRuntime.InspectEngineState(Target, Response)) {
         return Response;
-    }
-    if (Target == "tuning") {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "tuning values are World resources: read them with world_query {\"include_resources\": true}"
-        );
     }
 
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown subsystem '{}'", Target));
@@ -293,7 +288,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& 
     core::Json Response{
         {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
         {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
-        {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
     };
     const core::Json EngineState = TargetRuntime.InspectEntityEngineState(TargetEntity);
     for (const auto& [Key, Value] : EngineState.Members()) {

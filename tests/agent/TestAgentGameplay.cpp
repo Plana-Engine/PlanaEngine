@@ -38,7 +38,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
         const core::Json Response = Dispatcher.ExecuteRequest({
             {"jsonrpc", "2.0"},
             {"id", 1},
-            {"method", "subsystem_inspect"},
+            {"method", "engine_state"},
             {"params", {{"subsystem", Subsystem}}},
         });
         REQUIRE(Response.Contains("result"));
@@ -160,13 +160,12 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     const auto WorldQuery = [&Call](const core::Json& Params) {
         return Call("world_query", Params)["result"];
     };
-    const core::Json Game = Call("subsystem_inspect", {{"subsystem", "game"}});
+    const core::Json Game = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
     const core::Json Course = test::ReadCourseState(WorldQuery);
     REQUIRE(Course["runners"].Size() >= 1u);
     CHECK(Course["runners"][0]["finished"] == false);
-    CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -199,7 +198,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
                  {"query", {{"with_components", {"CourseRunner"}}}},
                  {"input", true},
                  {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
-                 {"subsystems", {"physics"}},
+                 {"engine_state", {"physics"}},
              }},
         }
     );
@@ -214,9 +213,8 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     CHECK(Observed["input"]["active_context"] == "Default");
     REQUIRE(Observed["entities"].Size() == 2u);
     CHECK(Observed["entities"][0]["name"] == "PlayerMannequin");
-    CHECK(Observed["entities"][0].Contains("world"));
     CHECK(Observed["entities"][1].Contains("error"));
-    CHECK(Observed["subsystems"].Contains("physics"));
+    CHECK(Observed["engine_state"].Contains("physics"));
     CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();

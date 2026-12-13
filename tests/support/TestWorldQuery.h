@@ -21,6 +21,12 @@ public:
         }
     }
 
+    // True when Ref (a uuid) points at an alive entity.
+    [[nodiscard]] bool Resolves(const core::Json& Ref) const {
+        const std::string* Uuid = Ref.AsString();
+        return Uuid != nullptr && NameByUuid.contains(*Uuid);
+    }
+
     // The name of the entity Ref (a uuid) points at; "" when it points at none.
     [[nodiscard]] std::string NameOf(const core::Json& Ref) const {
         const std::string* Uuid = Ref.AsString();

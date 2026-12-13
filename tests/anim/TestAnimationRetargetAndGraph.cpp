@@ -577,7 +577,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         {"params", {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
     });
     REQUIRE(EntityInspect.Contains("result"));
-    CHECK(EntityInspect["result"].Contains("world"));
     CHECK(EntityInspect["result"].Contains("physics"));
     const core::Json& AnimationEntityInspect = EntityInspect["result"]["anim"];
     CHECK(AnimationEntityInspect["active_state"] == "Grounded");

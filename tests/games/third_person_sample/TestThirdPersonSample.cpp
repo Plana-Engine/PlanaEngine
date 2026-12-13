@@ -81,7 +81,7 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     };
 
     // Before playing: the player stands at the start and has not finished.
-    const plana::core::Json Start = Call("subsystem_inspect", {{"subsystem", "game"}});
+    const plana::core::Json Start = Call("engine_state", {{"subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
     const auto WorldQuery = [&Call](const plana::core::Json& Params) {

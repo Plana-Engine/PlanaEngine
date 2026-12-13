@@ -95,14 +95,16 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             {{"frames", 1},
              {"observe",
               {{"entities", core::Json::MakeArray({"00000000-0000-4000-8000-00000000dead"})},
-               {"subsystems", core::Json::MakeArray({"no_such_subsystem"})},
+               {"engine_state", core::Json::MakeArray({"no_such_subsystem"})},
+               {"query", {{"with_components", core::Json::MakeArray({1})}}},
                {"capture", true}}}}
         );
         INFO(core::ToCompactJsonText(Response));
         REQUIRE(Response.Contains("result"));
         const core::Json& Observed = Response["result"]["observe"];
         CHECK(Observed["entities"][0].Contains("error"));
-        CHECK(ErrorMessageOf(Observed["subsystems"]["no_such_subsystem"]) == "unknown subsystem 'no_such_subsystem'");
+        CHECK(ErrorMessageOf(Observed["engine_state"]["no_such_subsystem"]) == "unknown subsystem 'no_such_subsystem'");
+        CHECK(ErrorMessageOf(Observed["query"]).starts_with("world_query: "));
         CHECK(ErrorMessageOf(Observed["capture"]).find("GPU rendering is inactive") != std::string::npos);
     }
 
@@ -142,7 +144,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         CHECK(Call("debug_draw", {{"kind", "box"}, {"center", {1.0, 0.0, 0.0}}, {"half_extents", {0.2, 0.2, 0.2}}})
                   .Contains("result"));
         CHECK(Call("debug_draw", {{"kind", "box"}}).Contains("result"));
-        CHECK(Call("subsystem_inspect", {{"subsystem", "agent"}}).Contains("result"));
+        CHECK(Call("engine_state", {{"subsystem", "agent"}}).Contains("result"));
         const core::Json Speed = Call("sim_set_speed", {{"speed", 2.0}});
         REQUIRE(Speed.Contains("result"));
         CHECK(Speed["result"]["previous_speed"].AsF64() == 1.0);

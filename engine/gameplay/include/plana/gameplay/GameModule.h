@@ -355,7 +355,7 @@ public:
 private:
     world::World& Target;
 };
-// Engine systems run in the runtime's stage table (subsystem_inspect "systems", engine_order). A game system orders
+// Engine systems run in the runtime's stage table (engine_state "systems", engine_order). A game system orders
 // against them by name (After/Before); without constraints it runs after the stage's engine systems.
 
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/*
