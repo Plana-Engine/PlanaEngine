@@ -552,11 +552,7 @@ PhysicsWorld::PhysicsWorld()
     : Impl(std::make_unique<ImplState>()) {}
 
 PhysicsWorld::~PhysicsWorld() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][PhysicsWorld] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {

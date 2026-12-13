@@ -67,13 +67,7 @@ core::Json AgentDispatcher::ExecuteRequest(const core::Json& Request) {
 
     ++RequestsHandled;
     i32 ErrorCode = 0;
-    core::Result<core::Json> Result = core::Fail(core::ErrorCode::Internal, "tool call did not run");
-    try {
-        Result = InvokeMethod(*Request["method"].AsString(), Params, &ErrorCode);
-    } catch (const std::exception& Ex) {
-        ErrorCode = RpcExecutionError;
-        Result = core::Fail(core::ErrorCode::Internal, std::format("internal dispatch exception: {}", Ex.what()));
-    }
+    core::Result<core::Json> Result = InvokeMethod(*Request["method"].AsString(), Params, &ErrorCode);
 
     if (!HasId) {
         return core::Json{};

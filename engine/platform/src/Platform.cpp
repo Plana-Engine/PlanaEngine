@@ -318,11 +318,7 @@ Platform::Platform()
     : Impl(std::make_unique<ImplState>()) {}
 
 Platform::~Platform() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][Platform] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 core::Result<void> Platform::Initialize(const PlatformConfig& Config) {

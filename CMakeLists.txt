@@ -164,7 +164,7 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     if(MSVC)
         # clang-cl does not understand the -std:c++23 that CMake passes to cl.exe and would parse as C++14, so name
         # the language standard for clang-tidy directly.
-        list(APPEND _plana_tidy_args "--extra-arg=/EHsc" "--extra-arg=/clang:-std=c++23"
+        list(APPEND _plana_tidy_args "--extra-arg=/clang:-std=c++23"
             "--extra-arg=/clang:-Wno-unused-command-line-argument")
     else()
         # clang-tidy parses the real compile command, so GCC-only flags (e.g. -Wno-maybe-uninitialized) would be
@@ -248,6 +248,20 @@ function(plana_optimize_in_debug Target)
     set_target_properties(${Target} PROPERTIES PLANA_OPTIMIZE_IN_DEBUG ON)
 endfunction()
 
+# C++ exceptions are off in engine, tools and games code (AGENTS.md rule `exception-boundary`): a failure is a
+# core::Result, and a standard-library or third-party throw ends the process through the crash handler. Only test
+# programs turn them on, for Catch2 (plana_enable_exceptions); they still link the exception-free engine libraries.
+define_property(TARGET PROPERTY PLANA_CPP_EXCEPTIONS
+    BRIEF_DOCS "Compile this target with C++ exceptions"
+    FULL_DOCS "Set by plana_enable_exceptions() on test programs; read by plana_compiler_options.")
+function(plana_enable_exceptions Target)
+    set_target_properties(${Target} PROPERTIES PLANA_CPP_EXCEPTIONS ON)
+    # clang-tidy in cl mode ignores the /EHsc of the compile command once -std:c++latest is on it.
+    if(MSVC AND CMAKE_CXX_CLANG_TIDY)
+        set_target_properties(${Target} PROPERTIES CXX_CLANG_TIDY "${CMAKE_CXX_CLANG_TIDY};--extra-arg=/EHsc")
+    endif()
+endfunction()
+
 # ------------------------------------------------------------------------------
 # Shared compiler settings interface target
 # ------------------------------------------------------------------------------
@@ -273,7 +287,8 @@ if(MSVC)
         /utf-8
         /Zc:__cplusplus
         $<$<CXX_COMPILER_ID:MSVC>:/Zc:preprocessor>
-        /EHsc
+        # Without exceptions the MSVC standard library must not use them either (_HAS_EXCEPTIONS=0).
+        $<IF:$<BOOL:$<TARGET_PROPERTY:PLANA_CPP_EXCEPTIONS>>,/EHsc,/EHs-c-;/D_HAS_EXCEPTIONS=0>
         $<$<BOOL:${PLANA_WARNINGS_AS_ERRORS}>:/WX>
         $<$<AND:$<CONFIG:Debug>,$<NOT:$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>>:/Od;/Ob0;/RTC1>
         $<$<AND:$<CONFIG:Debug>,$<BOOL:$<TARGET_PROPERTY:PLANA_OPTIMIZE_IN_DEBUG>>>:/O2;/Ob3>
@@ -289,6 +304,7 @@ else()
         -Wconversion
         -Wsign-conversion
         -Wno-missing-field-initializers
+        $<$<NOT:$<BOOL:$<TARGET_PROPERTY:PLANA_CPP_EXCEPTIONS>>>:-fno-exceptions>
         # GCC's -O2 flow analysis reports value-initialized aggregates holding std::string (e.g.
         # `RuntimeConfig Config{};`) as "may be used uninitialized"; a long-standing false positive.
         $<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>

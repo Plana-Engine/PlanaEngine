@@ -209,9 +209,5 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
 }  // namespace
 
 int main(int ArgumentCount, char** Arguments) {
-    try {
-        return RunFakeAgent(ArgumentCount, Arguments);
-    } catch (...) {
-        return 2;
-    }
+    return RunFakeAgent(ArgumentCount, Arguments);
 }

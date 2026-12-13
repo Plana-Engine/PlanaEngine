@@ -97,18 +97,10 @@ std::filesystem::path MakeReportBasePath() {
     return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
 }
 
+// Engine code is built without exceptions, so it cannot rethrow the active one to read its message: a standard-library
+// or third-party throw is reported by kind only.
 std::string DescribeCurrentException() {
-    const std::exception_ptr Current = std::current_exception();
-    if (!Current) {
-        return "std::terminate called without an active exception";
-    }
-    try {
-        std::rethrow_exception(Current);
-    } catch (const std::exception& Exception) {
-        return std::format("uncaught C++ exception: {}", Exception.what());
-    } catch (...) {
-        return "uncaught C++ exception of unknown type";
-    }
+    return std::current_exception() ? "uncaught C++ exception" : "std::terminate called without an active exception";
 }
 
 std::string& PendingTerminateReason() {

@@ -40,12 +40,8 @@ AssertionAction ReportAssertionFailureFormatted(
     std::format_string<Args...> Format,
     Args&&... FormatArgs
 ) noexcept {
-    try {
-        const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
-        return ReportAssertionFailure(Expression, Formatted, Location);
-    } catch (...) {
-        return ReportAssertionFailure(Expression, "<assert format failure>", Location);
-    }
+    const std::string Formatted = std::format(Format, std::forward<Args>(FormatArgs)...);
+    return ReportAssertionFailure(Expression, Formatted, Location);
 }
 
 inline AssertionAction ReportAssertionFailureFormatted(

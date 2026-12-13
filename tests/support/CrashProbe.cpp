@@ -40,7 +40,6 @@ PLANA_TEST_NO_INLINE void CrashProbeThrow() {
 }  // namespace
 
 // The exception mode throws out of main on purpose.
-// NOLINTNEXTLINE(bugprone-exception-escape)
 int main(int Argc, char** Argv) {
     if (Argc != 3) {
         std::fputs("usage: plana_test_crash_probe <report directory> <mode>\n", stderr);

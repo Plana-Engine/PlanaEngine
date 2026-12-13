@@ -15,7 +15,6 @@
 #include "plana/agent/McpServerBridge.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/EntryPoint.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
@@ -360,11 +359,9 @@ i32 RunMain(i32 Argc, char** Argv, gameplay::IGameModule* GameModule, const runt
 #else
     constexpr bool BareRunOpensWindow = true;
 #endif
-    return core::RunEntryPoint("Cli", [&] {
-        const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
-        const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
-        return RunCli(ArgViews, GameModule, Project);
-    });
+    const std::vector<std::string> Args = launch::ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
+    return RunCli(ArgViews, GameModule, Project);
 }
 
 }  // namespace plana::cli

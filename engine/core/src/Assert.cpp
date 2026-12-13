@@ -37,48 +37,44 @@ AssertionAction ReportAssertionFailure(
     std::string_view Message,
     std::source_location Location
 ) noexcept {
-    try {
-        AssertionHandler CustomHandler;
-        {
-            auto& State = GetAssertionState();
-            std::scoped_lock Lock(State.Mutex);
-            CustomHandler = State.Handler;
-        }
+    AssertionHandler CustomHandler;
+    {
+        auto& State = GetAssertionState();
+        std::scoped_lock Lock(State.Mutex);
+        CustomHandler = State.Handler;
+    }
 
-        const AssertionInfo Info{
-            .Expression = Expression,
-            .Message = Message,
-            .Location = Location,
-        };
+    const AssertionInfo Info{
+        .Expression = Expression,
+        .Message = Message,
+        .Location = Location,
+    };
 
-        if (CustomHandler) {
-            return CustomHandler(Info);
-        }
+    if (CustomHandler) {
+        return CustomHandler(Info);
+    }
 
-        if (Message.empty()) {
-            LogFormatted(
-                LogLevel::Fatal,
-                LogCategory::Core,
-                Location,
-                "Assertion failed: ({}) at {}:{}",
-                Expression,
-                Location.file_name(),
-                Location.line()
-            );
-        } else {
-            LogFormatted(
-                LogLevel::Fatal,
-                LogCategory::Core,
-                Location,
-                "Assertion failed: ({}) - {} at {}:{}",
-                Expression,
-                Message,
-                Location.file_name(),
-                Location.line()
-            );
-        }
-    } catch (...) {
-        std::fputs("[FATAL][Assert] Exception while reporting assertion failure\n", stderr);
+    if (Message.empty()) {
+        LogFormatted(
+            LogLevel::Fatal,
+            LogCategory::Core,
+            Location,
+            "Assertion failed: ({}) at {}:{}",
+            Expression,
+            Location.file_name(),
+            Location.line()
+        );
+    } else {
+        LogFormatted(
+            LogLevel::Fatal,
+            LogCategory::Core,
+            Location,
+            "Assertion failed: ({}) - {} at {}:{}",
+            Expression,
+            Message,
+            Location.file_name(),
+            Location.line()
+        );
     }
     return AssertionAction::Abort;
 }

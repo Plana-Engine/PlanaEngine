@@ -34,11 +34,7 @@ thread_local RunningJobsContext RunningJobs{};
 }  // namespace
 
 JobSystem::~JobSystem() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][JobSystem] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 void JobSystem::Initialize(u32 RequestedWorkers) {
@@ -401,10 +397,9 @@ void JobSystem::ExecuteJob(JobItem& Job) {
         const u32 PreviousCounter = Counter ? Counter->Remaining.fetch_sub(1, std::memory_order_acq_rel) : 0u;
 
         if (PreviousCounter == 1 || HasIdleWaiters) {
-            try {
+            {
+                // Taken and released so a waiter between its check and its wait cannot miss the notify.
                 std::scoped_lock Lock(WakeMutex);
-            } catch (...) {
-                std::fputs("[ERROR][JobSystem] Failed to lock WakeMutex\n", stderr);
             }
             CompletionCondition.notify_all();
         }

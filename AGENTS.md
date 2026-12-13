@@ -158,9 +158,9 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Headless Builds** (`headless-builds`): Every subsystem compiles and passes tests with both `PLANA_HEADLESS_ONLY=ON` and `OFF`.
   **Checked:** CI builds and tests `headless-*` and `windows-*` presets.
-- **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s: a call that can fail for more than one reason returns `core::Result<T>` (a failure is made only with `core::Fail`), a lookup with one way to fail returns `bool`, `std::optional` or `nullptr`; `try` only wraps a call that throws by design; JSON is `core::Json`.
+- **No Exceptions** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` is built without C++ exceptions (test programs alone turn them on, for Catch2): a call that can fail for more than one reason returns `core::Result<T>` (a failure is made only with `core::Fail`), a lookup with one way to fail returns `bool`, `std::optional` or `nullptr`; a standard-library or third-party throw ends the process through the crash handler; JSON is `core::Json`.
   Details: ARCHITECTURE 3.1.
-  **Checked:** `cmake/CheckArchitecture.cmake` (`throw`/`try` allowlist, `OutError` parameters, nlohmann/json outside `engine/core/src`).
+  **Checked:** the compiler (`throw`/`try` do not compile), `cmake/CheckArchitecture.cmake` (`OutError` parameters, nlohmann/json outside `engine/core/src`).
 - **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final`; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`; change both in one commit; a new config file joins the audit).

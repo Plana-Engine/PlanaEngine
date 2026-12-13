@@ -812,11 +812,7 @@ GpuAssetCache::GpuAssetCache()
     : Impl(std::make_unique<ImplState>()) {}
 
 GpuAssetCache::~GpuAssetCache() {
-    try {
-        Shutdown();
-    } catch (...) {
-        std::fputs("[ERROR][GpuAssetCache] Exception during destructor Shutdown\n", stderr);
-    }
+    Shutdown();
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
