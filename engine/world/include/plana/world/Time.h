@@ -69,6 +69,9 @@ struct FrameTime {
     f64 InterpolationAlpha = 1.0;
     // RuntimeStats::SimTicksExecuted: the tick the world state this frame draws is from.
     u64 LatestTick = 0;
+    // A tick has moved game time since the scene was loaded (or the game paused it itself). False while a scene waits
+    // for its first Play, as DevTools opens and stops scenes: what only an editor shows (PlayerStarts) is drawn then.
+    bool SceneStarted = false;
 };
 
 }  // namespace plana::world
