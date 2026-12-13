@@ -9,7 +9,7 @@
       "components": {
         "CharacterMoveInput": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json",
+          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json",
           "override_clip_path": ""
         },
         "Animator": {
@@ -17,19 +17,19 @@
           "playback_speed": 1.0,
           "playing": true,
           "start_time_sec": 0.0,
-          "transition_half_life_sec": 0.1,
+          "transition_half_life_sec": 0.05,
           "upper_body_action": "",
           "upper_body_weight": 0.0
         },
         "CharacterController": {
           "enabled": true,
-          "face_before_accelerating": true,
-          "ground_acceleration_mps2": 3.0,
-          "ground_deceleration_mps2": 3.0,
-          "ground_turn_friction_per_sec": 3.0,
+          "face_before_accelerating": false,
+          "ground_acceleration_mps2": 12.0,
+          "ground_deceleration_mps2": 13.0,
+          "ground_turn_friction_per_sec": 0.0,
           "jump_takeoff_delay_sec": 0.13,
-          "turn_speed_deg_per_sec": 270.0,
-          "walk_speed_mps": 1.25
+          "turn_speed_deg_per_sec": 540.0,
+          "walk_speed_mps": 1.6
         },
         "CourseRunner": {
           "enabled": true
@@ -65,7 +65,7 @@
         },
         "LocomotionLean": {
           "body_fraction": 0.5,
-          "enabled": false,
+          "enabled": true,
           "lean_deg_per_mps2": 1.6,
           "lean_half_life_sec": 0.12,
           "max_lean_deg": 9.0,
@@ -81,7 +81,7 @@
           "skeleton_asset_path": "engine://models/ual_mannequin/skeleton"
         },
         "StrideWarping": {
-          "enabled": false,
+          "enabled": true,
           "max_stride_ratio": 1.5,
           "min_speed_mps": 0.3,
           "min_stride_ratio": 0.7
