@@ -288,7 +288,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
     core::Json Saved;
     std::string RecordingText;
     {
-        test::ThirdPersonSampleSession Session(false);
+        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
         agent::AgentDispatcher Dispatcher(Session.Engine);
         const ScopedReplayFile File(Session.Engine, "third_person_replay");
@@ -395,7 +395,7 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
 
     // A new engine replays the file to the same end state.
     {
-        test::ThirdPersonSampleSession Session(false);
+        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
         REQUIRE(Session.Initialized);
         agent::AgentDispatcher Dispatcher(Session.Engine);
         const ScopedReplayFile File(Session.Engine, "third_person_replay_copy");
@@ -411,9 +411,47 @@ TEST_CASE("Replay of a recorded Third Person Sample session ends in the recorded
     }
 }
 
+TEST_CASE("A scene opened paused plays like one opened running, and its replay matches", "[runtime][replay]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr u64 Frames = 40;
+    test::ThirdPersonSampleSession Running(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Running.Initialized);
+    PlayScript(Running.Engine, Frames);
+
+    test::ThirdPersonSampleSession Paused(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Paused.Initialized);
+    runtime::Runtime& Engine = Paused.Engine;
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(4) == 4u);
+    CHECK_FALSE(Engine.GetWorld().FindEntityByName("PlayerMannequin").IsValid());
+    Engine.SetSimulationPaused(false);
+    PlayScript(Engine, Frames);
+    // Not the state hash: paused ticks count, so the two sessions are at different tick numbers.
+    for (const char* const Name : {"PlayerMannequin", "PlayerCamera", "Crate1", "Crate2", "Crate3"}) {
+        INFO(Name);
+        const auto Place = [Name](const runtime::Runtime& Session) {
+            const world::World& World = Session.GetWorld();
+            return World.TryGet<world::TransformComponent>(World.FindEntityByName(Name));
+        };
+        const world::TransformComponent* const Expected = Place(Running.Engine);
+        const world::TransformComponent* const Actual = Place(Engine);
+        REQUIRE(Expected != nullptr);
+        REQUIRE(Actual != nullptr);
+        CHECK(Actual->Position.DistanceTo(Expected->Position) == 0.0);
+        CHECK(Actual->Rotation == Expected->Rotation);
+    }
+
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+    CHECK((*Recording)["tick_count"] == Frames);
+    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StepFrames(Frames) == Frames);
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+}
+
 TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(false);
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     const auto Distance = [&Engine] {
@@ -455,7 +493,7 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
 
 TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot play", "[runtime][replay]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(false);
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
 

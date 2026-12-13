@@ -156,7 +156,7 @@ public:
 }  // namespace
 
 TEST_CASE(
-    "A loaded scene joins this machine's player: AddOnPlayerJoined runs once, paused ticks too, again after a restart",
+    "A loaded scene joins this machine's player: AddOnPlayerJoined runs once, not while paused, again after a restart",
     "[gameplay][player][runtime]"
 ) {
     const test::ScopedConsoleSilence Silence;
@@ -174,14 +174,19 @@ TEST_CASE(
     CHECK_FALSE(World.Resolve(World.TryGet<gameplay::PlayerComponent>(Player)->Controlled).IsValid());
     CHECK(Module.ControlledOnJoin.empty());
 
-    // The joined system runs on the next tick even while paused, and only once.
+    // While paused the player waits; the joined system runs on the first tick that moves, and only once. A scene
+    // loaded meanwhile joins its player instead of the first one, not as well.
     Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    REQUIRE(Engine.LoadScene(PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"));
+    REQUIRE(Engine.StepFrame());
+    CHECK(Module.ControlledOnJoin.empty());
+    Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrame());
     REQUIRE(Module.ControlledOnJoin.size() == 1u);
     CHECK_FALSE(World.Resolve(Module.ControlledOnJoin[0]).IsValid());
     REQUIRE(Engine.StepFrame());
     CHECK(Module.ControlledOnJoin.size() == 1u);
-    Engine.SetSimulationPaused(false);
 
     // A restart (SceneLoadRequest) loads the scene again and the player joins again.
     World.SendRequest(gameplay::SceneLoadRequest{});

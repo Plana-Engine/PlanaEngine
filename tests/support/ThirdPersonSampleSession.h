@@ -29,6 +29,12 @@
 
 namespace plana::test {
 
+// Where a ThirdPersonSampleSession starts.
+enum class SampleSessionStart : u8 {
+    PlayerJoined,  // After the first tick: the player has its character (ThirdPersonSampleSession::Player).
+    BeforeFirstTick,  // Nothing simulated yet, for tests that count or record every tick; Player is not set.
+};
+
 class ThirdPersonSampleSession final {
 public:
     // FrameReadback reads every rendered frame back for a movie recorder (RuntimeConfig::EnableFrameReadback).
@@ -36,7 +42,8 @@ public:
         bool WithGraphics,
         u32 Width = 960,
         u32 Height = 540,
-        bool FrameReadback = false
+        bool FrameReadback = false,
+        SampleSessionStart Start = SampleSessionStart::PlayerJoined
     ) {
         PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
@@ -59,11 +66,16 @@ public:
         Config.EnableFrameReadback = FrameReadback;
         Initialized = Engine.Initialize(Config).has_value();
         if (Initialized) {
-            test::StepJoinTick(Engine);
+            if (Start == SampleSessionStart::PlayerJoined) {
+                test::StepJoinTick(Engine);
+                Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
+            }
             Dispatcher.emplace(Engine);
-            Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
         }
     }
+    // Without graphics, so no size or readback.
+    explicit ThirdPersonSampleSession(SampleSessionStart Start)
+        : ThirdPersonSampleSession(false, 960, 540, false, Start) {}
     ~ThirdPersonSampleSession() {
         Dispatcher.reset();
         Engine.Shutdown();
