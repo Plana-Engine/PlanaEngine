@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -39,52 +40,73 @@ static_assert(world::ReflectableMessage<KeyPickedUpMessage>);
 static_assert(!world::GameMessage<gameplay::InteractionMessage>);
 static_assert(!world::ReflectableRequest<KeyPickedUpMessage>);
 
-using PickUpWorld = gameplay::GameWorld<world::Reads<>, world::Writes<KeyPickedUpMessage>>;
-using ListenWorld = gameplay::GameWorld<world::Reads<KeyPickedUpMessage>, world::Writes<>>;
-
-// One system picks up a numbered key every tick; two others, which know nothing of the first, each hear every pickup.
-class KeyMessageGameModule final : public gameplay::IGameModule {
-public:
+// What the test reads back after the ticks: the next key's number and the keys each listener heard.
+struct KeyMessageLogResource {
+    static constexpr std::string_view ResourceName = "KeyMessageLog";
     u32 NextKeyNumber = 1;
     std::vector<u32> HeardBySound;
     std::vector<u32> HeardByUi;
 
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<KeyMessageLogResource>("KeyMessageLog", "Test game resource: keys picked up and heard.")
+                .Field("NextKeyNumber", &KeyMessageLogResource::NextKeyNumber)
+                .Field("HeardBySound", &KeyMessageLogResource::HeardBySound)
+                .Field("HeardByUi", &KeyMessageLogResource::HeardByUi)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using PickUpWorld = gameplay::GameWorld<world::Reads<>, world::Writes<KeyPickedUpMessage, KeyMessageLogResource>>;
+using ListenWorld = gameplay::GameWorld<world::Reads<KeyPickedUpMessage>, world::Writes<KeyMessageLogResource>>;
+
+void PickUpKey(PickUpWorld& World) {
+    World.WriteMessage(KeyPickedUpMessage{.KeyNumber = World.GetResource<KeyMessageLogResource>().NextKeyNumber++});
+}
+
+void HearKeyAsSound(ListenWorld& World) {
+    for (const KeyPickedUpMessage& Message : World.ReadMessages<KeyPickedUpMessage>()) {
+        World.GetResource<KeyMessageLogResource>().HeardBySound.push_back(Message.KeyNumber);
+    }
+}
+
+void HearKeyOnUi(ListenWorld& World) {
+    for (const KeyPickedUpMessage& Message : World.ReadMessages<KeyPickedUpMessage>()) {
+        World.GetResource<KeyMessageLogResource>().HeardByUi.push_back(Message.KeyNumber);
+    }
+}
+
+// One system picks up a numbered key every tick; two others, which know nothing of the first, each hear every pickup.
+class KeyMessageGameModule final : public gameplay::IGameModule {
+public:
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "key_message_game";
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
         Components.RegisterGameMessage<KeyPickedUpMessage>();
+        Components.RegisterGameResource<KeyMessageLogResource>();
     }
 
     core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         if (core::Result<void> Added = Systems.Add<PickUpWorld>(
                 {.Name = "key_message_game.pick_up", .Stage = world::SystemStage::PrePhysics},
-                [this](PickUpWorld& World) {
-                    World.WriteMessage(KeyPickedUpMessage{.KeyNumber = NextKeyNumber++});
-                }
+                PickUpKey
             );
             !Added) {
             return Added;
         }
         if (core::Result<void> Added = Systems.Add<ListenWorld>(
                 {.Name = "key_message_game.sound", .Stage = world::SystemStage::PostPhysics},
-                [this](ListenWorld& World) {
-                    for (const KeyPickedUpMessage& Message : World.ReadMessages<KeyPickedUpMessage>()) {
-                        HeardBySound.push_back(Message.KeyNumber);
-                    }
-                }
+                HearKeyAsSound
             );
             !Added) {
             return Added;
         }
         return Systems.Add<ListenWorld>(
             {.Name = "key_message_game.ui", .Stage = world::SystemStage::PostPhysics},
-            [this](ListenWorld& World) {
-                for (const KeyPickedUpMessage& Message : World.ReadMessages<KeyPickedUpMessage>()) {
-                    HeardByUi.push_back(Message.KeyNumber);
-                }
-            }
+            HearKeyOnUi
         );
     }
 };
@@ -105,14 +127,16 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     CHECK(BeforeAnyTick->Size() == 0u);
 
     REQUIRE(Engine.StepFrames(4) == 4);
-    const u32 Written = Module.NextKeyNumber - 1;
+    const auto* Log = std::as_const(Engine.GetWorld()).TryGetResource<KeyMessageLogResource>();
+    REQUIRE(Log != nullptr);
+    const u32 Written = Log->NextKeyNumber - 1;
     REQUIRE(Written >= 3u);
     std::vector<u32> Expected;
     for (u32 Number = 1; Number <= Written; ++Number) {
         Expected.push_back(Number);
     }
-    CHECK(Module.HeardBySound == Expected);
-    CHECK(Module.HeardByUi == Expected);
+    CHECK(Log->HeardBySound == Expected);
+    CHECK(Log->HeardByUi == Expected);
 
     // Between frames agents see the last tick's message as its reflected fields.
     const core::Result<core::Json> LastTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUp");

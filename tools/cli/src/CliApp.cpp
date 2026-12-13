@@ -152,7 +152,7 @@ i32 RunCli(
         }
     }
 
-    // Silence stdout logging when structured JSON/MCP owns stdout.
+    // Silence stdout logging when structured JSON/MCP owns stdout, before any subsystem starts and logs.
     const bool StructuredStdout = Parsed->PrintInspectJson || Parsed->RunMcpStdio || !BatchCommands.empty();
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
     if (StructuredStdout) {

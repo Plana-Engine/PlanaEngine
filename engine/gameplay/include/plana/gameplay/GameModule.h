@@ -149,6 +149,8 @@ struct EventSystemPlacement {
 //   void RecordFinishedRunners(GoalWorld& World);
 //   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
 //       RecordFinishedRunners);
+// A body is a function pointer, so a capturing lambda does not compile: a system keeps no state of its own or of the
+// module, and what a later tick reads back lives in a component or a game resource.
 // A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
 // the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
 // AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other
@@ -166,8 +168,8 @@ public:
     );
 
     template <typename GameWorldType>
-    [[nodiscard]] core::Result<void> Add(world::SystemPlacement Placement, std::function<void(GameWorldType&)> Run) {
-        return AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, std::move(Run));
+    [[nodiscard]] core::Result<void> Add(world::SystemPlacement Placement, void (*Run)(GameWorldType&)) {
+        return AddChecked<GameWorldType>(std::move(Placement), RunCondition{}, Run);
     }
 
     // Runs the system only on ticks the game spends in State.
@@ -176,12 +178,12 @@ public:
     [[nodiscard]] core::Result<void> AddInState(
         StateEnum State,
         world::SystemPlacement Placement,
-        std::function<void(GameWorldType&)> Run
+        void (*Run)(GameWorldType&)
     ) {
         return AddChecked<GameWorldType>(
             std::move(Placement),
             RunCondition{.When = RunWhen::InState, .State = GameStateName(State)},
-            std::move(Run)
+            Run
         );
     }
 
@@ -191,12 +193,12 @@ public:
     [[nodiscard]] core::Result<void> AddOnEnter(
         StateEnum State,
         EventSystemPlacement Placement,
-        std::function<void(GameWorldType&)> Run
+        void (*Run)(GameWorldType&)
     ) {
         return AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnEnter),
             RunCondition{.When = RunWhen::OnEnter, .State = GameStateName(State)},
-            std::move(Run)
+            Run
         );
     }
 
@@ -206,12 +208,12 @@ public:
     [[nodiscard]] core::Result<void> AddOnExit(
         StateEnum State,
         EventSystemPlacement Placement,
-        std::function<void(GameWorldType&)> Run
+        void (*Run)(GameWorldType&)
     ) {
         return AddChecked<GameWorldType>(
             ToStateTransition(std::move(Placement), RunWhen::OnExit),
             RunCondition{.When = RunWhen::OnExit, .State = GameStateName(State)},
-            std::move(Run)
+            Run
         );
     }
 
@@ -221,7 +223,7 @@ public:
     template <typename GameWorldType>
     [[nodiscard]] core::Result<void> AddOnPlayerJoined(
         EventSystemPlacement Placement,
-        std::function<void(GameWorldType&, PlayerComponent&)> Run
+        void (*Run)(GameWorldType&, PlayerComponent&)
     ) {
         static_assert(
             IsGameWorld<GameWorldType>,
@@ -244,10 +246,10 @@ public:
             GameWorldType::ReadAccess().With(world::SystemAccess::Of<JoinedPlayers>()),
             GameWorldType::WriteAccess(),
             GameWorldType::SendAccess(),
-            [Body = std::move(Run)](world::World& Target) {
+            [Run](world::World& Target) {
                 GameWorldType View(Target);
                 ForEachJoinedPlayer(Target, [&](PlayerComponent& Player) {
-                    Body(View, Player);
+                    Run(View, Player);
                 });
             }
         );
@@ -270,7 +272,7 @@ private:
     [[nodiscard]] core::Result<void> AddChecked(
         world::SystemPlacement Placement,
         RunCondition Condition,
-        std::function<void(GameWorldType&)> Run
+        void (*Run)(GameWorldType&)
     ) {
         static_assert(
             IsGameWorld<GameWorldType>,
@@ -288,9 +290,9 @@ private:
             GameWorldType::ReadAccess(),
             GameWorldType::WriteAccess(),
             GameWorldType::SendAccess(),
-            [Body = std::move(Run)](world::World& Target) {
+            [Run](world::World& Target) {
                 GameWorldType View(Target);
-                Body(View);
+                Run(View);
             }
         );
     }

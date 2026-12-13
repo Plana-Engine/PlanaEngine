@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
@@ -37,40 +38,56 @@ struct KeysCollectedResource {
     }
 };
 
+// What the later system saw, for the test to read back.
+struct KeysSeenResource {
+    static constexpr std::string_view ResourceName = "KeysSeen";
+    u32 LastSeenCount = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<KeysSeenResource>("KeysSeen", "Test game resource: the key count a later system saw.")
+                .Field("LastSeenCount", &KeysSeenResource::LastSeenCount)
+                .Build();
+        return Descriptor;
+    }
+};
+
 using CollectWorld = gameplay::GameWorld<world::Reads<>, world::Writes<KeysCollectedResource>>;
-using ObserveWorld = gameplay::GameWorld<world::Reads<KeysCollectedResource>, world::Writes<>>;
+using ObserveWorld = gameplay::GameWorld<world::Reads<KeysCollectedResource>, world::Writes<KeysSeenResource>>;
+
+void CollectKey(CollectWorld& World) {
+    KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
+    ++Keys.Count;
+    Keys.AllFound = Keys.Count >= 3u;
+}
+
+void ObserveKeys(ObserveWorld& World) {
+    World.GetResource<KeysSeenResource>().LastSeenCount = World.GetResource<KeysCollectedResource>().Count;
+}
 
 // Counts one key per tick and lets a later system read the count.
 class KeyGameModule final : public gameplay::IGameModule {
 public:
-    u32 LastSeenCount = 0;
-
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "key_game";
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
         Components.RegisterGameResource<KeysCollectedResource>();
+        Components.RegisterGameResource<KeysSeenResource>();
     }
 
     core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         if (core::Result<void> Added = Systems.Add<CollectWorld>(
                 {.Name = "key_game.collect", .Stage = world::SystemStage::PrePhysics},
-                [](CollectWorld& World) {
-                    KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
-                    ++Keys.Count;
-                    Keys.AllFound = Keys.Count >= 3u;
-                }
+                CollectKey
             );
             !Added) {
             return Added;
         }
         return Systems.Add<ObserveWorld>(
             {.Name = "key_game.observe", .Stage = world::SystemStage::PostPhysics, .After = {"key_game.collect"}},
-            [this](ObserveWorld& World) {
-                const KeysCollectedResource& Keys = World.GetResource<KeysCollectedResource>();
-                LastSeenCount = Keys.Count;
-            }
+            ObserveKeys
         );
     }
 };
@@ -119,7 +136,9 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     // One key per simulated tick, and the reader runs after the writer within each tick.
     CHECK(Keys->Count >= 3u);
     CHECK(Keys->AllFound);
-    CHECK(Module.LastSeenCount == Keys->Count);
+    const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeysSeenResource>();
+    REQUIRE(Seen != nullptr);
+    CHECK(Seen->LastSeenCount == Keys->Count);
     // Nothing but the resource changes in an empty scene, so the hash moving means it is hashed.
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
@@ -152,26 +171,44 @@ struct KeyBalanceTuning {
     }
 };
 
-using BalanceWorld = gameplay::GameWorld<world::Reads<KeyBalanceTuning>, world::Writes<>>;
+// The balance value the game's system last read, for the test to read back.
+struct KeyBalanceSeenResource {
+    static constexpr std::string_view ResourceName = "KeyBalanceSeen";
+    u32 SeenKeysToWin = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<KeyBalanceSeenResource>(
+                "KeyBalanceSeen",
+                "Test game resource: the balance a system read."
+            )
+                .Field("SeenKeysToWin", &KeyBalanceSeenResource::SeenKeysToWin)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using BalanceWorld = gameplay::GameWorld<world::Reads<KeyBalanceTuning>, world::Writes<KeyBalanceSeenResource>>;
+
+void ReadKeyBalance(BalanceWorld& World) {
+    World.GetResource<KeyBalanceSeenResource>().SeenKeysToWin = World.GetResource<KeyBalanceTuning>().KeysToWin;
+}
 
 class KeyBalanceGameModule final : public gameplay::IGameModule {
 public:
-    u32 SeenKeysToWin = 0;
-
     [[nodiscard]] std::string_view GetName() const noexcept override {
         return "key_balance_game";
     }
 
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
         Components.RegisterTuning<KeyBalanceTuning>();
+        Components.RegisterGameResource<KeyBalanceSeenResource>();
     }
 
     core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         return Systems.Add<BalanceWorld>(
             {.Name = "key_balance_game.read_balance", .Stage = world::SystemStage::PrePhysics},
-            [this](BalanceWorld& World) {
-                SeenKeysToWin = World.GetResource<KeyBalanceTuning>().KeysToWin;
-            }
+            ReadKeyBalance
         );
     }
 };
@@ -199,11 +236,13 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     CHECK(world::TuningConfigPath(*Domain) == "game://config/key_balance.json");
     CHECK(Engine.GetWorld().GetTuning<KeyBalanceTuning>().KeysToWin == 5u);
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Module.SeenKeysToWin == 5u);
+    const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<KeyBalanceSeenResource>();
+    REQUIRE(Seen != nullptr);
+    CHECK(Seen->SeenKeysToWin == 5u);
 
     REQUIRE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 7}}));
     CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Module.SeenKeysToWin == 7u);
+    CHECK(Seen->SeenKeysToWin == 7u);
     Engine.Shutdown();
 }

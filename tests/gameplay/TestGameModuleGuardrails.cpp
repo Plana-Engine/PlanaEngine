@@ -1,8 +1,8 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "PlayerInputGameModule.h"
@@ -10,6 +10,7 @@
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Reflection.h"
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
@@ -26,6 +27,44 @@ using plana::operator""_id;
 // Game rules belong to game modules: an engine Runtime without one never runs game logic, and a game's own
 // input contexts decide what the character reads.
 
+namespace {
+
+// The actions of the "Dialogue" context the custom input game saw, for the test to read back.
+struct DialogueActionsSeenResource {
+    static constexpr std::string_view ResourceName = "DialogueActionsSeen";
+    bool SawInventoryKeyPressed = false;
+    bool SawChoice1KeyDown = false;
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<DialogueActionsSeenResource>(
+                "DialogueActionsSeen",
+                "Test game resource: the dialogue actions a game system saw."
+            )
+                .Field("SawInventoryKeyPressed", &DialogueActionsSeenResource::SawInventoryKeyPressed)
+                .Field("SawChoice1KeyDown", &DialogueActionsSeenResource::SawChoice1KeyDown)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using DialogueActionsWorld = plana::gameplay::GameWorld<
+    plana::world::Reads<plana::gameplay::PlayerInputs, plana::gameplay::PlayerComponent>,
+    plana::world::Writes<DialogueActionsSeenResource>>;
+
+void ReadDialogueActions(DialogueActionsWorld& World) {
+    DialogueActionsSeenResource& Seen = World.GetResource<DialogueActionsSeenResource>();
+    World.Each<plana::gameplay::PlayerComponent>([&](plana::world::EntityId,
+                                                     const plana::gameplay::PlayerComponent& Player) {
+        const plana::platform::ResolvedInputActions& Input =
+            World.GetResource<plana::gameplay::PlayerInputs>().ForPlayer(Player);
+        Seen.SawInventoryKeyPressed = Seen.SawInventoryKeyPressed || Input.WasActionPressed("inventory"_id);
+        Seen.SawChoice1KeyDown = Seen.SawChoice1KeyDown || Input.IsActionDown("choice_1"_id);
+    });
+}
+
+}  // namespace
+
 TEST_CASE(
     "A game input context without move keys stops the character, raw KeyCode AgentDispatcher injection, and VFS "
     "ListFiles",
@@ -38,11 +77,12 @@ TEST_CASE(
 
     class CustomInputGameModule final : public gameplay::IGameModule {
     public:
-        bool SawInventoryKeyPressed = false;
-        bool SawChoice1KeyDown = false;
-
         [[nodiscard]] std::string_view GetName() const noexcept override {
             return "custom_input_module";
+        }
+
+        void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+            Components.RegisterGameResource<DialogueActionsSeenResource>();
         }
 
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
@@ -60,16 +100,7 @@ TEST_CASE(
             world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = world::SystemStage::Input;
-            using InputOnlyWorld =
-                gameplay::GameWorld<world::Reads<gameplay::PlayerInputs, gameplay::PlayerComponent>, world::Writes<>>;
-            return Systems.Add<InputOnlyWorld>(std::move(Description), [this](InputOnlyWorld& World) {
-                World.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
-                    const platform::ResolvedInputActions& Input =
-                        World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player);
-                    SawInventoryKeyPressed = SawInventoryKeyPressed || Input.WasActionPressed("inventory"_id);
-                    SawChoice1KeyDown = SawChoice1KeyDown || Input.IsActionDown("choice_1"_id);
-                });
-            });
+            return Systems.Add<DialogueActionsWorld>(std::move(Description), ReadDialogueActions);
         }
     };
 
@@ -116,8 +147,10 @@ TEST_CASE(
     CHECK(MoveIntent->MoveInput.x == 0.0f);
     CHECK(MoveIntent->MoveInput.y == 0.0f);
     CHECK(MoveIntent->MoveSpeedMps == physics::CharacterMoveInputComponent{}.MoveSpeedMps);
-    CHECK(Module.SawInventoryKeyPressed);
-    CHECK(Module.SawChoice1KeyDown);
+    const auto* Seen = std::as_const(Engine.GetWorld()).TryGetResource<DialogueActionsSeenResource>();
+    REQUIRE(Seen != nullptr);
+    CHECK(Seen->SawInventoryKeyPressed);
+    CHECK(Seen->SawChoice1KeyDown);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -312,10 +345,8 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     REQUIRE_FALSE(PerFrame);
     CHECK(PerFrame.error().Code == core::ErrorCode::InvalidData);
     CHECK(PerFrame.error().Message.find("per-frame stage") != std::string::npos);
-    const core::Result<void> NoRun = Registrar.Add<PlayerOnlyWorld>(
-        {.Name = "stage_game.empty", .Stage = world::SystemStage::Animation},
-        std::function<void(PlayerOnlyWorld&)>{}
-    );
+    const core::Result<void> NoRun =
+        Registrar.Add<PlayerOnlyWorld>({.Name = "stage_game.empty", .Stage = world::SystemStage::Animation}, nullptr);
     REQUIRE_FALSE(NoRun);
     CHECK(NoRun.error().Message == "game system 'stage_game.empty' has no Run function");
     CHECK(
