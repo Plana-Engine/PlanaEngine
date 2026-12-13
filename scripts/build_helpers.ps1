@@ -20,6 +20,23 @@ function Enter-VsDevShellIfNeeded {
     & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 }
 
+# Removes the CMake cache of $BuildDirectory when the C++ compiler it names no longer exists, so the next configure finds the
+# installed one; returns that compiler path, or $null when nothing was removed. A Visual Studio update replaces the
+# toolset folder (VC\Tools\MSVC\<version>), and CMake never looks for the compiler again once it is cached.
+function Remove-StaleCompilerCache {
+    param([Parameter(Mandatory = $true)][string]$BuildDirectory)
+    $Cache = Join-Path $BuildDirectory "CMakeCache.txt"
+    if (-not (Test-Path -LiteralPath $Cache)) { return $null }
+    $Entry = Select-String -LiteralPath $Cache -Pattern '^CMAKE_CXX_COMPILER:[A-Z]+=(.+)$' | Select-Object -First 1
+    if ($null -eq $Entry) { return $null }
+    $Compiler = $Entry.Matches[0].Groups[1].Value
+    if (-not [IO.Path]::IsPathRooted($Compiler) -or (Test-Path -LiteralPath $Compiler)) { return $null }
+    Remove-Item -LiteralPath $Cache -Force
+    $CMakeFiles = Join-Path $BuildDirectory "CMakeFiles"
+    if (Test-Path -LiteralPath $CMakeFiles) { Remove-Item -LiteralPath $CMakeFiles -Recurse -Force }
+    return $Compiler
+}
+
 # Newest file the executables are built from (C++/Slang sources, CMake files, vcpkg manifest, game
 # descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable older
 # than this was built before the pulled changes; running it anyway runs old code against new content.
