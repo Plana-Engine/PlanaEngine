@@ -6,6 +6,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/world/World.h"
 
@@ -82,7 +83,7 @@ core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
     Use.Name = "horror_sample.use_doors";
     Use.Stage = world::SystemStage::PostPhysics;
     Use.After = {"gameplay.interaction"};
-    return Systems.Add<UseDoorsWorld>(std::move(Use), UseDoors);
+    return Systems.AddInState<UseDoorsWorld>(HorrorState::Playing, std::move(Use), UseDoors);
 }
 
 }  // namespace plana::games::horror_sample

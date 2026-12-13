@@ -37,7 +37,8 @@ struct KeyRingComponent {
 // Puts Key on Ring; a key already there is not added twice.
 void AddKey(KeyRingComponent& Ring, core::StringId Key);
 
-// Registers the key components and the horror_sample.pick_up_keys system (PostPhysics, after gameplay.interaction).
+// Registers the key components and the horror_sample.pick_up_keys system (PostPhysics, after gameplay.interaction,
+// while Playing).
 void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems);
 

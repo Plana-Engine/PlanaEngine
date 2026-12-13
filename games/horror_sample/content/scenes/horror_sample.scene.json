@@ -931,14 +931,14 @@
       }
     },
     {
-      "name": "AccessCardItem",
-      "uuid": "f8d80c81-ee8a-5cac-bd8c-7070796973b8",
+      "name": "ManagerMemoItem",
+      "uuid": "cbcec18d-8554-50ea-9431-05bc1119b028",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/horror_sample/access_card.prefab.json"
+          "path": "game://prefabs/horror_sample/manager_memo.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 0.8, -8.0],
+          "position": [-13.8, 0.8, -8.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.0, 1.0, 1.0]
         }
@@ -959,6 +959,20 @@
       }
     },
     {
+      "name": "FrontDeskMemoItem",
+      "uuid": "fc2ee399-74e1-54d3-8ea7-cd55f93b4dc9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/front_desk_memo.prefab.json"
+        },
+        "Transform": {
+          "position": [3.0, 0.8, 8.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
       "name": "KitchenWorktop",
       "uuid": "e320f3ee-2526-5441-a7ae-da5fca376261",
       "components": {
@@ -969,6 +983,34 @@
           "position": [-16.8, 0.4, -3.0],
           "rotation": [1.0, 0.0, 0.0, 0.0],
           "scale": [1.4, 0.8, 0.7]
+        }
+      }
+    },
+    {
+      "name": "KitchenMemoItem",
+      "uuid": "ea6c2ade-c8c4-5435-ac34-f6efe01446e9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/kitchen_memo.prefab.json"
+        },
+        "Transform": {
+          "position": [-16.8, 0.8, -3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "OfficeDrawer",
+      "uuid": "1acf7664-e116-527b-b289-ea70416a6f4b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/office_drawer.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.55, 0.7, -8.0],
+          "rotation": [0.70710677, 0.0, -0.70710677, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
