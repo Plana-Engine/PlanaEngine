@@ -1,0 +1,37 @@
+# Horror Sample
+
+Stage 3 공포 샘플입니다.
+불 꺼진 호텔 1층을 1인칭으로 돌아다니며 손전등으로 앞을 비추고, 열쇠를 찾아 잠긴 문을 열어 하역장 출구로 나갑니다.
+M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이고(ROADMAP Stage 3), 지금은 뼈대 단계입니다.
+실행기에서 `[1] 씬 열기` > `horror_sample`을 고르면 `plana_horror_sample.exe`로 열립니다.
+
+## 조작법
+
+| 입력 | 동작 |
+| --- | --- |
+| 화면 클릭 | 마우스 잠금 (커서가 사라지고 마우스로 시점 회전) |
+| 마우스 이동 (또는 우스틱) | 시점 회전 |
+| `W` / `A` / `S` / `D` (또는 좌스틱) | 이동 (걷기 2 m/s) |
+| `Left Shift` | 달리기 (4.5 m/s) |
+| `E` / `F` (또는 패드 서쪽 버튼) | 바라보는 문 열기·닫기, 열쇠 줍기 |
+
+## 호텔 1층
+
+- 36 × 20 m, 천장 높이 3 m, 방 11개가 폭 2 m 순환 복도에 문 하나씩으로 붙어 있습니다.
+- 북쪽: 사무실(잠김), 라운지, 경비실.
+  남쪽: 101호, 로비(시작 위치), 102호.
+  서쪽: 주방(잠김).
+  동쪽: 세탁실.
+  가운데: 식당, 바, 린넨실.
+- 열쇠 순서: 바 카운터의 사무실 열쇠 → 사무실 책상의 출입 카드 → 주방 → 주방 뒷문으로 하역장.
+- 빛은 카메라에 붙은 손전등과 복도 모퉁이·로비의 희미한 비상등뿐이고, 하역장만 달빛을 받습니다.
+
+## 구성
+
+- 레벨은 `scripts/generate_horror_sample_level.py`가 만듭니다: 방·문 배치를 바꾸려면 스크립트를 고치고 다시 실행합니다.
+  씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`games/horror_sample/content/prefabs/horror_sample/`)의 배치만 담습니다.
+- 기능마다 파일 하나와 등록 함수가 있고, `HorrorSampleModule`은 그것을 나열만 합니다.
+  - `Players`: 참가한 플레이어에게 `horror_character` 프리팹(보이지 않는 캡슐, `Interactor`, `KeyRing`)을 `PlayerStart`에 만들어 주고, 손전등이 달린 장면 카메라를 그 캐릭터에 태웁니다.
+  - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라집니다.
+  - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
+- 열쇠 맞음·문 열림 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 입력만으로 문을 열고 열쇠를 줍는 흐름을 확인합니다.

@@ -74,6 +74,7 @@ target_link_libraries(plana_tests_objects
         plana::cli_lib
         plana::games::third_person_sample
         plana::games::first_person_sample
+        plana::games::horror_sample
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<NOT:$<BOOL:${PLANA_HEADLESS_ONLY}>>:plana::devtools>
 )

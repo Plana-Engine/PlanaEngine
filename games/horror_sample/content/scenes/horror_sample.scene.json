@@ -1,0 +1,1046 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "horror_sample",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Night",
+      "uuid": "96d7e7b9-4526-54a2-853b-eb17b1a8aee5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/night.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "uuid": "1047844b-b3cd-5cc9-a83c-a7dc1a736dc2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/floor.prefab.json"
+        },
+        "Transform": {
+          "position": [-2.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [40.0, 1.0, 20.0]
+        }
+      }
+    },
+    {
+      "name": "Ceiling",
+      "uuid": "6a5c2903-d7ef-54c0-8fd9-634a8bce7834",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/ceiling.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 3.1, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [36.2, 0.2, 20.2]
+        }
+      }
+    },
+    {
+      "name": "PlayerCamera",
+      "uuid": "9a0d722c-f3b8-5064-816d-85b458e19933",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/player_camera.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.6, 9.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Flashlight",
+      "uuid": "69aae845-9594-5263-89ec-7b66d60c755a",
+      "components": {
+        "ChildOf": {
+          "parent": "9a0d722c-f3b8-5064-816d-85b458e19933"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/flashlight.prefab.json"
+        },
+        "Transform": {
+          "position": [0.18, -0.12, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "PlayerStart",
+      "uuid": "041b9567-0585-5b61-bcb3-7adaac7a0f23",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/player_start.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 9.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Wall00_0",
+      "uuid": "05cf6f4c-9607-52b1-8a08-42394b1aeb3b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, -10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [36.2, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall01_0",
+      "uuid": "27b56c78-4af5-5cda-9c14-e8d8ce7bad73",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 10.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [36.2, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall02_0",
+      "uuid": "7f1c62e7-b770-532a-850e-6e0d9a2e507c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-18.0, 1.5, -3.825],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 12.55]
+        }
+      }
+    },
+    {
+      "name": "Wall02_1",
+      "uuid": "2d7fad95-3ebd-56bc-baa7-28ce2110ed6b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-18.0, 2.55, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 0.9, 1.1]
+        }
+      }
+    },
+    {
+      "name": "Wall02_2",
+      "uuid": "d6866951-12b0-597b-b462-6a2f37f82030",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-18.0, 1.5, 6.825],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 6.55]
+        }
+      }
+    },
+    {
+      "name": "Wall03_0",
+      "uuid": "df2d609b-4804-5694-9d58-f0930e8df3e7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [18.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 20.2]
+        }
+      }
+    },
+    {
+      "name": "Wall04_0",
+      "uuid": "89b86fca-7b55-5369-adfb-fb58d5964bbb",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-20.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [4.2, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall05_0",
+      "uuid": "83f52766-bf0f-5e39-b440-b86710540745",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-20.0, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [4.2, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall06_0",
+      "uuid": "a33bbe42-78bf-5203-b88c-210676fe5f95",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-22.0, 1.5, 3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 6.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_0",
+      "uuid": "3ea8c141-1205-5c29-8fe6-c55270293864",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.825, 1.5, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_1",
+      "uuid": "2468d9f3-c588-5abd-83b7-a2e369dc9bf2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-9.0, 2.55, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_2",
+      "uuid": "db5aba65-071a-5653-99d0-b58de65a482c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.5, 1.5, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [7.9, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_3",
+      "uuid": "2c6120e2-70c7-596c-bb1e-de8c6ce24591",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.55, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_4",
+      "uuid": "08690241-523a-5376-96c8-38ee382cda04",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.5, 1.5, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [7.9, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_5",
+      "uuid": "7bdc90fa-a1ba-505c-a034-7ed983f4b71d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [9.0, 2.55, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall07_6",
+      "uuid": "cc4fad3a-47d4-59d2-bf03-0e5ecf1220d0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [13.825, 1.5, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_0",
+      "uuid": "0e169816-a744-5b3f-8995-dc17d003ece8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.825, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_1",
+      "uuid": "6e2a62c0-a501-5c98-a511-b6ec99cd3b9d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-9.0, 2.55, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_2",
+      "uuid": "d4eee0cb-5359-53b1-baf3-d9a45780e316",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.5, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [7.9, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_3",
+      "uuid": "d6fe7f60-14c1-5f81-b0e1-f80bbb93595c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.55, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_4",
+      "uuid": "7add7bcc-cf52-5c78-bff7-af8d86025778",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.5, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [7.9, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_5",
+      "uuid": "bd06a7e8-dd32-56f6-b0a8-623a2e8bbf83",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [9.0, 2.55, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall08_6",
+      "uuid": "b6f9c995-e988-5297-8941-edc7bf5e6faf",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [13.825, 1.5, 6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall09_0",
+      "uuid": "ca9e6ecb-3bc3-504a-a997-658d976994e3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 1.5, -3.325],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 5.55]
+        }
+      }
+    },
+    {
+      "name": "Wall09_1",
+      "uuid": "5c63a9e6-5dd5-57bd-8cc9-40c43a149642",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 2.55, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 0.9, 1.1]
+        }
+      }
+    },
+    {
+      "name": "Wall09_2",
+      "uuid": "2b77088e-2881-5f67-be22-2f38bf76fe7a",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 1.5, 3.325],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 5.55]
+        }
+      }
+    },
+    {
+      "name": "Wall10_0",
+      "uuid": "021585a4-779d-57ab-901b-ce6a325f37c9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [14.0, 1.5, -3.325],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 5.55]
+        }
+      }
+    },
+    {
+      "name": "Wall10_1",
+      "uuid": "a6c0fae6-0058-5060-9772-87ef3c1daf4f",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [14.0, 2.55, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 0.9, 1.1]
+        }
+      }
+    },
+    {
+      "name": "Wall10_2",
+      "uuid": "5a69218a-8e0b-55e3-8a1e-9768fc67c33e",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [14.0, 1.5, 3.325],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 5.55]
+        }
+      }
+    },
+    {
+      "name": "Wall11_0",
+      "uuid": "ae5a1879-03e3-5866-ac06-9a3146a033f7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 1.5, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 4.2]
+        }
+      }
+    },
+    {
+      "name": "Wall12_0",
+      "uuid": "440de789-2a8e-51cf-b627-4f6a0d56b0f4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [6.0, 1.5, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 4.2]
+        }
+      }
+    },
+    {
+      "name": "Wall13_0",
+      "uuid": "438e5549-36b9-5c09-984f-91e00e7bf8f1",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.0, 1.5, 8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 4.2]
+        }
+      }
+    },
+    {
+      "name": "Wall14_0",
+      "uuid": "20cf25ea-06b7-5186-96e1-1fcb8b9d30fc",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [6.0, 1.5, 8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 4.2]
+        }
+      }
+    },
+    {
+      "name": "Wall15_0",
+      "uuid": "030c9b74-54df-5e3e-bfaa-80218fe95370",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-6.325, 1.5, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [11.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall15_1",
+      "uuid": "f085d842-b5a9-52f0-97bb-cdb3a94c24f4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 2.55, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall15_2",
+      "uuid": "b209aa53-ea05-5300-817e-375cdbdc3515",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [6.325, 1.5, -4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [11.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall16_0",
+      "uuid": "8e3fafc4-609e-5c2f-bf3b-e2997a261faf",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-10.325, 1.5, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall16_1",
+      "uuid": "819f3f7b-84ef-5e77-abf8-bd79cc990403",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-8.0, 2.55, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall16_2",
+      "uuid": "73a3651a-c71f-5cde-8236-955e3f6c6379",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [14.9, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall16_3",
+      "uuid": "89c8408c-4768-5105-89bf-7daf6177c87b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [8.0, 2.55, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.9, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall16_4",
+      "uuid": "3e7808f1-fd23-5486-a9c4-8e3f2bddf113",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [10.325, 1.5, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [3.55, 3.0, 0.2]
+        }
+      }
+    },
+    {
+      "name": "Wall17_0",
+      "uuid": "f117d95d-e130-5152-95e3-ebe3aa3f0c59",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-12.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 8.2]
+        }
+      }
+    },
+    {
+      "name": "Wall18_0",
+      "uuid": "33910735-d15e-51f7-a8fc-c9f182a08843",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [12.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 8.2]
+        }
+      }
+    },
+    {
+      "name": "Wall19_0",
+      "uuid": "24b9a9a0-a110-5b01-8c65-bb36f3ac79b8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 8.2]
+        }
+      }
+    },
+    {
+      "name": "Wall20_0",
+      "uuid": "7f0db2ea-bcce-50f0-8295-81bd5c3f857e",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wall.prefab.json"
+        },
+        "Transform": {
+          "position": [4.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.2, 3.0, 8.2]
+        }
+      }
+    },
+    {
+      "name": "OfficeDoor",
+      "uuid": "9415d1f9-f807-596b-b96a-962ebb082b9c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/office_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-9.5, 0.0, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LoungeDoor",
+      "uuid": "4dae1b3d-9211-5982-9ba9-2f8e51c5489b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-0.5, 0.0, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "SecurityRoomDoor",
+      "uuid": "2b9b0375-53a5-5101-848b-cceb47b34f84",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [8.5, 0.0, -6.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "GuestRoom101Door",
+      "uuid": "075e746e-08d1-5758-88d4-4e279214c685",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-8.5, 0.0, 6.0],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LobbyDoor",
+      "uuid": "1c2ad288-1be1-5a57-8c5c-8e6f379dd3bd",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [0.5, 0.0, 6.0],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "GuestRoom102Door",
+      "uuid": "12403ef0-db17-547b-8287-54e59be4d1f4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [9.5, 0.0, 6.0],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "KitchenDoor",
+      "uuid": "ffbfb412-d82a-5e08-bb2f-036eaea876d5",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/kitchen_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 0.0, 0.5],
+          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LaundryDoor",
+      "uuid": "bf141990-fc30-5f01-9c00-5833bd2a1d90",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [14.0, 0.0, -0.5],
+          "rotation": [0.70710677, 0.0, -0.70710677, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "DiningRoomDoor",
+      "uuid": "c8b6973a-de5e-51c7-b332-827008fe0295",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-8.5, 0.0, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "BarDoor",
+      "uuid": "07ef63a1-2bc1-55b3-8014-1790e1fc444d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [0.5, 0.0, -4.0],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LinenRoomDoor",
+      "uuid": "3be6cf63-3104-5fa4-a678-2403f7527ec0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [7.5, 0.0, 4.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LoadingDockDoor",
+      "uuid": "db34e907-91c7-56c4-b869-8a4e9af9b772",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/door.prefab.json"
+        },
+        "Transform": {
+          "position": [-18.0, 0.0, 3.5],
+          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "BarCounter",
+      "uuid": "596d3455-040c-532b-a85c-8c125da661c4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/table.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.4, -1.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.8, 0.7]
+        }
+      }
+    },
+    {
+      "name": "OfficeKeyItem",
+      "uuid": "75e82693-4ee4-5a63-a736-02e86347b026",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/office_key.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 0.8, -1.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "OfficeDesk",
+      "uuid": "8bd72746-4eb7-5fa5-b115-acda76043a42",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/table.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 0.4, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.8, 0.7]
+        }
+      }
+    },
+    {
+      "name": "AccessCardItem",
+      "uuid": "f8d80c81-ee8a-5cac-bd8c-7070796973b8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/access_card.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.0, 0.8, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LobbyDesk",
+      "uuid": "26c4b289-ad49-5024-9491-f8b7a4629fb3",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/table.prefab.json"
+        },
+        "Transform": {
+          "position": [3.0, 0.4, 8.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.8, 0.7]
+        }
+      }
+    },
+    {
+      "name": "KitchenWorktop",
+      "uuid": "e320f3ee-2526-5441-a7ae-da5fca376261",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/table.prefab.json"
+        },
+        "Transform": {
+          "position": [-16.8, 0.4, -3.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.4, 0.8, 0.7]
+        }
+      }
+    },
+    {
+      "name": "EmergencyLightNorthWest",
+      "uuid": "f21d8d28-f394-5d3c-ad84-29e9debe02f9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.0, 2.7, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "EmergencyLightNorthEast",
+      "uuid": "7ad2cf89-1995-5477-a195-ba6bde7f623c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 2.7, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "EmergencyLightSouthWest",
+      "uuid": "d3367f72-5d74-5c6d-be0f-abac1ce6d5e6",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.0, 2.7, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "EmergencyLightSouthEast",
+      "uuid": "f824170b-cc36-50c9-9759-383fea99f70b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 2.7, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "EmergencyLightLobby",
+      "uuid": "dcba7cb6-3505-530d-add7-861433a1007d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
+        },
+        "Transform": {
+          "position": [-4.0, 2.7, 9.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    }
+  ]
+}
