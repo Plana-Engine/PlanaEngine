@@ -8,7 +8,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/ai/NavMesh.h"
+#include "plana/ai/NavigationMesh.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Math.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -61,7 +61,7 @@ TEST_CASE(
             std::abs(Corner.z) <= 5.001f;
     }));
 
-    plana::core::Result<ai::NavMesh> Mesh = ai::NavMesh::Build(Triangles, {});
+    plana::core::Result<ai::NavigationMesh> Mesh = ai::NavigationMesh::Build(Triangles, {});
     REQUIRE(Mesh.has_value());
     // The path goes through the door's gap: the door is not part of the mesh.
     const std::vector<core::Vec3> Path = Mesh->FindPath({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, -3.0f});

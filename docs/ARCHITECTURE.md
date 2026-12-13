@@ -273,7 +273,7 @@ flowchart TD
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
-  `ai::NavMesh`는 월드 좌표 삼각형에서 Recast로 만들고 Detour로 경로를 묻습니다(PIMPL); 레벨 삼각형은 `physics::PhysicsWorld::CollectStaticTriangles`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, 문처럼 움직이는 몸체는 메시에 들어가지 않습니다.
+  `ai::NavigationMesh`는 월드 좌표 삼각형에서 Recast로 만들고 Detour로 경로를 묻습니다(PIMPL); 레벨 삼각형은 `physics::PhysicsWorld::CollectStaticTriangles`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, 문처럼 움직이는 몸체는 메시에 들어가지 않습니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.

@@ -1,4 +1,4 @@
-#include "plana/ai/NavMesh.h"
+#include "plana/ai/NavigationMesh.h"
 
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
@@ -57,7 +57,7 @@ core::Vec3 FromArray(const f32* Value) {
 // The polygon mesh of the walkable surfaces among the triangles (Recast's solo mesh steps).
 core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     std::span<const core::Vec3> Triangles,
-    const NavMeshConfig& Config
+    const NavigationMeshConfig& Config
 ) {
     const auto VertexCount = static_cast<i32>(Triangles.size());
     const i32 TriangleCount = VertexCount / 3;
@@ -152,8 +152,8 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
 
 }  // namespace
 
-struct NavMesh::Impl {
-    NavMeshConfig Config;
+struct NavigationMesh::Impl {
+    NavigationMeshConfig Config;
     DetourMeshPointer Mesh;
     DetourQueryPointer Query;
     dtQueryFilter Filter;
@@ -179,14 +179,17 @@ struct NavMesh::Impl {
     }
 };
 
-NavMesh::NavMesh(std::unique_ptr<Impl> InSelf)
+NavigationMesh::NavigationMesh(std::unique_ptr<Impl> InSelf)
     : Self(std::move(InSelf)) {}
 
-NavMesh::NavMesh(NavMesh&& Other) noexcept = default;
-NavMesh& NavMesh::operator=(NavMesh&& Other) noexcept = default;
-NavMesh::~NavMesh() = default;
+NavigationMesh::NavigationMesh(NavigationMesh&& Other) noexcept = default;
+NavigationMesh& NavigationMesh::operator=(NavigationMesh&& Other) noexcept = default;
+NavigationMesh::~NavigationMesh() = default;
 
-core::Result<NavMesh> NavMesh::Build(std::span<const core::Vec3> Triangles, const NavMeshConfig& Config) {
+core::Result<NavigationMesh> NavigationMesh::Build(
+    std::span<const core::Vec3> Triangles,
+    const NavigationMeshConfig& Config
+) {
     if (Triangles.size() < 3 || Triangles.size() % 3 != 0) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -242,10 +245,10 @@ core::Result<NavMesh> NavMesh::Build(std::span<const core::Vec3> Triangles, cons
     if (dtStatusFailed(Self->Query->init(Self->Mesh.get(), MaxQueryNodes))) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: the Detour query could not be made");
     }
-    return NavMesh(std::move(Self));
+    return NavigationMesh(std::move(Self));
 }
 
-std::vector<core::Vec3> NavMesh::FindPath(const core::Vec3& From, const core::Vec3& To) const {
+std::vector<core::Vec3> NavigationMesh::FindPath(const core::Vec3& From, const core::Vec3& To) const {
     const auto Start = Self->FindNearest(From);
     const auto End = Self->FindNearest(To);
     if (!Start || !End) {
@@ -290,7 +293,7 @@ std::vector<core::Vec3> NavMesh::FindPath(const core::Vec3& From, const core::Ve
     return Path;
 }
 
-std::optional<core::Vec3> NavMesh::FindNearestPoint(const core::Vec3& Point) const {
+std::optional<core::Vec3> NavigationMesh::FindNearestPoint(const core::Vec3& Point) const {
     const auto Nearest = Self->FindNearest(Point);
     if (!Nearest) {
         return std::nullopt;
@@ -298,7 +301,7 @@ std::optional<core::Vec3> NavMesh::FindNearestPoint(const core::Vec3& Point) con
     return FromArray(Nearest->second.data());
 }
 
-u32 NavMesh::GetPolygonCount() const noexcept {
+u32 NavigationMesh::GetPolygonCount() const noexcept {
     return Self->PolygonCount;
 }
 

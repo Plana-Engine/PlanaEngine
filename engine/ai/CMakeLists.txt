@@ -1,5 +1,5 @@
 add_library(plana_ai STATIC
-    src/NavMesh.cpp
+    src/NavigationMesh.cpp
 )
 add_library(plana::ai ALIAS plana_ai)
 plana_optimize_in_debug(plana_ai)

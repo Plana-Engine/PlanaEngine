@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "plana/ai/NavMesh.h"
+#include "plana/ai/NavigationMesh.h"
 #include "plana/core/Math.h"
 
 namespace {
@@ -52,7 +52,7 @@ plana::f32 PathLength(const std::vector<Vec3>& Path) {
 
 TEST_CASE("A path goes around a wall through the gap at its end", "[ai][navmesh]") {
     const std::vector<Vec3> Level = FloorWithWall(3.0f);
-    plana::core::Result<plana::ai::NavMesh> Mesh = plana::ai::NavMesh::Build(Level, {});
+    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(Level, {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->GetPolygonCount() > 0u);
 
@@ -68,13 +68,13 @@ TEST_CASE("A path goes around a wall through the gap at its end", "[ai][navmesh]
     }));
     CHECK(PathLength(Path) > 13.0f);
     // The same level builds the same mesh and the same path.
-    plana::core::Result<plana::ai::NavMesh> Again = plana::ai::NavMesh::Build(Level, {});
+    plana::core::Result<plana::ai::NavigationMesh> Again = plana::ai::NavigationMesh::Build(Level, {});
     REQUIRE(Again.has_value());
     CHECK(Again->FindPath(From, To) == Path);
 }
 
 TEST_CASE("No path crosses a wall with no gap", "[ai][navmesh]") {
-    plana::core::Result<plana::ai::NavMesh> Mesh = plana::ai::NavMesh::Build(FloorWithWall(5.0f), {});
+    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(FloorWithWall(5.0f), {});
     REQUIRE(Mesh.has_value());
     CHECK(Mesh->FindPath({-3.0f, 0.0f, -3.0f}, {3.0f, 0.0f, -3.0f}).empty());
     // The same side is still reachable.
@@ -82,7 +82,7 @@ TEST_CASE("No path crosses a wall with no gap", "[ai][navmesh]") {
 }
 
 TEST_CASE("The nearest point of the mesh lies on the floor, kept off the walls", "[ai][navmesh]") {
-    plana::core::Result<plana::ai::NavMesh> Mesh = plana::ai::NavMesh::Build(FloorWithWall(3.0f), {});
+    plana::core::Result<plana::ai::NavigationMesh> Mesh = plana::ai::NavigationMesh::Build(FloorWithWall(3.0f), {});
     REQUIRE(Mesh.has_value());
     // Points with no mesh near come back far away, which fails every check below.
     const Vec3 Missing{99.0f, 99.0f, 99.0f};
@@ -99,7 +99,7 @@ TEST_CASE("The nearest point of the mesh lies on the floor, kept off the walls",
 
 TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[ai][navmesh]") {
     const std::vector<Vec3> NotTriangles{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}};
-    plana::core::Result<plana::ai::NavMesh> Broken = plana::ai::NavMesh::Build(NotTriangles, {});
+    plana::core::Result<plana::ai::NavigationMesh> Broken = plana::ai::NavigationMesh::Build(NotTriangles, {});
     REQUIRE_FALSE(Broken.has_value());
     CHECK(Broken.error().Code == plana::core::ErrorCode::InvalidData);
 
@@ -113,7 +113,7 @@ TEST_CASE("A navigation mesh needs whole triangles with a walkable floor", "[ai]
         {0.0f, 3.0f, 0.0f},
         {0.0f, 0.0f, 1.0f}
     );
-    plana::core::Result<plana::ai::NavMesh> Upright = plana::ai::NavMesh::Build(WallOnly, {});
+    plana::core::Result<plana::ai::NavigationMesh> Upright = plana::ai::NavigationMesh::Build(WallOnly, {});
     REQUIRE_FALSE(Upright.has_value());
     CHECK(Upright.error().Code == plana::core::ErrorCode::InvalidData);
 }

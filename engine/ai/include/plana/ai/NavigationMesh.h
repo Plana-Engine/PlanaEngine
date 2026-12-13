@@ -14,7 +14,7 @@ namespace plana::ai {
 
 // The walker a navigation mesh is built for and how finely the level is sampled. A mesh keeps away from walls by the
 // walker's radius, leaves out space lower than its height and steps up ledges no higher than its climb.
-struct NavMeshConfig {
+struct NavigationMeshConfig {
     f32 AgentRadiusM = 0.35f;
     f32 AgentHeightM = 1.8f;
     f32 AgentClimbM = 0.4f;
@@ -26,20 +26,20 @@ struct NavMeshConfig {
 
 // Where a walker can go: the floor of a level shrunk by the walker's radius, as polygons (Recast/Detour). Built from
 // world-space triangles; queries take and give world positions.
-class NavMesh final {
+class NavigationMesh final {
 public:
     // Builds the mesh of the walkable surfaces among Triangles (three positions per triangle, counter-clockwise seen
     // from the side they face). Fails when there are no triangles or nothing walkable.
-    [[nodiscard]] static core::Result<NavMesh> Build(
+    [[nodiscard]] static core::Result<NavigationMesh> Build(
         std::span<const core::Vec3> Triangles,
-        const NavMeshConfig& Config
+        const NavigationMeshConfig& Config
     );
 
-    NavMesh(NavMesh&& Other) noexcept;
-    NavMesh& operator=(NavMesh&& Other) noexcept;
-    NavMesh(const NavMesh&) = delete;
-    NavMesh& operator=(const NavMesh&) = delete;
-    ~NavMesh();
+    NavigationMesh(NavigationMesh&& Other) noexcept;
+    NavigationMesh& operator=(NavigationMesh&& Other) noexcept;
+    NavigationMesh(const NavigationMesh&) = delete;
+    NavigationMesh& operator=(const NavigationMesh&) = delete;
+    ~NavigationMesh();
 
     // The corners of the shortest way from From to To along the mesh, starting at From and ending at To (both moved
     // onto the mesh); empty when either point is off the mesh or To cannot be reached.
@@ -50,7 +50,7 @@ public:
 
 private:
     struct Impl;
-    explicit NavMesh(std::unique_ptr<Impl> InSelf);
+    explicit NavigationMesh(std::unique_ptr<Impl> InSelf);
 
     std::unique_ptr<Impl> Self;
 };
