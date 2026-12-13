@@ -94,7 +94,7 @@ TEST_CASE(
 
 TEST_CASE(
     "Third Person Sample: a motion variant sets the player's fields and patches the graph it plays",
-    "[game_project][third_person_sample][motion_variants]"
+    "[game_project][third_person_sample][motion_variants][slow]"
 ) {
     test::ThirdPersonSampleSession Session(false);
     REQUIRE(Session.Initialized);

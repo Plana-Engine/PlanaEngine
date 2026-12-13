@@ -151,7 +151,7 @@ TEST_CASE(
 // One test case per scene so CTest runs them in parallel.
 TEST_CASE(
     "Shuffled system order ends in the same state: third person sample",
-    "[runtime][world][scheduler][determinism]"
+    "[runtime][world][scheduler][determinism][slow]"
 ) {
     CheckOrderIndependent(
         {.ScenePath = "game://scenes/third_person_sample.scene.json", .Game = SampleGame::ThirdPerson}

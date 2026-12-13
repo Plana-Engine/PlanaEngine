@@ -135,7 +135,7 @@ void CheckSideBySideMatchesAlone(const InstanceSetup& First, const InstanceSetup
 
 }  // namespace
 
-TEST_CASE("Two Runtimes of one scene in one process do not share state", "[runtime][determinism]") {
+TEST_CASE("Two Runtimes of one scene in one process do not share state", "[runtime][determinism][slow]") {
     CheckSideBySideMatchesAlone(
         {.InstanceName = "plana-two-runtimes-a",
          .ScenePath = "game://scenes/third_person_sample.scene.json",
