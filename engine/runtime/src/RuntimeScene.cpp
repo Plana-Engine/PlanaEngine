@@ -89,6 +89,7 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     Self->Stepper.Reset();
     Self->Pacer.Reset();
     Self->Recording.StartPending = true;
+    Self->SceneStarted = false;
     Self->ReleaseAssetsAfterNextFrame = true;
     if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalPath) {
         Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
@@ -254,6 +255,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->Stepper.Reset();
     Self->Pacer.Reset();
     Self->Recording.StartPending = true;
+    Self->SceneStarted = false;
     Self->ReleaseAssetsAfterNextFrame = true;
     Self->ActiveWorld.Clear();
     Self->Physics.ResetSimulationState();

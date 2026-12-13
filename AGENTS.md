@@ -98,7 +98,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **No Singletons for Simulation/Runtime** (`no-singletons`): `Runtime`, `World`, `AssetManager`, `PhysicsWorld`, `DevToolsSession`, `AgentDispatcher` and `AgentIpcServer` (and the planned `plana::net` objects) are instance-owned; inject ports/IDs through `RuntimeConfig`.
   Only process-global infrastructure (`Logger`, `Assert`, crash handler, `volk`, ref-counted `SDL_Init`) may be global.
   Checked part: two Runtimes stepped side by side end where each ends alone (`tests/runtime/TestTwoRuntimes.cpp`).
-- **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp`; expose them as `Tuning` JSON (terms `RuntimeConfig` / `Tuning` / `Hot Reload`: ARCHITECTURE 1).
+- **Tuning, Not Constants; Engine/Game Split** (`tuning-not-constants`): Never hardcode gameplay/physics tuning or balance constants in `.cpp`: values that differ per kind of entity are component fields kept in prefabs, whole-game values a world tuning resource (rule `tuning-single-source`; terms `RuntimeConfig` / `Tuning` / `Hot Reload`: ARCHITECTURE 1).
   `engine/*` stays genre-agnostic and `STATIC`; title rules go in `games/` targets implementing `IGameModule` (`games/* -> engine/*`).
   An engine feature's pull request names where a later Stage in `docs/ROADMAP.md` uses it again; if none, build it in the game first.
   Checked part: dependency direction (`cmake/VerifyModuleDag.cmake`).

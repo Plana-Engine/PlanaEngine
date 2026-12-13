@@ -50,6 +50,8 @@ struct Runtime::Impl {
     // A scene was loaded or cleared: the next rendered frame decides which assets it still uses
     // (Runtime::RunFrameStages), and the rest are released.
     bool ReleaseAssetsAfterNextFrame = false;
+    // A tick has moved game time since the scene was loaded (world::FrameTime::SceneStarted).
+    bool SceneStarted = false;
     RuntimeStats Stats{};
     core::JobSystem Jobs;
     platform::Platform PlatformLayer;

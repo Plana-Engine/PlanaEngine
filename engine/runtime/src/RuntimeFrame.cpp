@@ -449,6 +449,8 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
+    // Time moved, or would have but for the game's own pause.
+    Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
     return TickInput;
 }
 
@@ -554,6 +556,7 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
             .GameDeltaSec = Ticks.GameDeltaSec,
             .InterpolationAlpha = Ticks.InterpolationAlpha,
             .LatestTick = Self->Stats.SimTicksExecuted,
+            .SceneStarted = Self->SceneStarted,
         }
     );
     UpdateDrawnCameraInput(Context.Input, Ticks.InterpolationAlpha);

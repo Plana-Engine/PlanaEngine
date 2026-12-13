@@ -241,7 +241,7 @@ flowchart TD
   GPU 업로드는 `plana::render`의 GPU 리소스 캐시가 로드 결과를 받아 합니다.
   그래서 GPU 없는 서버와 Headless에서도 같은 경로로 충돌 메시·메타데이터·오디오를 읽습니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::audio`, `plana::ui`, `plana::ai`
+### 3.4 `plana::physics`, `plana::anim`, `plana::character`, `plana::audio`, `plana::ui`, `plana::ai`
 - **물리 (`plana::physics`)**: Jolt를 PIMPL로 감추고 `JPH_DOUBLE_PRECISION`과 엔진 잡 시스템 위에서 돌립니다.
   장르 규칙(충돌 시 래그돌 전환 판정)은 게임에 두고, 엔진은 컴포넌트 입력과 요청만 받아 결과를 `*RuntimeComponent`에 씁니다.
   캐릭터는 Unreal `AddMovementInput`처럼 입력 시스템이나 AI가 `CharacterMoveInputComponent`(방향·속도·웅크리기)를 쓰고 물리는 읽기만 하므로, 플레이어·AI·네트워크가 같은 입구로 캐릭터를 움직입니다.
@@ -257,6 +257,8 @@ flowchart TD
 - **표준 휴머노이드**: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본(`HumanoidBoneId`, T-포즈 기준)이고, 쿠커가 VRM·MMD·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
   샘플·영상·테스트의 사람은 표준 마네킹 `ual_mannequin` 하나이고, 휴머노이드 클립은 모두 표준 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
   사람이 하나라 비교 영상과 수치가 늘 같은 몸으로 나옵니다(검사: `[standard-humanoid]` 테스트).
+- **캐릭터 (`plana::character`)**: 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 자세 맞추기)은 이 모듈이 맡습니다.
+  `anim`과 `physics`는 서로 모르는 채로 남고, 조율 계층 `plana::runtime`은 기능을 갖지 않는 Composition Root로 남습니다.
 - **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱합니다.
   `audio.update`가 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
   `plana::audio`는 월드를 모르고 스냅샷만 받습니다.
@@ -264,7 +266,7 @@ flowchart TD
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
-  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 버튼의 `UiActionRequest`가 다음 틱에 게임으로 갑니다.
+  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 버튼의 `UiActionRequest`(예정 M16)가 다음 틱에 게임으로 갑니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
 - **AI (`plana::ai`)** (예정 M15): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
@@ -292,20 +294,20 @@ flowchart TD
   어느 모듈이 계산할지는 한 질문으로 정합니다(주인 테스트): **이 값을 그리기 말고 다른 쪽(게임 규칙, 조회, 네트워크, 리플레이)도 알아야 하나?**
   그렇다면 주인 모듈의 시스템이 계산해 컴포넌트·리소스에 두고, `render_extract`에는 그리기만을 위한 변환(보간, 거르기, GPU 형식)만 둡니다(`cmake/CheckArchitecture.cmake`).
 - **게임 전체 상태**: 엔티티에 속하지 않는 게임 상태는 게임 리소스(`world::GameResource`)이고 `IGameModule` 멤버 변수에는 상태를 두지 않습니다.
-  반사 타입이라 `Inspect`·세이브·되감기가 이름으로 봅니다.
+  반사 타입이라 `world_query`·세이브·되감기가 이름으로 봅니다.
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
 - **게임 → 엔진 명령**: 계속 유지되는 상태는 컴포넌트 필드에, 한 번 일어나는 일은 요청(`World::SendRequest`)으로 보냅니다.
   요청은 반사되는 일반 데이터라 에이전트도 이름으로 보내고(`world_send_request`), 고정 틱 안에서 보낸 순서대로 처리되므로 즉시 호출과 달리 결정적이고 리플레이·네트워크로 옮길 수 있습니다.
   바로 답이 필요한 조회(레이캐스트)만 읽기 전용 함수이고, `GamePhysics`에는 즉시 명령 퍼사드를 더하지 않습니다.
 - **엔진 → 게임 메시지**: 이번 틱에 일어난 일은 `World::WriteMessage`로 남고, 스케줄러가 읽는 시스템을 쓰는 시스템 뒤에 두어 각 메시지를 정확히 한 번 봅니다(Bevy `Message`).
   콜백이 아니라 숨은 호출 순서가 생기지 않습니다.
-  게임은 자기 메시지만 등록하고 자기 요청 타입은 두지 않습니다: 게임끼리는 컴포넌트 필드와 메시지로 충분합니다.
+  게임은 자기 메시지만 등록하고(예정 M13) 자기 요청 타입은 두지 않습니다: 게임끼리는 컴포넌트 필드와 메시지로 충분합니다.
 - **`Hot Reload`와 Fast Restart**: 데이터·셰이더·UI 변경은 `Hot Reload`로 반영하고, 셰이더는 전체가 컴파일에 성공할 때만 바꿉니다.
   C++ 변경은 DLL 대신 증분 빌드 뒤 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장·복원해 이어 갑니다(Fast Restart, 예정 M21).
 - **런타임 조율 계층 (`plana::runtime`)**: 초기화·프레임 루프·종료 순서를 소유하는 Composition Root입니다.
   시뮬레이션 객체는 전역 싱글턴 없이 인스턴스가 소유해(AGENTS.md 규칙 `no-singletons`), 한 프로세스에서 Runtime 여럿을 돌려 멀티플레이를 디버깅할 수 있습니다.
   CLI, DevTools, 에이전트, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 서버는 렌더링·오디오·UI 초기화를 건너뜁니다.
-  모듈 둘 이상을 잇는 엔진 시스템은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
+  `plana::runtime`이 직접 등록하는 시스템은 모든 엔티티에 걸치는 것(타임라인, 씬 불러오기, 틱 시작 자세 기록)뿐이고, 애니메이션과 물리를 잇는 휴머노이드 연결은 `plana::character`가 맡습니다(3.4).
   **모듈 등록 함수 (확정, 예정)**: 한 모듈 안에서 끝나는 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
   `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `ui`·`render`·`audio`뿐이고, DLL 플러그인은 쓰지 않습니다.
 - **카메라 리그**: 장르 중립 리그(`ThirdPersonCamera`, `FirstPersonCamera`)의 값은 리그 컴포넌트 필드라 카메라마다 다르게 두고 프리팹으로 고칩니다.
@@ -343,7 +345,7 @@ flowchart TD
 - **DevTools 경계 & Scope Cap (`plana::devtools`)**: DevTools는 실행 중인 게임 위에서 사람(아티스트·레벨 디자이너 포함)과 AI가 같은 월드를 함께 보고 고치는 곳이고, `PLANA_HEADLESS_ONLY`·`PLANA_SHIPPING` 빌드에서 빠집니다.
   대규모 저작은 에이전트(씬 JSON, 편집 명령)와 Blender(에셋만)가 맡습니다.
   - **에디터 명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 등록된 명령 하나이고 DevTools UI와 MCP 도구가 같은 명령을 부르므로, AI가 할 수 있는 것은 사람도 할 수 있고 반대도 같습니다.
-    누가 했는지(`EditSource`)는 명령이 들어오는 입구가 채워 AI가 넘기지 않습니다.
+    누가 했는지(`EditSource`, 예정 M21)는 명령이 들어오는 입구가 채워 AI가 넘기지 않습니다.
     공유 명령 층(M21) 전까지 예외는 둘입니다: Inspector의 필드 직접 쓰기와, DevTools 실행 제어가 `DevToolsCommand`로 `Runtime`을 직접 부르는 것입니다.
     Inspector는 리플렉션에서 자동으로 그리고 명령 검색창은 명령 등록부에서 나와, 컴포넌트·명령마다 패널을 손으로 만들지 않습니다.
   - **손으로 만드는 UI의 상한선**: 리플렉션 Inspector, `Tuning` 슬라이더, 진단, 뷰포트 피킹·기즈모, 복제·삭제, Content Browser, 되돌리기까지입니다.
