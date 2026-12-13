@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "RuntimeWriteKey.h"
+#include "CharacterWriteKey.h"
 #include "TestAgentTools.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
@@ -213,7 +213,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
 
     // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
-    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, VroidEntity);
+    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
@@ -701,7 +701,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                     .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
                     .Run = [&](world::SystemContext&) {
                         if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(
-                                runtime::RuntimeWrite,
+                                character::CharacterWrite,
                                 TurnEntity
                             )) {
                             TurnFoot->PelvisHeightOffsetM = -0.20f;

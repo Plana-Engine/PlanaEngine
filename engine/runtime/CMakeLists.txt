@@ -1,9 +1,7 @@
 add_library(plana_runtime STATIC
     src/AudioSystems.cpp
-    src/HumanoidRuntimeBridge.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
-    src/LocomotionDebugDraw.cpp
     src/PlayerJoin.cpp
     src/Runtime.cpp
     src/RuntimeCamera.cpp
@@ -38,6 +36,7 @@ target_link_libraries(plana_runtime
         plana::asset
         plana::physics
         plana::anim
+        plana::character
         plana::particles
         plana::audio
         plana::ui

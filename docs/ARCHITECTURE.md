@@ -46,9 +46,10 @@ flowchart TD
         Runtime["runtime"]
     end
 
-    subgraph GameApi["Game API & Extract"]
+    subgraph GameApi["Game API, Character & Extract"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
+        Character["character"]
     end
 
     subgraph Features["Engine Features"]
@@ -78,6 +79,7 @@ flowchart TD
 
     Runtime --> Gameplay
     Runtime --> RenderExtract
+    Runtime --> Character
     Runtime --> UI
     Runtime --> Audio
 
@@ -88,6 +90,8 @@ flowchart TD
     RenderExtract --> Physics
     RenderExtract --> Anim
     RenderExtract --> Particles
+    Character --> Physics
+    Character --> Anim
 
     Physics --> World
     Physics --> Asset
@@ -127,9 +131,10 @@ flowchart TD
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL), offline mixing, sample clock |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
+| `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract` stage: reads the world into the frame's `RenderScene`, look components, `RenderTuningParams` |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio` |

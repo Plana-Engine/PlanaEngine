@@ -6,7 +6,7 @@
 #include <string>
 
 #include "AnimationWriteKey.h"
-#include "RuntimeWriteKey.h"
+#include "CharacterWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
@@ -121,7 +121,7 @@ struct MannequinDriver {
             const core::Vec3 Local = glm::inverse(Transform->Rotation) * (core::Axis::Forward * ForwardSpeed);
             return core::Vec2{Local.x, Local.z};
         };
-        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
+        auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
         Motion.LocalMoveVelocityMps = ToLocal(SpeedZMps);
         Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
         Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
@@ -205,8 +205,8 @@ TEST_CASE(
     // A crouching character turns on its walking steps.
     MannequinDriver Crouched;
     Crouched.World.AddOrReplace<anim::CrouchPoseComponent>(Crouched.Entity);
-    Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Crouched.Entity).Crouching =
-        true;
+    Crouched.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Crouched.Entity)
+        .Crouching = true;
     for (i32 Tick = 0; Tick < 60; ++Tick) {
         Crouched.Step(1.6f);
     }
@@ -227,7 +227,7 @@ TEST_CASE(
     }
     REQUIRE(std::abs(Driver.World.TryGet<anim::AnimatorRuntimeComponent>(Driver.Entity)->Locomotion.LeanRad.y) > 0.05f);
     const core::Vec3 Before = Driver.BoneModel(asset::HumanoidBoneId::Head);
-    Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Driver.Entity).Posture =
+    Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Driver.Entity).Posture =
         anim::LocomotionAnimationState::Jumping;
     Driver.Step(4.0f);
     const core::Vec3 After = Driver.BoneModel(asset::HumanoidBoneId::Head);
@@ -242,7 +242,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
         for (i32 Tick = 0; Tick < 60 + ExtraTicks; ++Tick) {
             Driver.Step(4.0f);
         }
-        Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Driver.Entity).Posture =
+        Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Driver.Entity).Posture =
             anim::LocomotionAnimationState::Jumping;
         const i32 Clip = Driver.Step(4.0f).StateMovingClip;
         REQUIRE(Clip >= 0);
@@ -255,7 +255,7 @@ TEST_CASE("Standard animation skeleton: a running jump leaves from the foot on t
     // From a standstill the state's normal clip plays.
     MannequinDriver Standing;
     Standing.Step(0.0f);
-    Standing.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Standing.Entity).Posture =
+    Standing.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Standing.Entity).Posture =
         anim::LocomotionAnimationState::Jumping;
     CHECK(Standing.Step(0.0f).StateMovingClip == -1);
 }
