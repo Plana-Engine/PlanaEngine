@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
+#include <expected>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,14 @@ using plana::core::Error;
 using plana::core::ErrorCode;
 using plana::core::Fail;
 using plana::core::Result;
+
+// core::Fail is the only way to make a failure.
+static_assert(std::is_constructible_v<Result<i32>, decltype(Fail(Error{}))>);
+static_assert(!std::is_constructible_v<Result<i32>, std::unexpected<Error>>);
+static_assert(!std::is_constructible_v<Result<i32>, Error>);
+static_assert(!std::is_constructible_v<Result<void>, std::unexpected<Error>>);
+static_assert(!std::is_constructible_v<Result<void>, Error>);
+static_assert(!std::is_constructible_v<plana::core::Unexpected, Error>);
 
 Result<i32> ParsePositive(i32 Input) {
     if (Input < 0) {
