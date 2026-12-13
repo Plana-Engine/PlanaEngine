@@ -500,8 +500,8 @@ public:
     }
 
     // The one way tuning values change: the fields Values names, written over the current values (PatchTuning) or over
-    // the code defaults (ReplaceTuning: a whole config file), all or nothing. Call them through the tuning domain of
-    // the same name (TuningDomainRegistry), never from systems.
+    // the code defaults (ReplaceTuning: a whole config file), all or nothing. While the engine runs, call them through
+    // runtime::Runtime::PatchTuning / ReplaceTuning, never from systems.
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
     // The values as JSON (field keys), filtered by RequiredFlag; null for an unknown name.

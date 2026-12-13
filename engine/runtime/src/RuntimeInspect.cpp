@@ -11,6 +11,7 @@
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -103,7 +104,7 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
     } else if (Name == "watcher") {
         OutResult = Self->Watcher.Inspect();
     } else if (Name == "tuning") {
-        OutResult = Self->TuningRegistry.InspectAll();
+        OutResult = world::InspectTunings(Self->ActiveWorld);
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
     } else if (Name == "physics") {

@@ -32,7 +32,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
-#include "plana/world/TuningDomainRegistry.h"
+#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and deterministic views", "[world][ecs]") {
@@ -1055,11 +1055,8 @@ TEST_CASE(
                 plana::runtime::Runtime::RegisterEngineComponents(Defaults);
                 plana::world::World Loaded;
                 plana::runtime::Runtime::RegisterEngineComponents(Loaded);
-                plana::world::TuningDomainRegistry LoadedDomains;
-                plana::world::RegisterWorldTuningDomains(LoadedDomains, Loaded);
-                const plana::world::TuningDomainEntry* Domain = LoadedDomains.Find(Stem);
-                REQUIRE(Domain != nullptr);
-                CHECK(Domain->LoadFromFileFunction(Vfs, LogicalPath));
+                REQUIRE(Loaded.FindTuning(Stem) != nullptr);
+                CHECK(plana::world::LoadTuningFile(Loaded, Stem, Vfs, LogicalPath));
                 CheckSameTuningValues(Defaults.TuningToJson(Stem), Loaded.TuningToJson(Stem));
             } else {
                 FAIL("No loader checks config file " << LogicalPath << "; add it to this audit.");

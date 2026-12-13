@@ -25,7 +25,6 @@
 #include "plana/rhi/RhiTypes.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/TuningDomainRegistry.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -204,8 +203,8 @@ TEST_CASE(
 
     // 1. The toon look is the environment entity's Toon component and post-processing the camera's; neither is a
     // tuning domain.
-    CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("toon"));
-    CHECK_FALSE(Engine.GetTuningDomainRegistry().HasDomain("post_process"));
+    CHECK(Engine.GetWorld().FindTuning("toon") == nullptr);
+    CHECK(Engine.GetWorld().FindTuning("post_process") == nullptr);
     const world::EntityId Sky = Engine.GetWorld().FindEntityByName("SunAndIblSky");
     REQUIRE(Sky.IsValid());
     REQUIRE(Engine.GetWorld().Has<render_extract::ToonComponent>(Sky));

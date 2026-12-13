@@ -37,6 +37,7 @@
 #include "plana/world/DrawPose.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
+#include "plana/world/TuningFile.h"
 
 namespace plana::runtime {
 
@@ -225,14 +226,6 @@ world::World& Runtime::GetWorld() noexcept {
 
 const world::World& Runtime::GetWorld() const noexcept {
     return Self->ActiveWorld;
-}
-
-world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() noexcept {
-    return Self->TuningRegistry;
-}
-
-const world::TuningDomainRegistry& Runtime::GetTuningDomainRegistry() const noexcept {
-    return Self->TuningRegistry;
 }
 
 gameplay::IGameModule* Runtime::GetGameModule() const noexcept {
@@ -428,37 +421,33 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         }
     }
     Self->Animation.ResetState();
-    // The game's components, resources and tuning resources join the engine's before the tuning domains are listed,
-    // so its tuning files load with the engine's.
+    // The game's components, resources and tuning resources join the engine's first, so its tuning files load with
+    // the engine's.
     if (Self->Config.GameModule != nullptr) {
         gameplay::GameComponentRegistrar Components(Self->ActiveWorld);
         Self->Config.GameModule->OnRegisterComponents(Components);
     }
-    RegisterCoreTuningDomains();
-    for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
-        Entry.ResetToDefaultsFunction();
+    // Every tuning goes back to its code defaults first, so a missing or invalid file never leaves values from an
+    // earlier run.
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        (void)Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject());
     }
 
-    for (const world::TuningDomainEntry& Entry : Self->TuningRegistry.GetEntries()) {
-        if (Entry.ConfigPath.empty() || !Entry.LoadFromFileFunction) {
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        const std::string ConfigPath = world::TuningConfigPath(Slot);
+        if (!Self->Vfs.Exists(ConfigPath)) {
             continue;
         }
-        if (!Self->Vfs.Exists(Entry.ConfigPath)) {
-            continue;
-        }
-        if (const core::Result<void> Loaded = Entry.LoadFromFileFunction(Self->Vfs, Entry.ConfigPath); !Loaded) {
-            PLANA_LOG_WARN(
-                Runtime,
-                "Optional config '{}' failed validation: {}",
-                Entry.ConfigPath,
-                Loaded.error().Message
-            );
+        if (const core::Result<void> Loaded =
+                world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
+            !Loaded) {
+            PLANA_LOG_WARN(Runtime, "Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
             continue;
         }
         if (Self->Config.EnableHotReload) {
-            const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(Entry.ConfigPath);
+            const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(ConfigPath);
             if (!ConfigFilePath.empty()) {
-                WatchForHotReload(Self->Watcher, Entry.ConfigPath, ConfigFilePath);
+                WatchForHotReload(Self->Watcher, ConfigPath, ConfigFilePath);
             }
         }
     }
@@ -619,7 +608,6 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
 
 void Runtime::RollBackInitialize(const InitializationRollback& Rollback) {
     // Mirrors Shutdown().
-    Self->TuningRegistry.Clear();
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
     (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
@@ -661,8 +649,6 @@ void Runtime::Shutdown() {
     if (!Self->Initialized) {
         return;
     }
-
-    Self->TuningRegistry.Clear();
 
     Self->Assets.Shutdown();
     Self->Ui.reset();

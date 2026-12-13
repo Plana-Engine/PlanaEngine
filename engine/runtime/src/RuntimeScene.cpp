@@ -29,6 +29,7 @@
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningFile.h"
 
 namespace plana::runtime {
 
@@ -450,7 +451,7 @@ u32 Runtime::PollHotReload() {
                 PLANA_LOG_WARN(Runtime, "Prefab '{}' reload failed: {}", Event.LogicalPath, Applied.error().Message);
             }
         } else if (
-            const world::TuningDomainEntry* Domain = Self->TuningRegistry.FindByConfigPath(Event.LogicalPath);
+            const world::TuningSlot* Domain = world::FindTuningByConfigPath(Self->ActiveWorld, Event.LogicalPath);
             Domain != nullptr
         ) {
             if (const core::Result<void> Applied = ReplaceTuning(Domain->Name, Parsed)) {
