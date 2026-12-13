@@ -4,14 +4,24 @@
     "AnimationGraphPlayer": {
       "graph": "engine://animation_graphs/humanoid_motion_matching.animgraph.json"
     },
+    "Animator": {
+      "transition_half_life_sec": 0.1
+    },
     "CharacterController": {
       "face_before_accelerating": true,
       "ground_acceleration_mps2": 5.0,
       "ground_deceleration_mps2": 5.0,
       "ground_turn_friction_per_sec": 3.0,
       "jump_takeoff_delay_sec": 0.13,
+      "turn_follows_animation_blend": 1.0,
       "turn_speed_deg_per_sec": 270.0,
-      "turn_follows_animation_blend": 1.0
+      "walk_speed_mps": 1.25
+    },
+    "LocomotionLean": {
+      "enabled": false
+    },
+    "StrideWarping": {
+      "enabled": false
     }
   },
   "title": "O3DE motion matching, capsule follows the animation's turn"

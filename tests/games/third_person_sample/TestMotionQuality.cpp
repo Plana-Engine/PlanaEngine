@@ -964,11 +964,11 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: motion quality of the blend space is measured",
+    "Third Person Sample: motion quality of motion matching is measured",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
     SkipUnlessOtherSetupsAsked();
-    MeasureCommittedVariant("blend_space");
+    MeasureCommittedVariant("motion_matching_o3de");
 }
 
 TEST_CASE(
