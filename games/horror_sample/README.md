@@ -29,7 +29,7 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 ## 구성
 
 - 레벨은 `scripts/generate_horror_sample_level.py`가 만듭니다: 방·문 배치를 바꾸려면 스크립트를 고치고 다시 실행합니다.
-  씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`content/prefabs/horror_sample/`)의 배치만 담습니다.
+  씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`games/horror_sample/content/prefabs/horror_sample/`)의 배치만 담습니다.
 - 기능마다 파일 하나와 등록 함수가 있고, `HorrorSampleModule`은 그것을 나열만 합니다.
   - `Players`: 참가한 플레이어에게 `horror_character` 프리팹(보이지 않는 캡슐, `Interactor`, `KeyRing`)을 `PlayerStart`에 만들어 주고, 손전등이 달린 장면 카메라를 그 캐릭터에 태웁니다.
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라집니다.

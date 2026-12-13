@@ -37,7 +37,7 @@ struct DoorComponent {
 
 // What using the door does: flips Open and, the first time a locked door opens, sets Unlocked. Returns false (and
 // changes nothing) when CanOperateDoor refuses.
-bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
+[[nodiscard]] bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
 
 // Registers DoorComponent and the horror_sample.use_doors system (PostPhysics, after gameplay.interaction).
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components);

@@ -158,8 +158,8 @@ TEST_CASE("Horror Sample: a key goes on the ring once and opens only its own loc
     using namespace plana::games::horror_sample;
 
     KeyRingComponent Ring{};
-    CHECK(AddKey(Ring, "office_key"_id));
-    CHECK_FALSE(AddKey(Ring, "office_key"_id));
+    AddKey(Ring, "office_key"_id);
+    AddKey(Ring, "office_key"_id);
     CHECK(Ring.Keys.size() == 1u);
     CHECK(HasKey(Ring, "office_key"_id));
     CHECK_FALSE(HasKey(Ring, "access_card"_id));

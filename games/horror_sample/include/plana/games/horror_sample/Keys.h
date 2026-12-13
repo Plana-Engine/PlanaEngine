@@ -34,8 +34,8 @@ struct KeyRingComponent {
 
 // Whether Ring holds Key.
 [[nodiscard]] bool HasKey(const KeyRingComponent& Ring, core::StringId Key);
-// Puts Key on Ring; a key already there is not added twice. Returns whether it was added.
-bool AddKey(KeyRingComponent& Ring, core::StringId Key);
+// Puts Key on Ring; a key already there is not added twice.
+void AddKey(KeyRingComponent& Ring, core::StringId Key);
 
 // Registers the key components and the horror_sample.pick_up_keys system (PostPhysics, after gameplay.interaction).
 void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components);

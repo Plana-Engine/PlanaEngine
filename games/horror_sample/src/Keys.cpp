@@ -56,12 +56,10 @@ bool HasKey(const KeyRingComponent& Ring, core::StringId Key) {
     return std::ranges::contains(Ring.Keys, Key);
 }
 
-bool AddKey(KeyRingComponent& Ring, core::StringId Key) {
-    if (HasKey(Ring, Key)) {
-        return false;
+void AddKey(KeyRingComponent& Ring, core::StringId Key) {
+    if (!HasKey(Ring, Key)) {
+        Ring.Keys.push_back(Key);
     }
-    Ring.Keys.push_back(Key);
-    return true;
 }
 
 void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components) {
