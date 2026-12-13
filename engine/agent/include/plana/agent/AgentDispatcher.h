@@ -95,7 +95,8 @@ public:
     [[nodiscard]] std::string ExecuteRequestText(std::string_view RawJsonText);
 
     // Runs one tool on its params object. On failure OutRpcErrorCode (when given) receives the JSON-RPC code of the
-    // error response: -32601 for an unknown tool, -32000 for a capture or restart failing while it runs, -32602 else.
+    // error response: -32601 for an unknown tool, -32000 for a capture or restart failing while it runs, -32603 for an
+    // engine error inside the tool (core::ErrorCode::Internal), -32602 else.
     [[nodiscard]] core::Result<core::Json> InvokeMethod(
         std::string_view Method,
         const core::Json& Params,

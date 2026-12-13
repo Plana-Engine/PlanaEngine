@@ -185,11 +185,20 @@ struct InputFrame {
         return HasKeyBit(KeysReleasedMask, Key);
     }
 
-    constexpr void ComputeKeyTransitions(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
+    // Adds the keys that went down or up since PreviousKeysDownMask to this frame's transitions. Presses and releases
+    // already recorded (RecordKeyEvent, or set on an injected frame) stay: a key pressed and released between two
+    // polls is down in neither mask yet still shows its press and its release.
+    constexpr void AddKeyDownChanges(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
         for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
-            KeysPressedMask[Word] = KeysDownMask[Word] & ~PreviousKeysDownMask[Word];
-            KeysReleasedMask[Word] = ~KeysDownMask[Word] & PreviousKeysDownMask[Word];
+            KeysPressedMask[Word] |= KeysDownMask[Word] & ~PreviousKeysDownMask[Word];
+            KeysReleasedMask[Word] |= ~KeysDownMask[Word] & PreviousKeysDownMask[Word];
         }
+    }
+
+    // Records one key or button event read from the OS (key repeats are not presses): the press or release shows in
+    // this frame even when the key is back where it was by the end of the poll.
+    constexpr void RecordKeyEvent(KeyCode Key, bool Down) noexcept {
+        SetKeyBit(Down ? KeysPressedMask : KeysReleasedMask, Key, true);
     }
 
     constexpr void SetKeyDown(KeyCode Key, bool Down) noexcept {

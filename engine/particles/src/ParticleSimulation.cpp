@@ -83,6 +83,23 @@ void AddSpawn(ParticleEmitterState& State, u32 Count) {
     State.SpawnedTotal += Count;
 }
 
+// Repeated bursts of one emitter over FrameDeltaSec. Every burst whose time has come starts now, counted at once
+// rather than one interval at a time, so neither a tiny interval nor a long frame makes many steps; one frame never
+// starts more particles than the emitter holds (the renderer would replace them before they are drawn).
+void EmitRepeatedBursts(const ParticleEmitterDescription& Emitter, ParticleEmitterState& State, f32 FrameDeltaSec) {
+    if (State.NextBurstInSec <= 0.0f) {
+        const f64 OverdueSec = -static_cast<f64>(State.NextBurstInSec);
+        const f64 IntervalSec = static_cast<f64>(Emitter.BurstIntervalSec);
+        const f64 DueBursts = std::floor(OverdueSec / IntervalSec) + 1.0;
+        const f64 DueParticles =
+            std::min(DueBursts * static_cast<f64>(Emitter.BurstCount), static_cast<f64>(Emitter.MaxParticles));
+        AddSpawn(State, static_cast<u32>(DueParticles));
+        // The next burst after the last one due: in (0, interval].
+        State.NextBurstInSec = static_cast<f32>(IntervalSec - std::fmod(OverdueSec, IntervalSec));
+    }
+    State.NextBurstInSec -= FrameDeltaSec;
+}
+
 // Continuous emission and repeated bursts of every emitter over FrameDeltaSec (played effects only inside each
 // emitter's duration).
 void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
@@ -97,10 +114,7 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
             continue;
         }
         if (Emitter.BurstIntervalSec > 0.0f) {
-            for (; State.NextBurstInSec <= 0.0f; State.NextBurstInSec += Emitter.BurstIntervalSec) {
-                AddSpawn(State, Emitter.BurstCount);
-            }
-            State.NextBurstInSec -= FrameDeltaSec;
+            EmitRepeatedBursts(Emitter, State, FrameDeltaSec);
         }
         if (!(Emitter.SpawnRatePerSec > 0.0f)) {
             State.SpawnCarry = 0.0f;

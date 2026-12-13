@@ -228,6 +228,23 @@ constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bo
             return KeyCode::Count;
     }
 }
+
+[[nodiscard]] KeyCode MapSdlMouseButtonToKeyCode(u8 Button) noexcept {
+    switch (Button) {
+        case SDL_BUTTON_LEFT:
+            return KeyCode::MouseLeft;
+        case SDL_BUTTON_RIGHT:
+            return KeyCode::MouseRight;
+        case SDL_BUTTON_MIDDLE:
+            return KeyCode::MouseMiddle;
+        case SDL_BUTTON_X1:
+            return KeyCode::MouseX1;
+        case SDL_BUTTON_X2:
+            return KeyCode::MouseX2;
+        default:
+            return KeyCode::Count;
+    }
+}
 #endif
 
 }  // namespace
@@ -444,7 +461,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
             Queued.Tick = Tick;
             Queued.DeltaSec = DeltaSec;
             Queued.Injected = true;
-            Queued.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
+            Queued.AddKeyDownChanges(Impl->PreviousKeysDownMask);
             Impl->PreviousKeysDownMask = Queued.KeysDownMask;
             Impl->CurrentKeysDownMask = Queued.KeysDownMask;
             if (Queued.QuitRequested) {
@@ -532,6 +549,9 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     const KeyCode MappedKey = MapSdlScancodeToKeyCode(Event.key.scancode);
                     if (MappedKey != KeyCode::Count) {
                         SetKeyBit(Impl->KeyboardMouseKeysDownMask, MappedKey, Down);
+                        if (!Event.key.repeat) {
+                            Frame.RecordKeyEvent(MappedKey, Down);
+                        }
                     }
                     break;
                 }
@@ -549,16 +569,10 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 case SDL_EVENT_MOUSE_BUTTON_UP: {
                     const bool Down = (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-                    if (Event.button.button == SDL_BUTTON_LEFT) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseLeft, Down);
-                    } else if (Event.button.button == SDL_BUTTON_RIGHT) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseRight, Down);
-                    } else if (Event.button.button == SDL_BUTTON_MIDDLE) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseMiddle, Down);
-                    } else if (Event.button.button == SDL_BUTTON_X1) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseX1, Down);
-                    } else if (Event.button.button == SDL_BUTTON_X2) {
-                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, KeyCode::MouseX2, Down);
+                    const KeyCode Button = MapSdlMouseButtonToKeyCode(Event.button.button);
+                    if (Button != KeyCode::Count) {
+                        SetKeyBit(Impl->KeyboardMouseKeysDownMask, Button, Down);
+                        Frame.RecordKeyEvent(Button, Down);
                     }
                     const auto IsHeld = [&](KeyCode Key) {
                         const auto BitIndex = static_cast<usize>(Key);
@@ -624,7 +638,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
         Impl->CurrentKeysDownMask[Word] = Impl->KeyboardMouseKeysDownMask[Word] | Impl->GamepadKeysDownMask[Word];
     }
     Frame.KeysDownMask = Impl->CurrentKeysDownMask;
-    Frame.ComputeKeyTransitions(Impl->PreviousKeysDownMask);
+    Frame.AddKeyDownChanges(Impl->PreviousKeysDownMask);
     Impl->PreviousKeysDownMask = Frame.KeysDownMask;
     Frame.PointerPosition = Impl->PointerPosition;
 
