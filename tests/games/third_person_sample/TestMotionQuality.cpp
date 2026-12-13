@@ -932,10 +932,10 @@ void PublishTable(const std::string& Table) {
 
 // The motion matching setups take minutes: they run when PLANA_MOTION_MATCHING_QUALITY is set (CI sets it for pull
 // requests that touch animation, character tuning or motion capture, the same paths as the review movies).
-void SkipUnlessMotionMatchingQualityAsked() {
+void SkipUnlessOtherSetupsAsked() {
     const std::string Value = platform::ReadEnvironmentVariable("PLANA_MOTION_MATCHING_QUALITY");
     if (Value.empty() || Value == "0") {
-        SKIP("set PLANA_MOTION_MATCHING_QUALITY=1 to measure the motion matching setups");
+        SKIP("set PLANA_MOTION_MATCHING_QUALITY=1 to measure the setups other than the scene's");
     }
 }
 
@@ -964,18 +964,18 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: motion quality of motion matching is measured, capsule turning itself",
+    "Third Person Sample: motion quality of the blend space is measured",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
-    SkipUnlessMotionMatchingQualityAsked();
-    MeasureCommittedVariant("motion_matching_o3de");
+    SkipUnlessOtherSetupsAsked();
+    MeasureCommittedVariant("blend_space");
 }
 
 TEST_CASE(
     "Third Person Sample: motion quality of motion matching is measured, capsule following the animation",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
-    SkipUnlessMotionMatchingQualityAsked();
+    SkipUnlessOtherSetupsAsked();
     MeasureCommittedVariant("motion_matching_o3de_follow");
 }
 
@@ -983,7 +983,7 @@ TEST_CASE(
     "Third Person Sample: motion quality of hybrid locomotion is measured",
     "[game_project][third_person_sample][anim][motion_quality][motion_matching]"
 ) {
-    SkipUnlessMotionMatchingQualityAsked();
+    SkipUnlessOtherSetupsAsked();
     MeasureCommittedVariant("hybrid_o3de");
 }
 
