@@ -221,12 +221,6 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             .Range(-1.0, 1.0)
             .Step(0.01)
             .Field(
-                "IsTrigger",
-                &ColliderComponent::IsTrigger,
-                core::FieldFlags::Default,
-                "Non-blocking overlap sensor volume"
-            )
-            .Field(
                 "MeshAssetPath",
                 &ColliderComponent::MeshAssetPath,
                 core::FieldFlags::Default,
@@ -259,12 +253,43 @@ const core::TypeDescriptor& CollisionMessage::DescribeType() {
             )
             .EnumField("SurfaceA", &CollisionMessage::SurfaceA, core::FieldFlags::Default, "Surface of A")
             .EnumField("SurfaceB", &CollisionMessage::SurfaceB, core::FieldFlags::Default, "Surface of B")
-            .Field(
-                "IsTriggerOverlap",
-                &CollisionMessage::IsTriggerOverlap,
-                core::FieldFlags::Default,
-                "A trigger sensor overlap, not a solid contact"
-            )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SensorComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SensorComponent>(
+            "Sensor",
+            "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"
+        )
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SensorRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SensorRuntimeComponent>("SensorRuntime", "What is inside the sensor after the last step")
+            .MarkRuntimeOnly()
+            .Field("Inside", &SensorRuntimeComponent::Inside, core::FieldFlags::Inspectable, "Entities inside, sorted")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SensorEnteredMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SensorEnteredMessage>("SensorEnteredMessage", "Something came into a sensor this step")
+            .Field("Sensor", &SensorEnteredMessage::Sensor, core::FieldFlags::Default, "The sensor")
+            .Field("Other", &SensorEnteredMessage::Other, core::FieldFlags::Default, "What came in")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SensorExitedMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SensorExitedMessage>("SensorExitedMessage", "Something left a sensor this step")
+            .Field("Sensor", &SensorExitedMessage::Sensor, core::FieldFlags::Default, "The sensor")
+            .Field("Other", &SensorExitedMessage::Other, core::FieldFlags::Default, "What went out")
             .Build();
     return Descriptor;
 }

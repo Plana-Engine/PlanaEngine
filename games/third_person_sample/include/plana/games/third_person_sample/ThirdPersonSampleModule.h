@@ -11,7 +11,7 @@
 
 namespace plana::games::third_person_sample {
 
-// Marks a trigger volume (a Collider with is_trigger) as a goal of the obstacle course. A course runner whose character
+// Marks a trigger volume (a Collider with a Sensor) as a goal of the obstacle course. A course runner whose character
 // enters the volume has finished the course.
 struct CourseGoalComponent {
     bool Enabled = true;

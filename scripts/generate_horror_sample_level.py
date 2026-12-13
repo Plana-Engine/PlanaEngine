@@ -141,7 +141,6 @@ def box_collider(half_extents=(0.5, 0.5, 0.5), local_offset=(0.0, 0.0, 0.0), sur
     return {
         "enabled": True,
         "half_extents": list(half_extents),
-        "is_trigger": False,
         "local_offset": list(local_offset),
         "shape": "Box",
         "surface": surface,

@@ -45,6 +45,7 @@ using PhysicsDebugDrawWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
         ColliderComponent,
+        SensorComponent,
         RigidBodyComponent,
         RigidBodyRuntimeComponent,
         CharacterControllerComponent,
@@ -63,6 +64,7 @@ using PhysicsSourceWorld = world::SystemWorld<
         RigidBodyComponent,
         LockedAxesComponent,
         ColliderComponent,
+        SensorComponent,
         CharacterControllerComponent,
         CharacterExternalControlComponent,
         RagdollComponent,
@@ -74,16 +76,23 @@ using PhysicsSourceWorld = world::SystemWorld<
         RagdollRuntimeComponent>,
     world::Sends<>,
     world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
-// What PhysicsWorld::Step (physics.step) reads and writes: characters move as asked, and the step's contacts become
-// CollisionMessages.
+// What PhysicsWorld::Step (physics.step) reads and writes: characters move as asked, the step's contacts become
+// CollisionMessages and what came into or left each sensor Sensor*Messages.
 using PhysicsStepWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
         CharacterControllerComponent,
         CharacterMoveInputComponent,
         CharacterExternalControlComponent,
-        RagdollComponent>,
-    world::Writes<CharacterControllerRuntimeComponent, RagdollRuntimeComponent, CollisionMessage>,
+        RagdollComponent,
+        SensorComponent>,
+    world::Writes<
+        CharacterControllerRuntimeComponent,
+        RagdollRuntimeComponent,
+        SensorRuntimeComponent,
+        CollisionMessage,
+        SensorEnteredMessage,
+        SensorExitedMessage>,
     world::Sends<>,
     world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 // What PhysicsWorld::SyncToWorld (physics.sync_to_world) reads and writes: where the step left bodies, characters and
