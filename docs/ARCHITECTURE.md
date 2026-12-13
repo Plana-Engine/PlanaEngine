@@ -311,6 +311,8 @@ flowchart TD
   시뮬레이션 객체는 전역 싱글턴 없이 인스턴스가 소유해(AGENTS.md 규칙 `no-singletons`), 한 프로세스에서 Runtime 여럿을 돌려 멀티플레이를 디버깅할 수 있습니다.
   CLI, DevTools, 에이전트, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 서버는 렌더링·오디오·UI 초기화를 건너뜁니다.
   모듈 둘 이상을 잇는 엔진 시스템은 `runtime.*` 이름으로 `plana::runtime`이 등록합니다.
+  **모듈 등록 함수 (확정, 예정)**: 한 모듈 안에서 끝나는 시스템과 그 컴포넌트·튜닝은 그 모듈의 등록 함수 하나(Bevy 플러그인처럼)가 등록하고, `plana::runtime`은 그 함수들을 순서대로 부르기만 합니다.
+  `RuntimeConfig`로 건너뛸 수 있는 모듈은 실제로 빠지는 경우가 있는 `ui`·`render`·`audio`뿐이고, DLL 플러그인은 쓰지 않습니다.
 - **카메라 리그**: 장르 중립 리그(`ThirdPersonCamera`, `FirstPersonCamera`)의 값은 리그 컴포넌트 필드라 카메라마다 다르게 두고 프리팹으로 고칩니다.
 - **멀티플레이 & 네트워킹 (`plana::net`)** (예정 M23): 서버 권위와 클라이언트 예측·보간이고 Headless `Runtime`이 곧 서버입니다.
   목표가 NPC와 플레이어가 많은 오픈월드라 락스텝 대신 상태 동기화를 쓰고, 그래서 플랫폼 간 결정적 물리는 요구하지 않습니다(같은 빌드 결정성은 리플레이·테스트용).
@@ -330,6 +332,8 @@ flowchart TD
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.
   도구 종류는 query(읽기), edit(변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음)이고, MCP 도구 이름은 JSON-RPC 메서드와 같은 snake_case 하나입니다.
+  살아 있는 상태를 읽는 도구는 `_inspect`, 저장된 기록을 읽는 도구는 `_read`, 엔티티 검색은 `world_query`이고, 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
+  AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
   엔티티를 가리키는 도구는 `uuid`만 받습니다(3.5 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
   `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하고 `agent`·`devtools`·`cli_lib`를 만들지 않아, 게임 코드가 도구에 기대면 링크 오류입니다.
