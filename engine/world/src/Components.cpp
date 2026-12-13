@@ -803,6 +803,20 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ReverbZoneComponent>(
+            "ReverbZone",
+            "A room's reverb, heard while the active camera is inside its box"
+        )
+            .Field("HalfExtentsM", &ReverbZoneComponent::HalfExtentsM)
+            .Field("DecaySec", &ReverbZoneComponent::DecaySec)
+            .AtLeast(0.05)
+            .Field("WetDb", &ReverbZoneComponent::WetDb)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& FootstepSoundComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<FootstepSoundComponent>(

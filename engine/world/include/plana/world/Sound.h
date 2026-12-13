@@ -7,6 +7,7 @@
 // back.
 
 #include "plana/core/AssetPath.h"
+#include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
@@ -18,6 +19,18 @@ struct SoundPlayRequest {
     core::SoundCuePath Cue;
     // Where it plays: the entity it comes from (a door, a character's feet).
     EntityRef Emitter{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A room's reverb: while the active camera is inside the box (HalfExtentsM around the entity, in its axes and scaled
+// by its scale, so one prefab fits rooms of any size), sound
+// effects ring with a tail falling 60 dB in DecaySec, played WetDb under the dry sound. Where boxes overlap, the
+// smallest wins; outside every box sounds play dry.
+struct ReverbZoneComponent {
+    core::Vec3 HalfExtentsM{2.0f, 2.0f, 2.0f};
+    f32 DecaySec = 1.2f;
+    f32 WetDb = -12.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
