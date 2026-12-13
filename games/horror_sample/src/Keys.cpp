@@ -7,6 +7,7 @@
 #include "plana/gameplay/Interaction.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Messages.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
@@ -15,7 +16,8 @@ namespace {
 
 using PickUpWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, KeyPickupComponent>,
-    world::Writes<KeyRingComponent, KeyPickedUpMessage>>;
+    world::Writes<KeyRingComponent, KeyPickedUpMessage>,
+    world::Sends<world::SoundPlayRequest>>;
 
 // Moves the key of every used pickup onto the ring of the character that used it, removes the pickup and tells the
 // other systems (KeyPickedUpMessage).
@@ -29,6 +31,11 @@ void PickUpKeys(PickUpWorld& WorldRef) {
         }
         AddKey(*Ring, Pickup->Key);
         WorldRef.WriteMessage(KeyPickedUpMessage{.Character = Interaction.Interactor, .Key = Pickup->Key});
+        if (Pickup->PickUpSound.IsSet()) {
+            WorldRef.SendRequest(
+                world::SoundPlayRequest{.Sound = Pickup->PickUpSound, .Emitter = Interaction.Interactor}
+            );
+        }
         WorldRef.GetCommands().Despawn(Item);
     }
 }
@@ -42,6 +49,7 @@ const core::TypeDescriptor& KeyPickupComponent::DescribeType() {
             "Horror sample item that gives its key to the character that uses it (interact), then disappears."
         )
             .Field("Key", &KeyPickupComponent::Key)
+            .Field("PickUpSound", &KeyPickupComponent::PickUpSound)
             .Build();
     return Descriptor;
 }

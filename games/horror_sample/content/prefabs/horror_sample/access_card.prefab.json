@@ -19,7 +19,8 @@
           "prompt": "prompt.take_access_card"
         },
         "KeyPickup": {
-          "key": "access_card"
+          "key": "access_card",
+          "pick_up_sound": "game://audio/key_pickup.wav"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

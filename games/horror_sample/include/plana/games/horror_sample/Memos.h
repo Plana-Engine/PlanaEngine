@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -24,6 +25,8 @@ struct MemoComponent {
     core::StringId Memo;
     // What it says, shown on screen.
     std::string Text;
+    // Played at the memo when someone reads it.
+    core::SoundPath ReadSound;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

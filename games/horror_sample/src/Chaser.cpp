@@ -12,6 +12,7 @@
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/world/Components.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
@@ -27,6 +28,10 @@ using ChaseWorld = gameplay::GameWorld<
 using CatchWorld = gameplay::GameWorld<
     world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
     world::Writes<PlayerCaughtMessage>>;
+using FootstepWorld = gameplay::GameWorld<
+    world::Reads<world::FixedTime, physics::CharacterMoveInputComponent>,
+    world::Writes<ChaserComponent>,
+    world::Sends<world::SoundPlayRequest>>;
 using RestartWorld = gameplay::
     GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
 
@@ -99,6 +104,21 @@ void Chase(ChaseWorld& WorldRef) {
     );
 }
 
+// A walking chaser is heard: one footstep each time its FootstepTimer runs out.
+void ChaserFootsteps(FootstepWorld& WorldRef) {
+    const auto DeltaSec = static_cast<f32>(WorldRef.GetResource<world::FixedTime>().DeltaSec);
+    WorldRef.Each<ChaserComponent, physics::CharacterMoveInputComponent>(
+        [&](world::EntityId Entity, ChaserComponent& Chaser, const physics::CharacterMoveInputComponent& Move) {
+            const bool Walking = Move.MoveInput != core::Vec2{0.0f, 0.0f};
+            if (Walking && Chaser.FootstepTimer.Tick(DeltaSec) && Chaser.FootstepSound.IsSet()) {
+                WorldRef.SendRequest(
+                    world::SoundPlayRequest{.Sound = Chaser.FootstepSound, .Emitter = WorldRef.MakeRef(Entity)}
+                );
+            }
+        }
+    );
+}
+
 // A chaser within reach of a player character catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
     WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
@@ -145,6 +165,8 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
             .AtLeast(0.0)
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
+            .Field("FootstepSound", &ChaserComponent::FootstepSound)
+            .Field("FootstepTimer", &ChaserComponent::FootstepTimer)
             .Build();
     return Descriptor;
 }
@@ -185,6 +207,17 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
     ChaseStep.Name = "horror_sample.chase";
     ChaseStep.Stage = world::SystemStage::Input;
     if (core::Result<void> Added = Systems.AddInState<ChaseWorld>(HorrorState::Playing, std::move(ChaseStep), Chase);
+        !Added) {
+        return Added;
+    }
+
+    // Input, after this tick's move input.
+    world::SystemPlacement Footsteps{};
+    Footsteps.Name = "horror_sample.chaser_footsteps";
+    Footsteps.Stage = world::SystemStage::Input;
+    Footsteps.After = {"horror_sample.chase"};
+    if (core::Result<void> Added =
+            Systems.AddInState<FootstepWorld>(HorrorState::Playing, std::move(Footsteps), ChaserFootsteps);
         !Added) {
         return Added;
     }

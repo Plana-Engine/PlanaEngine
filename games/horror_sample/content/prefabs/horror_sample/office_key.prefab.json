@@ -19,7 +19,8 @@
           "prompt": "prompt.take_office_key"
         },
         "KeyPickup": {
-          "key": "office_key"
+          "key": "office_key",
+          "pick_up_sound": "game://audio/key_pickup.wav"
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

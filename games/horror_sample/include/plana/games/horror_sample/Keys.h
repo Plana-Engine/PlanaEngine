@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -21,6 +22,8 @@ namespace plana::games::horror_sample {
 struct KeyPickupComponent {
     // The key it gives ("office_key"); doors name the same key in DoorComponent::RequiredKey.
     core::StringId Key;
+    // Played at the character that picks it up.
+    core::SoundPath PickUpSound;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

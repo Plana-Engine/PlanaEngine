@@ -6,6 +6,7 @@
 // (Keys.h); once opened with it, it stays unlocked.
 
 #include "plana/core/Angle.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -24,6 +25,10 @@ struct DoorComponent {
     core::StringId RequiredKey;
     // How far it swings open about its hinge.
     core::Degrees OpenAngleDeg{100.0f};
+    // Played at the door when it opens, closes, or refuses a user without its key.
+    core::SoundPath OpenSound;
+    core::SoundPath CloseSound;
+    core::SoundPath LockedSound;
 
     // Live state: opened once with its key, and open now.
     bool Unlocked = false;

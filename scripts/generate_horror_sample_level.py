@@ -151,6 +151,11 @@ CEILING_EXTENT = ((-18.0, 18.0), (-10.0, 10.0))
 FLOOR_EXTENT = ((-22.0, 18.0), (-10.0, 10.0))
 
 
+def sound(name):
+    """A sound of scripts/generate_horror_sample_sounds.py."""
+    return f"game://audio/{name}.wav"
+
+
 def make_uuid(name):
     return str(uuid.uuid5(UUID_NAMESPACE, name))
 
@@ -211,7 +216,13 @@ def door_prefab(name, required_key, tint):
             "Collider": box_collider(
                 (half_width, half_height, DOOR_THICKNESS_M / 2.0), (half_width, half_height, 0.0), "Wood"
             ),
-            "Door": {"open_angle_deg": 100.0, "required_key": required_key},
+            "Door": {
+                "close_sound": sound("door_close"),
+                "locked_sound": sound("door_locked"),
+                "open_angle_deg": 100.0,
+                "open_sound": sound("door_open"),
+                "required_key": required_key,
+            },
             "Interactable": {"max_distance_m": 2.5, "prompt": "prompt.door"},
             "KinematicMover": {"move_duration_sec": 0.8},
             "RigidBody": {"layer": "DynamicProp", "motion_kind": "Kinematic"},
@@ -235,7 +246,7 @@ def key_prefab(name, key, prompt, tint):
         {
             "Collider": box_collider((0.15, 0.05, 0.15), (0.0, 0.05, 0.0), "Metal"),
             "Interactable": {"max_distance_m": 2.0, "prompt": prompt},
-            "KeyPickup": {"key": key},
+            "KeyPickup": {"key": key, "pick_up_sound": sound("key_pickup")},
             "Transform": transform(),
         },
         name,
@@ -256,7 +267,7 @@ def memo_prefab(name, memo, text):
         {
             "Collider": box_collider((0.15, 0.03, 0.2), (0.0, 0.03, 0.0), "Wood"),
             "Interactable": {"max_distance_m": 2.0, "prompt": "prompt.read_memo"},
-            "Memo": {"memo": memo, "text": text},
+            "Memo": {"memo": memo, "read_sound": sound("paper"), "text": text},
             "Transform": transform(),
         },
         name,
@@ -277,7 +288,11 @@ def drawer_prefab(name, contents, tint):
         "Drawer",
         {
             "Collider": box_collider((width / 2.0, height / 2.0, depth / 2.0), (0.0, -height / 2.0, 0.0), "Wood"),
-            "Drawer": {"contents": f"game://prefabs/{PREFAB_FOLDER}/{contents}.prefab.json", "open_distance_m": 0.4},
+            "Drawer": {
+                "contents": f"game://prefabs/{PREFAB_FOLDER}/{contents}.prefab.json",
+                "open_distance_m": 0.4,
+                "slide_sound": sound("drawer_slide"),
+            },
             "Interactable": {"max_distance_m": 2.5, "prompt": "prompt.drawer"},
             "KinematicMover": {"move_duration_sec": 0.5},
             "RigidBody": {"layer": "DynamicProp", "motion_kind": "Kinematic"},
@@ -561,7 +576,13 @@ def make_chaser_prefab():
                 "ground_deceleration_mps2": 13.0,
             },
             "CharacterMoveInput": {},
-            "Chaser": {"catch_distance_m": 1.2, "restart_timer": {"duration_sec": 2.0}, "walk_speed_mps": 1.9},
+            "Chaser": {
+                "catch_distance_m": 1.2,
+                "footstep_sound": sound("footstep"),
+                "footstep_timer": {"duration_sec": 0.55, "repeating": True},
+                "restart_timer": {"duration_sec": 2.0},
+                "walk_speed_mps": 1.9,
+            },
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
             "SkinnedMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",

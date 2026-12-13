@@ -8,6 +8,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
@@ -17,7 +18,7 @@ namespace {
 using UseDoorsWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, KeyRingComponent>,
     world::Writes<DoorComponent>,
-    world::Sends<gameplay::MoverMoveRequest>>;
+    world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
 
 // Opens or closes every used door the user may operate, by moving it to its open pose or back to rest.
 void UseDoors(UseDoorsWorld& WorldRef) {
@@ -28,7 +29,13 @@ void UseDoors(UseDoorsWorld& WorldRef) {
             continue;
         }
         const auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(Interaction.Interactor));
-        if (!OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys)) {
+        const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
+        const core::SoundPath& Sound =
+            !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
+        if (Sound.IsSet()) {
+            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Sound, .Emitter = Interaction.Target});
+        }
+        if (!Operated) {
             continue;
         }
         gameplay::MoverMoveRequest Move{.Mover = Interaction.Target};
@@ -51,6 +58,9 @@ const core::TypeDescriptor& DoorComponent::DescribeType() {
         )
             .Field("RequiredKey", &DoorComponent::RequiredKey)
             .Field("OpenAngleDeg", &DoorComponent::OpenAngleDeg)
+            .Field("OpenSound", &DoorComponent::OpenSound)
+            .Field("CloseSound", &DoorComponent::CloseSound)
+            .Field("LockedSound", &DoorComponent::LockedSound)
             .Field("Unlocked", &DoorComponent::Unlocked, StateFlags)
             .Field("Open", &DoorComponent::Open, StateFlags)
             .Build();

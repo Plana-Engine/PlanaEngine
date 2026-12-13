@@ -4,6 +4,7 @@
 // walks straight at the nearest player character, never running. Within CatchDistanceM it catches the player and the
 // round goes to HorrorState::Caught. It has no path finding yet, so walls and closed doors stop it.
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/GameTimer.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -27,6 +28,9 @@ struct ChaserComponent {
     f32 CatchDistanceM = 1.2f;
     // How long the caught screen holds before the round restarts; it counts only once the player is caught.
     core::GameTimer RestartTimer{.DurationSec = 2.0f};
+    // A footstep sound every FootstepTimer run while it walks.
+    core::SoundPath FootstepSound;
+    core::GameTimer FootstepTimer{.DurationSec = 0.55f, .Repeating = true};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -41,7 +45,8 @@ struct ChaserComponent {
 );
 
 // Registers the chaser components and its systems: horror_sample.chaser_appears (on the first KeyPickedUpMessage),
-// horror_sample.chase and horror_sample.catch (writes PlayerCaughtMessage), all while Playing, and
+// horror_sample.chase, horror_sample.chaser_footsteps and horror_sample.catch (writes PlayerCaughtMessage), all while
+// Playing, and
 // horror_sample.restart_after_catch (Caught).
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems);

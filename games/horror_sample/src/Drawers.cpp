@@ -7,6 +7,7 @@
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/games/horror_sample/Flow.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 namespace plana::games::horror_sample {
@@ -16,7 +17,7 @@ namespace {
 using UseDrawersWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, gameplay::KinematicMoverRuntimeComponent>,
     world::Writes<DrawerComponent>,
-    world::Sends<gameplay::MoverMoveRequest>>;
+    world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
 
 // Pulls out or pushes back every used drawer; one opened for the first time shows its contents where it opens to.
 void UseDrawers(UseDrawersWorld& WorldRef) {
@@ -36,6 +37,9 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
                 .OffsetM = Drawer->Open ? OpenOffsetM : core::Vec3{0.0f, 0.0f, 0.0f},
             }
         );
+        if (Drawer->SlideSound.IsSet()) {
+            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Drawer->SlideSound, .Emitter = Interaction.Target});
+        }
         if (ShowContents && Drawer->Contents.IsSet()) {
             WorldRef.GetCommands().SpawnPrefab(
                 Drawer->Contents,
@@ -61,6 +65,7 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
             .Field("OpenDistanceM", &DrawerComponent::OpenDistanceM)
             .AtLeast(0.0)
             .Field("Contents", &DrawerComponent::Contents)
+            .Field("SlideSound", &DrawerComponent::SlideSound)
             .Field("Open", &DrawerComponent::Open, StateFlags)
             .Field("Emptied", &DrawerComponent::Emptied, StateFlags)
             .Build();
