@@ -1353,7 +1353,8 @@ std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
     constexpr i32 BatchTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
     std::array<JPH::Float3, static_cast<usize>(BatchTriangles) * 3> Batch{};
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
-        if (Record.MotionKind != BodyMotionKind::Static || Record.IsSensor) {
+        if (Record.Owner != BodyOwnerKind::StandaloneCollider || Record.MotionKind != BodyMotionKind::Static ||
+            Record.IsSensor) {
             continue;
         }
         const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
@@ -1364,14 +1365,11 @@ std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
         // Jolt gives float positions, so the shape's triangles come around its center of mass and the double
         // precision position is added after.
         const core::WorldPosition64 Center = FromJoltRVec3(Body.GetCenterOfMassPosition());
+        // Every triangle lies inside the shape's own bounds, turned with the body (Jolt asserts on unbounded boxes).
+        JPH::AABox Bounds = Body.GetShape()->GetLocalBounds().Transformed(JPH::Mat44::sRotation(Body.GetRotation()));
+        Bounds.ExpandBy(JPH::Vec3::sReplicate(0.01f));
         JPH::Shape::GetTrianglesContext Context{};
-        Body.GetShape()->GetTrianglesStart(
-            Context,
-            JPH::AABox::sBiggest(),
-            JPH::Vec3::sZero(),
-            Body.GetRotation(),
-            JPH::Vec3::sOne()
-        );
+        Body.GetShape()->GetTrianglesStart(Context, Bounds, JPH::Vec3::sZero(), Body.GetRotation(), JPH::Vec3::sOne());
         while (true) {
             const i32 Count = Body.GetShape()->GetTrianglesNext(Context, BatchTriangles, Batch.data());
             if (Count == 0) {
