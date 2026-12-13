@@ -72,12 +72,13 @@ public:
     bool end_array() {  // NOLINT(readability-identifier-naming)
         return Close();
     }
+    // Built from the position: without exceptions the MSVC standard library keeps no message in Failure.
     bool parse_error(  // NOLINT(readability-identifier-naming)
-        usize /*Position*/,
-        const std::string& /*LastToken*/,
-        const nlohmann::detail::exception& Failure
+        usize Position,
+        const std::string& LastToken,
+        const nlohmann::detail::exception& /*Failure*/
     ) {
-        Error = Failure.what();
+        Error = std::format("parse error at byte {} near '{}'", Position, LastToken);
         return false;
     }
 
