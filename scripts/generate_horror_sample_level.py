@@ -152,8 +152,8 @@ FLOOR_EXTENT = ((-22.0, 18.0), (-10.0, 10.0))
 
 
 def sound(name):
-    """A sound of scripts/generate_horror_sample_sounds.py."""
-    return f"game://audio/{name}.wav"
+    """A sound cue of scripts/generate_horror_sample_sounds.py."""
+    return f"game://audio/{name}.soundcue.json"
 
 
 def make_uuid(name):
@@ -578,10 +578,10 @@ def make_chaser_prefab():
             "CharacterMoveInput": {},
             "Chaser": {
                 "catch_distance_m": 1.2,
-                "footstep_sound": sound("footstep"),
                 "restart_timer": {"duration_sec": 2.0},
                 "walk_speed_mps": 1.9,
             },
+            "FootstepSound": {"cue": sound("footstep")},
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
             "SkinnedMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",

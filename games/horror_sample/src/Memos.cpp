@@ -29,7 +29,7 @@ void ReadMemos(ReadMemosWorld& WorldRef) {
         }
         const bool FirstTime = AddMemo(*Log, Memo->Memo);
         if (Memo->ReadSound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Memo->ReadSound, .Emitter = Interaction.Target});
+            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Memo->ReadSound, .Emitter = Interaction.Target});
         }
         WorldRef.WriteMessage(
             MemoReadMessage{.Character = Interaction.Interactor, .Memo = Memo->Memo, .FirstTime = FirstTime}

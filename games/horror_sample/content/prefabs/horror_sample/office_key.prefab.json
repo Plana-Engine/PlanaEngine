@@ -9,16 +9,8 @@
       "components": {
         "Collider": {
           "enabled": true,
-          "half_extents": [
-            0.15,
-            0.05,
-            0.15
-          ],
-          "local_offset": [
-            0.0,
-            0.05,
-            0.0
-          ],
+          "half_extents": [0.15, 0.05, 0.15],
+          "local_offset": [0.0, 0.05, 0.0],
           "shape": "Box",
           "surface": "Metal"
         },
@@ -28,25 +20,12 @@
         },
         "KeyPickup": {
           "key": "office_key",
-          "pick_up_sound": "game://audio/key_pickup.wav"
+          "pick_up_sound": "game://audio/key_pickup.soundcue.json"
         },
         "Transform": {
-          "position": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -57,35 +36,17 @@
         "ChildOf": {
           "parent": "35a62fad-df7e-5f42-9fd1-be4e9e06b527"
         },
-        "Transform": {
-          "position": [
-            0.0,
-            0.015,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            0.12,
-            0.03,
-            0.06
-          ]
-        },
         "MaterialOverride": {
-          "tint_color": [
-            0.85,
-            0.68,
-            0.22,
-            1.0
-          ]
+          "tint_color": [0.85, 0.68, 0.22, 1.0]
         },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.0, 0.015, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.12, 0.03, 0.06]
         }
       }
     }

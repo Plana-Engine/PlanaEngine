@@ -23,7 +23,7 @@ struct KeyPickupComponent {
     // The key it gives ("office_key"); doors name the same key in DoorComponent::RequiredKey.
     core::StringId Key;
     // Played at the character that picks it up.
-    core::SoundPath PickUpSound;
+    core::SoundCuePath PickUpSound;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

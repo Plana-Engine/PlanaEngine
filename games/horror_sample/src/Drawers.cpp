@@ -38,7 +38,7 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
             }
         );
         if (Drawer->SlideSound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Drawer->SlideSound, .Emitter = Interaction.Target});
+            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Drawer->SlideSound, .Emitter = Interaction.Target});
         }
         if (ShowContents && Drawer->Contents.IsSet()) {
             WorldRef.GetCommands().SpawnPrefab(

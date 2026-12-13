@@ -4,7 +4,6 @@
 #include <optional>
 #include <utility>
 
-#include "plana/anim/AnimationTypes.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
@@ -29,10 +28,6 @@ using ChaseWorld = gameplay::GameWorld<
 using CatchWorld = gameplay::GameWorld<
     world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
     world::Writes<PlayerCaughtMessage>>;
-using FootstepWorld = gameplay::GameWorld<
-    world::Reads<anim::AnimationNotifyMessage, ChaserComponent>,
-    world::Writes<>,
-    world::Sends<world::SoundPlayRequest>>;
 using RestartWorld = gameplay::
     GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
 
@@ -105,16 +100,6 @@ void Chase(ChaseWorld& WorldRef) {
     );
 }
 
-// A walking chaser is heard: a footstep each time its walk animation puts a foot down.
-void ChaserFootsteps(FootstepWorld& WorldRef) {
-    for (const anim::AnimationNotifyMessage& Notify : WorldRef.ReadMessages<anim::AnimationNotifyMessage>()) {
-        const auto* Chaser = WorldRef.TryGet<ChaserComponent>(WorldRef.Resolve(Notify.Source));
-        if (Chaser != nullptr && IsFootstep(Notify.EventName) && Chaser->FootstepSound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Chaser->FootstepSound, .Emitter = Notify.Source});
-        }
-    }
-}
-
 // A chaser within reach of a player character catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
     WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
@@ -161,7 +146,6 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
             .AtLeast(0.0)
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
-            .Field("FootstepSound", &ChaserComponent::FootstepSound)
             .Build();
     return Descriptor;
 }
@@ -169,10 +153,6 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
 core::Radians YawToward(const core::WorldPosition64& From, const core::WorldPosition64& To) {
     const core::Vec3 Direction{static_cast<f32>(To.X - From.X), 0.0f, static_cast<f32>(To.Z - From.Z)};
     return core::Radians{core::YawOf(Direction)};
-}
-
-bool IsFootstep(std::string_view EventName) {
-    return EventName.starts_with("Footstep");
 }
 
 bool IsCatching(
@@ -206,16 +186,6 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
     ChaseStep.Name = "horror_sample.chase";
     ChaseStep.Stage = world::SystemStage::Input;
     if (core::Result<void> Added = Systems.AddInState<ChaseWorld>(HorrorState::Playing, std::move(ChaseStep), Chase);
-        !Added) {
-        return Added;
-    }
-
-    // Animation; reading AnimationNotifyMessage puts it after anim.finish.
-    world::SystemPlacement Footsteps{};
-    Footsteps.Name = "horror_sample.chaser_footsteps";
-    Footsteps.Stage = world::SystemStage::Animation;
-    if (core::Result<void> Added =
-            Systems.AddInState<FootstepWorld>(HorrorState::Playing, std::move(Footsteps), ChaserFootsteps);
         !Added) {
         return Added;
     }

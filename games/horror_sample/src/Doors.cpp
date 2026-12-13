@@ -30,10 +30,10 @@ void UseDoors(UseDoorsWorld& WorldRef) {
         }
         const auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(Interaction.Interactor));
         const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
-        const core::SoundPath& Sound =
+        const core::SoundCuePath& Sound =
             !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
         if (Sound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Sound = Sound, .Emitter = Interaction.Target});
+            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Interaction.Target});
         }
         if (!Operated) {
             continue;

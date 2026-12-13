@@ -26,7 +26,7 @@ struct MemoComponent {
     // What it says, shown on screen.
     std::string Text;
     // Played at the memo when someone reads it.
-    core::SoundPath ReadSound;
+    core::SoundCuePath ReadSound;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -26,9 +26,9 @@ struct DoorComponent {
     // How far it swings open about its hinge.
     core::Degrees OpenAngleDeg{100.0f};
     // Played at the door when it opens, closes, or refuses a user without its key.
-    core::SoundPath OpenSound;
-    core::SoundPath CloseSound;
-    core::SoundPath LockedSound;
+    core::SoundCuePath OpenSound;
+    core::SoundCuePath CloseSound;
+    core::SoundCuePath LockedSound;
 
     // Live state: opened once with its key, and open now.
     bool Unlocked = false;

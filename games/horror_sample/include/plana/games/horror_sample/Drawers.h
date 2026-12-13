@@ -23,7 +23,7 @@ struct DrawerComponent {
     // What lies in it, shown the first time it opens; empty = nothing.
     core::PrefabPath Contents;
     // Played at the drawer each time it slides.
-    core::SoundPath SlideSound;
+    core::SoundCuePath SlideSound;
 
     // Live state: open now, and its contents already shown.
     bool Open = false;

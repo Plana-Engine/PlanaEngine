@@ -9,24 +9,16 @@
       "components": {
         "Collider": {
           "enabled": true,
-          "half_extents": [
-            0.5,
-            1.05,
-            0.03
-          ],
-          "local_offset": [
-            0.5,
-            1.05,
-            0.0
-          ],
+          "half_extents": [0.5, 1.05, 0.03],
+          "local_offset": [0.5, 1.05, 0.0],
           "shape": "Box",
           "surface": "Wood"
         },
         "Door": {
-          "close_sound": "game://audio/door_close.wav",
-          "locked_sound": "game://audio/door_locked.wav",
+          "close_sound": "game://audio/door_close.soundcue.json",
+          "locked_sound": "game://audio/door_locked.soundcue.json",
           "open_angle_deg": 100.0,
-          "open_sound": "game://audio/door_open.wav",
+          "open_sound": "game://audio/door_open.soundcue.json",
           "required_key": "office_key"
         },
         "Interactable": {
@@ -41,22 +33,9 @@
           "motion_kind": "Kinematic"
         },
         "Transform": {
-          "position": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            1.0,
-            1.0
-          ]
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
         }
       }
     },
@@ -67,35 +46,17 @@
         "ChildOf": {
           "parent": "b2cc13e2-8ac1-55d2-8b3b-3d3409b5c045"
         },
-        "Transform": {
-          "position": [
-            0.5,
-            1.05,
-            0.0
-          ],
-          "rotation": [
-            1.0,
-            0.0,
-            0.0,
-            0.0
-          ],
-          "scale": [
-            1.0,
-            2.1,
-            0.06
-          ]
-        },
         "MaterialOverride": {
-          "tint_color": [
-            0.42,
-            0.16,
-            0.12,
-            1.0
-          ]
+          "tint_color": [0.42, 0.16, 0.12, 1.0]
         },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.5, 1.05, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 2.1, 0.06]
         }
       }
     }

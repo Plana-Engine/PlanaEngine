@@ -4,6 +4,7 @@ same on every run.
 
 Run it again after changing a sound; the files are committed."""
 
+import json
 import math
 import os
 import random
@@ -133,7 +134,20 @@ SOUND_MAKERS = {
     "drawer_slide": drawer_slide,
     "key_pickup": key_pickup,
     "paper": paper,
-    "footstep": footstep,
+    # Three takes of one step, picked at random by the footstep cue so the chaser's steps do not repeat exactly.
+    "footstep_1": footstep,
+    "footstep_2": footstep,
+    "footstep_3": footstep,
+}
+# The sound cues (`.soundcue.json`, plana/audio/SoundCue.h) the game names: cue name, its sounds, and its other keys.
+SOUND_CUES = {
+    "door_open": (["door_open"], {"max_distance_m": 20.0}),
+    "door_close": (["door_close"], {"max_distance_m": 25.0}),
+    "door_locked": (["door_locked"], {"max_distance_m": 15.0}),
+    "drawer_slide": (["drawer_slide"], {"max_distance_m": 10.0}),
+    "key_pickup": (["key_pickup"], {"max_distance_m": 8.0}),
+    "paper": (["paper"], {"max_distance_m": 6.0}),
+    "footstep": (["footstep_1", "footstep_2", "footstep_3"], {"max_distance_m": 25.0, "volume_variation_db": 3.0}),
 }
 
 
@@ -141,7 +155,11 @@ def main():
     os.makedirs(SOUNDS, exist_ok=True)
     for name, make in SOUND_MAKERS.items():
         write_mono_wav(os.path.join(SOUNDS, f"{name}.wav"), make(random.Random(name)))
-    print(f"wrote {len(SOUND_MAKERS)} sounds into games/horror_sample/content/audio")
+    for name, (sounds, keys) in SOUND_CUES.items():
+        cue = {"schema_version": 1, "sounds": [f"game://audio/{sound}.wav" for sound in sounds], **keys}
+        with open(os.path.join(SOUNDS, f"{name}.soundcue.json"), "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(cue, indent=2, sort_keys=True) + "\n")
+    print(f"wrote {len(SOUND_MAKERS)} sounds and {len(SOUND_CUES)} sound cues into games/horror_sample/content/audio")
 
 
 if __name__ == "__main__":

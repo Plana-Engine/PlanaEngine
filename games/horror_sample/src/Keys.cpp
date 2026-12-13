@@ -33,7 +33,7 @@ void PickUpKeys(PickUpWorld& WorldRef) {
         WorldRef.WriteMessage(KeyPickedUpMessage{.Character = Interaction.Interactor, .Key = Pickup->Key});
         if (Pickup->PickUpSound.IsSet()) {
             WorldRef.SendRequest(
-                world::SoundPlayRequest{.Sound = Pickup->PickUpSound, .Emitter = Interaction.Interactor}
+                world::SoundPlayRequest{.Cue = Pickup->PickUpSound, .Emitter = Interaction.Interactor}
             );
         }
         WorldRef.GetCommands().Despawn(Item);

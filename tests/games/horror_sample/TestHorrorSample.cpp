@@ -485,10 +485,6 @@ TEST_CASE("Horror Sample: the chaser faces its target and catches within reach",
     CHECK(std::abs(YawToward({0.0, 0.0, 0.0}, {-5.0, 0.0, 0.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
 
     const ChaserComponent Chaser{};
-    CHECK(IsFootstep("FootstepLeft"));
-    CHECK(IsFootstep("FootstepRight"));
-    CHECK_FALSE(IsFootstep("Land"));
-
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}));
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}));  // Height does not count.
     CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}));
@@ -531,8 +527,8 @@ TEST_CASE(
     const core::Json WithKey = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(WithKey));
     REQUIRE(WithKey["chasers"].Size() == 1u);
-    // The chaser is heard walking: a footstep (its walk animation's notify) within its first steps. The player stands
-    // down the east corridor from it, so its way is open.
+    // The chaser is heard walking: a footstep (its walk animation's notify through its FootstepSound) within its first
+    // steps. The player stands down the east corridor from it, so its way is open.
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
     const core::WorldPosition64 ChaserStart = World.TryGet<world::TransformComponent>(Chaser)->Position;
@@ -545,7 +541,9 @@ TEST_CASE(
     bool HeardFootstep = false;
     for (i32 Frame = 0; Frame < 90 && !HeardFootstep; ++Frame) {
         Session.Step(1);
-        HeardFootstep = std::ranges::contains(SoundsPlaying(Session), std::string{"game://audio/footstep.wav"});
+        HeardFootstep = std::ranges::any_of(SoundsPlaying(Session), [](const std::string& Name) {
+            return Name.starts_with("game://audio/footstep_");
+        });
     }
     CHECK(HeardFootstep);
 

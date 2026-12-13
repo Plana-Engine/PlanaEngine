@@ -21,11 +21,13 @@
         },
         "Chaser": {
           "catch_distance_m": 1.2,
-          "footstep_sound": "game://audio/footstep.wav",
           "walk_speed_mps": 1.9,
           "restart_timer": {
             "duration_sec": 2.0
           }
+        },
+        "FootstepSound": {
+          "cue": "game://audio/footstep.soundcue.json"
         },
         "Mesh": {
           "cast_shadows": true,
