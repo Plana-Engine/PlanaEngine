@@ -458,15 +458,16 @@ TEST_CASE("The pause of the game and the pause of tools do not end each other", 
     CHECK(Module.MenuTicks == MenuTicks + 3);
     CHECK(Session.CrateY() == HeldY);
 
-    // The game lets go while tools hold: nothing moves until they let go as well.
+    // A state asked for while tools hold the game waits, however long, until they let go.
     Engine.SetSimulationPaused(true);
     Engine.GetWorld().SendRequest(gameplay::ChangeGameState(PauseState::Playing));
     REQUIRE(Engine.StepFrames(3) == 3);
-    CHECK_FALSE(Engine.IsGamePaused());
+    CHECK(Engine.IsGamePaused());
     CHECK(Engine.IsSimulationPaused());
     CHECK(Session.CrateY() == HeldY);
     Engine.SetSimulationPaused(false);
-    REQUIRE(Engine.StepFrames(2) == 2);
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK_FALSE(Engine.IsGamePaused());
     CHECK(Session.CrateY() < HeldY);
     Engine.Shutdown();
 }

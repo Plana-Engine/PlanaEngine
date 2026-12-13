@@ -42,6 +42,11 @@ struct FixedTime {
     [[nodiscard]] bool IsPaused() const noexcept {
         return !(DeltaSec > 0.0);
     }
+
+    // Paused from outside the game (DevTools, an agent, a speed of 0): no game logic runs, its flow state included.
+    [[nodiscard]] bool IsPausedByTools() const noexcept {
+        return IsPaused() && !PausedByGame;
+    }
 };
 
 // The rendered frame (stage FrameUpdate). Set before FrameUpdate runs.

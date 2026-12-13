@@ -379,11 +379,13 @@ Scheduled M13–M28 targets (`plana::ai`, `plana::net`) already have their allow
   게임 시스템은 한 상태에서만(`AddInState`) 또는 들어가고 나갈 때 한 번(`AddOnEnter`·`AddOnExit`) 돌고, `DespawnOnExit` 엔티티는 그 상태를 나갈 때 자식과 함께 사라집니다.
   씬을 다시 불러오는 일(다시 하기)은 `SceneLoadRequest`가 틱 사이에서 하며, 상태는 씬 불러오기를 넘어 남습니다.
 - **일시정지**: 멈추는 방법은 하나, 시간이 0인 틱(`FixedTime::IsPaused`)이고, 멈추게 하는 쪽은 둘입니다: 도구(DevTools·에이전트의 `Runtime::SetSimulationPaused`)와 게임(`RegisterGameState`에 일시정지 상태로 등록한 상태에 있는 동안, 예: `Esc` 메뉴).
-  둘은 따로 걸려 한쪽이 풀어도 다른 쪽은 남고, 게임이 멈춘 틱(`FixedTime::PausedByGame`)에서는 그 상태의 `AddInState` 시스템만 돌아 메뉴가 스스로 일시정지를 풀 수 있으며 UI는 매 프레임 실시간 시계로 계속 돕니다.
+  멈춘 틱에는 게임 로직이 돌지 않습니다: 플레이어 참가, 스폰, 물리, 캐릭터 자세 판단, 게임 상태 바꾸기가 모두 다음에 움직이는 틱을 기다립니다(DevTools로 연 씬의 캐릭터는 Play 뒤 첫 틱에 생깁니다).
+  그리기와 편집(DevTools·에이전트의 엔티티 추가·수정)은 계속됩니다.
+  둘은 따로 걸려 한쪽이 풀어도 다른 쪽은 남고, 게임이 멈춘 틱(`FixedTime::PausedByGame`)에서는 그 상태에 딸린 시스템만 돌아 메뉴가 스스로 일시정지를 풀 수 있으며 UI는 매 프레임 실시간 시계로 계속 돕니다.
   게임 일시정지는 게임 상태에서 나오므로 입력 기록에는 도구가 준 시간만 남고, 리플레이가 같은 틱에서 다시 멈춥니다.
 - **플레이어 참가와 스폰**: 씬 파일은 플레이어(`gameplay::PlayerComponent`)를 담지 않고, 캐릭터가 설 자리(`PlayerStart`)만 담습니다.
   같은 씬을 한 명이든 여럿이든, 다시 하기든 그대로 쓰고 나중에 접속한 플레이어도 같은 길로 들어오게 하려는 구조입니다.
-  씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템(일시정지 중에도 돔)에서 캐릭터를 줍니다.
+  씬을 불러오면 엔진이 플레이어 슬롯 0을 참가시키고(슬롯 번호에서 정해지는 uuid), 게임은 `GameSystemRegistrar::AddOnPlayerJoined` 시스템에서 캐릭터를 줍니다.
   스폰하는 길은 하나입니다: `FindPlayerStart`로 빈 자리를 찾고, 다른 스폰과 같은 `Commands::SpawnPrefab`으로 만들고, 게임이 `Player.Controlled`와 카메라 리그의 `Target`을 같은 곳에서 함께 씁니다.
   `PlayerStart`가 없는 씬(무대·룩데브처럼 보기만 하는 씬)은 정상이라 로그 없이 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않으며, 다른 자리로 대신 놓지 않습니다.
   "조종하는 것이 없음"은 `Resolve(Controlled)`가 무효라는 한 가지 뜻입니다(비어 있든, 사라진 엔티티를 가리키든).

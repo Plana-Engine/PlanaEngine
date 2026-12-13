@@ -527,7 +527,11 @@ bool Runtime::RunSystemStage(world::SystemStage Stage, world::SystemContext& Con
 }
 
 void Runtime::DropUntakenRequests(u64 Tick) {
-    // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick).
+    // A request no system took for a whole tick has no running consumer: drop it (World::EndRequestTick). A paused
+    // tick does not count: the systems that wait for time to move take their requests later.
+    if (std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>()->IsPaused()) {
+        return;
+    }
     for (const world::World::UntakenRequests& Untaken : Self->ActiveWorld.EndRequestTick()) {
         if (Self->ReportedUntakenRequests.insert(Untaken.TypeName).second) {
             PLANA_LOG_WARN(

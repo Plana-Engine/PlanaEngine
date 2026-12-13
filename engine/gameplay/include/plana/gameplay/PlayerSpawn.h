@@ -41,7 +41,7 @@ struct PlayerStartComponent {
 
 // The players that joined and whose AddOnPlayerJoined systems have not run yet: the engine adds this machine's player
 // when a scene is ready (later a network join too); gameplay.end_player_joins empties it at the start of the next
-// tick's Input stage, right after the game's joined systems.
+// moving tick's Input stage, right after the game's joined systems. On paused ticks the players wait here.
 struct JoinedPlayers {
     // Name when declared as a World resource in a system's access.
     static constexpr std::string_view ResourceName = "JoinedPlayers";

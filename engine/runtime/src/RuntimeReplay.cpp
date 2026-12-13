@@ -152,11 +152,14 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending) {
-        // Paused ticks before the first one that moves time only set the scene up (a joining player's character):
-        // a replay loads the scene and does the same in its first tick, so the recording starts after them.
+        // Paused ticks run no game logic (the joining player gets its character on the first tick that moves), so the
+        // recording starts with that tick: a replay loads the scene and does the same.
         if (SimDeltaSec == 0.0) {
             return;
         }
+        // Physics starts here as it does in that replay. Bodies that paused ticks made for queries and debug drawing
+        // would put the player's capsule after them, and Jolt solves contacts in body order.
+        Self->Physics.ResetSimulationState();
         BeginInputRecording();
     }
     // Changes made between ticks that a replay does not repeat: world edits and Hot Reload (tuning changes are kept in

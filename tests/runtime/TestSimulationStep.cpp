@@ -18,6 +18,8 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -288,5 +290,41 @@ TEST_CASE("Characters of a scene opened paused stand on the ground", "[runtime][
         }
     );
     CHECK(Characters > 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("On paused ticks a teleport places a body and a velocity waits", "[runtime][sim_step][physics]") {
+    using namespace plana;
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-paused-requests")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Crate = World.Spawn("Crate");
+    World.AddOrReplace<world::TransformComponent>(Crate).Position = core::WorldPosition64{0.0, 100.0, 0.0};
+    World.AddOrReplace<physics::ColliderComponent>(Crate);
+    World.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrame());
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Crate),
+            .Position = core::WorldPosition64{5.0, 100.0, 0.0},
+        }
+    );
+    World.SendRequest(
+        physics::SetVelocityRequest{
+            .Target = World.MakeRef(Crate),
+            .LinearVelocityMps = core::Vec3{6.0f, 0.0f, 0.0f},
+        }
+    );
+    REQUIRE(Engine.StepFrames(4) == 4);
+    CHECK(World.TryGet<world::TransformComponent>(Crate)->Position.X == 5.0);
+
+    Engine.SetSimulationPaused(false);
+    REQUIRE(Engine.StepFrames(10) == 10);
+    const f64 TravelM = World.TryGet<world::TransformComponent>(Crate)->Position.X - 5.0;
+    CHECK(TravelM > 0.5);
+    CHECK(TravelM < 1.1);
     Engine.Shutdown();
 }

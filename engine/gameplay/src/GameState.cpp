@@ -9,6 +9,7 @@
 #include "plana/core/Log.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -138,10 +139,19 @@ core::Result<void> SetGameStates(
 
 namespace {
 
-using StateTransitionWorld = world::
-    SystemWorld<world::Reads<>, world::Writes<GameStateResource>, world::Sends<>, world::Takes<GameStateChangeRequest>>;
+// The game's flow is game logic: while tools pause the game it neither enters its first state nor changes state, and
+// requests for another state wait.
+
+using StateTransitionWorld = world::SystemWorld<
+    world::Reads<world::FixedTime>,
+    world::Writes<GameStateResource>,
+    world::Sends<>,
+    world::Takes<GameStateChangeRequest>>;
 
 void TransitionGameState(StateTransitionWorld& World) {
+    if (World.GetResource<world::FixedTime>().IsPausedByTools()) {
+        return;
+    }
     std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
@@ -180,11 +190,12 @@ void TransitionGameState(StateTransitionWorld& World) {
     State->Entered = Next;
 }
 
-using DespawnOnExitWorld = world::SystemWorld<world::Reads<GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
+using DespawnOnExitWorld =
+    world::SystemWorld<world::Reads<world::FixedTime, GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
 
 void DespawnOnExit(DespawnOnExitWorld& World) {
     const GameStateResource* const State = World.TryGetResource<GameStateResource>();
-    if (State == nullptr || State->Exited.IsEmpty()) {
+    if (World.GetResource<world::FixedTime>().IsPausedByTools() || State == nullptr || State->Exited.IsEmpty()) {
         return;
     }
     World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {
