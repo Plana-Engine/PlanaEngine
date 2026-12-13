@@ -9,8 +9,16 @@
       "components": {
         "Collider": {
           "enabled": true,
-          "half_extents": [0.15, 0.03, 0.2],
-          "local_offset": [0.0, 0.03, 0.0],
+          "half_extents": [
+            0.15,
+            0.03,
+            0.2
+          ],
+          "local_offset": [
+            0.0,
+            0.03,
+            0.0
+          ],
           "shape": "Box",
           "surface": "Wood"
         },
@@ -24,9 +32,22 @@
           "text": "프런트 인수인계: 사무실 열쇠는 바 카운터 위에 두었습니다. 사무실 책상 서랍도 잠그지 않았습니다."
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -37,17 +58,35 @@
         "ChildOf": {
           "parent": "e05e562b-43e4-5569-be50-9d83f657027a"
         },
+        "Transform": {
+          "position": [
+            0.0,
+            0.003,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.21,
+            0.006,
+            0.297
+          ]
+        },
         "MaterialOverride": {
-          "tint_color": [0.86, 0.84, 0.76, 1.0]
+          "tint_color": [
+            0.86,
+            0.84,
+            0.76,
+            1.0
+          ]
         },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [0.0, 0.003, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.21, 0.006, 0.297]
         }
       }
     }

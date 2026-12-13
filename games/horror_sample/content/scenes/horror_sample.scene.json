@@ -11,9 +11,22 @@
           "path": "game://prefabs/horror_sample/night.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -25,9 +38,22 @@
           "path": "game://prefabs/horror_sample/floor.prefab.json"
         },
         "Transform": {
-          "position": [-2.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [40.0, 1.0, 20.0]
+          "position": [
+            -2.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            40.0,
+            1.0,
+            20.0
+          ]
         }
       }
     },
@@ -39,9 +65,22 @@
           "path": "game://prefabs/horror_sample/ceiling.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 3.1, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [36.2, 0.2, 20.2]
+          "position": [
+            0.0,
+            3.1,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            36.2,
+            0.2,
+            20.2
+          ]
         }
       }
     },
@@ -53,9 +92,22 @@
           "path": "game://prefabs/horror_sample/player_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.6, 9.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            1.6,
+            9.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -63,16 +115,29 @@
       "name": "Flashlight",
       "uuid": "69aae845-9594-5263-89ec-7b66d60c755a",
       "components": {
-        "ChildOf": {
-          "parent": "9a0d722c-f3b8-5064-816d-85b458e19933"
-        },
         "Prefab": {
           "path": "game://prefabs/horror_sample/flashlight.prefab.json"
         },
         "Transform": {
-          "position": [0.18, -0.12, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.18,
+            -0.12,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "ChildOf": {
+          "parent": "9a0d722c-f3b8-5064-816d-85b458e19933"
         }
       }
     },
@@ -84,9 +149,22 @@
           "path": "game://prefabs/horror_sample/player_start.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.0, 9.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            9.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -98,9 +176,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, -10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [36.2, 3.0, 0.2]
+          "position": [
+            0.0,
+            1.5,
+            -10.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            36.2,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -112,9 +203,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 10.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [36.2, 3.0, 0.2]
+          "position": [
+            0.0,
+            1.5,
+            10.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            36.2,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -126,9 +230,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 1.5, -3.825],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 12.55]
+          "position": [
+            -18.0,
+            1.5,
+            -3.825
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            12.55
+          ]
         }
       }
     },
@@ -140,9 +257,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 2.55, 3.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 0.9, 1.1]
+          "position": [
+            -18.0,
+            2.55,
+            3.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            0.9,
+            1.1
+          ]
         }
       }
     },
@@ -154,9 +284,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 1.5, 6.825],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 6.55]
+          "position": [
+            -18.0,
+            1.5,
+            6.825
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            6.55
+          ]
         }
       }
     },
@@ -168,9 +311,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [18.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 20.2]
+          "position": [
+            18.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            20.2
+          ]
         }
       }
     },
@@ -182,9 +338,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [4.2, 3.0, 0.2]
+          "position": [
+            -20.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            4.2,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -196,9 +365,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [4.2, 3.0, 0.2]
+          "position": [
+            -20.0,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            4.2,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -210,9 +392,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-22.0, 1.5, 3.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 6.2]
+          "position": [
+            -22.0,
+            1.5,
+            3.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            6.2
+          ]
         }
       }
     },
@@ -224,9 +419,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-13.825, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [8.55, 3.0, 0.2]
+          "position": [
+            -13.825,
+            1.5,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            8.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -238,9 +446,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-9.0, 2.55, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            -9.0,
+            2.55,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -252,9 +473,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.5, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [7.9, 3.0, 0.2]
+          "position": [
+            -4.5,
+            1.5,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            7.9,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -266,9 +500,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            0.0,
+            2.55,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -280,9 +527,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.5, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [7.9, 3.0, 0.2]
+          "position": [
+            4.5,
+            1.5,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            7.9,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -294,9 +554,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [9.0, 2.55, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            9.0,
+            2.55,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -308,9 +581,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [13.825, 1.5, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [8.55, 3.0, 0.2]
+          "position": [
+            13.825,
+            1.5,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            8.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -322,9 +608,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-13.825, 1.5, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [8.55, 3.0, 0.2]
+          "position": [
+            -13.825,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            8.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -336,9 +635,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-9.0, 2.55, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            -9.0,
+            2.55,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -350,9 +662,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.5, 1.5, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [7.9, 3.0, 0.2]
+          "position": [
+            -4.5,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            7.9,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -364,9 +689,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            0.0,
+            2.55,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -378,9 +716,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.5, 1.5, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [7.9, 3.0, 0.2]
+          "position": [
+            4.5,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            7.9,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -392,9 +743,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [9.0, 2.55, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            9.0,
+            2.55,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -406,9 +770,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [13.825, 1.5, 6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [8.55, 3.0, 0.2]
+          "position": [
+            13.825,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            8.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -420,9 +797,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 1.5, -3.325],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 5.55]
+          "position": [
+            -14.0,
+            1.5,
+            -3.325
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            5.55
+          ]
         }
       }
     },
@@ -434,9 +824,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 2.55, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 0.9, 1.1]
+          "position": [
+            -14.0,
+            2.55,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            0.9,
+            1.1
+          ]
         }
       }
     },
@@ -448,9 +851,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 1.5, 3.325],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 5.55]
+          "position": [
+            -14.0,
+            1.5,
+            3.325
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            5.55
+          ]
         }
       }
     },
@@ -462,9 +878,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 1.5, -3.325],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 5.55]
+          "position": [
+            14.0,
+            1.5,
+            -3.325
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            5.55
+          ]
         }
       }
     },
@@ -476,9 +905,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 2.55, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 0.9, 1.1]
+          "position": [
+            14.0,
+            2.55,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            0.9,
+            1.1
+          ]
         }
       }
     },
@@ -490,9 +932,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 1.5, 3.325],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 5.55]
+          "position": [
+            14.0,
+            1.5,
+            3.325
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            5.55
+          ]
         }
       }
     },
@@ -504,9 +959,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.0, 1.5, -8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 4.2]
+          "position": [
+            -6.0,
+            1.5,
+            -8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            4.2
+          ]
         }
       }
     },
@@ -518,9 +986,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.0, 1.5, -8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 4.2]
+          "position": [
+            6.0,
+            1.5,
+            -8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            4.2
+          ]
         }
       }
     },
@@ -532,9 +1013,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.0, 1.5, 8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 4.2]
+          "position": [
+            -6.0,
+            1.5,
+            8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            4.2
+          ]
         }
       }
     },
@@ -546,9 +1040,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.0, 1.5, 8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 4.2]
+          "position": [
+            6.0,
+            1.5,
+            8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            4.2
+          ]
         }
       }
     },
@@ -560,9 +1067,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-6.325, 1.5, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [11.55, 3.0, 0.2]
+          "position": [
+            -6.325,
+            1.5,
+            -4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            11.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -574,9 +1094,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.55, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            0.0,
+            2.55,
+            -4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -588,9 +1121,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [6.325, 1.5, -4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [11.55, 3.0, 0.2]
+          "position": [
+            6.325,
+            1.5,
+            -4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            11.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -602,9 +1148,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-10.325, 1.5, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [3.55, 3.0, 0.2]
+          "position": [
+            -10.325,
+            1.5,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            3.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -616,9 +1175,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-8.0, 2.55, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            -8.0,
+            2.55,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -630,9 +1202,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 1.5, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [14.9, 3.0, 0.2]
+          "position": [
+            0.0,
+            1.5,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            14.9,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -644,9 +1229,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [8.0, 2.55, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.1, 0.9, 0.2]
+          "position": [
+            8.0,
+            2.55,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.1,
+            0.9,
+            0.2
+          ]
         }
       }
     },
@@ -658,9 +1256,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [10.325, 1.5, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [3.55, 3.0, 0.2]
+          "position": [
+            10.325,
+            1.5,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            3.55,
+            3.0,
+            0.2
+          ]
         }
       }
     },
@@ -672,9 +1283,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-12.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "position": [
+            -12.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            8.2
+          ]
         }
       }
     },
@@ -686,9 +1310,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [12.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "position": [
+            12.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            8.2
+          ]
         }
       }
     },
@@ -700,9 +1337,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [-4.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "position": [
+            -4.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            8.2
+          ]
         }
       }
     },
@@ -714,9 +1364,22 @@
           "path": "game://prefabs/horror_sample/wall.prefab.json"
         },
         "Transform": {
-          "position": [4.0, 1.5, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.2, 3.0, 8.2]
+          "position": [
+            4.0,
+            1.5,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            3.0,
+            8.2
+          ]
         }
       }
     },
@@ -728,9 +1391,22 @@
           "path": "game://prefabs/horror_sample/office_door.prefab.json"
         },
         "Transform": {
-          "position": [-9.5, 0.0, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -9.5,
+            0.0,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -742,9 +1418,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-0.5, 0.0, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -0.5,
+            0.0,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -756,9 +1445,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [8.5, 0.0, -6.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            8.5,
+            0.0,
+            -6.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -770,9 +1472,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-8.5, 0.0, 6.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -8.5,
+            0.0,
+            6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -784,9 +1499,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [0.5, 0.0, 6.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.5,
+            0.0,
+            6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -798,9 +1526,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [9.5, 0.0, 6.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            9.5,
+            0.0,
+            6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -812,9 +1553,22 @@
           "path": "game://prefabs/horror_sample/kitchen_door.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 0.0, 0.5],
-          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -14.0,
+            0.0,
+            0.5
+          ],
+          "rotation": [
+            0.70710677,
+            0.0,
+            0.70710677,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -826,9 +1580,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [14.0, 0.0, -0.5],
-          "rotation": [0.70710677, 0.0, -0.70710677, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            14.0,
+            0.0,
+            -0.5
+          ],
+          "rotation": [
+            0.70710677,
+            0.0,
+            -0.70710677,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -840,9 +1607,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-8.5, 0.0, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -8.5,
+            0.0,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -854,9 +1634,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [0.5, 0.0, -4.0],
-          "rotation": [0.0, 0.0, 1.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.5,
+            0.0,
+            -4.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -868,9 +1661,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [7.5, 0.0, 4.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            7.5,
+            0.0,
+            4.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -882,9 +1688,22 @@
           "path": "game://prefabs/horror_sample/door.prefab.json"
         },
         "Transform": {
-          "position": [-18.0, 0.0, 3.5],
-          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -18.0,
+            0.0,
+            3.5
+          ],
+          "rotation": [
+            0.70710677,
+            0.0,
+            0.70710677,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -896,9 +1715,22 @@
           "path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.4, -1.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.4, 0.8, 0.7]
+          "position": [
+            0.0,
+            0.4,
+            -1.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.4,
+            0.8,
+            0.7
+          ]
         }
       }
     },
@@ -910,9 +1742,22 @@
           "path": "game://prefabs/horror_sample/office_key.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 0.8, -1.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.8,
+            -1.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -924,9 +1769,22 @@
           "path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [-14.0, 0.4, -8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.4, 0.8, 0.7]
+          "position": [
+            -14.0,
+            0.4,
+            -8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.4,
+            0.8,
+            0.7
+          ]
         }
       }
     },
@@ -938,9 +1796,22 @@
           "path": "game://prefabs/horror_sample/manager_memo.prefab.json"
         },
         "Transform": {
-          "position": [-13.8, 0.8, -8.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -13.8,
+            0.8,
+            -8.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -952,9 +1823,22 @@
           "path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [3.0, 0.4, 8.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.4, 0.8, 0.7]
+          "position": [
+            3.0,
+            0.4,
+            8.5
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.4,
+            0.8,
+            0.7
+          ]
         }
       }
     },
@@ -966,9 +1850,22 @@
           "path": "game://prefabs/horror_sample/front_desk_memo.prefab.json"
         },
         "Transform": {
-          "position": [3.0, 0.8, 8.5],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            3.0,
+            0.8,
+            8.5
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -980,9 +1877,22 @@
           "path": "game://prefabs/horror_sample/table.prefab.json"
         },
         "Transform": {
-          "position": [-16.8, 0.4, -3.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.4, 0.8, 0.7]
+          "position": [
+            -16.8,
+            0.4,
+            -3.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.4,
+            0.8,
+            0.7
+          ]
         }
       }
     },
@@ -994,9 +1904,22 @@
           "path": "game://prefabs/horror_sample/kitchen_memo.prefab.json"
         },
         "Transform": {
-          "position": [-16.8, 0.8, -3.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -16.8,
+            0.8,
+            -3.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1008,9 +1931,22 @@
           "path": "game://prefabs/horror_sample/office_drawer.prefab.json"
         },
         "Transform": {
-          "position": [-13.55, 0.7, -8.0],
-          "rotation": [0.70710677, 0.0, -0.70710677, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -13.55,
+            0.7,
+            -8.0
+          ],
+          "rotation": [
+            0.70710677,
+            0.0,
+            -0.70710677,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1022,9 +1958,22 @@
           "path": "game://prefabs/horror_sample/chaser_start.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 0.0, 0.0],
-          "rotation": [0.70710677, 0.0, 0.70710677, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            13.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.70710677,
+            0.0,
+            0.70710677,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1036,9 +1985,22 @@
           "path": "game://prefabs/horror_sample/exit_zone.prefab.json"
         },
         "Transform": {
-          "position": [-20.0, 1.5, 3.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -20.0,
+            1.5,
+            3.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1050,9 +2012,22 @@
           "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 2.7, -5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -13.0,
+            2.7,
+            -5.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1064,9 +2039,22 @@
           "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 2.7, -5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            13.0,
+            2.7,
+            -5.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1078,9 +2066,22 @@
           "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-13.0, 2.7, 5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -13.0,
+            2.7,
+            5.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1092,9 +2093,22 @@
           "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [13.0, 2.7, 5.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            13.0,
+            2.7,
+            5.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -1106,9 +2120,22 @@
           "path": "game://prefabs/horror_sample/emergency_light.prefab.json"
         },
         "Transform": {
-          "position": [-4.0, 2.7, 9.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            -4.0,
+            2.7,
+            9.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     }

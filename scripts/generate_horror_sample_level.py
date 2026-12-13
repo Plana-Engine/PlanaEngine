@@ -579,7 +579,6 @@ def make_chaser_prefab():
             "Chaser": {
                 "catch_distance_m": 1.2,
                 "footstep_sound": sound("footstep"),
-                "footstep_timer": {"duration_sec": 0.55, "repeating": True},
                 "restart_timer": {"duration_sec": 2.0},
                 "walk_speed_mps": 1.9,
             },
