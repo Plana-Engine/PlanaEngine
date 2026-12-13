@@ -14,9 +14,9 @@
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 
-namespace plana::runtime {
-struct RuntimeWriteKey;
-}  // namespace plana::runtime
+namespace plana::character {
+struct CharacterWriteKey;
+}  // namespace plana::character
 
 namespace plana::anim {
 
@@ -131,7 +131,7 @@ struct AnimationExternalDriveRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Where Target's active ragdoll put its limbs after this tick's physics step, sent by runtime.humanoid_post_physics:
+// Where Target's active ragdoll put its limbs after this tick's physics step, sent by character.humanoid_post_physics:
 // the skeleton takes these world poses instead of an animated pose. Taken by anim.ragdoll_pose right after.
 struct AnimationRagdollPoseRequest {
     world::EntityRef Target{};
@@ -144,7 +144,7 @@ struct AnimationRagdollPoseRequest {
 // Humanoid IK features. Each is its own component: attach it to turn the feature on (Enabled pauses it without
 // losing its settings). The solvers run in anim.adjust after the base pose; see docs/ARCHITECTURE.md.
 
-// Physics-raycast foot placement with pelvis height compensation. runtime.humanoid_post_physics probes the ground
+// Physics-raycast foot placement with pelvis height compensation. character.humanoid_post_physics probes the ground
 // and writes the telemetry block every tick; anim.adjust reads it. Telemetry fields are Inspectable only (not saved).
 struct FootPlacementComponent {
     bool Enabled = true;
@@ -175,11 +175,11 @@ struct FootPlacementComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The ground the runtime foot probe found for a FootPlacementComponent entity, in character model space, carried to
-// the next tick for smoothing (runtime only, never saved). The probe needs physics raycasts, so engine/runtime adds it
-// and is its only writer (AGENTS.md rule `write-owner`); anim reads it.
+// The ground the character foot probe found for a FootPlacementComponent entity, in character model space, carried to
+// the next tick for smoothing (runtime only, never saved). The probe needs physics raycasts, so engine/character adds
+// it and is its only writer (AGENTS.md rule `write-owner`); anim reads it.
 struct FootPlacementRuntimeComponent {
-    using WriteKey = runtime::RuntimeWriteKey;
+    using WriteKey = character::CharacterWriteKey;
     using RuntimeOf = FootPlacementComponent;
 
     bool Active = false;
@@ -194,12 +194,12 @@ struct FootPlacementRuntimeComponent {
 };
 
 // How the character's physics leaves it this tick, for its animation: the posture (ragdoll, getting up, airborne),
-// whether its feet stand on the ground, and its movement in the entity's local frame. runtime.humanoid_post_physics
+// whether its feet stand on the ground, and its movement in the entity's local frame. character.humanoid_post_physics
 // decides them once from the CharacterController and Ragdoll and is the only writer (AGENTS.md rule `write-owner`);
 // the next tick's anim.prepare and the foot probe read them. The values hold until the next write: an entity nothing
 // moves stands Grounded, still, on its feet.
 struct LocomotionInputRuntimeComponent {
-    using WriteKey = runtime::RuntimeWriteKey;
+    using WriteKey = character::CharacterWriteKey;
     using RuntimeOf = AnimatorComponent;
 
     // Grounded lets the Animator's CustomStateName and actions decide what plays.

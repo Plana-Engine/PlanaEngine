@@ -7,16 +7,27 @@
 #include <format>
 #include <thread>
 
-#include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Assert.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
 

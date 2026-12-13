@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "HumanoidRuntimeBridge.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
+#include "plana/character/CharacterSystems.h"
 #include "plana/core/Result.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsSystems.h"
@@ -87,10 +87,10 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
         {"render_extract.camera_focus", "render_extract.view", "render_extract.extract"}
     );
     CheckEveryNameTaken(
-        &runtime::AddHumanoidSystems,
-        {"runtime.root_motion_handoff",
-         "runtime.ragdoll_activation",
-         "runtime.humanoid_post_physics",
-         "runtime.locomotion_debug_draw"}
+        &character::AddCharacterSystems,
+        {"character.root_motion_handoff",
+         "character.ragdoll_activation",
+         "character.humanoid_post_physics",
+         "character.locomotion_debug_draw"}
     );
 }

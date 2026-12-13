@@ -1,4 +1,4 @@
-#include "HumanoidRuntimeBridge.h"
+#include "plana/character/CharacterSystems.h"
 
 #include <algorithm>
 #include <array>
@@ -8,22 +8,27 @@
 #include <string>
 #include <utility>
 
+#include "CharacterWriteKey.h"
 #include "LocomotionDebugDraw.h"
-#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/LocomotionAdjustment.h"
-#include "plana/core/Log.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
+#include "plana/world/World.h"
 
-namespace plana::runtime {
+namespace plana::character {
 
 namespace {
 
@@ -393,7 +398,7 @@ void SolveFootPlacement(
     );
 }
 
-// runtime.root_motion_handoff
+// character.root_motion_handoff
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;  // Nothing moves; anim.prepare keeps the motion for the next tick that does.
@@ -435,7 +440,7 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     );
 }
 
-// runtime.ragdoll_activation
+// character.ragdoll_activation
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;  // The requests wait for the next tick that moves.
@@ -468,13 +473,13 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     }
 }
 
-// runtime.humanoid_post_physics. A paused tick steps no physics, so there is nothing new to hand over: a character
+// character.humanoid_post_physics. A paused tick steps no physics, so there is nothing new to hand over: a character
 // physics never stepped would read as in the air, and probing the feet again from the IK-adjusted pose would move them.
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
         return;
     }
-    PLANA_PROFILE_SCOPE("Runtime::SyncPostPhysicsHumanoidState");
+    PLANA_PROFILE_SCOPE("Character::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     WriteLocomotionInput(ActiveWorld, Physics);
     SendRagdollPoses(ActiveWorld, Physics);
@@ -488,10 +493,10 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 
 }  // namespace
 
-core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
+core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "runtime.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "character.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
                 &HandOffRootMotionToPhysics
             )
         );
@@ -500,7 +505,7 @@ core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "runtime.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "character.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
                 &ActivateRequestedRagdolls
             )
         );
@@ -509,9 +514,9 @@ core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "runtime.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+                {.Name = "character.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
                 &SyncPostPhysicsHumanoidState,
-                RuntimeWrite
+                CharacterWrite
             )
         );
         !Added) {
@@ -519,10 +524,10 @@ core::Result<void> AddHumanoidSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
+            {.Name = "character.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
             &EmitLocomotionDebugDraw
         )
     );
 }
 
-}  // namespace plana::runtime
+}  // namespace plana::character
