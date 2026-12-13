@@ -22,6 +22,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "an animation clip";
         case AssetPathKind::Sound:
             return "a sound";
+        case AssetPathKind::SoundCue:
+            return "a sound cue";
         case AssetPathKind::Skeleton:
             return "a skeleton";
         case AssetPathKind::Avatar:
@@ -73,6 +75,9 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     }
     if (Kind == AssetPathKind::AnimationGraph && !Path.ends_with(AnimationGraphFileSuffix)) {
         return std::format("'{}' is not an animation graph path: graphs end in {}", Path, AnimationGraphFileSuffix);
+    }
+    if (Kind == AssetPathKind::SoundCue && !Path.ends_with(SoundCueFileSuffix)) {
+        return std::format("'{}' is not a sound cue path: sound cues end in {}", Path, SoundCueFileSuffix);
     }
     return {};
 }

@@ -122,6 +122,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     EngineOrder.insert(
         EngineOrder.end(),
         {"particles.step",
+         "audio.footsteps",
          "audio.play_sounds",
          // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
          // waits for the end of the tick.

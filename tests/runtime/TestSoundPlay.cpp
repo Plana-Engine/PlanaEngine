@@ -1,29 +1,42 @@
-// One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays the file at its emitter, placed around the active
-// camera every tick, and the stream closes when the sound ends.
+// One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays its cue at its emitter, placed around the active
+// camera every tick, and the stream closes when the sound ends; a FootstepSoundComponent plays its cue on footstep
+// notifies.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "plana/anim/AnimationTypes.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Sound.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 using namespace plana;
 
 namespace {
 
-constexpr const char* Blip = "engine://audio/blip.wav";
+constexpr const char* Blip = "engine://audio/blip.soundcue.json";
 
 // The one playing sound's stream as the audio engine reports it.
 [[nodiscard]] core::Json OnlyStream(runtime::Runtime& Engine) {
     const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
     REQUIRE(Streams.Size() == 1u);
     return Streams[usize{0}];
+}
+
+// The walker WriteWalkerFootsteps writes notifies for (a system takes no captures).
+world::EntityRef WalkerRef{};
+
+// Stands in for anim.finish: a left footstep and a landing of the walker on every tick.
+void WriteWalkerFootsteps(world::SystemWorld<world::Reads<>, world::Writes<anim::AnimationNotifyMessage>>& View) {
+    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "FootstepLeft"});
+    View.WriteMessage(anim::AnimationNotifyMessage{.Source = WalkerRef, .EventName = "Land"});
 }
 
 }  // namespace
@@ -45,15 +58,13 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Emitter).Position = {3.0, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
-    World.SendRequest(
-        world::SoundPlayRequest{.Sound = core::SoundPath(Blip), .Emitter = World.MakeRef(Emitter), .VolumeDb = -6.0f}
-    );
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Started = OnlyStream(Engine);
     CHECK(Started["playing"] == true);
     CHECK(Started["pan"].AsF32() == 1.0f);
-    // 1/3 by distance, 27/29 by the fade to 30 m, and -6 dB.
-    CHECK(Started["gain"].AsF32().value_or(0.0f) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f) * 0.501187f));
+    // 1/3 by distance and 27/29 by the fade to the cue's default 30 m.
+    CHECK(Started["gain"].AsF32().value_or(0.0f) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
 
     // It follows its emitter: straight ahead is centered, past the max distance silent.
     World.TryGet<world::TransformComponent>(Emitter)->Position = {0.0, 0.0, -2.0};
@@ -69,10 +80,7 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE(
-    "A sound keeps playing where its emitter was; one without an emitter or file is dropped",
-    "[runtime][audio]"
-) {
+TEST_CASE("A sound keeps playing where its emitter was; one without an emitter or cue is dropped", "[runtime][audio]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
@@ -85,7 +93,7 @@ TEST_CASE(
     World.AddOrReplace<world::TransformComponent>(Emitter).Position = {-2.0, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
-    World.SendRequest(world::SoundPlayRequest{.Sound = core::SoundPath(Blip), .Emitter = World.MakeRef(Emitter)});
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     REQUIRE(World.Despawn(Emitter));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
@@ -93,14 +101,44 @@ TEST_CASE(
     CHECK(Kept["pan"].AsF32() == -1.0f);
     CHECK(Kept["gain"].AsF32().value_or(0.0f) == Catch::Approx(0.5f * (28.0f / 29.0f)));
 
-    World.SendRequest(world::SoundPlayRequest{.Sound = core::SoundPath(Blip), .Emitter = World.MakeRef(Emitter)});
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     World.SendRequest(
         world::SoundPlayRequest{
-            .Sound = core::SoundPath("engine://audio/missing.wav"),
+            .Cue = core::SoundCuePath("engine://audio/missing.soundcue.json"),
             .Emitter = World.MakeRef(Camera)
         }
     );
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "An entity with a FootstepSoundComponent is heard on each footstep notify of its animation",
+    "[runtime][audio]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Walker = World.Spawn("Walker");
+    World.AddOrReplace<world::TransformComponent>(Walker);
+    World.AddOrReplace<world::FootstepSoundComponent>(Walker).Cue = core::SoundCuePath(Blip);
+    WalkerRef = World.MakeRef(Walker);
+    REQUIRE(Engine.GetSystemScheduler().AddSystem(
+        world::MakeSystem(
+            {.Name = "test.walker_footsteps", .Stage = world::SystemStage::Animation},
+            &WriteWalkerFootsteps
+        )
+    ));
+
+    // One sound for the footstep, none for the landing.
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 2u);
+    REQUIRE(World.Remove<world::FootstepSoundComponent>(Walker));
+    REQUIRE(Engine.StepFrames(20) == 20ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
     Engine.Shutdown();
 }

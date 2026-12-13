@@ -20,6 +20,7 @@ enum class AssetPathKind : u8 {
     ColorLut,
     AnimationClip,
     Sound,
+    SoundCue,
     Skeleton,
     Avatar,
     ParticleEffect,
@@ -60,6 +61,8 @@ using LightProfilePath = AssetPath<AssetPathKind::LightProfile>;
 using ColorLutPath = AssetPath<AssetPathKind::ColorLut>;
 using AnimationClipPath = AssetPath<AssetPathKind::AnimationClip>;
 using SoundPath = AssetPath<AssetPathKind::Sound>;
+// A `.soundcue.json` (audio::SoundCueDescription): what world::SoundPlayRequest plays.
+using SoundCuePath = AssetPath<AssetPathKind::SoundCue>;
 using SkeletonPath = AssetPath<AssetPathKind::Skeleton>;
 using AvatarPath = AssetPath<AssetPathKind::Avatar>;
 using ParticleEffectPath = AssetPath<AssetPathKind::ParticleEffect>;
@@ -73,6 +76,7 @@ using ScenePath = AssetPath<AssetPathKind::Scene>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
+inline constexpr std::string_view SoundCueFileSuffix = ".soundcue.json";
 
 // What a Kind path names, in words for messages ("a prefab", "an animation clip").
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);

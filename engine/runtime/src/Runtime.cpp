@@ -366,6 +366,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Watcher.Clear();
     Self->Particles.GetEffects().Clear();
     Self->Particles.GetEffects().SetFileSystem(&Self->Vfs);
+    Self->Sounds.GetCues().Clear();
+    Self->Sounds.GetCues().SetFileSystem(&Self->Vfs);
     Self->Animation.GetAnimationGraphs().Clear();
     Self->Animation.GetAnimationGraphs().SetFileSystem(&Self->Vfs);
     Self->ActiveWorld.GetPrefabs().Clear();
