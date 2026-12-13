@@ -79,6 +79,7 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     // A player of the world just cleared may still wait here (nobody pressed Play).
     Self->ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     Self->SceneEdits.Clear();
+    Self->Sounds.Release(Self->Audio);
     Self->Extractor.MotionHistory.Clear();
     if (Self->ViewerCamera.ScenePath != LogicalPath) {
         // Another scene: the viewer camera starts again where its active camera is drawn.
@@ -158,7 +159,13 @@ core::Result<void> Runtime::SaveScene(
     core::Json Root;
     const std::string& LoadedPath = Self->WatchedSceneLogicalPath;
     std::string BaseText;
-    if (!LoadedPath.empty() && Self->Vfs.ReadText(LoadedPath, BaseText)) {
+    if (!LoadedPath.empty()) {
+        if (!Self->Vfs.ReadText(LoadedPath, BaseText)) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("loaded scene file '{}' can no longer be read; restore or reload it first", LoadedPath)
+            );
+        }
         Root = core::Json::Parse(BaseText).value_or(core::Json());
         if (!Root.IsObject()) {
             return core::Fail(
@@ -250,6 +257,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     }
     Self->LastLoadedSceneText.clear();
     Self->SceneEdits.Clear();
+    Self->Sounds.Release(Self->Audio);
     Self->Extractor.MotionHistory.Clear();
     Self->Latch.Reset();
     Self->Stepper.Reset();

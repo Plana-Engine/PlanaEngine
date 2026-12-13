@@ -67,7 +67,12 @@ void SceneEditSet::RecordFields(
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Whole);
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
-    Edits.RemovedComponents.erase(ComponentName);
+    if (Edits.RemovedComponents.erase(ComponentName) > 0) {
+        // Removed and added back: the component was just made from its defaults and this request, and the file's old
+        // object must not show through, so every field is written.
+        Edits.ChangedFields[ComponentName] = std::move(Whole);
+        return;
+    }
     // Only the named fields are copied: the rest of the component may already hold values the simulation moved
     // (a spawned entity after ticks, a component a game system added). Fields left out load as their defaults.
     core::Json& Changed =

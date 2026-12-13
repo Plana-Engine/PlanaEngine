@@ -138,6 +138,7 @@ void SoundPlayer::Release(audio::AudioEngine& Audio) {
         Audio.CloseStream(Voice.Stream);
     }
     Voices.clear();
+    Files.clear();
 }
 
 core::Result<void> AddAudioSystems(

@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <string>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -67,4 +68,28 @@ TEST_CASE("An entity spawned and removed before a save never reaches the scene f
     Edits.ApplyTo(Scene, Skipped);
     CHECK(Scene["entities"].Size() == 1u);
     CHECK(Edits.Inspect()["entities"].Size() == 0u);
+}
+
+TEST_CASE("A component removed and added back is saved whole, without the file's old values", "[world][scene]") {
+    const core::Uuid StatueUuid = core::Uuid::NewRandom();
+    core::Json Scene = MakeStatueScene(StatueUuid);
+    Scene["entities"][0]["components"]["Transform"]["position"] = core::Json::MakeArray({5.0, 0.0, 0.0});
+
+    world::World World;
+    const world::EntityId Statue = World.SpawnWithUuid("Statue", StatueUuid);
+    World.AddOrReplace<world::TransformComponent>(Statue).Position = {5.0, 0.0, 0.0};
+    world::SceneEditSet Edits;
+    REQUIRE(World.Remove<world::TransformComponent>(Statue));
+    Edits.RecordComponentRemoved(StatueUuid, "Transform");
+    World.AddOrReplace<world::TransformComponent>(Statue).Scale = {2.0f, 2.0f, 2.0f};
+    const std::vector<std::string> Fields{"scale"};
+    Edits.RecordFields(World, Statue, "Transform", Fields);
+
+    std::vector<core::Uuid> Skipped;
+    Edits.ApplyTo(Scene, Skipped);
+    const core::Json& Saved = Scene["entities"][0]["components"]["Transform"];
+    const core::Json Live = World.SerializeEntity(Statue)["components"]["Transform"];
+    CHECK(Saved["position"] == Live["position"]);
+    CHECK(Saved["position"] != core::Json::MakeArray({5.0, 0.0, 0.0}));
+    CHECK(Saved["scale"] == Live["scale"]);
 }

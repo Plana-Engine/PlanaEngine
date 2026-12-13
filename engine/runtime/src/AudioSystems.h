@@ -41,7 +41,8 @@ public:
     explicit SoundPlayer(const platform::VirtualFileSystem& InVfs) noexcept
         : Vfs(InVfs) {}
 
-    // Stops and closes every playing sound (scene change, shutdown).
+    // Stops and closes every playing sound and forgets the files read (scene change, shutdown): the next scene reads
+    // its sound files again, so one changed or added meanwhile is heard.
     void Release(audio::AudioEngine& Audio);
 
     [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
@@ -50,7 +51,8 @@ public:
     [[nodiscard]] std::vector<SoundVoice>& GetVoices() noexcept {
         return Voices;
     }
-    // Encoded bytes of each sound file read so far, by path ("" when it could not be read, so it is tried once).
+    // Encoded bytes of each sound file read since the scene started, by path (empty when it could not be read, so it
+    // is tried once per scene).
     [[nodiscard]] std::map<std::string, std::vector<u8>, std::less<>>& GetFiles() noexcept {
         return Files;
     }

@@ -10,6 +10,8 @@
 #include "plana/core/Result.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
@@ -94,4 +96,52 @@ TEST_CASE("Runtime does not start when its first scene cannot be loaded", "[runt
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
     CHECK_FALSE(Engine.Initialize(test::MakeHeadlessConfig("plana-missing-first-scene", "engine://scenes/none.json")));
+}
+
+TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps the edits", "[runtime][scene]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_runtime_scene_unreadable");
+    std::filesystem::create_directories(Content.Path / "scenes");
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-runtime-scene-unreadable");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    platform::VirtualFileSystem& Vfs = Engine.GetVfs();
+
+    world::World Authored;
+    const world::EntityId AuthoredA = Authored.Spawn("A");
+    Authored.AddOrReplace<world::TransformComponent>(AuthoredA);
+    const world::EntityId AuthoredB = Authored.Spawn("B");
+    Authored.AddOrReplace<world::TransformComponent>(AuthoredB);
+    const core::Uuid UuidA = Authored.GetUuid(AuthoredA);
+    const core::Uuid UuidB = Authored.GetUuid(AuthoredB);
+    const std::string ScenePath = "engine://scenes/two.scene.json";
+    REQUIRE(Vfs.WriteTextAtomic(ScenePath, core::ToCanonicalJsonText(world::SceneSerializer::ToJson(Authored))));
+    REQUIRE(Engine.LoadScene(ScenePath));
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId A = World.FindEntityByUuid(UuidA);
+    REQUIRE(World.IsAlive(A));
+    World.GetOrAdd<world::NameComponent>(A).Name = "Renamed";
+    Engine.GetSceneEdits().RecordName(World, A);
+
+    // The file is gone: saving would write a scene without B, so nothing is written and the rename stays recorded.
+    const std::filesystem::path Physical = Content.Path / "scenes" / "two.scene.json";
+    const std::filesystem::path Aside = Content.Path / "two.scene.json.aside";
+    std::filesystem::rename(Physical, Aside);
+    CheckFails(Engine.SaveScene(ScenePath), core::ErrorCode::NotFound, "can no longer be read");
+    CHECK_FALSE(Vfs.Exists(ScenePath));
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+
+    std::filesystem::rename(Aside, Physical);
+    REQUIRE(Engine.SaveScene(ScenePath));
+    world::World Reloaded;
+    std::string Saved;
+    REQUIRE(Vfs.ReadText(ScenePath, Saved));
+    REQUIRE(world::SceneSerializer::FromJson(Reloaded, core::Json::Parse(Saved).value_or(core::Json())));
+    const auto* SavedA = Reloaded.TryGet<world::NameComponent>(Reloaded.FindEntityByUuid(UuidA));
+    REQUIRE(SavedA != nullptr);
+    CHECK(SavedA->Name == "Renamed");
+    CHECK(Reloaded.IsAlive(Reloaded.FindEntityByUuid(UuidB)));
+    Engine.Shutdown();
 }

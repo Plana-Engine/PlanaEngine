@@ -655,6 +655,10 @@ public:
         const core::Json& ComponentsJson,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     );
+    // Whether every named component may be removed by an edit: NotFound for an unknown type, Refused for engine state
+    // (a component with a write owner). RemoveEntityComponentsByName checks this first; edits that also change other
+    // things check it before changing anything.
+    [[nodiscard]] core::Result<void> CheckComponentsRemovable(std::span<const std::string> ComponentNames) const;
     [[nodiscard]] core::Result<void> RemoveEntityComponentsByName(
         EntityId Entity,
         const std::vector<std::string>& ComponentNames

@@ -533,6 +533,22 @@ void World::ApplyComponentEdits() {
     }
 }
 
+core::Result<void> World::CheckComponentsRemovable(std::span<const std::string> ComponentNames) const {
+    for (const std::string& ComponentName : ComponentNames) {
+        const IComponentPool* Pool = FindPoolByName(ComponentName);
+        if (Pool == nullptr) {
+            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
+        }
+        if (Pool->HasWriteOwner()) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format("{} is engine state only its module adds or removes", ComponentName)
+            );
+        }
+    }
+    return {};
+}
+
 IComponentPool* World::FindPoolByName(std::string_view ComponentName) noexcept {
     for (auto& Pool : Pools) {
         if (Pool->GetTypeDescriptor().Name == ComponentName) {
@@ -694,25 +710,13 @@ core::Result<void> World::RemoveEntityComponentsByName(
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
 
-    std::vector<IComponentPool*> ResolvedPools;
-    ResolvedPools.reserve(ComponentNames.size());
-    for (const std::string& ComponentName : ComponentNames) {
-        IComponentPool* Pool = FindPoolByName(ComponentName);
-        if (Pool == nullptr) {
-            return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
-        }
-        if (Pool->HasWriteOwner()) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format("{} is engine state only its module adds or removes", ComponentName)
-            );
-        }
-        ResolvedPools.push_back(Pool);
+    if (core::Result<void> Removable = CheckComponentsRemovable(ComponentNames); !Removable) {
+        return Removable;
     }
-
-    for (usize Index = 0; Index < ResolvedPools.size(); ++Index) {
-        (void)ResolvedPools[Index]->Remove(Entity);
-        MatchRuntimeFollowers(PoolsByName.at(ComponentNames[Index]), Entity);
+    for (const std::string& ComponentName : ComponentNames) {
+        const usize Pool = PoolsByName.at(ComponentName);
+        (void)Pools[Pool]->Remove(Entity);
+        MatchRuntimeFollowers(Pool, Entity);
     }
     MatchGlobalTransform(Entity);
     return {};

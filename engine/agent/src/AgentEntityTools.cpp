@@ -509,12 +509,11 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     std::vector<std::string> RemoveNames;
     if (Params.Contains("remove_components") && !Params["remove_components"].IsNull()) {
         for (const auto& Item : Params["remove_components"].Elements()) {  // A string array (tool schema).
-            const std::string ComponentName = *Item.AsString();
-            if (WorldRef.FindPoolByName(ComponentName) == nullptr) {
-                return core::Fail(core::ErrorCode::NotFound, std::format("unknown component type '{}'", ComponentName));
-            }
-            RemoveNames.push_back(ComponentName);
+            RemoveNames.push_back(*Item.AsString());
         }
+    }
+    if (core::Result<void> Removable = WorldRef.CheckComponentsRemovable(RemoveNames); !Removable) {
+        return core::Fail(std::move(Removable).error());
     }
 
     bool HasLookAt = false;
