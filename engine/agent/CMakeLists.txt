@@ -36,7 +36,6 @@ target_link_libraries(plana_agent
         plana::world
     PRIVATE
         plana::render
-        plana::gameplay
         plana::render_extract
         plana::runtime
 )
