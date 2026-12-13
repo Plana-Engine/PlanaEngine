@@ -7,7 +7,6 @@
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRigEngine.h"
-#include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/third_person_sample/Prefabs.h"
@@ -215,47 +214,6 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     Description.Name = "third_person_sample.course_goal";
     Description.Stage = world::SystemStage::PostPhysics;
     return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners);
-}
-
-core::Json ThirdPersonSampleModule::Inspect(const world::World& WorldRef) const {
-    core::Json Json = core::Json::MakeObject();
-
-    core::Json Runners = core::Json::MakeArray();
-    WorldRef.Each<CourseRunnerComponent, physics::CharacterControllerComponent, world::TransformComponent>(
-        [&](world::EntityId Entity,
-            const CourseRunnerComponent& Runner,
-            const physics::CharacterControllerComponent& /*Character*/,
-            const world::TransformComponent& Transform) {
-            if (!Runner.Enabled) {
-                return;
-            }
-            const auto* CharacterRun = WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);
-            const physics::CharacterControllerRuntimeComponent NoRuntime{};
-            const physics::CharacterControllerRuntimeComponent& Movement =
-                (CharacterRun != nullptr) ? *CharacterRun : NoRuntime;
-            Runners.PushBack({
-                {"name", gameplay::EntityNameOrEmpty(WorldRef, Entity)},
-                {"player_controlled", gameplay::FindControllingPlayer(WorldRef, Entity).IsValid()},
-                {"position", gameplay::WorldPositionToJson(Transform.Position)},
-                {"movement_state", core::EnumName(Movement.State)},
-                {"grounded", Movement.IsGrounded},
-                {"finished", Runner.Finished},
-                {"finished_sim_tick", Runner.Finished ? core::Json(Runner.FinishedSimTick) : core::Json()},
-                {"finished_goal", gameplay::EntityNameOrEmpty(WorldRef, WorldRef.Resolve(Runner.FinishedGoal))},
-            });
-        }
-    );
-
-    core::Json Goals = core::Json::MakeArray();
-    WorldRef.Each<CourseGoalComponent>([&](world::EntityId Entity, const CourseGoalComponent& Goal) {
-        if (Goal.Enabled) {
-            Goals.PushBack(gameplay::EntityNameOrEmpty(WorldRef, Entity));
-        }
-    });
-
-    Json["runners"] = std::move(Runners);
-    Json["goals"] = std::move(Goals);
-    return Json;
 }
 
 }  // namespace plana::games::third_person_sample

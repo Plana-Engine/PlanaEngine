@@ -220,8 +220,9 @@ core::Json AgentDispatcher::BuildObservation(const core::Json& Specification) {
         }
         Out["subsystems"] = std::move(Subsystems);
     }
-    if (Specification["game"].AsBool().value_or(false)) {
-        (void)TargetRuntime.InspectSubsystem("game", Out["game"]);
+    if (Specification.Contains("query")) {
+        core::Result<core::Json> Queried = HandleWorldQuery(Specification["query"]);
+        Out["query"] = Queried ? std::move(Queried).value() : core::Json{{"error", Queried.error().Message}};
     }
     if (Specification["input"].AsBool().value_or(false)) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();

@@ -120,10 +120,10 @@ bool Runtime::InspectSubsystem(std::string_view Name, core::Json& OutResult) con
             {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
-            {"state", core::Json::MakeObject()},
+            {"game_state", core::Json{}},
         };
-        if (Module != nullptr && Self->Initialized) {
-            OutResult["state"] = Module->Inspect(std::as_const(Self->ActiveWorld));
+        if (const auto* States = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
+            OutResult["game_state"] = std::string(States->Current.GetText());
         }
     } else if (Name == "audio") {
         OutResult = Self->Audio.Inspect();

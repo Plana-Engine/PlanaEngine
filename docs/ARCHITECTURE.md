@@ -323,7 +323,7 @@ flowchart TD
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.
   도구 종류는 query(읽기), edit(변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음)이고, MCP 도구 이름은 JSON-RPC 메서드와 같은 snake_case 하나입니다.
   살아 있는 상태를 읽는 도구는 `_inspect`, 저장된 기록을 읽는 도구는 `_read`, 엔티티 검색은 `world_query`이고, 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
-  AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
+  AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 상태는 게임의 컴포넌트와 리소스라 `world_query`(관찰의 `query`)로 봅니다.
   엔티티를 가리키는 도구는 `uuid`만 받습니다(3.5 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
   `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하고 `agent`·`devtools`·`cli_lib`를 만들지 않아, 게임 코드가 도구에 기대면 링크 오류입니다.

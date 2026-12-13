@@ -1,7 +1,6 @@
 add_library(plana_gameplay STATIC
     src/CameraRigEngine.cpp
     src/CameraRigSystems.cpp
-    src/GameInspect.cpp
     src/GameModule.cpp
     src/GameState.cpp
     src/Interaction.cpp

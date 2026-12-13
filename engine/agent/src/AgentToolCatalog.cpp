@@ -87,7 +87,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Run = &CallHandler<&AgentDispatcher::HandleSubsystemInspect>,
             .Description =
                 "Inspect live engine subsystem state as structured JSON ('all' = every subsystem). 'game' returns "
-                "the game module's rule state (IGameModule::Inspect); "
+                "the running game module, its scene match and the game state it is in (game values: world_query); "
                 "'timeline' every Timeline's time, duration, audio clock, cut / seek counts and bindings (play or "
                 "pause with entity_patch {Timeline: {playing}}, seek with world_send_request TimelineSeekRequest "
                 "{target: <uuid>, time_sec}). One entity's state is entity_inspect",
@@ -289,7 +289,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
-                "subsystems, game, input, capture}. While the simulation is paused (DevTools), each frame advances one "
+                "query (world_query params: game values), subsystems, input, capture}. While the simulation is paused (DevTools), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
             .InputSchema = {
@@ -323,7 +323,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                         {
                             {"entities", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                             {"subsystems", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"game", {{"type", "boolean"}}},
+                            {"query", {{"type", "object"}}},
                             {"input", {{"type", "boolean"}}},
                             {"capture", {{"type", {"boolean", "object"}}}},
                         }}}},

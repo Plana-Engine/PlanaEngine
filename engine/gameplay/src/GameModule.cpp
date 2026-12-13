@@ -152,9 +152,5 @@ core::Result<void> GameSystemRegistrar::AddErased(
     };
     return Systems->AddSystem(std::move(EngineDescription));
 }
-core::Json IGameModule::Inspect(const world::World& SourceWorld) const {
-    (void)SourceWorld;
-    return core::Json::MakeObject();
-}
 
 }  // namespace plana::gameplay

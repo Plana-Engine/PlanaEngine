@@ -21,7 +21,6 @@ public:
     [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
     // The round's state, the chasers, the keys each character carries, every door (open, unlocked, the key it needs)
     // and the keys still lying around.
-    [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;
 };
 
 }  // namespace plana::games::horror_sample

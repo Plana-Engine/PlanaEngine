@@ -5,6 +5,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/core/CanonicalJson.h"
@@ -130,7 +131,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     core::Logger::SetConsoleEnabled(PreviousConsole);
 }
 
-TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect, step + observe", "[agent]") {
+TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, step + observe", "[agent]") {
     using namespace plana;
 
     const bool PreviousConsole = core::Logger::IsConsoleEnabled();
@@ -156,12 +157,16 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     };
 
     // Game-rule state is visible before playing.
+    const auto WorldQuery = [&Call](const core::Json& Params) {
+        return Call("world_query", Params)["result"];
+    };
     const core::Json Game = Call("subsystem_inspect", {{"subsystem", "game"}});
     REQUIRE(Game.Contains("result"));
     CHECK(Game["result"]["active"] == "third_person_sample");
-    REQUIRE(Game["result"]["state"]["runners"].Size() >= 1u);
-    CHECK(Game["result"]["state"]["runners"][0]["finished"] == false);
-    CHECK(Engine.Inspect()["game_module"]["state"]["runners"].Size() >= 1u);
+    const core::Json Course = test::ReadCourseState(WorldQuery);
+    REQUIRE(Course["runners"].Size() >= 1u);
+    CHECK(Course["runners"][0]["finished"] == false);
+    CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
@@ -191,7 +196,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
              })},
             {"observe",
              {
-                 {"game", true},
+                 {"query", {{"with_components", {"CourseRunner"}}}},
                  {"input", true},
                  {"entities", {Engine.GetWorld().GetUuid(Player).ToString(), "00000000-0000-4000-8000-00000000dead"}},
                  {"subsystems", {"physics"}},
@@ -204,8 +209,8 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game Inspect,
     CHECK(Result["resolved_inputs"]["actions"]["jump"] == "Default");
 
     const core::Json& Observed = Result["observe"];
-    REQUIRE(Observed["game"]["state"]["runners"].Size() >= 1u);
-    CHECK(Observed["game"]["state"]["runners"][0]["name"] == "PlayerMannequin");
+    REQUIRE(Observed["query"]["entities"].Size() >= 1u);
+    CHECK(Observed["query"]["entities"][0]["name"] == "PlayerMannequin");
     CHECK(Observed["input"]["active_context"] == "Default");
     REQUIRE(Observed["entities"].Size() == 2u);
     CHECK(Observed["entities"][0]["name"] == "PlayerMannequin");

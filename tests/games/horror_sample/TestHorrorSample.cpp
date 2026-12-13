@@ -12,7 +12,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
-#include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
@@ -86,8 +85,41 @@ public:
         (void)Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
     }
 
+    // The game state and the horror components' values, read with world_query as an agent reads them.
     [[nodiscard]] plana::core::Json GameState() {
-        return Call("subsystem_inspect", {{"subsystem", "game"}})["state"];
+        using plana::core::Json;
+        const auto Entities = [this](const char* Component) {
+            return Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
+        };
+        Json Chasers = Json::MakeArray();
+        for (const Json& Entity : Call("world_query", {{"with_components", {"Chaser", "Transform"}}})["entities"].Elements()) {
+            Chasers.PushBack({{"name", Entity["name"]}, {"position", Entity["components"]["Transform"]["position"]}});
+        }
+        Json Rings = Json::MakeArray();
+        for (const Json& Entity : Entities("KeyRing").Elements()) {
+            Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
+        }
+        Json Doors = Json::MakeArray();
+        for (const Json& Entity : Entities("Door").Elements()) {
+            const Json& Door = Entity["components"]["Door"];
+            Doors.PushBack({
+                {"name", Entity["name"]},
+                {"required_key", Door["required_key"]},
+                {"unlocked", Door["unlocked"]},
+                {"open", Door["open"]},
+            });
+        }
+        Json Pickups = Json::MakeArray();
+        for (const Json& Entity : Entities("KeyPickup").Elements()) {
+            Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
+        }
+        return Json{
+            {"state", Call("subsystem_inspect", {{"subsystem", "game"}})["game_state"]},
+            {"chasers", std::move(Chasers)},
+            {"key_rings", std::move(Rings)},
+            {"doors", std::move(Doors)},
+            {"key_pickups", std::move(Pickups)},
+        };
     }
 
     plana::games::horror_sample::HorrorSampleModule Module;
@@ -98,6 +130,15 @@ private:
     bool PreviousConsole = false;
     std::optional<plana::agent::AgentDispatcher> Dispatcher;
 };
+
+// The entity's Name, or "" for none (for messages).
+[[nodiscard]] std::string NameOf(const plana::world::World& World, plana::world::EntityId Entity) {
+    if (!Entity.IsValid() || !World.IsAlive(Entity)) {
+        return {};
+    }
+    const auto* Name = World.TryGet<plana::world::NameComponent>(Entity);
+    return Name != nullptr ? Name->Name : std::string{};
+}
 
 [[nodiscard]] const plana::core::Json* FindByName(const plana::core::Json& List, const std::string& Name) {
     for (const plana::core::Json& Item : List.Elements()) {
@@ -328,7 +369,7 @@ TEST_CASE(
     const core::WorldPosition64 Standing = World.TryGet<world::TransformComponent>(Character)->Position;
     INFO(
         "character at x " << Standing.X << ", z " << Standing.Z << ", focusing '"
-                          << gameplay::EntityNameOrEmpty(World, World.Resolve(Focus->Focused)) << "'"
+                          << NameOf(World, World.Resolve(Focus->Focused)) << "'"
     );
     REQUIRE(World.Resolve(Focus->Focused) == Door);
     CHECK(Focus->Prompt == "prompt.door");

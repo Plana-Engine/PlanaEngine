@@ -8,6 +8,7 @@
 
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "ThirdPersonCourseState.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -83,7 +84,10 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
     const plana::core::Json Start = Call("subsystem_inspect", {{"subsystem", "game"}});
     REQUIRE(Start.Contains("result"));
     CHECK(Start["result"]["active"] == "third_person_sample");
-    const plana::core::Json& StartState = Start["result"]["state"];
+    const auto WorldQuery = [&Call](const plana::core::Json& Params) {
+        return Call("world_query", Params)["result"];
+    };
+    const plana::core::Json StartState = test::ReadCourseState(WorldQuery);
     REQUIRE(StartState["runners"].Size() == 1u);
     CHECK(StartState["runners"][0]["name"] == "PlayerMannequin");
     CHECK(StartState["runners"][0]["player_controlled"] == true);
@@ -109,11 +113,10 @@ TEST_CASE("Third Person Sample: an agent hops up the riser course to the goal", 
         {
             {"frames", HopTicks},
             {"inputs", BuildForwardHopInputs(HopTicks)},
-            {"observe", {{"game", true}}},
         }
     );
     REQUIRE(Hop.Contains("result"));
-    const plana::core::Json& Game = Hop["result"]["observe"]["game"]["state"];
+    const plana::core::Json Game = test::ReadCourseState(WorldQuery);
     INFO("game state after hopping: " << plana::core::ToCompactJsonText(Game));
     REQUIRE(Game["runners"].Size() == 1u);
     const plana::core::Json& Runner = Game["runners"][0];
