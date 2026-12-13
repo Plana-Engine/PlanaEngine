@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -87,6 +88,8 @@ private:
     ParticleEffectLibrary Effects;
     // Counter naming new emitter keys (never reused, also across scene loads).
     u64 RenderKeyTotal = 0;
+    // Effects that went over max_instances (warned once each).
+    std::set<std::string, std::less<>> OverfullEffects;
 };
 
 // The particle systems and service (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.

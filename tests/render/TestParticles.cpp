@@ -233,6 +233,18 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     const auto WithStartModule = [](core::Json Init) {
         return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray({std::move(Init)}));
     };
+    core::Json Limits = BurstOnlyEffect();
+    CHECK(ParseValid(Limits).MaxInstances == 16u);
+    CHECK(ParseValid(Limits).CullDistanceM == Catch::Approx(150.0f));
+    Limits["max_instances"] = 3;
+    Limits["cull_distance_m"] = 40.0;
+    CHECK(ParseValid(Limits).MaxInstances == 3u);
+    CHECK(ParseValid(Limits).CullDistanceM == Catch::Approx(40.0f));
+    Limits["max_instances"] = 0;
+    CHECK(ParseError(Limits) == "max_instances: expected >= 1");
+    Limits["max_instances"] = 3;
+    Limits["cull_distance_m"] = 0.0;
+    CHECK(ParseError(Limits) == "cull_distance_m: expected > 0");
     CHECK(
         ParseError(WithStartModule({{"type", "Spin"}})) ==
         "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
@@ -661,6 +673,38 @@ TEST_CASE("Particles: a Once effect emits continuously for its duration", "[rend
     CHECK(Instances(SimWorld).EntityInstances.empty());
 }
 
+TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[render][particles][world]") {
+    world::World SimWorld;
+    particles::ParticleSimulation::RegisterComponents(SimWorld);
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    core::Json Effect = OneEmitterEffect(
+        {{"rate_per_sec", 60.0}, {"duration_sec", 1.0}},
+        core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
+    );
+    Effect["max_instances"] = 2;
+    LoadEffect(Simulation, Effect);
+
+    const world::EntityId First = AddOnceEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1);
+    const world::EntityId Second = AddOnceEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1);
+    CHECK(SimWorld.IsAlive(First));
+    // A third one at a time ends the first; its particles finish (its instance stays until then).
+    const world::EntityId Third = AddOnceEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1);
+    CHECK_FALSE(SimWorld.IsAlive(First));
+    CHECK(SimWorld.IsAlive(Second));
+    CHECK(SimWorld.IsAlive(Third));
+    CHECK(Instances(SimWorld).EntityInstances.size() == 3u);
+    // Entities that keep their effect on (not Once) never count.
+    const world::EntityId Kept = AddEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1);
+    CHECK(SimWorld.IsAlive(Second));
+    CHECK(SimWorld.IsAlive(Third));
+    CHECK(SimWorld.IsAlive(Kept));
+}
+
 TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][particles][world]") {
     world::World SimWorld;
     particles::ParticleSimulation::RegisterComponents(SimWorld);
@@ -990,6 +1034,32 @@ TEST_CASE(
     CHECK(MostDebris >= 16u);
     const core::Json Inspect = Session.Engine.Inspect()["particles"];
     CHECK(Inspect["effects"].Size() >= 2u);
+}
+
+TEST_CASE(
+    "Particles: an effect farther than its cull_distance_m from the camera is not drawn",
+    "[render][particles][game_project][first_person_sample]"
+) {
+    ParticleSampleSession<games::first_person_sample::FirstPersonSampleModule> Session(FirstPersonScene, false);
+    REQUIRE(Session.Initialized);
+    REQUIRE(Session.Step(1).Contains("result"));
+    const core::WorldPosition64 Camera = Session.Engine.BuildWorldRenderScene().Camera.WorldOrigin;
+    world::World& SimWorld = Session.Engine.GetWorld();
+    // Impact debris keeps the default cull distance, 150 m.
+    for (const f64 AheadM : {140.0, 160.0}) {
+        world::TransformComponent Placed{};
+        Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
+        (void)AddEffectEntity(SimWorld, ImpactDebrisEffect, false, Placed);
+    }
+    REQUIRE(Session.Step(1).Contains("result"));
+    const render::RenderScene Scene = Session.Engine.BuildWorldRenderScene();
+    const auto EmittersAt = [&Scene, &Camera](f64 AheadM) {
+        return std::ranges::count_if(Scene.ParticleEmitters, [&](const render::RenderParticleEmitter& Emitter) {
+            return std::abs(Emitter.Origin.X - (Camera.X + AheadM)) < 1e-3;
+        });
+    };
+    CHECK(EmittersAt(140.0) > 0);
+    CHECK(EmittersAt(160.0) == 0);
 }
 
 namespace {

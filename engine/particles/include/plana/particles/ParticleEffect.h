@@ -177,6 +177,10 @@ struct ParticleEmitterDescription {
 struct ParticleEffectDescription {
     std::string Path;
     std::vector<ParticleEmitterDescription> Emitters;
+    // Most Once instances of this effect at a time: one more ends the oldest (a warning the first time).
+    u32 MaxInstances = 16;
+    // Farther than this from the camera, an instance is not drawn (its particles are dropped).
+    f32 CullDistanceM = 150.0f;
 };
 
 // Parses a `.particle.json` document. A failure (InvalidData) names the JSON path of the first problem
