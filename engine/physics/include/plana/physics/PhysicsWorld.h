@@ -175,6 +175,9 @@ public:
     // counter-clockwise seen from outside), in entity order: the level a navigation mesh is built from. Moving bodies,
     // kinematic ones such as doors included, are left out.
     [[nodiscard]] std::vector<core::Vec3> CollectStaticTriangles() const;
+    // Changes whenever CollectStaticTriangles would give something else (a static collider added, removed, reshaped or
+    // moved), so a navigation mesh is rebuilt only then.
+    [[nodiscard]] u64 GetStaticGeometryVersion() const noexcept;
 
     // Impulse, force and velocity helpers
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);

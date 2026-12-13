@@ -154,7 +154,8 @@ flowchart TB
 
 - **길찾기**: Recast/Detour(PIMPL)로 정적 콜라이더에서 오프라인 베이킹한 NavMesh(닫힌 문 지나가기 포함), 경로 추종은 `CharacterMoveInputComponent`에 씁니다.
   들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 정적 콜라이더 삼각형(`CollectStaticTriangles`, 문 같은 움직이는 몸체 제외).
-  남음: 장면 굽기와 저장, 경로 추종.
+  들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
+  메시는 오프라인으로 굽지 않고, 에이전트가 있는 장면에서 정적 콜라이더가 바뀔 때마다(`GetStaticGeometryVersion`) 실행 중에 다시 만듭니다; 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
 - **행동**: 선언적 상태 머신/행동 트리(`.behavior.json`).

@@ -15,6 +15,7 @@
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+#include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -77,6 +78,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(gameplay::AddPlayerJoinSystems(Self->Systems));
     AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
+    AddModule(ai::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
@@ -98,11 +100,15 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "gameplay.end_player_joins",
         "runtime.timeline",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
-        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
+        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation then
+        // takes the game's move requests and steers its agents' characters for this tick's physics (on the mesh of
+        // last tick's static bodies).
         "character.root_motion_handoff",
         "character.ragdoll_activation",
         "gameplay.kinematic_mover",
         "world.apply_commands",
+        "ai.update_navmesh",
+        "ai.follow_paths",
         "physics.sync_from_world",
         "physics.step",
         "physics.sync_to_world",
