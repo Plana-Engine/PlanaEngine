@@ -43,9 +43,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     };
 
     std::vector<AgentToolSpecification> Tools;
-    core::Json SubsystemTargets = core::Json::MakeArray({"all", "agent"});
-    for (const std::string_view Name : runtime::Runtime::GetSubsystemNames()) {
-        SubsystemTargets.PushBack(Name);
+    core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
+    for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
+        EngineStateTargets.PushBack(Name);
     }
     core::Json LogCategoryNames = core::Json::MakeArray();
     for (const core::LogCategory Category : core::EnumValues<core::LogCategory>) {
@@ -56,7 +56,11 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Kind = AgentToolKind::Query,
             .Name = "world_query",
             .Run = &CallHandler<&AgentDispatcher::HandleWorldQuery>,
-            .Description = "Query alive ECS entities, component values, and registered component schemas",
+            .Description = "The one way to read the World: alive entities and their component values (filters, "
+                           "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
+                           "by tuning_patch domain, game resources by type name), include_schemas for the component, "
+                           "request and message schemas. Engine internals outside the World are engine_state, one "
+                           "entity's engine internals entity_inspect, timings perf_inspect",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
@@ -69,7 +73,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                      {"uuid", {{"type", "string"}}},
                      {"include_components", {{"type", "boolean"}}},
                      {"include_schemas", {{"type", "boolean"}}},
-                     {"limit", {{"type", "integer"}, {"minimum", 1}}},
+                     {"include_resources", {{"type", "boolean"}}},
+                     {"limit", {{"type", "integer"}, {"minimum", 0}}},
                      {"offset", {{"type", "integer"}, {"minimum", 0}}},
                  }},
             },
@@ -79,19 +84,20 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
     Tools.push_back(
         AgentToolSpecification{
             .Kind = AgentToolKind::Query,
-            .Name = "subsystem_inspect",
-            .Run = &CallHandler<&AgentDispatcher::HandleSubsystemInspect>,
+            .Name = "engine_state",
+            .Run = &CallHandler<&AgentDispatcher::HandleEngineState>,
             .Description =
-                "Inspect live engine subsystem state as structured JSON ('all' = every subsystem). 'game' returns "
-                "the game module's rule state (IGameModule::Inspect); 'tuning' every tuning domain's values; "
-                "'timeline' every Timeline's time, duration, audio clock, cut / seek counts and bindings (play or "
-                "pause with entity_patch {Timeline: {playing}}, seek with world_send_request TimelineSeekRequest "
-                "{target: <uuid>, time_sec}). One entity's state is entity_inspect",
+                "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
+                "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
+                "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
+                "its scene match and the game state it is in. Entities, components and resources (tunings, game "
+                "values, Timeline and TimelineRuntime) are world_query; one entity's engine internals "
+                "entity_inspect; timings perf_inspect",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
-                     {"subsystem", {{"type", "string"}, {"enum", SubsystemTargets}}},
+                     {"subsystem", {{"type", "string"}, {"enum", EngineStateTargets}}},
                  }},
             },
         }
@@ -102,9 +108,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Kind = AgentToolKind::Query,
             .Name = "entity_inspect",
             .Run = &CallHandler<&AgentDispatcher::HandleEntityInspect>,
-            .Description = "Inspect one entity by uuid (world_query finds it by name): its components (world) and its "
-                           "live engine state (physics: Jolt body/character/ragdoll; anim: graph, blend space, IK, "
-                           "retarget, morphs)",
+            .Description = "One entity's engine internals by uuid (world_query finds it by name): physics (Jolt "
+                           "body/character/ragdoll) and anim (graph, blend space, IK, retarget, morphs). Its component "
+                           "values are world_query {uuid}",
             .InputSchema = {
                 {"type", "object"},
                 {"properties", {{"uuid", {{"type", "string"}}}}},
@@ -285,7 +291,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
-                "subsystems, game, input, capture}. While the simulation is paused (DevTools), each frame advances one "
+                "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
+                "paused (DevTools), each frame advances one "
                 "tick "
                 "and the simulation stays paused.",
             .InputSchema = {
@@ -318,8 +325,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                        {"properties",
                         {
                             {"entities", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"subsystems", {{"type", "array"}, {"items", {{"type", "string"}}}}},
-                            {"game", {{"type", "boolean"}}},
+                            {"engine_state", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                            {"query", {{"type", "object"}}},
                             {"input", {{"type", "boolean"}}},
                             {"capture", {{"type", {"boolean", "object"}}}},
                         }}}},
@@ -398,7 +405,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
                 "ShadingModel, Wireframe, MeshLod, SceneDepth, MotionVectors, LightComplexity, "
                 "CsmCascades, ScreenOcclusion, ScreenReflections, ToonRamp, ToonShadow, ToonFaceSdf, PartRole (colors: "
-                "subsystem_inspect tuning: render visualization_mode description). To keep a mode on, "
+                "world_query include_resources: render visualization_mode description). To keep a mode on, "
                 "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
             .InputSchema = {
                 {"type", "object"},
@@ -605,7 +612,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
             .Name = "tuning_patch",
             .Run = &CallHandler<&AgentDispatcher::HandleTuningPatch>,
             .Description = "Patch fields of a registered engine or game tuning domain without restart: patch holds "
-                           "fields only (subsystem_inspect tuning shows them). Live only: "
+                           "fields only (world_query include_resources shows them). Live only: "
                            "nothing writes it back, so edit the tuning JSON file (hot reloaded) to keep a change",
             .InputSchema = {
                 {"type", "object"},

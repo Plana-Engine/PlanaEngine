@@ -167,7 +167,7 @@ struct EvaluateSampleInput {
     f32 PlaybackScale = 1.0f;
 };
 
-// An entity's locomotion input, or standing still and Grounded before runtime.humanoid_post_physics first wrote it.
+// An entity's locomotion input, or standing still and Grounded before character.humanoid_post_physics first wrote it.
 [[nodiscard]] inline const LocomotionInputRuntimeComponent& LocomotionInputOr(
     const LocomotionInputRuntimeComponent* Input
 ) {

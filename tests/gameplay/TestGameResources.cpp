@@ -123,9 +123,7 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     // Nothing but the resource changes in an empty scene, so the hash moving means it is hashed.
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
-    core::Json Game;
-    REQUIRE(Engine.InspectSubsystem("game", Game));
-    CHECK(Game["resources"]["KeysCollected"]["count"].AsU64() == Keys->Count);
+    CHECK(Engine.GetWorld().SerializeGameResources()["KeysCollected"]["count"].AsU64() == Keys->Count);
 
     // A scene load starts the game over.
     Engine.ClearWorldScene();

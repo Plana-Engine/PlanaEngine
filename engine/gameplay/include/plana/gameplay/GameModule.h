@@ -355,7 +355,7 @@ public:
 private:
     world::World& Target;
 };
-// Engine systems run in the runtime's stage table (subsystem_inspect "systems", engine_order). A game system orders
+// Engine systems run in the runtime's stage table (engine_state "systems", engine_order). A game system orders
 // against them by name (After/Before); without constraints it runs after the stage's engine systems.
 
 // Genre-agnostic title/sample gameplay module boundary statically linked by games/*
@@ -381,11 +381,6 @@ public:
         (void)Systems;
         return {};
     }
-
-    // Game-rule state for agents and tests (subsystem_inspect "game", sim_step observe): what the module
-    // knows that components alone do not say, e.g. "player is sitting", score, mission step. Called only
-    // on request, never per frame; the World is read-only. Default: an empty object.
-    [[nodiscard]] virtual core::Json Inspect(const world::World& SourceWorld) const;
 };
 
 }  // namespace plana::gameplay

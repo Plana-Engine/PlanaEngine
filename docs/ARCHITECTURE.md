@@ -46,9 +46,10 @@ flowchart TD
         Runtime["runtime"]
     end
 
-    subgraph GameApi["Game API & Extract"]
+    subgraph GameApi["Game API, Character & Extract"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
+        Character["character"]
     end
 
     subgraph Features["Engine Features"]
@@ -78,6 +79,7 @@ flowchart TD
 
     Runtime --> Gameplay
     Runtime --> RenderExtract
+    Runtime --> Character
     Runtime --> UI
     Runtime --> Audio
 
@@ -88,6 +90,8 @@ flowchart TD
     RenderExtract --> Physics
     RenderExtract --> Anim
     RenderExtract --> Particles
+    Character --> Physics
+    Character --> Anim
 
     Physics --> World
     Physics --> Asset
@@ -127,9 +131,10 @@ flowchart TD
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `asset` | miniaudio (PIMPL), offline mixing, sample clock |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
+| `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` (planned) | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract` stage: reads the world into the frame's `RenderScene`, look components, `RenderTuningParams` |
-| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
+| `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio` |
@@ -322,8 +327,9 @@ flowchart TD
 ### 3.6 `plana::agent` & `plana::cli` (AI-First 제어 계층)
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.
   도구 종류는 query(읽기), edit(변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음)이고, MCP 도구 이름은 JSON-RPC 메서드와 같은 snake_case 하나입니다.
-  살아 있는 상태를 읽는 도구는 `_inspect`, 저장된 기록을 읽는 도구는 `_read`, 엔티티 검색은 `world_query`이고, 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
-  AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 규칙 상태는 `IGameModule::Inspect`로 봅니다.
+  World(엔티티·컴포넌트·리소스)를 읽는 길은 `world_query` 하나이고, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 엔진 내부는 `entity_inspect`, 측정값은 `perf_inspect`가 읽어 같은 값이 두 도구에 나오지 않습니다.
+  저장된 기록을 읽는 도구는 `_read`이고, 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
+  AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 상태는 게임의 컴포넌트와 리소스라 `world_query`(관찰의 `query`)로 봅니다.
   엔티티를 가리키는 도구는 `uuid`만 받습니다(3.5 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
   `PLANA_SHIPPING` 게임은 `plana::launch`만으로 시작하고 `agent`·`devtools`·`cli_lib`를 만들지 않아, 게임 코드가 도구에 기대면 링크 오류입니다.

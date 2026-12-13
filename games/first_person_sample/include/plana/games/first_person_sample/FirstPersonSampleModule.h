@@ -67,7 +67,6 @@ public:
     void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override;
     [[nodiscard]] core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override;
     // Each launcher (shots fired, live balls) and each live ball (position, first body it hit).
-    [[nodiscard]] core::Json Inspect(const world::World& WorldRef) const override;
 };
 
 }  // namespace plana::games::first_person_sample

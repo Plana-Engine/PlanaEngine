@@ -43,9 +43,7 @@ struct TuningSlot;
     std::string_view Path
 );
 
-// {"revision", "config": the file format} of one tuning; InspectTunings has one per tuning, keyed by name (agent
-// subsystem_inspect tuning, tuning_patch's answer).
+// {"revision", "config": the file format} of one tuning: tuning_patch's answer.
 [[nodiscard]] core::Json InspectTuning(const World& Source, std::string_view Name);
-[[nodiscard]] core::Json InspectTunings(const World& Source);
 
 }  // namespace plana::world

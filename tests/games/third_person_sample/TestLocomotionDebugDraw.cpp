@@ -1,4 +1,4 @@
-// Locomotion debug draw (runtime.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
+// Locomotion debug draw (character.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
 // locomotion by.
 
 #include <catch2/catch_test_macros.hpp>
@@ -42,8 +42,8 @@ std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
     REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
-    runtime::LocomotionDebugDrawWorld View(World);
-    runtime::EmitLocomotionDebugDraw(View);
+    character::LocomotionDebugDrawWorld View(World);
+    character::EmitLocomotionDebugDraw(View);
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});
 }
 

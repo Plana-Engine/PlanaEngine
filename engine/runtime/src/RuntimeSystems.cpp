@@ -11,7 +11,6 @@
 #include <vector>
 
 #include "AudioSystems.h"
-#include "HumanoidRuntimeBridge.h"
 #include "InterpolationSystems.h"
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
@@ -19,6 +18,7 @@
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/character/CharacterSystems.h"
 #include "plana/core/Assert.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -79,13 +79,13 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
-    AddModule(AddHumanoidSystems(Self->Systems));
+    AddModule(character::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
     // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
-    // included, is subsystem_inspect "systems").
+    // included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
         // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the tick
         // starts from, before anything moves (edits made between ticks included), then the end of the
@@ -99,15 +99,15 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "runtime.timeline",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
         // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies.
-        "runtime.root_motion_handoff",
-        "runtime.ragdoll_activation",
+        "character.root_motion_handoff",
+        "character.ragdoll_activation",
         "gameplay.kinematic_mover",
         "world.apply_commands",
         "physics.sync_from_world",
         "physics.step",
         "physics.sync_to_world",
         "world.sync_transforms",
-        "runtime.humanoid_post_physics",
+        "character.humanoid_post_physics",
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
@@ -138,7 +138,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "render_extract.view",
          "physics.debug_draw",
          "anim.skeleton_debug_draw",
-         "runtime.locomotion_debug_draw",
+         "character.locomotion_debug_draw",
          "gameplay.player_start_debug_draw",
          "render_extract.extract"}
     );

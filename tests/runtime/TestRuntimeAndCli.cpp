@@ -120,13 +120,13 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     EngineRuntime.GetPlatform().InjectInput(Tap);
     REQUIRE(EngineRuntime.StepFrame());
     core::Json Input;
-    REQUIRE(EngineRuntime.InspectSubsystem("input", Input));
+    REQUIRE(EngineRuntime.InspectEngineState("input", Input));
     CHECK(Input["actions_pressed"] == core::Json::MakeArray({"jump"}));
     CHECK(Input["actions_down"] == core::Json::MakeArray());
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspect]") {
+TEST_CASE("engine_state \"systems\" is the full schedule", "[runtime][inspect]") {
     using namespace plana;
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
@@ -137,11 +137,11 @@ TEST_CASE("subsystem_inspect \"systems\" is the full schedule", "[runtime][inspe
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
     CHECK(
-        std::ranges::find(runtime::Runtime::GetSubsystemNames(), "systems") !=
-        runtime::Runtime::GetSubsystemNames().end()
+        std::ranges::find(runtime::Runtime::GetEngineStateNames(), "systems") !=
+        runtime::Runtime::GetEngineStateNames().end()
     );
     core::Json Systems;
-    REQUIRE(EngineRuntime.InspectSubsystem("systems", Systems));
+    REQUIRE(EngineRuntime.InspectEngineState("systems", Systems));
     const core::Json Full = EngineRuntime.Inspect();
     CHECK(Systems == Full["systems"]);
     EngineRuntime.Shutdown();
@@ -545,12 +545,12 @@ public:
                  Add("stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
                  Add("stage_order_probe.pre_physics",
                      plana::world::SystemStage::PrePhysics,
-                     {"runtime.root_motion_handoff"},
-                     {"runtime.ragdoll_activation"}),
+                     {"character.root_motion_handoff"},
+                     {"character.ragdoll_activation"}),
                  Add("stage_order_probe.post_physics",
                      plana::world::SystemStage::PostPhysics,
                      {},
-                     {"runtime.humanoid_post_physics"}),
+                     {"character.humanoid_post_physics"}),
              }) {
             if (!Added) {
                 return Added;
@@ -674,9 +674,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
-            "runtime.root_motion_handoff",
+            "character.root_motion_handoff",
             "stage_order_probe.pre_physics",
-            "runtime.ragdoll_activation",
+            "character.ragdoll_activation",
             "gameplay.kinematic_mover",
             "world.apply_commands",
             "physics.sync_from_world",
@@ -688,7 +688,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Systems.GetStageOrder(SystemStage::PostPhysics) ==
         Names{
             "stage_order_probe.post_physics",
-            "runtime.humanoid_post_physics",
+            "character.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
@@ -735,7 +735,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "render_extract.view",
             "physics.debug_draw",
             "anim.skeleton_debug_draw",
-            "runtime.locomotion_debug_draw",
+            "character.locomotion_debug_draw",
             "gameplay.player_start_debug_draw",
             "render_extract.extract",
         }
@@ -802,7 +802,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
         Names{
-            "runtime.humanoid_post_physics",
+            "character.humanoid_post_physics",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
@@ -1142,7 +1142,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect can skip the GPU wait", "
     const plana::core::Json Audio = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 3},
-        {"method", "subsystem_inspect"},
+        {"method", "engine_state"},
         {"params", {{"subsystem", "audio"}}},
     });
     REQUIRE(Audio.Contains("result"));

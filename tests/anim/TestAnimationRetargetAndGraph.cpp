@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "RuntimeWriteKey.h"
+#include "CharacterWriteKey.h"
 #include "TestAgentTools.h"
 #include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
@@ -213,7 +213,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     }
 
     // 3. Upper-Body Bone Mask ("Wave") & Additive Layer ("HitRecoil") preserve lower-body pose!
-    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, VroidEntity);
+    auto& VroidMotion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, VroidEntity);
     VroidMotion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
     VroidMotion.LocomotionSpeedMps = 2.5f;
     VroidAnimation->UpperBodyAction.clear();
@@ -577,7 +577,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         {"params", {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "VrmHeroine")}}},
     });
     REQUIRE(EntityInspect.Contains("result"));
-    CHECK(EntityInspect["result"].Contains("world"));
     CHECK(EntityInspect["result"].Contains("physics"));
     const core::Json& AnimationEntityInspect = EntityInspect["result"]["anim"];
     CHECK(AnimationEntityInspect["active_state"] == "Grounded");
@@ -701,7 +700,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                     .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
                     .Run = [&](world::SystemContext&) {
                         if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(
-                                runtime::RuntimeWrite,
+                                character::CharacterWrite,
                                 TurnEntity
                             )) {
                             TurnFoot->PelvisHeightOffsetM = -0.20f;
@@ -863,12 +862,12 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     const core::Json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "subsystem_inspect"},
-        {"params", {{"subsystem", "tuning"}}},
+        {"method", "world_query"},
+        {"params", {{"include_resources", true}, {"limit", 0}}},
     });
     REQUIRE(AllResponse.Contains("result"));
-    CHECK_FALSE(AllResponse["result"].Contains("ragdoll"));
-    CHECK_FALSE(AllResponse["result"].Contains("animation_graph"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("ragdoll"));
+    CHECK_FALSE(AllResponse["result"]["resources"].Contains("animation_graph"));
 
     const auto PatchHeroRagdoll = [&](f32 TotalMassKg) {
         return Dispatcher.ExecuteRequest({

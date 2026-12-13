@@ -13,10 +13,13 @@
 #include <utility>
 #include <vector>
 
-#include "HumanoidRuntimeBridge.h"
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationEngine.h"
+#include "plana/anim/AnimatorRuntimeComponent.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
@@ -30,14 +33,20 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/world/ActiveCamera.h"
+#include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/DrawPose.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
 #include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
 
 namespace plana::runtime {
 
@@ -974,7 +983,7 @@ core::Json Runtime::Inspect() const {
     const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
         core::Json Result;
-        (void)InspectSubsystem(Name, Result);
+        (void)InspectEngineState(Name, Result);
         return Result;
     };
     core::Json Json{

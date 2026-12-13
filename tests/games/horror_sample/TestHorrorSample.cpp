@@ -12,7 +12,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRigEngine.h"
-#include "plana/gameplay/GameInspect.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
@@ -86,8 +85,45 @@ public:
         (void)Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
     }
 
+    // The game state and the horror components' values, read with world_query as an agent reads them.
     [[nodiscard]] plana::core::Json GameState() {
-        return Call("subsystem_inspect", {{"subsystem", "game"}})["state"];
+        using plana::core::Json;
+        const auto Entities = [this](const char* Component) {
+            return Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
+        };
+        Json Chasers = Json::MakeArray();
+        const Json ChaserEntities = Call("world_query", {{"with_components", {"Chaser", "Transform"}}})["entities"];
+        for (const Json& Entity : ChaserEntities.Elements()) {
+            Chasers.PushBack({{"name", Entity["name"]}, {"position", Entity["components"]["Transform"]["position"]}});
+        }
+        Json Rings = Json::MakeArray();
+        const Json RingEntities = Entities("KeyRing");
+        for (const Json& Entity : RingEntities.Elements()) {
+            Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
+        }
+        Json Doors = Json::MakeArray();
+        const Json DoorEntities = Entities("Door");
+        for (const Json& Entity : DoorEntities.Elements()) {
+            const Json& Door = Entity["components"]["Door"];
+            Doors.PushBack({
+                {"name", Entity["name"]},
+                {"required_key", Door["required_key"]},
+                {"unlocked", Door["unlocked"]},
+                {"open", Door["open"]},
+            });
+        }
+        Json Pickups = Json::MakeArray();
+        const Json PickupEntities = Entities("KeyPickup");
+        for (const Json& Entity : PickupEntities.Elements()) {
+            Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
+        }
+        return Json{
+            {"state", Call("engine_state", {{"subsystem", "game"}})["game_state"]},
+            {"chasers", std::move(Chasers)},
+            {"key_rings", std::move(Rings)},
+            {"doors", std::move(Doors)},
+            {"key_pickups", std::move(Pickups)},
+        };
     }
 
     plana::games::horror_sample::HorrorSampleModule Module;
@@ -98,6 +134,15 @@ private:
     bool PreviousConsole = false;
     std::optional<plana::agent::AgentDispatcher> Dispatcher;
 };
+
+// The entity's Name, or "" for none (for messages).
+[[nodiscard]] std::string NameOf(const plana::world::World& World, plana::world::EntityId Entity) {
+    if (!Entity.IsValid() || !World.IsAlive(Entity)) {
+        return {};
+    }
+    const auto* Name = World.TryGet<plana::world::NameComponent>(Entity);
+    return Name != nullptr ? Name->Name : std::string{};
+}
 
 [[nodiscard]] const plana::core::Json* FindByName(const plana::core::Json& List, const std::string& Name) {
     for (const plana::core::Json& Item : List.Elements()) {
@@ -328,7 +373,7 @@ TEST_CASE(
     const core::WorldPosition64 Standing = World.TryGet<world::TransformComponent>(Character)->Position;
     INFO(
         "character at x " << Standing.X << ", z " << Standing.Z << ", focusing '"
-                          << gameplay::EntityNameOrEmpty(World, World.Resolve(Focus->Focused)) << "'"
+                          << NameOf(World, World.Resolve(Focus->Focused)) << "'"
     );
     REQUIRE(World.Resolve(Focus->Focused) == Door);
     CHECK(Focus->Prompt == "prompt.door");
@@ -398,6 +443,36 @@ TEST_CASE(
     CHECK(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.5, 0.0, 4.9}));
     CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-18.9, 0.0, 3.0}));
     CHECK_FALSE(IsInExitZone(Zone, {-20.0, 1.5, 3.0}, {-20.0, 0.0, 5.1}));
+}
+
+TEST_CASE(
+    "Horror Sample: aim, reach, exit zone and restart delay hold at their edges and away from the origin",
+    "[horror_sample]"
+) {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    // From a point off the origin: straight ahead (-Z) and to the left (-X).
+    CHECK(std::abs(YawToward({2.0, 0.0, 3.0}, {2.0, 0.0, 1.0}).Value) < 1e-5f);
+    CHECK(std::abs(YawToward({3.0, 0.0, 4.0}, {1.0, 0.0, 4.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
+
+    // Exactly at reach (a 3-4-5 triangle) still catches.
+    const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
+    CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}));
+    CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}));
+
+    // Each face of the box counts as inside.
+    const ExitZoneComponent Zone{.HalfExtentsM = core::Vec3{1.0f, 1.0f, 1.0f}};
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {2.0, 2.0, 3.0}));
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.0, 3.0}));
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 2.0, 4.0}));
+    CHECK_FALSE(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.5, 3.0}));
+
+    // The restart comes on the step that reaches the delay, not before.
+    ChaserComponent Caught{.RestartDelaySec = 2.0f};
+    CHECK_FALSE(AdvanceRestartTimer(Caught, 1.0f));
+    CHECK(AdvanceRestartTimer(Caught, 1.0f));
+    CHECK(Caught.SinceCatchSec == 2.0f);
 }
 
 TEST_CASE(

@@ -1,4 +1,4 @@
-// Agent entity tools: world_query, subsystem_inspect, entity_inspect/spawn/despawn/patch, entity_local_to_world,
+// Agent entity tools: world_query, engine_state, entity_inspect/spawn/despawn/patch, entity_local_to_world,
 // world_send_request and world_read_messages.
 
 #include <array>
@@ -145,6 +145,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     const std::string UuidFilter = Reader.ReadString("uuid");
     const bool IncludeComponents = Reader.ReadBool("include_components", true);
     const bool IncludeSchemas = Reader.ReadBool("include_schemas", false);
+    const bool IncludeResources = Reader.ReadBool("include_resources", false);
     const auto Limit = static_cast<usize>(Reader.ReadU64("limit", 10000));
     const auto Offset = static_cast<usize>(Reader.ReadU64("offset", 0));
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -220,6 +221,19 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
         {"entities", std::move(MatchedEntities)},
     };
 
+    if (IncludeResources) {
+        // Tunings by the name tuning_patch takes, game resources by their type name, each its fields as JSON.
+        core::Json Resources = core::Json::MakeObject();
+        for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
+            Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name);
+        }
+        const core::Json GameResources = WorldRef.SerializeGameResources();
+        for (const auto& [Name, Fields] : GameResources.Members()) {
+            Resources[Name] = Fields;
+        }
+        Response["resources"] = std::move(Resources);
+    }
+
     if (IncludeSchemas) {
         core::Json Schemas = core::Json::MakeObject();
         for (const core::TypeDescriptor* Description : WorldRef.GetRegisteredComponents()) {
@@ -241,7 +255,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
     return Response;
 }
 
-core::Result<core::Json> AgentDispatcher::HandleSubsystemInspect(const core::Json& Params) {
+core::Result<core::Json> AgentDispatcher::HandleEngineState(const core::Json& Params) {
     AgentParamsReader Reader(Params);
     const std::string Target = Reader.ReadString("subsystem", "all");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -256,7 +270,7 @@ core::Result<core::Json> AgentDispatcher::HandleSubsystemInspect(const core::Jso
     if (Target == "agent") {
         return Inspect();
     }
-    if (core::Json Response; TargetRuntime.InspectSubsystem(Target, Response)) {
+    if (core::Json Response; TargetRuntime.InspectEngineState(Target, Response)) {
         return Response;
     }
 
@@ -274,7 +288,6 @@ core::Result<core::Json> AgentDispatcher::HandleEntityInspect(const core::Json& 
     core::Json Response{
         {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
         {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
-        {"world", WorldRef.SerializeEntity(TargetEntity, core::FieldFlags::Inspectable)},
     };
     const core::Json EngineState = TargetRuntime.InspectEntityEngineState(TargetEntity);
     for (const auto& [Key, Value] : EngineState.Members()) {
