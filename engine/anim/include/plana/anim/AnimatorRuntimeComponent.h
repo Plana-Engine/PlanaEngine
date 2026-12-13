@@ -105,7 +105,7 @@ struct AnimatorRuntimeComponent {
     TurnAroundState TurnAround;
     bool RagdollDriven = false;
 
-    // Root motion of the last tick's pose, read by runtime.root_motion_handoff before physics; anim.prepare starts it
+    // Root motion of the last tick's pose, read by character.root_motion_handoff before physics; anim.prepare starts it
     // again from zero on every tick that moves (a paused tick or a frame without one keeps it).
     RootMotionDelta PendingRootMotion{};
 

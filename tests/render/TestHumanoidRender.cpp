@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "AnimationWriteKey.h"
-#include "RuntimeWriteKey.h"
+#include "CharacterWriteKey.h"
 #include "TestAnimationGraphs.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -257,7 +257,8 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
                 Entity,
                 anim::MakeAnimatorRuntime(&Animation)
             );
-            auto& Motion = WorldRef.AddOrReplace<anim::LocomotionInputRuntimeComponent>(runtime::RuntimeWrite, Entity);
+            auto& Motion =
+                WorldRef.AddOrReplace<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Entity);
             Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
             Motion.LocomotionSpeedMps = 2.5f;
 

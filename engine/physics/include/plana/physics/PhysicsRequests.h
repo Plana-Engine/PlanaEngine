@@ -38,7 +38,7 @@ struct CharacterAnimationTurnRequest {
 };
 
 // Turns Target's Ragdoll on with ImpulseNs spread over its limbs, or pushes an active ragdoll by ImpulseNs. Taken by
-// runtime.ragdoll_activation.
+// character.ragdoll_activation.
 struct RagdollActivateRequest {
     world::EntityRef Target{};
     core::Vec3 ImpulseNs{0.0f, 0.0f, 0.0f};

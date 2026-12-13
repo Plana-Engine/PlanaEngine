@@ -401,6 +401,36 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Horror Sample: aim, reach, exit zone and restart delay hold at their edges and away from the origin",
+    "[horror_sample]"
+) {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    // From a point off the origin: straight ahead (-Z) and to the left (-X).
+    CHECK(std::abs(YawToward({2.0, 0.0, 3.0}, {2.0, 0.0, 1.0}).Value) < 1e-5f);
+    CHECK(std::abs(YawToward({3.0, 0.0, 4.0}, {1.0, 0.0, 4.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
+
+    // Exactly at reach (a 3-4-5 triangle) still catches.
+    const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
+    CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}));
+    CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}));
+
+    // Each face of the box counts as inside.
+    const ExitZoneComponent Zone{.HalfExtentsM = core::Vec3{1.0f, 1.0f, 1.0f}};
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {2.0, 2.0, 3.0}));
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.0, 3.0}));
+    CHECK(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 2.0, 4.0}));
+    CHECK_FALSE(IsInExitZone(Zone, {1.0, 2.0, 3.0}, {1.0, 3.5, 3.0}));
+
+    // The restart comes on the step that reaches the delay, not before.
+    ChaserComponent Caught{.RestartDelaySec = 2.0f};
+    CHECK_FALSE(AdvanceRestartTimer(Caught, 1.0f));
+    CHECK(AdvanceRestartTimer(Caught, 1.0f));
+    CHECK(Caught.SinceCatchSec == 2.0f);
+}
+
+TEST_CASE(
     "Horror Sample: the first key brings the chaser, its catch ends the round and the scene starts again",
     "[horror_sample][game_project]"
 ) {

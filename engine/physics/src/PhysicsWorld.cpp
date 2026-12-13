@@ -825,7 +825,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     JoltSimulationState& Sim = *Impl->Sim;
 
-    // Ragdolls runtime.ragdoll_activation started this tick; their characters hand the body to them.
+    // Ragdolls character.ragdoll_activation started this tick; their characters hand the body to them.
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
         if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
