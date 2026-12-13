@@ -99,14 +99,37 @@ WALLS = [
     (("x", -4.0), (-4.0, 4.0)),
     (("x", 4.0), (-4.0, 4.0)),
 ]
-# Tables and the keys lying on them: name, position of the table's center on the floor, the key prefab or None.
+# Tables and what lies on them: name, position of the table's center on the floor, and the item prefabs with their
+# offset along the table's width (x).
 TABLES = [
-    ("BarCounter", (0.0, -1.0), "office_key"),
-    ("OfficeDesk", (-14.0, -8.0), "access_card"),
-    ("LobbyDesk", (3.0, 8.5), None),
-    ("KitchenWorktop", (-16.8, -3.0), None),
+    ("BarCounter", (0.0, -1.0), [("office_key", 0.0)]),
+    ("OfficeDesk", (-14.0, -8.0), [("manager_memo", 0.2)]),
+    ("LobbyDesk", (3.0, 8.5), [("front_desk_memo", 0.0)]),
+    ("KitchenWorktop", (-16.8, -3.0), [("kitchen_memo", 0.0)]),
 ]
 TABLE_SIZE_M = (1.4, 0.8, 0.7)
+# The office desk's drawer, under its top on the east side (facing +X, its front 5 cm proud of the desk), holds the
+# access card.
+DRAWER_SIZE_M = (0.5, 0.12, 0.6)
+OFFICE_DRAWER_FRONT_X = -13.25
+# The memos: prefab, memo name and what it says.
+MEMOS = [
+    (
+        "front_desk_memo",
+        "front_desk_note",
+        "프런트 인수인계: 사무실 열쇠는 바 카운터 위에 두었습니다. 사무실 책상 서랍도 잠그지 않았습니다.",
+    ),
+    (
+        "manager_memo",
+        "night_manager_note",
+        "야간 지배인: 복도에서 누가 천천히 걷는 소리가 난다. 뛰면 들킨다. 하역장 출입 카드는 서랍에 넣어 두었다.",
+    ),
+    (
+        "kitchen_memo",
+        "kitchen_note",
+        "주방: 하역장 문은 뒷문 밖입니다. 출입 카드가 있어야 주방 문이 열립니다.",
+    ),
+]
 # Dim emergency lights under the ceiling: the corridor's corners, the lobby and the loading dock.
 EMERGENCY_LIGHTS = [
     ("EmergencyLightNorthWest", (-13.0, -5.0)),
@@ -222,6 +245,51 @@ def key_prefab(name, key, prompt, tint):
     return prefab_document(name, [root, entity("KeyMesh", mesh_components, name)])
 
 
+def memo_prefab(name, memo, text):
+    """A note lying on a table: a thin static collider (easy to aim at) with the game's Memo, and its mesh as a
+    child."""
+    root = entity(
+        "MemoItem",
+        {
+            "Collider": box_collider((0.15, 0.03, 0.2), (0.0, 0.03, 0.0), "Wood"),
+            "Interactable": {"max_distance_m": 2.0, "prompt": "prompt.read_memo"},
+            "Memo": {"memo": memo, "text": text},
+            "Transform": transform(),
+        },
+        name,
+    )
+    mesh_components = {
+        "ChildOf": {"parent": root["uuid"]},
+        "Transform": transform((0.0, 0.003, 0.0), scale=(0.21, 0.006, 0.297)),
+    }
+    mesh_components.update(box_mesh([0.86, 0.84, 0.76, 1.0]))
+    return prefab_document(name, [root, entity("MemoMesh", mesh_components, name)])
+
+
+def drawer_prefab(name, contents, tint):
+    """A drawer under a table top: a kinematic mover whose origin is the middle of its top face, facing its local -Z,
+    with what lies in it (Drawers.h)."""
+    width, height, depth = DRAWER_SIZE_M
+    root = entity(
+        "Drawer",
+        {
+            "Collider": box_collider((width / 2.0, height / 2.0, depth / 2.0), (0.0, -height / 2.0, 0.0), "Wood"),
+            "Drawer": {"contents": f"game://prefabs/{PREFAB_FOLDER}/{contents}.prefab.json", "open_distance_m": 0.4},
+            "Interactable": {"max_distance_m": 2.5, "prompt": "prompt.drawer"},
+            "KinematicMover": {"move_duration_sec": 0.5},
+            "RigidBody": {"layer": "DynamicProp", "motion_kind": "Kinematic"},
+            "Transform": transform(),
+        },
+        name,
+    )
+    box_components = {
+        "ChildOf": {"parent": root["uuid"]},
+        "Transform": transform((0.0, -height / 2.0, 0.0), scale=DRAWER_SIZE_M),
+    }
+    box_components.update(box_mesh(tint))
+    return prefab_document(name, [root, entity("DrawerBox", box_components, name)])
+
+
 def make_prefabs():
     concrete = [0.55, 0.54, 0.52, 1.0]
     prefabs = {
@@ -233,6 +301,7 @@ def make_prefabs():
         "kitchen_door": door_prefab("kitchen_door", "access_card", [0.25, 0.32, 0.42, 1.0]),
         "office_key": key_prefab("office_key", "office_key", "prompt.take_office_key", [0.85, 0.68, 0.22, 1.0]),
         "access_card": key_prefab("access_card", "access_card", "prompt.take_access_card", [0.2, 0.55, 0.9, 1.0]),
+        "office_drawer": drawer_prefab("office_drawer", "access_card", [0.3, 0.2, 0.13, 1.0]),
         "player_start": prefab_document(
             "player_start", [entity("PlayerStart", {"PlayerStart": {}, "Transform": transform()}, "player_start")]
         ),
@@ -251,6 +320,8 @@ def make_prefabs():
         },
         "floor",
     )
+    for prefab, memo, text in MEMOS:
+        prefabs[prefab] = memo_prefab(prefab, memo, text)
     prefabs["floor"] = prefab_document("floor", [floor])
     night = entity(
         "Night",
@@ -321,7 +392,7 @@ def make_prefabs():
                 "ExitZone",
                 {
                     "Collider": box_collider(EXIT_ZONE_HALF_EXTENTS),
-                    "ExitZone": {},
+                    "ExitZone": {"title_timer": {"duration_sec": 4.0}},
                     "Sensor": {},
                     "Transform": transform(),
                 },
@@ -419,12 +490,22 @@ def make_scene():
     for name, line, center, swing, prefab in DOORS:
         entities.append(door_instance(name, line, center, swing, prefab))
     table_width, table_height, table_depth = TABLE_SIZE_M
-    for name, (x, z), key in TABLES:
+    for name, (x, z), items in TABLES:
         entities.append(
             instance(name, "table", (x, table_height / 2.0, z), scale=(table_width, table_height, table_depth))
         )
-        if key is not None:
-            entities.append(instance(f"{key.title().replace('_', '')}Item", key, (x, table_height, z)))
+        for item, offset in items:
+            entities.append(instance(f"{item.title().replace('_', '')}Item", item, (x + offset, table_height, z)))
+    # Yaw -90 degrees turns the drawer's front (-Z) toward +X; its front stands a little out of the desk's east side.
+    drawer_depth = DRAWER_SIZE_M[2]
+    entities.append(
+        instance(
+            "OfficeDrawer",
+            "office_drawer",
+            (OFFICE_DRAWER_FRONT_X - drawer_depth / 2.0, table_height - 0.1, -8.0),
+            DOOR_ROTATIONS["+x"],
+        )
+    )
     # Yaw +90 degrees turns the marker's forward (-Z) toward -X, down the corridor.
     entities.append(
         instance("ChaserStart", "chaser_start", (CHASER_START[0], 0.0, CHASER_START[1]), DOOR_ROTATIONS["-x"])
@@ -449,7 +530,7 @@ def write_json(path, document):
 
 def make_character_prefab():
     """The character a joining player steers (Players.cpp): an invisible first-person capsule that walks at 2 m/s and
-    runs at 4.5 m/s, uses interactables and carries keys."""
+    runs at 4.5 m/s, uses interactables, carries keys and remembers the memos it read."""
     character = entity(
         "HorrorCharacter",
         {
@@ -457,6 +538,7 @@ def make_character_prefab():
             "CharacterMoveInput": {},
             "Interactor": {},
             "KeyRing": {},
+            "MemoLog": {},
             "Transform": transform(),
         },
         "horror_character",

@@ -15,7 +15,11 @@
         },
         "FirstPersonCamera": {
           "enabled": true,
-          "eye_offset_m": [0.0, 1.6, 0.0],
+          "eye_offset_m": [
+            0.0,
+            1.6,
+            0.0
+          ],
           "lock_mouse": true
         },
         "Projection": {
@@ -24,9 +28,22 @@
           "near_plane_m": 0.05
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     }

@@ -9,16 +9,33 @@
       "components": {
         "SpotLight": {
           "cast_shadows": true,
-          "color": [1.0, 0.95, 0.86],
+          "color": [
+            1.0,
+            0.95,
+            0.86
+          ],
           "inner_cone_deg": 10.0,
           "intensity_lm": 1200.0,
           "outer_cone_deg": 26.0,
           "range_m": 20.0
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     }

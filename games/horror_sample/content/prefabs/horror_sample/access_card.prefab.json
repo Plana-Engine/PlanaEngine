@@ -9,8 +9,16 @@
       "components": {
         "Collider": {
           "enabled": true,
-          "half_extents": [0.15, 0.05, 0.15],
-          "local_offset": [0.0, 0.05, 0.0],
+          "half_extents": [
+            0.15,
+            0.05,
+            0.15
+          ],
+          "local_offset": [
+            0.0,
+            0.05,
+            0.0
+          ],
           "shape": "Box",
           "surface": "Metal"
         },
@@ -22,9 +30,22 @@
           "key": "access_card"
         },
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     },
@@ -35,17 +56,35 @@
         "ChildOf": {
           "parent": "a04b829b-4db0-5952-b3f1-69d0e01c26e4"
         },
+        "Transform": {
+          "position": [
+            0.0,
+            0.015,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.12,
+            0.03,
+            0.06
+          ]
+        },
         "MaterialOverride": {
-          "tint_color": [0.2, 0.55, 0.9, 1.0]
+          "tint_color": [
+            0.2,
+            0.55,
+            0.9,
+            1.0
+          ]
         },
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://primitives/box"
-        },
-        "Transform": {
-          "position": [0.0, 0.015, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [0.12, 0.03, 0.06]
         }
       }
     }

@@ -25,6 +25,17 @@ struct KeyPickedUpMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Character read the memo Memo (horror_sample.read_memos); FirstTime is false when it had read it before.
+struct MemoReadMessage {
+    using IsMessage = world::GameMessageTag;
+
+    world::EntityRef Character{};
+    core::StringId Memo{};
+    bool FirstTime = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // Chaser caught the player character Character (horror_sample.catch).
 struct PlayerCaughtMessage {
     using IsMessage = world::GameMessageTag;

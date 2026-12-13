@@ -7,18 +7,32 @@
       "name": "HorrorCharacter",
       "uuid": "c4bbb2a2-c4b7-5f70-92ba-7888666e5e33",
       "components": {
-        "CharacterMoveInput": {},
-        "Interactor": {},
-        "KeyRing": {},
         "CharacterController": {
           "enabled": true,
           "sprint_speed_mps": 4.5,
           "walk_speed_mps": 2.0
         },
+        "CharacterMoveInput": {},
+        "Interactor": {},
+        "KeyRing": {},
+        "MemoLog": {},
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     }

@@ -7,19 +7,44 @@
       "name": "ExitZone",
       "uuid": "55bd4219-f5fa-52c3-866a-4c0e322f97b0",
       "components": {
-        "ExitZone": {},
-        "Sensor": {},
         "Collider": {
           "enabled": true,
-          "half_extents": [1.8, 1.5, 2.8],
-          "local_offset": [0.0, 0.0, 0.0],
+          "half_extents": [
+            1.8,
+            1.5,
+            2.8
+          ],
+          "local_offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "shape": "Box",
           "surface": "Concrete"
         },
+        "ExitZone": {
+          "title_timer": {
+            "duration_sec": 4.0
+          }
+        },
+        "Sensor": {},
         "Transform": {
-          "position": [0.0, 0.0, 0.0],
-          "rotation": [1.0, 0.0, 0.0, 0.0],
-          "scale": [1.0, 1.0, 1.0]
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
         }
       }
     }
