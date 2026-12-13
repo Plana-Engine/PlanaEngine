@@ -5,6 +5,7 @@
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
+#include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/world/World.h"
 
@@ -77,7 +78,7 @@ core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
     PickUp.Name = "horror_sample.pick_up_keys";
     PickUp.Stage = world::SystemStage::PostPhysics;
     PickUp.After = {"gameplay.interaction"};
-    return Systems.Add<PickUpWorld>(std::move(PickUp), PickUpKeys);
+    return Systems.AddInState<PickUpWorld>(HorrorState::Playing, std::move(PickUp), PickUpKeys);
 }
 
 }  // namespace plana::games::horror_sample

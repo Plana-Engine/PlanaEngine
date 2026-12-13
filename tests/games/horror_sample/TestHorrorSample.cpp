@@ -4,6 +4,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
@@ -17,9 +18,11 @@
 #include "plana/gameplay/Player.h"
 #include "plana/games/horror_sample/Chaser.h"
 #include "plana/games/horror_sample/Doors.h"
+#include "plana/games/horror_sample/Drawers.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/horror_sample/Keys.h"
+#include "plana/games/horror_sample/Memos.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -83,6 +86,12 @@ public:
         plana::core::Json Repeated = Input;
         Repeated["repeat"] = Frames;
         (void)Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
+    }
+
+    // The scene opens on the title: any "interact" press starts the round.
+    void StartRound() {
+        Step(1, {{"actions", {"interact"}}});
+        Step(1);
     }
 
     // The game state and the horror components' values, read with world_query as an agent reads them.
@@ -342,9 +351,14 @@ TEST_CASE(
     CHECK((*Office)["required_key"] == "office_key");
     CHECK((*Kitchen)["required_key"] == "access_card");
     CHECK((*Office)["open"] == false);
-    REQUIRE(State["key_pickups"].Size() == 2u);
+    // The office key lies on the bar; the access card is still in the office desk's drawer.
+    REQUIRE(State["key_pickups"].Size() == 1u);
     REQUIRE(State["key_rings"].Size() == 1u);
     CHECK(State["key_rings"][0]["keys"].IsEmpty());
+    CHECK(Session.Call("world_query", {{"with_components", {"Memo"}}})["entities"].Size() == 3u);
+    CHECK(Session.Call("world_query", {{"with_components", {"Drawer"}}})["entities"].Size() == 1u);
+    // It opens on the title.
+    CHECK(State["state"] == "Title");
 
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -359,6 +373,7 @@ TEST_CASE(
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
+    Session.StartRound();
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Door = World.FindEntityByName("LobbyDoor");
     REQUIRE(Door.IsValid());
@@ -394,6 +409,7 @@ TEST_CASE(
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
+    Session.StartRound();
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId OfficeDoor = World.FindEntityByName("OfficeDoor");
@@ -421,6 +437,29 @@ TEST_CASE(
     const auto* Door = World.TryGet<DoorComponent>(OfficeDoor);
     CHECK(Door->Open);
     CHECK(Door->Unlocked);
+}
+
+TEST_CASE(
+    "Horror Sample: a drawer shows its contents on its first opening only; a memo is logged once",
+    "[horror_sample]"
+) {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    DrawerComponent Drawer{};
+    CHECK(OperateDrawer(Drawer));
+    CHECK(Drawer.Open);
+    CHECK(Drawer.Emptied);
+    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK_FALSE(Drawer.Open);
+    CHECK_FALSE(OperateDrawer(Drawer));
+    CHECK(Drawer.Open);
+
+    MemoLogComponent Log{};
+    CHECK(AddMemo(Log, "kitchen_note"_id));
+    CHECK_FALSE(AddMemo(Log, "kitchen_note"_id));
+    CHECK(AddMemo(Log, "night_manager_note"_id));
+    CHECK(Log.Read == std::vector<core::StringId>{"kitchen_note"_id, "night_manager_note"_id});
 }
 
 TEST_CASE("Horror Sample: the chaser faces its target and catches within reach", "[horror_sample]") {
@@ -461,7 +500,12 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
     const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
+    // On the title nothing is used: a press only starts the round.
+    CHECK(Session.GameState()["state"] == "Title");
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
+    Session.StartRound();
     CHECK(Session.GameState()["state"] == "Playing");
+    CHECK(World.IsAlive(KeyItem));
     CHECK(Session.GameState()["chasers"].IsEmpty());
 
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
@@ -484,7 +528,7 @@ TEST_CASE(
     INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
     CHECK(Restarted["state"] == "Playing");
     CHECK(Restarted["chasers"].IsEmpty());
-    CHECK(Restarted["key_pickups"].Size() == 2u);
+    CHECK(Restarted["key_pickups"].Size() == 1u);
     REQUIRE(Restarted["key_rings"].Size() == 1u);
     CHECK(Restarted["key_rings"][0]["keys"].IsEmpty());
 }
@@ -496,6 +540,7 @@ TEST_CASE(
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
+    Session.StartRound();
     world::World& World = Session.Engine.GetWorld();
     const auto Find = [&World](const char* Name) {
         const world::EntityId Entity = World.FindEntityByName(Name);
@@ -521,7 +566,19 @@ TEST_CASE(
     REQUIRE(UseAt(Session, Find("OfficeDoor"), -9.0, 1.2, -6.0));
     REQUIRE(RunTo(Session, -9.0, -7.6));
     REQUIRE(RunTo(Session, -12.5, -8.0));
-    REQUIRE(UseAt(Session, Find("AccessCardItem"), -14.0, 0.85, -8.0));
+    REQUIRE(UseAt(Session, Find("ManagerMemoItem"), -13.8, 0.83, -8.0));
+    // The access card lies in the desk's drawer: pull it out, and the card is there.
+    REQUIRE(RunTo(Session, -12.0, -8.0));
+    REQUIRE(UseAt(Session, Find("OfficeDrawer"), -13.25, 0.64, -8.0));
+    world::EntityId AccessCard{};
+    World.Each<games::horror_sample::KeyPickupComponent>([&](world::EntityId Entity,
+                                                             const games::horror_sample::KeyPickupComponent& Pickup) {
+        if (Pickup.Key == "access_card"_id) {
+            AccessCard = Entity;
+        }
+    });
+    REQUIRE(AccessCard.IsValid());
+    REQUIRE(UseAt(Session, AccessCard, -13.15, 0.75, -8.0));
     // The kitchen, and out through its back door.
     REQUIRE(RunTo(Session, -9.0, -7.6));
     REQUIRE(RunTo(Session, -9.0, -5.0));
@@ -537,4 +594,11 @@ TEST_CASE(
     const core::Json End = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(End));
     CHECK(End["state"] == "Escaped");
+    const auto* Memos = World.TryGet<games::horror_sample::MemoLogComponent>(FindPlayerCharacter(World));
+    REQUIRE(Memos != nullptr);
+    CHECK(Memos->Read == std::vector<core::StringId>{"night_manager_note"_id});
+
+    // After the escaped pause the scene starts again on the title.
+    Session.Step(250);
+    CHECK(Session.GameState()["state"] == "Title");
 }

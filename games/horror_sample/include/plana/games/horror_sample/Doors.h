@@ -39,7 +39,8 @@ struct DoorComponent {
 // changes nothing) when CanOperateDoor refuses.
 [[nodiscard]] bool OperateDoor(DoorComponent& Door, const KeyRingComponent& Ring);
 
-// Registers DoorComponent and the horror_sample.use_doors system (PostPhysics, after gameplay.interaction).
+// Registers DoorComponent and the horror_sample.use_doors system (PostPhysics, after gameplay.interaction, while
+// Playing).
 void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems);
 
