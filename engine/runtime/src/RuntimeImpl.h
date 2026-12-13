@@ -214,7 +214,7 @@ struct Runtime::Impl {
     bool Initialized = false;
 
     // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before (simulation
-    // caches, unsaved edits, sounds, input and pacing state). A failed load never calls it, so it keeps all of that.
+    // caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of that.
     void ResetAfterWorldReplacement();
 };
 

@@ -3,18 +3,13 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
 
 #include "TestConsoleSilence.h"
-#include "TestPaths.h"
 #include "TestRuntimeConfig.h"
-#include "TestTemporaryPath.h"
 #include "plana/audio/AudioEngine.h"
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
-#include "plana/world/SceneSerializer.h"
 #include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
@@ -29,17 +24,6 @@ constexpr const char* Blip = "engine://audio/blip.wav";
     const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
     REQUIRE(Streams.Size() == 1u);
     return Streams[usize{0}];
-}
-
-// A camera at the origin and an emitter in front of it, both made by the running game; returns the emitter.
-world::EntityId SpawnListenerAndEmitter(world::World& World) {
-    const world::EntityId Camera = World.Spawn("Camera");
-    World.AddOrReplace<world::TransformComponent>(Camera);
-    World.AddOrReplace<world::CameraComponent>(Camera);
-    World.AddOrReplace<world::ProjectionComponent>(Camera);
-    const world::EntityId Emitter = World.Spawn("Emitter");
-    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -2.0};
-    return Emitter;
 }
 
 }  // namespace
@@ -117,55 +101,6 @@ TEST_CASE(
         }
     );
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    Engine.Shutdown();
-}
-
-TEST_CASE(
-    "A scene change stops the sounds of the scene before and reads sound files again; a failed load keeps them",
-    "[runtime][audio]"
-) {
-    const test::ScopedConsoleSilence Quiet;
-    const test::ScopedTemporaryDirectory Content("plana_sound_scene_change");
-    std::filesystem::create_directories(Content.Path / "scenes");
-    std::filesystem::create_directories(Content.Path / "audio");
-    std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Content.Path / "audio" / "blip.wav");
-    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sound-scene-change");
-    Config.ContentRootDirectory = Content.Path.generic_string();
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
-    const world::World Empty;
-    const char* const ScenePath = "engine://scenes/empty.scene.json";
-    REQUIRE(
-        Engine.GetVfs().WriteTextAtomic(ScenePath, core::ToCanonicalJsonText(world::SceneSerializer::ToJson(Empty)))
-    );
-    REQUIRE(Engine.LoadScene(ScenePath));
-    const auto PlayOne = [&](const char* Sound) {
-        world::World& World = Engine.GetWorld();
-        const world::EntityId Emitter = SpawnListenerAndEmitter(World);
-        World.SendRequest(world::SoundPlayRequest{.Sound = core::SoundPath(Sound), .Emitter = World.MakeRef(Emitter)});
-        REQUIRE(Engine.StepFrames(1) == 1ULL);
-    };
-
-    PlayOne(Blip);
-    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    REQUIRE_FALSE(Engine.LoadScene("engine://scenes/missing.scene.json"));
-    CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    REQUIRE(Engine.LoadScene(ScenePath));
-    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-
-    PlayOne(Blip);
-    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    Engine.ClearWorldScene();
-    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-
-    // A sound file added after it was missing is heard once the scene changes.
-    REQUIRE(Engine.LoadScene(ScenePath));
-    PlayOne("engine://audio/late.wav");
-    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-    std::filesystem::copy_file(Content.Path / "audio" / "blip.wav", Content.Path / "audio" / "late.wav");
-    REQUIRE(Engine.LoadScene(ScenePath));
-    PlayOne("engine://audio/late.wav");
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     Engine.Shutdown();
 }

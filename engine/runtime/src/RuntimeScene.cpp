@@ -257,7 +257,6 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     // A player of the world just replaced may still wait here (nobody pressed Play).
     ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
-    Sounds.Release(Audio);
     Extractor.MotionHistory.Clear();
     Latch.Reset();
     Stepper.Reset();
