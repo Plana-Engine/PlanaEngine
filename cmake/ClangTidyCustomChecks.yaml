@@ -68,7 +68,7 @@ CustomChecks:
       - BindName: Var
         Message: "mutable global/static state in game code is invisible to save, rewind and network sync; keep it in a component or Tuning (AGENTS.md rule `multiplayer-ready`)"
         Level: Warning
-  # custom-enum-switch-default: a switch over an engine enum lists every enumerator and has no `default:`, so adding
+  # custom-enum-switch-default (AGENTS.md rule `enum-switch-no-default`): a switch over an engine enum lists every enumerator and has no `default:`, so adding
   # an enumerator makes the compiler (-Wswitch, MSVC C4062) point at every switch that must handle it. A value that
   # can come from outside (a file, a cast) is checked where it is read, not by a `default:`.
   - Name: enum-switch-default
@@ -82,7 +82,7 @@ CustomChecks:
       )
     Diagnostic:
       - BindName: Default
-        Message: "switch over an engine enum has a 'default:'; list every enumerator instead so a new one is a compile error (or use core::EnumName for names)"
+        Message: "switch over an engine enum has a 'default:'; list every enumerator instead so a new one is a compile error (or use core::EnumName for names; AGENTS.md rule `enum-switch-no-default`)"
         Level: Warning
   # custom-fixed-width-integers (AGENTS.md rule `names`): integers are spelled with their width, like Unreal's int32:
   # i8/i16/i32/i64, u8/u16/u32/u64 and usize from plana/core/Types.h. `long` is 32 bits on Windows and 64 on Linux,

@@ -141,7 +141,9 @@ endforeach()
 if(INHERITANCE_ERRORS)
     string(JOIN "\n" INHERITANCE_TEXT ${INHERITANCE_ERRORS})
     message(FATAL_ERROR
-        "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`):\n${INHERITANCE_TEXT}")
+        "Inheritance rule violation(s) detected (AGENTS.md rule `interface-only-inheritance`). Derive only from I* "
+        "interfaces, make every derived type final and keep the base clause on the declaration line so this check "
+        "sees it:\n${INHERITANCE_TEXT}")
 endif()
 
 # Enforce AGENTS.md rule `multiplayer-ready` for game code: games/* may not include the engine's timer, job, file,

@@ -146,7 +146,7 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **Tick Rate Is a Setting** (`tick-rate-from-time`): The fixed tick rate is each game's `fixed_tick_hz` (`core::DefaultFixedTickHz` without a game), so code reads the step from `world::FixedTime` and states limits per second, never per tick; a rate that stays 60 whatever the tick (a clip probe, a reference rate of tuning values) is a named `...Hz` constant.
   **Checked:** a literal `/ 60` or `* 60` in engine, tools and games code (`cmake/CheckArchitecture.cmake`).
 - **All Per-Tick Logic Is a Scheduled System** (`scheduled-systems`): Engine and game logic run only as named systems on `world::SystemScheduler` (`<module>.<system>`, games `<project_name>.<system>`), each a free function taking one view that declares what it touches (`world::SystemWorld<Reads, Writes, Sends, Takes>`, a game's `gameplay::GameWorld`); never calls added to `Runtime::StepFrame`.
-  Engine modules give their systems a stage only and the runtime's stage table orders them; games order theirs with `After`/`Before`; frame hooks are only for tools and tests that observe frames.
+  Engine modules give their systems a stage only and the runtime's stage table orders them; games order theirs with `After`/`Before`.
   Details: ARCHITECTURE 3.3 (`SystemScheduler`).
   **Checked:** the compiler (the view; a game system is a function pointer, so a capturing lambda does not compile), `GameSystemRegistrar`.
 - **Engine State Has One Writer** (`write-owner`): What an engine system computes lives only in its owner module's `*RuntimeComponent` (`using RuntimeOf = ...;`, a world-space result `Global*`), written only with that module's `WriteKey`; other modules read it and command it with a request.
@@ -161,16 +161,15 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 - **Exceptions Only at Throwing Calls** (`exception-boundary`): Code in `engine/`, `tools/` and `games/` never `throw`s: a call that can fail for more than one reason returns `core::Result<T>` (a failure is made only with `core::Fail`), a lookup with one way to fail returns `bool`, `std::optional` or `nullptr`; `try` only wraps a call that throws by design; JSON is `core::Json`.
   Details: ARCHITECTURE 3.1.
   **Checked:** `cmake/CheckArchitecture.cmake` (`throw`/`try` allowlist, `OutError` parameters, nlohmann/json outside `engine/core/src`).
-- **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final` and keep the base clause on the declaration line; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
+- **Interface-Only Inheritance** (`interface-only-inheritance`): Components and gameplay data are plain structs; derive only from `I*` interfaces (virtual functions only, no data), make every derived type `final`; third-party bases (`JPH::`, `Catch::`) only in `src/`/`tests/` adapters.
   **Checked:** `cmake/CheckArchitecture.cmake`.
 - **Tuning Values Have One Source** (`tuning-single-source`): Code holds only a tuning domain's default values; its JSON under `content/config/` equals the struct defaults (a world tuning resource's `values`; change both in one commit; a new config file joins the audit).
   Values that differ per kind of entity are component fields, kept in its prefab, never a tuning domain or a named profile.
   Details: ARCHITECTURE 3.3 (`world::TuningResource`).
   **Checked:** CTest static config audit (`tests/world/TestWorldEcsAndScene.cpp`).
 - **JSON Keys Come From C++ Names** (`json-keys-from-names`): A reflected field is registered as `.Field("Member", &Type::Member)` (`"Outer.Inner"` when nested) and its snake_case JSON key (`chassis_mass_kg`) is derived, the only spelling files, patches and agents accept; hand-written JSON (`*.animgraph.json`) uses snake_case keys too, and renaming or removing a field adds its old key to `scripts/migrate_scenes.py`.
-  Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch, and a `switch` over an engine enum lists every enumerator with no `default:`.
-  C++ writes JSON with `core::ToCanonicalJsonText`, one-line wire messages (JSON-RPC, MCP, ACP) with `core::ToCompactJsonText`.
-  **Checked:** `core::JsonKeyFromCppName`, name = member in `cmake/CheckArchitecture.cmake`, clang-tidy `custom-enum-switch-default`.
+  Enum values are written as the enumerator name (`"LitPbr"`, `core::EnumName`), never integers or an `XToString` switch.
+  **Checked:** `core::JsonKeyFromCppName`, name = member in `cmake/CheckArchitecture.cmake`.
   **Unchecked:** hand-written JSON, old keys in the migrator.
 - **Foreign Conventions in One File** (`source-conventions`): Axis, handedness and unit conversions from MMD (PMX/VMD), Unity (VRM 0.x) and the turn of +Z-facing glTF to the engine's -Z live only in `tools/cooker/include/plana/cooker/SourceConventions.h`; the cooker calls its `conventions::` functions, each with a known-answer case in `tests/cooker/TestSourceConventions.cpp`.
   **Checked:** `cmake/CheckArchitecture.cmake`, known answers (C++ and `tests/scripts/test_pmx_converter.py`).
@@ -179,12 +178,11 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Details: ARCHITECTURE 3.5 (game project descriptor, `required_game_module`), 3.6 (VFS).
   **Checked:** `cmake/PlanaGameProject.cmake`, CTest `plana_content_paths_check`.
 - **Tests With Every Change** (`tests-with-every-change`): Every feature or bugfix adds Catch2 tests in `tests/<module>/`, named like the engine or tools module it tests (a game's in `tests/games/<name>/`; shared helpers only in `tests/support/`); a test that cannot start the GPU/`Runtime` it needs calls `PLANA_TEST_GPU_UNAVAILABLE(Reason)`, never `SUCCEED`/`WARN` + `return`.
-  Temp files and folders come only from `tests/support/TestTemporaryPath.h`, so worktrees running tests at once never collide.
   A green CI run is the reference result.
-  **Checked:** GPU-unavailable tests fail on CI; `temp_directory_path()` in tests (`cmake/CheckArchitecture.cmake`); tests must run 80% of the changed engine, tools and games lines (a line that starts a `PLANA_LOG_*` call does not count) and notice 60% of the Mull mutants planted on them (Linux CI, `scripts/ci/mutation_changed_lines.py`).
+  **Checked:** GPU-unavailable tests fail on CI; temp paths in tests (`cmake/CheckArchitecture.cmake`); changed-line coverage (`scripts/ci/coverage.sh`) and mutation score (`scripts/ci/mutation_changed_lines.py`) on Linux CI.
   **Unchecked:** whether the tests check the right results.
 
 ### 3.3 Left to the Style Tools
 
 Run `scripts/format.ps1` before committing and `scripts/pre_pr_check.ps1` before pushing; CI runs the rest.
-These rules live in their checks, and each failure names the rule and how to fix it: `mechanical-formatting` (`scripts/format.sh --check`, CTest `plana_coding_style_check`), `auto-when-obvious` (clang-tidy `custom-explicit-numeric-type`), `no-milestone-labels` (`cmake/CheckArchitecture.cmake`), `doc-paths-exist` (CTest `plana_doc_paths_check`), `function-size` (clang-tidy `readability-function-size`, marker count in `cmake/CheckArchitecture.cmake`).
+These rules live in their checks, and each failure names the rule and how to fix it: `mechanical-formatting` (`scripts/format.sh --check`, CTest `plana_coding_style_check`), `auto-when-obvious` (clang-tidy `custom-explicit-numeric-type`), `no-milestone-labels` (`cmake/CheckArchitecture.cmake`), `enum-switch-no-default` (clang-tidy `custom-enum-switch-default`), `doc-paths-exist` (CTest `plana_doc_paths_check`), `function-size` (clang-tidy `readability-function-size`, marker count in `cmake/CheckArchitecture.cmake`).
