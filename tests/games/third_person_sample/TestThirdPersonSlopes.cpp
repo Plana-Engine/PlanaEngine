@@ -8,6 +8,7 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "TestGpu.h"
 #include "ThirdPersonSampleSession.h"
@@ -15,6 +16,7 @@
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
+#include "plana/world/Time.h"
 
 namespace {
 
@@ -65,6 +67,35 @@ void PlaceOnSurface(ThirdPersonSampleSession& Session, f64 X, f64 Z, f32 YawDeg)
         return std::nullopt;
     }
     return Position->Y - SurfaceHeightM(Position->X, Position->Z);
+}
+
+// Steps until both feet hold still (the character may take a settling step after being placed), at most MaxSec.
+void StepUntilFeetStill(ThirdPersonSampleSession& Session, f64 MaxSec) {
+    constexpr f64 StillSpeedMps = 0.05;
+    constexpr i32 ProbeTicks = 3;
+    const f64 ProbeSec = ProbeTicks * std::as_const(Session.Engine.GetWorld()).TryGetResource<world::FixedTime>()->DeltaSec;
+    const auto Feet = [&Session] {
+        const std::optional<core::WorldPosition64> Left = Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot);
+        const std::optional<core::WorldPosition64> Right = Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot);
+        REQUIRE(Left.has_value());
+        REQUIRE(Right.has_value());
+        return std::array{*Left, *Right};
+    };
+    const auto Distance = [](const core::WorldPosition64& A, const core::WorldPosition64& B) {
+        return std::hypot(A.X - B.X, A.Y - B.Y, A.Z - B.Z);
+    };
+    const auto Probes = static_cast<i32>(std::ceil(MaxSec / ProbeSec));
+    std::array<core::WorldPosition64, 2> Before = Feet();
+    for (i32 Probe = 0; Probe < Probes; ++Probe) {
+        Session.Step(ProbeTicks);
+        const std::array<core::WorldPosition64, 2> After = Feet();
+        if (Distance(After[0], Before[0]) < StillSpeedMps * ProbeSec &&
+            Distance(After[1], Before[1]) < StillSpeedMps * ProbeSec) {
+            return;
+        }
+        Before = After;
+    }
+    FAIL("the feet did not hold still within " << MaxSec << " s");
 }
 
 // Checks one foot of the player standing still on a slope: ankle just above the ground, toes not inside it.
@@ -132,6 +163,7 @@ TEST_CASE(
         const f64 MiddleZ = (SlopeStartZM(SlopeIndex) + SlopeTopZM) * 0.5;
         PlaceOnSurface(Session, SlopeCenterXM(SlopeIndex), MiddleZ, 0.0f);
         Session.Step(45);
+        StepUntilFeetStill(Session, 3.0);
 
         const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
         CHECK(Session.PlayerCharacter().IsGrounded);
@@ -150,6 +182,7 @@ TEST_CASE(
     INFO("20 degree slope, standing across it");
     PlaceOnSurface(Session, SlopeCenterXM(1), (SlopeStartZM(1) + SlopeTopZM) * 0.5, -90.0f);
     Session.Step(45);
+    StepUntilFeetStill(Session, 3.0);
     const anim::FootPlacementRuntimeComponent& Foot = Session.PlayerFootPlacement();
     CHECK(Foot.Active);
     CHECK(std::abs(Foot.LeftFootTargetModel.y - Foot.RightFootTargetModel.y) > 0.03f);
