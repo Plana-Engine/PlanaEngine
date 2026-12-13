@@ -1173,8 +1173,9 @@ TEST_CASE(
     f32 Distance = 0.0f;
     bool LandingPlayed = false;
     bool LandingEnded = false;
-    f32 MaxHipsStepM = 0.0f;
+    f32 MaxHipsStepChangeM = 0.0f;
     core::Vec3 PreviousHips{0.0f};
+    core::Vec3 PreviousHipsStep{0.0f};
     for (i32 Tick = 0; Tick < 240; ++Tick) {
         const f32 TimeSec = static_cast<f32>(Tick) * DeltaSec;
         const f32 Speed = std::min(TimeSec, 1.0f) * RunMps;
@@ -1202,18 +1203,23 @@ TEST_CASE(
         REQUIRE_FALSE(Model.empty());
         const i32 Hips = Avatar->FindJointIndex(asset::HumanoidBoneId::Hips);
         REQUIRE(Hips >= 0);
-        const core::Vec3 HipsPosition{Model[static_cast<usize>(Hips)][3]};
-        // From touchdown until the landing clip has faded: the hips move with the clips, never jump in one tick.
-        if (TimeSec > JumpSec + AirSec && Tick > 0) {
-            MaxHipsStepM = std::max(MaxHipsStepM, glm::length(HipsPosition - PreviousHips));
+        // Hips in the world: the model-space pose carried by the character's travel and height, so the hips falling
+        // on through touchdown (the legs taking the landing) reads as the one motion it is.
+        const core::Vec3 HipsPosition =
+            core::Vec3{Model[static_cast<usize>(Hips)][3]} + core::Vec3{0.0f, HeightM, -Distance};
+        const core::Vec3 HipsStep = HipsPosition - PreviousHips;
+        // From touchdown until the landing clip has faded: the hips' motion changes smoothly, never jumps in one tick.
+        if (TimeSec > JumpSec + AirSec && Tick > 1) {
+            MaxHipsStepChangeM = std::max(MaxHipsStepChangeM, glm::length(HipsStep - PreviousHipsStep));
         }
         PreviousHips = HipsPosition;
+        PreviousHipsStep = HipsStep;
     }
-    INFO("largest hips step after touchdown " << MaxHipsStepM * 100.0f << " cm");
+    INFO("largest change of the hips' step after touchdown " << MaxHipsStepChangeM * 100.0f << " cm");
     CHECK(LandingPlayed);
     CHECK(LandingEnded);
-    // About 3 cm; the landing clip counted twice when motion matching switched clips during it made a 10 cm pop.
-    CHECK(MaxHipsStepM < 0.05f);
+    // About 2.5 cm; the landing clip counted twice when motion matching switched clips during it made a 10 cm pop.
+    CHECK(MaxHipsStepChangeM < 0.05f);
 }
 
 #endif
