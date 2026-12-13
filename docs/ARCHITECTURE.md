@@ -46,9 +46,10 @@ flowchart TD
         Runtime["runtime"]
     end
 
-    subgraph GameApi["Game API & Extract"]
+    subgraph GameApi["Game API, Character & Extract"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
+        Character["character"]
     end
 
     subgraph Features["Engine Features"]
@@ -78,6 +79,7 @@ flowchart TD
 
     Runtime --> Gameplay
     Runtime --> RenderExtract
+    Runtime --> Character
     Runtime --> UI
     Runtime --> Audio
 
@@ -88,6 +90,8 @@ flowchart TD
     RenderExtract --> Physics
     RenderExtract --> Anim
     RenderExtract --> Particles
+    Character --> Physics
+    Character --> Anim
 
     Physics --> World
     Physics --> Asset
