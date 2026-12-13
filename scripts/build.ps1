@@ -68,6 +68,10 @@ function Write-BuildLine {
 
 Push-Location $RepoRoot
 try {
+    $StaleCompiler = Remove-StaleCompilerCache -BuildDirectory (Join-Path $RepoRoot "build\$Preset")
+    if ($StaleCompiler) {
+        Write-Host "컴파일러가 바뀌어 CMake 캐시를 지우고 다시 구성합니다 (없는 컴파일러: $StaleCompiler)."
+    }
     if ($SkipTests) {
         cmake --preset $Preset
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
