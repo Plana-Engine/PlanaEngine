@@ -288,6 +288,7 @@ set(EXTERNAL_NAMES
     "SampleCmpLevelZero"  # Slang texture method
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
+    "DetourNavMesh" "DetourNavMeshBuilder" "DetourNavMeshQuery"  # Recast/Detour headers
     "YGNodeHasMeasureFunc" "YGNodeSetMeasureFunc"  # Yoga
     "FT_Init_FreeType"  # FreeType
     "MultiByteToWideChar" "WideCharToMultiByte" "InitializeProcThreadAttributeList" "UpdateProcThreadAttribute"

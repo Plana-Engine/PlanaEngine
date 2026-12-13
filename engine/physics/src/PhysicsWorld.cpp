@@ -1,6 +1,7 @@
 #include "plana/physics/PhysicsWorld.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1337,6 +1338,49 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
         Record.LastLinearVelocity = LinearVelocity;
         Record.LastAngularVelocity = AngularVelocity;
     }
+}
+
+std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
+    std::vector<core::Vec3> Triangles;
+    if (!IsInitialized()) {
+        return Triangles;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    constexpr i32 BatchTriangles = JPH::Shape::cGetTrianglesMinTrianglesRequested;
+    std::array<JPH::Float3, static_cast<usize>(BatchTriangles) * 3> Batch{};
+    for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
+        if (Record.Owner != BodyOwnerKind::StandaloneCollider || Record.MotionKind != BodyMotionKind::Static ||
+            Record.IsSensor) {
+            continue;
+        }
+        const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
+        if (!Lock.Succeeded()) {
+            continue;
+        }
+        const JPH::Body& Body = Lock.GetBody();
+        // Jolt gives float positions, so the shape's triangles come around its center of mass and the double
+        // precision position is added after.
+        const core::WorldPosition64 Center = FromJoltRVec3(Body.GetCenterOfMassPosition());
+        // Every triangle lies inside the shape's own bounds, turned with the body (Jolt asserts on unbounded boxes).
+        JPH::AABox Bounds = Body.GetShape()->GetLocalBounds().Transformed(JPH::Mat44::sRotation(Body.GetRotation()));
+        Bounds.ExpandBy(JPH::Vec3::sReplicate(0.01f));
+        JPH::Shape::GetTrianglesContext Context{};
+        Body.GetShape()->GetTrianglesStart(Context, Bounds, JPH::Vec3::sZero(), Body.GetRotation(), JPH::Vec3::sOne());
+        while (true) {
+            const i32 Count = Body.GetShape()->GetTrianglesNext(Context, BatchTriangles, Batch.data());
+            if (Count == 0) {
+                break;
+            }
+            for (usize Vertex = 0; Vertex < static_cast<usize>(Count) * 3; ++Vertex) {
+                Triangles.emplace_back(
+                    static_cast<f32>(Center.X + static_cast<f64>(Batch[Vertex].x)),
+                    static_cast<f32>(Center.Y + static_cast<f64>(Batch[Vertex].y)),
+                    static_cast<f32>(Center.Z + static_cast<f64>(Batch[Vertex].z))
+                );
+            }
+        }
+    }
+    return Triangles;
 }
 
 RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {

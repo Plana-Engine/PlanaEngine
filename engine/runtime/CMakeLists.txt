@@ -41,4 +41,5 @@ target_link_libraries(plana_runtime
         plana::audio
         plana::ui
         plana::gameplay
+        plana::ai
 )

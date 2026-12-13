@@ -72,6 +72,7 @@ target_link_libraries(plana_tests_objects
         plana::gameplay
         plana::render_extract
         plana::character
+        plana::ai
         plana::runtime
         plana::launch
         plana::agent

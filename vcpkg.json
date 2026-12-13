@@ -37,6 +37,7 @@
     "miniaudio",
     "nlohmann-json",
     "opus",
+    "recastnavigation",
     "shader-slang",
     "volk",
     "vulkan-headers",
