@@ -210,8 +210,9 @@ endfunction()
 # local/ and cooked/ becomes the texture key game://<path without .png> ("ui/crosshair.png" -> "game://ui/crosshair"),
 # in the game's own content/cooked/ and its manifest, which the runtime reads after the engine's
 # (runtime::RuntimeConfig::AssetManifestPaths), staged next to the executable. Shipping builds cook block-compressed
-# textures into the build folder instead, as the engine's cook does.
-function(_plana_cook_game_images NAME EXECUTABLE CONTENT_DIR)
+# textures into the build folder instead, as the engine's cook does. The game's module library depends on the cook, so
+# whatever builds the game's code (its executable, plana_tests) has its images cooked.
+function(_plana_cook_game_images NAME MODULE_TARGET CONTENT_DIR)
     file(GLOB_RECURSE _images CONFIGURE_DEPENDS RELATIVE "${CONTENT_DIR}" "${CONTENT_DIR}/*.png")
     list(FILTER _images EXCLUDE REGEX "^(local|cooked)/")
     if(NOT _images OR NOT TARGET plana_cooker)
@@ -251,7 +252,7 @@ function(_plana_cook_game_images NAME EXECUTABLE CONTENT_DIR)
         VERBATIM
     )
     add_custom_target(plana_cook_${NAME}_images DEPENDS "${_manifest}")
-    add_dependencies(${EXECUTABLE} plana_cook_${NAME}_images)
+    add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_images)
 endfunction()
 
 # Reads ./plana_project.json, generates main() and adds the project's game executable.
@@ -360,7 +361,7 @@ function(plana_add_game_project)
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")
         set(_content_dir "${CMAKE_CURRENT_SOURCE_DIR}/content")
         _plana_mirror_game_content("${_content_dir}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${_name}/content")
-        _plana_cook_game_images("${_name}" "${_executable}" "${_content_dir}")
+        _plana_cook_game_images("${_name}" "${_module_target}" "${_content_dir}")
     endif()
 
     set_property(GLOBAL APPEND PROPERTY PLANA_GAME_PROJECTS "${_name}")
