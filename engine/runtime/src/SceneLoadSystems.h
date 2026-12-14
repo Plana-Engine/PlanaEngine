@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
@@ -22,13 +23,26 @@ struct PendingSceneLoad {
     std::optional<gameplay::SceneLoadRequest> Request;
 };
 
-// The scene load system (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders it.
+// The save slots a tick asked to write and load (plana/gameplay/SaveGame.h), as an engine service: runtime.save_game
+// puts them here, and the runtime writes, then loads, as soon as that tick ends (Runtime::ApplyPendingSaveGame), so
+// both are empty between ticks.
+struct PendingSaveGame {
+    static constexpr std::string_view ServiceName = "PendingSaveGame";
+
+    std::optional<core::StringId> SaveSlot;
+    std::optional<core::StringId> LoadSlot;
+};
+
+// The scene load and save game systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
 //   runtime.scene_load (StateTransition): takes SceneLoadRequest (the last one of a tick wins) into Pending
-// Puts Pending in TargetWorld as an engine service; Pending must outlive TargetWorld's use of it.
+//   runtime.save_game (StateTransition): takes SaveGameRequest and LoadGameRequest (the last of each wins) into
+//                                        PendingSave
+// Puts Pending and PendingSave in TargetWorld as engine services; they must outlive TargetWorld's use of them.
 [[nodiscard]] core::Result<void> AddSceneLoadSystems(
     world::SystemScheduler& Systems,
     world::World& TargetWorld,
-    PendingSceneLoad& Pending
+    PendingSceneLoad& Pending,
+    PendingSaveGame& PendingSave
 );
 
 }  // namespace plana::runtime

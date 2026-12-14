@@ -13,6 +13,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
@@ -156,6 +157,9 @@ struct RuntimeConfig {
     // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
     // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;
+    // Writable 'saves' VFS mount for player save files; empty picks '<repo>/scratch/saves/<game>' or the player's data
+    // folder (VfsConfig::SaveDirectory).
+    std::string SaveDirectory;
     // Lets trusted callers (CLI arguments, tests, DevTools) pass physical paths to LoadScene/SaveScene/LoadTuning.
     // Agent RPCs never get this: they resolve through VirtualFileSystem::ResolveMounted*Path.
     bool AllowPhysicalPaths = true;
@@ -556,6 +560,12 @@ private:
     // and assets that finished loading since the last tick (WaitForAssets loads them here).
     [[nodiscard]] bool RunAnimationWithoutTick(bool WaitForAssets);
     void DropUntakenRequests(u64 Tick);
+    // Writes, then loads, the save slots a SaveGameRequest and a LoadGameRequest of the tick that just ended named
+    // (plana/gameplay/SaveGame.h); a load drops that tick's SceneLoadRequest. Failures are logged.
+    void ApplyPendingSaveGame();
+    // Writes the game into Slot's save file, and loads it: the scene, the game resources, then the state next tick.
+    [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
+    [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
     void ApplyPendingSceneLoad();
     // Opens and closes the UI screens the tick asked for (OpenScreenRequest, CloseScreenRequest), closes first.

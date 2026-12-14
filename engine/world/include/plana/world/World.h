@@ -446,6 +446,17 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
+                .Read = [](const core::Json& Fields) -> core::Result<GameResourceSetter> {
+                    ResourceType Value{};
+                    if (core::Result<void> Patched =
+                            ResourceType::DescribeType().PatchFromJson(&Value, Fields, core::FieldFlags::Serializable);
+                        !Patched) {
+                        return core::Fail(std::move(Patched).error());
+                    }
+                    return GameResourceSetter([Value = std::move(Value)](World& Target) {
+                        Target.SetResource(Value);
+                    });
+                },
             }
         );
     }
@@ -515,6 +526,10 @@ public:
     [[nodiscard]] core::Json SerializeGameResources(
         core::FieldFlags RequiredFlag = core::FieldFlags::Inspectable
     ) const;
+    // Reads {"<ResourceName>": {fields...}} (SerializeGameResources with FieldFlags::Serializable, a save) without
+    // changing this World: every named resource must be registered and its fields valid, all or nothing. The setters
+    // put the values in; a registered resource the JSON leaves out keeps the value it has then.
+    [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(const core::Json& Values) const;
 
     // --- Requests ---
     // One-shot commands sent to an engine system as data (ARCHITECTURE.md 3.5 "게임 → 엔진 명령"): play an effect

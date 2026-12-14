@@ -86,7 +86,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
-    AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
+    AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad, Self->SaveGame));
     AddModule(AddUiScreenSystems(Self->Systems, Self->ActiveWorld, Self->UiScreenChanges));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
@@ -145,12 +145,13 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         {"particles.step",
          "audio.footsteps",
          "audio.play_sounds",
-         // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
-         // and the UI screens to open and close wait for the end of the tick.
+         // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load,
+         // a save or load of the game and the UI screens to open and close wait for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
          "gameplay.apply_state_exit",
          "runtime.scene_load",
+         "runtime.save_game",
          "runtime.ui_screens",
          "world.sync_frame_transforms",
          "world.select_active_camera",

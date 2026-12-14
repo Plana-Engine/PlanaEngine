@@ -1,0 +1,261 @@
+// Save files (plana/gameplay/SaveGame.h): the game's scene, flow state and game resources go into a save slot and
+// come back; a broken, newer or foreign save is refused before the running game is touched.
+
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "plana/core/Json.h"
+#include "plana/core/LogHistory.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
+#include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/gameplay/SaveGame.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/World.h"
+
+using plana::operator""_id;
+
+namespace {
+
+using namespace plana;
+
+enum class SaveFlowState : u8 {
+    Title,
+    Playing,
+};
+
+// What the player has done so far.
+struct ProgressResource {
+    static constexpr std::string_view ResourceName = "Progress";
+    u32 KeysFound = 0;
+    bool CellarDoorOpen = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<ProgressResource>("Progress", "Test game resource: keys found and doors opened.")
+                .Field("KeysFound", &ProgressResource::KeysFound)
+                .Field("CellarDoorOpen", &ProgressResource::CellarDoorOpen)
+                .Build();
+        return Descriptor;
+    }
+};
+
+class SaveGameModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "save_game";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameState(SaveFlowState::Title);
+        Components.RegisterGameResource<ProgressResource>();
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar&) override {
+        return {};
+    }
+};
+
+void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
+    std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
+    Stream << Text;
+}
+
+[[nodiscard]] core::Json ReadJsonFile(const std::filesystem::path& Path) {
+    std::ifstream Stream(Path, std::ios::binary);
+    const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
+    return core::Json::Parse(Text).value_or(core::Json());
+}
+
+// Error log lines since After that contain Text.
+[[nodiscard]] usize CountErrors(const runtime::Runtime& Engine, u64 After, std::string_view Text) {
+    const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(After, core::LogLevel::Error, 64);
+    return static_cast<usize>(std::ranges::count_if(Logs.Entries, [Text](const core::LogHistoryEntry& Entry) {
+        return Entry.Message.find(Text) != std::string::npos;
+    }));
+}
+
+}  // namespace
+
+TEST_CASE("A save slot name is a portable file name", "[gameplay]") {
+    CHECK(gameplay::GetSaveSlotPath("checkpoint"_id).value_or("") == "saves://checkpoint.save.json");
+    CHECK(gameplay::GetSaveSlotPath("slot_2-b"_id).value_or("") == "saves://slot_2-b.save.json");
+    for (const std::string_view Bad : {"", "Slot1", "../escape", "a/b", "a b", "slot.json"}) {
+        const core::Result<std::string> Path = gameplay::GetSaveSlotPath(core::StringId::FromText(Bad));
+        REQUIRE_FALSE(Path);
+        CHECK(Path.error().Code == core::ErrorCode::InvalidData);
+    }
+    CHECK_FALSE(gameplay::GetSaveSlotPath(core::StringId::FromText(std::string(65, 'a'))));
+}
+
+TEST_CASE("SaveGameFromJson checks a save against the game before anything changes", "[gameplay]") {
+    world::World TargetWorld;
+    TargetWorld.RegisterGameResource<ProgressResource>();
+    REQUIRE(gameplay::SetGameStates(TargetWorld, {"Title"_id, "Playing"_id}, "Title"_id));
+    TargetWorld.TryGetResource<ProgressResource>()->KeysFound = 4;
+
+    const core::Json Valid{
+        {"schema_version", gameplay::GetSaveSchemaVersion()},
+        {"scene", "engine://scenes/default_sandbox.scene.json"},
+        {"game_state", "Playing"},
+        {"game_resources", {{"Progress", {{"keys_found", 2}, {"cellar_door_open", true}}}}},
+    };
+    core::Result<gameplay::SaveGameContents> Read = gameplay::SaveGameFromJson(Valid, TargetWorld);
+    REQUIRE(Read);
+    CHECK(Read->Scene.GetPath() == "engine://scenes/default_sandbox.scene.json");
+    CHECK(Read->GameState == "Playing"_id);
+    REQUIRE(Read->GameResources.size() == 1u);
+    // Nothing is in the World until the setters run.
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 4u);
+    Read->GameResources.front()(TargetWorld);
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 2u);
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->CellarDoorOpen);
+
+    const auto ErrorOf = [&TargetWorld](core::Json Root) {
+        core::Result<gameplay::SaveGameContents> Refused = gameplay::SaveGameFromJson(std::move(Root), TargetWorld);
+        REQUIRE_FALSE(Refused);
+        return Refused.error();
+    };
+    core::Json Newer = Valid;
+    Newer["schema_version"] = gameplay::GetSaveSchemaVersion() + 1;
+    CHECK(ErrorOf(Newer).Code == core::ErrorCode::Unsupported);
+    core::Json UnknownState = Valid;
+    UnknownState["game_state"] = "Credits";
+    CHECK(ErrorOf(UnknownState).Message.find("'Credits' is not a state of this game") != std::string::npos);
+    core::Json UnknownResource = Valid;
+    UnknownResource["game_resources"]["Inventory"] = core::Json::MakeObject();
+    CHECK(ErrorOf(UnknownResource).Message.find("'Inventory' is not a game resource") != std::string::npos);
+    core::Json BadField = Valid;
+    BadField["game_resources"]["Progress"]["keys_found"] = "two";
+    CHECK(ErrorOf(BadField).Code == core::ErrorCode::InvalidData);
+    core::Json BadScene = Valid;
+    BadScene["scene"] = "scenes/house.json";
+    CHECK(ErrorOf(BadScene).Code == core::ErrorCode::InvalidData);
+    core::Json UnknownKey = Valid;
+    UnknownKey["checksum"] = 1;
+    CHECK(ErrorOf(UnknownKey).Message.find("checksum") != std::string::npos);
+    CHECK(TargetWorld.TryGetResource<ProgressResource>()->KeysFound == 2u);
+}
+
+TEST_CASE(
+    "SaveGameRequest writes the scene, state and game resources; LoadGameRequest brings them back",
+    "[gameplay][runtime]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_game");
+    SaveGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-save-game", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.SaveDirectory = Saves.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+
+    REQUIRE(Engine.StepFrame());
+    LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(State->Current == "Playing"_id);
+
+    // Save at the end of a tick.
+    auto* Progress = LiveWorld.TryGetResource<ProgressResource>();
+    Progress->KeysFound = 2;
+    Progress->CellarDoorOpen = true;
+    LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "checkpoint"_id});
+    REQUIRE(Engine.StepFrame());
+    const core::Json Written = ReadJsonFile(Saves.Path / "checkpoint.save.json");
+    CHECK(
+        Written ==
+        core::Json{
+            {"schema_version", gameplay::GetSaveSchemaVersion()},
+            {"scene", "engine://scenes/default_sandbox.scene.json"},
+            {"game_state", "Playing"},
+            {"game_resources", {{"Progress", {{"keys_found", 2}, {"cellar_door_open", true}}}}},
+        }
+    );
+
+    // Play on, then load: the scene is loaded again, the resources come back, and the state follows a tick later.
+    Progress->KeysFound = 5;
+    Progress->CellarDoorOpen = false;
+    LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(State->Current == "Title"_id);
+    const world::EntityId Spill = LiveWorld.Spawn("Spill");
+    LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "checkpoint"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK_FALSE(LiveWorld.IsAlive(Spill));
+    Progress = LiveWorld.TryGetResource<ProgressResource>();
+    CHECK(Progress->KeysFound == 2u);
+    CHECK(Progress->CellarDoorOpen);
+    CHECK(State->Current == "Title"_id);
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing"_id);
+
+    // Agents send the same requests by name.
+    REQUIRE(LiveWorld.SendRequestJson("SaveGameRequest", {{"slot", "agent"}}));
+    REQUIRE(Engine.StepFrame());
+    CHECK(std::filesystem::exists(Saves.Path / "agent.save.json"));
+}
+
+TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_game_broken");
+    SaveGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-save-game-broken", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.SaveDirectory = Saves.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    REQUIRE(Engine.StepFrame());
+
+    const std::string Version = std::to_string(gameplay::GetSaveSchemaVersion());
+    const std::string Scene = R"("scene": "engine://scenes/default_sandbox.scene.json")";
+    WriteFile(Saves.Path / "truncated.save.json", R"({"schema_version": )" + Version + ", " + Scene);
+    WriteFile(
+        Saves.Path / "newer.save.json",
+        R"({"schema_version": )" + std::to_string(gameplay::GetSaveSchemaVersion() + 1) + ", " + Scene + "}"
+    );
+    WriteFile(Saves.Path / "unversioned.save.json", "{" + Scene + "}");
+    WriteFile(
+        Saves.Path / "foreign.save.json",
+        R"({"schema_version": )" + Version + ", " + Scene + R"(, "game_resources": {"Inventory": {}}})"
+    );
+    WriteFile(
+        Saves.Path / "missing_scene.save.json",
+        R"({"schema_version": )" + Version + R"(, "scene": "engine://scenes/missing.scene.json"})"
+    );
+
+    LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 3;
+    const world::EntityId Kept = LiveWorld.Spawn("Kept");
+    for (const std::string_view Slot :
+         {"truncated", "newer", "unversioned", "foreign", "missing_scene", "no_such_slot", "Bad Slot"}) {
+        INFO(Slot);
+        const u64 Start = Engine.GetLogHistory().GetLastSequence();
+        LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = core::StringId::FromText(Slot)});
+        REQUIRE(Engine.StepFrame());
+        CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+        CHECK(LiveWorld.IsAlive(Kept));
+        CHECK(LiveWorld.TryGetResource<ProgressResource>()->KeysFound == 3u);
+    }
+
+    // A save needs a scene to name.
+    Engine.ClearWorldScene();
+    const u64 Start = Engine.GetLogHistory().GetLastSequence();
+    LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "no_scene"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(CountErrors(Engine, Start, "SaveGameRequest for slot 'no_scene' failed") == 1u);
+    CHECK_FALSE(std::filesystem::exists(Saves.Path / "no_scene.save.json"));
+}

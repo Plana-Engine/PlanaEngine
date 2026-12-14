@@ -175,6 +175,8 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     // The scene load the running tick asked for (SceneLoadSystems.h).
     PendingSceneLoad SceneLoad;
+    // The save slots the running tick asked to write and load (SceneLoadSystems.h).
+    PendingSaveGame SaveGame;
     // The UI screens the running tick asked to open and close (UiScreenSystems.h).
     PendingUiScreens UiScreenChanges;
 

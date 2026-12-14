@@ -36,6 +36,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
@@ -65,6 +66,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::CameraRigEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
+    gameplay::RegisterSaveGameTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
     gameplay::RegisterUiActionTypes(TargetWorld);
     gameplay::RegisterUiScreenTypes(TargetWorld);
@@ -355,6 +357,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Self->Config.ContentRootDirectory;
     VfsConfig.CaptureDirectory = Self->Config.CaptureDirectory;
+    VfsConfig.SaveDirectory = Self->Config.SaveDirectory;
     // The game module's own content folder (games/<project>/content) becomes 'game://'.
     VfsConfig.GameProjectName =
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
