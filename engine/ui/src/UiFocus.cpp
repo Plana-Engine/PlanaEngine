@@ -1,0 +1,252 @@
+// ui.focus: Button interactions, the input focus and pressed Buttons' actions from the frame's UiInput.
+// ui.button_look: each Button's panel and text style from its button style and state.
+
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <vector>
+
+#include "UiSystems.h"
+#include "UiWriteKey.h"
+#include "plana/core/Profiler.h"
+#include "plana/ui/UiStyle.h"
+#include "plana/world/Components.h"
+#include "plana/world/SystemWorld.h"
+
+namespace plana::ui {
+
+namespace {
+
+using FocusWorld = world::SystemWorld<
+    world::Reads<ButtonComponent, UiActionComponent, NodeRuntimeComponent, UiInput>,
+    world::Writes<InteractionRuntimeComponent, InputFocus, UiInputUse>>;
+
+bool Contains(const NodeRuntimeComponent& Placed, core::Vec2 Point) {
+    const core::Vec2 Min = glm::max(Placed.PositionPixels, Placed.ClipMinPixels);
+    const core::Vec2 Max = glm::min(Placed.PositionPixels + Placed.SizePixels, Placed.ClipMaxPixels);
+    return Point.x >= Min.x && Point.y >= Min.y && Point.x < Max.x && Point.y < Max.y;
+}
+
+core::Vec2 Center(const NodeRuntimeComponent& Placed) {
+    return Placed.PositionPixels + (Placed.SizePixels * 0.5f);
+}
+
+// A Button the focus may go to: shown and not disabled.
+bool CanFocus(FocusWorld& World, world::EntityId Entity) {
+    const auto* Button = World.TryGet<ButtonComponent>(Entity);
+    const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+    return Button != nullptr && !Button->Disabled && Placed != nullptr && Placed->Shown;
+}
+
+// The topmost shown Button under the pointer, disabled ones included (they take the click and do nothing).
+world::EntityId FindPointed(FocusWorld& World, const UiInput& Input) {
+    world::EntityId Pointed{};
+    u32 TopIndex = 0;
+    if (!Input.PointerPresent) {
+        return Pointed;
+    }
+    World.Each<ButtonComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
+            if (Placed.Shown && Contains(Placed, Input.PointerPixels) &&
+                (!Pointed.IsValid() || Placed.StackIndex > TopIndex)) {
+                Pointed = Entity;
+                TopIndex = Placed.StackIndex;
+            }
+        }
+    );
+    return Pointed;
+}
+
+// The Button navigation moves to from From in Direction: the nearest one ahead, a sideways step counting double.
+world::EntityId FindNeighbor(FocusWorld& World, world::EntityId From, core::Vec2 Direction) {
+    const core::Vec2 Start = Center(*World.TryGet<NodeRuntimeComponent>(From));
+    world::EntityId Best{};
+    f32 BestScore = std::numeric_limits<f32>::max();
+    World.Each<ButtonComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
+            if (Entity == From || !CanFocus(World, Entity)) {
+                return;
+            }
+            const core::Vec2 Offset = Center(Placed) - Start;
+            const f32 Ahead = glm::dot(Offset, Direction);
+            if (Ahead <= 0.5f) {
+                return;
+            }
+            const f32 Score = Ahead + (2.0f * std::abs((Offset.x * Direction.y) - (Offset.y * Direction.x)));
+            if (Score < BestScore) {
+                Best = Entity;
+                BestScore = Score;
+            }
+        }
+    );
+    return Best;
+}
+
+// The top-left focusable Button: where navigation starts when nothing has the focus.
+world::EntityId FindFirst(FocusWorld& World) {
+    world::EntityId First{};
+    core::Vec2 FirstPosition{0.0f, 0.0f};
+    World.Each<ButtonComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
+            const core::Vec2 Position = Placed.PositionPixels;
+            const bool Earlier =
+                Position.y < FirstPosition.y || (Position.y == FirstPosition.y && Position.x < FirstPosition.x);
+            if (CanFocus(World, Entity) && (!First.IsValid() || Earlier)) {
+                First = Entity;
+                FirstPosition = Position;
+            }
+        }
+    );
+    return First;
+}
+
+void Activate(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
+    if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
+        Use.Actions.push_back(Action->Name);
+    }
+}
+
+std::optional<core::Vec2> NavigationDirection(const UiInput& Input) {
+    if (Input.UpPressed) {
+        return core::Vec2{0.0f, -1.0f};
+    }
+    if (Input.DownPressed) {
+        return core::Vec2{0.0f, 1.0f};
+    }
+    if (Input.LeftPressed) {
+        return core::Vec2{-1.0f, 0.0f};
+    }
+    if (Input.RightPressed) {
+        return core::Vec2{1.0f, 0.0f};
+    }
+    return std::nullopt;
+}
+
+void Navigate(FocusWorld& World, const UiInput& Input, InputFocus& Focus, UiInputUse& Use) {
+    world::EntityId Focused = World.Resolve(Focus.Focused);
+    if (Focused.IsValid() && !CanFocus(World, Focused)) {
+        Focused = {};
+        Focus.Focused = {};
+    }
+    if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
+        const world::EntityId Next = Focused.IsValid() ? FindNeighbor(World, Focused, *Direction) : FindFirst(World);
+        if (Next.IsValid()) {
+            Focused = Next;
+            Focus.Focused = World.MakeRef(Next);
+        }
+        Use.NavigationUsed = Use.NavigationUsed || Focused.IsValid();
+    }
+    if (Input.ConfirmPressed && Focused.IsValid()) {
+        Activate(World, Focused, Use);
+        Use.NavigationUsed = true;
+    }
+}
+
+void FocusSystem(FocusWorld& World) {
+    PLANA_PROFILE_SCOPE("ui.focus");
+    const UiInput& Input = World.GetResource<UiInput>();
+    InputFocus& Focus = World.GetResource<InputFocus>();
+    UiInputUse& Use = World.GetResource<UiInputUse>();
+
+    // The press in progress: the Button the pointer went down on, while it stays down.
+    world::EntityId Held{};
+    World.Each<InteractionRuntimeComponent>([&](world::EntityId Entity, const InteractionRuntimeComponent& State) {
+        if (State.Value == UiInteraction::Pressed) {
+            Held = Entity;
+        }
+    });
+    const world::EntityId Pointed = FindPointed(World, Input);
+    if (Input.PointerPressed && Pointed.IsValid()) {
+        Use.PointerUsed = true;
+        Held = CanFocus(World, Pointed) ? Pointed : world::EntityId{};
+        if (Held.IsValid()) {
+            Focus.Focused = World.MakeRef(Held);
+        }
+    } else if (Held.IsValid() && (Input.PointerReleased || !Input.PointerDown)) {
+        // A click is down and up on the same Button.
+        Use.PointerUsed = true;
+        if (Input.PointerReleased && Held == Pointed) {
+            Activate(World, Held, Use);
+        }
+        Held = {};
+    } else if (Held.IsValid()) {
+        Use.PointerUsed = Use.PointerUsed || Input.PointerDown;
+    }
+
+    Navigate(World, Input, Focus, Use);
+
+    World.Each<ButtonComponent, InteractionRuntimeComponent>(
+        [&](world::EntityId Entity, const ButtonComponent& Button, InteractionRuntimeComponent& State) {
+            if (Button.Disabled) {
+                State.Value = UiInteraction::None;
+            } else if (Entity == Held) {
+                State.Value = UiInteraction::Pressed;
+            } else {
+                State.Value = Entity == Pointed ? UiInteraction::Hovered : UiInteraction::None;
+            }
+        }
+    );
+}
+
+using ButtonLookWorld = world::SystemWorld<
+    world::Reads<ButtonComponent, InteractionRuntimeComponent, InputFocus, UiStyles, world::ChildOfComponent>,
+    world::Writes<PanelComponent, TextComponent>>;
+
+UiButtonState LookState(ButtonLookWorld& World, world::EntityId Entity, const ButtonComponent& Button) {
+    if (Button.Disabled) {
+        return UiButtonState::Disabled;
+    }
+    const auto* State = World.TryGet<InteractionRuntimeComponent>(Entity);
+    if (State != nullptr && State->Value == UiInteraction::Pressed) {
+        return UiButtonState::Pressed;
+    }
+    const bool Focused = World.Resolve(World.GetResource<InputFocus>().Focused) == Entity;
+    return (Focused || (State != nullptr && State->Value == UiInteraction::Hovered)) ? UiButtonState::Hovered
+                                                                                     : UiButtonState::Normal;
+}
+
+void ButtonLookSystem(ButtonLookWorld& World) {
+    PLANA_PROFILE_SCOPE("ui.button_look");
+    const UiStyles& Styles = World.GetResource<UiStyles>();
+    World.Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent& Button) {
+        const UiButtonStyle* Style = Styles.FindButton(Button.Style);
+        if (Style == nullptr) {
+            return;
+        }
+        const UiButtonStyle::Look& Look = Style->Get(LookState(World, Entity, Button));
+        if (auto* Panel = World.TryGet<PanelComponent>(Entity); Panel != nullptr) {
+            Panel->Style = Look.Panel;
+        }
+    });
+    // A Button's Text children take its look's text style.
+    World.Each<TextComponent, world::ChildOfComponent>(
+        [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
+            const world::EntityId ParentEntity = World.Resolve(Parent.Parent);
+            const auto* Button = World.TryGet<ButtonComponent>(ParentEntity);
+            const UiButtonStyle* Style = Button != nullptr ? Styles.FindButton(Button->Style) : nullptr;
+            if (Style != nullptr) {
+                Text.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
+            }
+        }
+    );
+}
+
+}  // namespace
+
+core::Result<void> AddFocusSystems(UiScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem<UiStage>({.Name = "ui.focus", .Stage = UiStage::Focus}, &FocusSystem, UiWrite)
+        );
+        !Added) {
+        return Added;
+    }
+    // After ui.bind, so a bound style never hides the button's look; before the text is resolved in its new style.
+    return Systems.AddSystem(
+        world::MakeSystem<UiStage>(
+            {.Name = "ui.button_look", .Stage = UiStage::Prepare, .After = {"ui.bind"}, .Before = {"ui.text_resolve"}},
+            &ButtonLookSystem
+        )
+    );
+}
+
+}  // namespace plana::ui

@@ -4,6 +4,7 @@
 #include <format>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,6 +96,8 @@ struct UiWorld::Impl {
     const world::World* Game = nullptr;
     // The UiList templates the loaded screen names.
     UiListTemplates Templates;
+    // The UI actions the game handles (SetActionNames), sorted.
+    std::vector<core::StringId> ActionNames;
 };
 
 namespace {
@@ -134,6 +137,10 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
             } else if (Component == PanelComponent::DescribeType().Name) {
                 Named = CheckStyleName(Fields, Component, "panel", [&](core::StringId Name) {
                     return Styles.FindPanel(Name) != nullptr;
+                });
+            } else if (Component == ButtonComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "button", [&](core::StringId Name) {
+                    return Styles.FindButton(Name) != nullptr;
                 });
             }
             if (!Named) {
@@ -177,6 +184,30 @@ core::Result<void> CheckScreenFile(
         }
     }
     return CheckScreenStyles(Screen, Styles);
+}
+
+// That every UiAction of a screen (or template) names an action the game handles.
+core::Result<void> CheckScreenActions(const core::Json& Screen, std::span<const core::StringId> ActionNames) {
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        const core::Json& Action = Entity["components"][UiActionComponent::DescribeType().Name];
+        if (!Action.IsObject()) {
+            continue;
+        }
+        const std::string* Name = Action["name"].AsString();
+        if (Name == nullptr || Name->empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, R"('UiAction' names its action: "name": "memo.close")");
+        }
+        if (!std::ranges::binary_search(ActionNames, core::StringId::FromText(*Name))) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "UiAction '{}' is not an action the game handles (GameComponentRegistrar::RegisterUiAction)",
+                    *Name
+                )
+            );
+        }
+    }
+    return {};
 }
 
 // Reads every style file that exists; the engine's must.
@@ -294,6 +325,24 @@ UiScheduler& UiWorld::GetSystems() noexcept {
     return Self->Systems;
 }
 
+UiInputUse UiWorld::HandleInput(const UiInput& Input) {
+    PLANA_PROFILE_SCOPE("UiWorld::HandleInput");
+    world::World& Entities = Self->Entities;
+    auto* const Current = Entities.TryGetResource<UiInput>();
+    auto* const Use = Entities.TryGetResource<UiInputUse>();
+    if (Current == nullptr || Use == nullptr) {
+        return {};
+    }
+    *Current = Input;
+    *Use = UiInputUse{};
+    Self->Systems.RunFrameStartSyncPoint(Entities);
+    world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = UiStage::Focus};
+    if (!Self->Systems.RunStage(UiStage::Focus, Context)) {
+        return {};
+    }
+    return std::move(*Use);
+}
+
 bool UiWorld::Update(const UiFrameOptions& Options) {
     PLANA_PROFILE_SCOPE("UiWorld::Update");
     world::World& Entities = Self->Entities;
@@ -318,6 +367,10 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     SyncListItems(Entities, Self->Templates, Self->Game);
     Self->Systems.RunFrameStartSyncPoint(Entities);
     for (const UiStage Stage : world::StagesOf<UiStage>) {
+        // HandleInput runs Focus before the game's ticks.
+        if (Stage == UiStage::Focus) {
+            continue;
+        }
         world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = Stage};
         if (!Self->Systems.RunStage(Stage, Context)) {
             return false;
@@ -339,6 +392,17 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     if (!Templates) {
         return core::Fail(Templates.error().Code, std::format("screen '{}': {}", Path, Templates.error().Message));
     }
+    if (core::Result<void> Actions = CheckScreenActions(Screen, Self->ActionNames); !Actions) {
+        return core::Fail(Actions.error().Code, std::format("screen '{}': {}", Path, Actions.error().Message));
+    }
+    for (const auto& [TemplatePath, Template] : *Templates) {
+        if (core::Result<void> Actions = CheckScreenActions(Template, Self->ActionNames); !Actions) {
+            return core::Fail(
+                Actions.error().Code,
+                std::format("template '{}': {}", TemplatePath, Actions.error().Message)
+            );
+        }
+    }
     // The scene loader reads the screen's name as the world's scene name.
     core::Json AsScene = Screen;
     AsScene["scene_name"] = Screen["screen"];
@@ -353,6 +417,11 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     Self->ScreenJson = std::move(AsScene);
     Self->Templates = std::move(*Templates);
     return {};
+}
+
+void UiWorld::SetActionNames(std::vector<core::StringId> Names) {
+    std::ranges::sort(Names);
+    Self->ActionNames = std::move(Names);
 }
 
 void UiWorld::SetGameWorld(const world::World* Game) noexcept {
@@ -536,6 +605,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<UiBindComponent>();
     RegisterScreenComponent.operator()<UiListComponent>();
     (void)Entities.RegisterComponent<UiListRuntimeComponent>();
+    RegisterScreenComponent.operator()<ButtonComponent>();
+    (void)Entities.RegisterComponent<InteractionRuntimeComponent>();
+    RegisterScreenComponent.operator()<UiActionComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
@@ -544,6 +616,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiScale{});
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});
+    (void)Entities.SetResource(UiInput{});
+    (void)Entities.SetResource(InputFocus{});
+    (void)Entities.SetResource(UiInputUse{});
     (void)Entities.SetResource(UiStringTable{});
     (void)Entities.SetResource(UiStyles{});
     (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
@@ -555,6 +630,9 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetService(Ui.Self->Images);
 
     UiScheduler& Systems = Ui.GetSystems();
+    if (core::Result<void> Added = AddFocusSystems(Systems); !Added) {
+        return Added;
+    }
     if (core::Result<void> Added = AddBindSystems(Systems); !Added) {
         return Added;
     }

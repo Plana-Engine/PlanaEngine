@@ -21,6 +21,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputFrame.h"
@@ -345,6 +346,13 @@ public:
     template <world::TuningResource TuningType>
     void RegisterTuning() {
         Target.RegisterGameTuning<TuningType>();
+    }
+    // A UI action the game handles (plana/gameplay/UiAction.h), such as "memo.close": a UI button asks for it with
+    // UiAction and a game system reads it as a UiActionMessage. A screen naming an action the game did not register
+    // does not load.
+    void RegisterUiAction(std::string_view Name) {
+        const core::Result<void> Added = AddUiActionName(Target, Name);
+        PLANA_VERIFY(Added.has_value(), "RegisterUiAction: {}", Added.has_value() ? "" : Added.error().Message);
     }
     // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
     // The game is paused while it is in one of PausedStates (an Esc menu). A game has one state enum; registering a

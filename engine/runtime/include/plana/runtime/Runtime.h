@@ -492,6 +492,9 @@ private:
     void RollBackInitialize(const InitializationRollback& Rollback);
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    // The UI takes the frame's input before the ticks (UiWorld::HandleInput): what it used no longer reaches gameplay,
+    // and each pressed Button's action goes to the game World as a gameplay::UiActionRequest.
+    void HandleUiInput(platform::InputFrame& Input);
     // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
