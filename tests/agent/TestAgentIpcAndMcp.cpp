@@ -19,6 +19,7 @@
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
+#include "TestLogLevels.h"
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentAuth.h"
@@ -1979,8 +1980,7 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;
         std::string Error;
-        const plana::core::LogLevel PreviousPhysics =
-            plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics);
+        const plana::test::ScopedLogLevels LogLevels;
 
         REQUIRE(
             plana::test::InvokeTool(
@@ -2035,7 +2035,6 @@ TEST_CASE("log_set_level changes one category's lowest kept level", "[agent][log
                 Error
             )
         );
-        plana::core::Logger::SetMinLevel(plana::core::LogCategory::Physics, PreviousPhysics);
     }
 }
 

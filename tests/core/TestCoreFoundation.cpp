@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestLogLevels.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
@@ -61,6 +62,7 @@ TEST_CASE("FixedTimestepStepper accumulates deterministically and clamps spiral 
 
 TEST_CASE("Logger custom sink and AssertionHandler capture diagnostics", "[core][log][assert]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedLogLevels LogLevels;
     plana::core::Logger::SetMinLevel(plana::core::LogLevel::Debug);
 
     std::mutex LogMutex;
@@ -175,10 +177,7 @@ TEST_CASE("Log levels are set per category and game code logs as Game", "[core][
     using plana::core::LogLevel;
 
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    std::array<LogLevel, plana::core::LogCategoryCount> SavedLevels{};
-    for (const LogCategory Category : plana::core::EnumValues<LogCategory>) {
-        SavedLevels[static_cast<plana::usize>(Category)] = Logger::GetMinLevel(Category);
-    }
+    const plana::test::ScopedLogLevels LogLevels;
 
     std::mutex LogMutex;
     std::vector<std::pair<LogCategory, std::string>> Lines;
@@ -203,9 +202,6 @@ TEST_CASE("Log levels are set per category and game code logs as Game", "[core][
     PLANA_GAME_LOG_WARN("game warn {}", 5);
 
     Logger::RemoveSink(SinkId);
-    for (const LogCategory Category : plana::core::EnumValues<LogCategory>) {
-        Logger::SetMinLevel(Category, SavedLevels[static_cast<plana::usize>(Category)]);
-    }
 
     const std::vector<std::pair<LogCategory, std::string>> Expected = {
         {LogCategory::Physics, "physics debug 1"},
