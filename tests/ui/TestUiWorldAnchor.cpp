@@ -143,11 +143,11 @@ TEST_CASE("A world-anchored node hides behind the camera, past its distance, and
     Test.Update(FrontCamera());
     CHECK(Test.Placed("prompt").Shown);
     Prompt.Position = core::WorldPosition64{0.0, 0.0, -500.0};
-    Test.Ui.GetWorld().TryGet<ui::UiWorldAnchorComponent>(Test.Ui.GetWorld().FindEntityByName("prompt"))->MaxDistanceM =
+    Test.Ui.GetWorld().Get<ui::UiWorldAnchorComponent>(Test.Ui.GetWorld().FindEntityByName("prompt")).MaxDistanceM =
         0.0f;
     Test.Update(FrontCamera());
     CHECK(Test.Placed("prompt").Shown);
-    Test.Ui.GetWorld().TryGet<ui::UiWorldAnchorComponent>(Test.Ui.GetWorld().FindEntityByName("prompt"))->MaxDistanceM =
+    Test.Ui.GetWorld().Get<ui::UiWorldAnchorComponent>(Test.Ui.GetWorld().FindEntityByName("prompt")).MaxDistanceM =
         10.0f;
 
     // Within reach again, the camera far off in a big world: only the offset from the camera counts.

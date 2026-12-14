@@ -54,7 +54,7 @@ TEST_CASE("Mesh draws with its MaterialOverride; Hidden parents hide it", "[runt
     World.AddOrReplace<world::CameraComponent>(Camera);
 
     const world::EntityId Plain = SpawnBox(World, "Plain");
-    World.TryGet<world::MeshComponent>(Plain)->CastShadows = false;
+    World.Get<world::MeshComponent>(Plain).CastShadows = false;
     const world::EntityId Tinted = SpawnBox(World, "Tinted");
     auto& Material = World.AddOrReplace<world::MaterialOverrideComponent>(Tinted);
     Material.TintColor = core::Vec4{0.2f, 0.4f, 0.6f, 1.0f};

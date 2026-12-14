@@ -174,6 +174,14 @@ public:
             return std::as_const(*Target).template TryGet<ComponentType>(Entity);
         }
     }
+    // The entity's component where it must be there (World::Get): a missing one fails PLANA_VERIFY.
+    template <ReflectableComponent ComponentType>
+        requires CanRead<ComponentType>
+    [[nodiscard]] Access<ComponentType> Get(EntityId Entity) const noexcept {
+        auto* const Found = TryGet<ComponentType>(Entity);
+        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        return *Found;
+    }
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
     [[nodiscard]] bool Has(EntityId Entity) const noexcept {
@@ -189,6 +197,19 @@ public:
             Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
         };
         World::EachIn<ComponentTypes...>(*Target, Forward);
+    }
+
+    // The first entity holding all ComponentTypes for which Predicate(EntityId, const ComponentTypes&...) is true, or
+    // an invalid EntityId (World::Find). Without Predicate, the first entity holding them all.
+    template <ReflectableComponent... ComponentTypes, typename PredicateType>
+        requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
+    [[nodiscard]] EntityId Find(PredicateType&& Predicate) const {
+        return std::as_const(*Target).template Find<ComponentTypes...>(Predicate);
+    }
+    template <ReflectableComponent... ComponentTypes>
+        requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
+    [[nodiscard]] EntityId Find() const {
+        return std::as_const(*Target).template Find<ComponentTypes...>();
     }
 
     // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (World::RuntimeOf), or nullptr.

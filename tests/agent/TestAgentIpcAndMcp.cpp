@@ -1898,8 +1898,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         const plana::world::EntityId RestoredChild = LiveWorld.FindEntityByUuid(PostChildUuid);
         REQUIRE(RestoredChild.IsValid());
         CHECK(
-            LiveWorld.TryGet<plana::world::ChildOfComponent>(RestoredChild)->Parent.Id ==
-            LiveWorld.GetUuid(Find("Post"))
+            LiveWorld.Get<plana::world::ChildOfComponent>(RestoredChild).Parent.Id == LiveWorld.GetUuid(Find("Post"))
         );
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
@@ -2147,7 +2146,7 @@ TEST_CASE("sim_set_speed slows the simulation and is refused out of range", "[ag
         plana::world::World& LiveWorld = Fixture.Engine.GetWorld();
         const plana::world::EntityId Mover = LiveWorld.FindEntityByName("Mover");
         const auto MoverX = [&LiveWorld, Mover] {
-            return LiveWorld.TryGet<plana::world::TransformComponent>(Mover)->Position.X;
+            return LiveWorld.Get<plana::world::TransformComponent>(Mover).Position.X;
         };
         plana::core::Json Result;
         plana::i32 ErrorCode = 0;

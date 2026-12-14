@@ -12,7 +12,7 @@
 //       if (!Start) {
 //           return;  // No free start: the player controls nothing.
 //       }
-//       const auto& Place = *World.TryGet<world::TransformComponent>(*Start);
+//       const auto& Place = World.Get<world::TransformComponent>(*Start);
 //       Player.Controlled = World.GetCommands().SpawnPrefab(
 //           prefabs::Hero(), {.Position = Place.Position, .Rotation = Place.Rotation});
 //   }

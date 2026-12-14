@@ -145,11 +145,11 @@ struct LanguageWorld {
     }
 
     bool Open() {
-        return Ui.GetWorld().TryGet<ui::DropdownRuntimeComponent>(Find("language"))->Open;
+        return Ui.GetWorld().Get<ui::DropdownRuntimeComponent>(Find("language")).Open;
     }
 
     u32 Selected() {
-        return Ui.GetWorld().TryGet<ui::DropdownComponent>(Find("language"))->Selected;
+        return Ui.GetWorld().Get<ui::DropdownComponent>(Find("language")).Selected;
     }
 
     world::EntityId Focused() {
@@ -157,11 +157,11 @@ struct LanguageWorld {
     }
 
     const ui::NodeRuntimeComponent& Placed(std::string_view Name) {
-        return *Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Find(Name));
+        return Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Find(Name));
     }
 
     const ui::TextComponent& Face() {
-        return *Ui.GetWorld().TryGet<ui::TextComponent>(Find("face"));
+        return Ui.GetWorld().Get<ui::TextComponent>(Find("face"));
     }
 };
 

@@ -968,7 +968,7 @@ void AnimationEngine::Prepare(
             LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity)).Posture;
         const bool ExternalDrive =
             ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Posture, Advancing, Run, SpringRun);
-        SkinnedMeshRuntimeComponent& MeshRun = *TargetWorld.TryGet<SkinnedMeshRuntimeComponent>(Entity);
+        SkinnedMeshRuntimeComponent& MeshRun = TargetWorld.Get<SkinnedMeshRuntimeComponent>(Entity);
 
         // Zero-copy LeaderPose followers reuse their leader's evaluated pose when the skeletons are content-hash
         // compatible.

@@ -342,22 +342,22 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     const plana::world::EntityId RootEntity = World.Resolve(Root);
     REQUIRE(RootEntity.IsValid());
     CHECK(World.GetAliveEntityCount() == 3u);
-    CHECK(World.TryGet<plana::world::NameComponent>(RootEntity)->Name == "Gun7");
+    CHECK(World.Get<plana::world::NameComponent>(RootEntity).Name == "Gun7");
     const auto* RootTransform = World.TryGet<plana::world::TransformComponent>(RootEntity);
     REQUIRE(RootTransform != nullptr);
     CHECK(RootTransform->Position.Y == 2.0);
     CHECK(RootTransform->Scale.x == 2.0f);
     REQUIRE(World.TryGet<plana::world::PrefabComponent>(RootEntity) != nullptr);
-    CHECK(World.TryGet<plana::world::PrefabComponent>(RootEntity)->Path == GunPrefab());
+    CHECK(World.Get<plana::world::PrefabComponent>(RootEntity).Path == GunPrefab());
     REQUIRE(World.TryGet<plana::world::ProjectionComponent>(RootEntity) != nullptr);
-    CHECK(World.TryGet<plana::world::ProjectionComponent>(RootEntity)->NearPlaneM == 0.5f);
+    CHECK(World.Get<plana::world::ProjectionComponent>(RootEntity).NearPlaneM == 0.5f);
     REQUIRE(World.TryGet<plana::world::TagComponent>(RootEntity) != nullptr);
-    CHECK(World.TryGet<plana::world::TagComponent>(RootEntity)->Tag == "Spawned");
+    CHECK(World.Get<plana::world::TagComponent>(RootEntity).Tag == "Spawned");
 
     const plana::world::EntityId Barrel = World.FindEntityByName("Barrel");
     REQUIRE(Barrel.IsValid());
     REQUIRE(World.TryGet<plana::world::ChildOfComponent>(Barrel) != nullptr);
-    CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == Root.Id);
+    CHECK(World.Get<plana::world::ChildOfComponent>(Barrel).Parent.Id == Root.Id);
     CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
     // World poses are placed at the sync point: the spawn position and scale reach every instance entity.
     const auto* RootGlobal = World.TryGet<plana::world::GlobalTransformComponent>(RootEntity);
@@ -450,7 +450,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         const auto* const ChildOf = World.TryGet<plana::world::ChildOfComponent>(RootEntity);
         REQUIRE(ChildOf != nullptr);
         CHECK(ChildOf->Parent.Id == HolsterUuid);
-        CHECK(World.TryGet<plana::world::TransformComponent>(RootEntity)->Position.Y == 0.1);
+        CHECK(World.Get<plana::world::TransformComponent>(RootEntity).Position.Y == 0.1);
         // Despawning the parent takes the instance with it.
         REQUIRE(World.Despawn(World.FindEntityByUuid(HolsterUuid)));
         CHECK(World.GetAliveEntityCount() == 0u);

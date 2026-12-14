@@ -49,19 +49,15 @@ const core::TypeDescriptor& PlayerStartComponent::DescribeType() {
 }
 
 std::optional<world::EntityId> FindPlayerStart(PlayerStartWorld World) {
-    world::EntityId Found{};
-    bool AnyStart = false;
-    World.Each<PlayerStartComponent, world::TransformComponent>(
-        [&](world::EntityId Start, const PlayerStartComponent& /*Marker*/, const world::TransformComponent& Transform) {
-            AnyStart = true;
-            if (!Found.IsValid() && !IsStartTaken(World, Transform)) {
-                Found = Start;
-            }
-        }
-    );
-    if (!AnyStart) {
+    if (!World.Find<PlayerStartComponent>().IsValid()) {
         return std::nullopt;
     }
+    const world::EntityId Found =
+        World.Find<PlayerStartComponent, world::TransformComponent>([&](world::EntityId /*Start*/,
+                                                                        const PlayerStartComponent& /*Marker*/,
+                                                                        const world::TransformComponent& Transform) {
+            return !IsStartTaken(World, Transform);
+        });
     if (!Found.IsValid()) {
         PLANA_LOG_ERROR(
             Gameplay,

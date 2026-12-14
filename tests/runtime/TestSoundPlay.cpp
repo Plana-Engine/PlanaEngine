@@ -70,10 +70,10 @@ TEST_CASE(
     CHECK(Started["gain"].AsF32().value_or(0.0f) == Catch::Approx((1.0f / 3.0f) * (27.0f / 29.0f)));
 
     // It follows its emitter: straight ahead is centered, past the max distance silent.
-    World.TryGet<world::TransformComponent>(Emitter)->Position = {0.0, 0.0, -2.0};
+    World.Get<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -2.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(OnlyStream(Engine)["pan"].AsF32() == 0.0f);
-    World.TryGet<world::TransformComponent>(Emitter)->Position = {0.0, 0.0, -40.0};
+    World.Get<world::TransformComponent>(Emitter).Position = {0.0, 0.0, -40.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(OnlyStream(Engine)["gain"].AsF32() == 0.0f);
 
@@ -251,18 +251,18 @@ TEST_CASE("Sound effects ring with the reverb of the zone the camera is in, and 
     CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.501187f));
 
     // Into the closet: its shorter, quieter tail.
-    World.TryGet<world::TransformComponent>(Camera)->Position = {5.0, 0.0, 0.0};
+    World.Get<world::TransformComponent>(Camera).Position = {5.0, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 0.4f);
     CHECK(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.251189f));
 
     // Just outside the closet's scaled box, the hall again.
-    World.TryGet<world::TransformComponent>(Camera)->Position = {6.2, 0.0, 0.0};
+    World.Get<world::TransformComponent>(Camera).Position = {6.2, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Reverb()["decay_sec"].AsF32() == 2.5f);
 
     // Outside both: dry, and a new sound still goes through the effects bus.
-    World.TryGet<world::TransformComponent>(Camera)->Position = {30.0, 0.0, 0.0};
+    World.Get<world::TransformComponent>(Camera).Position = {30.0, 0.0, 0.0};
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Camera)});
     REQUIRE(Engine.StepFrames(30) == 30ULL);
     CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
@@ -297,7 +297,7 @@ TEST_CASE(
     World.AddOrReplace<world::ProjectionComponent>(Camera);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
-    World.TryGet<world::TransformComponent>(Camera)->Position = {0.0, 0.0, 10.0};
+    World.Get<world::TransformComponent>(Camera).Position = {0.0, 0.0, 10.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     REQUIRE(World.Despawn(Camera));

@@ -110,7 +110,7 @@ TEST_CASE(
     // 1 m onto it, not past it.
     constexpr f64 WalkToLedgeM = 3.5;
     world::World& World = Session.Engine.GetWorld();
-    const auto& Controller = *World.TryGet<physics::CharacterControllerComponent>(Session.Player);
+    const auto& Controller = World.Get<physics::CharacterControllerComponent>(Session.Player);
     const f64 WalkMps = Controller.WalkSpeedMps;
     const f64 AccelerationSec = WalkMps / Controller.GroundAccelerationMps2;
     const f64 WalkSec = AccelerationSec + (WalkToLedgeM - 0.5 * WalkMps * AccelerationSec) / WalkMps;

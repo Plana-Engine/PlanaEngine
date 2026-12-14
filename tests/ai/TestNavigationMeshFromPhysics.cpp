@@ -39,10 +39,10 @@ TEST_CASE(
     (void)SpawnBox("Floor", {0.0, -0.1, 0.0}, {5.0f, 0.1f, 5.0f});
     // The wall's entity stands on the floor and its box is lifted by the collider's offset (a shape around a shape).
     const world::EntityId Wall = SpawnBox("Wall", {0.0, 0.0, -1.0}, {0.25f, 1.0f, 4.0f});
-    SimWorld.TryGet<physics::ColliderComponent>(Wall)->LocalOffset = {0.0f, 1.0f, 0.0f};
+    SimWorld.Get<physics::ColliderComponent>(Wall).LocalOffset = {0.0f, 1.0f, 0.0f};
     // A tilted, scaled block (a ramp) in a corner.
     const world::EntityId Ramp = SpawnBox("Ramp", {-4.0, 0.2, -4.0}, {0.5f, 0.5f, 0.5f});
-    auto& RampPlace = *SimWorld.TryGet<world::TransformComponent>(Ramp);
+    auto& RampPlace = SimWorld.Get<world::TransformComponent>(Ramp);
     RampPlace.Rotation = core::Quat{0.99254615f, 0.12186934f, 0.0f, 0.0f};
     RampPlace.Scale = core::Vec3{0.46f, 0.2f, 0.58f};
     // A door in the gap moves (kinematic), a crate falls (dynamic) and a trigger zone is a sensor: none of them is

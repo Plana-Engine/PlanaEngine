@@ -39,13 +39,12 @@ private:
         GameWorld<world::Reads<physics::CharacterMoveInputComponent>, world::Writes<gameplay::PlayerComponent>>;
 
     static void TakeSceneCharacter(TakeCharacterWorld& World, gameplay::PlayerComponent& Player) {
-        World.Each<physics::CharacterMoveInputComponent>(
-            [&](world::EntityId Character, const physics::CharacterMoveInputComponent& /*MoveInput*/) {
-                if (!World.Resolve(Player.Controlled).IsValid()) {
-                    Player.Controlled = World.MakeRef(Character);
-                }
-            }
-        );
+        if (World.Resolve(Player.Controlled).IsValid()) {
+            return;
+        }
+        if (const world::EntityId Character = World.Find<physics::CharacterMoveInputComponent>(); Character.IsValid()) {
+            Player.Controlled = World.MakeRef(Character);
+        }
     }
 };
 

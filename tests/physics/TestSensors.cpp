@@ -55,7 +55,7 @@ void StepTicks(
 
 [[nodiscard]] std::vector<world::EntityId> InsideOf(world::World& SimWorld, world::EntityId Sensor) {
     std::vector<world::EntityId> Inside;
-    for (const world::EntityRef& Ref : SimWorld.TryGet<physics::SensorRuntimeComponent>(Sensor)->Inside) {
+    for (const world::EntityRef& Ref : SimWorld.Get<physics::SensorRuntimeComponent>(Sensor).Inside) {
         Inside.push_back(Ref.Entity);
     }
     return Inside;
@@ -105,7 +105,7 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK(Events.Exited.empty());
     CHECK(Events.SensorContacts == 0);
     CHECK(InsideOf(SimWorld, Sensor) == Crates);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Crates[0])->Position.Y < 1.0);
+    CHECK(SimWorld.Get<world::TransformComponent>(Crates[0]).Position.Y < 1.0);
 
     // Moved out of the box: one exit, the other crate stays.
     Events = {};
@@ -142,5 +142,5 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     StepTicks(Physics, SimWorld, Sensor, 120, Events);
     CHECK(Events.Entered.empty());
     CHECK(SimWorld.TryGet<physics::SensorRuntimeComponent>(Sensor) == nullptr);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Crates[1])->Position.Y > 2.0);
+    CHECK(SimWorld.Get<world::TransformComponent>(Crates[1]).Position.Y > 2.0);
 }

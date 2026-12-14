@@ -80,7 +80,7 @@ TEST_CASE("Light units: the extraction pre-exposes lights with the camera EV100"
     CHECK(Scene.LocalLights[0].Intensity == Catch::Approx(1.0f));
 
     // One stop brighter exposure (EV100 9) doubles every pre-exposed value; the lights themselves do not change.
-    WorldRef.TryGet<world::ExposureComponent>(CameraEntity)->Ev100 = 9.0f;
+    WorldRef.Get<world::ExposureComponent>(CameraEntity).Ev100 = 9.0f;
     Scene = Engine.BuildWorldRenderScene({.WaitForAssets = false});
     CHECK(Scene.Environment.SunIntensity == Catch::Approx(20.0f));
     CHECK(Scene.Environment.IblIntensity == Catch::Approx(4.0f));

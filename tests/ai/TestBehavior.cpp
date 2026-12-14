@@ -70,7 +70,7 @@ struct WatcherScene {
     }
 
     void MoveTarget(f64 ZM) {
-        Engine.GetWorld().TryGet<world::TransformComponent>(Target)->Position = {0.0, 0.0, ZM};
+        Engine.GetWorld().Get<world::TransformComponent>(Target).Position = {0.0, 0.0, ZM};
     }
     [[nodiscard]] core::StringId State() {
         const auto* Behavior = Engine.GetWorld().TryGet<ai::BehaviorRuntimeComponent>(Watcher);

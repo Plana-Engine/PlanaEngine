@@ -81,11 +81,11 @@ struct MenuWorld {
     }
 
     ui::UiInteraction InteractionOf(std::string_view Name) {
-        return Ui.GetWorld().TryGet<ui::InteractionRuntimeComponent>(Find(Name))->Value;
+        return Ui.GetWorld().Get<ui::InteractionRuntimeComponent>(Find(Name)).Value;
     }
 
     core::StringId PanelStyleOf(std::string_view Name) {
-        return Ui.GetWorld().TryGet<ui::PanelComponent>(Find(Name))->Style;
+        return Ui.GetWorld().Get<ui::PanelComponent>(Find(Name)).Style;
     }
 
     world::EntityId Focused() {
@@ -346,10 +346,10 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
 
     Test.Update();
     const world::EntityId Label = Test.Find("resume_label");
-    CHECK(Test.Ui.GetWorld().TryGet<ui::TextComponent>(Label)->Style == "button"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "button"_id);
     (void)Test.Pointer(OnResume, false, false, false);
     Test.Update();
-    CHECK(Test.Ui.GetWorld().TryGet<ui::TextComponent>(Label)->Style == "title"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "title"_id);
 }
 
 TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {

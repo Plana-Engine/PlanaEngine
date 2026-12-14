@@ -226,10 +226,10 @@ TEST_CASE(
         Step(60, 0.0f);
     };
     const auto PlayerState = [&] {
-        return World.TryGet<anim::LocomotionInputRuntimeComponent>(Player)->Posture;
+        return World.Get<anim::LocomotionInputRuntimeComponent>(Player).Posture;
     };
     const auto PlayerPosition = [&] {
-        return World.TryGet<world::TransformComponent>(Player)->Position;
+        return World.Get<world::TransformComponent>(Player).Position;
     };
 
     // Up the stairs: the feet rise before they reach the edge of the next tread.
@@ -292,13 +292,13 @@ TEST_CASE(
     // Pushing against a wall the legs stand still, and no foot climbs a wall too high to step on.
     PlacePlayer(plana::core::WorldPosition64{0.0, 0.0, -3.0});
     // Long enough for the capsule to reach its walk speed (its acceleration is the prefab's), then a few ticks more.
-    const auto& Controller = *World.TryGet<physics::CharacterControllerComponent>(Player);
+    const auto& Controller = World.Get<physics::CharacterControllerComponent>(Player);
     const f64 TickSec = std::as_const(World).TryGetResource<world::FixedTime>()->DeltaSec;
     Step(
         static_cast<plana::i32>(std::ceil(Controller.WalkSpeedMps / Controller.GroundAccelerationMps2 / TickSec)) + 4,
         1.0f
     );
-    CHECK(World.TryGet<anim::LocomotionInputRuntimeComponent>(Player)->LocomotionSpeedMps > 1.0f);
+    CHECK(World.Get<anim::LocomotionInputRuntimeComponent>(Player).LocomotionSpeedMps > 1.0f);
     f32 HighestFootM = 0.0f;
     for (plana::i32 WallTick = 0; WallTick < 90; ++WallTick) {
         Step(1, 1.0f);
@@ -306,7 +306,7 @@ TEST_CASE(
         HighestFootM = std::max({HighestFootM, Placement->LeftFootTargetModel.y, Placement->RightFootTargetModel.y});
     }
     CHECK(HighestFootM < 0.1f);
-    CHECK(World.TryGet<anim::LocomotionInputRuntimeComponent>(Player)->LocomotionSpeedMps < 0.05f);
+    CHECK(World.Get<anim::LocomotionInputRuntimeComponent>(Player).LocomotionSpeedMps < 0.05f);
 
     // Off the 2.4 m goal platform: no walking on air, and the legs skip the take-off of a jump.
     PlacePlayer(plana::core::WorldPosition64{0.0, 2.4, -13.0});
@@ -319,12 +319,12 @@ TEST_CASE(
     Step(1, 1.0f);
     // The jump state starts where its clips fall (the graph's fall_start_sec), past the take-off.
     const std::shared_ptr<const anim::AnimationGraph> Graph = Engine.GetAnimationEngine().GetAnimationGraphs().Get(
-        World.TryGet<anim::AnimationGraphPlayerComponent>(Player)->Graph.GetPath()
+        World.Get<anim::AnimationGraphPlayerComponent>(Player).Graph.GetPath()
     );
     REQUIRE(Graph != nullptr);
     const f32 FallStartSec = Graph->StateClips.at("Jumping").FallStartSec;
     REQUIRE(FallStartSec > 0.0f);
-    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Player)->StateLocalTimeSec >= FallStartSec);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Player).StateLocalTimeSec >= FallStartSec);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -349,8 +349,8 @@ TEST_CASE(
     REQUIRE(Camera.IsValid());
     const world::EntityId Joined = World.Resolve(Player->Controlled);
     REQUIRE(Joined.IsValid());
-    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->Target) == Joined);
-    const core::WorldPosition64 StartPosition = World.TryGet<world::TransformComponent>(Joined)->Position;
+    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target) == Joined);
+    const core::WorldPosition64 StartPosition = World.Get<world::TransformComponent>(Joined).Position;
     REQUIRE(Engine.StepFrames(5) == 5u);
 
     // Below the course's kill height: the next ticks replace the character with a new one at the PlayerStart.
@@ -360,18 +360,18 @@ TEST_CASE(
             .Position = core::WorldPosition64{StartPosition.X, -30.0, StartPosition.Z},
         }
     );
-    const u32 CameraSerial = World.TryGet<world::TransformComponent>(Camera)->TeleportSerial;
+    const u32 CameraSerial = World.Get<world::TransformComponent>(Camera).TeleportSerial;
     REQUIRE(Engine.StepFrames(3) == 3u);
 
     CHECK_FALSE(World.IsAlive(Joined));
     const world::EntityId Respawned = World.Resolve(Player->Controlled);
     REQUIRE(Respawned.IsValid());
     CHECK(Respawned != Joined);
-    CHECK(World.TryGet<world::TransformComponent>(Respawned)->Position.DistanceTo(StartPosition) < 0.5);
+    CHECK(World.Get<world::TransformComponent>(Respawned).Position.DistanceTo(StartPosition) < 0.5);
     // The player and its camera took the same new character, and the camera jumped to it.
-    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->Target) == Respawned);
-    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->Followed) == Respawned);
-    CHECK(World.TryGet<world::TransformComponent>(Camera)->TeleportSerial > CameraSerial);
+    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target) == Respawned);
+    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).Followed) == Respawned);
+    CHECK(World.Get<world::TransformComponent>(Camera).TeleportSerial > CameraSerial);
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -395,17 +395,17 @@ TEST_CASE(
     const world::EntityId Joined = World.Resolve(Player->Controlled);
     REQUIRE(Joined.IsValid());
     REQUIRE(Engine.StepFrames(5) == 5u);
-    const core::WorldPosition64 StandingPosition = World.TryGet<world::TransformComponent>(Joined)->Position;
+    const core::WorldPosition64 StandingPosition = World.Get<world::TransformComponent>(Joined).Position;
 
     // The character counts as fallen where it stands, right on the scene's only start: the despawn system removes it
     // at the Input stage's sync point, so the respawn system of a later stage finds that start free.
-    World.TryGet<games::third_person_sample::FallRespawnComponent>(Joined)->MinHeightM = 100.0;
+    World.Get<games::third_person_sample::FallRespawnComponent>(Joined).MinHeightM = 100.0;
     REQUIRE(Engine.StepFrames(1) == 1u);
 
     CHECK_FALSE(World.IsAlive(Joined));
     const world::EntityId Respawned = World.Resolve(Player->Controlled);
     REQUIRE(Respawned.IsValid());
-    CHECK(World.TryGet<world::TransformComponent>(Respawned)->Position.DistanceTo(StandingPosition) < 0.5);
+    CHECK(World.Get<world::TransformComponent>(Respawned).Position.DistanceTo(StandingPosition) < 0.5);
     CHECK(
         World.TryGet<games::third_person_sample::FallRespawnPendingComponent>(World.FindEntityByName("PlayerSlot0")) ==
         nullptr
@@ -461,7 +461,7 @@ TEST_CASE(
     for (const world::EntityId Start : Starts) {
         REQUIRE(World.Despawn(Start));
     }
-    World.TryGet<games::third_person_sample::FallRespawnComponent>(Joined)->MinHeightM = 100.0;
+    World.Get<games::third_person_sample::FallRespawnComponent>(Joined).MinHeightM = 100.0;
     REQUIRE(Engine.StepFrames(2) == 2u);
 
     CHECK_FALSE(World.IsAlive(Joined));

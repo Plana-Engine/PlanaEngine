@@ -116,11 +116,7 @@ using FollowPathsWorld = world::SystemWorld<
 
 // Builds the mesh only for a level with agents, so scenes without any pay nothing.
 void UpdateNavigationMesh(UpdateNavigationMeshWorld& World) {
-    bool HasAgents = false;
-    World.Each<NavigationAgentComponent>([&](world::EntityId /*Entity*/, const NavigationAgentComponent& /*Agent*/) {
-        HasAgents = true;
-    });
-    if (!HasAgents) {
+    if (!World.Find<NavigationAgentComponent>().IsValid()) {
         return;
     }
     const physics::PhysicsWorld& Physics = World.GetResource<physics::PhysicsWorld>();

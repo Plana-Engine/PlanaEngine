@@ -241,7 +241,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     const usize AliveBefore = WorldRef.GetAliveEntityCount();
     const world::EntityId Camera = world::SelectActiveCamera(Engine.GetWorld()).Entity;
     REQUIRE(Camera.IsValid());
-    const plana::core::WorldPosition64 CameraBefore = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
+    const plana::core::WorldPosition64 CameraBefore = WorldRef.Get<world::TransformComponent>(Camera).Position;
 
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
@@ -264,7 +264,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     CHECK(PixelAt(Image.Width / 2u, Image.Height / 2u) != PixelAt(1u, 1u));
 
     CHECK(WorldRef.GetAliveEntityCount() == AliveBefore);
-    const plana::core::WorldPosition64 CameraAfter = WorldRef.TryGet<world::TransformComponent>(Camera)->Position;
+    const plana::core::WorldPosition64 CameraAfter = WorldRef.Get<world::TransformComponent>(Camera).Position;
     CHECK(CameraAfter.X == CameraBefore.X);
     CHECK(CameraAfter.Y == CameraBefore.Y);
     CHECK(CameraAfter.Z == CameraBefore.Z);
@@ -362,8 +362,8 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     const world::EntityId Instance = WorldRef.FindEntityByUuid(TowerUuid);
     REQUIRE(Instance.IsValid());
     CHECK(WorldRef.TryGet<world::PrefabComponent>(Instance) != nullptr);
-    CHECK(WorldRef.TryGet<world::NameComponent>(Instance)->Name == "Tower");
-    CHECK(WorldRef.TryGet<world::TransformComponent>(Instance)->Position.X == 5.0);
+    CHECK(WorldRef.Get<world::NameComponent>(Instance).Name == "Tower");
+    CHECK(WorldRef.Get<world::TransformComponent>(Instance).Position.X == 5.0);
     CHECK_FALSE(WorldRef.FindEntityByUuid(FlagUuid).IsValid());
     REQUIRE(world::ListPrefabInstanceMembers(WorldRef, Instance).size() == 1u);
     CHECK(Journal.GetLastTurnSummary().PrefabFileCount == 1u);
@@ -390,7 +390,7 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
         CHECK(WorldRef.TryGet<world::PrefabComponent>(Back) == nullptr);
         const world::EntityId FlagBack = WorldRef.FindEntityByUuid(FlagUuid);
         REQUIRE(FlagBack.IsValid());
-        CHECK(WorldRef.TryGet<world::ChildOfComponent>(FlagBack)->Parent.Id == TowerUuid);
+        CHECK(WorldRef.Get<world::ChildOfComponent>(FlagBack).Parent.Id == TowerUuid);
         CHECK(WorldRef.GetAliveEntityCount() == 2u);
     }
 

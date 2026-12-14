@@ -391,7 +391,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     // Inside the list's top edge row 0 shows; just above it, where row 0 scrolled to, the screen background does.
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop + 2u), RowColors[0]));
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
-    CHECK(Entities.TryGet<ui::NodeRuntimeComponent>(FirstRow)->PositionPixels.y < ListBox->PositionPixels.y);
+    CHECK(Entities.Get<ui::NodeRuntimeComponent>(FirstRow).PositionPixels.y < ListBox->PositionPixels.y);
     CHECK(Ui->Inspect()["images"] == core::Json(2u));
     (void)test::SaveTestImage("ui_image_slices", Captured);
     test::CheckGoldenImage(
@@ -474,7 +474,7 @@ TEST_CASE(
     };
     CHECK(IsNearColor(PixelAtCenter(Fades[0]), Background));
     CHECK(IsNearColor(PixelAtCenter(Fades[2]), Faded));
-    CHECK(Entities.TryGet<ui::NodeRuntimeComponent>(Fades[1])->DrawOpacity == 0.5f);
+    CHECK(Entities.Get<ui::NodeRuntimeComponent>(Fades[1]).DrawOpacity == 0.5f);
     (void)test::SaveTestImage("ui_transform_fade", Captured);
     test::CheckGoldenImage(
         "ui_transform_fade.png",

@@ -340,6 +340,29 @@ public:
         return Pool != nullptr ? Pool->TryGet(Entity) : nullptr;
     }
 
+    // The entity's component where it must be there (Bevy Query::get(..).unwrap()): a missing one fails PLANA_VERIFY.
+    // TryGet where it may be missing.
+    template <ReflectableComponent ComponentType>
+        requires(!OwnedComponent<ComponentType>)
+    [[nodiscard]] ComponentType& Get(EntityId Entity) noexcept {
+        ComponentType* const Found = TryGetMutable<ComponentType>(Entity);
+        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        return *Found;
+    }
+    template <ReflectableComponent ComponentType>
+        requires OwnedComponent<ComponentType>
+    [[nodiscard]] ComponentType& Get(const typename ComponentType::WriteKey& Key, EntityId Entity) noexcept {
+        ComponentType* const Found = TryGet<ComponentType>(Key, Entity);
+        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        return *Found;
+    }
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] const ComponentType& Get(EntityId Entity) const noexcept {
+        const ComponentType* const Found = TryGet<ComponentType>(Entity);
+        PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
+        return *Found;
+    }
+
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
     [[nodiscard]] bool Remove(EntityId Entity) {
@@ -650,6 +673,28 @@ public:
     template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename FunctionType>
     void Each(FunctionType&& Function) const {
         EachIn<FirstType, RestTypes...>(*this, Function);
+    }
+
+    // The first entity, in ascending EntityId order, holding all ComponentTypes for which
+    // Predicate(EntityId, const ComponentTypes&...) is true, or an invalid EntityId (Bevy query.iter().find()).
+    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes, typename PredicateType>
+    [[nodiscard]] EntityId Find(PredicateType&& Predicate) const {
+        EntityId Found{};
+        Each<FirstType, RestTypes...>([&](EntityId Entity, const FirstType& First, const RestTypes&... Rest) {
+            if (!Found.IsValid() && Predicate(Entity, First, Rest...)) {
+                Found = Entity;
+            }
+        });
+        return Found;
+    }
+    // The first entity holding all ComponentTypes, or an invalid EntityId when none does.
+    template <ReflectableComponent FirstType, ReflectableComponent... RestTypes>
+    [[nodiscard]] EntityId Find() const {
+        return Find<FirstType, RestTypes...>(
+            [](EntityId /*Entity*/, const FirstType& /*First*/, const RestTypes&... /*Rest*/) {
+                return true;
+            }
+        );
     }
 
     // --- Reflection / Dynamic Agent & Serialization Interface ---
