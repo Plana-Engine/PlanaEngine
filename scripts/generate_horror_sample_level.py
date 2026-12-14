@@ -395,7 +395,7 @@ def make_prefabs():
     emergency_light = entity(
         "EmergencyLight",
         {
-            "PointLight": {"cast_shadows": False, "color": [1.0, 0.42, 0.3], "intensity_lm": 150.0, "range_m": 7.0},
+            "PointLight": {"cast_shadows": True, "color": [1.0, 0.42, 0.3], "intensity_lm": 150.0, "range_m": 7.0},
             "Transform": transform(),
         },
         "emergency_light",
