@@ -4,6 +4,7 @@
 #include <opus.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <format>
 #include <map>
@@ -13,6 +14,7 @@
 
 #include "OutputRing.h"
 #include "PaudioSource.h"
+#include "Reverb.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
@@ -52,6 +54,8 @@ struct StreamState {
     bool SourceReady = false;
     bool SoundReady = false;
     bool LowPassReady = false;
+    // Plays through the effects bus (its room reverb) instead of straight to the output.
+    bool ToEffects = false;
     // A seek miniaudio applies on the next read; the cursor reports it until then.
     std::optional<u64> PendingSeek;
 
@@ -90,6 +94,32 @@ struct StreamState {
     }
 };
 
+// The effects bus: a miniaudio node (ma_node_base first, as miniaudio requires) that adds the room reverb.
+struct EffectsNode {
+    ma_node_base Base{};
+    Reverb* Room = nullptr;
+};
+
+void ProcessEffects(
+    ma_node* Node,
+    const float** FramesIn,
+    ma_uint32* /*FrameCountIn*/,
+    float** FramesOut,
+    ma_uint32* FrameCountOut
+) {
+    auto* const Effects = static_cast<EffectsNode*>(Node);
+    // With nothing attached miniaudio passes no input (MA_NODE_FLAG_ALLOW_NULL_INPUT).
+    Effects->Room->Process(FramesIn != nullptr ? FramesIn[0] : nullptr, FramesOut[0], *FrameCountOut);
+}
+
+ma_node_vtable EffectsVtable{
+    .onProcess = ProcessEffects,
+    .onGetRequiredInputFrameCount = nullptr,
+    .inputBusCount = 1,
+    .outputBusCount = 1,
+    .flags = MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT,
+};
+
 [[nodiscard]] std::string ResultText(ma_result Result) {
     return std::format("{} ({})", ma_result_description(Result), static_cast<i32>(Result));
 }
@@ -104,6 +134,9 @@ struct AudioEngine::Impl {
     // Ordered by handle so Inspect() lists streams in a stable order.
     std::map<u32, std::unique_ptr<StreamState>> Streams;
     std::vector<f32> DiscardBuffer;
+    std::unique_ptr<Reverb> Room;
+    EffectsNode Effects{};
+    bool EffectsReady = false;
 
     // Output ring. The counters other than OverflowFrames are written by the consumer thread.
     OutputRing Ring;
@@ -118,6 +151,11 @@ struct AudioEngine::Impl {
     std::unique_ptr<ma_device> Device;
 #endif
     bool DeviceRunning = false;
+
+    // Where a stream's chain (its low-pass, else its sound) ends: the effects bus or the output.
+    [[nodiscard]] ma_node* OutputOf(const StreamState& Stream) {
+        return Stream.ToEffects ? static_cast<ma_node*>(&Effects) : ma_engine_get_endpoint(&Engine);
+    }
 
     [[nodiscard]] StreamState* Find(AudioStreamHandle Handle) const {
         const auto Found = Streams.find(Handle.Value);
@@ -181,6 +219,21 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
     }
     Self->Config = Config;
     Self->NextStreamId = 1;
+    Self->Room = std::make_unique<Reverb>(Config.SampleRate, Config.Channels);
+    const std::array<ma_uint32, 1> BusChannels = {Config.Channels};
+    ma_node_config NodeConfig = ma_node_config_init();
+    NodeConfig.vtable = &EffectsVtable;
+    NodeConfig.pInputChannels = BusChannels.data();
+    NodeConfig.pOutputChannels = BusChannels.data();
+    Self->Effects.Room = Self->Room.get();
+    if (const ma_result NodeResult =
+            ma_node_init(ma_engine_get_node_graph(&Self->Engine), &NodeConfig, nullptr, &Self->Effects);
+        NodeResult != MA_SUCCESS) {
+        ma_engine_uninit(&Self->Engine);
+        return core::Fail(core::ErrorCode::Internal, std::format("effects bus: {}", ResultText(NodeResult)));
+    }
+    Self->EffectsReady = true;
+    (void)ma_node_attach_output_bus(&Self->Effects, 0, ma_engine_get_endpoint(&Self->Engine), 0);
     Self->Initialized = true;
     return {};
 }
@@ -192,7 +245,12 @@ void AudioEngine::Shutdown() {
     StopDevice();
     DisableOutputRing();
     Self->Streams.clear();
+    if (Self->EffectsReady) {
+        ma_node_uninit(&Self->Effects, nullptr);
+        Self->EffectsReady = false;
+    }
     ma_engine_uninit(&Self->Engine);
+    Self->Room.reset();
     Self->DiscardBuffer.clear();
     Self->Initialized = false;
 }
@@ -367,13 +425,38 @@ bool AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
             return false;
         }
         Found->LowPassReady = true;
-        (void)ma_node_attach_output_bus(&Found->LowPass, 0, ma_engine_get_endpoint(&Self->Engine), 0);
+        (void)ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
         (void)ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
     } else if (ma_lpf_node_reinit(&Config.lpf, &Found->LowPass) != MA_SUCCESS) {
         return false;
     }
     Found->LowPassCutoffHz = static_cast<f32>(Cutoff);
     return true;
+}
+
+bool AudioEngine::SetStreamThroughEffects(AudioStreamHandle Stream) {
+    StreamState* const Found = Self->Find(Stream);
+    if (Found == nullptr) {
+        return false;
+    }
+    Found->ToEffects = true;
+    ma_node* const Last = Found->LowPassReady ? static_cast<ma_node*>(&Found->LowPass) : &Found->Sound;
+    return ma_node_attach_output_bus(Last, 0, Self->OutputOf(*Found), 0) == MA_SUCCESS;
+}
+
+bool AudioEngine::SetStreamLooping(AudioStreamHandle Stream, bool Looping) {
+    StreamState* const Found = Self->Find(Stream);
+    if (Found == nullptr) {
+        return false;
+    }
+    ma_sound_set_looping(&Found->Sound, Looping ? MA_TRUE : MA_FALSE);
+    return true;
+}
+
+void AudioEngine::SetEffectsReverb(f32 DecaySec, f32 WetGain) {
+    if (Self->Room != nullptr) {
+        Self->Room->SetParams(DecaySec, WetGain);
+    }
 }
 
 u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
@@ -603,6 +686,8 @@ core::Json AudioEngine::Inspect() const {
             {"gain", ma_sound_get_volume(&Entry->Sound)},
             {"pan", ma_sound_get_pan(&Entry->Sound)},
             {"low_pass_hz", Entry->LowPassCutoffHz},
+            {"through_effects", Entry->ToEffects},
+            {"looping", ma_sound_is_looping(&Entry->Sound) == MA_TRUE},
         });
     }
     return core::Json{
@@ -622,6 +707,11 @@ core::Json AudioEngine::Inspect() const {
              {"overflow_frames", GetOutputOverflowFrames()},
              {"suspended", Self->OutputSuspended},
              {"refill_frames", Self->RefillFrames},
+         }},
+        {"effects_reverb",
+         {
+             {"decay_sec", Self->Room != nullptr ? Self->Room->GetDecaySec() : 0.0f},
+             {"wet_gain", Self->Room != nullptr ? Self->Room->GetWetGain() : 0.0f},
          }},
         {"sample_rate", Self->Config.SampleRate},
         {"channels", Self->Config.Channels},

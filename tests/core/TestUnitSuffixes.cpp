@@ -25,9 +25,9 @@
 namespace {
 
 // Units, in the one spelling allowed for new fields (`Sec` and `Deg`, never the spelled-out unit).
-constexpr std::array<std::string_view, 27> UnitSuffixes{
+constexpr std::array<std::string_view, 28> UnitSuffixes{
     "M",   "Mm", "Kg",    "Sec", "Ms", "Deg",  "Rad",    "Mps",    "Mps2",  "Kmh",    "Hz",   "Nm",     "N",     "Ns",
-    "Rpm", "Ev", "Ev100", "Lux", "Lm", "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps", "FStop",
+    "Rpm", "Ev", "Ev100", "Lux", "Lm", "Nits", "Pixels", "Frames", "Ticks", "PerSec", "PerM", "PerMps", "FStop", "Db",
 };
 
 // Words that are unitless by definition.

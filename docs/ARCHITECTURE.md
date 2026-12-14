@@ -126,13 +126,13 @@ flowchart TD
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon; draws a `RenderScene` and reads no world component |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS `World`, resources, requests, messages, `SystemScheduler`, scenes, tuning resources, components that `render`/`audio` read through snapshots |
-| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, play and burst requests, emitter spawning; the GPU simulates the particles |
+| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, burst request, emitter spawning; the GPU simulates the particles |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
-| `plana::ai` | `engine/ai` | `core` | Navigation meshes (Recast/Detour, PIMPL) built from world-space triangles and path queries |
+| `plana::ai` | `engine/ai` | `core`, `world`, `physics` | Navigation mesh of the level's static colliders (Recast/Detour, PIMPL), agents walking characters along it |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract` stage: reads the world into the frame's `RenderScene`, look components, `RenderTuningParams` |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
@@ -182,7 +182,8 @@ flowchart TD
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
-  엔티티는 `ParticleEffectComponent`로 이펙트를 켜 두고, 한 번 재생·버스트는 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
+  이펙트는 언제나 `ParticleEffectComponent`를 단 엔티티이고, 한 번 터지는 효과는 `Once` 엔티티를 스폰하면 방출이 끝난 뒤 스스로 사라집니다.
+  있는 이펙트에 대한 버스트만 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
 - **확장 경로**: 시간대·대기 산란(M27), VRAM 스트리밍 예산·HLOD(M26), 날씨 파티클·데칼(M28) 순서로 도시 규모로 넓힙니다.
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
@@ -265,7 +266,7 @@ flowchart TD
   `plana::audio`는 월드를 모르고 스냅샷만 받습니다.
   단발 효과음은 고정 틱 시스템이 `world::SoundPlayRequest`(사운드 큐 `.soundcue.json`, 소리 나는 엔티티)를 보내고, `audio.play_sounds`가 활성 카메라 기준 위치로 바꾼 거리 감쇠·패닝(`audio::ComputeSpatialMix`)만 믹서에 넘깁니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
-  벽 너머 소리는 같은 시스템이 카메라에서 쏜 물리 레이로 줄이고 로우패스로 먹먹하게 하며, 잔향은 M14 후반입니다.
+  벽 너머 소리는 같은 시스템이 카메라에서 쏜 물리 레이로 줄이고 로우패스로 먹먹하게 하며, 카메라가 든 `world::ReverbZoneComponent`의 잔향을 효과음 버스에 걸고, `world::AmbientSoundComponent` 환경음을 반복하거나 무작위 간격으로 냅니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
@@ -274,6 +275,7 @@ flowchart TD
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
   `ai::NavigationMesh`는 월드 좌표 삼각형에서 Recast로 만들고 Detour로 경로를 묻습니다(PIMPL); 레벨 삼각형은 `physics::PhysicsWorld::CollectStaticTriangles`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, 문처럼 움직이는 몸체는 메시에 들어가지 않습니다.
+  메시는 엔진 서비스 `ai::NavigationService`가 갖고(정적 콜라이더가 바뀌면 다시 만듦), 에이전트의 길 상태는 `ai::NavigationAgentRuntimeComponent`에 있어 `ai.follow_paths`만 씁니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.

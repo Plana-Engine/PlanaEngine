@@ -1,9 +1,6 @@
 #pragma once
 
-#include <functional>
-#include <map>
 #include <memory>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,10 +15,9 @@
 namespace plana::particles {
 
 // A particle effect file (`*.particle.json` under a content root's `particles/` folder): named emitters, each a fixed
-// list of modules in four stages (spawn, init, update, render), plus named parameters that a play request
-// (ParticlePlayRequest) can override; an entity's ParticleEffect uses the file's values. The modules are authoring
-// sugar: the loader folds each emitter into one flat ParticleEmitterDescription, so the GPU simulation runs the same
-// fixed function for every emitter. The loader (ParticleEffect.cpp) is the reference for keys, module types and
+// list of modules in four stages (spawn, init, update, render). The modules are authoring sugar: the loader folds each
+// emitter into one flat ParticleEmitterDescription, so the GPU simulation runs the same fixed function for every
+// emitter. The loader (ParticleEffect.cpp) is the reference for keys, module types and
 // value forms; a load error names the first bad key.
 
 inline constexpr u32 ParticleEffectSchemaVersion = 1;
@@ -178,36 +174,13 @@ struct ParticleEmitterDescription {
     std::string MaterialPath;
 };
 
-// A named value of the effect: a number (`Size` 1) or a linear RGBA color (`Size` 4, in `Value`).
-struct ParticleParameterValue {
-    core::Vec4 Value{0.0f, 0.0f, 0.0f, 0.0f};
-    u32 Size = 1;
-};
-
-struct ParticleParameterOverride {
-    std::string Name;
-    ParticleParameterValue Value{};
-};
-
 struct ParticleEffectDescription {
     std::string Path;
-    std::map<std::string, ParticleParameterValue, std::less<>> Parameters;
     std::vector<ParticleEmitterDescription> Emitters;
-
-    // Where the file says `{"parameter": name}`: writes the parameter's value into an emitter.
-    struct ParameterBinding {
-        std::string Parameter;
-        usize EmitterIndex = 0;
-        std::function<void(ParticleEmitterDescription&, const ParticleParameterValue&)> Apply;
-    };
-    std::vector<ParameterBinding> Bindings;
-
-    // The emitters with every parameter set (an override where one names the parameter, else the file's default).
-    // Overrides naming no parameter of the effect are reported in OutUnknown.
-    [[nodiscard]] std::vector<ParticleEmitterDescription> ResolveEmitters(
-        std::span<const ParticleParameterOverride> Overrides,
-        std::vector<std::string>* OutUnknown = nullptr
-    ) const;
+    // Most Once instances of this effect at a time: one more ends the oldest (a warning the first time).
+    u32 MaxInstances = 16;
+    // Farther than this from the camera, an instance is not drawn (its particles are dropped).
+    f32 CullDistanceM = 150.0f;
 };
 
 // Parses a `.particle.json` document. A failure (InvalidData) names the JSON path of the first problem

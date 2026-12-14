@@ -440,9 +440,11 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     Scene.ParticleDeltaSec = Particles.FrameDeltaSec;
     Scene.ParticleFrameSerial = Particles.FrameSerial;
     for (const auto& [Id, Instance] : Particles.EntityInstances) {
-        ExtractInstanceParticles(Scene, Instance, Exposure);
-    }
-    for (const particles::ParticleEffectInstance& Instance : Particles.PlayedInstances) {
+        // Farther than the effect's cull_distance_m from the camera: not drawn (no file: no emitters).
+        if (Instance.Source == nullptr ||
+            glm::length(Instance.Origin.ToCameraRelative(Scene.Camera.WorldOrigin)) > Instance.Source->CullDistanceM) {
+            continue;
+        }
         ExtractInstanceParticles(Scene, Instance, Exposure);
     }
 }

@@ -136,9 +136,10 @@ flowchart TB
   게임이 고정 틱에서 `world::SoundPlayRequest`(사운드 큐, 소리 나는 엔티티)를 보내면 `audio.play_sounds`가 그 엔티티를 따라가며 활성 카메라 기준 거리 감쇠(최소 거리까지 그대로, 최대 거리에서 0)와 좌우 패닝을 매 틱 믹서에 넘깁니다.
   같은 요청이 M15 소리 감지의 사운드 이벤트가 되고, Stage 2 샘플의 발사·충돌음도 이 길로 넣습니다.
   사운드 큐 `.soundcue.json`은 소리 파일 여럿 중 하나를 무작위로 고르고 음량·음량 흔들림·거리를 정하며, `world::FootstepSoundComponent`를 단 엔티티는 애니메이션의 발 디딤 알림마다 그 큐를 냅니다.
-- **환경음**: 반복 재생과 무작위 간격으로 방마다 깔리는 소리.
+- **환경음(들어감)**: `world::AmbientSoundComponent`(사운드 큐, 반복 또는 최소~최대 무작위 간격)를 단 엔티티 자리에서, 컴포넌트가 있는 동안 소리가 납니다.
 - **벽 차폐(들어감)**: `audio.play_sounds`가 매 틱 카메라에서 소리 나는 엔티티 0.5 m 앞까지 물리 레이(정적 월드·소품)를 쏴, 막히면 큐의 `occluded_volume_db`만큼 줄이고 `occluded_low_pass_hz` 로우패스로 먹먹하게 하며, 0.15 s에 걸쳐 바뀝니다.
-- **방별 잔향**: 방마다 잔향 영역을 둡니다.
+- **방별 잔향(들어감)**: `world::ReverbZoneComponent`(엔티티 축 기준 상자, 잔향 길이, 잔향 음량)를 방마다 두면, 카메라가 든 가장 작은 영역의 잔향이 0.3 s에 걸쳐 효과음 버스(Schroeder 잔향)에 걸리고, 영역 밖에서는 잔향 없이 들립니다.
+  음악·타임라인 소리는 효과음 버스를 거치지 않습니다.
 - **진행 순서**: 효과음·3D 음향·사운드 큐는 M15 전에, 차폐·잔향·환경음은 공포 샘플에 방이 여러 개 생긴 뒤에.
 - **완료 조건 밖 후보**: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
 - **완료 조건**
@@ -154,7 +155,8 @@ flowchart TB
 
 - **길찾기**: Recast/Detour(PIMPL)로 정적 콜라이더에서 오프라인 베이킹한 NavMesh(닫힌 문 지나가기 포함), 경로 추종은 `CharacterMoveInputComponent`에 씁니다.
   들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 정적 콜라이더 삼각형(`CollectStaticTriangles`, 문 같은 움직이는 몸체 제외).
-  남음: 장면 굽기와 저장, 경로 추종.
+  들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
+  메시는 오프라인으로 굽지 않고, 에이전트가 있는 장면에서 정적 콜라이더가 바뀔 때마다(`GetStaticGeometryVersion`) 실행 중에 다시 만듭니다; 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
 - **행동**: 선언적 상태 머신/행동 트리(`.behavior.json`).

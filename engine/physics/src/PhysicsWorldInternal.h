@@ -382,7 +382,17 @@ struct PhysicsWorld::ImplState {
     // The surface_materials tuning resource as the last sync_from_world read it, for this tick's step.
     SurfaceMaterialsTuningParams Surfaces{};
     u64 SurfacesRevision = 0;
+    // Counts changes to the static, non-sensor bodies (GetStaticGeometryVersion); kept outside Sim so a rebuilt
+    // simulation never repeats an earlier value.
+    u64 StaticGeometryVersion = 0;
     std::unique_ptr<JoltSimulationState> Sim;
+
+    // Notes a change to a body of this kind, if it is static level geometry.
+    void NoteBodyChange(BodyMotionKind MotionKind, bool IsSensor) noexcept {
+        if (MotionKind == BodyMotionKind::Static && !IsSensor) {
+            ++StaticGeometryVersion;
+        }
+    }
 };
 
 [[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;

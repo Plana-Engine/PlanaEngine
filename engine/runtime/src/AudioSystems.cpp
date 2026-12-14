@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
@@ -67,7 +69,13 @@ void PlayFootsteps(FootstepsWorld& World) {
 }
 
 using PlaySoundsWorld = world::SystemWorld<
-    world::Reads<world::ActiveCamera, world::GlobalTransformComponent, world::FixedTime, physics::PhysicsWorld>,
+    world::Reads<
+        world::ActiveCamera,
+        world::GlobalTransformComponent,
+        world::FixedTime,
+        world::ReverbZoneComponent,
+        world::AmbientSoundComponent,
+        physics::PhysicsWorld>,
     world::Writes<SoundPlayer, audio::AudioEngine, asset::AssetManager>,
     world::Sends<>,
     world::Takes<world::SoundPlayRequest>>;
@@ -88,31 +96,37 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
 }
 
-// Starts one play of a requested cue at its emitter; dropped (with a warning) when the emitter, the cue or the file is
-// missing.
-void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) {
+// Starts one play of a requested cue at its emitter (Looping: over and over); dropped (with a warning) when the
+// emitter, the cue or the file is missing.
+std::optional<audio::AudioStreamHandle> StartSound(
+    PlaySoundsWorld& World,
+    const world::SoundPlayRequest& Request,
+    bool Looping
+) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter));
     if (Emitter == nullptr) {
         PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
-        return;
+        return std::nullopt;
     }
     const std::shared_ptr<const audio::SoundCueDescription> Cue = Sounds.GetCues().Get(Request.Cue.GetPath());
     if (Cue == nullptr) {
-        return;
+        return std::nullopt;
     }
     const audio::SoundCueChoice Choice = audio::ChooseSoundCuePlay(*Cue, Sounds.NextDraw());
     const core::SoundPath& Sound = Cue->Sounds[Choice.SoundIndex];
     const std::vector<u8>& Bytes = ReadSoundFile(Sounds, World.GetResource<asset::AssetManager>(), Sound);
     if (Bytes.empty()) {
-        return;
+        return std::nullopt;
     }
     core::Result<audio::AudioStreamHandle> Opened = Audio.OpenStreamFromMemory(Bytes, Sound.GetPath());
     if (!Opened) {
         PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
-        return;
+        return std::nullopt;
     }
+    (void)Audio.SetStreamThroughEffects(*Opened);
+    (void)Audio.SetStreamLooping(*Opened, Looping);
     (void)Audio.Play(*Opened);
     Sounds.GetVoices().push_back(
         SoundVoice{
@@ -125,6 +139,90 @@ void StartSound(PlaySoundsWorld& World, const world::SoundPlayRequest& Request) 
             .OccludedLowPassHz = Cue->OccludedLowPassHz,
         }
     );
+    return *Opened;
+}
+
+// A random wait between an ambient sound's plays.
+f32 DrawAmbientWait(SoundPlayer& Sounds, const world::AmbientSoundComponent& Ambient) {
+    const f32 Fraction = static_cast<f32>(Sounds.NextDraw()) / static_cast<f32>(std::numeric_limits<u32>::max());
+    const f32 Low = std::min(Ambient.MinIntervalSec, Ambient.MaxIntervalSec);
+    return Low + (Fraction * (std::max(Ambient.MinIntervalSec, Ambient.MaxIntervalSec) - Low));
+}
+
+// Whether an ambient sound at Entity would be heard: the listener is within its cue's MaxDistanceM (with no active
+// camera every sound plays centered, so every ambient sound is heard).
+bool IsAmbientInRange(
+    PlaySoundsWorld& World,
+    world::EntityId Entity,
+    const world::AmbientSoundComponent& Ambient,
+    const world::GlobalTransformComponent* Listener
+) {
+    if (Listener == nullptr) {
+        return true;
+    }
+    const auto* Place = World.TryGet<world::GlobalTransformComponent>(Entity);
+    const std::shared_ptr<const audio::SoundCueDescription> Cue =
+        World.GetResource<SoundPlayer>().GetCues().Get(Ambient.Cue.GetPath());
+    if (Place == nullptr || Cue == nullptr) {
+        return false;
+    }
+    return glm::length(core::Vec3{Place->Position.OffsetFrom(Listener->Position)}) < Cue->Attenuation.MaxDistanceM;
+}
+
+// Stops an ambient emitter's loop, if it has one.
+void StopAmbientLoop(SoundPlayer& Sounds, audio::AudioEngine& Audio, AmbientEmitter& Emitter) {
+    if (!Emitter.Loop.IsValid()) {
+        return;
+    }
+    Audio.CloseStream(Emitter.Loop);
+    std::erase_if(Sounds.GetVoices(), [&](const SoundVoice& Voice) {
+        return Voice.Stream == Emitter.Loop;
+    });
+    Emitter.Loop = audio::AudioStreamHandle{};
+}
+
+// Starts and times the ambient sounds of entities with a world::AmbientSoundComponent while the listener is in their
+// range (a loop starts when the listener comes into range and stops when it leaves; a recurring sound skips the plays
+// that fall out of range), and stops the loops of entities that lost the component (or are gone).
+void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
+    SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
+    audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    std::map<world::EntityId, AmbientEmitter>& Emitters = Sounds.GetAmbientEmitters();
+    std::erase_if(Emitters, [&](auto& Entry) {
+        if (World.TryGet<world::AmbientSoundComponent>(Entry.first) != nullptr) {
+            return false;
+        }
+        StopAmbientLoop(Sounds, Audio, Entry.second);
+        return true;
+    });
+    World.Each<world::AmbientSoundComponent>([&](world::EntityId Entity, const world::AmbientSoundComponent& Ambient) {
+        if (!Ambient.Cue.IsSet()) {
+            return;
+        }
+        const world::SoundPlayRequest Request{.Cue = Ambient.Cue, .Emitter = World.MakeRef(Entity)};
+        const auto [Found, Added] = Emitters.try_emplace(Entity);
+        AmbientEmitter& Emitter = Found->second;
+        const bool InRange = IsAmbientInRange(World, Entity, Ambient, Listener);
+        if (Ambient.Looping) {
+            if (!InRange) {
+                StopAmbientLoop(Sounds, Audio, Emitter);
+            } else if (!Emitter.Loop.IsValid()) {
+                Emitter.Loop = StartSound(World, Request, true).value_or(audio::AudioStreamHandle{});
+            }
+            return;
+        }
+        StopAmbientLoop(Sounds, Audio, Emitter);
+        if (Added) {
+            Emitter.WaitSec = DrawAmbientWait(Sounds, Ambient);
+        }
+        Emitter.WaitSec -= DeltaSec;
+        if (Emitter.WaitSec <= 0.0f) {
+            if (InRange) {
+                (void)StartSound(World, Request, false);
+            }
+            Emitter.WaitSec += DrawAmbientWait(Sounds, Ambient);
+        }
+    });
 }
 
 // How long a sound takes to go fully behind a wall or come out (smooths the change so it does not click).
@@ -160,6 +258,47 @@ bool IsBehindWall(
     return Hit.Hit;
 }
 
+// How long the room reverb takes to come in or fade out when the camera crosses into or out of a zone.
+constexpr f32 ReverbChangeSec = 0.3f;
+
+// The smallest reverb zone whose box holds Listener, or null.
+const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const core::WorldPosition64& Listener) {
+    const world::ReverbZoneComponent* Found = nullptr;
+    f32 FoundVolume = 0.0f;
+    World.Each<world::ReverbZoneComponent, world::GlobalTransformComponent>(
+        [&](world::EntityId /*Entity*/,
+            const world::ReverbZoneComponent& Zone,
+            const world::GlobalTransformComponent& Place) {
+            const core::Vec3 Local =
+                (glm::inverse(Place.Rotation) * core::Vec3{Listener.OffsetFrom(Place.Position)}) / Place.Scale;
+            const bool Inside = std::abs(Local.x) <= Zone.HalfExtentsM.x && std::abs(Local.y) <= Zone.HalfExtentsM.y &&
+                std::abs(Local.z) <= Zone.HalfExtentsM.z;
+            const core::Vec3 WorldHalfExtents = Zone.HalfExtentsM * Place.Scale;
+            const f32 Volume = WorldHalfExtents.x * WorldHalfExtents.y * WorldHalfExtents.z;
+            if (Inside && (Found == nullptr || Volume < FoundVolume)) {
+                Found = &Zone;
+                FoundVolume = Volume;
+            }
+        }
+    );
+    return Found;
+}
+
+// Moves the room reverb toward the zone the camera is in (dry outside every zone).
+void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
+    SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
+    const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
+    f32 TargetWet = 0.0f;
+    if (Zone != nullptr) {
+        TargetWet = audio::DecibelsToGain(Zone->WetDb);
+        Sounds.GetReverbDecaySec() = Zone->DecaySec;
+    }
+    f32& Wet = Sounds.GetReverbWetGain();
+    const f32 Step = DeltaSec / ReverbChangeSec;
+    Wet = TargetWet > Wet ? std::min(TargetWet, Wet + Step) : std::max(TargetWet, Wet - Step);
+    World.GetResource<audio::AudioEngine>().SetEffectsReverb(Sounds.GetReverbDecaySec(), Wet);
+}
+
 // Starts the tick's sounds, then places every playing sound around the active camera (with no active camera they play
 // centered at full volume), muffles the ones behind a wall and closes the ones that played to their end.
 void PlaySounds(PlaySoundsWorld& World) {
@@ -169,13 +308,16 @@ void PlaySounds(PlaySoundsWorld& World) {
         return;
     }
     for (const world::SoundPlayRequest& Request : World.TakeRequests<world::SoundPlayRequest>()) {
-        StartSound(World, Request);
+        (void)StartSound(World, Request, false);
     }
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const f32 OcclusionStep = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec) / OcclusionChangeSec;
+    const auto DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
+    UpdateAmbientSounds(World, Listener, DeltaSec);
+    UpdateRoomReverb(World, Listener, DeltaSec);
+    const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
     std::vector<SoundVoice>& Voices = World.GetResource<SoundPlayer>().GetVoices();
     std::erase_if(Voices, [&](SoundVoice& Voice) {
         if (Audio.IsAtEnd(Voice.Stream)) {
@@ -226,6 +368,7 @@ void SoundPlayer::Release(audio::AudioEngine& Audio) {
         Audio.CloseStream(Voice.Stream);
     }
     Voices.clear();
+    AmbientEmitters.clear();
 }
 
 core::Result<void> AddAudioSystems(

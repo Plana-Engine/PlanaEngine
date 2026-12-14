@@ -718,6 +718,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "character.ragdoll_activation",
             "gameplay.kinematic_mover",
             "world.apply_commands",
+            "ai.update_navmesh",
+            "ai.follow_paths",
             "physics.sync_from_world",
         }
     );

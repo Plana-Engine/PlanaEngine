@@ -9,7 +9,7 @@
       "components": {
         "ProjectileLauncher": {
           "enabled": true,
-          "impact_effect_path": "game://particles/impact_debris.particle.json",
+          "impact_effect": "game://prefabs/impact_debris.prefab.json",
           "muzzle_flash": "c7baa90d-3810-40ef-b3aa-a6b889f8b921"
         },
         "Tag": {

@@ -30,6 +30,7 @@ endif()
 add_library(plana_audio STATIC
     src/AudioEngine.cpp
     src/PaudioSource.cpp
+    src/Reverb.cpp
     src/SoundCue.cpp
     src/SpatialMix.cpp
 )
