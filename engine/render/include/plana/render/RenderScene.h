@@ -250,10 +250,17 @@ struct RenderReflectionProbe {
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
-    f32 IntensityScale = 1.0f;
     // ReflectionProbeComponent::RecaptureSerial: a new value forces a new capture (lighting changed in a way the
     // renderer cannot see).
     u32 RecaptureSerial = 0;
+};
+
+// Realtime probe GI volume extracted from world::GiVolumeComponent (enabled volumes with a positive size only).
+struct RenderGiVolume {
+    u64 EntityId = 0;
+    core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
+    core::Vec3 HalfExtentsM{5.0f, 2.0f, 5.0f};
+    f32 ProbeSpacingM = 1.0f;
 };
 
 // Live material look overrides keyed by material logical path (`<model>/mat_<n>`): the whole effective
@@ -282,6 +289,7 @@ struct RenderScene {
     std::vector<RenderDecal> Decals;
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
+    std::vector<RenderGiVolume> GiVolumes;
     std::vector<core::Mat4> BoneMatrices;
     std::vector<core::Mat4> PreviousBoneMatrices;
     std::vector<RenderMorphWeight> MorphChannels;

@@ -176,9 +176,19 @@ struct RenderScreenReflectionSettings {
     f32 ThicknessM = 0.15f;
 };
 
+// Realtime probe GI (the "render" tuning) for the world::GiVolumeComponent boxes of the scene. Needs GPU ray queries
+// (rhi::DeviceProperties::SupportsRayQuery); without them, or when off, the sky IBL and reflection probes light
+// everything as before.
+struct RenderGiSettings {
+    bool Enabled = true;
+    // Probes re-traced per frame over every volume (the rest keep last frame's light). When a scene has more probes,
+    // each one is updated less often and light changes take longer to settle.
+    u32 ProbesPerFrame = 2048;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
-    AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
+    AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
     f32 CameraExposureEv100 = 0.0f;
@@ -202,6 +212,7 @@ struct RenderPostProcessSettings {
     RenderColorGradingSettings ColorGrading{};
     RenderAmbientOcclusionSettings AmbientOcclusion{};
     RenderScreenReflectionSettings ScreenReflections{};
+    RenderGiSettings Gi{};
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the

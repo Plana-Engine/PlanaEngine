@@ -136,6 +136,8 @@ TEST_CASE(
             plana::core::WorldPosition64{0.0 + WorldShift.x, 1.55 + WorldShift.y, 3.45 + WorldShift.z};
         Scene.Camera.Forward = glm::normalize(plana::core::Vec3{0.0f, -0.41f, -1.0f});
         Scene.Camera.AspectRatio = 320.0f / 240.0f;
+        // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
+        Scene.PostProcess.AntiAliasing = plana::render::AntiAliasingMode::Fxaa;
 
         plana::render::RenderObject Object{};
         Object.MeshKind = plana::render::RenderMeshKind::Box;

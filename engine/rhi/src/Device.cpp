@@ -91,6 +91,33 @@ bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const ch
     });
 }
 
+// True when the device offers inline ray queries on acceleration structures, including updating the scene's
+// structure in the bindless set while frames that use it are in flight.
+bool FindRayQuerySupport(VkPhysicalDevice PhysicalDevice) {
+    u32 ExtensionCount = 0;
+    vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &ExtensionCount, nullptr);
+    std::vector<VkExtensionProperties> Extensions(ExtensionCount);
+    if (ExtensionCount > 0) {
+        vkEnumerateDeviceExtensionProperties(PhysicalDevice, nullptr, &ExtensionCount, Extensions.data());
+    }
+    if (!HasExtension(Extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) ||
+        !HasExtension(Extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME) ||
+        !HasExtension(Extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME)) {
+        return false;
+    }
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR AccelerationStructure{};
+    AccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    VkPhysicalDeviceRayQueryFeaturesKHR RayQuery{};
+    RayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+    RayQuery.pNext = &AccelerationStructure;
+    VkPhysicalDeviceFeatures2 Features{};
+    Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    Features.pNext = &RayQuery;
+    vkGetPhysicalDeviceFeatures2(PhysicalDevice, &Features);
+    return AccelerationStructure.accelerationStructure == VK_TRUE && RayQuery.rayQuery == VK_TRUE &&
+        AccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind == VK_TRUE;
+}
+
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT Severity,
     VkDebugUtilsMessageTypeFlagsEXT MessageType,
@@ -500,9 +527,38 @@ bool Device::Initialize(const DeviceConfig& Config) {
         EnabledDeviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     }
 
+    // Ray queries: acceleration structures (which need deferred host operations) and inline ray queries, with the
+    // scene's top-level structure updatable in the bindless set while frames that use it are in flight.
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR EnableAccelerationStructure{};
+    EnableAccelerationStructure.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    VkPhysicalDeviceRayQueryFeaturesKHR EnableRayQuery{};
+    EnableRayQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+    void* DeviceFeatureChain = &Enable11;
+    if (FindRayQuerySupport(Impl->PhysicalDevice)) {
+        EnabledDeviceExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+        EnabledDeviceExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+        EnabledDeviceExtensions.push_back(VK_KHR_RAY_QUERY_EXTENSION_NAME);
+        EnableAccelerationStructure.accelerationStructure = VK_TRUE;
+        EnableAccelerationStructure.descriptorBindingAccelerationStructureUpdateAfterBind = VK_TRUE;
+        EnableAccelerationStructure.pNext = &Enable11;
+        EnableRayQuery.rayQuery = VK_TRUE;
+        EnableRayQuery.pNext = &EnableAccelerationStructure;
+        DeviceFeatureChain = &EnableRayQuery;
+        Impl->Properties.SupportsRayQuery = true;
+
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR AccelerationStructureProperties{};
+        AccelerationStructureProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+        VkPhysicalDeviceProperties2 RayProperties2{};
+        RayProperties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        RayProperties2.pNext = &AccelerationStructureProperties;
+        vkGetPhysicalDeviceProperties2(Impl->PhysicalDevice, &RayProperties2);
+        Impl->ScratchAlignmentBytes =
+            std::max<u32>(AccelerationStructureProperties.minAccelerationStructureScratchOffsetAlignment, 1u);
+    }
+
     VkDeviceCreateInfo DeviceInfo{};
     DeviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    DeviceInfo.pNext = &Enable11;
+    DeviceInfo.pNext = DeviceFeatureChain;
     DeviceInfo.queueCreateInfoCount = 1;
     DeviceInfo.pQueueCreateInfos = &QueueInfo;
     DeviceInfo.pEnabledFeatures = &Enable10;
@@ -633,7 +689,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     const VkShaderStageFlags AllBindlessStages = VK_SHADER_STAGE_ALL_GRAPHICS | VK_SHADER_STAGE_COMPUTE_BIT;
 
-    std::array<VkDescriptorSetLayoutBinding, 4> BindlessBindings{};
+    std::array<VkDescriptorSetLayoutBinding, 5> BindlessBindings{};
     BindlessBindings[0] = {
         .binding = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -659,9 +715,19 @@ bool Device::Initialize(const DeviceConfig& Config) {
         .stageFlags = AllBindlessStages,
     };
 
+    BindlessBindings[4] = {
+        .binding = 4,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+        .descriptorCount = 1,
+        .stageFlags = AllBindlessStages,
+    };
+    // Binding 4 exists only with ray query support.
+    const u32 BindlessBindingCount = Impl->Properties.SupportsRayQuery ? 5u : 4u;
+
     const VkDescriptorBindingFlags BindlessFlags =
         VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
-    const std::array<VkDescriptorBindingFlags, 4> BindingFlagsArray = {
+    const std::array<VkDescriptorBindingFlags, 5> BindingFlagsArray = {
+        BindlessFlags,
         BindlessFlags,
         BindlessFlags,
         BindlessFlags,
@@ -670,14 +736,14 @@ bool Device::Initialize(const DeviceConfig& Config) {
 
     VkDescriptorSetLayoutBindingFlagsCreateInfo BindingFlagsInfo{};
     BindingFlagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-    BindingFlagsInfo.bindingCount = static_cast<u32>(BindingFlagsArray.size());
+    BindingFlagsInfo.bindingCount = BindlessBindingCount;
     BindingFlagsInfo.pBindingFlags = BindingFlagsArray.data();
 
     VkDescriptorSetLayoutCreateInfo SetLayoutInfo{};
     SetLayoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     SetLayoutInfo.pNext = &BindingFlagsInfo;
     SetLayoutInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
-    SetLayoutInfo.bindingCount = static_cast<u32>(BindlessBindings.size());
+    SetLayoutInfo.bindingCount = BindlessBindingCount;
     SetLayoutInfo.pBindings = BindlessBindings.data();
 
     if (vkCreateDescriptorSetLayout(Impl->LogicalDevice, &SetLayoutInfo, nullptr, &Impl->BindlessLayout) !=
@@ -689,7 +755,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
     const u32 CombinedSamplerPoolTotal =
         Impl->MaxBindlessTextures + Impl->MaxBindlessCubemaps + Impl->MaxBindlessShadowArrays;
 
-    const std::array<VkDescriptorPoolSize, 2> PoolSizes = {
+    const std::array<VkDescriptorPoolSize, 3> PoolSizes = {
         VkDescriptorPoolSize{
             .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .descriptorCount = CombinedSamplerPoolTotal,
@@ -698,13 +764,17 @@ bool Device::Initialize(const DeviceConfig& Config) {
             .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
             .descriptorCount = Impl->MaxBindlessBuffers,
         },
+        VkDescriptorPoolSize{
+            .type = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+            .descriptorCount = 1,
+        },
     };
 
     VkDescriptorPoolCreateInfo DescriptorPoolInfo{};
     DescriptorPoolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     DescriptorPoolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     DescriptorPoolInfo.maxSets = 1;
-    DescriptorPoolInfo.poolSizeCount = static_cast<u32>(PoolSizes.size());
+    DescriptorPoolInfo.poolSizeCount = Impl->Properties.SupportsRayQuery ? 3u : 2u;
     DescriptorPoolInfo.pPoolSizes = PoolSizes.data();
 
     if (vkCreateDescriptorPool(Impl->LogicalDevice, &DescriptorPoolInfo, nullptr, &Impl->BindlessPool) != VK_SUCCESS) {
@@ -755,6 +825,15 @@ void Device::Shutdown() {
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
         (void)FlushDeferredGarbage(*Impl, UINT64_MAX, true);
     }
+
+    for (AccelerationStructureSlot& Slot : Impl->AccelerationStructures) {
+        if (Slot.Alive && Slot.Structure != VK_NULL_HANDLE) {
+            vkDestroyAccelerationStructureKHR(Impl->LogicalDevice, Slot.Structure, nullptr);
+        }
+        Slot.Alive = false;
+    }
+    Impl->AccelerationStructures.clear();
+    Impl->FreeAccelerationStructureIndices.clear();
 
     for (ComputePipelineSlot& Slot : Impl->ComputePipelines) {
         if (Slot.Alive) {

@@ -421,7 +421,10 @@ TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][v
             if (!Engine.Initialize(MakeConfig())) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light step harness");
             }
-            REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+            // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
+            REQUIRE(
+                Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}})
+            );
             SetFogProfile(Engine, Case.Profile);
             REQUIRE(Engine.StepFrames(2) == 2ULL);
 

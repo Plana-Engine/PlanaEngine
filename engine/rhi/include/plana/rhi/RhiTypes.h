@@ -69,6 +69,18 @@ struct ComputePipelineHandle {
     constexpr bool operator==(const ComputePipelineHandle&) const noexcept = default;
 };
 
+// A bottom-level (one mesh's triangles) or top-level (instances of bottom-level ones) acceleration structure for
+// ray queries (DeviceProperties::SupportsRayQuery).
+struct AccelerationStructureHandle {
+    u32 Index = 0;
+    u32 Generation = 0;
+
+    [[nodiscard]] constexpr bool IsValid() const noexcept {
+        return Generation != 0;
+    }
+    constexpr bool operator==(const AccelerationStructureHandle&) const noexcept = default;
+};
+
 enum class Format : u8 {
     Undefined = 0,
     RGBA8Unorm = 1,
@@ -142,6 +154,8 @@ enum class BufferUsage : u32 {
     StagingDestination = 1u << 5,
     ShaderDeviceAddress = 1u << 6,
     Indirect = 1u << 7,
+    // Vertices or indices a bottom-level acceleration structure is built from (ignored without ray query support).
+    AccelerationStructureInput = 1u << 8,
 };
 
 [[nodiscard]] constexpr BufferUsage operator|(BufferUsage Lhs, BufferUsage Rhs) noexcept {
@@ -330,6 +344,29 @@ struct GraphicsPipelineDescription {
     std::string DebugName;
 };
 
+// The triangles of one mesh for a bottom-level acceleration structure: 32-bit indices, and each vertex starting with
+// its float3 position. Index values count from VertexOffsetBytes.
+struct BottomLevelGeometryDescription {
+    BufferHandle VertexBuffer{};
+    u64 VertexOffsetBytes = 0;
+    u32 VertexStrideBytes = 0;
+    u32 VertexCount = 0;
+    BufferHandle IndexBuffer{};
+    u64 IndexOffsetBytes = 0;
+    u32 IndexCount = 0;
+    std::string DebugName;
+};
+
+// One instance of a top-level acceleration structure.
+struct AccelerationStructureInstance {
+    // Object-to-world transform, 3 rows of 4 (rotation and scale, then translation in the last column).
+    std::array<f32, 12> Transform{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    // What shaders read back for a hit (InstanceID()); 24 bits.
+    u32 CustomIndex = 0;
+    u8 Mask = 0xFFu;
+    AccelerationStructureHandle BottomLevel{};
+};
+
 struct ComputePipelineDescription {
     ShaderHandle ComputeShader{};
     u32 PushConstantBytes = 0;
@@ -399,6 +436,8 @@ struct DeviceProperties {
     bool SupportsDepthClamp = false;
     bool SupportsWireframe = false;
     bool SupportsTimestampQueries = false;
+    // Acceleration structures and inline ray queries in shaders (VK_KHR_acceleration_structure + VK_KHR_ray_query).
+    bool SupportsRayQuery = false;
     f32 MaxSamplerAnisotropy = 1.0f;
     f32 TimestampPeriodNs = 0.0f;
     u64 MaxStorageBufferRange = 134217728ULL;

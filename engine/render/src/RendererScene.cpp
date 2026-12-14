@@ -687,6 +687,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
+    // After the reflection probes, whose capture faces light with the sky and probes only (one bounce).
+    if (!PrepareProbeGi(F, Globals)) {
+        return false;
+    }
     PrepareOcclusionCulling(F);
 
     if (void* MappedGlobals = RhiDevice.MapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
@@ -782,6 +786,12 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+    if (F.RenderGraphGiIrradiance.IsValid()) {
+        Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
+        Builder.ReadBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::ShaderRead);
+        Builder.ReadBuffer(F.RenderGraphGiDistance, rhi::ResourceState::ShaderRead);
+        Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
+    }
 }
 
 core::Vec4 Renderer::ImplState::MakeCookieRightAndTexture(const RenderLocalLight& Light, const core::Vec3& Direction) {

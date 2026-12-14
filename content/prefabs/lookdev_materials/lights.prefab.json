@@ -55,7 +55,6 @@
           "blend_distance_m": 0.5,
           "enabled": true,
           "half_extents_m": [2.0, 1.3, 1.6],
-          "intensity_scale": 1.0,
           "recapture_serial": 0
         },
         "Transform": {

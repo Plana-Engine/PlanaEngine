@@ -1,0 +1,227 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <set>
+#include <vector>
+
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
+#include "plana/render/GoldenImage.h"
+#include "plana/render/ProbeGiPlan.h"
+#include "plana/render/RenderScene.h"
+#include "plana/render/Renderer.h"
+#include "plana/render/ShaderInterop.h"
+#include "plana/rhi/Device.h"
+
+using namespace plana;
+
+namespace {
+
+[[nodiscard]] render::RenderGiVolume MakeVolume(u64 EntityId, core::Vec3 HalfExtents, f32 Spacing = 1.0f) {
+    render::RenderGiVolume Volume{};
+    Volume.EntityId = EntityId;
+    Volume.HalfExtentsM = HalfExtents;
+    Volume.ProbeSpacingM = Spacing;
+    return Volume;
+}
+
+[[nodiscard]] render::RenderObject MakeBox(core::Vec3 Center, core::Vec3 Size) {
+    render::RenderObject Box{};
+    Box.MeshKind = render::RenderMeshKind::Box;
+    Box.UseBindlessChecker = false;
+    Box.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
+    Box.Scale = Size;
+    Box.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
+    return Box;
+}
+
+// Two closed 6 x 3 x 6 m white rooms side by side, sharing the wall at x = 3.1, each with its own GI volume. No sky
+// light and no sun: the only light is a spot in room A shining straight down at the floor, so room A's ceiling gets
+// only light bounced off its floor and room B gets nothing at all. The camera stands in room CameraRoomX looking up.
+[[nodiscard]] render::RenderScene MakeTwoRooms(f64 CameraRoomX, bool GiEnabled) {
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{CameraRoomX, 1.0, 0.0};
+    Scene.Camera.Forward = glm::normalize(core::Vec3{0.2f, 1.0f, 0.3f});
+    Scene.Camera.Up = core::Axis::Forward;
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Gi.Enabled = GiEnabled;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Objects.push_back(MakeBox({3.1f, -0.1f, 0.0f}, {12.6f, 0.2f, 6.4f}));
+    Scene.Objects.push_back(MakeBox({3.1f, 3.1f, 0.0f}, {12.6f, 0.2f, 6.4f}));
+    Scene.Objects.push_back(MakeBox({-3.1f, 1.5f, 0.0f}, {0.2f, 3.4f, 6.4f}));
+    Scene.Objects.push_back(MakeBox({3.1f, 1.5f, 0.0f}, {0.2f, 3.4f, 6.4f}));
+    Scene.Objects.push_back(MakeBox({9.3f, 1.5f, 0.0f}, {0.2f, 3.4f, 6.4f}));
+    Scene.Objects.push_back(MakeBox({3.1f, 1.5f, 3.1f}, {12.6f, 3.4f, 0.2f}));
+    Scene.Objects.push_back(MakeBox({3.1f, 1.5f, -3.1f}, {12.6f, 3.4f, 0.2f}));
+
+    render::RenderLocalLight Spot{};
+    Spot.Type = render::RenderLocalLightType::Spot;
+    Spot.WorldPosition = core::WorldPosition64{0.0, 2.8, 0.0};
+    Spot.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+    Spot.Right = core::Axis::Right;
+    Spot.Intensity = 40.0f;
+    Spot.RangeM = 10.0f;
+    Spot.InnerConeRadians = 0.4f;
+    Spot.OuterConeRadians = 0.6f;
+    Spot.VolumetricScale = 0.0f;
+    Scene.LocalLights.push_back(Spot);
+
+    for (const auto& [EntityId, CenterX] : {std::pair{1u, 0.0}, std::pair{2u, 6.2}}) {
+        render::RenderGiVolume Volume = MakeVolume(EntityId, core::Vec3{3.0f, 1.5f, 3.0f});
+        Volume.WorldPosition = core::WorldPosition64{CenterX, 1.5, 0.0};
+        Scene.GiVolumes.push_back(Volume);
+    }
+    return Scene;
+}
+
+[[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
+    TargetRenderer.SetRenderScene(std::move(Scene));
+    for (u32 Frame = 0; Frame < 90u; ++Frame) {
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    return Image;
+}
+
+}  // namespace
+
+TEST_CASE("GI volume layout puts a probe in the middle of each cell of about the spacing", "[render][gi]") {
+    const render::GiVolumeLayout Room = render::ComputeGiVolumeLayout(core::Vec3{5.0f, 1.5f, 3.0f}, 1.0f);
+    CHECK(Room.ProbeCounts == std::array<u32, 3>{10u, 3u, 6u});
+    CHECK(Room.ProbeSpacingM.x == Catch::Approx(1.0f));
+    CHECK(Room.ProbeSpacingM.y == Catch::Approx(1.0f));
+    CHECK(Room.GetProbeCount() == 10u * 3u * 6u);
+    // Half a cell inside the box faces, which are usually walls.
+    CHECK(Room.FirstProbeOffsetM.x == Catch::Approx(-4.5f));
+    CHECK(Room.FirstProbeOffsetM.y == Catch::Approx(-1.0f));
+
+    // A size that is no multiple of the spacing cuts the box evenly.
+    const render::GiVolumeLayout Uneven = render::ComputeGiVolumeLayout(core::Vec3{1.4f, 1.4f, 1.4f}, 1.0f);
+    CHECK(Uneven.ProbeCounts[0] == 3u);
+    CHECK(Uneven.ProbeSpacingM.x == Catch::Approx(2.8f / 3.0f));
+    CHECK(Uneven.FirstProbeOffsetM.x == Catch::Approx(-1.4f + 1.4f / 3.0f));
+
+    // At least two cells per axis, at most GiMaxProbesPerAxis; a flat box still gets cells the shaders can divide by.
+    const render::GiVolumeLayout Thin = render::ComputeGiVolumeLayout(core::Vec3{0.1f, 0.0f, 100.0f}, 1.0f);
+    CHECK(Thin.ProbeCounts[0] == 2u);
+    CHECK(Thin.ProbeSpacingM.x == Catch::Approx(0.1f));
+    CHECK(Thin.ProbeCounts[1] == 2u);
+    CHECK(Thin.ProbeSpacingM.y == Catch::Approx(render::MinGiCellSizeM));
+    CHECK(Thin.ProbeCounts[2] == render::interop::GiMaxProbesPerAxis);
+}
+
+TEST_CASE("GI volumes are used smallest first within the volume and probe budgets", "[render][gi]") {
+    std::vector<render::RenderGiVolume> Volumes{
+        MakeVolume(1u, core::Vec3{10.0f, 2.0f, 10.0f}),
+        MakeVolume(2u, core::Vec3{2.0f, 1.5f, 2.0f}),
+        MakeVolume(3u, core::Vec3{4.0f, 1.5f, 4.0f}),
+        MakeVolume(4u, core::Vec3{2.0f, 1.5f, 2.0f}),
+    };
+    // Equal boxes keep the scene order.
+    CHECK(render::SelectGiVolumes(Volumes) == std::vector<u32>{1u, 3u, 2u, 0u});
+
+    // A volume past the probe budget is left out (here the smallest box, with 40^3 probes); the others still fit.
+    Volumes.insert(Volumes.begin(), MakeVolume(5u, core::Vec3{2.0f, 2.0f, 2.0f}, 0.1f));
+    const std::vector<u32> WithHuge = render::SelectGiVolumes(Volumes);
+    CHECK(WithHuge == std::vector<u32>{2u, 4u, 3u, 1u});
+
+    std::vector<render::RenderGiVolume> Many(render::interop::GiMaxVolumes + 3u, MakeVolume(9u, core::Vec3{1.0f}));
+    CHECK(render::SelectGiVolumes(Many).size() == render::interop::GiMaxVolumes);
+}
+
+TEST_CASE("GI probe updates walk round every probe and wrap", "[render][gi]") {
+    CHECK(render::ScheduleGiProbeUpdates(0u, 64u, 3u).ProbeCount == 0u);
+    CHECK(render::ScheduleGiProbeUpdates(100u, 0u, 3u).ProbeCount == 0u);
+
+    // Fewer probes than the budget: all of them every frame.
+    const render::GiProbeUpdateRange Small = render::ScheduleGiProbeUpdates(100u, 2048u, 7u);
+    CHECK(Small.ProbeCount == 100u);
+    CHECK(Small.FirstProbe == 0u);
+
+    // 1000 probes, 300 a frame: four frames touch every probe at least once, continuing where the last stopped.
+    std::set<u32> Updated;
+    u32 Expected = 0u;
+    for (u64 Frame = 0; Frame < 4u; ++Frame) {
+        const render::GiProbeUpdateRange Range = render::ScheduleGiProbeUpdates(1000u, 300u, Frame);
+        CHECK(Range.ProbeCount == 300u);
+        CHECK(Range.FirstProbe == Expected);
+        for (u32 Offset = 0; Offset < Range.ProbeCount; ++Offset) {
+            Updated.insert((Range.FirstProbe + Offset) % 1000u);
+        }
+        Expected = (Expected + 300u) % 1000u;
+    }
+    CHECK(Updated.size() == 1000u);
+}
+
+TEST_CASE("Probe GI runs only on a device with ray queries", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI test");
+    }
+    const bool SupportsRayQuery = TargetRenderer.GetDevice().GetProperties().SupportsRayQuery;
+
+    TargetRenderer.SetRenderScene(MakeTwoRooms(0.0, true));
+    REQUIRE(TargetRenderer.RenderFrame(true));
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "GiTracePass") == SupportsRayQuery);
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "GiRelocatePass") == SupportsRayQuery);
+
+    // Turned off by the setting: no GI pass on any device.
+    TargetRenderer.SetRenderScene(MakeTwoRooms(0.0, false));
+    REQUIRE(TargetRenderer.RenderFrame(true));
+    CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "GiTracePass"));
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe GI lights a room with bounced light and none leaks through its wall", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI test");
+    }
+    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off (checked by the test above)");
+    }
+
+    const render::ImageRgba8 LitRoomWithoutGi = RenderSettled(TargetRenderer, MakeTwoRooms(0.0, false));
+    const render::ImageRgba8 LitRoomWithGi = RenderSettled(TargetRenderer, MakeTwoRooms(0.0, true));
+    const render::ImageRgba8 DarkRoomWithGi = RenderSettled(TargetRenderer, MakeTwoRooms(6.2, true));
+    (void)test::SaveTestImage("probe_gi_lit_room_off", LitRoomWithoutGi);
+    (void)test::SaveTestImage("probe_gi_lit_room_on", LitRoomWithGi);
+    (void)test::SaveTestImage("probe_gi_dark_room_on", DarkRoomWithGi);
+
+    // The ceiling over the spot gets no direct light: black without GI, lit by the floor's bounce with it.
+    const double CeilingOff = plana::test::MeanLuma(LitRoomWithoutGi, 0, 0, 320, 240);
+    const double CeilingOn = plana::test::MeanLuma(LitRoomWithGi, 0, 0, 320, 240);
+    // Room B's probes sit behind the shared wall from the light: nothing reaches its ceiling.
+    const double DarkRoom = plana::test::MeanLuma(DarkRoomWithGi, 0, 0, 320, 240);
+    INFO("lit room ceiling luma GI off=" << CeilingOff << " on=" << CeilingOn << ", dark room on=" << DarkRoom);
+    CHECK(CeilingOff < 0.01);
+    CHECK(CeilingOn > CeilingOff + 0.05);
+    CHECK(DarkRoom < 0.01);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}

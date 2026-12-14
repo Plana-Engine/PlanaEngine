@@ -79,6 +79,8 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
         std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
+    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     render::Renderer* Renderer = Engine.GetRenderer();
     REQUIRE(Renderer != nullptr);
     REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));

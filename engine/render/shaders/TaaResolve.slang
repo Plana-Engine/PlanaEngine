@@ -40,6 +40,34 @@ float3 YCoCgToRgb(float3 Ycc) {
     return max(float3(YMinusCg + Ycc.y, Ycc.x + Ycc.z, YMinusCg - Ycc.y), float3(0.0, 0.0, 0.0));
 }
 
+float3 SampleHistoryTap(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].SampleLevel(Uv, 0.0).rgb;
+}
+
+// History at Uv through a Catmull-Rom filter (5 bilinear taps, the four corner taps dropped): a bilinear fetch would
+// blur the history a little more every frame it is reprojected, which shows as a soft image under motion.
+float3 SampleHistoryCatmullRom(float2 Uv) {
+    float2 TextureSize = 1.0 / Push.InverseResolution;
+    float2 SamplePosition = Uv * TextureSize;
+    float2 CenterPosition = floor(SamplePosition - 0.5) + 0.5;
+    float2 F = SamplePosition - CenterPosition;
+    float2 W0 = F * (-0.5 + F * (1.0 - 0.5 * F));
+    float2 W1 = 1.0 + F * F * (-2.5 + 1.5 * F);
+    float2 W2 = F * (0.5 + F * (2.0 - 1.5 * F));
+    float2 W3 = F * F * (-0.5 + 0.5 * F);
+    float2 W12 = W1 + W2;
+    float2 Uv0 = (CenterPosition - 1.0) * Push.InverseResolution;
+    float2 Uv12 = (CenterPosition + W2 / W12) * Push.InverseResolution;
+    float2 Uv3 = (CenterPosition + 2.0) * Push.InverseResolution;
+    float3 Sum = SampleHistoryTap(float2(Uv12.x, Uv0.y)) * (W12.x * W0.y) +
+                 SampleHistoryTap(float2(Uv0.x, Uv12.y)) * (W0.x * W12.y) +
+                 SampleHistoryTap(Uv12) * (W12.x * W12.y) +
+                 SampleHistoryTap(float2(Uv3.x, Uv12.y)) * (W3.x * W12.y) +
+                 SampleHistoryTap(float2(Uv12.x, Uv3.y)) * (W12.x * W3.y);
+    float WeightSum = W12.x * W0.y + W0.x * W12.y + W12.x * W12.y + W3.x * W12.y + W12.x * W3.y;
+    return max(Sum / WeightSum, float3(0.0, 0.0, 0.0));
+}
+
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float4 CurrentRaw =
@@ -93,10 +121,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 BoxMin = Mean - StdDev * 1.25;
     float3 BoxMax = Mean + StdDev * 1.25;
 
-    float3 HistoryRgb = max(BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
-                                .SampleLevel(PreviousUv, 0.0)
-                                .rgb,
-                            float3(0.0, 0.0, 0.0));
+    float3 HistoryRgb = SampleHistoryCatmullRom(PreviousUv);
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
         return float4(CurrentRgb, 1.0);
     }

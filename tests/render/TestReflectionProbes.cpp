@@ -126,10 +126,9 @@ TEST_CASE("Reflection probe capture keys change with position, recapture counter
     render::RenderReflectionProbe Bumped = Probe;
     ++Bumped.RecaptureSerial;
     CHECK(render::ComputeReflectionProbeCaptureKey(Bumped, 1u) != Key);
-    // Box size and brightness are applied while shading and need no new capture.
+    // The box size is applied while shading and needs no new capture.
     render::RenderReflectionProbe Resized = Probe;
     Resized.HalfExtentsM = core::Vec3{5.0f, 5.0f, 5.0f};
-    Resized.IntensityScale = 2.0f;
     CHECK(render::ComputeReflectionProbeCaptureKey(Resized, 1u) == Key);
 }
 

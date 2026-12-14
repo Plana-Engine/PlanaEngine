@@ -8,6 +8,7 @@ add_library(plana_render STATIC
     src/MotionHistory.cpp
     src/ParticleSlots.cpp
     src/ProceduralGeometry.cpp
+    src/ProbeGiPlan.cpp
     src/ReflectionProbePlan.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
@@ -19,6 +20,7 @@ add_library(plana_render STATIC
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPostProcess.cpp
+    src/RendererProbeGi.cpp
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp

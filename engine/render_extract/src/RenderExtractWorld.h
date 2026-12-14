@@ -48,6 +48,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::SpotLightComponent,
         world::DecalComponent,
         world::ReflectionProbeComponent,
+        world::GiVolumeComponent,
         physics::RagdollRuntimeComponent,
         world::FrameTime,
         world::ActiveCamera,

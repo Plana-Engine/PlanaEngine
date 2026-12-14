@@ -66,7 +66,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
         core::TypeBuilder<Self>(
             "RenderTuningParams",
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
-            "budget, screen-space reflections and the viewport debug view."
+            "budget, screen-space reflections, realtime probe GI and the viewport debug view."
         )
             .EnumField(
                 "ToneMapper",
@@ -188,6 +188,20 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Assumed thickness of surfaces a reflection ray passes behind, in meters at 1 m view depth"
             )
             .Range(0.01, 2.0)
+            .Field(
+                "GiEnabled",
+                &Self::GiEnabled,
+                core::FieldFlags::Default,
+                "Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes "
+                "only)"
+            )
+            .Field(
+                "GiProbesPerFrame",
+                &Self::GiProbesPerFrame,
+                core::FieldFlags::Default,
+                "GI probes re-traced per frame over every volume; more probes than this update less often"
+            )
+            .Range(64.0, 16384.0)
             .EnumField(
                 "VisualizationMode",
                 &Self::VisualizationMode,
@@ -225,6 +239,8 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.ScreenReflections.MaxDistanceM = ScreenReflectionMaxDistanceM;
     Settings.ScreenReflections.ThicknessM = ScreenReflectionThicknessM;
     Settings.ScreenReflections.Quality = ScreenReflectionQuality;
+    Settings.Gi.Enabled = GiEnabled;
+    Settings.Gi.ProbesPerFrame = static_cast<u32>(std::clamp(GiProbesPerFrame, 64, 16384));
     Settings.VisualizationMode = static_cast<u32>(VisualizationMode);
 }
 

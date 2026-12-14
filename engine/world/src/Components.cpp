@@ -611,19 +611,39 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field(
-                "IntensityScale",
-                &ReflectionProbeComponent::IntensityScale,
-                core::FieldFlags::Default,
-                "Multiplier for the captured light (1 = as captured)"
-            )
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field(
                 "RecaptureSerial",
                 &ReflectionProbeComponent::RecaptureSerial,
                 core::FieldFlags::Default,
                 "Bumped by MarkRecapture(); a change forces a recapture"
             )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GiVolumeComponent>(
+            "GiVolume",
+            "Axis-aligned box of realtime GI probes that light its inside with bounced light (needs GPU ray tracing)"
+        )
+            .Requires<TransformComponent>()
+            .Field("Enabled", &GiVolumeComponent::Enabled, core::FieldFlags::Default, "Volume is used")
+            .Field(
+                "HalfExtentsM",
+                &GiVolumeComponent::HalfExtentsM,
+                core::FieldFlags::Default,
+                "Half size of the probe box in meters (world axes; rotation and scale are ignored)"
+            )
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field(
+                "ProbeSpacingM",
+                &GiVolumeComponent::ProbeSpacingM,
+                core::FieldFlags::Default,
+                "Distance between neighboring probes in meters (smaller = finer light, more probes to update)"
+            )
+            .AtLeast(0.1)
+            .Step(0.05)
             .Build();
     return Description;
 }

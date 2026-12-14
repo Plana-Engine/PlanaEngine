@@ -79,6 +79,7 @@ void RequireSameLayout(
 
 TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[render][guardrails]") {
     using plana::render::GpuDecal;
+    using plana::render::GpuGiVolume;
     using plana::render::GpuInstanceData;
     using plana::render::GpuLocalLight;
     using plana::render::GpuLocalShadow;
@@ -109,6 +110,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         [[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
         [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
         [[vk::binding(1, 0)]] StructuredBuffer<GpuOcclusionCullParams> OcclusionCullParamsBuffers[];
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuGiVolume> GiVolumeLayoutBuffers[];
         [[vk::binding(1, 0)]] RWStructuredBuffer<float4> ProbeOutBuffers[];
 
         [shader("compute")]
@@ -121,7 +123,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
                 LocalLightBuffers[0][Tid.x].SpotParams.x + LocalShadowBuffers[0][Tid.x].AtlasRect.x +
                     DecalBuffers[0][Tid.x].Params.x +
                     ReflectionProbeBuffers[0][Tid.x].CenterAndBlendDistance.x +
-                    OcclusionCullParamsBuffers[0][Tid.x].DepthSize.x
+                    OcclusionCullParamsBuffers[0][Tid.x].DepthSize.x +
+                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x
             );
         }
     )";
@@ -219,6 +222,14 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuSceneGlobals, DecalClusterGridBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, DecalClusterIndexBindless),
             PLANA_CPP_FIELD(GpuSceneGlobals, DecalCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiVolumeBufferBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiVolumeCount),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiIrradianceBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiDistanceBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiProbeStateBindless),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiReserved0),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiReserved1),
+            PLANA_CPP_FIELD(GpuSceneGlobals, GiReserved2),
         }
     );
 
@@ -334,6 +345,17 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuReflectionProbe, IrradianceCubeBindless),
             PLANA_CPP_FIELD(GpuReflectionProbe, Reserved0),
             PLANA_CPP_FIELD(GpuReflectionProbe, Reserved1),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "GiVolumeLayoutBuffers",
+        sizeof(GpuGiVolume),
+        {
+            PLANA_CPP_FIELD(GpuGiVolume, Origin),
+            PLANA_CPP_FIELD(GpuGiVolume, Spacing),
+            PLANA_CPP_FIELD(GpuGiVolume, CountsAndFirst),
         }
     );
 

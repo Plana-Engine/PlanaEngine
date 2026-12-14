@@ -79,6 +79,10 @@ struct RendererShaders {
     rhi::ShaderHandle ParticleRunRangesCs{};
     rhi::ShaderHandle ParticleVs{};
     rhi::ShaderHandle ParticleFs{};
+    rhi::ShaderHandle GiTraceCs{};
+    rhi::ShaderHandle GiIrradianceBlendCs{};
+    rhi::ShaderHandle GiDistanceBlendCs{};
+    rhi::ShaderHandle GiRelocateCs{};
 };
 
 // Pipelines built from RendererShaders.
@@ -136,6 +140,10 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle ParticleSortStepPipeline{};
     rhi::ComputePipelineHandle ParticleSortMergePipeline{};
     rhi::ComputePipelineHandle ParticleRunRangesPipeline{};
+    rhi::ComputePipelineHandle GiTracePipeline{};
+    rhi::ComputePipelineHandle GiIrradianceBlendPipeline{};
+    rhi::ComputePipelineHandle GiDistanceBlendPipeline{};
+    rhi::ComputePipelineHandle GiRelocatePipeline{};
 };
 
 // One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.
@@ -146,6 +154,9 @@ struct ShaderRecipe {
     rhi::ShaderStage Stage = rhi::ShaderStage::Vertex;
     std::string_view DebugName;
     rhi::ShaderHandle RendererShaders::* Slot = nullptr;
+    // Uses ray queries or serves a pass that does: compiled only on a device with GetProperties().SupportsRayQuery
+    // (the slot stays invalid elsewhere).
+    bool NeedsRayQuery = false;
 };
 
 // One pipeline: builds its desc from the compiled shaders and fills a RendererPipelines slot.
@@ -158,6 +169,8 @@ struct PipelineRecipe {
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
     // Renderer initialization fails when a required pipeline cannot be created.
     bool RequiredForInitialize = true;
+    // Built from NeedsRayQuery shaders: created only on a device with GetProperties().SupportsRayQuery.
+    bool NeedsRayQuery = false;
 };
 
 struct ShaderCompileEnvironment {

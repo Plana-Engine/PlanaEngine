@@ -42,6 +42,7 @@ static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply p
 #include "LocalLighting.slang"
 #include "Decals.slang"
 #include "ReflectionProbes.slang"
+#include "ProbeGi.slang"
 #include "ToonShading.slang"
 
 struct PbrVertexInput {
@@ -699,8 +700,17 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
+        // Diffuse light from the probe GI where its volumes cover the point (already in scene units), from the
+        // IBL and reflection probes elsewhere.
+        float GiCoverage = 0.0;
+        float3 DiffuseIrradiance = Irradiance * IblIntensity;
+        if (Globals.GiVolumeCount > 0u) {
+            float3 GiIrradiance = SampleGiIrradiance(Globals, Input.CameraRelativePosition, N, V, GiCoverage);
+            DiffuseIrradiance = GiIrradiance + DiffuseIrradiance * (1.0 - GiCoverage);
+        }
         float3 AmbientDiffuse =
-            (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) * Irradiance;
+            (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
+            DiffuseIrradiance;
         float3 AmbientSpecular = PrefilteredSpecular * SpecularWeight * HorizonOcclusion;
         float ScreenAo = ScreenOcclusion.x;
         // Where a screen-space reflection hit, it replaces the probe / IBL reflection. It is scene radiance already
@@ -712,8 +722,8 @@ PbrFragmentOutput EvaluatePbrFragmentImpl(PbrVertexOutput Input, bool IsFrontFac
         float BaseScreenReflection = HasClearcoat ? 0.0 : ScreenReflection.a;
         float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
                                                           ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) *
-                                                          (1.0 - BaseScreenReflection)) *
-                             (Ao * IblIntensity) +
+                                                          ((1.0 - BaseScreenReflection) * IblIntensity)) *
+                             Ao +
                          ScreenReflection.rgb * SpecularWeight * (BaseScreenReflection * Ao);
         if (HasClearcoat) {
             // The coat reflects Fc of the environment and passes the rest to the base layer (Filament).

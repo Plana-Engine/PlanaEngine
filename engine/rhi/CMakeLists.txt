@@ -1,4 +1,5 @@
 add_library(plana_rhi STATIC
+    src/AccelerationStructures.cpp
     src/CommandList.cpp
     src/Device.cpp
     src/DeviceBindless.cpp

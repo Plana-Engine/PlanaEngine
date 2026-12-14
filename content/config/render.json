@@ -1,12 +1,14 @@
 {
   "schema_version": 1,
   "values": {
-    "anti_aliasing": "Fxaa",
+    "anti_aliasing": "Taa",
     "auto_exposure_enabled": true,
     "auto_exposure_max_compensation_ev": 2.0,
     "auto_exposure_min_compensation_ev": -2.737,
     "exposure_adaptation_speed": 3.0,
     "force_mesh_lod": -1,
+    "gi_enabled": true,
+    "gi_probes_per_frame": 2048,
     "gpu_culling_enabled": true,
     "local_shadow_atlas_resolution": 2048,
     "local_shadow_max_lights": 8,
