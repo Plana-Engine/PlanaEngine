@@ -1135,7 +1135,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         }
     }
     for (const ui::UiRequestedAction& Action : Used.Actions) {
-        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action.Action, .Value = Action.Value});
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action.Action, .Input = Action.Input});
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {
         Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});

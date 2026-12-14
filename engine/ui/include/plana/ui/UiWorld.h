@@ -152,7 +152,7 @@ struct InputFocus {
 struct UiRequestedAction {
     core::StringId Action;
     // A Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
-    f32 Value = 0.0f;
+    f32 Input = 0.0f;
 
     bool operator==(const UiRequestedAction&) const = default;
 };

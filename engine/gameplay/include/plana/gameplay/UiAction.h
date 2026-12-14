@@ -6,7 +6,7 @@
 //                                              load error
 //   UiActionRequest                            the runtime sends it to the game World when the button is pressed
 //   gameplay.ui_actions                        takes the requests on the next tick and writes a UiActionMessage each
-//   game system                                Reads<UiActionMessage> and acts on Action (and Value)
+//   game system                                Reads<UiActionMessage> and acts on Action (and Input)
 // Agents and tests send UiActionRequest by name too, so a menu works without clicking it.
 
 #include <string_view>
@@ -28,8 +28,8 @@ namespace plana::gameplay {
 // A UI button with UiAction Action was pressed. Taken by gameplay.ui_actions.
 struct UiActionRequest {
     core::StringId Action;
-    // The value the widget asks for: a Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
-    f32 Value = 0.0f;
+    // What the widget asks for: a Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
+    f32 Input = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -40,8 +40,8 @@ struct UiActionMessage {
     using IsMessage = std::true_type;
 
     core::StringId Action;
-    // UiActionRequest::Value.
-    f32 Value = 0.0f;
+    // UiActionRequest::Input.
+    f32 Input = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

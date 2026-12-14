@@ -149,12 +149,12 @@ TEST_CASE("A checkbox flips on a click or confirm and asks for its action with 1
 
     CHECK(Test.Pointer({300.0f, 130.0f}, true, true, false).Actions.empty());
     const ui::UiInputUse Clicked = Test.Pointer({300.0f, 130.0f}, false, false, true);
-    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Value = 1.0f}});
+    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 1.0f}});
     CHECK(Test.Checked());
 
     // The click focused it; confirm flips it back.
     const ui::UiInputUse Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
-    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Value = 0.0f}});
+    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 0.0f}});
     CHECK_FALSE(Test.Checked());
 }
 
@@ -165,7 +165,7 @@ TEST_CASE("A slider takes the value under the pointer, follows a drag and stays 
     // A press at 78 % of the travel snaps to the nearest step, 80.
     const ui::UiInputUse Pressed = Test.Pointer({TravelStartX + (TravelPixels * 0.78f), SliderY}, true, true, false);
     CHECK(Pressed.PointerUsed);
-    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Value = 80.0f}});
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 80.0f}});
     CHECK(Test.Volume() == 80.0f);
 
     // Dragging off the slider keeps it held: past the left end is the minimum; the same value asks for nothing.

@@ -163,7 +163,7 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
 // Asks for the Button's UiAction, if it has one, with Value.
 void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputUse& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
-        Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Value = Value});
+        Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Input = Value});
     }
 }
 
