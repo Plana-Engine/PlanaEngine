@@ -235,20 +235,24 @@ void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     }
 }
 
-// Opens or closes a Dropdown's list; the focus goes to the chosen option on opening and back to the Dropdown on
-// closing.
+// Opens or closes a Dropdown's list, the focus on the Dropdown (an open list moves it to the chosen option once that is
+// shown: TakeFocusToChosenOption).
 void SetDropdownOpen(FocusWorld& World, world::EntityId Dropdown, bool Open, InputFocus& Focus) {
     if (auto* State = World.TryGet<DropdownRuntimeComponent>(Dropdown); State != nullptr) {
         State->Open = Open;
     }
     Focus.Focused = World.MakeRef(Dropdown);
-    if (Open) {
-        const std::vector<world::EntityId> Options = FindDropdownOptions(World, Dropdown);
-        const u32 Selected = World.TryGet<DropdownComponent>(Dropdown)->Selected;
-        if (Selected < Options.size()) {
-            Focus.Focused = World.MakeRef(Options[Selected]);
-        }
+}
+
+// While the open list's Dropdown has the focus, the focus goes to the chosen option, from the first frame the list is
+// laid out and shown. Returns what navigation acts on: the option, or nothing before it is shown.
+world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& Targets, InputFocus& Focus) {
+    const u32 Selected = World.TryGet<DropdownComponent>(Targets.OpenDropdown)->Selected;
+    if (Selected >= Targets.Options.size() || !CanFocus(World, Targets, Targets.Options[Selected])) {
+        return {};
     }
+    Focus.Focused = World.MakeRef(Targets.Options[Selected]);
+    return Targets.Options[Selected];
 }
 
 // A click or confirm: a Checkbox flips, a Dropdown opens, an option of the open list is chosen, a plain Button asks for
@@ -347,7 +351,9 @@ void Navigate(
     UiInputUse& Use
 ) {
     world::EntityId Focused = World.Resolve(Focus.Focused);
-    if (Focused.IsValid() && !CanFocus(World, Targets, Focused)) {
+    if (Targets.OpenDropdown.IsValid() && Focused == Targets.OpenDropdown) {
+        Focused = TakeFocusToChosenOption(World, Targets, Focus);
+    } else if (Focused.IsValid() && !CanFocus(World, Targets, Focused)) {
         Focused = {};
         Focus.Focused = {};
     }

@@ -182,9 +182,12 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     const ui::UiInputUse Opened = Test.Click(OnDropdown);
     CHECK(Opened.Actions.empty());
     CHECK(Test.Open());
-    CHECK(Test.Focused() == Test.Find("english"));
     Test.Update();
     CHECK(Test.Placed("popup").Shown);
+    // The focus goes to the chosen option on the first frame the list is shown.
+    CHECK(Test.Focused() == Test.Find("language"));
+    (void)Test.Keys(ui::UiInput{});
+    CHECK(Test.Focused() == Test.Find("english"));
     CHECK(Test.Placed("korean").PositionPixels == core::Vec2{100.0f, 220.0f});
     // Its clipping row does not cut the list, and the list draws over the apply button.
     CHECK(Test.Placed("popup").ClipMaxPixels == core::Vec2{1920.0f, 1080.0f});
@@ -220,6 +223,7 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     REQUIRE(Test.Focused() == Test.Find("language"));
     (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
+    (void)Test.Keys(ui::UiInput{});
     CHECK(Test.Focused() == Test.Find("english"));
     (void)Test.Keys(ui::UiInput{.DownPressed = true});
     (void)Test.Keys(ui::UiInput{.DownPressed = true});
