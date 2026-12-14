@@ -150,7 +150,7 @@ void SpawnBall(
                 .ShotNumber = Launcher.ShotsFired,
             }
         );
-    (void)WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
+    WorldRef.GetCommands().SpawnPrefab(prefabs::ProjectileBall(), std::move(Options));
 }
 
 // Removes expired balls, then fires a ball from every ready launcher whose player pressed the fire action.
@@ -205,7 +205,7 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
             const world::EntityId LauncherEntity = WorldRef.Resolve(Projectile->Launcher);
             const auto* Launcher = WorldRef.TryGet<ProjectileLauncherComponent>(LauncherEntity);
             if (Launcher != nullptr && Launcher->ImpactEffect.IsSet()) {
-                (void)WorldRef.GetCommands().SpawnPrefab(
+                WorldRef.GetCommands().SpawnPrefab(
                     Launcher->ImpactEffect,
                     world::PrefabSpawnOptions{
                         .Position = Contact.ContactPoint,
@@ -275,27 +275,30 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     }
 
     // Input: the player's keyboard and pad drive the player character.
-    world::SystemPlacement PlayerInput{};
-    PlayerInput.Name = "first_person_sample.player_character_input";
-    PlayerInput.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add(std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput); !Added) {
+    if (core::Result<void> Added = Systems.Add(
+            {.Name = "first_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+            gameplay::ApplyPlayerCharacterInput
+        );
+        !Added) {
         return Added;
     }
 
     // PrePhysics, before the physics sync: a ball created this tick gets its body in the same physics step.
-    world::SystemPlacement Fire{};
-    Fire.Name = "first_person_sample.fire_projectiles";
-    Fire.Stage = world::SystemStage::PrePhysics;
-    Fire.Before = {"physics.sync_from_world"};
-    if (core::Result<void> Added = Systems.Add(std::move(Fire), FireProjectiles); !Added) {
+    if (core::Result<void> Added = Systems.Add(
+            {.Name = "first_person_sample.fire_projectiles",
+             .Stage = world::SystemStage::PrePhysics,
+             .Before = {"physics.sync_from_world"}},
+            FireProjectiles
+        );
+        !Added) {
         return Added;
     }
 
     // PostPhysics: reads the contacts of the physics step that just ran.
-    world::SystemPlacement Hits{};
-    Hits.Name = "first_person_sample.projectile_hits";
-    Hits.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add(std::move(Hits), RecordProjectileHits);
+    return Systems.Add(
+        {.Name = "first_person_sample.projectile_hits", .Stage = world::SystemStage::PostPhysics},
+        RecordProjectileHits
+    );
 }
 
 }  // namespace plana::games::first_person_sample

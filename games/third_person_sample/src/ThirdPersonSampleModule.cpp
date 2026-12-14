@@ -1,7 +1,6 @@
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 
 #include <optional>
-#include <utility>
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -45,28 +44,25 @@ using SpawnPlayersWorld = gameplay::GameWorld<
 // Spawns a PlayerMannequin at a free PlayerStart, puts Player in control of it and points the scene's camera that
 // followed Previous (or nobody, an unset Previous) at it; nothing when there is no free start, so the player controls
 // nothing.
-template <typename GameWorldType>
-void SpawnMannequinAtStart(GameWorldType& WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
+void SpawnMannequinAtStart(SpawnPlayersWorld WorldRef, gameplay::PlayerComponent& Player, world::EntityRef Previous) {
     const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
         return;
     }
-    gameplay::ThirdPersonCameraComponent* Camera = nullptr;
-    WorldRef.template Each<gameplay::ThirdPersonCameraComponent>([&](world::EntityId /*Entity*/,
-                                                                     gameplay::ThirdPersonCameraComponent& Rig) {
-        if (Camera == nullptr && Rig.Target.Id == Previous.Id) {
-            Camera = &Rig;
-        }
-    });
-    const auto& Place = *WorldRef.template TryGet<world::TransformComponent>(*Start);
+    const world::EntityId Camera =
+        WorldRef.Find<gameplay::ThirdPersonCameraComponent>([&](world::EntityId /*Entity*/,
+                                                                const gameplay::ThirdPersonCameraComponent& Rig) {
+            return Rig.Target.Id == Previous.Id;
+        });
+    const auto& Place = WorldRef.Get<world::TransformComponent>(*Start);
     const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
         prefabs::PlayerMannequin(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
     );
     // The player and its camera always take the new character together.
     Player.Controlled = Character;
-    if (Camera != nullptr) {
-        Camera->Target = Character;
+    if (Camera.IsValid()) {
+        WorldRef.Get<gameplay::ThirdPersonCameraComponent>(Camera).Target = Character;
     }
 }
 
@@ -103,7 +99,7 @@ void RespawnFallenPlayers(FallRespawnWorld& WorldRef) {
     WorldRef.Each<gameplay::PlayerComponent, FallRespawnPendingComponent>(
         [&](world::EntityId PlayerEntity, gameplay::PlayerComponent& Player, FallRespawnPendingComponent& Pending) {
             SpawnMannequinAtStart(WorldRef, Player, Pending.Fallen);
-            WorldRef.GetCommands().template Remove<FallRespawnPendingComponent>(PlayerEntity);
+            WorldRef.GetCommands().Remove<FallRespawnPendingComponent>(PlayerEntity);
         }
     );
 }
@@ -174,33 +170,36 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
         return Added;
     }
     // Input: a fallen character is despawned; the Input stage's sync point removes it.
-    world::SystemPlacement FallDespawn{};
-    FallDespawn.Name = "third_person_sample.fall_despawn";
-    FallDespawn.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add(std::move(FallDespawn), DespawnFallenCharacters); !Added) {
+    if (core::Result<void> Added = Systems.Add(
+            {.Name = "third_person_sample.fall_despawn", .Stage = world::SystemStage::Input},
+            DespawnFallenCharacters
+        );
+        !Added) {
         return Added;
     }
     // PrePhysics: the player gets its new character before physics places it.
-    world::SystemPlacement Fall{};
-    Fall.Name = "third_person_sample.fall_respawn";
-    Fall.Stage = world::SystemStage::PrePhysics;
-    if (core::Result<void> Added = Systems.Add(std::move(Fall), RespawnFallenPlayers); !Added) {
+    if (core::Result<void> Added = Systems.Add(
+            {.Name = "third_person_sample.fall_respawn", .Stage = world::SystemStage::PrePhysics},
+            RespawnFallenPlayers
+        );
+        !Added) {
         return Added;
     }
 
     // Input: the player's keyboard and pad drive the player character.
-    world::SystemPlacement PlayerInput{};
-    PlayerInput.Name = "third_person_sample.player_character_input";
-    PlayerInput.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add(std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput); !Added) {
+    if (core::Result<void> Added = Systems.Add(
+            {.Name = "third_person_sample.player_character_input", .Stage = world::SystemStage::Input},
+            gameplay::ApplyPlayerCharacterInput
+        );
+        !Added) {
         return Added;
     }
 
     // PostPhysics: reads the trigger overlaps of the physics step that just ran.
-    world::SystemPlacement Description{};
-    Description.Name = "third_person_sample.course_goal";
-    Description.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add(std::move(Description), RecordFinishedRunners);
+    return Systems.Add(
+        {.Name = "third_person_sample.course_goal", .Stage = world::SystemStage::PostPhysics},
+        RecordFinishedRunners
+    );
 }
 
 }  // namespace plana::games::third_person_sample
