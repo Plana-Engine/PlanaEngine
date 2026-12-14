@@ -1029,6 +1029,74 @@
       }
     },
     {
+      "name": "ChaserPatrolPoint0",
+      "uuid": "29bcb88c-423d-5939-95b9-4a6c77ecc640",
+      "components": {
+        "ChaserPatrolPoint": {
+          "next": "f228699a-b6a2-5937-9367-6729d1e51671"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 0.0, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ChaserPatrolPoint1",
+      "uuid": "f228699a-b6a2-5937-9367-6729d1e51671",
+      "components": {
+        "ChaserPatrolPoint": {
+          "next": "a2bbeb14-5d57-5772-9d23-d60e2dce113f"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.0, 0.0, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ChaserPatrolPoint2",
+      "uuid": "a2bbeb14-5d57-5772-9d23-d60e2dce113f",
+      "components": {
+        "ChaserPatrolPoint": {
+          "next": "d7b32538-2c3c-5945-ae3c-51379c35118f"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+        },
+        "Transform": {
+          "position": [-13.0, 0.0, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "ChaserPatrolPoint3",
+      "uuid": "d7b32538-2c3c-5945-ae3c-51379c35118f",
+      "components": {
+        "ChaserPatrolPoint": {
+          "next": "29bcb88c-423d-5939-95b9-4a6c77ecc640"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/chaser_patrol_point.prefab.json"
+        },
+        "Transform": {
+          "position": [13.0, 0.0, 5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
       "name": "ExitZone",
       "uuid": "45edc6ee-3b30-5a4f-9cf2-2c9ad0ac10b1",
       "components": {

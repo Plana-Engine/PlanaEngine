@@ -55,6 +55,17 @@ struct PlayerEscapedMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The closed door Door, which the chaser may open, stands in Chaser's way (horror_sample.chaser_opens_doors);
+// horror_sample.use_doors opens it.
+struct DoorBlocksChaserMessage {
+    using IsMessage = world::GameMessageTag;
+
+    world::EntityRef Chaser{};
+    world::EntityRef Door{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 void RegisterMessages(gameplay::GameComponentRegistrar& Components);
 
 }  // namespace plana::games::horror_sample

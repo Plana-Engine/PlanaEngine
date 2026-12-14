@@ -126,13 +126,15 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "physics.sync_to_world",
         "world.sync_transforms",
         "character.humanoid_post_physics",
-        // What NPCs see and hear, once physics has moved everything this tick, then the behavior states it moves.
-        "ai.perceive",
-        "ai.run_behaviors",
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
         "gameplay.interaction",
+        // What NPCs see and hear, once physics has moved everything this tick, then the behavior states it moves:
+        // after the interactions, so a game system that sends an ai::NoiseRequest for one (a door used) can run
+        // before ai.perceive takes it.
+        "ai.perceive",
+        "ai.run_behaviors",
     };
     // Animation: one system per AnimationStage, the world poses of bone socket children, then particles and sounds,
     // once game systems have sent their play and burst requests and every emitter transform is final.

@@ -7,6 +7,7 @@ add_library(plana_horror_sample_lib STATIC
     src/Keys.cpp
     src/Memos.cpp
     src/Messages.cpp
+    src/Noises.cpp
     src/Players.cpp
 )
 add_library(plana::games::horror_sample ALIAS plana_horror_sample_lib)

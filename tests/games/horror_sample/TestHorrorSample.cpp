@@ -2,7 +2,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,6 +9,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/ai/Behavior.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -25,6 +25,7 @@
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
+#include "plana/games/horror_sample/Noises.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -485,27 +486,38 @@ TEST_CASE(
     CHECK(Log.Read == std::vector<core::StringId>{"kitchen_note"_id, "night_manager_note"_id});
 }
 
-TEST_CASE("Horror Sample: the chaser faces its target and catches within reach", "[horror_sample]") {
+TEST_CASE(
+    "Horror Sample: the chaser's state sets its pace, running is heard and it catches within reach",
+    "[horror_sample]"
+) {
     using namespace plana;
     using namespace plana::games::horror_sample;
 
-    // Yaw 0 faces -Z and a positive yaw turns toward -X.
-    CHECK(std::abs(YawToward({0.0, 0.0, 0.0}, {0.0, 0.0, -5.0}).Value) < 1e-5f);
-    CHECK(std::abs(YawToward({0.0, 0.0, 0.0}, {-5.0, 0.0, 0.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
+    CHECK(ChaserStateOf("chase"_id) == ChaserState::Chase);
+    CHECK(ChaserStateOf("search"_id) == ChaserState::Search);
+    CHECK(ChaserStateOf("patrol"_id) == ChaserState::Patrol);
+    // Before its first tick (no state yet) it patrols.
+    CHECK(ChaserStateOf(core::StringId{}) == ChaserState::Patrol);
 
     const ChaserComponent Chaser{};
+    CHECK(ChaserSpeedMps(Chaser, ChaserState::Chase) == 1.9f);
+    CHECK(ChaserSpeedMps(Chaser, ChaserState::Patrol) == 1.2f);
+    CHECK(ChaserSpeedMps(Chaser, ChaserState::Search) == 1.2f);
+
+    // Running is heard; a walk (2 m/s) is not.
+    const RunningNoiseComponent Running{};
+    CHECK_FALSE(IsHeardRunning(Running, 2.0f));
+    CHECK(IsHeardRunning(Running, 3.0f));
+    CHECK(IsHeardRunning(Running, 4.5f));
+
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}));
     CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}));  // Height does not count.
     CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}));
 }
 
-TEST_CASE("Horror Sample: aim and reach hold at their edges and away from the origin", "[horror_sample]") {
+TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[horror_sample]") {
     using namespace plana;
     using namespace plana::games::horror_sample;
-
-    // From a point off the origin: straight ahead (-Z) and to the left (-X).
-    CHECK(std::abs(YawToward({2.0, 0.0, 3.0}, {2.0, 0.0, 1.0}).Value) < 1e-5f);
-    CHECK(std::abs(YawToward({3.0, 0.0, 4.0}, {1.0, 0.0, 4.0}).Value - (std::numbers::pi_v<f32> / 2.0f)) < 1e-5f);
 
     // Exactly at reach (a 3-4-5 triangle) still catches.
     const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
@@ -556,10 +568,11 @@ TEST_CASE(
     }
     CHECK(HeardFootstep);
 
-    // Put the player in the chaser's reach: the round is caught, and after the pause the scene starts again.
+    // Put the player in the chaser's reach, a step behind it along the corridor (the chaser walks its middle, so a step
+    // to the side would be in the wall): the round is caught, and after the pause the scene starts again.
     const core::WorldPosition64 ChaserAt = World.TryGet<world::TransformComponent>(Chaser)->Position;
     World.SendRequest(
-        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {ChaserAt.X - 1.0, 0.0, ChaserAt.Z}}
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {ChaserAt.X, 0.0, ChaserAt.Z + 1.0}}
     );
     Session.Step(2);
     CHECK(Session.GameState()["state"] == "Caught");
@@ -571,6 +584,131 @@ TEST_CASE(
     CHECK(Restarted["key_pickups"].Size() == 1u);
     REQUIRE(Restarted["key_rings"].Size() == 1u);
     CHECK(Restarted["key_rings"][0]["keys"].IsEmpty());
+}
+
+namespace {
+
+// Picks up the office key (the chaser comes at the ChaserStart marker) and returns the chaser.
+[[nodiscard]] plana::world::EntityId BringChaser(SampleSession& Session) {
+    using namespace plana;
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId KeyItem = World.FindEntityByName("OfficeKeyItem");
+    Session.StartRound();
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
+    PressInteract(Session);
+    const world::EntityId Chaser = World.FindEntityByName("Chaser");
+    REQUIRE(Chaser.IsValid());
+    return Chaser;
+}
+
+// The chaser's behavior state (game://behaviors/chaser.behavior.json).
+[[nodiscard]] plana::core::StringId ChaserStateName(plana::world::World& World, plana::world::EntityId Chaser) {
+    const auto* Behavior = World.TryGet<plana::ai::BehaviorRuntimeComponent>(Chaser);
+    REQUIRE(Behavior != nullptr);
+    return Behavior->State;
+}
+
+[[nodiscard]] plana::core::WorldPosition64 PositionOf(plana::world::World& World, plana::world::EntityId Entity) {
+    const auto* Transform = World.TryGet<plana::world::TransformComponent>(Entity);
+    REQUIRE(Transform != nullptr);
+    return Transform->Position;
+}
+
+// Steps Frames frames, one at a time, until the chaser is in State; false when it never is.
+[[nodiscard]] bool StepUntilState(
+    SampleSession& Session,
+    plana::world::EntityId Chaser,
+    plana::core::StringId State,
+    plana::i32 Frames
+) {
+    for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
+        if (ChaserStateName(Session.Engine.GetWorld(), Chaser) == State) {
+            return true;
+        }
+        Session.Step(1);
+    }
+    return ChaserStateName(Session.Engine.GetWorld(), Chaser) == State;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Horror Sample: the chaser patrols, chases what it sees, searches where it lost it and patrols again",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    // The player waits in the lobby, out of sight behind its closed door.
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {0.0, 0.0, 8.5}});
+
+    // It walks up the east corridor to its first patrol stop (13, -5), the one nearest to where it appears.
+    Session.Step(60);
+    CHECK(ChaserStateName(World, Chaser) == "patrol"_id);
+    const core::WorldPosition64 Start = PositionOf(World, Chaser);
+    Session.Step(180);
+    CHECK(ChaserStateName(World, Chaser) == "patrol"_id);
+    const core::WorldPosition64 Patrolling = PositionOf(World, Chaser);
+    INFO("from " << Start.X << ", " << Start.Z << " to " << Patrolling.X << ", " << Patrolling.Z);
+    // Past the corner, it turns west along the north corridor toward the next stop (-13, -5).
+    CHECK(Patrolling.Z < -4.0);
+    CHECK(Patrolling.X < Start.X);
+
+    // The player steps into the corridor in front of it: it chases.
+    World.SendRequest(
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {Patrolling.X - 5.0, 0.0, -5.0}}
+    );
+    REQUIRE(StepUntilState(Session, Chaser, "chase"_id, 5));
+    // And back into the lobby before it gets there: it keeps going where it saw the player for 8 s, then searches.
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {0.0, 0.0, 8.5}});
+    Session.Step(2);
+    REQUIRE(ChaserStateName(World, Chaser) == "chase"_id);
+    Session.Step(7 * 60);
+    CHECK(ChaserStateName(World, Chaser) == "chase"_id);
+    REQUIRE(StepUntilState(Session, Chaser, "search"_id, 90));
+    // It searches there 15 s, then patrols again.
+    Session.Step(14 * 60);
+    CHECK(ChaserStateName(World, Chaser) == "search"_id);
+    REQUIRE(StepUntilState(Session, Chaser, "patrol"_id, 90));
+    CHECK(Session.GameState()["state"] == "Playing");
+}
+
+TEST_CASE(
+    "Horror Sample: the chaser hears the player run behind a door, opens it and gives chase",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    const world::EntityId LaundryDoor = World.FindEntityByName("LaundryDoor");
+    REQUIRE(LaundryDoor.IsValid());
+
+    // In the laundry, behind its closed door, the player runs past the chaser on the other side of the wall.
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {15.5, 0.0, -4.0}});
+    Session.Step(2);
+    REQUIRE(RunTo(Session, 15.5, -2.0));
+    INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
+    CHECK(ChaserStateName(World, Chaser) == "search"_id);
+
+    // It walks to the noise: through the laundry door, which it opens, until it sees the player and chases.
+    bool DoorOpened = false;
+    bool Chased = false;
+    for (i32 Frame = 0; Frame < 20 * 60 && !Chased; ++Frame) {
+        Session.Step(1);
+        const auto* Door = World.TryGet<games::horror_sample::DoorComponent>(LaundryDoor);
+        REQUIRE(Door != nullptr);
+        DoorOpened = DoorOpened || Door->Open;
+        Chased = ChaserStateName(World, Chaser) == "chase"_id || Session.GameState()["state"] == "Caught";
+    }
+    CHECK(DoorOpened);
+    CHECK(Chased);
 }
 
 TEST_CASE(
