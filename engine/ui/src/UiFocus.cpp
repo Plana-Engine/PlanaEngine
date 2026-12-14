@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <unordered_set>
 #include <vector>
 
 #include "UiSystems.h"
@@ -18,8 +19,50 @@ namespace plana::ui {
 namespace {
 
 using FocusWorld = world::SystemWorld<
-    world::Reads<ButtonComponent, UiActionComponent, NodeRuntimeComponent, UiInput>,
+    world::Reads<ButtonComponent, UiActionComponent, NodeRuntimeComponent, world::ChildOfComponent, UiInput, UiScreens>,
     world::Writes<InteractionRuntimeComponent, InputFocus, UiInputUse>>;
+
+// The Buttons that take input this frame: those of the top menu screen and the screens over it, or of every screen
+// when no menu is open (then only the pointer reaches them).
+struct InputTargets {
+    // The top menu screen, when one is open.
+    const UiScreenLayer* Menu = nullptr;
+    std::unordered_set<u64> Buttons;
+};
+
+InputTargets FindInputTargets(FocusWorld& World) {
+    InputTargets Targets;
+    const std::vector<UiScreenLayer>& Layers = World.GetResource<UiScreens>().Layers;
+    usize FirstLayer = 0;
+    for (usize Layer = Layers.size(); Layer > 0; --Layer) {
+        if (Layers[Layer - 1].InputMode == UiInputMode::Menu) {
+            Targets.Menu = &Layers[Layer - 1];
+            FirstLayer = Layer - 1;
+            break;
+        }
+    }
+    std::unordered_set<u64> TargetRoots;
+    for (usize Layer = FirstLayer; Layer < Layers.size(); ++Layer) {
+        for (const world::EntityRef& Root : Layers[Layer].Roots) {
+            TargetRoots.insert(World.Resolve(Root).Pack64());
+        }
+    }
+    World.Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent&) {
+        world::EntityId Root = Entity;
+        for (const auto* Parent = World.TryGet<world::ChildOfComponent>(Root); Parent != nullptr;
+             Parent = World.TryGet<world::ChildOfComponent>(Root)) {
+            const world::EntityId Next = World.Resolve(Parent->Parent);
+            if (!Next.IsValid()) {
+                break;
+            }
+            Root = Next;
+        }
+        if (TargetRoots.contains(Root.Pack64())) {
+            Targets.Buttons.insert(Entity.Pack64());
+        }
+    });
+    return Targets;
+}
 
 bool Contains(const NodeRuntimeComponent& Placed, core::Vec2 Point) {
     const core::Vec2 Min = glm::max(Placed.PositionPixels, Placed.ClipMinPixels);
@@ -31,15 +74,17 @@ core::Vec2 Center(const NodeRuntimeComponent& Placed) {
     return Placed.PositionPixels + (Placed.SizePixels * 0.5f);
 }
 
-// A Button the focus may go to: shown and not disabled.
-bool CanFocus(FocusWorld& World, world::EntityId Entity) {
+// A Button the focus may go to: taking input, shown and not disabled.
+bool CanFocus(FocusWorld& World, const InputTargets& Targets, world::EntityId Entity) {
     const auto* Button = World.TryGet<ButtonComponent>(Entity);
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
-    return Button != nullptr && !Button->Disabled && Placed != nullptr && Placed->Shown;
+    return Targets.Buttons.contains(Entity.Pack64()) && Button != nullptr && !Button->Disabled && Placed != nullptr &&
+        Placed->Shown;
 }
 
-// The topmost shown Button under the pointer, disabled ones included (they take the click and do nothing).
-world::EntityId FindPointed(FocusWorld& World, const UiInput& Input) {
+// The topmost shown Button taking input under the pointer, disabled ones included (they take the click and do
+// nothing).
+world::EntityId FindPointed(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
     world::EntityId Pointed{};
     u32 TopIndex = 0;
     if (!Input.PointerPresent) {
@@ -47,7 +92,7 @@ world::EntityId FindPointed(FocusWorld& World, const UiInput& Input) {
     }
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
-            if (Placed.Shown && Contains(Placed, Input.PointerPixels) &&
+            if (Targets.Buttons.contains(Entity.Pack64()) && Placed.Shown && Contains(Placed, Input.PointerPixels) &&
                 (!Pointed.IsValid() || Placed.StackIndex > TopIndex)) {
                 Pointed = Entity;
                 TopIndex = Placed.StackIndex;
@@ -58,13 +103,18 @@ world::EntityId FindPointed(FocusWorld& World, const UiInput& Input) {
 }
 
 // The Button navigation moves to from From in Direction: the nearest one ahead, a sideways step counting double.
-world::EntityId FindNeighbor(FocusWorld& World, world::EntityId From, core::Vec2 Direction) {
+world::EntityId FindNeighbor(
+    FocusWorld& World,
+    const InputTargets& Targets,
+    world::EntityId From,
+    core::Vec2 Direction
+) {
     const core::Vec2 Start = Center(*World.TryGet<NodeRuntimeComponent>(From));
     world::EntityId Best{};
     f32 BestScore = std::numeric_limits<f32>::max();
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
-            if (Entity == From || !CanFocus(World, Entity)) {
+            if (Entity == From || !CanFocus(World, Targets, Entity)) {
                 return;
             }
             const core::Vec2 Offset = Center(Placed) - Start;
@@ -83,7 +133,7 @@ world::EntityId FindNeighbor(FocusWorld& World, world::EntityId From, core::Vec2
 }
 
 // The top-left focusable Button: where navigation starts when nothing has the focus.
-world::EntityId FindFirst(FocusWorld& World) {
+world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     world::EntityId First{};
     core::Vec2 FirstPosition{0.0f, 0.0f};
     World.Each<ButtonComponent, NodeRuntimeComponent>(
@@ -91,7 +141,7 @@ world::EntityId FindFirst(FocusWorld& World) {
             const core::Vec2 Position = Placed.PositionPixels;
             const bool Earlier =
                 Position.y < FirstPosition.y || (Position.y == FirstPosition.y && Position.x < FirstPosition.x);
-            if (CanFocus(World, Entity) && (!First.IsValid() || Earlier)) {
+            if (CanFocus(World, Targets, Entity) && (!First.IsValid() || Earlier)) {
                 First = Entity;
                 FirstPosition = Position;
             }
@@ -122,14 +172,25 @@ std::optional<core::Vec2> NavigationDirection(const UiInput& Input) {
     return std::nullopt;
 }
 
-void Navigate(FocusWorld& World, const UiInput& Input, InputFocus& Focus, UiInputUse& Use) {
+// Keyboard and gamepad reach only an open menu: navigation, confirm and cancel.
+void Navigate(
+    FocusWorld& World,
+    const InputTargets& Targets,
+    const UiInput& Input,
+    InputFocus& Focus,
+    UiInputUse& Use
+) {
     world::EntityId Focused = World.Resolve(Focus.Focused);
-    if (Focused.IsValid() && !CanFocus(World, Focused)) {
+    if (Focused.IsValid() && !CanFocus(World, Targets, Focused)) {
         Focused = {};
         Focus.Focused = {};
     }
+    if (Targets.Menu == nullptr) {
+        return;
+    }
     if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
-        const world::EntityId Next = Focused.IsValid() ? FindNeighbor(World, Focused, *Direction) : FindFirst(World);
+        const world::EntityId Next =
+            Focused.IsValid() ? FindNeighbor(World, Targets, Focused, *Direction) : FindFirst(World, Targets);
         if (Next.IsValid()) {
             Focused = Next;
             Focus.Focused = World.MakeRef(Next);
@@ -140,6 +201,10 @@ void Navigate(FocusWorld& World, const UiInput& Input, InputFocus& Focus, UiInpu
         Activate(World, Focused, Use);
         Use.NavigationUsed = true;
     }
+    if (Input.CancelPressed && !Targets.Menu->CancelAction.IsEmpty()) {
+        Use.Actions.push_back(Targets.Menu->CancelAction);
+        Use.NavigationUsed = true;
+    }
 }
 
 void FocusSystem(FocusWorld& World) {
@@ -147,6 +212,8 @@ void FocusSystem(FocusWorld& World) {
     const UiInput& Input = World.GetResource<UiInput>();
     InputFocus& Focus = World.GetResource<InputFocus>();
     UiInputUse& Use = World.GetResource<UiInputUse>();
+    const InputTargets Targets = FindInputTargets(World);
+    Use.AllInputUsed = Targets.Menu != nullptr;
 
     // The press in progress: the Button the pointer went down on, while it stays down.
     world::EntityId Held{};
@@ -155,10 +222,10 @@ void FocusSystem(FocusWorld& World) {
             Held = Entity;
         }
     });
-    const world::EntityId Pointed = FindPointed(World, Input);
+    const world::EntityId Pointed = FindPointed(World, Targets, Input);
     if (Input.PointerPressed && Pointed.IsValid()) {
         Use.PointerUsed = true;
-        Held = CanFocus(World, Pointed) ? Pointed : world::EntityId{};
+        Held = CanFocus(World, Targets, Pointed) ? Pointed : world::EntityId{};
         if (Held.IsValid()) {
             Focus.Focused = World.MakeRef(Held);
         }
@@ -174,7 +241,7 @@ void FocusSystem(FocusWorld& World) {
         Use.PointerUsed = true;
     }
 
-    Navigate(World, Input, Focus, Use);
+    Navigate(World, Targets, Input, Focus, Use);
 
     World.Each<ButtonComponent, InteractionRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent& Button, InteractionRuntimeComponent& State) {

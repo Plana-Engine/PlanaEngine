@@ -32,6 +32,7 @@ using StackWorld = world::SystemWorld<
         UiOpacityComponent,
         UiTransitionRuntimeComponent,
         UiStyles,
+        UiScreens,
         UiViewport,
         UiScale,
         UiTextService>,
@@ -134,7 +135,22 @@ StackTree CollectStackTree(StackWorld& World) {
         const auto* RightZ = World.TryGet<ZIndexComponent>(Right);
         return (LeftZ != nullptr ? LeftZ->Value : 0) < (RightZ != nullptr ? RightZ->Value : 0);
     };
+    // A later screen draws over an earlier one whatever their ZIndex; ZIndex orders the roots of one screen.
+    std::unordered_map<u64, usize> LayerOfRoot;
+    const std::vector<UiScreenLayer>& Layers = World.GetResource<UiScreens>().Layers;
+    for (usize Layer = 0; Layer < Layers.size(); ++Layer) {
+        for (const world::EntityRef& Root : Layers[Layer].Roots) {
+            LayerOfRoot.insert_or_assign(World.Resolve(Root).Pack64(), Layer);
+        }
+    }
+    const auto LayerOf = [&](world::EntityId Root) {
+        const auto Found = LayerOfRoot.find(Root.Pack64());
+        return Found != LayerOfRoot.end() ? Found->second : usize{0};
+    };
     std::ranges::stable_sort(Tree.Roots, ByZIndex);
+    std::ranges::stable_sort(Tree.Roots, [&](world::EntityId Left, world::EntityId Right) {
+        return LayerOf(Left) < LayerOf(Right);
+    });
     for (auto& [Key, Siblings] : Tree.Children) {
         std::ranges::stable_sort(Siblings, ByZIndex);
     }

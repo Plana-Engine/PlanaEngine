@@ -37,6 +37,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -66,6 +67,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
     gameplay::RegisterUiActionTypes(TargetWorld);
+    gameplay::RegisterUiScreenTypes(TargetWorld);
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
     ai::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
@@ -112,7 +114,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed &&
-        !Self->ViewerCamera.Enabled && !IsGamePaused();
+        !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
@@ -1086,6 +1088,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     // ends without a click).
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
         (void)Self->Ui->HandleInput(ui::UiInput{});
+        Self->UiTakesAllInput = false;
         return;
     }
     using platform::KeyCode;
@@ -1108,6 +1111,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .CancelPressed = Pressed(platform::UiCancelAction),
     };
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
+    Self->UiTakesAllInput = Used.AllInputUsed;
     if (Used.PointerUsed) {
         Input.ConsumeKeyPress(KeyCode::MouseLeft);
     }
@@ -1123,6 +1127,10 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     }
     for (const core::StringId Action : Used.Actions) {
         Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    }
+    // A menu is open: none of the frame's input reaches the game.
+    if (Used.AllInputUsed) {
+        Input.ClearControls();
     }
 }
 

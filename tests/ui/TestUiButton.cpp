@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/UiAction.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -25,11 +27,13 @@ using namespace plana;
 
 namespace {
 
-// A menu of three buttons in a column at x 100..500: resume (y 100..200, with a label), quit (y 300..400) and a
-// disabled one (y 500..600).
+// A menu screen of three buttons in a column at x 100..500: resume (y 100..200, with a label), quit (y 300..400) and
+// a disabled one (y 500..600); a cancel press resumes.
 constexpr const char* Menu = R"({
   "schema_version": 5,
   "screen": "menu",
+  "input_mode": "menu",
+  "cancel_action": "menu.resume",
   "entities": [
     {"uuid": "7a000000-0000-4000-8000-000000000001", "name": "resume", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
@@ -148,6 +152,62 @@ public:
     }
 };
 
+// A game that opens the menu on its first tick and closes it when the menu asks to resume.
+struct ScreenFlowResource {
+    static constexpr std::string_view ResourceName = "ScreenFlow";
+    bool Opened = false;
+    u32 Resumed = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<ScreenFlowResource>("ScreenFlow", "Test game resource: the menu it opened and closed.")
+                .Field("Opened", &ScreenFlowResource::Opened)
+                .Field("Resumed", &ScreenFlowResource::Resumed)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using ScreenGameWorld = gameplay::GameWorld<
+    world::Reads<gameplay::UiActionMessage>,
+    world::Writes<ScreenFlowResource>,
+    world::Sends<gameplay::OpenScreenRequest, gameplay::CloseScreenRequest>>;
+
+constexpr std::string_view MenuPath = "engine://ui/menu.ui.json";
+
+void RunScreenFlow(ScreenGameWorld& World) {
+    ScreenFlowResource& Flow = World.GetResource<ScreenFlowResource>();
+    if (!Flow.Opened) {
+        Flow.Opened = true;
+        World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(MenuPath)});
+        // A screen that is not there is logged and skipped.
+        World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath("engine://ui/missing.ui.json")});
+    }
+    for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
+        if (Message.Action == "menu.resume"_id) {
+            ++Flow.Resumed;
+            World.SendRequest(gameplay::CloseScreenRequest{.Path = core::UiScreenPath(MenuPath)});
+        }
+    }
+}
+
+class ScreenGameModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "screen_game";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameResource<ScreenFlowResource>();
+        Components.RegisterUiAction("menu.resume");
+        Components.RegisterUiAction("menu.quit");
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        return Systems.Add({.Name = "screen_game.flow", .Stage = world::SystemStage::PrePhysics}, RunScreenFlow);
+    }
+};
+
 // One frame of input that presses and lets go of Key, with the pointer at PointerPixels.
 platform::InputFrame Tap(platform::KeyCode Key, core::Vec2 PointerPixels = {0.0f, 0.0f}) {
     platform::InputFrame Frame{};
@@ -233,9 +293,10 @@ TEST_CASE(
     MenuWorld Test;
     CHECK_FALSE(Test.Focused().IsValid());
 
-    // Confirm with nothing focused is the game's.
+    // Confirm with nothing focused does nothing; the open menu keeps all input from the game.
     const ui::UiInputUse Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK_FALSE(Unfocused.NavigationUsed);
+    CHECK(Unfocused.AllInputUsed);
     CHECK(Unfocused.Actions.empty());
 
     // The first press focuses the top-left button.
@@ -260,6 +321,11 @@ TEST_CASE(
     // A click moves the focus to the clicked button.
     (void)Test.Pointer(OnQuit, true, true, false);
     CHECK(Test.Focused() == Test.Find("quit"));
+
+    // Cancel sends the menu's cancel_action.
+    CHECK(
+        Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions == std::vector<core::StringId>{"menu.resume"_id}
+    );
 }
 
 TEST_CASE("A button's text children show its look's text style", "[ui][button]") {
@@ -319,10 +385,48 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     CHECK(Log().Quit == 1u);
     CHECK(Log().Resumed == 1u);
 
-    // A click on no button is the game's: no action.
+    // Esc cancels the menu: its cancel_action.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Log().Resumed == 2u);
+
+    // A click on no button: no action.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnNothing));
     REQUIRE(Engine.StepFrames(2) == 2);
-    CHECK(Log().Resumed == 1u);
+    CHECK(Log().Resumed == 2u);
     CHECK(Log().Quit == 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("The game opens a menu screen with a request and closes it when the menu is cancelled", "[ui][screen]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana-ui-screen-flow");
+    std::error_code Ignored;
+    std::filesystem::create_directories(Content.Path / "ui", Ignored);
+    REQUIRE(
+        std::filesystem::copy_file(
+            test::GetContentDirectory() / "ui" / "styles.json",
+            Content.Path / "ui" / "styles.json",
+            Ignored
+        )
+    );
+
+    ScreenGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen-flow", "", 1920, 1080);
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen request runtime test");
+    }
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
+
+    // Esc cancels the menu; the game hears its cancel_action and closes it.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Escape));
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK(std::as_const(Engine.GetWorld()).TryGetResource<ScreenFlowResource>()->Resumed == 1u);
+    CHECK(Engine.GetUi()->GetOpenScreens().empty());
     Engine.Shutdown();
 }

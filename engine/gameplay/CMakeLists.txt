@@ -5,6 +5,7 @@ add_library(plana_gameplay STATIC
     src/GameState.cpp
     src/Interaction.cpp
     src/UiAction.cpp
+    src/UiScreen.cpp
     src/KinematicMover.cpp
     src/Player.cpp
     src/PlayerSpawn.cpp

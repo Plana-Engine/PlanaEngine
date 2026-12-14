@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -76,7 +77,7 @@ constexpr const char* BodyUuid = "6f6b0c64-0000-4000-8000-000000000003";
 TEST_CASE("A screen file loads its UI entities with the scene loader", "[ui][screen]") {
     ScreenTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
-    CHECK(Test.Ui.GetScreenPath() == "game://ui/pause_menu.ui.json");
+    CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Test.Ui.GetWorld().GetSceneName() == "pause_menu");
     Test.Update();
@@ -125,7 +126,7 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
     const core::Result<void> Loaded = Test.Ui.LoadScreen(Path, ParseScreen(Broken));
     REQUIRE_FALSE(Loaded);
     CHECK(Loaded.error().Message.find(Path) != std::string::npos);
-    CHECK(Test.Ui.GetScreenPath() == "game://ui/pause_menu.ui.json");
+    CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Test.Find(TitleUuid) == Title);
 }
@@ -200,7 +201,7 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen hot reload test");
     }
-    CHECK(Engine.GetUi()->GetScreenPath() == "engine://ui/pause_menu.ui.json");
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
     CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
     ui::UiWorld& Ui = *Engine.GetUi();
     core::Uuid TitleId{};

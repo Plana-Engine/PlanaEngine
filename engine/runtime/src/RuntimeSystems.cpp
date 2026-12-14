@@ -15,6 +15,7 @@
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+#include "UiScreenSystems.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
@@ -86,16 +87,18 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
+    AddModule(AddUiScreenSystems(Self->Systems, Self->ActiveWorld, Self->UiScreenChanges));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
-    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
-    // included, is engine_state "systems").
+    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game
+    // systems included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
-        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the tick
+        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the
+        // tick
         // starts from, before anything moves (edits made between ticks included), then the end of the
         // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
         // character before the game's input systems), then the UI buttons pressed since the last tick (as
@@ -108,7 +111,8 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "gameplay.ui_actions",
         "runtime.timeline",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
-        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation then
+        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation
+        // then
         // takes the game's move requests and steers its agents' characters for this tick's physics (on the mesh of
         // last tick's static bodies).
         "character.root_motion_handoff",
@@ -142,11 +146,12 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "audio.footsteps",
          "audio.play_sounds",
          // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
-         // waits for the end of the tick.
+         // and the UI screens to open and close wait for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
          "gameplay.apply_state_exit",
          "runtime.scene_load",
+         "runtime.ui_screens",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "render_extract.camera_focus",

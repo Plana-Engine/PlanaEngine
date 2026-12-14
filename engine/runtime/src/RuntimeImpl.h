@@ -13,6 +13,7 @@
 #include "AudioSystems.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+#include "UiScreenSystems.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
@@ -78,13 +79,16 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
-    // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
-    // snapshot.
+    // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared
+    // read-only with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer
+    // keeps its snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
-    // The game UI's screen file (LoadUiScreen), reloaded when it changes.
-    std::string WatchedUiScreenLogicalPath;
+    // The UI screen files shown since start (LoadUiScreen, OpenScreenRequest), reloaded when they change while
+    // open.
+    std::vector<std::string> WatchedUiScreenPaths;
+    // A UI menu screen took the last frame's input (ui::UiInputUse::AllInputUsed): the mouse stays free.
+    bool UiTakesAllInput = false;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
     // Authored changes since the scene was loaded (agent entity_spawn / entity_patch); SaveScene writes them.
@@ -171,6 +175,8 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     // The scene load the running tick asked for (SceneLoadSystems.h).
     PendingSceneLoad SceneLoad;
+    // The UI screens the running tick asked to open and close (UiScreenSystems.h).
+    PendingUiScreens UiScreenChanges;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.
@@ -180,8 +186,8 @@ struct Runtime::Impl {
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
-        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does not
-        // hold it.
+        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does
+        // not hold it.
         core::StringId StartGameState;
         // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
         // loading.
@@ -193,8 +199,8 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
-        // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick it
-        // came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
+        // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick
+        // it came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
         core::Json TuningChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };
@@ -218,8 +224,9 @@ struct Runtime::Impl {
     ReplayState Replay;
     bool Initialized = false;
 
-    // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before (simulation
-    // caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of that.
+    // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before
+    // (simulation caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of
+    // that.
     void ResetAfterWorldReplacement();
 };
 

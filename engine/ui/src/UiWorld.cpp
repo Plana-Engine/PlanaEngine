@@ -12,6 +12,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "plana/core/Profiler.h"
+#include "plana/core/Uuid.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneSerializer.h"
@@ -71,6 +72,17 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     return Strings;
 }
 
+// One checked screen file.
+struct ScreenFile {
+    std::string Path;
+    // The file as the scene loader reads it: its "screen" name as "scene_name".
+    core::Json Scene;
+    UiInputMode InputMode = UiInputMode::Game;
+    core::StringId CancelAction;
+    std::optional<core::Json> PreviewItem;
+    UiListTemplates Templates;
+};
+
 }  // namespace
 
 struct UiWorld::Impl {
@@ -91,13 +103,20 @@ struct UiWorld::Impl {
     core::UiDrawList NoDrawList;
     // Components a screen file may hold: the UI's own and the hierarchy and visibility the game World shares.
     std::set<std::string, std::less<>> ScreenComponents;
-    std::string ScreenPath;
-    core::Json ScreenJson;
+    // The open screens, bottom first, as UiScreens lists them.
+    std::vector<ScreenFile> Screens;
+    // The scene the open screens were loaded as (all their entities), for the next load to compare with.
+    core::Json StackScene;
     const world::World* Game = nullptr;
-    // The UiList templates the loaded screen names.
+    // The UiList templates the open screens name.
     UiListTemplates Templates;
     // The UI actions the game handles (SetActionNames), sorted.
     std::vector<core::StringId> ActionNames;
+
+    // Reads and checks a screen file for OpenScreen and the others.
+    [[nodiscard]] core::Result<ScreenFile> ReadScreen(std::string_view Path, const core::Json& Screen) const;
+    // Loads Next as the open screens: the UI world's entities, UiScreens and the focus.
+    [[nodiscard]] core::Result<void> ShowScreens(std::vector<ScreenFile> Next);
 };
 
 namespace {
@@ -249,18 +268,51 @@ core::Result<core::Json> ReadTemplate(const UiFileReader& ReadFile, std::string_
     return std::move(*Parsed);
 }
 
+// The kind of a template's preview_item: what its "item" sources read when the template is shown alone.
+core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
+    if (Value.IsObject()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Object};
+    }
+    if (Value.IsBool()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Bool};
+    }
+    if (Value.IsString()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::String};
+    }
+    if (Value.IsNumber()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Float64};
+    }
+    return core::Fail(
+        core::ErrorCode::InvalidData,
+        "preview_item is an object, string, number or boolean, like one item of the list"
+    );
+}
+
+// A screen's "input_mode": "game" when it has none.
+core::Result<UiInputMode> ReadInputMode(const core::Json& Screen) {
+    const core::Json& Mode = Screen[UiInputModeKey];
+    if (Mode.IsNull() || (Mode.AsString() != nullptr && *Mode.AsString() == "game")) {
+        return UiInputMode::Game;
+    }
+    if (Mode.AsString() != nullptr && *Mode.AsString() == "menu") {
+        return UiInputMode::Menu;
+    }
+    return core::Fail(core::ErrorCode::InvalidData, R"(input_mode is "game" (the default) or "menu")");
+}
+
 // Checks the bindings of a screen's entities and reads and checks every UiList template it names.
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
     const UiFileReader& ReadFile,
     const std::set<std::string, std::less<>>& Allowed,
-    const UiStyles& Styles
+    const UiStyles& Styles,
+    const UiListItemKind* PreviewItem
 ) {
     UiListTemplates Templates;
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         const core::Json& Components = Entity["components"];
-        if (core::Result<void> Bound = CheckEntityBindings(Components, Game, nullptr); !Bound) {
+        if (core::Result<void> Bound = CheckEntityBindings(Components, Game, PreviewItem); !Bound) {
             return core::Fail(std::move(Bound).error());
         }
         if (!Components.Contains(UiListComponent::DescribeType().Name)) {
@@ -379,43 +431,220 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     return true;
 }
 
+core::Result<void> UiWorld::OpenScreen(std::string_view Path, const core::Json& Screen) {
+    if (IsScreenOpen(Path)) {
+        return core::Fail(core::ErrorCode::Refused, std::format("screen '{}' is already open", Path));
+    }
+    core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen);
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    std::vector<ScreenFile> Next = Self->Screens;
+    Next.push_back(std::move(*Read));
+    return Self->ShowScreens(std::move(Next));
+}
+
+core::Result<void> UiWorld::CloseScreen(std::string_view Path) {
+    std::vector<ScreenFile> Next = Self->Screens;
+    if (std::erase_if(Next, [&](const ScreenFile& Open) {
+            return Open.Path == Path;
+        }) == 0) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("screen '{}' is not open", Path));
+    }
+    return Self->ShowScreens(std::move(Next));
+}
+
 core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& Screen) {
-    if (Self->ScreenComponents.empty()) {
+    core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen);
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    std::vector<ScreenFile> Next;
+    Next.push_back(std::move(*Read));
+    return Self->ShowScreens(std::move(Next));
+}
+
+core::Result<void> UiWorld::ReloadScreen(std::string_view Path, const core::Json& Screen) {
+    std::vector<ScreenFile> Next = Self->Screens;
+    const auto Open = std::ranges::find(Next, Path, &ScreenFile::Path);
+    if (Open == Next.end()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("screen '{}' is not open", Path));
+    }
+    core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen);
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    *Open = std::move(*Read);
+    return Self->ShowScreens(std::move(Next));
+}
+
+std::vector<std::string> UiWorld::GetOpenScreens() const {
+    std::vector<std::string> Paths;
+    for (const ScreenFile& Open : Self->Screens) {
+        Paths.push_back(Open.Path);
+    }
+    return Paths;
+}
+
+bool UiWorld::IsScreenOpen(std::string_view Path) const {
+    return std::ranges::find(Self->Screens, Path, &ScreenFile::Path) != Self->Screens.end();
+}
+
+core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const core::Json& Screen) const {
+    if (ScreenComponents.empty()) {
         return core::Fail(core::ErrorCode::Refused, "the UI world has no UI (RegisterUi)");
     }
-    const auto* Styles = Self->Entities.TryGetResource<UiStyles>();
-    if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents, *Styles); !Checked) {
-        return core::Fail(Checked.error().Code, std::format("screen '{}': {}", Path, Checked.error().Message));
+    const auto Failed = [&](const core::Error& Error) {
+        return core::Fail(Error.Code, std::format("screen '{}': {}", Path, Error.Message));
+    };
+    const auto* Styles = Entities.TryGetResource<UiStyles>();
+    if (core::Result<void> Checked = CheckScreenFile(Screen, ScreenComponents, *Styles); !Checked) {
+        return Failed(Checked.error());
     }
-    core::Result<UiListTemplates> Templates =
-        ReadListTemplates(Screen, Self->Game, Self->ReadFile, Self->ScreenComponents, *Styles);
-    if (!Templates) {
-        return core::Fail(Templates.error().Code, std::format("screen '{}': {}", Path, Templates.error().Message));
+    ScreenFile Read{.Path = std::string(Path)};
+    if (core::Result<UiInputMode> Mode = ReadInputMode(Screen); Mode) {
+        Read.InputMode = *Mode;
+    } else {
+        return Failed(Mode.error());
     }
-    if (core::Result<void> Actions = CheckScreenActions(Screen, Self->ActionNames); !Actions) {
-        return core::Fail(Actions.error().Code, std::format("screen '{}': {}", Path, Actions.error().Message));
+    if (const core::Json& Cancel = Screen[UiCancelActionKey]; !Cancel.IsNull()) {
+        const std::string* Name = Cancel.AsString();
+        if (Read.InputMode != UiInputMode::Menu || Name == nullptr ||
+            !std::ranges::binary_search(ActionNames, core::StringId::FromText(*Name))) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "screen '{}': cancel_action is a menu's (\"input_mode\": \"menu\") UI action the game handles "
+                    "(GameComponentRegistrar::RegisterUiAction)",
+                    Path
+                )
+            );
+        }
+        Read.CancelAction = core::StringId::FromText(*Name);
     }
-    for (const auto& [TemplatePath, Template] : *Templates) {
-        if (core::Result<void> Actions = CheckScreenActions(Template, Self->ActionNames); !Actions) {
+    // A list template opened alone (a designer's preview) shows its preview_item where a list shows each item.
+    std::optional<UiListItemKind> PreviewKind;
+    if (Screen.Contains(UiPreviewItemKey)) {
+        core::Result<UiListItemKind> Kind = ReadPreviewItemKind(Screen[UiPreviewItemKey]);
+        if (!Kind) {
+            return Failed(Kind.error());
+        }
+        PreviewKind = *Kind;
+        Read.PreviewItem = Screen[UiPreviewItemKey];
+    }
+    core::Result<UiListTemplates> ListTemplates = ReadListTemplates(
+        Screen,
+        Game,
+        ReadFile,
+        ScreenComponents,
+        *Styles,
+        PreviewKind.has_value() ? &*PreviewKind : nullptr
+    );
+    if (!ListTemplates) {
+        return Failed(ListTemplates.error());
+    }
+    if (core::Result<void> Actions = CheckScreenActions(Screen, ActionNames); !Actions) {
+        return Failed(Actions.error());
+    }
+    for (const auto& [TemplatePath, Template] : *ListTemplates) {
+        if (core::Result<void> Actions = CheckScreenActions(Template, ActionNames); !Actions) {
             return core::Fail(
                 Actions.error().Code,
                 std::format("template '{}': {}", TemplatePath, Actions.error().Message)
             );
         }
     }
+    Read.Templates = std::move(*ListTemplates);
     // The scene loader reads the screen's name as the world's scene name.
-    core::Json AsScene = Screen;
-    AsScene["scene_name"] = Screen["screen"];
-    const bool Reload = Path == Self->ScreenPath;
-    const core::Result<void> Loaded = Reload
-        ? world::SceneSerializer::HotReloadFromJson(Self->Entities, AsScene, &Self->ScreenJson)
-        : world::SceneSerializer::FromJson(Self->Entities, AsScene);
+    Read.Scene = Screen;
+    Read.Scene["scene_name"] = Screen["screen"];
+    for (const std::string_view ScreenOnly : {UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
+        (void)Read.Scene.Erase(ScreenOnly);
+    }
+    // The open screens load as one scene and are told apart by uuid: an entity the file gives none gets one from the
+    // file's path and its place in the file.
+    usize Index = 0;
+    for (core::Json& Entity : Read.Scene["entities"].Elements()) {
+        if (!Entity.Contains("uuid")) {
+            Entity["uuid"] = core::Uuid::FromName(std::format("{}#{}", Path, Index)).ToString();
+        }
+        ++Index;
+    }
+    return Read;
+}
+
+core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
+    if (std::ranges::count_if(Next, [](const ScreenFile& Open) {
+            return Open.PreviewItem.has_value();
+        }) > 1) {
+        return core::Fail(core::ErrorCode::Refused, "only one open screen at a time shows a preview_item");
+    }
+    // All open screens load as one scene, so a screen staying open keeps its entities (and the focus and scroll on
+    // them) by uuid while others open and close.
+    core::Json Scene = core::Json::MakeObject();
+    core::Json SceneEntities = core::Json::MakeArray();
+    if (!Next.empty()) {
+        Scene = Next.back().Scene;
+        for (const ScreenFile& Open : Next) {
+            for (const core::Json& Entity : Open.Scene["entities"].Elements()) {
+                SceneEntities.PushBack(Entity);
+            }
+        }
+    } else {
+        Scene["schema_version"] = world::SceneSerializer::CurrentSchemaVersion;
+        Scene["scene_name"] = "";
+    }
+    Scene["entities"] = std::move(SceneEntities);
+    const core::Result<void> Loaded = StackScene.IsNull()
+        ? world::SceneSerializer::FromJson(Entities, Scene)
+        : world::SceneSerializer::HotReloadFromJson(Entities, Scene, &StackScene);
     if (!Loaded) {
+        const std::string_view Path = Next.empty() ? std::string_view("(none)") : std::string_view(Next.back().Path);
         return core::Fail(Loaded.error().Code, std::format("screen '{}': {}", Path, Loaded.error().Message));
     }
-    Self->ScreenPath = std::string(Path);
-    Self->ScreenJson = std::move(AsScene);
-    Self->Templates = std::move(*Templates);
+
+    auto& Shown = *Entities.TryGetResource<UiScreens>();
+    auto& Focus = *Entities.TryGetResource<InputFocus>();
+    std::vector<UiScreenLayer> Layers;
+    UiListTemplates OpenTemplates;
+    std::optional<core::Json> PreviewItem;
+    for (const ScreenFile& Open : Next) {
+        UiScreenLayer Layer{.Path = Open.Path, .InputMode = Open.InputMode, .CancelAction = Open.CancelAction};
+        if (const auto Kept = std::ranges::find(Shown.Layers, Open.Path, &UiScreenLayer::Path);
+            Kept != Shown.Layers.end()) {
+            Layer.SavedFocus = Kept->SavedFocus;
+        }
+        for (const core::Json& Entity : Open.Scene["entities"].Elements()) {
+            if (!Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name)) {
+                core::Uuid Id{};
+                (void)core::Uuid::TryParse(*Entity["uuid"].AsString(), Id);
+                Layer.Roots.push_back(Entities.MakeRef(Entities.FindEntityByUuid(Id)));
+            }
+        }
+        Layers.push_back(std::move(Layer));
+        for (const auto& [TemplatePath, Template] : Open.Templates) {
+            OpenTemplates.insert_or_assign(TemplatePath, Template);
+        }
+        if (Open.PreviewItem.has_value()) {
+            PreviewItem = Open.PreviewItem;
+        }
+    }
+    // The focus belongs to the top screen: a screen opening over it keeps where it was, a closing one gives it back.
+    const std::string_view OldTop = Shown.Layers.empty() ? std::string_view() : Shown.Layers.back().Path;
+    const std::string_view NewTop = Layers.empty() ? std::string_view() : Layers.back().Path;
+    if (OldTop != NewTop) {
+        for (UiScreenLayer& Layer : Layers) {
+            if (Layer.Path == OldTop) {
+                Layer.SavedFocus = Focus.Focused;
+            }
+        }
+        Focus.Focused = Layers.empty() ? world::EntityRef{} : Layers.back().SavedFocus;
+    }
+    Shown.Layers = std::move(Layers);
+    Entities.TryGetResource<UiPreviewItem>()->Value = std::move(PreviewItem);
+    Screens = std::move(Next);
+    StackScene = std::move(Scene);
+    Templates = std::move(OpenTemplates);
     return {};
 }
 
@@ -431,10 +660,6 @@ void UiWorld::SetGameWorld(const world::World* Game) noexcept {
     }
 }
 
-const std::string& UiWorld::GetScreenPath() const noexcept {
-    return Self->ScreenPath;
-}
-
 core::Result<void> UiWorld::LoadStyles() {
     auto* Current = Self->Entities.TryGetResource<UiStyles>();
     if (Current == nullptr) {
@@ -447,20 +672,20 @@ core::Result<void> UiWorld::LoadStyles() {
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
-    if (!Self->ScreenPath.empty()) {
-        if (core::Result<void> Checked = CheckScreenStyles(Self->ScreenJson, *Loaded); !Checked) {
+    for (const ScreenFile& Open : Self->Screens) {
+        if (core::Result<void> Checked = CheckScreenStyles(Open.Scene, *Loaded); !Checked) {
             return core::Fail(
                 Checked.error().Code,
-                std::format("screen '{}' with the new styles: {}", Self->ScreenPath, Checked.error().Message)
+                std::format("screen '{}' with the new styles: {}", Open.Path, Checked.error().Message)
             );
         }
-        for (const auto& [TemplatePath, Template] : Self->Templates) {
-            if (core::Result<void> Checked = CheckScreenStyles(Template, *Loaded); !Checked) {
-                return core::Fail(
-                    Checked.error().Code,
-                    std::format("template '{}' with the new styles: {}", TemplatePath, Checked.error().Message)
-                );
-            }
+    }
+    for (const auto& [TemplatePath, Template] : Self->Templates) {
+        if (core::Result<void> Checked = CheckScreenStyles(Template, *Loaded); !Checked) {
+            return core::Fail(
+                Checked.error().Code,
+                std::format("template '{}' with the new styles: {}", TemplatePath, Checked.error().Message)
+            );
         }
     }
     *Current = std::move(*Loaded);
@@ -622,6 +847,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiStringTable{});
     (void)Entities.SetResource(UiStyles{});
     (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
+    (void)Entities.SetResource(UiPreviewItem{});
+    (void)Entities.SetResource(UiScreens{});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
     );

@@ -144,8 +144,39 @@ struct UiInputUse {
     bool PointerUsed = false;
     // A navigation or confirm press moved or used the focus.
     bool NavigationUsed = false;
-    // The UiAction names of the Buttons pressed, in press order.
+    // A menu screen is open (UiInputMode::Menu): the game gets none of this frame's input and the mouse stays free.
+    bool AllInputUsed = false;
+    // The UiAction names of the Buttons pressed (and of the cancel_action of a cancelled menu), in press order.
     std::vector<core::StringId> Actions;
+};
+
+// Who gets the input while a screen is open, from its file's "input_mode".
+enum class UiInputMode : u8 {
+    // "game" (the default; a HUD): the game keeps its input; the pointer clicks the screen's Buttons.
+    Game,
+    // "menu": the UI takes all input; keyboard and gamepad move the focus between this screen's Buttons, and Buttons
+    // of screens under it take no input.
+    Menu,
+};
+
+// One open screen.
+struct UiScreenLayer {
+    // Its file, such as "game://ui/pause_menu.ui.json".
+    std::string Path;
+    UiInputMode InputMode = UiInputMode::Game;
+    // The UiAction a cancel press (ui_cancel: Esc, gamepad East) sends while this menu is the top one; unset: none.
+    core::StringId CancelAction;
+    // Its entities without a parent.
+    std::vector<world::EntityRef> Roots;
+    // Where the focus was when a screen opened over it; it returns there when that screen closes.
+    world::EntityRef SavedFocus{};
+};
+
+// The open screens, bottom first (UiWorld::OpenScreen): a later screen draws over the earlier ones.
+struct UiScreens {
+    static constexpr std::string_view ResourceName = "UiScreens";
+
+    std::vector<UiScreenLayer> Layers;
 };
 
 // The frame's draw list, made by ui.stack in display pixels.
@@ -281,13 +312,22 @@ public:
     // schedule cannot be built (nothing runs).
     [[nodiscard]] bool Update(const UiFrameOptions& Options);
 
-    // Loads a screen file (.ui.json: the scene format with a "screen" name in place of "scene_name", holding only UI
-    // components) into the UI world, replacing what it held. Loading the path loaded last reloads it in place instead:
-    // entities keep their identity by uuid, so what the UI keeps on them (focus, scroll) stays. Path names the file in
-    // messages. On an error the world keeps the screen it had.
+    // Screen files (.ui.json) are the scene format with a "screen" name in place of "scene_name", holding only UI
+    // components, every entity with a uuid; "input_mode" ("game" or "menu") and a menu's "cancel_action" are
+    // optional. Path names the file in messages. On an error nothing changes.
+    //
+    // Opens a screen over the open ones; a screen already open is refused.
+    [[nodiscard]] core::Result<void> OpenScreen(std::string_view Path, const core::Json& Screen);
+    // Closes an open screen; the focus returns to where it was on the screen now on top.
+    [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
+    // Shows only this screen, closing the others. When it is open it reloads in place: entities keep their identity by
+    // uuid, so what the UI keeps on them (focus, scroll) stays.
     [[nodiscard]] core::Result<void> LoadScreen(std::string_view Path, const core::Json& Screen);
-    // The path of the screen loaded last; empty before the first.
-    [[nodiscard]] const std::string& GetScreenPath() const noexcept;
+    // Reloads an open screen in place (hot reload), keeping the others.
+    [[nodiscard]] core::Result<void> ReloadScreen(std::string_view Path, const core::Json& Screen);
+    // The open screens' paths, bottom first.
+    [[nodiscard]] std::vector<std::string> GetOpenScreens() const;
+    [[nodiscard]] bool IsScreenOpen(std::string_view Path) const;
 
     // Reads the style files (UiStyleFiles) into UiStyles, after RegisterUi and on hot reload. Refused, keeping the
     // styles it had, when a file is broken or the loaded screen names a style the files no longer have.
