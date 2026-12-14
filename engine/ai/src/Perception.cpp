@@ -77,12 +77,12 @@ const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& NoiseMessage::DescribeType() {
+const core::TypeDescriptor& NoiseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<NoiseMessage>("NoiseMessage", "A noise NPCs with Perception may hear")
-            .Field("Source", &NoiseMessage::Source, core::FieldFlags::Default, "What made it; may be empty")
-            .Field("Position", &NoiseMessage::Position, core::FieldFlags::Default, "Where it was")
-            .Field("RangeM", &NoiseMessage::RangeM, core::FieldFlags::Default, "How far away it can be heard")
+        core::TypeBuilder<NoiseRequest>("NoiseRequest", "A noise NPCs with Perception may hear")
+            .Field("Source", &NoiseRequest::Source, core::FieldFlags::Default, "What made it; may be empty")
+            .Field("Position", &NoiseRequest::Position, core::FieldFlags::Default, "Where it was")
+            .Field("RangeM", &NoiseRequest::RangeM, core::FieldFlags::Default, "How far away it can be heard")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
@@ -92,21 +92,16 @@ void RegisterPerceptionTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PerceptionComponent>();
     TargetWorld.RegisterComponent<PerceivableComponent>();
     TargetWorld.RegisterComponent<PerceptionRuntimeComponent>();
-    TargetWorld.RegisterMessage<NoiseMessage>();
+    TargetWorld.RegisterRequest<NoiseRequest>();
 }
 
 namespace {
 
 using PerceiveWorld = world::SystemWorld<
-    world::Reads<
-        PerceptionComponent,
-        PerceivableComponent,
-        world::GlobalTransformComponent,
-        physics::PhysicsWorld,
-        NoiseMessage>,
+    world::Reads<PerceptionComponent, PerceivableComponent, world::GlobalTransformComponent, physics::PhysicsWorld>,
     world::Writes<PerceptionRuntimeComponent>,
     world::Sends<>,
-    world::Takes<>>;
+    world::Takes<NoiseRequest>>;
 
 struct Perceivable {
     world::EntityId Entity;
@@ -213,12 +208,13 @@ void Hear(
     world::EntityId Listener,
     const PerceptionComponent& Senses,
     const core::WorldPosition64& Ears,
+    const std::vector<NoiseRequest>& Noises,
     PerceptionRuntimeComponent& Perception
 ) {
     const physics::PhysicsWorld& Physics = World.GetResource<physics::PhysicsWorld>();
     Perception.HeardLevelFraction = 0.0f;
     Perception.HeardSource = {};
-    for (const NoiseMessage& Noise : World.ReadMessages<NoiseMessage>()) {
+    for (const NoiseRequest& Noise : Noises) {
         const world::EntityId Source = World.Resolve(Noise.Source);
         if (Source.IsValid() && Source == Listener) {
             continue;
@@ -243,6 +239,7 @@ void Hear(
 }
 
 void Perceive(PerceiveWorld& World) {
+    const std::vector<NoiseRequest> Noises = World.TakeRequests<NoiseRequest>();
     std::vector<Perceivable> Targets;
     World.Each<PerceivableComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity, const PerceivableComponent& Target, const world::GlobalTransformComponent& Place) {
@@ -258,7 +255,7 @@ void Perceive(PerceiveWorld& World) {
             const world::GlobalTransformComponent& Place) {
             const core::WorldPosition64 Eye = Raised(Place.Position, Senses.EyeHeightM);
             See(World, Entity, Senses, Eye, Place.GetForward(), Targets, Perception);
-            Hear(World, Entity, Senses, Eye, Perception);
+            Hear(World, Entity, Senses, Eye, Noises, Perception);
         }
     );
 }

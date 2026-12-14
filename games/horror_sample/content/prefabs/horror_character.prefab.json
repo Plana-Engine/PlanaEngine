@@ -11,10 +11,15 @@
         "Interactor": {},
         "KeyRing": {},
         "MemoLog": {},
+        "Perceivable": {},
         "CharacterController": {
           "enabled": true,
           "sprint_speed_mps": 4.5,
           "walk_speed_mps": 2.0
+        },
+        "RunningNoise": {
+          "min_speed_mps": 3.0,
+          "range_m": 12.0
         },
         "Transform": {
           "position": [0.0, 0.0, 0.0],

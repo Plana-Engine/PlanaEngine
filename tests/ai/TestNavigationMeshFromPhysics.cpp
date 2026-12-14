@@ -37,7 +37,9 @@ TEST_CASE(
     };
     // A 10 x 10 m floor whose top is at y = 0 and a wall across it with a gap at its far end.
     (void)SpawnBox("Floor", {0.0, -0.1, 0.0}, {5.0f, 0.1f, 5.0f});
-    (void)SpawnBox("Wall", {0.0, 1.0, -1.0}, {0.25f, 1.0f, 4.0f});
+    // The wall's entity stands on the floor and its box is lifted by the collider's offset (a shape around a shape).
+    const world::EntityId Wall = SpawnBox("Wall", {0.0, 0.0, -1.0}, {0.25f, 1.0f, 4.0f});
+    SimWorld.TryGet<physics::ColliderComponent>(Wall)->LocalOffset = {0.0f, 1.0f, 0.0f};
     // A tilted, scaled block (a ramp) in a corner.
     const world::EntityId Ramp = SpawnBox("Ramp", {-4.0, 0.2, -4.0}, {0.5f, 0.5f, 0.5f});
     auto& RampPlace = *SimWorld.TryGet<world::TransformComponent>(Ramp);

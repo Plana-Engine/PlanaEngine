@@ -46,12 +46,12 @@ const ai::PerceptionRuntimeComponent& Perception(const world::World& World, worl
     return *Found;
 }
 
-// Where TestNoise writes its noise each tick (a system takes no captures); RangeM 0 writes none.
-ai::NoiseMessage TestNoise{.RangeM = 0.0f};
+// The noise SendTestNoise sends each tick (a system takes no captures); RangeM 0 sends none.
+ai::NoiseRequest TestNoise{.RangeM = 0.0f};
 
-void WriteTestNoise(world::SystemWorld<world::Reads<>, world::Writes<ai::NoiseMessage>>& View) {
+void SendTestNoise(world::SystemWorld<world::Reads<>, world::Writes<>, world::Sends<ai::NoiseRequest>>& View) {
     if (TestNoise.RangeM > 0.0f) {
-        View.WriteMessage(TestNoise);
+        View.SendRequest(TestNoise);
     }
 }
 
@@ -111,7 +111,7 @@ TEST_CASE("An observer hears the loudest noise, fainter far away and through wal
     World.AddOrReplace<world::TransformComponent>(Maker);
     const test::ScopedTestSystem Noises(
         Engine,
-        world::MakeSystem({.Name = "test.noise", .Stage = world::SystemStage::PrePhysics}, &WriteTestNoise)
+        world::MakeSystem({.Name = "test.noise", .Stage = world::SystemStage::PrePhysics}, &SendTestNoise)
     );
     // Behind the observer (hearing has no cone), at ear height, 2 m away from a 10 m noise: 0.8 of its loudness.
     TestNoise = {.Source = World.MakeRef(Maker), .Position = {0.0, 1.6, 2.0}, .RangeM = 10.0f};

@@ -4,10 +4,15 @@
 #include <optional>
 #include <utility>
 
+#include "plana/ai/Behavior.h"
+#include "plana/ai/Navigation.h"
+#include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
+#include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Flow.h"
+#include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
@@ -22,9 +27,23 @@ namespace {
 using AppearWorld = gameplay::GameWorld<
     world::Reads<KeyPickedUpMessage, ChaserStartComponent, ChaserComponent, world::TransformComponent>,
     world::Writes<>>;
-using ChaseWorld = gameplay::GameWorld<
-    world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
-    world::Writes<physics::CharacterMoveInputComponent>>;
+using SteerWorld = gameplay::GameWorld<
+    world::Reads<
+        ChaserPatrolPointComponent,
+        world::TransformComponent,
+        ai::BehaviorRuntimeComponent,
+        ai::PerceptionRuntimeComponent,
+        ai::NavigationAgentRuntimeComponent>,
+    world::Writes<ChaserComponent, physics::CharacterMoveInputComponent>,
+    world::Sends<ai::NavigationMoveRequest>>;
+using OpenDoorsWorld = gameplay::GameWorld<
+    world::Reads<
+        ChaserComponent,
+        DoorComponent,
+        world::TransformComponent,
+        ai::NavigationAgentRuntimeComponent,
+        gameplay::GamePhysics>,
+    world::Writes<DoorBlocksChaserMessage>>;
 using CatchWorld = gameplay::GameWorld<
     world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
     world::Writes<PlayerCaughtMessage>>;
@@ -81,21 +100,118 @@ void ChaserAppears(AppearWorld& WorldRef) {
     );
 }
 
-// Each chaser walks straight at the nearest player character.
-void Chase(ChaseWorld& WorldRef) {
+// How far the destination it walks to may drift before it is sent again: a chased player moves every tick, and a new
+// way each tick would only cost path searches.
+constexpr f64 ChaseRetargetM = 0.5;
+constexpr f64 RetargetM = 0.05;
+// How far ahead of the chaser a closed door counts as in its way, at the height of a door handle.
+constexpr f64 DoorReachM = 1.0;
+constexpr f64 DoorHandleHeightM = 1.0;
+
+// The patrol stop nearest to From; nothing when the scene has none.
+[[nodiscard]] world::EntityId NearestPatrolStop(SteerWorld& WorldRef, const core::WorldPosition64& From) {
+    world::EntityId Nearest{};
+    f64 NearestM = 0.0;
+    WorldRef.Each<ChaserPatrolPointComponent, world::TransformComponent>(
+        [&](world::EntityId Entity,
+            const ChaserPatrolPointComponent& /*Point*/,
+            const world::TransformComponent& Place) {
+            const f64 DistanceM = From.DistanceTo(Place.Position);
+            if (!Nearest.IsValid() || DistanceM < NearestM) {
+                Nearest = Entity;
+                NearestM = DistanceM;
+            }
+        }
+    );
+    return Nearest;
+}
+
+// Each chaser walks where its state sends it: the patrol stops in turn, or where it last saw or heard something.
+void SteerChaser(SteerWorld& WorldRef) {
     WorldRef.Each<ChaserComponent, physics::CharacterMoveInputComponent, world::TransformComponent>(
-        [&](world::EntityId /*Entity*/,
-            const ChaserComponent& Chaser,
+        [&](world::EntityId Entity,
+            ChaserComponent& Chaser,
             physics::CharacterMoveInputComponent& Move,
             const world::TransformComponent& Transform) {
-            const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
-            if (!Target) {
-                Move.MoveInput = core::Vec2{0.0f, 0.0f};
+            const auto* Behavior = WorldRef.TryGet<ai::BehaviorRuntimeComponent>(Entity);
+            const ChaserState State = ChaserStateOf(Behavior != nullptr ? Behavior->State : core::StringId{});
+            if (const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Entity)) {
+                if (WorldRef.Resolve(Senses->Seen).IsValid()) {
+                    Chaser.LastKnownPosition = Senses->SeenPosition;
+                } else if (Senses->HeardLevelFraction > 0.0f) {
+                    Chaser.LastKnownPosition = Senses->HeardPosition;
+                }
+            }
+            Move.MoveSpeedMps = ChaserSpeedMps(Chaser, State);
+
+            const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
+            const bool Walking = Walk != nullptr && Walk->Status != ai::NavigationAgentStatus::Idle;
+            core::WorldPosition64 Destination = Chaser.LastKnownPosition;
+            f64 ToleranceM = State == ChaserState::Chase ? ChaseRetargetM : RetargetM;
+            if (State == ChaserState::Patrol) {
+                world::EntityId Stop = WorldRef.Resolve(Chaser.PatrolStop);
+                if (!Stop.IsValid()) {
+                    Stop = NearestPatrolStop(WorldRef, Transform.Position);
+                }
+                const auto* StopPlace = WorldRef.TryGet<world::TransformComponent>(Stop);
+                if (StopPlace == nullptr) {
+                    return;
+                }
+                const bool AtStop = Walking && Walk->Destination.DistanceTo(StopPlace->Position) <= RetargetM &&
+                    Walk->Status != ai::NavigationAgentStatus::Moving;
+                if (const auto* Point = WorldRef.TryGet<ChaserPatrolPointComponent>(Stop);
+                    AtStop && Point != nullptr && WorldRef.Resolve(Point->Next).IsValid()) {
+                    Stop = WorldRef.Resolve(Point->Next);
+                    StopPlace = WorldRef.TryGet<world::TransformComponent>(Stop);
+                    if (StopPlace == nullptr) {
+                        return;
+                    }
+                }
+                Chaser.PatrolStop = WorldRef.MakeRef(Stop);
+                Destination = StopPlace->Position;
+                ToleranceM = RetargetM;
+            }
+            if (!Walking || Walk->Destination.DistanceTo(Destination) > ToleranceM) {
+                WorldRef.SendRequest(
+                    ai::NavigationMoveRequest{.Agent = WorldRef.MakeRef(Entity), .Destination = Destination}
+                );
+            }
+        }
+    );
+}
+
+// A closed door the chaser may open, right in the way it walks, is opened (horror_sample.use_doors).
+void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
+    const gameplay::GamePhysics& Physics = WorldRef.GetResource<gameplay::GamePhysics>();
+    const KeyRingComponent NoKeys{};
+    WorldRef.Each<ChaserComponent, world::TransformComponent>(
+        [&](world::EntityId Entity, const ChaserComponent& /*Chaser*/, const world::TransformComponent& Transform) {
+            const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
+            if (Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
+                Walk->NextCorner >= Walk->Corners.size()) {
                 return;
             }
-            Move.MoveInput = core::Vec2{0.0f, 1.0f};
-            Move.ReferenceYawRad = YawToward(Transform.Position, Target->Position);
-            Move.MoveSpeedMps = Chaser.WalkSpeedMps;
+            const core::Vec3& Corner = Walk->Corners[Walk->NextCorner];
+            const core::Vec3 Toward{
+                static_cast<f32>(static_cast<f64>(Corner.x) - Transform.Position.X),
+                0.0f,
+                static_cast<f32>(static_cast<f64>(Corner.z) - Transform.Position.Z)
+            };
+            if (glm::length(Toward) <= 0.0f) {
+                return;
+            }
+            const physics::RaycastHit Hit = Physics.RaycastClosest({
+                .Origin = {Transform.Position.X, Transform.Position.Y + DoorHandleHeightM, Transform.Position.Z},
+                .Direction = glm::normalize(Toward),
+                .MaxDistance = DoorReachM,
+                .IgnoreEntity1 = Entity,
+            });
+            const auto* Door = Hit.Hit ? WorldRef.TryGet<DoorComponent>(Hit.Entity) : nullptr;
+            if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys)) {
+                WorldRef.WriteMessage(
+                    DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Entity), .Door = WorldRef.MakeRef(Hit.Entity)}
+                );
+            }
         }
     );
 }
@@ -135,24 +251,57 @@ const core::TypeDescriptor& ChaserStartComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& ChaserComponent::DescribeType() {
+const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<ChaserComponent>(
-            "Chaser",
-            "Horror sample chaser: walks straight at the nearest player character and catches within CatchDistanceM."
+        core::TypeBuilder<ChaserPatrolPointComponent>(
+            "ChaserPatrolPoint",
+            "Horror sample marker: a stop of the chaser's patrol and the stop after it."
         )
-            .Field("WalkSpeedMps", &ChaserComponent::WalkSpeedMps)
-            .AtLeast(0.0)
-            .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
-            .AtLeast(0.0)
-            .Field("RestartTimer", &ChaserComponent::RestartTimer)
+            .Field("Next", &ChaserPatrolPointComponent::Next)
             .Build();
     return Descriptor;
 }
 
-core::Radians YawToward(const core::WorldPosition64& From, const core::WorldPosition64& To) {
-    const core::Vec3 Direction{static_cast<f32>(To.X - From.X), 0.0f, static_cast<f32>(To.Z - From.Z)};
-    return core::Radians{core::YawOf(Direction)};
+const core::TypeDescriptor& ChaserComponent::DescribeType() {
+    constexpr core::FieldFlags StateFlags = core::FieldFlags::Inspectable;
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<ChaserComponent>(
+            "Chaser",
+            "Horror sample chaser: patrols, chases what it sees and searches where it lost it or heard something "
+            "(game://behaviors/chaser.behavior.json); catches within CatchDistanceM."
+        )
+            .Field("PatrolSpeedMps", &ChaserComponent::PatrolSpeedMps)
+            .AtLeast(0.0)
+            .Field("ChaseSpeedMps", &ChaserComponent::ChaseSpeedMps)
+            .AtLeast(0.0)
+            .Field("CatchDistanceM", &ChaserComponent::CatchDistanceM)
+            .AtLeast(0.0)
+            .Field("RestartTimer", &ChaserComponent::RestartTimer)
+            .Field("PatrolStop", &ChaserComponent::PatrolStop, StateFlags)
+            .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition, StateFlags)
+            .Build();
+    return Descriptor;
+}
+
+ChaserState ChaserStateOf(core::StringId State) {
+    if (State == "chase"_id) {
+        return ChaserState::Chase;
+    }
+    if (State == "search"_id) {
+        return ChaserState::Search;
+    }
+    return ChaserState::Patrol;
+}
+
+f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State) {
+    switch (State) {
+        case ChaserState::Chase:
+            return Chaser.ChaseSpeedMps;
+        case ChaserState::Patrol:
+        case ChaserState::Search:
+            return Chaser.PatrolSpeedMps;
+    }
+    return Chaser.PatrolSpeedMps;
 }
 
 bool IsCatching(
@@ -166,6 +315,7 @@ bool IsCatching(
 
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterComponent<ChaserStartComponent>();
+    Components.RegisterComponent<ChaserPatrolPointComponent>();
     Components.RegisterComponent<ChaserComponent>();
 }
 
@@ -179,11 +329,22 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
         return Added;
     }
 
-    // Input, like the player's: the chaser's move input for this tick's physics step.
-    world::SystemPlacement ChaseStep{};
-    ChaseStep.Name = "horror_sample.chase";
-    ChaseStep.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(ChaseStep), Chase); !Added) {
+    // Input, like the player's: where the chaser walks and how fast, for ai.follow_paths before this tick's physics
+    // step (its state is the one ai.run_behaviors left last tick).
+    world::SystemPlacement Steer{};
+    Steer.Name = "horror_sample.steer_chaser";
+    Steer.Stage = world::SystemStage::Input;
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Steer), SteerChaser); !Added) {
+        return Added;
+    }
+
+    // PrePhysics, on the way ai.follow_paths planned: horror_sample.use_doors opens the door in this tick's
+    // PostPhysics.
+    world::SystemPlacement OpenDoors{};
+    OpenDoors.Name = "horror_sample.chaser_opens_doors";
+    OpenDoors.Stage = world::SystemStage::PrePhysics;
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(OpenDoors), ChaserOpensDoors);
+        !Added) {
         return Added;
     }
 

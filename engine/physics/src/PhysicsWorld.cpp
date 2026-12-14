@@ -1369,25 +1369,31 @@ std::vector<core::Vec3> PhysicsWorld::CollectStaticTriangles() const {
             continue;
         }
         const JPH::Body& Body = Lock.GetBody();
-        // Jolt gives float positions, so the shape's triangles come around its center of mass and the double
-        // precision position is added after.
-        const core::WorldPosition64 Center = FromJoltRVec3(Body.GetCenterOfMassPosition());
-        // Every triangle lies inside the shape's own bounds, turned with the body (Jolt asserts on unbounded boxes).
-        JPH::AABox Bounds = Body.GetShape()->GetLocalBounds().Transformed(JPH::Mat44::sRotation(Body.GetRotation()));
+        // Jolt gives triangles only for leaf shapes (a collider with a local offset is a RotatedTranslatedShape around
+        // its box), in float positions: they come around the body's center of mass, and the double precision position
+        // is added after.
+        const JPH::TransformedShape Whole = Body.GetTransformedShape();
+        JPH::AABox Bounds = Whole.GetWorldSpaceBounds();
         Bounds.ExpandBy(JPH::Vec3::sReplicate(0.01f));
-        JPH::Shape::GetTrianglesContext Context{};
-        Body.GetShape()->GetTrianglesStart(Context, Bounds, JPH::Vec3::sZero(), Body.GetRotation(), JPH::Vec3::sOne());
-        while (true) {
-            const i32 Count = Body.GetShape()->GetTrianglesNext(Context, BatchTriangles, Batch.data());
-            if (Count == 0) {
-                break;
-            }
-            for (usize Vertex = 0; Vertex < static_cast<usize>(Count) * 3; ++Vertex) {
-                Triangles.emplace_back(
-                    static_cast<f32>(Center.X + static_cast<f64>(Batch[Vertex].x)),
-                    static_cast<f32>(Center.Y + static_cast<f64>(Batch[Vertex].y)),
-                    static_cast<f32>(Center.Z + static_cast<f64>(Batch[Vertex].z))
-                );
+        JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> Leaves;
+        Whole.CollectTransformedShapes(Bounds, Leaves);
+        const JPH::RVec3 Base = Body.GetCenterOfMassPosition();
+        const core::WorldPosition64 Center = FromJoltRVec3(Base);
+        for (const JPH::TransformedShape& Leaf : Leaves.mHits) {
+            JPH::Shape::GetTrianglesContext Context{};
+            Leaf.GetTrianglesStart(Context, Bounds, Base);
+            while (true) {
+                const i32 Count = Leaf.GetTrianglesNext(Context, BatchTriangles, Batch.data());
+                if (Count == 0) {
+                    break;
+                }
+                for (usize Vertex = 0; Vertex < static_cast<usize>(Count) * 3; ++Vertex) {
+                    Triangles.emplace_back(
+                        static_cast<f32>(Center.X + static_cast<f64>(Batch[Vertex].x)),
+                        static_cast<f32>(Center.Y + static_cast<f64>(Batch[Vertex].y)),
+                        static_cast<f32>(Center.Z + static_cast<f64>(Batch[Vertex].z))
+                    );
+                }
             }
         }
     }

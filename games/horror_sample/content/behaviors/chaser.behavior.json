@@ -1,0 +1,38 @@
+{
+  "initial_state": "patrol",
+  "schema_version": 1,
+  "transitions": [
+    {
+      "from": "patrol",
+      "to": "chase",
+      "when": "SeesTarget"
+    },
+    {
+      "from": "patrol",
+      "to": "search",
+      "when": "HearsNoise"
+    },
+    {
+      "after_sec": 8.0,
+      "from": "chase",
+      "to": "search",
+      "when": "LostTarget"
+    },
+    {
+      "from": "search",
+      "to": "chase",
+      "when": "SeesTarget"
+    },
+    {
+      "from": "search",
+      "to": "search",
+      "when": "HearsNoise"
+    },
+    {
+      "after_sec": 15.0,
+      "from": "search",
+      "to": "patrol",
+      "when": "TimeInState"
+    }
+  ]
+}

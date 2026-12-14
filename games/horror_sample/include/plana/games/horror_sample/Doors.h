@@ -1,9 +1,10 @@
 #pragma once
 
-// Doors: hinged doors the player opens and closes by looking at them and pressing "interact". A door is a kinematic
-// mover (gameplay::KinematicMoverComponent) whose origin sits on its hinge; opening turns it by OpenAngleDeg about its
-// up axis, swinging its local -Z side away. A door with a RequiredKey stays shut until the user carries that key
-// (Keys.h); once opened with it, it stays unlocked.
+// Doors: hinged doors the player opens and closes by looking at them and pressing "interact", and the chaser opens when
+// one stands in its way (DoorBlocksChaserMessage); the chaser hears a door used up to NoiseRangeM away. A door is a
+// kinematic mover (gameplay::KinematicMoverComponent) whose origin sits on its hinge; opening turns it by OpenAngleDeg
+// about its up axis, swinging its local -Z side away. A door with a RequiredKey stays shut until the user carries that
+// key (Keys.h); once opened with it, it stays unlocked.
 
 #include "plana/core/Angle.h"
 #include "plana/core/AssetPath.h"
@@ -29,6 +30,8 @@ struct DoorComponent {
     core::SoundCuePath OpenSound;
     core::SoundCuePath CloseSound;
     core::SoundCuePath LockedSound;
+    // How far the chaser hears the door used (ai::NoiseRequest).
+    f32 NoiseRangeM = 10.0f;
 
     // Live state: opened once with its key, and open now.
     bool Unlocked = false;

@@ -73,7 +73,7 @@ struct BehaviorFormat {
     static void Inspect(const Document& Behavior, core::Json& Out);
 };
 
-// Loaded behavior files by logical path (`game://ai/chaser.behavior.json`).
+// Loaded behavior files by logical path (`game://behaviors/chaser.behavior.json`).
 using BehaviorLibrary = platform::JsonFileLibrary<BehaviorFormat>;
 
 // The behavior files the level's entities use (an engine service: files read again on demand, so losing it changes

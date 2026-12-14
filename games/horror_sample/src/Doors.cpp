@@ -2,12 +2,14 @@
 
 #include <utility>
 
+#include "plana/ai/Perception.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Keys.h"
+#include "plana/games/horror_sample/Messages.h"
 #include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
@@ -16,33 +18,46 @@ namespace plana::games::horror_sample {
 namespace {
 
 using UseDoorsWorld = gameplay::GameWorld<
-    world::Reads<gameplay::InteractionMessage, KeyRingComponent>,
+    world::Reads<gameplay::InteractionMessage, DoorBlocksChaserMessage, KeyRingComponent, world::TransformComponent>,
     world::Writes<DoorComponent>,
-    world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest>>;
+    world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest, ai::NoiseRequest>>;
 
-// Opens or closes every used door the user may operate, by moving it to its open pose or back to rest.
-void UseDoors(UseDoorsWorld& WorldRef) {
+// User uses the door entity Target: it opens or closes when the user may operate it (moving to its open pose or back
+// to rest), and is heard either way.
+void UseDoor(UseDoorsWorld& WorldRef, world::EntityRef User, world::EntityRef Target) {
+    auto* Door = WorldRef.TryGet<DoorComponent>(WorldRef.Resolve(Target));
+    if (Door == nullptr) {
+        return;
+    }
     const KeyRingComponent NoKeys{};
+    const auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(User));
+    const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
+    const core::SoundCuePath& Sound = !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
+    if (Sound.IsSet()) {
+        WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Target});
+    }
+    if (const auto* Place = WorldRef.TryGet<world::TransformComponent>(WorldRef.Resolve(Target))) {
+        WorldRef.SendRequest(
+            ai::NoiseRequest{.Source = User, .Position = Place->Position, .RangeM = Door->NoiseRangeM}
+        );
+    }
+    if (!Operated) {
+        return;
+    }
+    gameplay::MoverMoveRequest Move{.Mover = Target};
+    if (Door->Open) {
+        Move.RotationOffset = glm::angleAxis(core::ToRadians(Door->OpenAngleDeg).Value, core::Axis::Up);
+    }
+    WorldRef.SendRequest(Move);
+}
+
+// Opens or closes every door a player used, and opens the doors in the chaser's way.
+void UseDoors(UseDoorsWorld& WorldRef) {
     for (const gameplay::InteractionMessage& Interaction : WorldRef.ReadMessages<gameplay::InteractionMessage>()) {
-        auto* Door = WorldRef.TryGet<DoorComponent>(WorldRef.Resolve(Interaction.Target));
-        if (Door == nullptr) {
-            continue;
-        }
-        const auto* Ring = WorldRef.TryGet<KeyRingComponent>(WorldRef.Resolve(Interaction.Interactor));
-        const bool Operated = OperateDoor(*Door, Ring != nullptr ? *Ring : NoKeys);
-        const core::SoundCuePath& Sound =
-            !Operated ? Door->LockedSound : (Door->Open ? Door->OpenSound : Door->CloseSound);
-        if (Sound.IsSet()) {
-            WorldRef.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Emitter = Interaction.Target});
-        }
-        if (!Operated) {
-            continue;
-        }
-        gameplay::MoverMoveRequest Move{.Mover = Interaction.Target};
-        if (Door->Open) {
-            Move.RotationOffset = glm::angleAxis(core::ToRadians(Door->OpenAngleDeg).Value, core::Axis::Up);
-        }
-        WorldRef.SendRequest(Move);
+        UseDoor(WorldRef, Interaction.Interactor, Interaction.Target);
+    }
+    for (const DoorBlocksChaserMessage& Blocked : WorldRef.ReadMessages<DoorBlocksChaserMessage>()) {
+        UseDoor(WorldRef, Blocked.Chaser, Blocked.Door);
     }
 }
 
@@ -61,6 +76,8 @@ const core::TypeDescriptor& DoorComponent::DescribeType() {
             .Field("OpenSound", &DoorComponent::OpenSound)
             .Field("CloseSound", &DoorComponent::CloseSound)
             .Field("LockedSound", &DoorComponent::LockedSound)
+            .Field("NoiseRangeM", &DoorComponent::NoiseRangeM)
+            .AtLeast(0.0)
             .Field("Unlocked", &DoorComponent::Unlocked, StateFlags)
             .Field("Open", &DoorComponent::Open, StateFlags)
             .Build();

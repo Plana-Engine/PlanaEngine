@@ -42,11 +42,24 @@ const core::TypeDescriptor& PlayerEscapedMessage::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& DoorBlocksChaserMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<DoorBlocksChaserMessage>(
+            "DoorBlocksChaser",
+            "Horror sample: a closed door the chaser may open stands in its way."
+        )
+            .Field("Chaser", &DoorBlocksChaserMessage::Chaser)
+            .Field("Door", &DoorBlocksChaserMessage::Door)
+            .Build();
+    return Descriptor;
+}
+
 void RegisterMessages(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameMessage<KeyPickedUpMessage>();
     Components.RegisterGameMessage<MemoReadMessage>();
     Components.RegisterGameMessage<PlayerCaughtMessage>();
     Components.RegisterGameMessage<PlayerEscapedMessage>();
+    Components.RegisterGameMessage<DoorBlocksChaserMessage>();
 }
 
 }  // namespace plana::games::horror_sample
