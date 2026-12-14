@@ -6,14 +6,16 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <limits>
+#include <memory>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <unordered_set>
 
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/PakFile.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -27,10 +29,65 @@ namespace {
 
 struct MountEntry {
     std::string Alias;
+    // The folder, or the .pak file when Pak is set.
     std::filesystem::path PhysicalRoot;
     i32 Priority = 0;
     bool Writable = false;
+    // Set for a .pak mount (never writable): its files come from this index, not from a folder.
+    std::shared_ptr<const PakIndex> Pak{};
 };
+
+// Where a readable file's bytes are: a whole loose file, or a byte range of a .pak.
+struct FileLocation {
+    std::filesystem::path PhysicalPath;
+    u64 OffsetBytes = 0;
+    u64 SizeBytes = 0;
+    bool InPak = false;
+};
+
+// The loose file (not a folder) at Path.
+std::optional<FileLocation> FindLooseFile(const std::filesystem::path& Path) {
+    std::error_code Ec;
+    if (!std::filesystem::exists(Path, Ec) || std::filesystem::is_directory(Path, Ec)) {
+        return std::nullopt;
+    }
+    const std::uintmax_t Size = std::filesystem::file_size(Path, Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    return FileLocation{.PhysicalPath = Path, .SizeBytes = static_cast<u64>(Size)};
+}
+
+// The file Subpath below one mount, if that mount has it.
+std::optional<FileLocation> FindInMount(const MountEntry& Entry, std::string_view Subpath) {
+    if (Entry.Pak == nullptr) {
+        return FindLooseFile(Entry.PhysicalRoot / Utf8ToPath(Subpath));
+    }
+    const auto Found = Entry.Pak->Files.find(Entry.Alias + "://" + std::string(Subpath));
+    if (Found == Entry.Pak->Files.end()) {
+        return std::nullopt;
+    }
+    return FileLocation{
+        .PhysicalPath = Entry.PhysicalRoot,
+        .OffsetBytes = Found->second.OffsetBytes,
+        .SizeBytes = Found->second.SizeBytes,
+        .InPak = true,
+    };
+}
+
+// Fills Out with the located file's bytes from OffsetBytes on; the caller keeps the range inside the file.
+bool ReadLocatedBytes(const FileLocation& Location, u64 OffsetBytes, std::span<u8> Out) {
+    if (Out.empty()) {
+        return true;
+    }
+    std::ifstream Stream(Location.PhysicalPath, std::ios::binary);
+    if (!Stream.is_open()) {
+        return false;
+    }
+    Stream.seekg(static_cast<std::streamoff>(Location.OffsetBytes + OffsetBytes), std::ios::beg);
+    return Stream.good() &&
+        static_cast<bool>(Stream.read(reinterpret_cast<char*>(Out.data()), static_cast<std::streamsize>(Out.size())));
+}
 
 std::string NormalizeSlashes(std::string_view Raw) {
     std::string Out(Raw);
@@ -150,6 +207,129 @@ struct VirtualFileSystem::ImplState {
         return false;
     }
 
+    // The file Subpath in the highest-priority mount of Alias that has it.
+    [[nodiscard]] std::optional<FileLocation> FindInAliasUnlocked(
+        std::string_view Alias,
+        std::string_view Subpath
+    ) const {
+        for (const MountEntry& Entry : Mounts) {
+            if (Entry.Alias == Alias) {
+                if (std::optional<FileLocation> Found = FindInMount(Entry, Subpath)) {
+                    return Found;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Where the file a read path names is: 'alias://sub', '/alias/sub' and 'alias/sub' (non-content mounts) look only
+    // in mounts; with AllowPhysical an absolute or working-directory path is read as it is.
+    [[nodiscard]] std::optional<FileLocation> Locate(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
+        if (LogicalOrPhysicalPath.empty()) {
+            return std::nullopt;
+        }
+
+        std::shared_lock Lock(MountMutex);
+        const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
+
+        // 1. Explicit logical scheme ('alias://subpath') never falls back to physical paths.
+        std::string Alias;
+        std::string Subpath;
+        if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
+            if (Alias.empty() || IsUnsafeMountSubpath(Subpath)) {
+                return std::nullopt;
+            }
+            return FindInAliasUnlocked(Alias, Subpath);
+        }
+
+        // 2. Leading '/alias/subpath' is treated as a mount ONLY when 'alias' is actually mounted
+        //    (preserving POSIX '/tmp/...' and UNC '//server/share/...' physical paths).
+        if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
+            const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
+            const usize SlashPosition = Trimmed.find('/');
+            if (SlashPosition != std::string_view::npos) {
+                const std::string_view Leading = Trimmed.substr(0, SlashPosition);
+                const std::string_view Remainder = Trimmed.substr(SlashPosition + 1);
+                if (HasMountAliasUnlocked(Leading)) {
+                    if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
+                        return std::nullopt;
+                    }
+                    return FindInAliasUnlocked(Leading, Remainder);
+                }
+            }
+        }
+
+        // 3. Explicit physical absolute / drive / UNC path.
+        const std::filesystem::path Direct = Utf8ToPath(LogicalOrPhysicalPath);
+        if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
+            return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
+        }
+
+        // 4. Relative 'alias/sub' path into a non-content mount ('cooked/x', 'shaders/x').
+        if (!IsUnsafeMountSubpath(Clean)) {
+            const usize FirstSlash = Clean.find('/');
+            if (FirstSlash != std::string::npos) {
+                const std::string_view Leading(Clean.data(), FirstSlash);
+                const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
+                if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
+                    if (std::optional<FileLocation> Found = FindInAliasUnlocked(Leading, Remainder)) {
+                        return Found;
+                    }
+                    if (HasMountAliasUnlocked(Leading)) {
+                        return std::nullopt;
+                    }
+                }
+            }
+        }
+
+        // 5. Optional physical CWD fallback for relative paths. A relative path never falls back into a content
+        //    root: content files need 'engine://' or 'game://'.
+        return AllowPhysical ? FindLooseFile(Direct) : std::nullopt;
+    }
+
+    // Locate for the Read* functions: logs a missing path that names no content root.
+    [[nodiscard]] std::optional<FileLocation> LocateForRead(std::string_view Path) const {
+        std::optional<FileLocation> Location = Locate(Path, Config.AllowPhysicalPathFallback);
+        if (!Location) {
+            WarnIfBareReadPath(Path);
+        }
+        return Location;
+    }
+
+    // The loose file a read path names; empty when it names none or a file inside a .pak.
+    [[nodiscard]] std::string LocatedPhysicalPath(std::string_view Path, bool AllowPhysical) const {
+        const std::optional<FileLocation> Location = Locate(Path, AllowPhysical);
+        return Location && !Location->InPak ? PathToUtf8(Location->PhysicalPath) : std::string{};
+    }
+
+    bool MountPakUnlocked(std::string_view PakPath, i32 Priority) {
+        core::Result<PakIndex> Index = ReadPakIndex(PakPath);
+        if (!Index) {
+            PLANA_LOG_ERROR(Platform, "{}", Index.error().Message);
+            return false;
+        }
+        auto Shared = std::make_shared<const PakIndex>(std::move(*Index));
+        std::vector<std::string> Aliases;
+        for (const auto& [LogicalPath, Entry] : Shared->Files) {
+            std::string Alias = LogicalPath.substr(0, LogicalPath.find("://"));
+            if (std::ranges::find(Aliases, Alias) == Aliases.end()) {
+                Aliases.push_back(std::move(Alias));
+            }
+        }
+        for (std::string& Alias : Aliases) {
+            Mounts.push_back(
+                MountEntry{
+                    .Alias = std::move(Alias),
+                    .PhysicalRoot = Utf8ToPath(PakPath),
+                    .Priority = Priority,
+                    .Pak = Shared,
+                }
+            );
+        }
+        SortMountsUnlocked();
+        return true;
+    }
+
     void SortMountsUnlocked() {
         std::ranges::stable_sort(Mounts, [](const MountEntry& Lhs, const MountEntry& Rhs) {
             return Lhs.Priority > Rhs.Priority;
@@ -255,6 +435,17 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
     MountGameContent(Impl->ExecutableDirectory, 50);
     Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
     Impl->MountUnlocked("shaders", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
+    // Packaged content: every '<executable dir>/*.pak', above the staged folders and below a source checkout (60).
+    std::vector<std::filesystem::path> PakFiles;
+    for (const auto& Entry : std::filesystem::directory_iterator(Impl->ExecutableDirectory, Ec)) {
+        if (Entry.path().extension() == ".pak") {
+            PakFiles.push_back(Entry.path());
+        }
+    }
+    std::ranges::sort(PakFiles);
+    for (const std::filesystem::path& PakFile : PakFiles) {
+        (void)Impl->MountPakUnlocked(PathToUtf8(PakFile), 55);
+    }
 
     // 2. Repository source directories take precedence over configure-time build copies during dev.
     std::filesystem::path Probe = Impl->ExecutableDirectory;
@@ -333,107 +524,17 @@ bool VirtualFileSystem::MountDirectory(
     return Impl->MountUnlocked(Alias, PhysicalDirectory, Priority, Writable);
 }
 
+bool VirtualFileSystem::MountPak(std::string_view PakFilePath, i32 Priority) {
+    std::unique_lock Lock(Impl->MountMutex);
+    return Impl->MountPakUnlocked(PakFilePath, Priority);
+}
+
 std::string VirtualFileSystem::ResolveReadPath(std::string_view LogicalOrPhysicalPath) const {
-    return ResolveReadPathImpl(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+    return Impl->LocatedPhysicalPath(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
 }
 
 std::string VirtualFileSystem::ResolveMountedReadPath(std::string_view LogicalPath) const {
-    return ResolveReadPathImpl(LogicalPath, false);
-}
-
-std::string VirtualFileSystem::ResolveReadPathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const {
-    if (LogicalOrPhysicalPath.empty()) {
-        return {};
-    }
-
-    std::shared_lock Lock(Impl->MountMutex);
-    std::error_code Ec;
-    const std::string Clean = NormalizeSlashes(LogicalOrPhysicalPath);
-
-    // 1. Explicit logical scheme ('alias://subpath') never falls back to physical paths.
-    std::string Alias;
-    std::string Subpath;
-    if (TrySplitExplicitScheme(Clean, Alias, Subpath)) {
-        if (Alias.empty() || IsUnsafeMountSubpath(Subpath)) {
-            return {};
-        }
-        const std::filesystem::path RelativeSubpath = Utf8ToPath(Subpath);
-        for (const MountEntry& Entry : Impl->Mounts) {
-            if (Entry.Alias == Alias) {
-                const std::filesystem::path Candidate = Entry.PhysicalRoot / RelativeSubpath;
-                if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
-                    return PathToUtf8(Candidate);
-                }
-            }
-        }
-        return {};
-    }
-
-    // 2. Leading '/alias/subpath' is treated as a mount ONLY when 'alias' is actually mounted
-    //    (preserving POSIX '/tmp/...' and UNC '//server/share/...' physical paths).
-    if (Clean.size() >= 2 && Clean[0] == '/' && Clean[1] != '/') {
-        const std::string_view Trimmed(Clean.data() + 1, Clean.size() - 1);
-        const usize SlashPosition = Trimmed.find('/');
-        if (SlashPosition != std::string_view::npos) {
-            const std::string_view Leading = Trimmed.substr(0, SlashPosition);
-            const std::string_view Remainder = Trimmed.substr(SlashPosition + 1);
-            if (Impl->HasMountAliasUnlocked(Leading)) {
-                if (IsContentRootAlias(Leading) || IsUnsafeMountSubpath(Remainder)) {
-                    return {};
-                }
-                const std::filesystem::path RelativeRemainder = Utf8ToPath(Remainder);
-                for (const MountEntry& Entry : Impl->Mounts) {
-                    if (Entry.Alias == Leading) {
-                        const std::filesystem::path Candidate = Entry.PhysicalRoot / RelativeRemainder;
-                        if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
-                            return PathToUtf8(Candidate);
-                        }
-                    }
-                }
-                return {};
-            }
-        }
-    }
-
-    // 3. Explicit physical absolute / drive / UNC path.
-    const std::filesystem::path Direct = Utf8ToPath(LogicalOrPhysicalPath);
-    if (Direct.is_absolute() || Direct.has_root_name() || Direct.has_root_directory()) {
-        if (AllowPhysical && std::filesystem::exists(Direct, Ec) && !std::filesystem::is_directory(Direct, Ec)) {
-            return PathToUtf8(Direct);
-        }
-        return {};
-    }
-
-    // 4. Relative 'alias/sub' path into a non-content mount ('cooked/x', 'shaders/x').
-    if (!IsUnsafeMountSubpath(Clean)) {
-        const usize FirstSlash = Clean.find('/');
-        if (FirstSlash != std::string::npos) {
-            const std::string_view Leading(Clean.data(), FirstSlash);
-            const std::string_view Remainder(Clean.data() + FirstSlash + 1, Clean.size() - FirstSlash - 1);
-            if (!IsContentRootAlias(Leading) && !IsUnsafeMountSubpath(Remainder)) {
-                const std::filesystem::path RelativeRemainder = Utf8ToPath(Remainder);
-                for (const MountEntry& Entry : Impl->Mounts) {
-                    if (Entry.Alias == Leading) {
-                        const std::filesystem::path Candidate = Entry.PhysicalRoot / RelativeRemainder;
-                        if (std::filesystem::exists(Candidate, Ec) && !std::filesystem::is_directory(Candidate, Ec)) {
-                            return PathToUtf8(Candidate);
-                        }
-                    }
-                }
-                if (Impl->HasMountAliasUnlocked(Leading)) {
-                    return {};
-                }
-            }
-        }
-    }
-
-    // 5. Optional physical CWD fallback for relative paths. A relative path never falls back into a content
-    //    root: content files need 'engine://' or 'game://'.
-    if (AllowPhysical && std::filesystem::exists(Direct, Ec) && !std::filesystem::is_directory(Direct, Ec)) {
-        return PathToUtf8(Direct);
-    }
-
-    return {};
+    return Impl->LocatedPhysicalPath(LogicalPath, false);
 }
 
 std::string VirtualFileSystem::ResolveWritePath(std::string_view LogicalOrPhysicalPath) const {
@@ -526,23 +627,14 @@ std::string VirtualFileSystem::ResolveWritePathImpl(std::string_view LogicalOrPh
 }
 
 bool VirtualFileSystem::Exists(std::string_view LogicalOrPhysicalPath) const {
-    return !ResolveReadPath(LogicalOrPhysicalPath).empty();
+    return Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback).has_value();
 }
 
 bool VirtualFileSystem::GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const {
-    OutSizeBytes = 0;
-    const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
-    if (Physical.empty()) {
-        return false;
-    }
-
-    std::error_code Ec;
-    const std::uintmax_t RawSize = std::filesystem::file_size(Utf8ToPath(Physical), Ec);
-    if (Ec) {
-        return false;
-    }
-    OutSizeBytes = static_cast<u64>(RawSize);
-    return true;
+    const std::optional<FileLocation> Location =
+        Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+    OutSizeBytes = Location ? Location->SizeBytes : 0;
+    return Location.has_value();
 }
 
 std::vector<std::string> VirtualFileSystem::ListFiles(
@@ -580,6 +672,19 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
         SubDirectory.empty() ? std::filesystem::path{} : Utf8ToPath(SubDirectory);
     for (const MountEntry& Entry : Impl->Mounts) {
         if (Entry.Alias != Alias) {
+            continue;
+        }
+        if (Entry.Pak != nullptr) {
+            const std::string Prefix = SubDirectory.empty() ? ResultPrefix : ResultPrefix + SubDirectory + "/";
+            for (auto It = Entry.Pak->Files.lower_bound(Prefix);
+                 It != Entry.Pak->Files.end() && It->first.starts_with(Prefix);
+                 ++It) {
+                const std::string_view Below = std::string_view(It->first).substr(Prefix.size());
+                if ((Recursive || Below.find('/') == std::string_view::npos) && Below.ends_with(SuffixFilter) &&
+                    Seen.insert(It->first).second) {
+                    Results.push_back(It->first);
+                }
+            }
             continue;
         }
         const std::filesystem::path DirectoryPath =
@@ -636,54 +741,30 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
 
 bool VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath, std::string& OutText) const {
     OutText.clear();
-    const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
-    if (Physical.empty()) {
-        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
+    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    if (!Location) {
         return false;
     }
-
-    std::ifstream Stream(Utf8ToPath(Physical), std::ios::binary | std::ios::ate);
-    if (!Stream.is_open()) {
-        return false;
-    }
-    const std::streamsize Size = Stream.tellg();
-    if (Size < 0) {
-        return false;
-    }
-    OutText.resize(static_cast<usize>(Size));
-    Stream.seekg(0, std::ios::beg);
-    if (Size > 0 && !Stream.read(OutText.data(), Size)) {
+    OutText.resize(static_cast<usize>(Location->SizeBytes));
+    if (!ReadLocatedBytes(*Location, 0, std::span(reinterpret_cast<u8*>(OutText.data()), OutText.size()))) {
         OutText.clear();
         return false;
     }
-
     Impl->ReadCount.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
 
 bool VirtualFileSystem::ReadBytes(std::string_view LogicalOrPhysicalPath, std::vector<u8>& OutBytes) const {
     OutBytes.clear();
-    const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
-    if (Physical.empty()) {
-        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
+    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    if (!Location) {
         return false;
     }
-
-    std::ifstream Stream(Utf8ToPath(Physical), std::ios::binary | std::ios::ate);
-    if (!Stream.is_open()) {
-        return false;
-    }
-    const std::streamsize Size = Stream.tellg();
-    if (Size < 0) {
-        return false;
-    }
-    OutBytes.resize(static_cast<usize>(Size));
-    Stream.seekg(0, std::ios::beg);
-    if (Size > 0 && !Stream.read(reinterpret_cast<char*>(OutBytes.data()), Size)) {
+    OutBytes.resize(static_cast<usize>(Location->SizeBytes));
+    if (!ReadLocatedBytes(*Location, 0, OutBytes)) {
         OutBytes.clear();
         return false;
     }
-
     Impl->ReadCount.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
@@ -699,47 +780,14 @@ bool VirtualFileSystem::ReadRange(
     if (OutBuffer.size() < SizeBytes) {
         return false;
     }
-    if (OffsetBytes > static_cast<u64>(std::numeric_limits<std::streamoff>::max())) {
+    const std::optional<FileLocation> Location = Impl->LocateForRead(LogicalOrPhysicalPath);
+    if (!Location || OffsetBytes > Location->SizeBytes) {
         return false;
     }
-
-    const std::string Physical = ResolveReadPath(LogicalOrPhysicalPath);
-    if (Physical.empty()) {
-        Impl->WarnIfBareReadPath(LogicalOrPhysicalPath);
+    const auto ToRead = static_cast<usize>(std::min<u64>(Location->SizeBytes - OffsetBytes, SizeBytes));
+    if (!ReadLocatedBytes(*Location, OffsetBytes, OutBuffer.first(ToRead))) {
         return false;
     }
-
-    std::ifstream Stream(Utf8ToPath(Physical), std::ios::binary | std::ios::ate);
-    if (!Stream.is_open()) {
-        return false;
-    }
-
-    const std::streamoff TotalSize = Stream.tellg();
-    if (TotalSize < 0) {
-        return false;
-    }
-    const auto FileBytes = static_cast<u64>(TotalSize);
-    if (OffsetBytes > FileBytes) {
-        return false;
-    }
-
-    if (SizeBytes == 0 || OffsetBytes == FileBytes) {
-        Impl->RangeReadCount.fetch_add(1, std::memory_order_relaxed);
-        return true;
-    }
-
-    const u64 Available = FileBytes - OffsetBytes;
-    const usize ToRead = static_cast<usize>(std::min<u64>(Available, static_cast<u64>(SizeBytes)));
-
-    Stream.seekg(static_cast<std::streamoff>(OffsetBytes), std::ios::beg);
-    if (!Stream.good()) {
-        return false;
-    }
-
-    if (!Stream.read(reinterpret_cast<char*>(OutBuffer.data()), static_cast<std::streamsize>(ToRead))) {
-        return false;
-    }
-
     OutBytesRead = ToRead;
     Impl->RangeReadCount.fetch_add(1, std::memory_order_relaxed);
     Impl->RangeBytesRead.fetch_add(static_cast<u64>(ToRead), std::memory_order_relaxed);
@@ -788,6 +836,7 @@ core::Json VirtualFileSystem::Inspect() const {
             {"physical_root", PathToUtf8(Entry.PhysicalRoot)},
             {"priority", Entry.Priority},
             {"writable", Entry.Writable},
+            {"pak", Entry.Pak != nullptr},
         });
     }
 

@@ -362,7 +362,8 @@ flowchart TD
   외부 형식(MMD, VRM 0.x, glTF)의 축·단위 변환은 `SourceConventions.h` 한 파일에 있습니다(AGENTS.md 규칙 `source-conventions`).
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
-  배포 빌드는 `.pak`(예정 M20)을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
+  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
+  배포 빌드는 `.pak`을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다(예정 M20).
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.

@@ -228,7 +228,7 @@ flowchart TB
 
 - **들어간 것**: 옵션 표 하나(`plana::launch`)와 게임 진입점 분리; `PLANA_SHIPPING` 구성은 `agent`·`devtools`·`cli_lib`·테스트를 만들지 않고, CI가 샘플 게임을 이 구성으로 빌드합니다.
   공포 샘플은 첫 뼈대부터 이 CI 빌드에 넣습니다.
-- **VFS `.pak`**: 개발 폴더와 같은 논리 경로, 청크 단위 읽기(M26 대비).
+- **VFS `.pak` (들어감)**: 개발 폴더와 같은 논리 경로로 읽는 묶음 파일(`platform::WritePakFile`, `VirtualFileSystem::MountPak`)이고, 압축 없이 저장해 범위 읽기가 `.pak` 안의 한 번의 탐색입니다(M26 청크 스트리밍 대비).
 - **오프라인 셰이더 쿠킹**: Shipping 빌드는 런타임 컴파일러 없이 쿠킹된 `.spv`만 읽고, Validation Layers도 뺍니다.
 - **텍스처 블록 압축**: 색 `BC7`, 노멀 `BC5`, HDR `BC6H`.
 - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + DLL + 라이선스 고지를 묶고, 로컬 전용 경로(`content/local/`)는 거부합니다.
