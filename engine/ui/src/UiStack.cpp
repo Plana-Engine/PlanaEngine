@@ -6,6 +6,7 @@
 #include <ranges>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "UiSystems.h"
@@ -25,6 +26,7 @@ using StackWorld = world::SystemWorld<
         world::ChildOfComponent,
         PanelComponent,
         ZIndexComponent,
+        GlobalZIndexComponent,
         TextComponent,
         TextRuntimeComponent,
         ImageNodeComponent,
@@ -115,6 +117,8 @@ u32 PackColor(const core::Vec4& Color) {
 // Children of each Node and the roots, siblings in ZIndex order (child order on ties).
 struct StackTree {
     std::vector<world::EntityId> Roots;
+    // The screen layer of each root (UiScreens::Layers index), in Roots order.
+    std::vector<usize> RootLayers;
     std::unordered_map<u64, std::vector<world::EntityId>> Children;
 };
 
@@ -153,6 +157,9 @@ StackTree CollectStackTree(StackWorld& World) {
     std::ranges::stable_sort(Tree.Roots, [&](world::EntityId Left, world::EntityId Right) {
         return LayerOf(Left) < LayerOf(Right);
     });
+    for (const world::EntityId Root : Tree.Roots) {
+        Tree.RootLayers.push_back(LayerOf(Root));
+    }
     for (auto& [Key, Siblings] : Tree.Children) {
         std::ranges::stable_sort(Siblings, ByZIndex);
     }
@@ -420,6 +427,69 @@ void DrawNode(
     }
 }
 
+// Draws a Node subtree depth first, parents under their children, siblings in ZIndex order; a GlobalZIndex node is
+// put off to Deferred with where its parent draws.
+struct StackWalk {
+    struct DeferredNode {
+        world::EntityId Entity;
+        DrawPlace Parent;
+        i32 Value = 0;
+    };
+
+    StackWorld& World;
+    const StackTree& Tree;
+    core::UiDrawList& Out;
+    std::vector<DeferredNode> Deferred;
+    u32 NextIndex = 0;
+
+    // Draws Root's subtree; Root itself is drawn even with a GlobalZIndex when RootDeferred says it was put off.
+    void Draw(world::EntityId Root, const DrawPlace& RootParent, bool RootDeferred = false) {
+        struct PendingNode {
+            world::EntityId Entity;
+            DrawPlace Parent;
+        };
+        std::vector<PendingNode> Pending{PendingNode{.Entity = Root, .Parent = RootParent}};
+        while (!Pending.empty()) {
+            const PendingNode Item = Pending.back();
+            Pending.pop_back();
+            if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Entity);
+                Global != nullptr && !(RootDeferred && Item.Entity == Root)) {
+                Deferred.push_back(DeferredNode{.Entity = Item.Entity, .Parent = Item.Parent, .Value = Global->Value});
+                continue;
+            }
+            const DrawPlace Place = DrawOne(Item.Entity, Item.Parent);
+            if (const auto Found = Tree.Children.find(Item.Entity.Pack64()); Found != Tree.Children.end()) {
+                for (const world::EntityId Child : std::views::reverse(Found->second)) {
+                    Pending.push_back(PendingNode{.Entity = Child, .Parent = Place});
+                }
+            }
+        }
+    }
+
+    DrawPlace DrawOne(world::EntityId Entity, const DrawPlace& Parent) {
+        auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+        if (Placed == nullptr) {
+            return Parent;
+        }
+        const DrawPlace Place = PlaceNode(World, Entity, *Placed, Parent);
+        Placed->DrawCenterPixels = Place.DrawCenter;
+        Placed->DrawScale = Place.Scale;
+        Placed->DrawRotation = Place.Rotation;
+        Placed->DrawOpacity = Place.Opacity;
+        // A hidden node still walks its children: one marked Visible draws.
+        if (Placed->Shown) {
+            Placed->StackIndex = NextIndex++;
+            // Outside its clip area (scrolled away, or past a clipping parent) or fully transparent, a node draws
+            // nothing.
+            if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed);
+                Scissor.has_value() && Place.Opacity > 0.0f) {
+                DrawNode(World, Entity, *Placed, Place, *Scissor, Out);
+            }
+        }
+        return Place;
+    }
+};
+
 void StackSystem(StackWorld& World) {
     PLANA_PROFILE_SCOPE("ui.stack");
     const UiViewport& Display = World.GetResource<UiViewport>();
@@ -429,42 +499,22 @@ void StackSystem(StackWorld& World) {
     Out.DisplayHeight = Display.HeightPixels;
 
     const StackTree Tree = CollectStackTree(World);
-    // Depth first, parents under their children, siblings in ZIndex order; each with where its parent draws.
-    struct PendingNode {
-        world::EntityId Entity;
-        DrawPlace Parent;
-    };
-    std::vector<PendingNode> Pending;
-    for (const world::EntityId Root : std::views::reverse(Tree.Roots)) {
-        Pending.push_back(PendingNode{.Entity = Root, .Parent = {}});
-    }
-    u32 NextIndex = 0;
-    while (!Pending.empty()) {
-        const PendingNode Item = Pending.back();
-        Pending.pop_back();
-        auto* Placed = World.TryGet<NodeRuntimeComponent>(Item.Entity);
-        const DrawPlace Place = Placed != nullptr ? PlaceNode(World, Item.Entity, *Placed, Item.Parent) : Item.Parent;
-        if (Placed != nullptr) {
-            Placed->DrawCenterPixels = Place.DrawCenter;
-            Placed->DrawScale = Place.Scale;
-            Placed->DrawRotation = Place.Rotation;
-            Placed->DrawOpacity = Place.Opacity;
+    StackWalk Walk{.World = World, .Tree = Tree, .Out = Out};
+    // Each screen's roots, then the GlobalZIndex nodes met under them, lowest value first (a GlobalZIndex node under
+    // another waits for the next round).
+    for (usize First = 0; First < Tree.Roots.size();) {
+        usize End = First;
+        while (End < Tree.Roots.size() && Tree.RootLayers[End] == Tree.RootLayers[First]) {
+            Walk.Draw(Tree.Roots[End++], DrawPlace{});
         }
-        // A hidden node still walks its children: one marked Visible draws.
-        if (Placed != nullptr && Placed->Shown) {
-            Placed->StackIndex = NextIndex++;
-            // Outside its clip area (scrolled away, or past a clipping parent) or fully transparent, a node draws
-            // nothing.
-            if (const std::optional<core::UiScissor> Scissor = ClipScissor(*Placed);
-                Scissor.has_value() && Place.Opacity > 0.0f) {
-                DrawNode(World, Item.Entity, *Placed, Place, *Scissor, Out);
+        while (!Walk.Deferred.empty()) {
+            std::vector<StackWalk::DeferredNode> Round = std::exchange(Walk.Deferred, {});
+            std::ranges::stable_sort(Round, {}, &StackWalk::DeferredNode::Value);
+            for (const StackWalk::DeferredNode& Node : Round) {
+                Walk.Draw(Node.Entity, Node.Parent, true);
             }
         }
-        if (const auto Found = Tree.Children.find(Item.Entity.Pack64()); Found != Tree.Children.end()) {
-            for (const world::EntityId Child : std::views::reverse(Found->second)) {
-                Pending.push_back(PendingNode{.Entity = Child, .Parent = Place});
-            }
-        }
+        First = End;
     }
 }
 

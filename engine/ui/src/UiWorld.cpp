@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -194,6 +195,39 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
     return {};
 }
 
+// That every DropdownPopup is the child of a Dropdown, and every Dropdown has one DropdownPopup child.
+core::Result<void> CheckDropdownPopups(const core::Json& Screen) {
+    const std::string_view Dropdown = DropdownComponent::DescribeType().Name;
+    const std::string_view Popup = DropdownPopupComponent::DescribeType().Name;
+    std::map<std::string, u32, std::less<>> PopupsOfDropdown;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (Entity["components"].Contains(Dropdown)) {
+            PopupsOfDropdown.try_emplace(Entity["uuid"].AsString() != nullptr ? *Entity["uuid"].AsString() : "", 0u);
+        }
+    }
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (!Entity["components"].Contains(Popup)) {
+            continue;
+        }
+        const std::string* Parent =
+            Entity["components"][world::ChildOfComponent::DescribeType().Name]["parent"].AsString();
+        const auto Found = Parent != nullptr ? PopupsOfDropdown.find(*Parent) : PopupsOfDropdown.end();
+        if (Found == PopupsOfDropdown.end()) {
+            return core::Fail(core::ErrorCode::InvalidData, "a 'DropdownPopup' is the child of a 'Dropdown'");
+        }
+        ++Found->second;
+    }
+    for (const auto& [Uuid, Count] : PopupsOfDropdown) {
+        if (Count != 1u) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("'Dropdown' {} has {} 'DropdownPopup' children; it needs one", Uuid, Count)
+            );
+        }
+    }
+    return {};
+}
+
 // A screen file's header, that every component of every entity is one a screen may hold, and that every style it
 // names exists.
 core::Result<void> CheckScreenFile(
@@ -225,6 +259,9 @@ core::Result<void> CheckScreenFile(
                 );
             }
         }
+    }
+    if (core::Result<void> Popups = CheckDropdownPopups(Screen); !Popups) {
+        return Popups;
     }
     return CheckScreenStyles(Screen, Styles);
 }
@@ -887,6 +924,10 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<UiActionComponent>();
     RegisterScreenComponent.operator()<CheckboxComponent>();
     RegisterScreenComponent.operator()<SliderComponent>();
+    RegisterScreenComponent.operator()<DropdownComponent>();
+    (void)Entities.RegisterComponent<DropdownRuntimeComponent>();
+    RegisterScreenComponent.operator()<DropdownPopupComponent>();
+    RegisterScreenComponent.operator()<GlobalZIndexComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);

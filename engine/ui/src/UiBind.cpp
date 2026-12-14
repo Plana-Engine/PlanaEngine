@@ -102,6 +102,9 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::Visibility:
         case UiBindTarget::CheckboxChecked:
             return Kind == core::FieldKind::Bool;
+        case UiBindTarget::DropdownSelected:
+            return Kind == core::FieldKind::Int32 || Kind == core::FieldKind::UInt32 ||
+                Kind == core::FieldKind::Int64 || Kind == core::FieldKind::UInt64;
         case UiBindTarget::SliderValue:
             return Kind == core::FieldKind::Int32 || Kind == core::FieldKind::UInt32 ||
                 Kind == core::FieldKind::Int64 || Kind == core::FieldKind::UInt64 || Kind == core::FieldKind::Float32 ||
@@ -130,6 +133,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return CheckboxComponent::DescribeType().Name;
         case UiBindTarget::SliderValue:
             return SliderComponent::DescribeType().Name;
+        case UiBindTarget::DropdownSelected:
+            return DropdownComponent::DescribeType().Name;
     }
     return {};
 }
@@ -151,7 +156,8 @@ using BindWorld = world::SystemWorld<
         world::VisibilityComponent,
         UiWorldAnchorComponent,
         CheckboxComponent,
-        SliderComponent>>;
+        SliderComponent,
+        DropdownComponent>>;
 
 // The list item Entity was made for (itself or an ancestor is an item of a UiList); outside every list, the preview
 // item of a template shown alone, else nullopt.
@@ -256,6 +262,11 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
         case UiBindTarget::SliderValue:
             if (auto* Slider = World.TryGet<SliderComponent>(Entity); Slider != nullptr && Value.IsNumber()) {
                 Slider->Value = Slider->Clamp(static_cast<f32>(Value.AsF64().value_or(0.0)));
+            }
+            return;
+        case UiBindTarget::DropdownSelected:
+            if (auto* Dropdown = World.TryGet<DropdownComponent>(Entity); Dropdown != nullptr && Value.IsNumber()) {
+                Dropdown->Selected = static_cast<u32>(std::max(Value.AsF64().value_or(0.0), 0.0));
             }
             return;
     }

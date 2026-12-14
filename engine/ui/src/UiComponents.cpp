@@ -87,7 +87,7 @@ struct BindTargetName {
 };
 
 // Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
-constexpr std::array<BindTargetName, 8> NamedTargets = {{
+constexpr std::array<BindTargetName, 9> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -96,6 +96,7 @@ constexpr std::array<BindTargetName, 8> NamedTargets = {{
     {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
     {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
     {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
+    {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -462,7 +463,7 @@ const core::TypeDescriptor& CheckboxComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<CheckboxComponent>("Checkbox", "A Button that is on or off")
             .Requires<ButtonComponent>()
-            .ConflictsWith<SliderComponent>()
+            .ConflictsWith<SliderComponent, DropdownComponent>()
             .Field("Checked", &CheckboxComponent::Checked, core::FieldFlags::Default, "Bind it to the game's value")
             .Field("Style", &CheckboxComponent::Style, core::FieldFlags::Default, "A checkbox style name")
             .Build();
@@ -488,12 +489,48 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SliderComponent>("Slider", "A Button that holds a number from Min to Max")
             .Requires<ButtonComponent>()
+            .ConflictsWith<DropdownComponent>()
             .Field("Min", &SliderComponent::Min)
             .Field("Max", &SliderComponent::Max, core::FieldFlags::Default, "Above Min")
             .Field("Step", &SliderComponent::Step, core::FieldFlags::Default, "0: any value")
             .AtLeast(0.0)
             .Field("Value", &SliderComponent::Value, core::FieldFlags::Default, "Bind it to the game's value")
             .Field("Style", &SliderComponent::Style, core::FieldFlags::Default, "A slider style name")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DropdownComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DropdownComponent>("Dropdown", "A Button that opens a list of choices")
+            .Requires<ButtonComponent>()
+            .Field("Selected", &DropdownComponent::Selected, core::FieldFlags::Default, "The chosen option's index")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DropdownRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DropdownRuntimeComponent>("DropdownRuntime", "Whether a Dropdown's list is open")
+            .MarkRuntimeOnly()
+            .Field("Open", &DropdownRuntimeComponent::Open, core::FieldFlags::Inspectable)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DropdownPopupComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DropdownPopupComponent>("DropdownPopup", "A Dropdown's list of options, its parent")
+            .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& GlobalZIndexComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<GlobalZIndexComponent>("GlobalZIndex", "Draws over the rest of its screen, unclipped")
+            .Requires<NodeComponent>()
+            .Field("Value", &GlobalZIndexComponent::Value)
             .Build();
     return Description;
 }
