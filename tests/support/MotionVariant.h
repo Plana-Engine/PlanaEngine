@@ -160,7 +160,7 @@ struct MotionVariant {
 ) {
     world::World& World = Engine.GetWorld();
     if (const core::Result<void> Patched =
-            World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, core::FieldFlags::LiveTunable);
+            World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, core::FieldFilter::Editable);
         !Patched) {
         OutError = std::format("{}: player_components: {}", Variant.Id, Patched.error().Message);
         return false;

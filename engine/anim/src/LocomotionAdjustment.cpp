@@ -913,179 +913,179 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<FootLockComponent>("FootLock", "Pins planted feet in the world until the clip lifts them")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::Default, "Lock planted feet")
+            .Field("Enabled", &FootLockComponent::Enabled, core::FieldFlags::None, "Lock planted feet")
             .Field(
                 "BallContactHeightM",
                 &FootLockComponent::BallContactHeightM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A foot counts as planted while its ball (toe joint) is at most this high above the ground under it"
             )
             .Field(
                 "ContactHeightM",
                 &FootLockComponent::ContactHeightM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The same limit for the ankle, on rigs without toe joints"
             )
             .Field(
                 "ContactSpeedMps",
                 &FootLockComponent::ContactSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "...and the clip moves it slower than this in the world"
             )
             .Field(
                 "UnlockDistanceM",
                 &FootLockComponent::UnlockDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Release a pinned foot once the clip's foot is this far from the pin"
             )
             .Field(
                 "ReleaseHalfLifeSec",
                 &FootLockComponent::ReleaseHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "After release, the gap back to the clip's foot halves every this many seconds"
             )
             .Field(
                 "SwingClearanceM",
                 &FootLockComponent::SwingClearanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A foot moving fast over the ground is raised to at least this height"
             )
             .Field(
                 "SettleStepDistanceM",
                 &FootLockComponent::SettleStepDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "After a stop, a foot farther than this from the standing pose steps back to it (0 = stays)"
             )
             .Field(
                 "LockedSpeedRatio",
                 &FootLockComponent::LockedSpeedRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A pinned foot stays pinned up to this many times ContactSpeedMps"
             )
             .AtLeast(1.0)
             .Field(
                 "ClipContactReachRatio",
                 &FootLockComponent::ClipContactReachRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "UnlockDistanceM grows by this while the clip itself says which feet stand (a turn-around)"
             )
             .AtLeast(1.0)
             .Field(
                 "FullSwingSpeedRatio",
                 &FootLockComponent::FullSwingSpeedRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A free foot gets its whole SwingClearanceM at this many times ContactSpeedMps"
             )
             .AtLeast(1.01)
             .Field(
                 "LiftHalfLifeSec",
                 &FootLockComponent::LiftHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-life of the spring that raises and lowers a swinging foot"
             )
             .AtLeast(0.001)
             .Field(
                 "OutOfFloorHalfLifeSec",
                 &FootLockComponent::OutOfFloorHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The same for a foot under the floor, which rises out of it faster"
             )
             .AtLeast(0.001)
             .Field(
                 "LiftLookaheadSec",
                 &FootLockComponent::LiftLookaheadSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The lift answers the height a sinking foot will have this much later"
             )
             .AtLeast(0.0)
             .Field(
                 "StandingSpeedMps",
                 &FootLockComponent::StandingSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Below this speed the body stands: planted feet stay and settle"
             )
             .AtLeast(0.0)
             .Field(
                 "SettleDelaySec",
                 &FootLockComponent::SettleDelaySec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The settling step starts once the character stood this long"
             )
             .AtLeast(0.0)
             .Field(
                 "SettleBaseSec",
                 &FootLockComponent::SettleBaseSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Time of a settling step, before the part that grows with its length"
             )
             .AtLeast(0.01)
             .Field(
                 "SettleSecPerM",
                 &FootLockComponent::SettleSecPerM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Time a settling step takes more per metre it travels"
             )
             .AtLeast(0.0)
             .Field(
                 "SettleLiftFraction",
                 &FootLockComponent::SettleLiftFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of a settling step the foot rises for, and lands for"
             )
             .Range(0.01, 0.5)
             .Field(
                 "SettleTravelStartFraction",
                 &FootLockComponent::SettleTravelStartFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of a settling step done before the foot starts to travel"
             )
             .Range(0.0, 0.9)
             .Field(
                 "FlattenHalfLifeSec",
                 &FootLockComponent::FlattenHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-life a foot pinned while the body stands turns flat with"
             )
             .AtLeast(0.001)
             .Field(
                 "PinnedReachRatio",
                 &FootLockComponent::PinnedReachRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The hips sink so a leg reaching such a foot keeps this share of its length"
             )
             .Range(0.5, 1.0)
             .Field(
                 "PinnedHipsHalfLifeSec",
                 &FootLockComponent::PinnedHipsHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-life of that sinking"
             )
             .AtLeast(0.001)
             .Field(
                 "PinStopHalfLifeSec",
                 &FootLockComponent::PinStopHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A foot caught while still moving comes to rest with this half-life"
             )
             .AtLeast(0.001)
             .Field(
                 "MinStanceSec",
                 &FootLockComponent::MinStanceSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A foot that just landed stands at least this long across a motion matching jump"
             )
             .AtLeast(0.0)
             .Field(
                 "JumpHoldSec",
                 &FootLockComponent::JumpHoldSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "A foot planted longer stays this long after such a jump while the other foot stands"
             )
             .AtLeast(0.0)
             .Field(
                 "JumpHoldReachM",
                 &FootLockComponent::JumpHoldReachM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "...and while the clip's foot is closer than this to the pin"
             )
             .AtLeast(0.0)
@@ -1100,62 +1100,62 @@ const core::TypeDescriptor& LocomotionLeanComponent::DescribeType() {
             "Tilts the spine into the character's horizontal acceleration and into the hill it climbs"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &LocomotionLeanComponent::Enabled, core::FieldFlags::Default, "Lean into acceleration")
+            .Field("Enabled", &LocomotionLeanComponent::Enabled, core::FieldFlags::None, "Lean into acceleration")
             .Field(
                 "LeanDegPerMps2",
                 &LocomotionLeanComponent::LeanDegPerMps2,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Lean angle per m/s^2 of horizontal acceleration"
             )
             .Field(
                 "MaxLeanDeg",
                 &LocomotionLeanComponent::MaxLeanDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Largest lean into an acceleration"
             )
             .Field(
                 "UphillFraction",
                 &LocomotionLeanComponent::UphillFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the steepness of a climb added as lean toward it"
             )
             .Field(
                 "LeanHalfLifeSec",
                 &LocomotionLeanComponent::LeanHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-life of the spring that follows the target lean"
             )
             .Field(
                 "SpineFraction",
                 &LocomotionLeanComponent::SpineFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the lean on the lower spine; the chest takes the rest"
             )
             .Range(0.0, 1.0)
             .Field(
                 "BodyFraction",
                 &LocomotionLeanComponent::BodyFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the lean into a turn that tilts the whole body about its feet; the spine bends the rest"
             )
             .Range(0.0, 1.0)
             .Field(
                 "UphillHalfLifeSec",
                 &LocomotionLeanComponent::UphillHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-life of the average over the steps that measures how steep a climb is"
             )
             .AtLeast(0.001)
             .Field(
                 "MaxUphillDeg",
                 &LocomotionLeanComponent::MaxUphillDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Steepest climb the uphill lean answers"
             )
             .Field(
                 "UphillFullSpeedMps",
                 &LocomotionLeanComponent::UphillFullSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The uphill lean grows with the speed up to this one"
             )
             .AtLeast(0.01)
@@ -1167,36 +1167,36 @@ const core::TypeDescriptor& CrouchPoseComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<CrouchPoseComponent>("CrouchPose", "Crouches over bent knees on top of any grounded clip")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &CrouchPoseComponent::Enabled, core::FieldFlags::Default, "Show the crouch")
-            .Field("HipsDropM", &CrouchPoseComponent::HipsDropM, core::FieldFlags::Default, "How far the hips sink")
+            .Field("Enabled", &CrouchPoseComponent::Enabled, core::FieldFlags::None, "Show the crouch")
+            .Field("HipsDropM", &CrouchPoseComponent::HipsDropM, core::FieldFlags::None, "How far the hips sink")
             .Field(
                 "HipsBackM",
                 &CrouchPoseComponent::HipsBackM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How far the hips move back to keep the balance"
             )
             .Field(
                 "SpineBendDeg",
                 &CrouchPoseComponent::SpineBendDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Forward bend of the spine"
             )
             .Field(
                 "HeadUpFraction",
                 &CrouchPoseComponent::HeadUpFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the spine bend the neck takes back to look ahead"
             )
             .Field(
                 "HalfLifeSec",
                 &CrouchPoseComponent::HalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half of the way down (or up) is done after this many seconds"
             )
             .Field(
                 "ArmHangRatio",
                 &CrouchPoseComponent::ArmHangRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The arms turn back by this many times the spine bend: above 1 they hang ahead of the back"
             )
             .AtLeast(0.0)
@@ -1211,46 +1211,46 @@ const core::TypeDescriptor& LandingAbsorptionComponent::DescribeType() {
             "Sinks the hips into the knees after a fall and springs them back up"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &LandingAbsorptionComponent::Enabled, core::FieldFlags::Default, "Absorb landings")
+            .Field("Enabled", &LandingAbsorptionComponent::Enabled, core::FieldFlags::None, "Absorb landings")
             .Field(
                 "FallSpeedFraction",
                 &LandingAbsorptionComponent::FallSpeedFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the fall speed the hips keep at touchdown"
             )
             .Field(
                 "RunningSpeedMps",
                 &LandingAbsorptionComponent::RunningSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Planar speed at which the drop has shrunk to RunningScale"
             )
             .AtLeast(0.1)
             .Field(
                 "RunningScale",
                 &LandingAbsorptionComponent::RunningScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Scale of the drop when landing at RunningSpeedMps or faster"
             )
             .Field(
                 "HardLandingSpeedMps",
                 &LandingAbsorptionComponent::HardLandingSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Hard landing speed"
             )
             .AtLeast(0.1)
-            .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::Default, "Largest hips drop")
+            .Field("MaxDropM", &LandingAbsorptionComponent::MaxDropM, core::FieldFlags::None, "Largest hips drop")
             .AtLeast(0.0)
             .Field(
                 "RecoverHalfLifeSec",
                 &LandingAbsorptionComponent::RecoverHalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The drop halves every this many seconds once it has peaked"
             )
             .AtLeast(0.02)
             .Field(
                 "SpineBendDegPerM",
                 &LandingAbsorptionComponent::SpineBendDegPerM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Forward bend of the spine per metre of drop"
             )
             .Build();
@@ -1264,29 +1264,29 @@ const core::TypeDescriptor& StrideWarpingComponent::DescribeType() {
             "Scales the stride along the travel direction to the character's real speed"
         )
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &StrideWarpingComponent::Enabled, core::FieldFlags::Default, "Warp the stride")
+            .Field("Enabled", &StrideWarpingComponent::Enabled, core::FieldFlags::None, "Warp the stride")
             .Field(
                 "MinStrideRatio",
                 &StrideWarpingComponent::MinStrideRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Smallest stride scale (character speed / clip speed)"
             )
             .Field(
                 "MaxStrideRatio",
                 &StrideWarpingComponent::MaxStrideRatio,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Largest stride scale (character speed / clip speed)"
             )
             .Field(
                 "MinSpeedMps",
                 &StrideWarpingComponent::MinSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Below this character speed the stride is left alone"
             )
             .Field(
                 "HalfLifeSec",
                 &StrideWarpingComponent::HalfLifeSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The stride length follows the speed with this half-life"
             )
             .AtLeast(0.001)

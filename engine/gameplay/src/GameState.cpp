@@ -25,17 +25,17 @@ bool GameStateResource::IsPaused() const {
 const core::TypeDescriptor& GameStateResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<GameStateResource>("GameState", "The game's flow state (menu, playing, game over)")
-            .Field("States", &GameStateResource::States, core::FieldFlags::Default, "Every state of the game, in order")
-            .Field("Initial", &GameStateResource::Initial, core::FieldFlags::Default, "State the first tick enters")
+            .Field("States", &GameStateResource::States, core::FieldFlags::None, "Every state of the game, in order")
+            .Field("Initial", &GameStateResource::Initial, core::FieldFlags::None, "State the first tick enters")
             .Field(
                 "PausedStates",
                 &GameStateResource::PausedStates,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "States that pause the game while it is in them"
             )
-            .Field("Current", &GameStateResource::Current, core::FieldFlags::Default, "State the game is in")
-            .Field("Exited", &GameStateResource::Exited, core::FieldFlags::Default, "State left this tick")
-            .Field("Entered", &GameStateResource::Entered, core::FieldFlags::Default, "State entered this tick")
+            .Field("Current", &GameStateResource::Current, core::FieldFlags::None, "State the game is in")
+            .Field("Exited", &GameStateResource::Exited, core::FieldFlags::None, "State left this tick")
+            .Field("Entered", &GameStateResource::Entered, core::FieldFlags::None, "State entered this tick")
             .Build();
     return Descriptor;
 }
@@ -46,7 +46,7 @@ const core::TypeDescriptor& GameStateChangeRequest::DescribeType() {
             .Field(
                 "Next",
                 &GameStateChangeRequest::Next,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "State to enter: a name from GameState.States"
             )
             .Build();
@@ -62,7 +62,7 @@ const core::TypeDescriptor& DespawnOnExitComponent::DescribeType() {
             .Field(
                 "State",
                 &DespawnOnExitComponent::State,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Game state (a name from GameState.States) whose end removes the entity"
             )
             .Build();
@@ -78,13 +78,13 @@ const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
             .Field(
                 "Path",
                 &SceneLoadRequest::Path,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Scene to load (engine:// or game://); empty loads the current scene again"
             )
             .Field(
                 "NextState",
                 &SceneLoadRequest::NextState,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Game state entered on the tick after the load; empty keeps the state"
             )
             .Build();

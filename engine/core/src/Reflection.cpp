@@ -132,11 +132,21 @@ Json FieldDescriptor::BuildJsonSchema() const {
     if (Step > 0.0) {
         Schema["x_step"] = Step;
     }
-    Schema["readOnly"] = !HasFieldFlag(Flags, FieldFlags::LiveTunable);
-    Schema["x_serializable"] = HasFieldFlag(Flags, FieldFlags::Serializable);
-    Schema["x_replicated"] = HasFieldFlag(Flags, FieldFlags::Replicated);
-    Schema["x_live_tunable"] = HasFieldFlag(Flags, FieldFlags::LiveTunable);
+    Schema["readOnly"] = HasFieldFlag(Flags, FieldFlags::ReadOnly);
+    Schema["x_transient"] = HasFieldFlag(Flags, FieldFlags::Transient);
     return Schema;
+}
+
+bool FieldDescriptor::PassesFilter(FieldFilter Filter) const noexcept {
+    switch (Filter) {
+        case FieldFilter::All:
+            return true;
+        case FieldFilter::Saved:
+            return !HasFieldFlag(Flags, FieldFlags::Transient);
+        case FieldFilter::Editable:
+            return !HasFieldFlag(Flags, FieldFlags::ReadOnly);
+    }
+    return false;
 }
 
 bool FieldDescriptor::SupportsRange() const noexcept {
@@ -251,10 +261,10 @@ const FieldDescriptor* TypeDescriptor::FindField(std::string_view JsonKey) const
     return nullptr;
 }
 
-Json TypeDescriptor::ToJson(const void* Instance, FieldFlags RequiredFlag) const {
+Json TypeDescriptor::ToJson(const void* Instance, FieldFilter Filter) const {
     Json Result = Json::MakeObject();
     for (const FieldDescriptor& Field : Fields) {
-        if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field.Flags, RequiredFlag)) {
+        if (!Field.PassesFilter(Filter)) {
             continue;
         }
         Result[Field.JsonKey] = Field.ReadJson(Instance);
@@ -262,7 +272,7 @@ Json TypeDescriptor::ToJson(const void* Instance, FieldFlags RequiredFlag) const
     return Result;
 }
 
-Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson, FieldFlags RequiredFlag) const {
+Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson, FieldFilter Filter) const {
     if (Instance == nullptr) {
         return Fail(ErrorCode::Internal, std::format("{}: null target instance", Name));
     }
@@ -283,20 +293,12 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
         if (Field == nullptr) {
             return Fail(ErrorCode::InvalidData, std::format("{}: unknown field '{}'", Name, Key));
         }
-        if (RequiredFlag != FieldFlags::None && !HasFieldFlag(Field->Flags, RequiredFlag)) {
-            if (RequiredFlag == FieldFlags::LiveTunable) {
-                return Fail(
-                    ErrorCode::Refused,
-                    std::format("{}.{}: field is read-only telemetry and cannot be patched directly", Name, Key)
-                );
-            }
-            if (RequiredFlag == FieldFlags::Serializable) {
-                return Fail(
-                    ErrorCode::Refused,
-                    std::format("{}.{}: transient runtime field is not serializable", Name, Key)
-                );
-            }
-            return Fail(ErrorCode::Refused, std::format("{}.{}: field is not mutable in this context", Name, Key));
+        if (!Field->PassesFilter(Filter)) {
+            return Fail(
+                ErrorCode::Refused,
+                Filter == FieldFilter::Editable ? std::format("{}.{}: read-only runtime field", Name, Key)
+                                                : std::format("{}.{}: transient field is not saved in files", Name, Key)
+            );
         }
         Writes.push_back(
             ResolvedFieldWrite{

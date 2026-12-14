@@ -136,7 +136,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
         );
     }
     if (const core::Result<void> Valid =
-            ComponentSource.ValidateEntityComponentsJson(EntityId{}, Entity.Components, core::FieldFlags::Serializable);
+            ComponentSource.ValidateEntityComponentsJson(EntityId{}, Entity.Components, core::FieldFilter::Saved);
         !Valid) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -393,7 +393,7 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
             .Field(
                 "Path",
                 &PrefabComponent::Path,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "engine://prefabs/... or game://prefabs/....prefab.json"
             )
             .Build();
@@ -477,7 +477,7 @@ namespace {
     Created.push_back(Spawned);
     const core::Json* Components = Entry != nullptr ? Entry->Find("components") : nullptr;
     const core::Result<void> Applied = Components != nullptr
-        ? Target.ApplyEntityComponentsJson(Spawned, *Components, core::FieldFlags::Serializable)
+        ? Target.ApplyEntityComponentsJson(Spawned, *Components, core::FieldFilter::Saved)
         : core::Result<void>(core::Fail(core::ErrorCode::InvalidData, ""));
     if (!Applied) {
         return core::Fail(
@@ -624,7 +624,7 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
         }
     }
     if (const core::Result<void> Applied =
-            Target.ApplyEntityComponentsJson(Root, RootComponents, core::FieldFlags::Serializable);
+            Target.ApplyEntityComponentsJson(Root, RootComponents, core::FieldFilter::Saved);
         !Applied) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -632,7 +632,7 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
         );
     }
     if (const core::Result<void> Linked =
-            Target.ApplyEntityComponentsJson(Root, SceneReferences, core::FieldFlags::Serializable);
+            Target.ApplyEntityComponentsJson(Root, SceneReferences, core::FieldFilter::Saved);
         !Linked) {
         return core::Fail(
             core::ErrorCode::InvalidData,

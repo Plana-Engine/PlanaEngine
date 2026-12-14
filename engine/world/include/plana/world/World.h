@@ -476,7 +476,7 @@ public:
                 .Read = [](const core::Json& Fields) -> core::Result<GameResourceSetter> {
                     ResourceType Value{};
                     if (core::Result<void> Patched =
-                            ResourceType::DescribeType().PatchFromJson(&Value, Fields, core::FieldFlags::Serializable);
+                            ResourceType::DescribeType().PatchFromJson(&Value, Fields, core::FieldFilter::Saved);
                         !Patched) {
                         return core::Fail(std::move(Patched).error());
                     }
@@ -542,18 +542,16 @@ public:
     // runtime::Runtime::PatchTuning / ReplaceTuning, never from systems.
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    // The values as JSON (field keys), filtered by RequiredFlag; null for an unknown name.
+    // The values as JSON (field keys), filtered by Filter; null for an unknown name.
     [[nodiscard]] core::Json TuningToJson(
         std::string_view Name,
-        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+        core::FieldFilter Filter = core::FieldFilter::Saved
     ) const;
 
-    // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by RequiredFlag
+    // {"<ResourceName>": {fields...}} for every registered game resource, the fields filtered by Filter
     // (Inspect, fingerprints).
-    [[nodiscard]] core::Json SerializeGameResources(
-        core::FieldFlags RequiredFlag = core::FieldFlags::Inspectable
-    ) const;
-    // Reads {"<ResourceName>": {fields...}} (SerializeGameResources with FieldFlags::Serializable, a save) without
+    [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter = core::FieldFilter::All) const;
+    // Reads {"<ResourceName>": {fields...}} (SerializeGameResources with FieldFilter::Saved, a save) without
     // changing this World: every named resource must be registered and its fields valid, all or nothing. The setters
     // put the values in; a registered resource the JSON leaves out keeps the value it has then.
     [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(const core::Json& Values) const;
@@ -705,19 +703,19 @@ public:
 
     [[nodiscard]] core::Json SerializeEntity(
         EntityId Entity,
-        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+        core::FieldFilter Filter = core::FieldFilter::Saved
     ) const;
     // A dead entity or an unknown component name is NotFound, engine state (a write-owned component) Refused, a payload
     // the component rejects InvalidData.
     [[nodiscard]] core::Result<void> ValidateEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     ) const;
     [[nodiscard]] core::Result<void> ApplyEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     );
     // Whether every named component may be removed by an edit: NotFound for an unknown type, Refused for engine state
     // (a component with a write owner). RemoveEntityComponentsByName checks this first; edits that also change other
@@ -810,7 +808,7 @@ private:
                     auto* const Current = Target.template TryGetResource<TuningType>();
                     TuningType Candidate = OverDefaults ? TuningType{} : *Current;
                     if (core::Result<void> Written =
-                            TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFlags::LiveTunable);
+                            TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFilter::Editable);
                         !Written) {
                         return Written;
                     }
@@ -823,7 +821,7 @@ private:
                     if (!Edit(&Copy)) {
                         return std::nullopt;
                     }
-                    return TuningType::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable);
+                    return TuningType::DescribeType().ToJson(&Copy, core::FieldFilter::Editable);
                 },
                 .GameOwned = GameOwned,
             }

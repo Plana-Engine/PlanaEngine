@@ -43,10 +43,26 @@ const plana::core::TypeDescriptor& DescribeFlagProbe() {
     static const plana::core::TypeDescriptor Descriptor =
         plana::core::TypeBuilder<FlagProbe>("FlagProbe")
             .Field("Tunable", &FlagProbe::Tunable)
-            .Field("Telemetry", &FlagProbe::Telemetry, plana::core::FieldFlags::Serializable)
-            .Field("Transient", &FlagProbe::Transient, plana::core::FieldFlags::Inspectable)
+            .Field(
+                "Telemetry",
+                &FlagProbe::Telemetry,
+                plana::core::FieldFlags::Transient | plana::core::FieldFlags::ReadOnly
+            )
+            .Field("Transient", &FlagProbe::Transient, plana::core::FieldFlags::Transient)
             .Field("Block.Count", &FlagProbe::Block, &NestedBlock::Count)
             .Build();
+    return Descriptor;
+}
+
+struct RuntimeOnlyProbe {
+    i32 Count = 0;
+};
+
+const plana::core::TypeDescriptor& DescribeRuntimeOnlyProbe() {
+    static const plana::core::TypeDescriptor Descriptor = plana::core::TypeBuilder<RuntimeOnlyProbe>("RuntimeOnlyProbe")
+                                                              .MarkRuntimeOnly()
+                                                              .Field("Count", &RuntimeOnlyProbe::Count)
+                                                              .Build();
     return Descriptor;
 }
 
@@ -129,22 +145,20 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
     const plana::core::TypeDescriptor& Description = DescribeFlagProbe();
     FlagProbe Probe{};
     using plana::core::ErrorCode;
-    using plana::core::FieldFlags;
+    using plana::core::FieldFilter;
 
     const plana::core::Result<void> Telemetry =
-        Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFlags::LiveTunable);
+        Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFilter::Editable);
     REQUIRE_FALSE(Telemetry);
     CHECK(Telemetry.error().Code == ErrorCode::Refused);
+    CHECK(Telemetry.error().Message == "FlagProbe.telemetry: read-only runtime field");
     CHECK(
-        Telemetry.error().Message == "FlagProbe.telemetry: field is read-only telemetry and cannot be patched directly"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"transient", 3}}, FieldFilter::Saved)) ==
+        "FlagProbe.transient: transient field is not saved in files"
     );
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"transient", 3}}, FieldFlags::Serializable)) ==
-        "FlagProbe.transient: transient runtime field is not serializable"
-    );
-    CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"tunable", 3}}, FieldFlags::Replicated)) ==
-        "FlagProbe.tunable: field is not mutable in this context"
+        FailureMessage(Description.PatchFromJson(&Probe, {{"telemetry", 3}}, FieldFilter::Saved)) ==
+        "FlagProbe.telemetry: transient field is not saved in files"
     );
     CHECK(Probe.Telemetry == 0);
     CHECK(Probe.Transient == 0);
@@ -163,6 +177,27 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
     );
     REQUIRE(Description.PatchFromJson(&Probe, {{"block_count", 5}}));
     CHECK(Probe.Block.Count == 5);
+}
+
+TEST_CASE("Fields of a runtime-only type are transient and read-only", "[core][reflection]") {
+    const plana::core::TypeDescriptor& Description = DescribeRuntimeOnlyProbe();
+    using plana::core::FieldFilter;
+    using plana::core::FieldFlags;
+    REQUIRE(Description.Fields.size() == 1u);
+    CHECK(Description.Fields[0].Flags == (FieldFlags::Transient | FieldFlags::ReadOnly));
+
+    RuntimeOnlyProbe Probe{.Count = 4};
+    CHECK(Description.ToJson(&Probe, FieldFilter::All) == Json{{"count", 4}});
+    CHECK(Description.ToJson(&Probe, FieldFilter::Saved) == Json::MakeObject());
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, {{"count", 5}}, FieldFilter::Editable)) ==
+        "RuntimeOnlyProbe.count: read-only runtime field"
+    );
+    CHECK(Probe.Count == 4);
+
+    const Json Schema = Description.BuildJsonSchema();
+    CHECK(Schema["properties"]["count"]["readOnly"] == true);
+    CHECK(Schema["properties"]["count"]["x_transient"] == true);
 }
 
 TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection]") {

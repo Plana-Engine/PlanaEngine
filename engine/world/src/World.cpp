@@ -290,9 +290,9 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Values, true);
 }
 
-core::Json World::TuningToJson(std::string_view Name, core::FieldFlags RequiredFlag) const {
+core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
     const TuningSlot* const Slot = FindTuning(Name);
-    return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), RequiredFlag) : core::Json{};
+    return Slot != nullptr ? Slot->Descriptor->ToJson(Slot->Find(*this), Filter) : core::Json{};
 }
 
 core::Result<void> World::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
@@ -626,7 +626,7 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     }
 }
 
-core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag) const {
+core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) const {
     if (!IsAlive(Entity)) {
         return core::Json{};
     }
@@ -634,13 +634,12 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag
     core::Json ComponentsObject = core::Json::MakeObject();
     const auto SortedDescriptors = GetRegisteredComponents();
     for (const core::TypeDescriptor* Description : SortedDescriptors) {
-        if (Description->Name == "Name" ||
-            (Description->RuntimeOnly && core::HasFieldFlag(RequiredFlag, core::FieldFlags::Serializable))) {
+        if (Description->Name == "Name" || (Description->RuntimeOnly && Filter == core::FieldFilter::Saved)) {
             continue;
         }
         const IComponentPool* Pool = FindPoolByName(Description->Name);
         core::Json ComponentJson;
-        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, ComponentJson, RequiredFlag)) {
+        if (Pool != nullptr && Pool->SerializeEntityJson(Entity, ComponentJson, Filter)) {
             ComponentsObject[Description->Name] = std::move(ComponentJson);
         }
     }
@@ -656,7 +655,7 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFlags RequiredFlag
 core::Result<void> World::ValidateEntityComponentsJson(
     EntityId Entity,
     const core::Json& ComponentsJson,
-    core::FieldFlags RequiredFlag
+    core::FieldFilter Filter
 ) const {
     if (Entity.IsValid() && !IsAlive(Entity)) {
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
@@ -680,7 +679,7 @@ core::Result<void> World::ValidateEntityComponentsJson(
                 )
             );
         }
-        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload, RequiredFlag); !Valid) {
+        if (core::Result<void> Valid = Pool->ValidatePatchJson(Entity, ComponentPayload, Filter); !Valid) {
             return Valid;
         }
     }
@@ -690,13 +689,13 @@ core::Result<void> World::ValidateEntityComponentsJson(
 core::Result<void> World::ApplyEntityComponentsJson(
     EntityId Entity,
     const core::Json& ComponentsJson,
-    core::FieldFlags RequiredFlag
+    core::FieldFilter Filter
 ) {
     if (!IsAlive(Entity)) {
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
     // Phase 1: Validate every component payload before mutating Entity (transactional commit).
-    if (core::Result<void> Valid = ValidateEntityComponentsJson(Entity, ComponentsJson, RequiredFlag); !Valid) {
+    if (core::Result<void> Valid = ValidateEntityComponentsJson(Entity, ComponentsJson, Filter); !Valid) {
         return Valid;
     }
 
@@ -704,7 +703,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
         // Validated above: every pool exists and takes its payload.
         IComponentPool* Pool = FindPoolByName(ComponentName);
-        if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, RequiredFlag); !Patched) {
+        if (core::Result<void> Patched = Pool->PatchOrEmplaceJson(Entity, ComponentPayload, Filter); !Patched) {
             return Patched;
         }
         MatchRuntimeFollowers(PoolsByName.at(ComponentName), Entity);

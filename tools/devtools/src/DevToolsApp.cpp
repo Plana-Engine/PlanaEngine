@@ -134,11 +134,7 @@ bool DrawReflectedStructFields(const core::TypeDescriptor& TypeDescription, void
     bool AnyEdited = false;
 
     for (const core::FieldDescriptor& Field : TypeDescription.Fields) {
-        if (!core::HasFieldFlag(Field.Flags, core::FieldFlags::Inspectable)) {
-            continue;
-        }
-
-        const bool IsEditable = core::HasFieldFlag(Field.Flags, core::FieldFlags::LiveTunable);
+        const bool IsEditable = Field.PassesFilter(core::FieldFilter::Editable);
         ImGui::PushID(Field.JsonKey.c_str());
         ImGui::BeginDisabled(!IsEditable);
         const core::Json CurrentValue = Field.ReadJson(RawInstance);

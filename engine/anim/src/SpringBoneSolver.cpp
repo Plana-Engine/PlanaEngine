@@ -202,95 +202,95 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
             "SpringBoneTuningParams",
             "SpringBone secondary physics every character shares"
         );
-        Builder.Field("Enabled", &Self::Enabled, core::FieldFlags::Default, "Simulate SpringBone chains at all")
-            .Field("Substeps", &Self::Substeps, core::FieldFlags::Default, "Solver substeps per tick")
+        Builder.Field("Enabled", &Self::Enabled, core::FieldFlags::None, "Simulate SpringBone chains at all")
+            .Field("Substeps", &Self::Substeps, core::FieldFlags::None, "Solver substeps per tick")
             .Range(1.0, 8.0)
             .Field(
                 "MaxCatchUpTicks",
                 &Self::MaxCatchUpTicks,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Most skipped ticks a throttled character catches up in one step"
             )
             .Range(1.0, 8.0)
             .Field(
                 "CollisionIterations",
                 &Self::CollisionIterations,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Collider passes per substep"
             )
             .Range(0.0, 8.0)
             .Field(
                 "MaxJointsPerEntity",
                 &Self::MaxJointsPerEntity,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Most simulated joints per character; the rest only follow the animation"
             )
             .Range(0.0, 4096.0)
             .Field(
                 "ReferenceRateHz",
                 &Self::ReferenceRateHz,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Step rate the per-step joint values are authored for"
             )
             .Range(1.0, 1000.0)
-            .Field("StiffnessScale", &Self::StiffnessScale, core::FieldFlags::Default, "Scales every joint's stiffness")
+            .Field("StiffnessScale", &Self::StiffnessScale, core::FieldFlags::None, "Scales every joint's stiffness")
             .Range(0.0, 10.0)
-            .Field("GravityScale", &Self::GravityScale, core::FieldFlags::Default, "Scales every joint's gravity")
+            .Field("GravityScale", &Self::GravityScale, core::FieldFlags::None, "Scales every joint's gravity")
             .Range(-10.0, 10.0)
-            .Field("DragScale", &Self::DragScale, core::FieldFlags::Default, "Scales every joint's drag")
+            .Field("DragScale", &Self::DragScale, core::FieldFlags::None, "Scales every joint's drag")
             .Range(0.0, 10.0)
             .Field(
                 "HitRadiusScale",
                 &Self::HitRadiusScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Scales every joint's collision radius"
             )
             .Range(0.0, 10.0)
             .Field(
                 "SideShareFraction",
                 &Self::SideShareFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of the swing difference to side neighbors a linked strand closes per reference-rate step"
             )
             .Range(0.0, 1.0)
             .Field(
                 "InertiaClampSpeedMps",
                 &Self::InertiaClampSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Root motion faster than this is carried instead of turning into swing"
             )
             .Range(0.0, 1.0e4)
             .Field(
                 "InertiaClampTurnRateDegPerSec",
                 &Self::InertiaClampTurnRateDegPerSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Root turning faster than this is carried instead of turning into swing"
             )
             .Range(0.0, 1.0e5)
             .Field(
                 "TeleportResetSpeedMps",
                 &Self::TeleportResetSpeedMps,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Root motion faster than this snaps the chains back to the rest pose"
             )
             .Range(0.0, 1.0e8)
-            .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps, core::FieldFlags::Default, "Fastest a joint tail moves")
+            .Field("MaxTailSpeedMps", &Self::MaxTailSpeedMps, core::FieldFlags::None, "Fastest a joint tail moves")
             .Range(0.01, 1000.0)
             .Field(
                 "AnchorInertiaScale",
                 &Self::AnchorInertiaScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Share of a chain anchor's animated motion that turns into swing"
             )
             .Range(0.0, 1.0)
-            .Field("Wind.Direction", &Self::Wind, &Wind::Direction, core::FieldFlags::Default, "Wind direction")
-            .Field("Wind.Strength", &Self::Wind, &Wind::Strength, core::FieldFlags::Default, "Steady wind force")
+            .Field("Wind.Direction", &Self::Wind, &Wind::Direction, core::FieldFlags::None, "Wind direction")
+            .Field("Wind.Strength", &Self::Wind, &Wind::Strength, core::FieldFlags::None, "Steady wind force")
             .Range(-100.0, 100.0)
             .Field(
                 "Wind.GustStrength",
                 &Self::Wind,
                 &Wind::GustStrength,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Gust force on top of the steady wind"
             )
             .Range(0.0, 100.0)
@@ -298,7 +298,7 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
                 "Wind.GustFrequencyHz",
                 &Self::Wind,
                 &Wind::GustFrequencyHz,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Gusts per second"
             )
             .Range(0.0, 100.0)
@@ -306,7 +306,7 @@ const core::TypeDescriptor& SpringBoneTuningParams::DescribeType() {
                 "Wind.SpatialPhasePerM",
                 &Self::Wind,
                 &Wind::SpatialPhasePerM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Gust phase change per meter along the wind, so a gust travels"
             )
             .Range(0.0, 1000.0);

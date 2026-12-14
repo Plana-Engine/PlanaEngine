@@ -368,19 +368,18 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<RagdollRuntimeComponent>(
             "RagdollRuntime",
             "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"
         )
             .MarkRuntimeOnly()
-            .EnumField("State", &RagdollRuntimeComponent::State, TelemetryFlags)
-            .Field("ActiveTimerSec", &RagdollRuntimeComponent::ActiveTimerSec, TelemetryFlags)
-            .Field("SettledTimerSec", &RagdollRuntimeComponent::SettledTimerSec, TelemetryFlags)
-            .Field("RecoveryTimerSec", &RagdollRuntimeComponent::RecoveryTimerSec, TelemetryFlags)
-            .Field("MaxLimbLinearSpeedMps", &RagdollRuntimeComponent::MaxLimbLinearSpeedMps, TelemetryFlags)
-            .Field("CurrentBoundsRadiusM", &RagdollRuntimeComponent::CurrentBoundsRadiusM, TelemetryFlags)
+            .EnumField("State", &RagdollRuntimeComponent::State)
+            .Field("ActiveTimerSec", &RagdollRuntimeComponent::ActiveTimerSec)
+            .Field("SettledTimerSec", &RagdollRuntimeComponent::SettledTimerSec)
+            .Field("RecoveryTimerSec", &RagdollRuntimeComponent::RecoveryTimerSec)
+            .Field("MaxLimbLinearSpeedMps", &RagdollRuntimeComponent::MaxLimbLinearSpeedMps)
+            .Field("CurrentBoundsRadiusM", &RagdollRuntimeComponent::CurrentBoundsRadiusM)
             .Build();
     return Descriptor;
 }

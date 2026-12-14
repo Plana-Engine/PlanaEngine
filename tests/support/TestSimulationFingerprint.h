@@ -21,7 +21,7 @@
 
 namespace plana::test {
 
-// Every reflected Inspectable field of every live entity and of every game resource (persistent fields and derived
+// Every reflected field of every live entity and of every game resource (persistent fields and derived
 // telemetry such as velocities and animator state) plus each entity's evaluated model-space pose, which carries the
 // hidden animation and SpringBone state. ToCompactJsonText prints floats as shortest round-trip text, so equal strings
 // mean bit-equal values.
@@ -29,7 +29,7 @@ namespace plana::test {
     const world::World& SimWorld = Engine.GetWorld();
     core::Json Entities = core::Json::MakeArray();
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
-        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         const std::span<const core::Mat4> Pose = plana::anim::FindModelSpaceMatrices(Engine.GetWorld(), Entity);
         if (!Pose.empty()) {
             std::vector<u32> PoseBits(Pose.size() * 16u);

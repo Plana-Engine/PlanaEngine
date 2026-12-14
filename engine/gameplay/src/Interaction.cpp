@@ -22,17 +22,17 @@ const core::TypeDescriptor& InteractableComponent::DescribeType() {
             .Field(
                 "Prompt",
                 &InteractableComponent::Prompt,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Localization string-table key of the prompt shown while it is focused"
             )
             .Field(
                 "MaxDistanceM",
                 &InteractableComponent::MaxDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How close the interactor must be"
             )
             .AtLeast(0.0)
-            .Field("Enabled", &InteractableComponent::Enabled, core::FieldFlags::Default, "Off: not interactable")
+            .Field("Enabled", &InteractableComponent::Enabled, core::FieldFlags::None, "Off: not interactable")
             .Build();
     return Descriptor;
 }
@@ -43,14 +43,14 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
             .Field(
                 "ReachM",
                 &InteractorComponent::ReachM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Farthest an interactable can be from the interactor"
             )
             .AtLeast(0.0)
             .Field(
                 "ProbeRadiusM",
                 &InteractorComponent::ProbeRadiusM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Radius of the look sweep"
             )
             .AtLeast(0.0)
@@ -59,15 +59,14 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractorRuntimeComponent>(
             "InteractorRuntime",
             "The interactable the interactor focuses this tick and its prompt key (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("Focused", &InteractorRuntimeComponent::Focused, Telemetry)
-            .Field("Prompt", &InteractorRuntimeComponent::Prompt, Telemetry)
+            .Field("Focused", &InteractorRuntimeComponent::Focused)
+            .Field("Prompt", &InteractorRuntimeComponent::Prompt)
             .Build();
     return Descriptor;
 }
@@ -75,14 +74,14 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& InteractionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionMessage>("InteractionMessage", "A player used the interactable they focus")
-            .Field("Player", &InteractionMessage::Player, core::FieldFlags::Default, "Uuid of the player")
+            .Field("Player", &InteractionMessage::Player, core::FieldFlags::None, "Uuid of the player")
             .Field(
                 "Interactor",
                 &InteractionMessage::Interactor,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Uuid of the character that interacts"
             )
-            .Field("Target", &InteractionMessage::Target, core::FieldFlags::Default, "Uuid of the interactable used")
+            .Field("Target", &InteractionMessage::Target, core::FieldFlags::None, "Uuid of the interactable used")
             .Build();
     return Descriptor;
 }

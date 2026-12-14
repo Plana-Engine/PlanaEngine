@@ -109,7 +109,7 @@ struct PlayOnce {
     [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
         static const plana::core::TypeDescriptor Description =
             plana::core::TypeBuilder<PlayOnce>("PlayOnce", "Test request")
-                .Field("Value", &PlayOnce::Value, plana::core::FieldFlags::Default, "Payload")
+                .Field("Value", &PlayOnce::Value, plana::core::FieldFlags::None, "Payload")
                 .Build();
         return Description;
     }

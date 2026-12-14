@@ -153,49 +153,49 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
             .Field(
                 "RadialDeadzone",
                 &GamepadCurveParams::RadialDeadzone,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Radial analog stick inner deadzone [0..0.85]"
             )
             .Range(0.0, 0.85)
             .Field(
                 "AxialDeadzone",
                 &GamepadCurveParams::AxialDeadzone,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Per-axis cardinal snap deadzone [0..0.5]"
             )
             .Range(0.0, 0.5)
             .Field(
                 "TriggerDeadzone",
                 &GamepadCurveParams::TriggerDeadzone,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Analog L2/R2 trigger deadzone [0..0.85]"
             )
             .Range(0.0, 0.85)
             .Field(
                 "StickResponseExponent",
                 &GamepadCurveParams::StickResponseExponent,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Movement/look stick power curve exponent (1.0 = linear)"
             )
             .Range(0.25, 4.0)
             .Field(
                 "SignedAxisResponseExponent",
                 &GamepadCurveParams::SignedAxisResponseExponent,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Non-linear response curve exponent for signed 1D analog axes"
             )
             .Range(0.25, 4.0)
             .Field(
                 "GamepadLookSensitivity",
                 &GamepadCurveParams::GamepadLookSensitivity,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Right-stick camera look speed multiplier"
             )
             .Range(0.05, 20.0)
             .Field(
                 "InvertLookY",
                 &GamepadCurveParams::InvertLookY,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Invert vertical camera look axis"
             )
             .Build();
@@ -209,23 +209,23 @@ const core::TypeDescriptor& InputAxisBinding::DescribeType() {
             "InputAxisBinding",
             "A 1D axis: digital keys combined with analog channels; the largest magnitude wins"
         )
-            .Field("PositiveKeys", &Self::PositiveKeys, core::FieldFlags::Default, "Keys that add +1")
-            .Field("NegativeKeys", &Self::NegativeKeys, core::FieldFlags::Default, "Keys that add -1")
-            .Field("UseMoveAxisX", &Self::UseMoveAxisX, core::FieldFlags::Default, "Reads synthetic MoveAxis.x")
-            .Field("UseMoveAxisY", &Self::UseMoveAxisY, core::FieldFlags::Default, "Reads synthetic MoveAxis.y")
-            .Field("UseLeftTrigger", &Self::UseLeftTrigger, core::FieldFlags::Default, "Reads the left trigger")
-            .Field("UseRightTrigger", &Self::UseRightTrigger, core::FieldFlags::Default, "Reads the right trigger")
-            .Field("UseLeftStickX", &Self::UseLeftStickX, core::FieldFlags::Default, "Reads the left stick X")
-            .Field("UseLeftStickY", &Self::UseLeftStickY, core::FieldFlags::Default, "Reads the left stick Y")
+            .Field("PositiveKeys", &Self::PositiveKeys, core::FieldFlags::None, "Keys that add +1")
+            .Field("NegativeKeys", &Self::NegativeKeys, core::FieldFlags::None, "Keys that add -1")
+            .Field("UseMoveAxisX", &Self::UseMoveAxisX, core::FieldFlags::None, "Reads synthetic MoveAxis.x")
+            .Field("UseMoveAxisY", &Self::UseMoveAxisY, core::FieldFlags::None, "Reads synthetic MoveAxis.y")
+            .Field("UseLeftTrigger", &Self::UseLeftTrigger, core::FieldFlags::None, "Reads the left trigger")
+            .Field("UseRightTrigger", &Self::UseRightTrigger, core::FieldFlags::None, "Reads the right trigger")
+            .Field("UseLeftStickX", &Self::UseLeftStickX, core::FieldFlags::None, "Reads the left stick X")
+            .Field("UseLeftStickY", &Self::UseLeftStickY, core::FieldFlags::None, "Reads the left stick Y")
             .Field(
                 "UseSignedAxisCurve",
                 &Self::UseSignedAxisCurve,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Shapes stick input with the signed-axis response exponent"
             )
-            .Field("MinValue", &Self::MinValue, core::FieldFlags::Default, "Lowest axis value (0 or less)")
+            .Field("MinValue", &Self::MinValue, core::FieldFlags::None, "Lowest axis value (0 or less)")
             .AtMost(0.0)
-            .Field("MaxValue", &Self::MaxValue, core::FieldFlags::Default, "Highest axis value (0 or more)")
+            .Field("MaxValue", &Self::MaxValue, core::FieldFlags::None, "Highest axis value (0 or more)")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
@@ -250,12 +250,12 @@ const core::TypeDescriptor& InputContextBindings::DescribeType() {
             .Field(
                 "CameraLook",
                 &Self::CameraLook,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Whether this context turns the camera (mouse look and right stick)"
             )
-            .Field("Move", &Self::Move, core::FieldFlags::Default, "Move keys; null = no move vector")
-            .Field("Actions", &Self::Actions, core::FieldFlags::Default, "Keys of each named action")
-            .Field("Axes", &Self::Axes, core::FieldFlags::Default, "Each named 1D axis")
+            .Field("Move", &Self::Move, core::FieldFlags::None, "Move keys; null = no move vector")
+            .Field("Actions", &Self::Actions, core::FieldFlags::None, "Keys of each named action")
+            .Field("Axes", &Self::Axes, core::FieldFlags::None, "Each named 1D axis")
             .Build();
     return Descriptor;
 }
@@ -311,11 +311,11 @@ const core::TypeDescriptor& InputBindingsParams::DescribeType() {
             .Field(
                 "ActiveContext",
                 &Self::ActiveContext,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Context gameplay input is read in (unknown = Default)"
             )
-            .Field("Contexts", &Self::Contexts, core::FieldFlags::Default, "Every input context by name")
-            .Field("Gamepad", &Self::Gamepad, core::FieldFlags::Default, "Stick and trigger deadzones and curves")
+            .Field("Contexts", &Self::Contexts, core::FieldFlags::None, "Every input context by name")
+            .Field("Gamepad", &Self::Gamepad, core::FieldFlags::None, "Stick and trigger deadzones and curves")
             .Build();
     return Descriptor;
 }

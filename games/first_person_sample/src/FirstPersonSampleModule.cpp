@@ -220,7 +220,6 @@ void RecordProjectileHits(HitsWorld& WorldRef) {
 }  // namespace
 
 const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
-    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileLauncherComponent>(
             "ProjectileLauncher",
@@ -240,14 +239,21 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
             .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
             .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
-            .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec, TelemetryFlags)
-            .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired, TelemetryFlags)
+            .Field(
+                "CooldownRemainingSec",
+                &ProjectileLauncherComponent::CooldownRemainingSec,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
+            .Field(
+                "ShotsFired",
+                &ProjectileLauncherComponent::ShotsFired,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
             .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& ProjectileComponent::DescribeType() {
-    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileComponent>(
             "Projectile",
@@ -256,7 +262,7 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
             .Field("Launcher", &ProjectileComponent::Launcher)
             .Field("RemainingLifetimeSec", &ProjectileComponent::RemainingLifetimeSec)
             .Field("ShotNumber", &ProjectileComponent::ShotNumber)
-            .Field("FirstHit", &ProjectileComponent::FirstHit, TelemetryFlags)
+            .Field("FirstHit", &ProjectileComponent::FirstHit, core::FieldFlags::Transient | core::FieldFlags::ReadOnly)
             .Build();
     return Descriptor;
 }

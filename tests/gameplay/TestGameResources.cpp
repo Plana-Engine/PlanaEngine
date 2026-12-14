@@ -158,11 +158,7 @@ struct KeyBalanceTuning {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<KeyBalanceTuning>("KeyBalanceTuning", "Test game tuning: keys needed to win.")
-                .Field(
-                    "KeysToWin",
-                    &KeyBalanceTuning::KeysToWin,
-                    core::FieldFlags::Default | core::FieldFlags::LiveTunable
-                )
+                .Field("KeysToWin", &KeyBalanceTuning::KeysToWin)
                 .Range(1.0, 100.0)
                 .Build();
         return Descriptor;

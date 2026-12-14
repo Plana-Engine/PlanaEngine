@@ -567,9 +567,9 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     REQUIRE(Engine.StepFrames(60) == 60ULL);
     CHECK(HeroUpperBody().UpperBodyActionName.empty());
 
-    // 1d. Transient Foot IK telemetry fields must be Inspectable (visible in world_query) yet
-    // omitted from persistent Serializable scene output!
-    const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Serializable);
+    // 1d. Transient Foot IK telemetry fields must be visible in world_query yet
+    // omitted from saved scene output!
+    const core::Json SavedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::Saved);
     REQUIRE(SavedHero.Contains("components"));
     REQUIRE(SavedHero["components"].Contains("FootPlacement"));
     CHECK(SavedHero["components"]["FootPlacement"].Contains("sole_height_m"));
@@ -578,7 +578,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("weight"));
     CHECK_FALSE(SavedHero["components"]["FootPlacement"].Contains("pelvis_height_offset_m"));
 
-    const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFlags::Inspectable);
+    const core::Json InspectedHero = WorldRef.SerializeEntity(Hero, core::FieldFilter::All);
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("active"));
     CHECK(InspectedHero["components"]["FootPlacementRuntime"].Contains("left_foot_target_model"));
     CHECK_FALSE(SavedHero["components"].Contains("FootPlacementRuntime"));
@@ -973,12 +973,10 @@ TEST_CASE(
     CHECK_FALSE(Shown->LocalPoses.empty());
 
     // The runtime component is visible to inspection but never written to a scene file.
-    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Inspectable)["components"].Contains(
-        "AnimatorRuntime"
-    ));
-    CHECK_FALSE(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFlags::Serializable)["components"].Contains(
-        "AnimatorRuntime"
-    ));
+    CHECK(RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::All)["components"].Contains("AnimatorRuntime"));
+    CHECK_FALSE(
+        RebuiltWorld.SerializeEntity(RebuiltHero, core::FieldFilter::Saved)["components"].Contains("AnimatorRuntime")
+    );
 
     Rebuilt.GetAnimationEngine().ResetCaches();
 

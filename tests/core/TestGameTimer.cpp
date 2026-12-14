@@ -42,6 +42,6 @@ TEST_CASE("A GameTimer is reflected as one object; scene files keep its settings
     CHECK(Saved["duration_sec"].AsF32() == 8.0f);
     CHECK(Saved["repeating"].AsBool() == false);
     CHECK(Saved.Find("elapsed_sec") == nullptr);
-    const plana::core::Json Inspected = Type.ToJson(&Timer, plana::core::FieldFlags::Inspectable);
+    const plana::core::Json Inspected = Type.ToJson(&Timer, plana::core::FieldFilter::All);
     CHECK(Inspected["elapsed_sec"].AsF32() == 3.0f);
 }

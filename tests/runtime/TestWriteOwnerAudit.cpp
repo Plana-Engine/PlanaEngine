@@ -78,7 +78,7 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
         }
         for (const world::EntityId Entity : Pool->GetDenseEntities()) {
             plana::core::Json Fields;
-            if (Pool->SerializeEntityJson(Entity, Fields, core::FieldFlags::None)) {
+            if (Pool->SerializeEntityJson(Entity, Fields, core::FieldFilter::All)) {
                 Snapshot.emplace(std::make_pair(Descriptor->Name, Entity.Pack64()), std::move(Fields));
             }
         }

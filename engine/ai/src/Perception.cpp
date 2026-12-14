@@ -15,31 +15,31 @@ namespace plana::ai {
 const core::TypeDescriptor& PerceptionComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PerceptionComponent>("Perception", "Lets the entity see and hear")
-            .Field("SightRangeM", &PerceptionComponent::SightRangeM, core::FieldFlags::Default, "How far it sees")
+            .Field("SightRangeM", &PerceptionComponent::SightRangeM, core::FieldFlags::None, "How far it sees")
             .AtLeast(0.0)
             .Field(
                 "SightHalfAngleDeg",
                 &PerceptionComponent::SightHalfAngleDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half the width of its sight cone around its forward"
             )
             .Field(
                 "EyeHeightM",
                 &PerceptionComponent::EyeHeightM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Height of its eyes and ears above the entity's origin"
             )
             .Field(
                 "WallPassFraction",
                 &PerceptionComponent::WallPassFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How much of a noise gets through each collider in the way"
             )
             .Range(0.0, 1.0)
             .Field(
                 "HearingThresholdFraction",
                 &PerceptionComponent::HearingThresholdFraction,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "The quietest noise it notices, as a fraction of the noise's loudness at its source"
             )
             .Range(0.0, 1.0)
@@ -53,7 +53,7 @@ const core::TypeDescriptor& PerceivableComponent::DescribeType() {
             .Field(
                 "CenterHeightM",
                 &PerceivableComponent::CenterHeightM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Height above the entity's origin of the point an observer looks at"
             )
             .Build();
@@ -61,18 +61,17 @@ const core::TypeDescriptor& PerceivableComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<PerceptionRuntimeComponent>(
             "PerceptionRuntime",
             "What the entity saw and heard this tick (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("Seen", &PerceptionRuntimeComponent::Seen, Telemetry)
-            .Field("SeenPosition", &PerceptionRuntimeComponent::SeenPosition, Telemetry)
-            .Field("HeardLevelFraction", &PerceptionRuntimeComponent::HeardLevelFraction, Telemetry)
-            .Field("HeardSource", &PerceptionRuntimeComponent::HeardSource, Telemetry)
-            .Field("HeardPosition", &PerceptionRuntimeComponent::HeardPosition, Telemetry)
+            .Field("Seen", &PerceptionRuntimeComponent::Seen)
+            .Field("SeenPosition", &PerceptionRuntimeComponent::SeenPosition)
+            .Field("HeardLevelFraction", &PerceptionRuntimeComponent::HeardLevelFraction)
+            .Field("HeardSource", &PerceptionRuntimeComponent::HeardSource)
+            .Field("HeardPosition", &PerceptionRuntimeComponent::HeardPosition)
             .Build();
     return Descriptor;
 }
@@ -80,9 +79,9 @@ const core::TypeDescriptor& PerceptionRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& NoiseRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NoiseRequest>("NoiseRequest", "A noise NPCs with Perception may hear")
-            .Field("Source", &NoiseRequest::Source, core::FieldFlags::Default, "What made it; may be empty")
-            .Field("Position", &NoiseRequest::Position, core::FieldFlags::Default, "Where it was")
-            .Field("RangeM", &NoiseRequest::RangeM, core::FieldFlags::Default, "How far away it can be heard")
+            .Field("Source", &NoiseRequest::Source, core::FieldFlags::None, "What made it; may be empty")
+            .Field("Position", &NoiseRequest::Position, core::FieldFlags::None, "Where it was")
+            .Field("RangeM", &NoiseRequest::RangeM, core::FieldFlags::None, "How far away it can be heard")
             .AtLeast(0.0)
             .Build();
     return Descriptor;

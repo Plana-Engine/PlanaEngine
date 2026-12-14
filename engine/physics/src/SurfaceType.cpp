@@ -48,7 +48,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Default.Friction",
             &Self::Default,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Default: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -56,7 +56,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Default.Restitution",
             &Self::Default,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Default: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -64,7 +64,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Default.TractionScale",
             &Self::Default,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Default: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -72,7 +72,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Asphalt.Friction",
             &Self::Asphalt,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Asphalt: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -80,7 +80,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Asphalt.Restitution",
             &Self::Asphalt,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Asphalt: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -88,7 +88,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Asphalt.TractionScale",
             &Self::Asphalt,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Asphalt: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -96,7 +96,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Concrete.Friction",
             &Self::Concrete,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Concrete: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -104,7 +104,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Concrete.Restitution",
             &Self::Concrete,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Concrete: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -112,7 +112,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Concrete.TractionScale",
             &Self::Concrete,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Concrete: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -120,7 +120,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Dirt.Friction",
             &Self::Dirt,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Dirt: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -128,7 +128,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Dirt.Restitution",
             &Self::Dirt,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Dirt: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -136,7 +136,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Dirt.TractionScale",
             &Self::Dirt,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Dirt: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -144,7 +144,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Grass.Friction",
             &Self::Grass,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Grass: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -152,7 +152,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Grass.Restitution",
             &Self::Grass,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Grass: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -160,7 +160,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Grass.TractionScale",
             &Self::Grass,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Grass: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -168,7 +168,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Gravel.Friction",
             &Self::Gravel,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Gravel: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -176,7 +176,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Gravel.Restitution",
             &Self::Gravel,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Gravel: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -184,7 +184,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Gravel.TractionScale",
             &Self::Gravel,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Gravel: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -192,7 +192,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Sand.Friction",
             &Self::Sand,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Sand: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -200,7 +200,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Sand.Restitution",
             &Self::Sand,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Sand: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -208,7 +208,7 @@ void AddFirstSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Buil
             "Sand.TractionScale",
             &Self::Sand,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Sand: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01);
@@ -222,7 +222,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Metal.Friction",
             &Self::Metal,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Metal: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -230,7 +230,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Metal.Restitution",
             &Self::Metal,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Metal: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -238,7 +238,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Metal.TractionScale",
             &Self::Metal,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Metal: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -246,7 +246,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Wood.Friction",
             &Self::Wood,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Wood: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -254,7 +254,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Wood.Restitution",
             &Self::Wood,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Wood: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -262,7 +262,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Wood.TractionScale",
             &Self::Wood,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Wood: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -270,7 +270,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Glass.Friction",
             &Self::Glass,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Glass: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -278,7 +278,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Glass.Restitution",
             &Self::Glass,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Glass: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -286,7 +286,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Glass.TractionScale",
             &Self::Glass,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Glass: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -294,7 +294,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Water.Friction",
             &Self::Water,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Water: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -302,7 +302,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Water.Restitution",
             &Self::Water,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Water: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -310,7 +310,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Water.TractionScale",
             &Self::Water,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Water: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -318,7 +318,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Ice.Friction",
             &Self::Ice,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Ice: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -326,7 +326,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Ice.Restitution",
             &Self::Ice,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Ice: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -334,7 +334,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Ice.TractionScale",
             &Self::Ice,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Ice: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -342,7 +342,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Rubber.Friction",
             &Self::Rubber,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Rubber: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -350,7 +350,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Rubber.Restitution",
             &Self::Rubber,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Rubber: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -358,7 +358,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Rubber.TractionScale",
             &Self::Rubber,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Rubber: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01)
@@ -366,7 +366,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Character.Friction",
             &Self::Character,
             &SurfaceMaterialParams::Friction,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Character: Coulomb friction coefficient"
         )
         .AtLeast(0.0)
@@ -374,7 +374,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Character.Restitution",
             &Self::Character,
             &SurfaceMaterialParams::Restitution,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Character: elastic bounce [0..1]"
         )
         .Range(0.0, 1.0)
@@ -382,7 +382,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
             "Character.TractionScale",
             &Self::Character,
             &SurfaceMaterialParams::TractionScale,
-            core::FieldFlags::Default,
+            core::FieldFlags::None,
             "Character: scales a character's ground acceleration and deceleration"
         )
         .AtLeast(0.01);

@@ -10,7 +10,7 @@ namespace plana::world {
 
 namespace {
 
-// The entity's scene entry as SceneSerializer writes it (Serializable fields, runtime-only components left out; an
+// The entity's scene entry as SceneSerializer writes it (saved fields, runtime-only components left out; an
 // instance root keeps only what SceneSerializer::SceneComponentsOf keeps).
 [[nodiscard]] core::Json MakeEntry(const World& SourceWorld, EntityId Entity) {
     const core::Json Full = SourceWorld.SerializeEntity(Entity);
@@ -55,13 +55,13 @@ void SceneEditSet::RecordFields(
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
-    // Every Serializable component, an instance root's prefab components too: saving moves those to the prefab file.
+    // Every saved component, an instance root's prefab components too: saving moves those to the prefab file.
     const core::Json Full = SourceWorld.SerializeEntity(Entity);
     const std::string ComponentName(Component);
     const core::Json* Components = Full.Find("components");
     const core::Json* WholePointer = Components != nullptr ? Components->Find(ComponentName) : nullptr;
     if (WholePointer == nullptr) {
-        return;  // Runtime-only component or no Serializable field: nothing a scene file stores.
+        return;  // Runtime-only component or no saved field: nothing a scene file stores.
     }
     core::Json Whole = *WholePointer;
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Whole);

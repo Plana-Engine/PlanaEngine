@@ -19,7 +19,7 @@
 | 구조 변경 | 즉시 | `FMassCommandBuffer`로 지연 후 일괄 반영 | 지연 명령 버퍼(`FlushCommands`, EntityId 순서로 결정적 반영) |
 | 반응 훅 | `BeginPlay`/`EndPlay`, 델리게이트 | Observer Processor(Fragment/Tag 추가·제거 시 일괄 실행) | 풀별 `OnConstruct`/`OnRemove`, 엔티티 생성/파괴 구독(즉시 콜백) |
 | 저작 | 에디터 배치, Blueprint, Details 패널 | Entity Config 에셋의 Trait 묶음, Spawner | 에이전트(MCP)가 `.scene.json` 편집, DevTools 미세 조정 |
-| 저장 | UPROPERTY 태그 직렬화, CDO/아키타입 대비 차이만 저장, OFPA | 기본 씬 저장 경로 없음(런타임 스폰 중심) | 필드 플래그(`Serializable` 등) 기반 JSON, 트랜잭션 패치, 필드 단위 Patch-Back |
+| 저장 | UPROPERTY 태그 직렬화, CDO/아키타입 대비 차이만 저장, OFPA | 기본 씬 저장 경로 없음(런타임 스폰 중심) | 필드 플래그(`Transient` 등) 기반 JSON, 트랜잭션 패치, 필드 단위 Patch-Back |
 
 ## 2. 영역별 비교
 

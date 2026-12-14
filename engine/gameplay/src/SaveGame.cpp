@@ -91,7 +91,7 @@ constexpr usize MaxSlotNameLength = 64;
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: Uuid {} is saved twice", Path, UuidText));
         }
         if (core::Result<void> Applied =
-                Staging.ApplyEntityComponentsJson(Staged, Entry.Components, core::FieldFlags::Serializable);
+                Staging.ApplyEntityComponentsJson(Staged, Entry.Components, core::FieldFilter::Saved);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, Applied.error().Message));
         }
@@ -152,7 +152,7 @@ const core::TypeDescriptor& SaveGameRequest::DescribeType() {
             .Field(
                 "Slot",
                 &SaveGameRequest::Slot,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json"
             )
             .Build();
@@ -165,7 +165,7 @@ const core::TypeDescriptor& LoadGameRequest::DescribeType() {
             .Field(
                 "Slot",
                 &LoadGameRequest::Slot,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Save slot name (a-z, 0-9, '_', '-'): the file saves://<slot>.save.json"
             )
             .Build();
@@ -194,7 +194,7 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
     core::Json Root{
         {"schema_version", GetSaveSchemaVersion()},
         {"scene", std::string(Scene)},
-        {"game_resources", Source.SerializeGameResources(core::FieldFlags::Serializable)},
+        {"game_resources", Source.SerializeGameResources(core::FieldFilter::Saved)},
     };
     if (const auto* const State = Source.TryGetResource<GameStateResource>();
         State != nullptr && !State->Current.IsEmpty()) {

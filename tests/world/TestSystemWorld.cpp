@@ -36,7 +36,7 @@ struct NudgeRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Description =
             core::TypeBuilder<NudgeRequest>("NudgeRequest", "Test request")
-                .Field("Amount", &NudgeRequest::Amount, core::FieldFlags::Default, "Payload")
+                .Field("Amount", &NudgeRequest::Amount, core::FieldFlags::None, "Payload")
                 .Build();
         return Description;
     }

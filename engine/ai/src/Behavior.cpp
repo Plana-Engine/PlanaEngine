@@ -86,19 +86,18 @@ void BehaviorFormat::Inspect(const Document& Behavior, core::Json& Out) {
 const core::TypeDescriptor& BehaviorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorComponent>("Behavior", "Moves the entity through the states of a behavior file")
-            .Field("Behavior", &BehaviorComponent::Behavior, core::FieldFlags::Default, "The .behavior.json file")
+            .Field("Behavior", &BehaviorComponent::Behavior, core::FieldFlags::None, "The .behavior.json file")
             .Build();
     return Descriptor;
 }
 
 const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorRuntimeComponent>("BehaviorRuntime", "The entity's behavior state (runtime only)")
             .MarkRuntimeOnly()
-            .Field("State", &BehaviorRuntimeComponent::State, Telemetry)
-            .Field("StateTicks", &BehaviorRuntimeComponent::StateTicks, Telemetry)
-            .Field("SinceSeenTicks", &BehaviorRuntimeComponent::SinceSeenTicks, Telemetry)
+            .Field("State", &BehaviorRuntimeComponent::State)
+            .Field("StateTicks", &BehaviorRuntimeComponent::StateTicks)
+            .Field("SinceSeenTicks", &BehaviorRuntimeComponent::SinceSeenTicks)
             .Build();
     return Descriptor;
 }
@@ -106,8 +105,8 @@ const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& BehaviorEventRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorEventRequest>("BehaviorEventRequest", "An event for an entity's behavior")
-            .Field("Agent", &BehaviorEventRequest::Agent, core::FieldFlags::Default, "Uuid of the Behavior entity")
-            .Field("Event", &BehaviorEventRequest::Event, core::FieldFlags::Default, "The event's name")
+            .Field("Agent", &BehaviorEventRequest::Agent, core::FieldFlags::None, "Uuid of the Behavior entity")
+            .Field("Event", &BehaviorEventRequest::Event, core::FieldFlags::None, "The event's name")
             .Build();
     return Descriptor;
 }

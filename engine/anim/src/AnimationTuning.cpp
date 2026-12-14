@@ -10,20 +10,20 @@ const core::TypeDescriptor& AnimationTuningParams::DescribeType() {
             .Field(
                 "EnableLodThrottling",
                 &Self::EnableLodThrottling,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Throttle distant non-player character skeletal evaluation rates"
             )
             .Field(
                 "LodHalfRateDistanceM",
                 &Self::LodHalfRateDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Viewer distance in meters where crowd animation steps at 1/2 rate"
             )
             .AtLeast(1.0)
             .Field(
                 "LodQuarterRateDistanceM",
                 &Self::LodQuarterRateDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Viewer distance in meters where crowd animation steps at 1/4 rate"
             );
         return Builder.Build();

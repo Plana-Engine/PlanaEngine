@@ -499,7 +499,7 @@ core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceE
         }
         if (const core::Json* const Components = Item.Find("components")) {
             if (core::Result<void> Applied =
-                    Target.ApplyEntityComponentsJson(Entity, *Components, core::FieldFlags::Serializable);
+                    Target.ApplyEntityComponentsJson(Entity, *Components, core::FieldFilter::Saved);
                 !Applied) {
                 return core::Fail(Applied.error().WithContext(std::format("instance entity {}", UuidText)));
             }

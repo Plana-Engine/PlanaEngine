@@ -71,66 +71,66 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .EnumField(
                 "ToneMapper",
                 &Self::ToneMapper,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)"
             )
             .EnumField(
                 "AntiAliasing",
                 &Self::AntiAliasing,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Post-process anti-aliasing mode (None, Fxaa, Taa)"
             )
             .Field(
                 "AutoExposureEnabled",
                 &Self::AutoExposureEnabled,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Enable GPU luminance histogram auto-exposure"
             )
             .Field(
                 "ExposureAdaptationSpeed",
                 &Self::ExposureAdaptationSpeed,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Temporal auto-exposure adaptation rate"
             )
             .AtLeast(0.1)
             .Field(
                 "GpuCullingEnabled",
                 &Self::GpuCullingEnabled,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Enable GPU compute frustum culling before indirect draw"
             )
             .Field(
                 "OcclusionCullingEnabled",
                 &Self::OcclusionCullingEnabled,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
             .Field(
                 "SunShadowMapResolution",
                 &Self::SunShadowMapResolution,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Sun cascaded shadow map size in texels per cascade (512..8192)"
             )
             .Range(512.0, 8192.0)
             .Field(
                 "LocalShadowMaxLights",
                 &Self::LocalShadowMaxLights,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Most CastShadows spot or point lights that get shadow atlas tiles per frame (0..8)"
             )
             .Range(0.0, 8.0)
             .Field(
                 "LocalShadowAtlasResolution",
                 &Self::LocalShadowAtlasResolution,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Square local light shadow atlas size in texels (512..8192)"
             )
             .Range(512.0, 8192.0)
             .EnumField(
                 "ScreenReflectionQuality",
                 &Self::ScreenReflectionQuality,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Screen-space reflections of Lit PBR surfaces: Off, Low (half resolution, 16 steps), Medium (half "
                 "resolution, 32 steps), High (full resolution, 48 steps). Runs only with anti_aliasing Taa; where a "
                 "ray misses, reflection probes and the sky IBL stay"
@@ -138,62 +138,62 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field(
                 "MaxDecals",
                 &Self::MaxDecals,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Decals drawn per frame, the nearest to the camera first (0..4096)"
             )
             .Range(0.0, 4096.0)
             .Field(
                 "MeshLodDistanceScale",
                 &Self::MeshLodDistanceScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)"
             )
             .Range(0.1, 10.0)
             .Field(
                 "ForceMeshLod",
                 &Self::ForceMeshLod,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Force mesh LOD level [0..3], or -1 for automatic distance selection"
             )
             .Field(
                 "ScreenReflectionMaxRoughness",
                 &Self::ScreenReflectionMaxRoughness,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out)"
             )
             .Range(0.0, 1.0)
             .Field(
                 "ScreenReflectionMaxDistanceM",
                 &Self::ScreenReflectionMaxDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Longest screen-space reflection ray in meters"
             )
             .Range(0.5, 500.0)
             .Field(
                 "ScreenReflectionThicknessM",
                 &Self::ScreenReflectionThicknessM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Assumed thickness of surfaces a reflection ray passes behind, in meters at 1 m view depth"
             )
             .Range(0.01, 2.0)
             .Field(
                 "GiEnabled",
                 &Self::GiEnabled,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes "
                 "only)"
             )
             .Field(
                 "GiProbesPerFrame",
                 &Self::GiProbesPerFrame,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "GI probes re-traced per frame over every volume; more probes than this update less often"
             )
             .Range(64.0, 16384.0)
             .EnumField(
                 "VisualizationMode",
                 &Self::VisualizationMode,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
                 "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal "
                 "maps. "
@@ -399,14 +399,14 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Field(
                 "AutoExposureMinCompensationEv",
                 &Self::AutoExposureMinCompensationEv,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
             )
             .Range(-16.0, 0.0)
             .Field(
                 "AutoExposureMaxCompensationEv",
                 &Self::AutoExposureMaxCompensationEv,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest; near 0 keeps "
                 "dark rooms dark)"
             )
@@ -559,7 +559,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .EnumField(
                 "BeamMethod",
                 &Self::BeamMethod,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How beams are drawn: Analytic (default) or Raymarch (quality reference)"
             )
             .Build();

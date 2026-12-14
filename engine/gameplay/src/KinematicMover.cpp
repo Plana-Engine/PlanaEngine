@@ -23,7 +23,7 @@ const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
             .Field(
                 "MoveDurationSec",
                 &KinematicMoverComponent::MoveDurationSec,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How long one move takes, whatever its length"
             )
             .AtLeast(0.0f)
@@ -32,22 +32,21 @@ const core::TypeDescriptor& KinematicMoverComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& KinematicMoverRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<KinematicMoverRuntimeComponent>(
             "KinematicMoverRuntime",
             "Where a kinematic mover rests and the move under way (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("RestPosition", &KinematicMoverRuntimeComponent::RestPosition, Telemetry)
-            .Field("RestRotation", &KinematicMoverRuntimeComponent::RestRotation, Telemetry)
-            .Field("FromPosition", &KinematicMoverRuntimeComponent::FromPosition, Telemetry)
-            .Field("FromRotation", &KinematicMoverRuntimeComponent::FromRotation, Telemetry)
-            .Field("ToPosition", &KinematicMoverRuntimeComponent::ToPosition, Telemetry)
-            .Field("ToRotation", &KinematicMoverRuntimeComponent::ToRotation, Telemetry)
-            .Field("MoveProgressFraction", &KinematicMoverRuntimeComponent::MoveProgressFraction, Telemetry)
-            .Field("Moving", &KinematicMoverRuntimeComponent::Moving, Telemetry)
-            .Field("HasRest", &KinematicMoverRuntimeComponent::HasRest, Telemetry)
+            .Field("RestPosition", &KinematicMoverRuntimeComponent::RestPosition)
+            .Field("RestRotation", &KinematicMoverRuntimeComponent::RestRotation)
+            .Field("FromPosition", &KinematicMoverRuntimeComponent::FromPosition)
+            .Field("FromRotation", &KinematicMoverRuntimeComponent::FromRotation)
+            .Field("ToPosition", &KinematicMoverRuntimeComponent::ToPosition)
+            .Field("ToRotation", &KinematicMoverRuntimeComponent::ToRotation)
+            .Field("MoveProgressFraction", &KinematicMoverRuntimeComponent::MoveProgressFraction)
+            .Field("Moving", &KinematicMoverRuntimeComponent::Moving)
+            .Field("HasRest", &KinematicMoverRuntimeComponent::HasRest)
             .Build();
     return Descriptor;
 }
@@ -58,17 +57,17 @@ const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
             "MoverMoveRequest",
             "Moves a kinematic mover to an offset from its rest pose"
         )
-            .Field("Mover", &MoverMoveRequest::Mover, core::FieldFlags::Default, "Uuid of the KinematicMover entity")
+            .Field("Mover", &MoverMoveRequest::Mover, core::FieldFlags::None, "Uuid of the KinematicMover entity")
             .Field(
                 "OffsetM",
                 &MoverMoveRequest::OffsetM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Shift from the rest position, in the parent's axes"
             )
             .Field(
                 "RotationOffset",
                 &MoverMoveRequest::RotationOffset,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Turn from the rest rotation, in the mover's own axes about its origin"
             )
             .Build();
@@ -78,7 +77,7 @@ const core::TypeDescriptor& MoverMoveRequest::DescribeType() {
 const core::TypeDescriptor& MoverReachedMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MoverReachedMessage>("MoverReachedMessage", "A kinematic mover reached the end of its move")
-            .Field("Mover", &MoverReachedMessage::Mover, core::FieldFlags::Default, "Uuid of the mover that arrived")
+            .Field("Mover", &MoverReachedMessage::Mover, core::FieldFlags::None, "Uuid of the mover that arrived")
             .Build();
     return Descriptor;
 }

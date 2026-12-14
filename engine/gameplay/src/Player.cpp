@@ -17,14 +17,14 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
             .Field(
                 "Slot",
                 &PlayerComponent::Slot,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Input slot: 0 = this machine's keyboard, mouse and pad; others from Runtime::SubmitPlayerInput"
             )
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
             .Field(
                 "Controlled",
                 &PlayerComponent::Controlled,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Uuid of the entity this player steers now; unset = none"
             )
             .Build();
