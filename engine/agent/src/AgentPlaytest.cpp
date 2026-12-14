@@ -37,7 +37,6 @@ enum class PlaytestAction : u8 {
     Step,  // Hold Input (and Press) for DurationSec.
     MoveTo,  // Turn the view toward Position (or Entity) and hold Input until the character is within WithinM.
     LookAt,  // Turn the view to look at Position (or Entity).
-    Use,  // Look at AimAt (or Entity), check the interactor focuses Entity, press Action, wait AfterSec.
     WaitUntil,  // Hold Input until Check is true.
     Check,  // Fail unless Check is true now.
     Call,  // Run one agent tool (Tool, Params): a request, a tuning patch, a capture.
@@ -71,11 +70,8 @@ struct PlaytestStep {
     std::vector<std::string> Press;
     std::optional<core::Vec3> Position;
     std::string Entity;
-    std::optional<core::Vec3> AimAt;
     f32 WithinM = 0.3f;
     f64 MaxSec = 30.0;
-    std::string Action = "interact";
-    f64 AfterSec = 1.0;
     PlaytestCheck Condition;  // WaitUntil and Check.
     std::string Tool;
     core::Json Params = core::Json::MakeObject();
@@ -157,14 +153,11 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
         }
         Reader.Read("press", Out.Press);
     };
-    const auto ReadTarget = [&Reader, &Out](bool EntityRequired) {
+    const auto ReadTarget = [&Reader, &Out] {
         Reader.Read("position", Out.Position);
         Reader.Read("entity", Out.Entity);
-        if (EntityRequired ? Out.Entity.empty() : (Out.Position.has_value() == !Out.Entity.empty())) {
-            Reader.Fail(
-                EntityRequired ? "entity" : "position",
-                EntityRequired ? "is required" : "give either position [x, y, z] or entity (a Name)"
-            );
+        if (Out.Position.has_value() == !Out.Entity.empty()) {
+            Reader.Fail("position", "give either position [x, y, z] or entity (a Name)");
         }
     };
     switch (Out.Do) {
@@ -173,19 +166,13 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
             ReadInput();
             break;
         case PlaytestAction::MoveTo:
-            ReadTarget(false);
+            ReadTarget();
             ReadInput();
             Reader.Read("within_m", Out.WithinM);
             Reader.Read("max_sec", Out.MaxSec);
             break;
         case PlaytestAction::LookAt:
-            ReadTarget(false);
-            break;
-        case PlaytestAction::Use:
-            ReadTarget(true);
-            Reader.Read("aim_at", Out.AimAt);
-            Reader.Read("action", Out.Action);
-            Reader.Read("after_sec", Out.AfterSec);
+            ReadTarget();
             break;
         case PlaytestAction::WaitUntil:
         case PlaytestAction::Check:
@@ -210,7 +197,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
             }
             break;
     }
-    if (Out.DurationSec < 0.0 || Out.MaxSec <= 0.0 || Out.AfterSec < 0.0 || Out.WithinM <= 0.0f) {
+    if (Out.DurationSec < 0.0 || Out.MaxSec <= 0.0 || Out.WithinM <= 0.0f) {
         Reader.Fail("duration_sec", "times and distances must be positive");
     }
 }
@@ -407,10 +394,6 @@ private:
         return {};
     }
 
-    [[nodiscard]] core::Result<void> Hold(u64 Frames, const core::Json& Input) {
-        return Advance(Frames, Input, Input);
-    }
-
     // The first frame of each interval a step holds its input: Input with the step's Press actions added.
     [[nodiscard]] static core::Json PressFrame(const PlaytestStep& Step) {
         core::Json Frame = Step.Input;
@@ -420,29 +403,14 @@ private:
         return Frame;
     }
 
-    // Holds the step's input for Frames frames, pressing its Press actions again every interval and checking fail_if
-    // after each interval.
-    [[nodiscard]] core::Result<void> HoldStep(const PlaytestStep& Step, u64 Frames) {
-        const u64 Interval = FramesFor(ResteerIntervalSec);
-        for (u64 Spent = 0; Spent < Frames; Spent += Interval) {
-            if (core::Result<void> Held = Advance(std::min(Interval, Frames - Spent), PressFrame(Step), Step.Input);
-                !Held) {
-                return Held;
-            }
-            if (core::Result<void> Alive = CheckFailIf(); !Alive) {
-                return Alive;
-            }
-        }
-        return {};
-    }
-
-    // Holds the step's input in intervals of at most ResteerIntervalSec for at most MaxSec, checking fail_if after each
-    // interval. Before each interval, and once more after the last frame MaxSec allows, Probe(InOutFirstFrame) says
-    // whether the step is done; it may add to the interval's first frame (PressFrame(Step)). True = done in time.
+    // Holds the step's input in intervals of at most ResteerIntervalSec for at most LimitSec, pressing its Press
+    // actions again and checking fail_if after each interval. Before each interval, and once more after the last frame
+    // LimitSec allows, Probe(InOutFirstFrame) says whether the step is done; it may add to the interval's first frame
+    // (PressFrame(Step)). True = done in time.
     template <typename ProbeFunction>
-    [[nodiscard]] core::Result<bool> HoldUntil(const PlaytestStep& Step, ProbeFunction&& Probe) {
+    [[nodiscard]] core::Result<bool> HoldUntil(const PlaytestStep& Step, f64 LimitSec, ProbeFunction&& Probe) {
         const u64 Interval = FramesFor(ResteerIntervalSec);
-        const u64 Limit = FramesFor(Step.MaxSec);
+        const u64 Limit = FramesFor(LimitSec);
         for (u64 Spent = 0;;) {
             core::Json FirstFrame = PressFrame(Step);
             core::Result<bool> Done = Probe(FirstFrame);
@@ -612,10 +580,7 @@ private:
     }
 
     // The point a step aims at: its Position, or its Entity's GlobalTransform position.
-    [[nodiscard]] core::Result<core::Vec3> ResolveTarget(const PlaytestStep& Step, bool PreferAim) {
-        if (PreferAim && Step.AimAt.has_value()) {
-            return *Step.AimAt;
-        }
+    [[nodiscard]] core::Result<core::Vec3> ResolveTarget(const PlaytestStep& Step) {
         if (Step.Position.has_value()) {
             return *Step.Position;
         }
@@ -662,18 +627,19 @@ private:
     [[nodiscard]] core::Result<void> MoveTo(const PlaytestStep& Step) {
         f32 LastDistanceM = 0.0f;
         core::Vec3 LastFeet{0.0f};
-        const core::Result<bool> Arrived = HoldUntil(Step, [&](core::Json& InOutFirstFrame) -> core::Result<bool> {
-            core::Result<core::Vec3> Target = ResolveTarget(Step, false);
-            core::Result<PlayerView> View = ReadPlayerView();
-            if (!Target || !View) {
-                return core::Fail(!Target ? std::move(Target).error() : std::move(View).error());
-            }
-            const core::Vec3 Toward{Target->x - View->Feet.x, 0.0f, Target->z - View->Feet.z};
-            LastDistanceM = glm::length(Toward);
-            LastFeet = View->Feet;
-            InOutFirstFrame["look_delta"] = LookToward(*View, Toward, true);
-            return LastDistanceM <= Step.WithinM;
-        });
+        const core::Result<bool> Arrived =
+            HoldUntil(Step, Step.MaxSec, [&](core::Json& InOutFirstFrame) -> core::Result<bool> {
+                core::Result<core::Vec3> Target = ResolveTarget(Step);
+                core::Result<PlayerView> View = ReadPlayerView();
+                if (!Target || !View) {
+                    return core::Fail(!Target ? std::move(Target).error() : std::move(View).error());
+                }
+                const core::Vec3 Toward{Target->x - View->Feet.x, 0.0f, Target->z - View->Feet.z};
+                LastDistanceM = glm::length(Toward);
+                LastFeet = View->Feet;
+                InOutFirstFrame["look_delta"] = LookToward(*View, Toward, true);
+                return LastDistanceM <= Step.WithinM;
+            });
         if (!Arrived) {
             return core::Fail(Arrived.error());
         }
@@ -694,49 +660,9 @@ private:
         );
     }
 
-    [[nodiscard]] core::Result<void> Use(const PlaytestStep& Step) {
-        core::Result<core::Vec3> Point = ResolveTarget(Step, true);
-        if (!Point) {
-            return core::Fail(std::move(Point).error());
-        }
-        if (core::Result<void> Looked = Look(*Point); !Looked) {
-            return Looked;
-        }
-        // One more frame, so the interactor's look probe sees the new view.
-        if (core::Result<void> Settled = Hold(1u, core::Json::MakeObject()); !Settled) {
-            return Settled;
-        }
-        core::Result<PlayerView> View = ReadPlayerView();
-        core::Result<core::Json> Wanted = QueryOne({{"name", Step.Entity}}, Step.Entity);
-        if (!View || !Wanted) {
-            return core::Fail(!View ? std::move(View).error() : std::move(Wanted).error());
-        }
-        core::Result<core::Json> Character = QueryOne({{"uuid", View->CharacterUuid}}, "the player's character");
-        if (!Character) {
-            return core::Fail(std::move(Character).error());
-        }
-        const std::string Focused = (*Character)["components"]["InteractorRuntime"].StringOr("focused");
-        if (Focused != Wanted->StringOr("uuid")) {
-            return core::Fail(
-                core::ErrorCode::Refused,
-                std::format(
-                    "the interactor focuses '{}', not '{}'",
-                    Focused.empty() ? std::string("nothing") : Focused,
-                    Step.Entity
-                )
-            );
-        }
-        if (core::Result<void> Pressed =
-                Advance(1u, {{"actions", core::Json::MakeArray({Step.Action})}}, core::Json::MakeObject());
-            !Pressed) {
-            return Pressed;
-        }
-        return Step.AfterSec > 0.0 ? Hold(FramesFor(Step.AfterSec), core::Json::MakeObject()) : core::Result<void>{};
-    }
-
     [[nodiscard]] core::Result<void> WaitUntil(const PlaytestStep& Step) {
         core::Json Actual;
-        const core::Result<bool> Met = HoldUntil(Step, [&](core::Json&) {
+        const core::Result<bool> Met = HoldUntil(Step, Step.MaxSec, [&](core::Json&) {
             return Evaluate(Step.Condition, Actual);
         });
         if (!Met) {
@@ -759,16 +685,18 @@ private:
 
     [[nodiscard]] core::Result<void> RunStep(const PlaytestStep& Step) {
         switch (Step.Do) {
-            case PlaytestAction::Step:
-                return HoldStep(Step, FramesFor(Step.DurationSec));
+            case PlaytestAction::Step: {
+                const core::Result<bool> Held = HoldUntil(Step, Step.DurationSec, [](core::Json&) {
+                    return core::Result<bool>(false);
+                });
+                return Held ? core::Result<void>{} : core::Fail(Held.error());
+            }
             case PlaytestAction::MoveTo:
                 return MoveTo(Step);
             case PlaytestAction::LookAt: {
-                core::Result<core::Vec3> Point = ResolveTarget(Step, false);
+                core::Result<core::Vec3> Point = ResolveTarget(Step);
                 return Point ? Look(*Point) : core::Fail(std::move(Point).error());
             }
-            case PlaytestAction::Use:
-                return Use(Step);
             case PlaytestAction::WaitUntil:
                 return WaitUntil(Step);
             case PlaytestAction::Check: {

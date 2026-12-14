@@ -239,7 +239,7 @@ TEST_CASE("playtest_run: a malformed scenario is refused before anything runs", 
     CHECK(Session.Engine.GetStats().FramesExecuted == TickBefore);
 }
 
-TEST_CASE("playtest_run: Use presses interact only on the entity the player looks at", "[agent][playtest]") {
+TEST_CASE("playtest_run: LookAt then interact opens only the entity the player looks at", "[agent][playtest]") {
     using namespace plana;
     using core::Json;
     games::horror_sample::HorrorSampleModule Module;
@@ -271,10 +271,17 @@ TEST_CASE("playtest_run: Use presses interact only on the entity the player look
          {"position", Json::MakeArray({0.0, 0.0, 7.5})},
          {"input", {{"keys", Json::MakeArray({"KeyW", "LeftShift"})}}}},
     });
+    // Look at Point, then press interact once (a held action is one press) and let it play out.
+    const auto LookAndInteract = [](Json& Steps, const Json& Point) {
+        Steps.PushBack({{"do", "LookAt"}, {"position", Point}});
+        Steps.PushBack(
+            {{"do", "Step"}, {"duration_sec", 1.0}, {"input", {{"actions", Json::MakeArray({"interact"})}}}}
+        );
+    };
 
     SECTION("the door the player aims at opens") {
         Json Steps = Start;
-        Steps.PushBack({{"do", "Use"}, {"entity", "LobbyDoor"}, {"aim_at", Json::MakeArray({0.0, 1.2, 6.0})}});
+        LookAndInteract(Steps, Json::MakeArray({0.0, 1.2, 6.0}));
         Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
         Steps.PushBack({{"do", "LookAt"}, {"entity", "LobbyDoor"}});
         Steps.PushBack({{"do", "Call"}, {"tool", "engine_state"}, {"params", {{"subsystem", "game"}}}});
@@ -302,9 +309,10 @@ TEST_CASE("playtest_run: Use presses interact only on the entity the player look
         CHECK(Response["result"]["passed"] == true);
     }
 
-    SECTION("aiming away from the door refuses the press and says what the player focuses") {
+    SECTION("interacting while looking away leaves the door shut") {
         Json Steps = Start;
-        Steps.PushBack({{"do", "Use"}, {"entity", "LobbyDoor"}, {"aim_at", Json::MakeArray({0.0, 3.0, 20.0})}});
+        LookAndInteract(Steps, Json::MakeArray({0.0, 3.0, 20.0}));
+        Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
         const Json Response = Session.RunWritten(
             "use_wrong_aim",
             {
@@ -318,8 +326,11 @@ TEST_CASE("playtest_run: Use presses interact only on the entity the player look
         REQUIRE(Response.Contains("result"));
         const Json& Report = Response["result"];
         CHECK(Report["passed"] == false);
-        CHECK(Report["failure"]["step"] == 3);
-        CHECK(Report["failure"]["reason"].AsString()->starts_with("the interactor focuses"));
+        CHECK(Report["failure"]["step"] == 5);
+        CHECK(
+            *Report["failure"]["reason"].AsString() ==
+            "world_query /entities/0/components/Door/open is false, wanted equals true"
+        );
         CHECK(Report["goal"][0]["actual"] == false);
     }
 
