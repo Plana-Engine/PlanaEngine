@@ -329,6 +329,15 @@ struct ZIndexComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Draw order across a whole screen (Bevy `GlobalZIndex`): the Node and its children draw over every Node of its screen
+// without one (and over lower values), and its parents' Overflow does not clip it. For what opens over the rest of a
+// screen: a dropdown's list, later tooltips and context menus.
+struct GlobalZIndexComponent {
+    i32 Value = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // What the pointer does to a Button (Bevy `Interaction`).
 enum class UiInteraction : u8 {
     None,
@@ -398,6 +407,35 @@ struct SliderComponent {
     // Where Value sits on the range, 0 at Min to 1 at Max.
     [[nodiscard]] f32 Fraction() const noexcept;
 
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button that opens a list of choices over the rest of the screen and shows the chosen one (a combo box). Its options
+// are the Buttons among the children of its DropdownPopup child, in child order (written out, or made by a UiList from
+// a game array); option i is chosen by Selected i. A click or confirm opens the list with the focus on the chosen
+// option; choosing one closes it and asks for the Dropdown's UiAction with the option's index as the value. Cancel or a
+// press outside the list closes it and asks for nothing. While the list is open, only its options take input. Bind
+// Selected to the game's value ("Dropdown.selected"): the game decides. The Dropdown's own Text children show the
+// chosen option's text (its Text's key and args).
+struct DropdownComponent {
+    u32 Selected = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Whether a Dropdown's list is open. Runtime only: ui.focus writes it.
+struct DropdownRuntimeComponent {
+    using RuntimeOf = DropdownComponent;
+    using WriteKey = UiWriteKey;
+
+    bool Open = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The list of a Dropdown, its parent: shown only while the Dropdown is open, over the rest of the screen
+// (GlobalZIndex). Give it position_type Absolute (top: 100% opens it below the Dropdown) so it takes no room.
+struct DropdownPopupComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -501,6 +539,8 @@ enum class UiBindTarget : u8 {
     CheckboxChecked,
     // "Slider.value": a number.
     SliderValue,
+    // "Dropdown.selected": a whole number, 0 or more.
+    DropdownSelected,
     // "UiWorldAnchor.position": a world position (or a float vector) in meters.
     WorldAnchor,
 };

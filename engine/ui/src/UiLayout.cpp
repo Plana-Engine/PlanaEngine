@@ -85,7 +85,10 @@ using LayoutWorld = world::SystemWorld<
         ScrollPositionComponent,
         UiStyles,
         UiWorldAnchorComponent,
-        UiWorldView>,
+        UiWorldView,
+        GlobalZIndexComponent,
+        DropdownPopupComponent,
+        DropdownRuntimeComponent>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
@@ -667,6 +670,17 @@ std::optional<core::Vec2> ProjectAnchor(
     return core::Vec2{(Ndc.x + 1.0f) * 0.5f * DisplayPixels.x, (1.0f - Ndc.y) * 0.5f * DisplayPixels.y};
 }
 
+// False for a DropdownPopup whose Dropdown (its parent) is closed; true for every other Node.
+bool IsPopupOpen(LayoutWorld& World, world::EntityId Entity) {
+    if (!World.Has<DropdownPopupComponent>(Entity)) {
+        return true;
+    }
+    const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
+    const auto* Dropdown =
+        Parent != nullptr ? World.TryGet<DropdownRuntimeComponent>(World.Resolve(Parent->Parent)) : nullptr;
+    return Dropdown != nullptr && Dropdown->Open;
+}
+
 // Writes NodeRuntime of Root and everything below it, positions made absolute from Origin.
 void PlaceTree(
     LayoutWorld& World,
@@ -681,8 +695,13 @@ void PlaceTree(
         PlaceFrame{.Entity = Root, .ParentPositionPixels = Origin, .ClipMaxPixels = DisplayPixels},
     };
     while (!Stack.empty()) {
-        const PlaceFrame Frame = Stack.back();
+        PlaceFrame Frame = Stack.back();
         Stack.pop_back();
+        // A GlobalZIndex node draws over its screen: its parents' Overflow does not clip it.
+        if (World.Has<GlobalZIndexComponent>(Frame.Entity)) {
+            Frame.ClipMinPixels = core::Vec2{0.0f, 0.0f};
+            Frame.ClipMaxPixels = DisplayPixels;
+        }
         YGNodeRef Node = Layout.Find(Frame.Entity)->Node;
         const NodeComponent* Style = World.TryGet<NodeComponent>(Frame.Entity);
         auto* Placed = World.TryGet<NodeRuntimeComponent>(Frame.Entity);
@@ -716,8 +735,8 @@ void PlaceTree(
             YGNodeLayoutGetPadding(Node, YGEdgeBottom),
         };
         Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
-        const bool Shown =
-            Displayed && InView && IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
+        const bool Shown = Displayed && InView && IsPopupOpen(World, Frame.Entity) &&
+            IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
         Placed->Shown = Shown;
         Placed->ClipMinPixels = Frame.ClipMinPixels;
         Placed->ClipMaxPixels = Frame.ClipMaxPixels;
