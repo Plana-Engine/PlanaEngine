@@ -132,7 +132,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
-| `plana::ai` | `engine/ai` | `core`, `world`, `physics` | Navigation mesh of the level's static colliders (Recast/Detour, PIMPL), agents walking characters along it |
+| `plana::ai` | `engine/ai` | `core`, `world`, `physics` | Navigation mesh of the level's static colliders (Recast/Detour, PIMPL), agents walking characters along it, sight and hearing |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract` stage: reads the world into the frame's `RenderScene`, look components, `RenderTuningParams` |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
@@ -276,6 +276,7 @@ flowchart TD
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
   `ai::NavigationMesh`는 월드 좌표 삼각형에서 Recast로 만들고 Detour로 경로를 묻습니다(PIMPL); 레벨 삼각형은 `physics::PhysicsWorld::CollectStaticTriangles`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, 문처럼 움직이는 몸체는 메시에 들어가지 않습니다.
   메시는 엔진 서비스 `ai::NavigationService`가 갖고(정적 콜라이더가 바뀌면 다시 만듦), 에이전트의 길 상태는 `ai::NavigationAgentRuntimeComponent`에 있어 `ai.follow_paths`만 씁니다.
+  감지(`ai::PerceptionComponent`)는 `ai.perceive`가 PostPhysics에서 물리 레이캐스트로 시야와 소리를 판정해 `ai::PerceptionRuntimeComponent`에 쓰고, 소리는 게임이 쓰는 `ai::NoiseMessage`에서 옵니다; 그걸 보고 무엇을 할지는 게임이 정합니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.

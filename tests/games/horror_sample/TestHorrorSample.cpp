@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <numbers>
@@ -368,6 +369,14 @@ TEST_CASE(
     CHECK(State["key_rings"][0]["keys"].IsEmpty());
     CHECK(Session.Call("world_query", {{"with_components", {"Memo"}}})["entities"].Size() == 3u);
     CHECK(Session.Call("world_query", {{"with_components", {"Drawer"}}})["entities"].Size() == 1u);
+    // Every room rings (11 rooms and the corridor), the kitchen fridge hums and a pipe drips in the laundry.
+    CHECK(Session.Call("world_query", {{"with_components", {"ReverbZone"}}})["entities"].Size() == 12u);
+    CHECK(Session.Call("world_query", {{"with_components", {"AmbientSound"}}})["entities"].Size() == 2u);
+    // The player starts in the lobby, which rings as a small room.
+    Session.Step(30);
+    const core::Json Reverb = Session.Engine.GetAudioEngine().Inspect()["effects_reverb"];
+    CHECK(Reverb["decay_sec"].AsF32() == 0.6f);
+    CHECK(Reverb["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.158489f));
     // It opens on the title.
     CHECK(State["state"] == "Title");
 

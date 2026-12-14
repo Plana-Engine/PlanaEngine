@@ -158,6 +158,7 @@ flowchart TB
   들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
   메시는 오프라인으로 굽지 않고, 에이전트가 있는 장면에서 정적 콜라이더가 바뀔 때마다(`GetStaticGeometryVersion`) 실행 중에 다시 만듭니다; 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
+  들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 쓰는 `ai::NoiseMessage`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
 - **행동**: 선언적 상태 머신/행동 트리(`.behavior.json`).
   엔진은 장르 중립 실행기와 감지까지, 추적자의 상태·수치와 숨는 곳 규칙은 게임에 둡니다.

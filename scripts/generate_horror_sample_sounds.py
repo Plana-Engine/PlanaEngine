@@ -4,12 +4,14 @@ same on every run.
 
 Run it again after changing a sound; the files are committed."""
 
-import json
 import math
 import os
 import random
+import sys
 
-from generate_engine_sounds import SAMPLE_RATE_HZ, write_mono_wav
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from format_json import write_canonical  # noqa: E402
+from generate_engine_sounds import SAMPLE_RATE_HZ, write_mono_wav  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SOUNDS = os.path.join(ROOT, "games", "horror_sample", "content", "audio")
@@ -127,6 +129,34 @@ def paper(random_source):
     ]
 
 
+def fridge_hum(random_source):
+    """A refrigerator's hum: 50 Hz and its harmonics with a slow wobble, a whole number of cycles of every part so it
+    loops without a seam."""
+    duration_sec = 2.0
+    count = frames(duration_sec)
+    samples = []
+    for frame in range(count):
+        t = frame / SAMPLE_RATE_HZ
+        wobble = 1.0 + 0.15 * math.sin(2.0 * math.pi * 0.5 * t)
+        tone = 0.5 * math.sin(2.0 * math.pi * 50.0 * t) + 0.3 * math.sin(2.0 * math.pi * 100.0 * t)
+        tone += 0.15 * math.sin(2.0 * math.pi * 150.0 * t) + 0.05 * math.sin(2.0 * math.pi * 300.0 * t)
+        samples.append(0.25 * wobble * tone)
+    return samples
+
+
+def drip(random_source):
+    """A drop of water: a short tone sliding up, then a faint ring."""
+    count = frames(0.35)
+    samples = []
+    phase = 0.0
+    for frame in range(count):
+        t = frame / SAMPLE_RATE_HZ
+        pitch = 900.0 + 1400.0 * min(1.0, t / 0.04)
+        phase += pitch / SAMPLE_RATE_HZ
+        samples.append(0.4 * math.exp(-t * 18.0) * math.sin(2.0 * math.pi * phase))
+    return samples
+
+
 SOUND_MAKERS = {
     "door_open": door_open,
     "door_close": door_close,
@@ -138,6 +168,8 @@ SOUND_MAKERS = {
     "footstep_1": footstep,
     "footstep_2": footstep,
     "footstep_3": footstep,
+    "fridge_hum": fridge_hum,
+    "drip": drip,
 }
 # The sound cues (`.soundcue.json`, plana/audio/SoundCue.h) the game names: cue name, its sounds, and its other keys.
 SOUND_CUES = {
@@ -148,6 +180,8 @@ SOUND_CUES = {
     "key_pickup": (["key_pickup"], {"max_distance_m": 8.0}),
     "paper": (["paper"], {"max_distance_m": 6.0}),
     "footstep": (["footstep_1", "footstep_2", "footstep_3"], {"max_distance_m": 25.0, "volume_variation_db": 3.0}),
+    "fridge_hum": (["fridge_hum"], {"max_distance_m": 8.0, "volume_db": -6.0}),
+    "drip": (["drip"], {"max_distance_m": 12.0, "volume_variation_db": 4.0}),
 }
 
 
@@ -157,8 +191,7 @@ def main():
         write_mono_wav(os.path.join(SOUNDS, f"{name}.wav"), make(random.Random(name)))
     for name, (sounds, keys) in SOUND_CUES.items():
         cue = {"schema_version": 1, "sounds": [f"game://audio/{sound}.wav" for sound in sounds], **keys}
-        with open(os.path.join(SOUNDS, f"{name}.soundcue.json"), "w", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps(cue, indent=2, sort_keys=True) + "\n")
+        write_canonical(os.path.join(SOUNDS, f"{name}.soundcue.json"), cue)
     print(f"wrote {len(SOUND_MAKERS)} sounds and {len(SOUND_CUES)} sound cues into games/horror_sample/content/audio")
 
 

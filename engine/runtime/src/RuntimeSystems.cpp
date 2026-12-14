@@ -16,6 +16,7 @@
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
 #include "plana/ai/Navigation.h"
+#include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationSystems.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -79,6 +80,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(gameplay::AddInteractionSystems(Self->Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Self->Systems));
     AddModule(ai::AddNavigationSystems(Self->Systems, Self->ActiveWorld, Self->Navigation));
+    AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
@@ -114,6 +116,8 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "physics.sync_to_world",
         "world.sync_transforms",
         "character.humanoid_post_physics",
+        // What NPCs see and hear, once physics has moved everything this tick.
+        "ai.perceive",
         "anim.ragdoll_pose",
         "gameplay.camera_rig",
         "world.sync_camera_transforms",
