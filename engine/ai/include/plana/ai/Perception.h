@@ -1,13 +1,12 @@
 #pragma once
 
 // What NPCs see and hear. An entity with PerceptionComponent looks for every PerceivableComponent entity in its sight
-// cone that no collider hides, and listens to the NoiseMessages written this tick:
-//   World.WriteMessage(ai::NoiseMessage{.Source = World.MakeRef(Player), .Position = Feet, .RangeM = 8.0f});
+// cone that no collider hides, and listens to the noises sent since its last look:
+//   World.SendRequest(ai::NoiseRequest{.Source = World.MakeRef(Player), .Position = Feet, .RangeM = 8.0f});
 // ai.perceive writes what it found in the observer's PerceptionRuntimeComponent each tick; the game decides what an NPC
 // does about it.
 
 #include <string_view>
-#include <type_traits>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
@@ -65,11 +64,10 @@ struct PerceptionRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A noise at Position, heard up to RangeM away (fading with distance, and with every collider in the way). Written by
-// games (footsteps, a door slammed) before ai.perceive reads it in PostPhysics.
-struct NoiseMessage {
-    using IsMessage = std::true_type;
-
+// A noise at Position, heard up to RangeM away (fading with distance, and with every collider in the way). Sent by
+// games (footsteps, a door slammed); ai.perceive takes it in PostPhysics, after the PostPhysics systems that send it,
+// so it is heard the tick it is sent.
+struct NoiseRequest {
     // What made it (it never hears itself); may be empty.
     world::EntityRef Source{};
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
@@ -78,7 +76,7 @@ struct NoiseMessage {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// PerceptionComponent, PerceivableComponent, the runtime component and NoiseMessage
+// PerceptionComponent, PerceivableComponent, the runtime component and NoiseRequest
 // (Runtime::RegisterEngineComponents).
 void RegisterPerceptionTypes(world::World& TargetWorld);
 

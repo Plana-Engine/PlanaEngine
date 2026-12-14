@@ -145,6 +145,8 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     # Horror sample: the restart delay is the chaser's RestartTimer (GameTimer); an exit zone is a Sensor collider.
     "Chaser": {
         "restart_delay_sec": None,
+        # The chaser walks at two speeds now: patrol and chase (its old single speed was the chase speed).
+        "walk_speed_mps": "chase_speed_mps",
     },
     "ExitZone": {
         "half_extents_m": None,

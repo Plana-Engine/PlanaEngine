@@ -23,8 +23,8 @@ TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sound, "game://music/theme.ogg").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.soundcue.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.wav").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://ai/chaser.behavior.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://ai/chaser.json").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.behavior.json").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.json").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.ui.json").empty());
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json").empty());
     CHECK(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.animgraph.json").empty());

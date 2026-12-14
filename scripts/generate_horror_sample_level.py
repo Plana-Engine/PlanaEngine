@@ -158,6 +158,8 @@ AMBIENT_SOUNDS = [
 PLAYER_START = (0.0, 9.0)
 # The chaser appears in the east corridor, facing west, when the first key is picked up.
 CHASER_START = (13.0, 0.0)
+# The chaser's patrol: round the ring corridor's corners, each stop linking the next (Chaser.cpp walks them in a loop).
+CHASER_PATROL = [(13.0, -5.0), (-13.0, -5.0), (-13.0, 5.0), (13.0, 5.0)]
 # The exit: the loading-dock yard past the kitchen's back door.
 EXIT_ZONE_CENTER = (-20.0, 1.5, 3.0)
 EXIT_ZONE_HALF_EXTENTS = (1.8, 1.5, 2.8)
@@ -233,6 +235,7 @@ def door_prefab(name, required_key, tint):
             "Door": {
                 "close_sound": sound("door_close"),
                 "locked_sound": sound("door_locked"),
+                "noise_range_m": 10.0,
                 "open_angle_deg": 100.0,
                 "open_sound": sound("door_open"),
                 "required_key": required_key,
@@ -457,6 +460,10 @@ def make_prefabs():
     prefabs["chaser_start"] = prefab_document(
         "chaser_start", [entity("ChaserStart", {"ChaserStart": {}, "Transform": transform()}, "chaser_start")]
     )
+    prefabs["chaser_patrol_point"] = prefab_document(
+        "chaser_patrol_point",
+        [entity("ChaserPatrolPoint", {"ChaserPatrolPoint": {}, "Transform": transform()}, "chaser_patrol_point")],
+    )
     prefabs["exit_zone"] = prefab_document(
         "exit_zone",
         [
@@ -582,6 +589,13 @@ def make_scene():
     entities.append(
         instance("ChaserStart", "chaser_start", (CHASER_START[0], 0.0, CHASER_START[1]), DOOR_ROTATIONS["-x"])
     )
+    patrol = [
+        instance(f"ChaserPatrolPoint{index}", "chaser_patrol_point", (x, 0.0, z))
+        for index, (x, z) in enumerate(CHASER_PATROL)
+    ]
+    for index, point in enumerate(patrol):
+        point["components"]["ChaserPatrolPoint"] = {"next": patrol[(index + 1) % len(patrol)]["uuid"]}
+    entities.extend(patrol)
     entities.append(instance("ExitZone", "exit_zone", EXIT_ZONE_CENTER))
     for name, (x, z) in EMERGENCY_LIGHTS:
         entities.append(instance(name, "emergency_light", (x, WALL_HEIGHT_M - 0.3, z)))
@@ -607,7 +621,8 @@ def write_json(path, document):
 
 def make_character_prefab():
     """The character a joining player steers (Players.cpp): an invisible first-person capsule that walks at 2 m/s and
-    runs at 4.5 m/s, uses interactables, carries keys and remembers the memos it read."""
+    runs at 4.5 m/s, uses interactables, carries keys and remembers the memos it read. The chaser sees it and hears it
+    run (Noises.cpp)."""
     character = entity(
         "HorrorCharacter",
         {
@@ -616,6 +631,8 @@ def make_character_prefab():
             "Interactor": {},
             "KeyRing": {},
             "MemoLog": {},
+            "Perceivable": {},
+            "RunningNoise": {"min_speed_mps": 3.0, "range_m": 12.0},
             "Transform": transform(),
         },
         "horror_character",
@@ -625,7 +642,8 @@ def make_character_prefab():
 
 def make_chaser_prefab():
     """The chaser the game spawns at the ChaserStart marker (Chaser.cpp): the engine's standard mannequin on the
-    humanoid locomotion graph, a character that walks where the game's chase system points it."""
+    humanoid locomotion graph, a character that walks the navigation mesh where its behavior (patrol, chase, search)
+    sends it. It sees 15 m in a 90 degree cone and hears noises (halved by every wall between)."""
     chaser = entity(
         "Chaser",
         {
@@ -636,14 +654,24 @@ def make_chaser_prefab():
                 "ground_acceleration_mps2": 12.0,
                 "ground_deceleration_mps2": 13.0,
             },
+            "Behavior": {"behavior": "game://behaviors/chaser.behavior.json"},
             "CharacterMoveInput": {},
             "Chaser": {
                 "catch_distance_m": 1.2,
+                "chase_speed_mps": 1.9,
+                "patrol_speed_mps": 1.2,
                 "restart_timer": {"duration_sec": 2.0},
-                "walk_speed_mps": 1.9,
             },
             "FootstepSound": {"cue": sound("footstep")},
             "Mesh": {"cast_shadows": True, "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"},
+            "NavigationAgent": {},
+            "Perception": {
+                "eye_height_m": 1.6,
+                "hearing_threshold_fraction": 0.1,
+                "sight_half_angle_deg": 45.0,
+                "sight_range_m": 15.0,
+                "wall_pass_fraction": 0.5,
+            },
             "SkinnedMesh": {
                 "avatar_asset_path": "engine://models/ual_mannequin/avatar",
                 "skeleton_asset_path": "engine://models/ual_mannequin/skeleton",

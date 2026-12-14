@@ -1,14 +1,22 @@
 #pragma once
 
-// Chaser (temporary, until NPC AI): it appears at the ChaserStart marker the first time the player picks up a key and
-// walks straight at the nearest player character, never running. Within CatchDistanceM it catches the player and the
-// round goes to HorrorState::Caught. It has no path finding yet, so walls and closed doors stop it.
+// Chaser: it appears at the ChaserStart marker the first time the player picks up a key and never runs. Its behavior
+// file (game://behaviors/chaser.behavior.json, ai::BehaviorComponent) moves it between three states, and
+// horror_sample.steer_chaser walks it there on the navigation mesh:
+//   patrol: from the nearest ChaserPatrolPoint marker on along their Next links, at PatrolSpeedMps
+//   chase:  to where it last saw a player character, at ChaseSpeedMps; 8 s without sight it searches
+//   search: to where it last saw or heard something, at PatrolSpeedMps; 15 s later it patrols again
+// It opens the unlocked doors in its way (Doors.h). Within CatchDistanceM it catches the player and the round goes to
+// HorrorState::Caught.
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/GameTimer.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
+#include "plana/core/Types.h"
+#include "plana/world/EntityRef.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -22,18 +30,39 @@ struct ChaserStartComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct ChaserComponent {
-    f32 WalkSpeedMps = 1.9f;
-    // Horizontal distance at which it catches the player.
-    f32 CatchDistanceM = 1.2f;
-    // How long the caught screen holds before the round restarts; it counts only once the player is caught.
-    core::GameTimer RestartTimer{.DurationSec = 2.0f};
+// One stop of the chaser's patrol (a marker in the scene) and the stop it walks to next.
+struct ChaserPatrolPointComponent {
+    world::EntityRef Next{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The yaw (core::YawOf convention) that faces From toward To on the ground.
-[[nodiscard]] core::Radians YawToward(const core::WorldPosition64& From, const core::WorldPosition64& To);
+struct ChaserComponent {
+    f32 PatrolSpeedMps = 1.2f;
+    f32 ChaseSpeedMps = 1.9f;
+    // Horizontal distance at which it catches the player.
+    f32 CatchDistanceM = 1.2f;
+    // How long the caught screen holds before the round restarts; it counts only once the player is caught.
+    core::GameTimer RestartTimer{.DurationSec = 2.0f};
+    // Live state: the patrol stop it walks to, and where it last saw or heard something.
+    world::EntityRef PatrolStop{};
+    core::WorldPosition64 LastKnownPosition{0.0, 0.0, 0.0};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The behavior file's states (game://behaviors/chaser.behavior.json).
+enum class ChaserState : u8 {
+    Patrol,
+    Chase,
+    Search,
+};
+// The state named State in the behavior file; Patrol for an empty or unknown name (before the first tick).
+[[nodiscard]] ChaserState ChaserStateOf(core::StringId State);
+
+// How fast the chaser walks in State.
+[[nodiscard]] f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State);
+
 // Whether a chaser at Chaser catches a player at Player (horizontal distance).
 [[nodiscard]] bool IsCatching(
     const ChaserComponent& Chaser,
@@ -42,9 +71,8 @@ struct ChaserComponent {
 );
 
 // Registers the chaser components and its systems: horror_sample.chaser_appears (on the first KeyPickedUpMessage),
-// horror_sample.chase and horror_sample.catch (writes PlayerCaughtMessage), all while
-// Playing, and
-// horror_sample.restart_after_catch (Caught).
+// horror_sample.steer_chaser, horror_sample.chaser_opens_doors and horror_sample.catch (writes PlayerCaughtMessage),
+// all while Playing, and horror_sample.restart_after_catch (Caught).
 void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components);
 [[nodiscard]] core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems);
 

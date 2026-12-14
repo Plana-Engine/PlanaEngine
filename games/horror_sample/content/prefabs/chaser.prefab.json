@@ -8,11 +8,15 @@
       "uuid": "f3ab213b-acab-5087-9fe9-9679e6438068",
       "components": {
         "CharacterMoveInput": {},
+        "NavigationAgent": {},
         "AnimationGraphPlayer": {
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
           "playing": true
+        },
+        "Behavior": {
+          "behavior": "game://behaviors/chaser.behavior.json"
         },
         "CharacterController": {
           "enabled": true,
@@ -21,7 +25,8 @@
         },
         "Chaser": {
           "catch_distance_m": 1.2,
-          "walk_speed_mps": 1.9,
+          "chase_speed_mps": 1.9,
+          "patrol_speed_mps": 1.2,
           "restart_timer": {
             "duration_sec": 2.0
           }
@@ -32,6 +37,13 @@
         "Mesh": {
           "cast_shadows": true,
           "mesh_asset_path": "engine://models/ual_mannequin/mesh_0"
+        },
+        "Perception": {
+          "eye_height_m": 1.6,
+          "hearing_threshold_fraction": 0.1,
+          "sight_half_angle_deg": 45.0,
+          "sight_range_m": 15.0,
+          "wall_pass_fraction": 0.5
         },
         "SkinnedMesh": {
           "avatar_asset_path": "engine://models/ual_mannequin/avatar",
