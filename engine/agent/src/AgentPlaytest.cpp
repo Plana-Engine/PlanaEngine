@@ -92,8 +92,24 @@ struct PlaytestScenario {
     std::vector<PlaytestCheck> Goal;
 };
 
-void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out) {
+// Checks read with query tools only: a check that stepped, edited or ran a scenario would change what it checks.
+void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::vector<AgentToolSpecification>& Tools) {
     Reader.ReadRequired("tool", Out.Tool);
+    if (!Out.Tool.empty()) {
+        const auto Tool = std::ranges::find(Tools, std::string_view(Out.Tool), &AgentToolSpecification::Name);
+        if (Tool == Tools.end()) {
+            Reader.Fail("tool", std::format("'{}' is no agent tool", Out.Tool));
+        } else if (Tool->Kind != AgentToolKind::Query) {
+            Reader.Fail(
+                "tool",
+                std::format(
+                    "'{}' is a {} tool; a check reads with a query tool",
+                    Out.Tool,
+                    AgentToolKindToString(Tool->Kind)
+                )
+            );
+        }
+    }
     if (const core::Json* Params = Reader.Find("params")) {
         if (!Params->IsObject()) {
             Reader.Fail("params", "must be an object");
@@ -128,7 +144,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out) {
     }
 }
 
-void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out) {
+void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vector<AgentToolSpecification>& Tools) {
     Reader.ReadRequired("do", Out.Do);
     Reader.Read("label", Out.Label);
     const auto ReadInput = [&Reader, &Out] {
@@ -176,8 +192,8 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out) {
             if (!Reader.Has("check")) {
                 Reader.Fail("check", "is required");
             }
-            Reader.ReadObject("check", [&Out](core::JsonObjectReader& Check) {
-                ReadCheck(Check, Out.Condition);
+            Reader.ReadObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
+                ReadCheck(Check, Out.Condition, Tools);
             });
             if (Out.Do == PlaytestAction::WaitUntil) {
                 ReadInput();
@@ -199,16 +215,26 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out) {
     }
 }
 
-[[nodiscard]] core::Result<PlaytestScenario> ParseScenario(const core::Json& Root, std::string_view Path) {
+// Tools: the dispatcher's tool catalog, which says what each tool a check names may change.
+[[nodiscard]] core::Result<PlaytestScenario> ParseScenario(
+    const core::Json& Root,
+    std::string_view Path,
+    const std::vector<AgentToolSpecification>& Tools
+) {
     PlaytestScenario Scenario;
     core::JsonObjectReader Reader(Root, std::string(Path));
     u32 SchemaVersion = 0;
+    const auto ReadCheckWithTools = [&Tools](core::JsonObjectReader& Check, PlaytestCheck& Out) {
+        ReadCheck(Check, Out, Tools);
+    };
     Reader.ReadRequired("schema_version", SchemaVersion);
     Reader.ReadRequired("title", Scenario.Title);
     Reader.Read("scene", Scenario.Scene);
-    Reader.ReadArray("fail_if", Scenario.FailIf, ReadCheck);
-    Reader.ReadArray("steps", Scenario.Steps, ReadStep);
-    Reader.ReadArray("goal", Scenario.Goal, ReadCheck);
+    Reader.ReadArray("fail_if", Scenario.FailIf, ReadCheckWithTools);
+    Reader.ReadArray("steps", Scenario.Steps, [&Tools](core::JsonObjectReader& Step, PlaytestStep& Out) {
+        ReadStep(Step, Out, Tools);
+    });
+    Reader.ReadArray("goal", Scenario.Goal, ReadCheckWithTools);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -410,13 +436,43 @@ private:
         return {};
     }
 
+    // Holds the step's input in intervals of at most ResteerIntervalSec for at most MaxSec, checking fail_if after each
+    // interval. Before each interval, and once more after the last frame MaxSec allows, Probe(InOutFirstFrame) says
+    // whether the step is done; it may add to the interval's first frame (PressFrame(Step)). True = done in time.
+    template <typename ProbeFunction>
+    [[nodiscard]] core::Result<bool> HoldUntil(const PlaytestStep& Step, ProbeFunction&& Probe) {
+        const u64 Interval = FramesFor(ResteerIntervalSec);
+        const u64 Limit = FramesFor(Step.MaxSec);
+        for (u64 Spent = 0;;) {
+            core::Json FirstFrame = PressFrame(Step);
+            core::Result<bool> Done = Probe(FirstFrame);
+            if (!Done || *Done || Spent >= Limit) {
+                return Done;
+            }
+            const u64 Frames = std::min(Interval, Limit - Spent);
+            if (core::Result<void> Held = Advance(Frames, FirstFrame, Step.Input); !Held) {
+                return core::Fail(std::move(Held).error());
+            }
+            Spent += Frames;
+            if (core::Result<void> Alive = CheckFailIf(); !Alive) {
+                return core::Fail(std::move(Alive).error());
+            }
+        }
+    }
+
     [[nodiscard]] core::Result<bool> Evaluate(const PlaytestCheck& Check, core::Json& OutActual) {
         core::Result<core::Json> Read = Call(Check.Tool, Check.Params);
         if (!Read) {
             return core::Fail(std::move(Read).error());
         }
         const core::Json* At = FindAtPointer(*Read, Check.Path);
-        OutActual = At != nullptr ? *At : core::Json{};
+        if (At == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("{} {}: the path names nothing in the result", Check.Tool, Check.Path)
+            );
+        }
+        OutActual = *At;
         switch (Check.Compare) {
             case CheckCompare::Equals:
                 return OutActual == Check.Value;
@@ -604,10 +660,9 @@ private:
     }
 
     [[nodiscard]] core::Result<void> MoveTo(const PlaytestStep& Step) {
-        const u64 Interval = FramesFor(ResteerIntervalSec);
         f32 LastDistanceM = 0.0f;
         core::Vec3 LastFeet{0.0f};
-        for (u64 Spent = 0; Spent < FramesFor(Step.MaxSec); Spent += Interval) {
+        const core::Result<bool> Arrived = HoldUntil(Step, [&](core::Json& InOutFirstFrame) -> core::Result<bool> {
             core::Result<core::Vec3> Target = ResolveTarget(Step, false);
             core::Result<PlayerView> View = ReadPlayerView();
             if (!Target || !View) {
@@ -616,17 +671,14 @@ private:
             const core::Vec3 Toward{Target->x - View->Feet.x, 0.0f, Target->z - View->Feet.z};
             LastDistanceM = glm::length(Toward);
             LastFeet = View->Feet;
-            if (LastDistanceM <= Step.WithinM) {
-                return {};
-            }
-            core::Json Steer = PressFrame(Step);
-            Steer["look_delta"] = LookToward(*View, Toward, true);
-            if (core::Result<void> Moved = Advance(Interval, Steer, Step.Input); !Moved) {
-                return Moved;
-            }
-            if (core::Result<void> Alive = CheckFailIf(); !Alive) {
-                return Alive;
-            }
+            InOutFirstFrame["look_delta"] = LookToward(*View, Toward, true);
+            return LastDistanceM <= Step.WithinM;
+        });
+        if (!Arrived) {
+            return core::Fail(Arrived.error());
+        }
+        if (*Arrived) {
+            return {};
         }
         return core::Fail(
             core::ErrorCode::Refused,
@@ -683,32 +735,26 @@ private:
     }
 
     [[nodiscard]] core::Result<void> WaitUntil(const PlaytestStep& Step) {
-        const u64 Interval = FramesFor(ResteerIntervalSec);
-        for (u64 Spent = 0;; Spent += Interval) {
-            core::Json Actual;
-            core::Result<bool> Met = Evaluate(Step.Condition, Actual);
-            if (!Met) {
-                return core::Fail(std::move(Met).error());
-            }
-            if (*Met) {
-                return {};
-            }
-            if (Spent >= FramesFor(Step.MaxSec)) {
-                return core::Fail(
-                    core::ErrorCode::Refused,
-                    std::format(
-                        "{} {} stayed {} for {} s",
-                        Step.Condition.Tool,
-                        Step.Condition.Path,
-                        core::ToCompactJsonText(Actual),
-                        Step.MaxSec
-                    )
-                );
-            }
-            if (core::Result<void> Held = HoldStep(Step, Interval); !Held) {
-                return Held;
-            }
+        core::Json Actual;
+        const core::Result<bool> Met = HoldUntil(Step, [&](core::Json&) {
+            return Evaluate(Step.Condition, Actual);
+        });
+        if (!Met) {
+            return core::Fail(Met.error());
         }
+        if (*Met) {
+            return {};
+        }
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "{} {} stayed {} for {} s",
+                Step.Condition.Tool,
+                Step.Condition.Path,
+                core::ToCompactJsonText(Actual),
+                Step.MaxSec
+            )
+        );
     }
 
     [[nodiscard]] core::Result<void> RunStep(const PlaytestStep& Step) {
@@ -787,7 +833,7 @@ core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const core::Json& Pa
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, ParseError));
     }
-    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path);
+    core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, BuildToolCatalog());
     if (!Scenario) {
         return core::Fail(std::move(Scenario).error());
     }
