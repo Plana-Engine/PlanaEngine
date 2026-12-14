@@ -79,10 +79,6 @@ BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
 # Component -> {old key: new key, or None when the field was removed}.
 RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
-    # The horror sample's chaser walks at two speeds: patrol and chase (its old single speed was the chase speed).
-    "Chaser": {
-        "walk_speed_mps": "chase_speed_mps",
-    },
     # The impact effect is a prefab with a Once ParticleEffect now (the effect file path has no prefab to map to).
     "ProjectileLauncher": {
         "impact_effect_path": None,
@@ -149,6 +145,8 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     # Horror sample: the restart delay is the chaser's RestartTimer (GameTimer); an exit zone is a Sensor collider.
     "Chaser": {
         "restart_delay_sec": None,
+        # The chaser walks at two speeds now: patrol and chase (its old single speed was the chase speed).
+        "walk_speed_mps": "chase_speed_mps",
     },
     "ExitZone": {
         "half_extents_m": None,
