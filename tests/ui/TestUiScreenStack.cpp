@@ -149,7 +149,11 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
         std::vector<core::StringId>{"pause.resume"_id}
     );
-    CHECK_FALSE(Test.Ui.OpenScreen(PausePath, Parse(Pause)));
+    // Opening the open menu again leaves it as it is: still on top, once, with its focus.
+    CHECK(Test.Ui.OpenScreen(PausePath, Parse(Pause)));
+    Test.Update();
+    CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath), std::string(PausePath)});
+    CHECK(Test.Focused() == Test.Find("pause_options"));
 
     REQUIRE(Test.Ui.CloseScreen(PausePath));
     Test.Update();

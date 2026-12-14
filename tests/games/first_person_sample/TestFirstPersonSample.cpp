@@ -4,11 +4,15 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "TestRuntimeConfig.h"
 #include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
@@ -21,6 +25,8 @@
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -368,4 +374,42 @@ TEST_CASE(
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "First Person Sample: the crosshair opens with the player and stays one screen across scene loads",
+    "[first_person_sample][game_project][ui]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    constexpr std::string_view ScenePath = "game://scenes/first_person_sample.scene.json";
+    games::first_person_sample::FirstPersonSampleModule Module;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-first-person-crosshair", ScenePath, 640, 360);
+    Config.WorkerThreads = 2;
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the First Person Sample crosshair test");
+    }
+    const std::vector<std::string> CrosshairOnly{"game://ui/crosshair.ui.json"};
+    test::StepJoinTick(Engine);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    REQUIRE(Engine.GetUi() != nullptr);
+    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+
+    // The crosshair sits in the middle of the screen.
+    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    const auto* Crosshair = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("crosshair"));
+    REQUIRE(Crosshair != nullptr);
+    const core::Vec2 Center = Crosshair->PositionPixels + Crosshair->SizePixels * 0.5f;
+    CHECK(std::abs(Center.x - 320.0f) < 0.5f);
+    CHECK(std::abs(Center.y - 180.0f) < 0.5f);
+    CHECK(Crosshair->SizePixels.x > 0.0f);
+
+    // The player joins again in the reloaded scene and asks for the crosshair again: it stays the one screen.
+    REQUIRE(Engine.LoadScene(ScenePath));
+    test::StepJoinTick(Engine);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    CHECK(Engine.GetUi()->GetOpenScreens() == CrosshairOnly);
+    Engine.Shutdown();
 }

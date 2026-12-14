@@ -433,7 +433,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
 
 core::Result<void> UiWorld::OpenScreen(std::string_view Path, const core::Json& Screen) {
     if (IsScreenOpen(Path)) {
-        return core::Fail(core::ErrorCode::Refused, std::format("screen '{}' is already open", Path));
+        return {};
     }
     core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen);
     if (!Read) {

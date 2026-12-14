@@ -316,7 +316,8 @@ public:
     // components, every entity with a uuid; "input_mode" ("game" or "menu") and a menu's "cancel_action" are
     // optional. Path names the file in messages. On an error nothing changes.
     //
-    // Opens a screen over the open ones; a screen already open is refused.
+    // Opens a screen over the open ones. A screen already open stays as it is, in its place in the stack, so a game may
+    // open its HUD on every scene load without remembering whether it did.
     [[nodiscard]] core::Result<void> OpenScreen(std::string_view Path, const core::Json& Screen);
     // Closes an open screen; the focus returns to where it was on the screen now on top.
     [[nodiscard]] core::Result<void> CloseScreen(std::string_view Path);
