@@ -15,6 +15,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -374,6 +375,25 @@ TEST_CASE(
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "First Person Sample: the crosshair image is cooked with the game",
+    "[first_person_sample][game_project][ui]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    games::first_person_sample::FirstPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    // The runtime reads the game's own manifest (game://cooked/asset_manifest.json) after the engine's.
+    asset::AssetManager& Assets = Engine.GetAssetManager();
+    const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair");
+    const asset::TextureAssetPtr Image = Assets.GetTexture(Crosshair);
+    REQUIRE(Image != nullptr);
+    CHECK(Image->Header.Width == 64u);
+    CHECK(Image->Header.Height == 64u);
+    Engine.Shutdown();
 }
 
 TEST_CASE(

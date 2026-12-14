@@ -224,19 +224,19 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->FullReloadRequested = false;
-    bool ManifestReloaded = false;
-    if (!Self->WatchedManifestLogicalPath.empty()) {
-        const core::Result<void> Manifest = Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath);
-        ManifestReloaded = Manifest.has_value();
-        if (!Manifest) {
+    u32 ManifestsReloaded = 0;
+    for (const std::string& ManifestPath : Self->WatchedManifestLogicalPaths) {
+        if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(ManifestPath)) {
+            ++ManifestsReloaded;
+        } else {
             PLANA_LOG_WARN(Runtime, "Reload all kept the old asset manifest: {}", Manifest.error().Message);
         }
     }
     PLANA_LOG_INFO(
         Runtime,
-        "Reload all: {} changed file(s) reloaded, asset manifest {}",
+        "Reload all: {} changed file(s) reloaded, {} asset manifest(s) reloaded",
         Reloaded,
-        ManifestReloaded ? "reloaded" : "unchanged or absent"
+        ManifestsReloaded
     );
 }
 

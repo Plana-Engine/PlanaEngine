@@ -234,7 +234,8 @@ struct ScrollPositionComponent {
 };
 
 // An image stretched over the Node's box (Bevy `ImageNode`): content, such as an item icon. The look of boxes (frames,
-// 9-slice) comes from panel styles instead. Image is a cooked texture key ("game://ui/icons/sword.png").
+// 9-slice) comes from panel styles instead. Image is a cooked texture key ("game://ui/icons/sword" for
+// ui/icons/sword.png, cmake/PlanaGameProject.cmake).
 struct ImageNodeComponent {
     std::string Image;
 
