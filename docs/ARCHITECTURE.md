@@ -433,6 +433,8 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_medium_320x240.png --golden-diff scratch/diff.png
 .\build\windows-debug\bin\plana.exe --render --mcp
 .\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
+# UI 화면 미리보기: 파일을 저장하면 Hot Reload로 바로 바뀜(바인딩이 있는 화면은 그 게임 실행 파일로)
+.\build\windows-debug\bin\plana.exe --window --ui-screen engine://ui/<screen>.ui.json --language en
 ```
 
 인자 없이 실행하면(더블클릭) 최대화한 창을 열고, 인자가 하나라도 있으면 `--window`나 `--devtools`가 없는 한 Headless로 돕니다: 스크립트가 항상 플래그를 명시하게 하려는 것입니다.

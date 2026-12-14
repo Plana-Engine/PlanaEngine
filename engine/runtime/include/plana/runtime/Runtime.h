@@ -150,6 +150,9 @@ struct RuntimeConfig {
     std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
+    // A UI screen (.ui.json) to show from the start (LoadUiScreen), such as a designer previewing it; a screen that
+    // does not load fails Initialize.
+    std::string InitialUiScreenPath;
     // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
     // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;

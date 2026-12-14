@@ -603,6 +603,15 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
             return core::Fail(std::move(Failure));
         }
     }
+    if (!Self->Config.InitialUiScreenPath.empty()) {
+        if (core::Result<void> Shown = LoadUiScreen(Self->Config.InitialUiScreenPath); !Shown) {
+            core::Error Failure =
+                std::move(Shown).error().WithContext(std::format("UI screen '{}'", Self->Config.InitialUiScreenPath));
+            PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+            Shutdown();
+            return core::Fail(std::move(Failure));
+        }
+    }
 
     // Reset frame delta timer AFTER asset/shader/scene initialization so Frame 0 doesn't burst
     // multiple fixed ticks in Window mode.

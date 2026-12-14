@@ -97,6 +97,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "--language",
         "en",
         "--pseudo-localize",
+        "--ui-screen",
+        "engine://ui/pause_menu.ui.json",
     });
     REQUIRE(Parsed.Ok);
     CHECK(Parsed.Options.GetFrames() == 10u);
@@ -121,6 +123,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Config.InitialScenePath == "engine://scenes/default_sandbox.scene.json");
     CHECK(Config.UiLanguage == "en");
     CHECK(Config.UiPseudoLocalized);
+    CHECK(Config.InitialUiScreenPath == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Config.EnableAgentIpc);
     CHECK(Config.Graphics == plana::runtime::GraphicsMode::Auto);
 
@@ -223,6 +226,7 @@ TEST_CASE("Bad options fail with a message", "[launch]") {
              {"--script", "a.jsonl"},
              {"--scene", "sandbox"},
              {"--scene", "empty"},
+             {"--ui-screen", "engine://scenes/default_sandbox.scene.json"},
              {"--frames"},
              {"--frames", "abc"},
              {"--warmup-frames", "-1"},
