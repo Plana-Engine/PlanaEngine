@@ -441,9 +441,11 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_port_dir)
         unset(_plana_port)
         # The Visual C++ runtime DLLs go beside the executables (Microsoft allows this app-local copy), so the game
-        # package also starts on a PC without Visual Studio or its redistributable installed.
+        # package also starts on a PC without Visual Studio or its redistributable installed. The OpenMP runtime
+        # (vcomp140.dll) too: vcpkg's DirectXTex.dll imports it.
         if(MSVC)
             set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+            set(CMAKE_INSTALL_OPENMP_LIBRARIES TRUE)
             include(InstallRequiredSystemLibraries)
             if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
                 message(FATAL_ERROR "PLANA_SHIPPING: InstallRequiredSystemLibraries found no Visual C++ runtime DLLs")
