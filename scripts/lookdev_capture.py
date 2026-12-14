@@ -52,7 +52,7 @@ def default_exe():
     presets = (
         ("windows-debug", "windows-release")
         if os.name == "nt"
-        else ("linux-debug", "headless-debug", "linux-release", "headless-release")
+        else ("headless-debug", "headless-release")
     )
     for preset in presets:
         for name in names:

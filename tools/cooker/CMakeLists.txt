@@ -88,9 +88,18 @@ set(_plana_stage_timeline_rig "${CMAKE_SOURCE_DIR}/content/motions/stage_timelin
 if(PLANA_SHIPPING)
     set(_plana_cooked_dir "${CMAKE_BINARY_DIR}/cooked")
     set(_plana_texture_compression --compress-textures)
+    # plana_cooker --package reads <bin>/content/cooked.
+    set(_plana_stage_cooked_commands
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${_plana_cooked_dir}"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
+    )
 else()
     set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
     set(_plana_texture_compression "")
+    # Development runs read the source content/cooked (the VFS mounts the checkout above <bin>/content).
+    set(_plana_stage_cooked_commands "")
 endif()
 set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
 
@@ -208,10 +217,7 @@ if(EXISTS "${_plana_default_gltf}")
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
         ${_plana_light_profile_commands}
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${_plana_cooked_dir}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
+        ${_plana_stage_cooked_commands}
         DEPENDS
             plana_cooker
             "${_plana_default_gltf}"
