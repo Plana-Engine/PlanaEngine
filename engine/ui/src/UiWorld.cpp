@@ -410,6 +410,9 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
     if (auto* SafeArea = Entities.TryGetResource<UiSafeArea>(); SafeArea != nullptr) {
         *SafeArea = Options.SafeArea;
     }
+    if (auto* View = Entities.TryGetResource<UiWorldView>(); View != nullptr) {
+        *View = Options.WorldView;
+    }
     if (auto* Scale = Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         const f32 FitWidth = static_cast<f32>(Options.DisplayWidthPixels) / Scale->ReferenceWidthPixels;
         const f32 FitHeight = static_cast<f32>(Options.DisplayHeightPixels) / Scale->ReferenceHeightPixels;
@@ -847,6 +850,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ImageNodeComponent>();
     RegisterScreenComponent.operator()<UiTransformComponent>();
     RegisterScreenComponent.operator()<UiOpacityComponent>();
+    RegisterScreenComponent.operator()<UiWorldAnchorComponent>();
     RegisterScreenComponent.operator()<UiTransitionComponent>();
     (void)Entities.RegisterComponent<UiTransitionRuntimeComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
@@ -862,6 +866,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
     (void)Entities.SetResource(UiTime{});
     (void)Entities.SetResource(UiViewport{});
+    (void)Entities.SetResource(UiWorldView{});
     (void)Entities.SetResource(UiScale{});
     (void)Entities.SetResource(UiSafeArea{});
     (void)Entities.SetResource(UiDrawOutput{});

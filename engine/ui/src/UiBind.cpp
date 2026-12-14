@@ -101,6 +101,8 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
             return Kind == core::FieldKind::Bool;
+        case UiBindTarget::WorldAnchor:
+            return Kind == core::FieldKind::WorldPosition64 || Kind == core::FieldKind::Vector3;
     }
     return false;
 }
@@ -117,6 +119,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return ImageNodeComponent::DescribeType().Name;
         case UiBindTarget::Visibility:
             return world::VisibilityComponent::DescribeType().Name;
+        case UiBindTarget::WorldAnchor:
+            return UiWorldAnchorComponent::DescribeType().Name;
     }
     return {};
 }
@@ -131,7 +135,8 @@ using BindWorld = world::SystemWorld<
         UiListRuntimeComponent,
         UiGameWorld,
         UiPreviewItem>,
-    world::Writes<TextComponent, PanelComponent, ImageNodeComponent, world::VisibilityComponent>>;
+    world::
+        Writes<TextComponent, PanelComponent, ImageNodeComponent, world::VisibilityComponent, UiWorldAnchorComponent>>;
 
 // The list item Entity was made for (itself or an ancestor is an item of a UiList); outside every list, the preview
 // item of a template shown alone, else nullopt.
@@ -217,6 +222,15 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 Visibility != nullptr && Value.IsBool()) {
                 Visibility->Value =
                     Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden;
+            }
+            return;
+        case UiBindTarget::WorldAnchor:
+            if (auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Entity); Anchor != nullptr) {
+                if (core::Result<core::WorldPosition64> Position =
+                        core::FieldCodec<core::WorldPosition64>::FromJson(Value);
+                    Position) {
+                    Anchor->Position = *Position;
+                }
             }
             return;
     }

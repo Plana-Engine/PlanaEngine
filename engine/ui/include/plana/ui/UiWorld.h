@@ -83,6 +83,17 @@ struct UiViewport {
     u32 HeightPixels = 0;
 };
 
+// The game camera the UI places UiWorldAnchor nodes by, given each frame (UiFrameOptions::WorldView): where it is and
+// its camera-relative view-projection (camera at the origin; clip space with y up, depth 0..1). Without one
+// (Present false: no camera, a headless server) anchored nodes are hidden.
+struct UiWorldView {
+    static constexpr std::string_view ResourceName = "UiWorldView";
+
+    bool Present = false;
+    core::WorldPosition64 CameraPosition{};
+    core::Mat4 CameraRelativeViewProjection{1.0f};
+};
+
 // How reference pixels become display pixels (Bevy `UiScale`, plus the reference resolution). Every length in a
 // .ui.json file is a reference pixel; Factor = min(display width / reference width, display height / reference height)
 // x UserScale, so the whole UI fits any aspect ratio and the spare axis grows through percentages and flex.
@@ -289,6 +300,7 @@ struct UiFrameOptions {
     u32 DisplayWidthPixels = 0;
     u32 DisplayHeightPixels = 0;
     UiSafeArea SafeArea{};
+    UiWorldView WorldView{};
 };
 
 // The UI's own world: UI entities live here, apart from the game World, so rewinds, saves and network sync never see

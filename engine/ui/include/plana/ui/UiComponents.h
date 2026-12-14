@@ -256,6 +256,18 @@ struct UiTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Places a Node over a point of the game world, drawn flat on the screen (an "E to open" prompt above a door): layout
+// puts the Node's center where Position is seen from the camera (UiWorldView) each frame, and the Node and everything
+// under it are hidden while the point is behind the camera, farther than MaxDistanceM (0: no limit), or when there is
+// no camera. The game sends Position through a binding ("to": "UiWorldAnchor.position"), never by touching the Node.
+// Give the Node "position_type": "Absolute", so it takes no room in its parent's layout.
+struct UiWorldAnchorComponent {
+    core::WorldPosition64 Position{};
+    f32 MaxDistanceM = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // How opaque a Node and everything under it draw: 0 invisible, 1 as their styles say.
 struct UiOpacityComponent {
     f32 Value = 1.0f;
@@ -452,6 +464,8 @@ enum class UiBindTarget : u8 {
     Image,
     // "Visibility.value": a boolean, true shows (Inherited) and false hides.
     Visibility,
+    // "UiWorldAnchor.position": a world position (or a float vector) in meters.
+    WorldAnchor,
 };
 
 // One copy from the game to the UI, written {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.

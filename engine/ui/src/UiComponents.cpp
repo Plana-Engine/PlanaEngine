@@ -87,12 +87,13 @@ struct BindTargetName {
 };
 
 // Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
-constexpr std::array<BindTargetName, 5> NamedTargets = {{
+constexpr std::array<BindTargetName, 6> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
     {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
     {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
+    {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -377,6 +378,22 @@ const core::TypeDescriptor& UiTransformComponent::DescribeType() {
             )
             .Field("Scale", &UiTransformComponent::Scale)
             .Field("Rotation", &UiTransformComponent::Rotation, core::FieldFlags::Default, "Clockwise")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiWorldAnchorComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiWorldAnchorComponent>("UiWorldAnchor", "Places a Node over a point of the game world")
+            .Requires<NodeComponent>()
+            .Field("Position", &UiWorldAnchorComponent::Position, core::FieldFlags::Default, "World point, meters")
+            .Field(
+                "MaxDistanceM",
+                &UiWorldAnchorComponent::MaxDistanceM,
+                core::FieldFlags::Default,
+                "Hidden farther from the camera; 0: no limit"
+            )
+            .AtLeast(0.0)
             .Build();
     return Description;
 }

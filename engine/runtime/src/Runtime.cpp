@@ -41,6 +41,7 @@
 #include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/render/CameraData.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/world/ActiveCamera.h"
@@ -1154,15 +1155,23 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     const bool OnViewport = Target.IsViewportCompositionMode();
     const platform::WindowSafeArea Safe =
         OnViewport ? platform::WindowSafeArea{} : Self->PlatformLayer.GetWindowSafeArea();
+    // World-anchored UI follows the camera of the picture it is drawn over (set by this frame's extraction).
+    const render::CameraData& Camera = Target.GetRenderCamera();
     const ui::UiFrameOptions Options{
         .DeltaSec = DeltaSec,
         .DisplayWidthPixels = OnViewport ? Target.GetViewportWidth() : Target.GetTargetWidth(),
         .DisplayHeightPixels = OnViewport ? Target.GetViewportHeight() : Target.GetTargetHeight(),
-        .SafeArea = ui::UiSafeArea{
-            .LeftPixels = static_cast<f32>(Safe.LeftPixels),
-            .TopPixels = static_cast<f32>(Safe.TopPixels),
-            .RightPixels = static_cast<f32>(Safe.RightPixels),
-            .BottomPixels = static_cast<f32>(Safe.BottomPixels),
+        .SafeArea =
+            ui::UiSafeArea{
+                .LeftPixels = static_cast<f32>(Safe.LeftPixels),
+                .TopPixels = static_cast<f32>(Safe.TopPixels),
+                .RightPixels = static_cast<f32>(Safe.RightPixels),
+                .BottomPixels = static_cast<f32>(Safe.BottomPixels),
+            },
+        .WorldView = ui::UiWorldView{
+            .Present = true,
+            .CameraPosition = Camera.WorldOrigin,
+            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
         },
     };
     if (!Self->Ui->Update(Options)) {
