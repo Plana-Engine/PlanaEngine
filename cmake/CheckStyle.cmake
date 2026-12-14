@@ -286,6 +286,7 @@ set(EXTERNAL_NAMES
     "CmdBuffer" "CmdLists" "CmdListsCount" "DisplayPos" "ElemCount" "GetTexID" "IdxBuffer" "IdxOffset" "SetTexID"
     "TotalIdxCount" "TotalVtxCount" "VtxBuffer" "VtxOffset" "WorkPos"  # Dear ImGui members
     "SampleCmpLevelZero"  # Slang texture method
+    "RayDesc"  # Slang ray query ray
     "SessionDesc" "TargetDesc" "SlangGlobalSessionDesc"  # Slang
     "TracyCZoneCtx"  # Tracy
     "DetourNavMesh" "DetourNavMeshBuilder" "DetourNavMeshQuery"  # Recast/Detour headers
