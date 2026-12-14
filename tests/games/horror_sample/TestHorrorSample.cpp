@@ -269,7 +269,7 @@ void PressInteract(SampleSession& Session) {
         if (State == nullptr || !State->IsIn(games::horror_sample::HorrorState::Playing)) {
             return false;
         }
-        const core::WorldPosition64 At = World.TryGet<world::TransformComponent>(Character)->Position;
+        const core::WorldPosition64 At = World.Get<world::TransformComponent>(Character).Position;
         const core::Vec3 Toward{static_cast<f32>(X - At.X), 0.0f, static_cast<f32>(Z - At.Z)};
         const f32 DistanceM = glm::length(Toward);
         if (DistanceM < 0.3f) {
@@ -414,7 +414,7 @@ TEST_CASE(
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Door = World.FindEntityByName("LobbyDoor");
     REQUIRE(Door.IsValid());
-    const core::Quat ClosedRotation = World.TryGet<world::TransformComponent>(Door)->Rotation;
+    const core::Quat ClosedRotation = World.Get<world::TransformComponent>(Door).Rotation;
 
     // The player starts in the lobby facing the door 3 m ahead: walk up to it, then use it.
     Session.Step(40, {{"keys", {"KeyW"}}});
@@ -422,7 +422,7 @@ TEST_CASE(
     const world::EntityId Character = FindPlayerCharacter(World);
     const auto* Focus = World.TryGet<gameplay::InteractorRuntimeComponent>(Character);
     REQUIRE(Focus != nullptr);
-    const core::WorldPosition64 Standing = World.TryGet<world::TransformComponent>(Character)->Position;
+    const core::WorldPosition64 Standing = World.Get<world::TransformComponent>(Character).Position;
     INFO(
         "character at x " << Standing.X << ", z " << Standing.Z << ", focusing '"
                           << NameOf(World, World.Resolve(Focus->Focused)) << "'"
@@ -438,7 +438,7 @@ TEST_CASE(
     const core::Json* Opened = FindByName(After["doors"], "LobbyDoor");
     REQUIRE(Opened != nullptr);
     CHECK((*Opened)["open"] == true);
-    const core::Quat OpenRotation = World.TryGet<world::TransformComponent>(Door)->Rotation;
+    const core::Quat OpenRotation = World.Get<world::TransformComponent>(Door).Rotation;
     CHECK(std::abs(glm::dot(OpenRotation, ClosedRotation)) < 0.9f);
 }
 
@@ -461,7 +461,7 @@ TEST_CASE(
     // In the north corridor in front of the office: the door does not open without the key.
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
     PressInteract(Session);
-    CHECK_FALSE(World.TryGet<DoorComponent>(OfficeDoor)->Open);
+    CHECK_FALSE(World.Get<DoorComponent>(OfficeDoor).Open);
 
     // In the bar, south of the counter: the key on it goes on the ring and leaves the counter.
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
@@ -578,7 +578,7 @@ TEST_CASE(
     // steps. The player stands down the east corridor from it, so its way is open.
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
-    const core::WorldPosition64 ChaserStart = World.TryGet<world::TransformComponent>(Chaser)->Position;
+    const core::WorldPosition64 ChaserStart = World.Get<world::TransformComponent>(Chaser).Position;
     World.SendRequest(
         physics::TeleportRequest{
             .Target = World.MakeRef(Character),
@@ -597,7 +597,7 @@ TEST_CASE(
     // Put the player in the chaser's reach, a step ahead of it along the corridor where it sees them (it walks the
     // corridor's middle, so a step to the side would be in the wall): the round is caught, and after the pause the
     // scene starts again.
-    const auto& ChaserPlace = *World.TryGet<world::TransformComponent>(Chaser);
+    const auto& ChaserPlace = World.Get<world::TransformComponent>(Chaser);
     const core::WorldPosition64 InFront = ChaserPlace.Position.Translated(core::DVec3{ChaserPlace.GetForward()});
     World.SendRequest(
         physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {InFront.X, 0.0, InFront.Z}}

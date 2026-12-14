@@ -1,7 +1,5 @@
 #include "plana/games/horror_sample/Flow.h"
 
-#include <utility>
-
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
@@ -115,17 +113,21 @@ void RegisterFlowComponents(gameplay::GameComponentRegistrar& Components) {
 
 core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, where this tick's sensor messages are.
-    world::SystemPlacement Exit{};
-    Exit.Name = "horror_sample.reach_exit";
-    Exit.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Exit), ReachExit); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.reach_exit", .Stage = world::SystemStage::PostPhysics},
+            ReachExit
+        );
+        !Added) {
         return Added;
     }
     // Reading PlayerCaughtMessage and PlayerEscapedMessage puts it after horror_sample.catch and reach_exit.
-    world::SystemPlacement End{};
-    End.Name = "horror_sample.end_round";
-    End.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(End), EndRound); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.end_round", .Stage = world::SystemStage::PostPhysics},
+            EndRound
+        );
+        !Added) {
         return Added;
     }
     if (core::Result<void> Added =
@@ -134,16 +136,19 @@ core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
         return Added;
     }
     // Input, where this tick's presses are.
-    world::SystemPlacement Start{};
-    Start.Name = "horror_sample.start_round";
-    Start.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Title, std::move(Start), StartRound); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Title,
+            {.Name = "horror_sample.start_round", .Stage = world::SystemStage::Input},
+            StartRound
+        );
+        !Added) {
         return Added;
     }
-    world::SystemPlacement Return{};
-    Return.Name = "horror_sample.return_to_title";
-    Return.Stage = world::SystemStage::PostPhysics;
-    return Systems.AddInState(HorrorState::Escaped, std::move(Return), ReturnToTitle);
+    return Systems.AddInState(
+        HorrorState::Escaped,
+        {.Name = "horror_sample.return_to_title", .Stage = world::SystemStage::PostPhysics},
+        ReturnToTitle
+    );
 }
 
 }  // namespace plana::games::horror_sample

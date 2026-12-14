@@ -1,7 +1,5 @@
 #include "plana/games/horror_sample/Drawers.h"
 
-#include <utility>
-
 #include "plana/core/Math.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
@@ -86,11 +84,13 @@ void RegisterDrawerComponents(gameplay::GameComponentRegistrar& Components) {
 core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage; the mover starts
     // sliding the drawer in the next tick's PrePhysics.
-    world::SystemPlacement Use{};
-    Use.Name = "horror_sample.use_drawers";
-    Use.Stage = world::SystemStage::PostPhysics;
-    Use.After = {"gameplay.interaction"};
-    return Systems.AddInState(HorrorState::Playing, std::move(Use), UseDrawers);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.use_drawers",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.interaction"}},
+        UseDrawers
+    );
 }
 
 }  // namespace plana::games::horror_sample

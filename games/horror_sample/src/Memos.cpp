@@ -1,7 +1,6 @@
 #include "plana/games/horror_sample/Memos.h"
 
 #include <algorithm>
-#include <utility>
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
@@ -72,11 +71,13 @@ void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components) {
 
 core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage.
-    world::SystemPlacement Read{};
-    Read.Name = "horror_sample.read_memos";
-    Read.Stage = world::SystemStage::PostPhysics;
-    Read.After = {"gameplay.interaction"};
-    return Systems.AddInState(HorrorState::Playing, std::move(Read), ReadMemos);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.read_memos",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.interaction"}},
+        ReadMemos
+    );
 }
 
 }  // namespace plana::games::horror_sample

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
 
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -36,15 +35,14 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
             HidingSpotComponent& Spot,
             const physics::SensorRuntimeComponent& Sensor,
             const world::TransformComponent& Place) {
-            // Someone the chaser hunts (a Perceivable entity) inside the spot.
-            const auto IsHiding = [&](world::EntityId Entity) {
-                return WorldRef.TryGet<ai::PerceivableComponent>(Entity) != nullptr &&
-                    std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                           return WorldRef.Resolve(Inside) == Entity;
-                       });
+            const auto IsInside = [&](world::EntityId Entity) {
+                return std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
+                    return WorldRef.Resolve(Inside) == Entity;
+                });
             };
+            // Someone the chaser hunts (a Perceivable entity) is inside the spot.
             const bool Occupied = std::ranges::any_of(Sensor.Inside, [&](const world::EntityRef& Inside) {
-                return IsHiding(WorldRef.Resolve(Inside));
+                return WorldRef.Has<ai::PerceivableComponent>(WorldRef.Resolve(Inside));
             });
             if (!Occupied) {
                 Spot.SeenInsideBy = {};
@@ -55,7 +53,8 @@ void SearchHidingSpots(SearchWorld& WorldRef) {
                 [&](world::EntityId Chaser,
                     const ChaserComponent& /*Chaser*/,
                     const ai::PerceptionRuntimeComponent& Senses) {
-                    if (IsHiding(WorldRef.Resolve(Senses.Seen))) {
+                    // Perception only sees Perceivable entities, so whom it sees inside is someone hiding there.
+                    if (IsInside(WorldRef.Resolve(Senses.Seen))) {
                         Spot.SeenInsideBy = WorldRef.MakeRef(Chaser);
                         InSight = true;
                     }
@@ -118,10 +117,11 @@ void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components) {
 
 core::Result<void> RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems) {
     // PrePhysics, with what the chaser saw last tick; horror_sample.use_doors opens the door in PostPhysics.
-    world::SystemPlacement Search{};
-    Search.Name = "horror_sample.search_hiding_spots";
-    Search.Stage = world::SystemStage::PrePhysics;
-    return Systems.AddInState(HorrorState::Playing, std::move(Search), SearchHidingSpots);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.search_hiding_spots", .Stage = world::SystemStage::PrePhysics},
+        SearchHidingSpots
+    );
 }
 
 }  // namespace plana::games::horror_sample

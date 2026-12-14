@@ -1,7 +1,5 @@
 #include "plana/games/horror_sample/Doors.h"
 
-#include <utility>
-
 #include "plana/ai/Perception.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/GameModule.h"
@@ -106,11 +104,13 @@ void RegisterDoorComponents(gameplay::GameComponentRegistrar& Components) {
 core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage; the mover starts
     // turning the door in the next tick's PrePhysics.
-    world::SystemPlacement Use{};
-    Use.Name = "horror_sample.use_doors";
-    Use.Stage = world::SystemStage::PostPhysics;
-    Use.After = {"gameplay.interaction"};
-    return Systems.AddInState(HorrorState::Playing, std::move(Use), UseDoors);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.use_doors",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.interaction"}},
+        UseDoors
+    );
 }
 
 }  // namespace plana::games::horror_sample

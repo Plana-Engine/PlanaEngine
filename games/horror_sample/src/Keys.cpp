@@ -1,7 +1,6 @@
 #include "plana/games/horror_sample/Keys.h"
 
 #include <algorithm>
-#include <utility>
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
@@ -82,11 +81,13 @@ void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components) {
 
 core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, after the engine turned this tick's "interact" press into an InteractionMessage.
-    world::SystemPlacement PickUp{};
-    PickUp.Name = "horror_sample.pick_up_keys";
-    PickUp.Stage = world::SystemStage::PostPhysics;
-    PickUp.After = {"gameplay.interaction"};
-    return Systems.AddInState(HorrorState::Playing, std::move(PickUp), PickUpKeys);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.pick_up_keys",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.interaction"}},
+        PickUpKeys
+    );
 }
 
 }  // namespace plana::games::horror_sample
