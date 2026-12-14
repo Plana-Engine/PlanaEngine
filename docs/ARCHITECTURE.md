@@ -268,6 +268,8 @@ flowchart TD
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼의 `UiActionRequest`가 다음 틱에 `gameplay::UiActionMessage`로 게임 시스템에 갑니다(게임은 다루는 액션 이름을 등록하고, 없는 이름을 쓰는 화면은 불러오지 않음).
   입력은 UI가 틱보다 먼저 보고(`UiWorld::HandleInput`, Focus 단계), 버튼에 쓴 클릭과 내비게이션 키는 게임으로 가지 않습니다.
+  화면은 스택으로 쌓이고(게임이 `gameplay::OpenScreenRequest`/`CloseScreenRequest`를 보내면 틱이 끝날 때 적용), 열린 화면 전체를 씬 하나로 다시 불러와 남는 화면의 엔티티와 포커스가 uuid로 유지됩니다.
+  `"input_mode": "menu"` 화면이 열려 있으면 UI가 입력을 모두 가져가 키보드·게임패드는 맨 위 메뉴만 움직이고, 메뉴가 닫히면 포커스가 아래 화면의 자리로 돌아갑니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.

@@ -13,7 +13,11 @@
 #include "AudioSystems.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+<<<<<<< HEAD
 #include "plana/ai/Behavior.h"
+=======
+#include "UiScreenSystems.h"
+>>>>>>> ec8e9406 (ui: screen stack: the game opens and closes screens, menus take the input and give the focus back)
 #include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -83,8 +87,10 @@ struct Runtime::Impl {
     // snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
-    // The game UI's screen file (LoadUiScreen), reloaded when it changes.
-    std::string WatchedUiScreenLogicalPath;
+    // The UI screen files shown since start (LoadUiScreen, OpenScreenRequest), reloaded when they change while open.
+    std::vector<std::string> WatchedUiScreenPaths;
+    // A UI menu screen took the last frame's input (ui::UiInputUse::AllInputUsed): the mouse stays free.
+    bool UiTakesAllInput = false;
     std::string WatchedManifestLogicalPath;
     std::string LastLoadedSceneText;
     // Authored changes since the scene was loaded (agent entity_spawn / entity_patch); SaveScene writes them.
@@ -171,6 +177,8 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     // The scene load the running tick asked for (SceneLoadSystems.h).
     PendingSceneLoad SceneLoad;
+    // The UI screens the running tick asked to open and close (UiScreenSystems.h).
+    PendingUiScreens UiScreenChanges;
 
     // Input replay (RuntimeReplay.cpp). Every scene start (load, reload, clear, replay) restarts the recording; its
     // start state is taken at the first tick that follows, so edits made before that tick belong to the start.

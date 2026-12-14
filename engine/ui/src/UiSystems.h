@@ -92,6 +92,9 @@ struct UiPreviewItem {
 };
 
 inline constexpr std::string_view UiPreviewItemKey = "preview_item";
+// A screen file's input mode (UiInputMode) and a menu's cancel action (UiScreenLayer::CancelAction).
+inline constexpr std::string_view UiInputModeKey = "input_mode";
+inline constexpr std::string_view UiCancelActionKey = "cancel_action";
 
 // What a UiList template's "item" sources read: the kind of the list's array elements.
 struct UiListItemKind {

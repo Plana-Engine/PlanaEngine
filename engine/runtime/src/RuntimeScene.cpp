@@ -320,7 +320,7 @@ u32 Runtime::PollShaderHotReload() {
     return 1;
 }
 
-core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
+core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
     if (Self->Ui == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }
@@ -328,23 +328,47 @@ core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
     if (!Self->Vfs.ReadText(Path, Text)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("screen file not found: '{}'", Path));
     }
-    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    std::optional<core::Json> Parsed = core::Json::Parse(Text);
     if (!Parsed.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON syntax in screen file '{}'", Path));
     }
-    if (core::Result<void> Loaded = Self->Ui->LoadScreen(Path, *Parsed); !Loaded) {
-        return Loaded;
-    }
-    if (Self->Config.EnableHotReload && Self->WatchedUiScreenLogicalPath != Path) {
-        if (!Self->WatchedUiScreenLogicalPath.empty()) {
-            Self->Watcher.UnwatchFile(Self->WatchedUiScreenLogicalPath);
-        }
-        Self->WatchedUiScreenLogicalPath = std::string(Path);
+    if (Self->Config.EnableHotReload &&
+        std::ranges::find(Self->WatchedUiScreenPaths, Path) == Self->WatchedUiScreenPaths.end()) {
+        Self->WatchedUiScreenPaths.emplace_back(Path);
         if (const std::string Physical = Self->Vfs.ResolveReadPath(Path); !Physical.empty()) {
             WatchForHotReload(Self->Watcher, Path, Physical);
         }
     }
-    return {};
+    return std::move(*Parsed);
+}
+
+core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
+    core::Result<core::Json> Screen = ReadUiScreenFile(Path);
+    if (!Screen) {
+        return core::Fail(std::move(Screen).error());
+    }
+    return Self->Ui->LoadScreen(Path, *Screen);
+}
+
+void Runtime::ApplyPendingUiScreens() {
+    PendingUiScreens Changes = std::exchange(Self->UiScreenChanges, PendingUiScreens{});
+    // A runtime without UI (a headless server) opens no screens.
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    for (const gameplay::CloseScreenRequest& Close : Changes.Closes) {
+        if (const core::Result<void> Closed = Self->Ui->CloseScreen(Close.Path.GetPath()); !Closed) {
+            PLANA_LOG_ERROR(Runtime, "CloseScreenRequest failed: {}", Closed.error().Message);
+        }
+    }
+    for (const gameplay::OpenScreenRequest& Open : Changes.Opens) {
+        core::Result<core::Json> Screen = ReadUiScreenFile(Open.Path.GetPath());
+        const core::Result<void> Opened =
+            Screen ? Self->Ui->OpenScreen(Open.Path.GetPath(), *Screen) : core::Fail(std::move(Screen).error());
+        if (!Opened) {
+            PLANA_LOG_ERROR(Runtime, "OpenScreenRequest failed: {}", Opened.error().Message);
+        }
+    }
 }
 
 u32 Runtime::PollHotReload() {
@@ -413,11 +437,8 @@ u32 Runtime::PollHotReload() {
             } else {
                 PLANA_LOG_WARN(Runtime, "UI style reload kept the old styles: {}", Styles.error().Message);
             }
-        } else if (
-            Self->Ui != nullptr && !Self->WatchedUiScreenLogicalPath.empty() &&
-            Event.LogicalPath == Self->WatchedUiScreenLogicalPath
-        ) {
-            if (const core::Result<void> Screen = Self->Ui->LoadScreen(Event.LogicalPath, Parsed); Screen) {
+        } else if (Self->Ui != nullptr && Self->Ui->IsScreenOpen(Event.LogicalPath)) {
+            if (const core::Result<void> Screen = Self->Ui->ReloadScreen(Event.LogicalPath, Parsed); Screen) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded UI screen '{}' (rev={})", Event.LogicalPath, Event.Revision);

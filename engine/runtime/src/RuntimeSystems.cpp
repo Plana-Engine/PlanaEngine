@@ -15,7 +15,11 @@
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
+<<<<<<< HEAD
 #include "plana/ai/Behavior.h"
+=======
+#include "UiScreenSystems.h"
+>>>>>>> ec8e9406 (ui: screen stack: the game opens and closes screens, menus take the input and give the focus back)
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
@@ -86,6 +90,7 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(ai::AddPerceptionSystems(Self->Systems));
     AddModule(ai::AddBehaviorSystems(Self->Systems, Self->ActiveWorld, Self->Behaviors));
     AddModule(AddSceneLoadSystems(Self->Systems, Self->ActiveWorld, Self->SceneLoad));
+    AddModule(AddUiScreenSystems(Self->Systems, Self->ActiveWorld, Self->UiScreenChanges));
     AddModule(anim::AddAnimationSystems(Self->Systems, Self->ActiveWorld, Self->Animation));
     AddModule(character::AddCharacterSystems(Self->Systems));
     AddModule(AddInterpolationSystems(Self->Systems));
@@ -142,11 +147,12 @@ core::Result<void> Runtime::RegisterEngineSystems() {
          "audio.footsteps",
          "audio.play_sounds",
          // StateTransition: the game state moves, the state left loses its DespawnOnExit entities, and a scene load
-         // waits for the end of the tick.
+         // and the UI screens to open and close wait for the end of the tick.
          "gameplay.state_transition",
          "gameplay.despawn_on_exit",
          "gameplay.apply_state_exit",
          "runtime.scene_load",
+         "runtime.ui_screens",
          "world.sync_frame_transforms",
          "world.select_active_camera",
          "render_extract.camera_focus",

@@ -15,6 +15,7 @@ add_library(plana_runtime STATIC
     src/RuntimeTimeline.cpp
     src/RuntimeTuning.cpp
     src/SceneLoadSystems.cpp
+    src/UiScreenSystems.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)

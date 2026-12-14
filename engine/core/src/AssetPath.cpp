@@ -38,6 +38,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "a scene";
         case AssetPathKind::Behavior:
             return "a behavior";
+        case AssetPathKind::UiScreen:
+            return "a UI screen";
     }
     return "a content";
 }
@@ -83,6 +85,9 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     }
     if (Kind == AssetPathKind::Behavior && !Path.ends_with(BehaviorFileSuffix)) {
         return std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix);
+    }
+    if (Kind == AssetPathKind::UiScreen && !Path.ends_with(UiScreenFileSuffix)) {
+        return std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix);
     }
     return {};
 }

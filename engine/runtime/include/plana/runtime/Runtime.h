@@ -556,6 +556,10 @@ private:
     void DropUntakenRequests(u64 Tick);
     // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
     void ApplyPendingSceneLoad();
+    // Opens and closes the UI screens the tick asked for (OpenScreenRequest, CloseScreenRequest), closes first.
+    void ApplyPendingUiScreens();
+    // Reads a screen file for the UI and watches it for hot reload.
+    [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     // The world::FrameTime resource and what gameplay.drawn_camera reads of the runtime (gameplay::DrawnCameraInput).
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);
