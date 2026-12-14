@@ -266,13 +266,15 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     // 4. Deterministic Locomotion Footstep Notifies & a baton on the right hand's BoneSocket.
     const world::EntityId Baton = World.Spawn("TestBaton");
     World.AddOrReplace<world::TransformComponent>(Baton).Position = core::WorldPosition64{0.0, 0.10, 0.0};
-    World.AddOrReplace<world::ChildOfComponent>(Baton).Parent =
-        World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"));
+    World.AddOrReplace<world::ChildOfComponent>(
+        Baton,
+        world::ChildOfComponent{.Parent = World.MakeRef(World.FindEntityByName("VroidHeroineRetargeted"))}
+    );
     World.AddOrReplace<world::BoneSocketComponent>(Baton).SocketName = "RightHandSocket";
     // A plain child of the baton follows it like any other hierarchy.
     const world::EntityId Tip = World.Spawn("TestBatonTip");
     World.AddOrReplace<world::TransformComponent>(Tip).Position = core::WorldPosition64{0.0, 0.20, 0.0};
-    World.AddOrReplace<world::ChildOfComponent>(Tip).Parent = World.MakeRef(Baton);
+    World.AddOrReplace<world::ChildOfComponent>(Tip, world::ChildOfComponent{.Parent = World.MakeRef(Baton)});
 
     bool SawLeftFootstep = false;
     bool SawRightFootstep = false;

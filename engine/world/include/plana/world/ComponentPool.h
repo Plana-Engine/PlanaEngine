@@ -62,6 +62,24 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+// A component whose pool keeps an index over its values (ChildOf: World::ChildrenOf) declares `using Index = <Type>;`,
+// a type with Add(EntityId, const Component&), Replace(EntityId, const Component& Old, const Component& New) and
+// Remove(EntityId, const Component&). Its pool, World and the system views hand it out only const, so it changes only
+// by being replaced or removed (AddOrReplace, Remove, Commands, JSON patches, despawn, Clear), and every one of those
+// goes through the pool, which updates the index: the index cannot miss a change.
+template <typename ComponentType>
+concept IndexedComponent = requires { typename ComponentType::Index; };
+
+struct NoComponentIndex {};
+template <typename ComponentType>
+struct ComponentIndexOf {
+    using Type = NoComponentIndex;
+};
+template <IndexedComponent ComponentType>
+struct ComponentIndexOf<ComponentType> {
+    using Type = typename ComponentType::Index;
+};
+
 class IComponentPool {
 public:
     virtual ~IComponentPool() = default;
@@ -77,7 +95,8 @@ public:
     // refuse it.
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
 
-    virtual void* EmplaceDefault(EntityId Entity) = 0;
+    // Adds the component with default values unless the entity has it.
+    virtual void EmplaceDefault(EntityId Entity) = 0;
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
@@ -134,15 +153,10 @@ public:
         return DenseIndex < DenseEntities.size() && DenseEntities[DenseIndex] == Entity;
     }
 
-    [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
-        if (!Entity.IsValid()) {
-            return nullptr;
-        }
-        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
-        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
-            return nullptr;
-        }
-        return &DenseData[DenseIndex];
+    [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept
+        requires(!IndexedComponent<ComponentType>)
+    {
+        return FindMutable(Entity);
     }
 
     [[nodiscard]] const ComponentType* TryGet(EntityId Entity) const noexcept {
@@ -160,8 +174,9 @@ public:
         return OwnedComponent<ComponentType>;
     }
 
+    // nullptr for an IndexedComponent, which is only replaced whole.
     [[nodiscard]] void* GetRaw(EntityId Entity) noexcept override {
-        return TryGet(Entity);
+        return IndexedComponent<ComponentType> ? nullptr : FindMutable(Entity);
     }
 
     [[nodiscard]] const void* GetRaw(EntityId Entity) const noexcept override {
@@ -172,8 +187,16 @@ public:
         return DenseEntities;
     }
 
-    [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept {
+    [[nodiscard]] std::span<ComponentType> GetDenseComponents() noexcept
+        requires(!IndexedComponent<ComponentType>)
+    {
         return DenseData;
+    }
+
+    [[nodiscard]] const typename ComponentIndexOf<ComponentType>::Type& GetIndex() const noexcept
+        requires IndexedComponent<ComponentType>
+    {
+        return Index;
     }
 
     [[nodiscard]] std::span<const ComponentType> GetDenseComponents() const noexcept {
@@ -181,10 +204,17 @@ public:
     }
 
     template <typename... Args>
-    ComponentType& EmplaceOrReplace(EntityId Entity, Args&&... InArgs) {
+    std::conditional_t<IndexedComponent<ComponentType>, const ComponentType&, ComponentType&> EmplaceOrReplace(
+        EntityId Entity,
+        Args&&... InArgs
+    ) {
         PLANA_ASSERT(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
-        if (ComponentType* Existing = TryGet(Entity)) {
-            *Existing = ComponentType(std::forward<Args>(InArgs)...);
+        if (ComponentType* Existing = FindMutable(Entity)) {
+            ComponentType Value(std::forward<Args>(InArgs)...);
+            if constexpr (IndexedComponent<ComponentType>) {
+                Index.Replace(Entity, *Existing, Value);
+            }
+            *Existing = std::move(Value);
             return *Existing;
         }
 
@@ -198,15 +228,16 @@ public:
         SetDenseIndex(Entity.Index, NewDenseIndex);
         DenseEntities.push_back(Entity);
         DenseData.emplace_back(std::forward<Args>(InArgs)...);
-
+        if constexpr (IndexedComponent<ComponentType>) {
+            Index.Add(Entity, DenseData.back());
+        }
         return DenseData.back();
     }
 
-    void* EmplaceDefault(EntityId Entity) override {
-        if (ComponentType* Existing = TryGet(Entity)) {
-            return Existing;
+    void EmplaceDefault(EntityId Entity) override {
+        if (!Contains(Entity)) {
+            (void)EmplaceOrReplace(Entity);
         }
-        return &EmplaceOrReplace(Entity);
     }
 
     [[nodiscard]] core::Result<void> ValidatePatchJson(
@@ -223,16 +254,12 @@ public:
         const core::Json& Json,
         core::FieldFlags RequiredFlag = core::FieldFlags::None
     ) override {
-        ComponentType* Existing = TryGet(Entity);
+        const ComponentType* Existing = std::as_const(*this).TryGet(Entity);
         ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
         if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, RequiredFlag); !Written) {
             return Written;
         }
-        if (Existing != nullptr) {
-            *Existing = std::move(Patched);
-        } else {
-            EmplaceOrReplace(Entity, std::move(Patched));
-        }
+        (void)EmplaceOrReplace(Entity, std::move(Patched));
         return {};
     }
 
@@ -271,6 +298,9 @@ public:
         if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
             return false;
         }
+        if constexpr (IndexedComponent<ComponentType>) {
+            Index.Remove(Entity, DenseData[DenseIndex]);
+        }
 
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
         if (DenseIndex != LastIndex) {
@@ -291,6 +321,7 @@ public:
         DenseEntities.clear();
         DenseData.clear();
         SparsePages.clear();
+        Index = {};
     }
 
     void LockIteration() const noexcept override {
@@ -303,6 +334,17 @@ public:
 
 private:
     using SparsePage = std::array<u32, PageSize>;
+
+    [[nodiscard]] ComponentType* FindMutable(EntityId Entity) noexcept {
+        if (!Entity.IsValid()) {
+            return nullptr;
+        }
+        const u32 DenseIndex = LookupDenseIndex(Entity.Index);
+        if (DenseIndex >= DenseEntities.size() || DenseEntities[DenseIndex] != Entity) {
+            return nullptr;
+        }
+        return &DenseData[DenseIndex];
+    }
 
     [[nodiscard]] u32 LookupDenseIndex(u32 EntityIndex) const noexcept {
         const usize PageIndex = static_cast<usize>(EntityIndex) / PageSize;
@@ -331,6 +373,7 @@ private:
     std::vector<std::unique_ptr<SparsePage>> SparsePages;
     std::vector<EntityId> DenseEntities;
     std::vector<ComponentType> DenseData;
+    typename ComponentIndexOf<ComponentType>::Type Index{};
     mutable u32 ActiveIterationLocks = 0;
 };
 

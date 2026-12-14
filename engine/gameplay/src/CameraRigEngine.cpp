@@ -458,7 +458,7 @@ std::optional<CameraRigView> CameraRigEngine::ResolveThirdPersonView(
     const auto* CameraTransform = SourceWorld.TryGet<world::TransformComponent>(CameraEntity);
     // The rig places a camera in world space, so a camera under a parent (ChildOf) is left as the tick drew it.
     if (Rig == nullptr || !Rig->Enabled || RigRun == nullptr || !RigRun->HasStarted || CameraTransform == nullptr ||
-        SourceWorld.TryGet<world::ChildOfComponent>(CameraEntity) != nullptr) {
+        SourceWorld.Has<world::ChildOfComponent>(CameraEntity)) {
         return std::nullopt;
     }
     const world::EntityId TargetEntity = SourceWorld.Resolve(Rig->Target);

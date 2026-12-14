@@ -197,6 +197,10 @@ public:
     [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept;
     EntityId Resolve(EntityRef& Ref) const noexcept;
 
+    // The entities whose ChildOf names Entity as their parent, in the order they were attached (one whose parent
+    // changed goes last under the new parent). Valid until the next ChildOf change.
+    [[nodiscard]] std::span<const EntityId> ChildrenOf(EntityId Entity) const noexcept;
+
     // Returns all alive entities sorted in ascending EntityId order for deterministic processing.
     [[nodiscard]] std::vector<EntityId> GetAliveEntitiesSorted() const;
 
@@ -282,10 +286,12 @@ public:
     }
 
     // Writable access (AddOrReplace, GetOrAdd, non-const TryGet, Remove, non-const Each) to an
-    // OwnedComponent takes its owner's WriteKey first; without it a non-const TryGet falls back to the const one.
+    // OwnedComponent takes its owner's WriteKey first; without it a non-const TryGet falls back to the const one. An
+    // IndexedComponent (ChildOf) is only replaced or removed: AddOrReplace returns it const, TryGet, Get and Each give
+    // it const, and it has no GetOrAdd.
     template <ReflectableComponent ComponentType, typename... Args>
         requires(!OwnedComponent<ComponentType>)
-    ComponentType& AddOrReplace(EntityId Entity, Args&&... InArgs) {
+    decltype(auto) AddOrReplace(EntityId Entity, Args&&... InArgs) {
         return AddOrReplaceComponent<ComponentType>(Entity, std::forward<Args>(InArgs)...);
     }
     template <ReflectableComponent ComponentType, typename... Args>
@@ -301,7 +307,7 @@ public:
 
     // The entity's component, added with default values first when it has none (an existing one is kept as is).
     template <ReflectableComponent ComponentType>
-        requires(!OwnedComponent<ComponentType>)
+        requires(!OwnedComponent<ComponentType> && !IndexedComponent<ComponentType>)
     ComponentType& GetOrAdd(EntityId Entity) {
         return GetOrAddComponent<ComponentType>(Entity);
     }
@@ -324,7 +330,7 @@ public:
     // nullptr when the entity is invalid, destroyed (stale generation) or has no such component, so callers need no
     // IsValid()/IsAlive() check first.
     template <ReflectableComponent ComponentType>
-        requires(!OwnedComponent<ComponentType>)
+        requires(!OwnedComponent<ComponentType> && !IndexedComponent<ComponentType>)
     [[nodiscard]] ComponentType* TryGet(EntityId Entity) noexcept {
         return TryGetMutable<ComponentType>(Entity);
     }
@@ -343,7 +349,7 @@ public:
     // The entity's component where it must be there (Bevy Query::get(..).unwrap()): a missing one fails PLANA_VERIFY.
     // TryGet where it may be missing.
     template <ReflectableComponent ComponentType>
-        requires(!OwnedComponent<ComponentType>)
+        requires(!OwnedComponent<ComponentType> && !IndexedComponent<ComponentType>)
     [[nodiscard]] ComponentType& Get(EntityId Entity) noexcept {
         auto* const Found = TryGetMutable<ComponentType>(Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
@@ -910,11 +916,11 @@ private:
     };
 
     template <ReflectableComponent ComponentType, typename... Args>
-    ComponentType& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
+    decltype(auto) AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
         PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
-        ComponentPool<ComponentType>& Pool = RegisterComponent<ComponentType>();
+        auto& Pool = RegisterComponent<ComponentType>();
         const bool WasThere = Pool.Contains(Entity);
-        ComponentType& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
+        decltype(auto) Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }

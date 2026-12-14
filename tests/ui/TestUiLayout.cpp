@@ -354,6 +354,28 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     CHECK(Test.Ui.Inspect()["layout_nodes"].AsU64().value_or(0) == 1u);
 }
 
+TEST_CASE("UI siblings lay out in the order they were attached", "[ui]") {
+    UiTestWorld Test;
+    const world::EntityId Root = Test.Spawn(FullScreenColumn(0.0f));
+    ui::NodeComponent Box{};
+    Box.Height = ui::UiLength::Px(100.0f);
+    const world::EntityId First = Test.Spawn(Box, Root);
+    const world::EntityId Second = Test.Spawn(Box, Root);
+    const world::EntityId Third = Test.Spawn(Box, Root);
+    Test.Update(1920, 1080);
+    CHECK(Test.Placed(Third).PositionPixels.y == Approx(200.0f));
+
+    // Removing a middle sibling keeps the others in order, and a new one goes last though its EntityId (Second's freed
+    // slot) sorts before Third's.
+    REQUIRE(Test.Entities().Despawn(Second));
+    const world::EntityId Fourth = Test.Spawn(Box, Root);
+    REQUIRE(Fourth < Third);
+    Test.Update(1920, 1080);
+    CHECK(Test.Placed(First).PositionPixels.y == Approx(0.0f));
+    CHECK(Test.Placed(Third).PositionPixels.y == Approx(100.0f));
+    CHECK(Test.Placed(Fourth).PositionPixels.y == Approx(200.0f));
+}
+
 TEST_CASE("UI components need a Node", "[ui]") {
     UiTestWorld Test;
     world::World& Entities = Test.Entities();

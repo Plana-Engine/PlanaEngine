@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -43,29 +44,23 @@ using FocusWorld = world::SystemWorld<
         InputFocus,
         UiInputUse>>;
 
-// The options of a Dropdown: the Buttons among the children of its DropdownPopup child, in layout order (that of the
-// Node pool). Written as a template, so ui.focus and ui.button_look share it.
+// The options of a Dropdown: the Button Nodes among the children of its DropdownPopup child, in layout order.
+// Written as a template, so ui.focus and ui.button_look share it.
 template <typename WorldType>
 std::vector<world::EntityId> FindDropdownOptions(WorldType& World, world::EntityId Dropdown) {
-    world::EntityId Popup{};
-    World.template Each<DropdownPopupComponent, world::ChildOfComponent>(
-        [&](world::EntityId Entity, const DropdownPopupComponent&, const world::ChildOfComponent& Parent) {
-            if (World.Resolve(Parent.Parent) == Dropdown) {
-                Popup = Entity;
-            }
-        }
-    );
-    std::vector<world::EntityId> Options;
-    if (!Popup.IsValid()) {
-        return Options;
-    }
-    World.template Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
-        const auto* Parent = World.template TryGet<world::ChildOfComponent>(Entity);
-        if (Parent != nullptr && World.Resolve(Parent->Parent) == Popup &&
-            World.template Has<ButtonComponent>(Entity)) {
-            Options.push_back(Entity);
-        }
+    const std::span<const world::EntityId> Children = World.ChildrenOf(Dropdown);
+    const auto Popup = std::ranges::find_if(Children, [&](world::EntityId Child) {
+        return World.template Has<DropdownPopupComponent>(Child);
     });
+    if (Popup == Children.end()) {
+        return {};
+    }
+    std::vector<world::EntityId> Options;
+    for (const world::EntityId Child : World.ChildrenOf(*Popup)) {
+        if (World.template Has<NodeComponent>(Child) && World.template Has<ButtonComponent>(Child)) {
+            Options.push_back(Child);
+        }
+    }
     return Options;
 }
 
@@ -485,40 +480,35 @@ void ButtonLookSystem(ButtonLookWorld& World) {
         if (auto* Panel = World.TryGet<PanelComponent>(Entity); Panel != nullptr) {
             Panel->Style = Look.Panel;
         }
+        // Its Text children take the look's text style.
+        for (const world::EntityId Child : World.ChildrenOf(Entity)) {
+            if (auto* Text = World.TryGet<TextComponent>(Child); Text != nullptr) {
+                Text->Style = Look.Text;
+            }
+        }
     });
-    // Each Dropdown's chosen option, then that option's text (its Text child's key and args).
-    std::unordered_map<u64, world::EntityId> DropdownOfChosen;
+    // A Dropdown's Text children show its chosen option's text (the key and args of that option's first Text child).
     World.Each<DropdownComponent>([&](world::EntityId Entity, const DropdownComponent& Dropdown) {
         const std::vector<world::EntityId> Options = FindDropdownOptions(World, Entity);
-        if (Dropdown.Selected < Options.size()) {
-            DropdownOfChosen.insert_or_assign(Options[Dropdown.Selected].Pack64(), Entity);
+        if (Dropdown.Selected >= Options.size()) {
+            return;
+        }
+        const std::span<const world::EntityId> OptionChildren = World.ChildrenOf(Options[Dropdown.Selected]);
+        const auto ChosenText = std::ranges::find_if(OptionChildren, [&](world::EntityId Child) {
+            return World.Has<TextComponent>(Child);
+        });
+        if (ChosenText == OptionChildren.end()) {
+            return;
+        }
+        const TextComponent& Chosen = World.Get<TextComponent>(*ChosenText);
+        for (const world::EntityId Child : World.ChildrenOf(Entity)) {
+            if (auto* Text = World.TryGet<TextComponent>(Child);
+                Text != nullptr && (Text->Key != Chosen.Key || !(Text->Args == Chosen.Args))) {
+                Text->Key = Chosen.Key;
+                Text->Args = Chosen.Args;
+            }
         }
     });
-    std::unordered_map<u64, const TextComponent*> ChosenText;
-    World.Each<TextComponent, world::ChildOfComponent>(
-        [&](world::EntityId, const TextComponent& Text, const world::ChildOfComponent& Parent) {
-            const auto Found = DropdownOfChosen.find(World.Resolve(Parent.Parent).Pack64());
-            if (Found != DropdownOfChosen.end()) {
-                ChosenText.try_emplace(Found->second.Pack64(), &Text);
-            }
-        }
-    );
-    // A Button's Text children take its look's text style, and a Dropdown's the chosen option's text.
-    World.Each<TextComponent, world::ChildOfComponent>(
-        [&](world::EntityId, TextComponent& Text, const world::ChildOfComponent& Parent) {
-            const world::EntityId ParentEntity = World.Resolve(Parent.Parent);
-            const auto* Button = World.TryGet<ButtonComponent>(ParentEntity);
-            const UiButtonStyle* Style = Button != nullptr ? Styles.FindButton(Button->Style) : nullptr;
-            if (Style != nullptr) {
-                Text.Style = Style->Get(LookState(World, ParentEntity, *Button)).Text;
-            }
-            if (const auto Chosen = ChosenText.find(ParentEntity.Pack64()); Chosen != ChosenText.end() &&
-                (Text.Key != Chosen->second->Key || !(Text.Args == Chosen->second->Args))) {
-                Text.Key = Chosen->second->Key;
-                Text.Args = Chosen->second->Args;
-            }
-        }
-    );
 }
 
 }  // namespace

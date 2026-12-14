@@ -1616,7 +1616,8 @@ struct DevToolsSession::ImplState {
 
                 ImGui::PushID(ComponentDescription->Name.c_str());
                 if (ImGui::CollapsingHeader(ComponentDescription->Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                    // Engine state of one module (an OwnedComponent) is shown by Inspect, not edited here.
+                    // Engine state of one module (an OwnedComponent) is shown by Inspect, not edited here; an
+                    // IndexedComponent (ChildOf) is only replaced whole, so its pool gives no writable pointer.
                     void* RawComponent = Pool->HasWriteOwner() ? nullptr : Pool->GetRaw(SelectedEntity);
                     if (RawComponent != nullptr) {
                         core::Json Before;

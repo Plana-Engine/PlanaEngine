@@ -160,38 +160,32 @@ std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {
     return Subtree;
 }
 
+std::span<const EntityId> World::ChildrenOf(EntityId Entity) const noexcept {
+    const auto* Pool = FindPool<ChildOfComponent>();
+    return (Pool != nullptr && IsAlive(Entity)) ? Pool->GetIndex().ChildrenOf(GetUuid(Entity))
+                                                : std::span<const EntityId>{};
+}
+
 void World::AppendDescendants(std::vector<EntityId>& Entities) const {
-    const auto* ChildOfPool = FindPool<ChildOfComponent>();
-    if (ChildOfPool == nullptr || Entities.empty()) {
-        return;
-    }
-    std::unordered_set<core::Uuid, core::UuidHasher> Included;
-    Included.reserve(Entities.size());
+    std::unordered_set<u64> Included;
     for (const EntityId Entity : Entities) {
-        Included.insert(GetUuid(Entity));
+        Included.insert(Entity.Pack64());
     }
-    // Only entities that have a parent are scanned.
-    const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
-    const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
-    // One scan per hierarchy level; a cycle ends because an included entity is never added again.
+    // One level at a time; a cycle ends because an included entity is never added again.
+    std::vector<EntityId> Parents = Entities;
     std::vector<EntityId> Level;
-    while (true) {
+    while (!Parents.empty()) {
         Level.clear();
-        for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
-            const core::Uuid& ParentUuid = DenseParents[Index].Parent.Id;
-            if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
-                !Included.contains(GetUuid(DenseEntities[Index]))) {
-                Level.push_back(DenseEntities[Index]);
+        for (const EntityId Parent : Parents) {
+            for (const EntityId Child : ChildrenOf(Parent)) {
+                if (Included.insert(Child.Pack64()).second) {
+                    Level.push_back(Child);
+                }
             }
         }
-        if (Level.empty()) {
-            return;
-        }
         std::ranges::sort(Level);
-        for (const EntityId Child : Level) {
-            Included.insert(GetUuid(Child));
-            Entities.push_back(Child);
-        }
+        Entities.insert(Entities.end(), Level.begin(), Level.end());
+        Parents.swap(Level);
     }
 }
 
@@ -737,7 +731,7 @@ void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
     const bool HasInput = Pools[InputPool]->Contains(Entity);
     for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
         if (HasInput) {
-            (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+            Pools[RuntimePool]->EmplaceDefault(Entity);
         } else {
             (void)Pools[RuntimePool]->Remove(Entity);
         }
@@ -748,7 +742,7 @@ void World::AddRuntimeFollower(usize InputPool, usize RuntimePool) {
     RuntimeFollowers[InputPool].push_back(RuntimePool);
     const std::span<const EntityId> Holders = Pools[InputPool]->GetDenseEntities();
     for (const EntityId Entity : std::vector<EntityId>(Holders.begin(), Holders.end())) {
-        (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+        Pools[RuntimePool]->EmplaceDefault(Entity);
     }
 }
 
@@ -824,25 +818,23 @@ core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& Pare
     }
 
     // The entity's descendants move under the new parent with it, so its deepest one must stay within the limit too.
-    // One scan of the ChildOf pool per level below the entity, stopping once past the limit.
+    // One level below the entity at a time, stopping once past the limit.
     u32 SubtreeHeight = 0;
-    if (const auto* ChildOfPool = FindPool<ChildOfComponent>(); ChildOfPool != nullptr && SelfId.IsValid()) {
-        const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
-        const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
-        std::unordered_set<core::Uuid, core::UuidHasher> Level{SelfId};
-        while (Ancestors + SubtreeHeight <= MaxTransformParentDepth) {
-            std::unordered_set<core::Uuid, core::UuidHasher> Next;
-            for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
-                if (Level.contains(DenseParents[Index].Parent.Id)) {
-                    Next.insert(GetUuid(DenseEntities[Index]));
-                }
-            }
-            if (Next.empty()) {
-                break;
-            }
-            ++SubtreeHeight;
-            Level = std::move(Next);
+    std::vector<EntityId> Level;
+    if (SelfId.IsValid()) {
+        Level.push_back(Entity);
+    }
+    while (Ancestors + SubtreeHeight <= MaxTransformParentDepth) {
+        std::vector<EntityId> Next;
+        for (const EntityId Parent : Level) {
+            const std::span<const EntityId> Children = ChildrenOf(Parent);
+            Next.insert(Next.end(), Children.begin(), Children.end());
         }
+        if (Next.empty()) {
+            break;
+        }
+        ++SubtreeHeight;
+        Level = std::move(Next);
     }
     if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
         return core::Fail(

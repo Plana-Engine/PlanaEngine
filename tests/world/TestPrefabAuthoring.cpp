@@ -27,7 +27,10 @@ struct Tower {
         Lens = Target.Spawn("Lens");
         Target.AddOrReplace<plana::world::TransformComponent>(Lens).Position =
             plana::core::WorldPosition64{0.0, 3.0, 0.0};
-        Target.AddOrReplace<plana::world::ChildOfComponent>(Lens).Parent = Target.MakeRef(Root);
+        Target.AddOrReplace<plana::world::ChildOfComponent>(
+            Lens,
+            plana::world::ChildOfComponent{.Parent = Target.MakeRef(Root)}
+        );
         // The lens keeps the tower in focus: a link inside the selection.
         Target.AddOrReplace<plana::world::DepthOfFieldComponent>(Lens).FocusTarget = Target.MakeRef(Root);
     }

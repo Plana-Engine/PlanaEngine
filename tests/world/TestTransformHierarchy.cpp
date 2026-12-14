@@ -18,7 +18,10 @@ namespace {
         const world::EntityId Entity = World.Spawn(std::string{Name} + std::to_string(Index));
         World.AddOrReplace<world::TransformComponent>(Entity);
         if (!Chain.empty()) {
-            World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Chain.back());
+            World.AddOrReplace<world::ChildOfComponent>(
+                Entity,
+                world::ChildOfComponent{.Parent = World.MakeRef(Chain.back())}
+            );
         }
         Chain.push_back(Entity);
     }

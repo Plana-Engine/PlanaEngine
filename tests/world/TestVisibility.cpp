@@ -13,7 +13,7 @@ namespace {
     const world::EntityId Entity = World.Spawn(Name);
     World.AddOrReplace<world::TransformComponent>(Entity);
     if (Parent.IsValid()) {
-        World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Parent);
+        World.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
     }
     return Entity;
 }

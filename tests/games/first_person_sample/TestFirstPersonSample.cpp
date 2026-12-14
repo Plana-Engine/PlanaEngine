@@ -255,9 +255,11 @@ TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_per
 
     const world::EntityId Gun = World.FindEntityByName("Gun");
     REQUIRE(Gun.IsValid());
-    auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
-    REQUIRE(GunParent != nullptr);
-    GunParent->Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
+    REQUIRE(World.Has<world::ChildOfComponent>(Gun));
+    World.AddOrReplace<world::ChildOfComponent>(
+        Gun,
+        world::ChildOfComponent{.Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"))}
+    );
 
     const core::Json Shot = Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}});
     REQUIRE(Shot.Contains("result"));

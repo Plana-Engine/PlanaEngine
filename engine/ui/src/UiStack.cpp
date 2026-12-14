@@ -125,14 +125,8 @@ struct StackTree {
 StackTree CollectStackTree(StackWorld& World) {
     StackTree Tree;
     World.Each<NodeComponent>([&](world::EntityId Entity, const NodeComponent&) {
-        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-        if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            // Layout skips the children of a Text node, so they do not draw either.
-            if (!World.Has<TextComponent>(ParentEntity)) {
-                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
-            }
-        } else {
+        Tree.Children.emplace(Entity.Pack64(), LaidOutChildren(World, Entity));
+        if (!HasParentNode(World, Entity)) {
             Tree.Roots.push_back(Entity);
         }
     });

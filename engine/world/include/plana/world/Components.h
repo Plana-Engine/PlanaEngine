@@ -1,8 +1,10 @@
 #pragma once
 
 #include <limits>
+#include <span>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -44,8 +46,29 @@ struct TagComponent {
 // 64-bit (WorldPosition64) so roots keep full precision in multi-kilometer worlds. The entity's parent (Bevy
 // `ChildOf`). With it the entity's Transform is relative to the parent, and despawning the parent despawns it too.
 // Components marked root-only (TypeBuilder::MarkRootOnly: physics bodies, camera rigs...) refuse a parent because their
-// systems write world values into Transform.
+// systems write world values into Transform. Its pool keeps the children of every parent (World::ChildrenOf), so it is
+// read only const: change a parent by replacing the whole component (AddOrReplace<ChildOfComponent>(Entity,
+// ChildOfComponent{.Parent = ...}), Commands::Insert, a patch) or removing it.
+struct ChildOfComponent;
+
+// World::ChildrenOf, kept by the ChildOf pool (world::IndexedComponent): for each parent Uuid, the entities whose
+// ChildOf names it, in the order they were attached. Keyed by Uuid, a child written before its parent exists (scene and
+// prefab loads) is listed under it once it does.
+class ChildrenIndex {
+public:
+    [[nodiscard]] std::span<const EntityId> ChildrenOf(const core::Uuid& Parent) const noexcept;
+    void Add(EntityId Child, const ChildOfComponent& Value);
+    // A child whose parent changed goes last under the new one; one that keeps its parent keeps its place.
+    void Replace(EntityId Child, const ChildOfComponent& Old, const ChildOfComponent& New);
+    void Remove(EntityId Child, const ChildOfComponent& Value);
+
+private:
+    std::unordered_map<core::Uuid, std::vector<EntityId>, core::UuidHasher> ChildrenByParent;
+};
+
 struct ChildOfComponent {
+    using Index = ChildrenIndex;
+
     EntityRef Parent{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

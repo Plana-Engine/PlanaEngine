@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -132,6 +133,29 @@ struct SliderTrack {
 };
 
 [[nodiscard]] SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale);
+
+// The Node children Parent lays out and draws, in the order they were attached (World::ChildrenOf): none for a Text
+// node, which measures its text instead. Layout, drawing and a Dropdown's options all walk the tree through this.
+template <typename WorldType>
+[[nodiscard]] std::vector<world::EntityId> LaidOutChildren(const WorldType& World, world::EntityId Parent) {
+    std::vector<world::EntityId> Children;
+    if (World.template Has<TextComponent>(Parent)) {
+        return Children;
+    }
+    for (const world::EntityId Child : World.ChildrenOf(Parent)) {
+        if (World.template Has<NodeComponent>(Child)) {
+            Children.push_back(Child);
+        }
+    }
+    return Children;
+}
+
+// True when Entity's ChildOf parent is a Node; a Node without one is the root of a tree.
+template <typename WorldType>
+[[nodiscard]] bool HasParentNode(const WorldType& World, world::EntityId Entity) {
+    const auto* Parent = World.template TryGet<world::ChildOfComponent>(Entity);
+    return Parent != nullptr && World.template Has<NodeComponent>(World.Resolve(Parent->Parent));
+}
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);

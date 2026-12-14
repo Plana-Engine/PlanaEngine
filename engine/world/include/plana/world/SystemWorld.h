@@ -113,9 +113,12 @@ public:
     static constexpr bool CanSend = (std::is_same_v<RequestType, SendTypes> || ...);
     template <typename RequestType>
     static constexpr bool CanTake = (std::is_same_v<RequestType, TakeTypes> || ...);
-    // AccessType& for a Writes type, const AccessType& for a Reads type.
+    // Writable in place: a Writes type other than an IndexedComponent (ChildOf, changed only by replacing it).
     template <typename AccessType>
-    using Access = std::conditional_t<CanWrite<AccessType>, AccessType&, const AccessType&>;
+    static constexpr bool CanWriteInPlace = CanWrite<AccessType> && !IndexedComponent<AccessType>;
+    // AccessType& for a type writable in place, const AccessType& otherwise.
+    template <typename AccessType>
+    using Access = std::conditional_t<CanWriteInPlace<AccessType>, AccessType&, const AccessType&>;
 
     explicit SystemWorld(World& InTarget) noexcept
         requires std::same_as<WriteKey, NoOwnerKey>
@@ -165,10 +168,10 @@ public:
     // nullptr when the entity is invalid, destroyed or has no such component.
     template <ReflectableComponent ComponentType>
         requires CanRead<ComponentType>
-    [[nodiscard]] std::conditional_t<CanWrite<ComponentType>, ComponentType*, const ComponentType*> TryGet(
+    [[nodiscard]] std::conditional_t<CanWriteInPlace<ComponentType>, ComponentType*, const ComponentType*> TryGet(
         EntityId Entity
     ) const noexcept {
-        if constexpr (CanWrite<ComponentType>) {
+        if constexpr (CanWriteInPlace<ComponentType>) {
             return Target->template TryGetMutable<ComponentType>(Entity);
         } else {
             return std::as_const(*Target).template TryGet<ComponentType>(Entity);
@@ -193,8 +196,8 @@ public:
     template <ReflectableComponent... ComponentTypes, typename FunctionType>
         requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
     void Each(FunctionType&& Function) const {
-        auto Forward = [&Function](EntityId Entity, ComponentTypes&... Components) {
-            Function(Entity, static_cast<Access<ComponentTypes>>(Components)...);
+        auto Forward = [&Function](EntityId Entity, Access<ComponentTypes>... Components) {
+            Function(Entity, Components...);
         };
         World::EachIn<ComponentTypes...>(*Target, Forward);
     }
@@ -210,6 +213,13 @@ public:
         requires(sizeof...(ComponentTypes) > 0 && (CanRead<ComponentTypes> && ...))
     [[nodiscard]] EntityId Find() const {
         return std::as_const(*Target).template Find<ComponentTypes...>();
+    }
+
+    // The children of Entity in the order they were attached (World::ChildrenOf).
+    [[nodiscard]] std::span<const EntityId> ChildrenOf(EntityId Entity) const noexcept
+        requires CanRead<ChildOfComponent>
+    {
+        return Target->ChildrenOf(Entity);
     }
 
     // The writable RuntimeType of an entity holding RuntimeType::RuntimeOf (World::RuntimeOf), or nullptr.

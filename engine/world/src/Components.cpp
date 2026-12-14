@@ -76,6 +76,35 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
     return Description;
 }
 
+std::span<const EntityId> ChildrenIndex::ChildrenOf(const core::Uuid& Parent) const noexcept {
+    const auto Found = ChildrenByParent.find(Parent);
+    return Found != ChildrenByParent.end() ? std::span<const EntityId>(Found->second) : std::span<const EntityId>{};
+}
+
+void ChildrenIndex::Add(EntityId Child, const ChildOfComponent& Value) {
+    if (Value.Parent.Id.IsValid()) {
+        ChildrenByParent[Value.Parent.Id].push_back(Child);
+    }
+}
+
+void ChildrenIndex::Replace(EntityId Child, const ChildOfComponent& Old, const ChildOfComponent& New) {
+    if (Old.Parent.Id != New.Parent.Id) {
+        Remove(Child, Old);
+        Add(Child, New);
+    }
+}
+
+void ChildrenIndex::Remove(EntityId Child, const ChildOfComponent& Value) {
+    const auto Found = ChildrenByParent.find(Value.Parent.Id);
+    if (Found == ChildrenByParent.end()) {
+        return;
+    }
+    std::erase(Found->second, Child);
+    if (Found->second.empty()) {
+        ChildrenByParent.erase(Found);
+    }
+}
+
 const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BoneSocketComponent>(

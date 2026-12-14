@@ -23,7 +23,7 @@ using namespace plana;
     const world::EntityId Entity = World.Spawn(Name);
     World.AddOrReplace<world::TransformComponent>(Entity);
     if (Parent.IsValid()) {
-        World.AddOrReplace<world::ChildOfComponent>(Entity).Parent = World.MakeRef(Parent);
+        World.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = World.MakeRef(Parent)});
     }
     World.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));

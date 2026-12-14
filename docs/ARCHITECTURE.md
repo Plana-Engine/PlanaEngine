@@ -227,6 +227,7 @@ flowchart TD
   외부 모델은 쿠커가 가져올 때 한 번만 돌리고(`tools/cooker/include/plana/cooker/SourceConventions.h`), 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
 - **트랜스폼 계층**: 부모는 `ChildOf` 컴포넌트이고, `Transform`은 부모 기준, 월드 포즈는 저장하지 않는 `GlobalTransform`이며 `World::SyncTransforms`만 씁니다.
   보이기도 같은 계층을 따릅니다(`Visibility` → `GlobalVisibility`).
+  자식 목록은 `World::ChildrenOf` 하나로 붙은 순서대로 얻고, 그 색인은 `ChildOf` 저장소가 함께 고치므로 `ChildOf`는 const로만 읽고 통째로 바꾸거나 지워서 바꿉니다.
   본을 따라가는 엔티티(손에 든 무기)도 `ChildOf` + `BoneSocket` 하나로 붙어, 따라가기 규칙이 하나입니다.
   물리 바디·캐릭터·`Animator`·카메라 리그 같은 루트 전용 컴포넌트는 부모를 가질 수 없습니다.
 - **카메라**: `Camera`는 시점 여부(`IsActive`, `Order`, 컷 카운터)만 갖고 렌즈는 같은 엔티티의 다른 컴포넌트에 있습니다(Bevy와 같음).

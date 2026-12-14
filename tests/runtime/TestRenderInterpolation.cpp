@@ -232,7 +232,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<world::TransformComponent>(Held).Position = core::WorldPosition64{0.2, -0.2, -0.5};
     World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
         core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
-    World.AddOrReplace<world::ChildOfComponent>(Held).Parent = World.MakeRef(Camera);
+    World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Camera)});
     // This machine's player (slot 0) steers the character, so the rig turns by the mouse.
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);

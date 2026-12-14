@@ -175,7 +175,10 @@ TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot
 
     const auto Child = SourceWorld.Spawn("RoofBeacon");
     auto& ChildTransform = SourceWorld.AddOrReplace<plana::world::TransformComponent>(Child);
-    SourceWorld.AddOrReplace<plana::world::ChildOfComponent>(Child).Parent = SourceWorld.MakeRef(Parent);
+    SourceWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child,
+        plana::world::ChildOfComponent{.Parent = SourceWorld.MakeRef(Parent)}
+    );
     ChildTransform.Position = plana::core::WorldPosition64{0.0, 2.5, 0.0};  // Relative to the parent.
     SourceWorld.SyncTransforms();
     const auto* ChildGlobal = SourceWorld.TryGet<plana::world::GlobalTransformComponent>(Child);
@@ -366,7 +369,10 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
 
     const world::EntityId Child = TestWorld.Spawn("Child");
     auto& ChildTransform = TestWorld.AddOrReplace<world::TransformComponent>(Child);
-    TestWorld.AddOrReplace<world::ChildOfComponent>(Child).Parent = TestWorld.MakeRef(Parent);
+    TestWorld.AddOrReplace<world::ChildOfComponent>(
+        Child,
+        world::ChildOfComponent{.Parent = TestWorld.MakeRef(Parent)}
+    );
     ChildTransform.Position = plana::core::WorldPosition64{0.0, 0.0, 1.0};
     ChildTransform.Scale = plana::core::Vec3{0.5f, 1.0f, 3.0f};
     TestWorld.SyncTransforms();
@@ -427,15 +433,24 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
     T0.Position = plana::core::WorldPosition64{10.0, 0.0, 0.0};
 
     auto& T1 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child1);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child1).Parent = TestWorld.MakeRef(Root);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child1,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     T1.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0};
 
     auto& T2 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child2);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child2).Parent = TestWorld.MakeRef(Child1);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child2,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child1)}
+    );
     T2.Position = plana::core::WorldPosition64{2.0, 0.0, 0.0};
 
     auto& T3 = TestWorld.AddOrReplace<plana::world::TransformComponent>(Child3);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child3).Parent = TestWorld.MakeRef(Child2);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child3,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child2)}
+    );
     T3.Position = plana::core::WorldPosition64{4.0, 0.0, 0.0};
 
     // Single SyncTransforms call must resolve depth-3 chain cleanly
@@ -461,14 +476,26 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
 
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Child).Parent = TestWorld.MakeRef(Root);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Child,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Grandchild).Parent = TestWorld.MakeRef(Child);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Grandchild,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(Sibling).Parent = TestWorld.MakeRef(Root);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        Sibling,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
+    );
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
     (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
-    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(OtherChild).Parent = TestWorld.MakeRef(OtherRoot);
+    TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
+        OtherChild,
+        plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(OtherRoot)}
+    );
 
     const std::vector<plana::world::EntityId> Subtree = TestWorld.CollectWithDescendants(Root);
     REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
@@ -889,7 +916,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         // Verify cloned pool round-trip under Serializable and LiveTunable contexts.
         plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Description->Name);
         REQUIRE(ClonedPool != nullptr);
-        REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
+        ClonedPool->EmplaceDefault(ProbeEntity);
+        REQUIRE(ClonedPool->Contains(ProbeEntity));
 
         plana::core::Json DefaultSerialized;
         REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));

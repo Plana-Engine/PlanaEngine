@@ -426,7 +426,7 @@ bool HasChildren(YGNodeRef Node, const std::vector<YGNodeRef>& Wanted) {
 
 struct LayoutTree {
     std::vector<world::EntityId> Roots;
-    // Children of each Node entity (by EntityId::Pack64), in ascending EntityId order: the order of the scene file.
+    // Children of each Node entity (by EntityId::Pack64), LaidOutChildren.
     std::unordered_map<u64, std::vector<world::EntityId>> Children;
 };
 
@@ -442,15 +442,8 @@ LayoutTree CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f
             Item.Style = Style;
             Item.StyleFactor = Factor;
         }
-        Tree.Children.try_emplace(Entity.Pack64());
-        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-        if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
-            // A Text node measures its text and lays out no children.
-            if (!World.Has<TextComponent>(ParentEntity)) {
-                Tree.Children[ParentEntity.Pack64()].push_back(Entity);
-            }
-        } else {
+        Tree.Children.emplace(Entity.Pack64(), LaidOutChildren(World, Entity));
+        if (!HasParentNode(World, Entity)) {
             Tree.Roots.push_back(Entity);
         }
     });
