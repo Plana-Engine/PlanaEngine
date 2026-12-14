@@ -12,6 +12,7 @@
 
 #include "CookerFiles.h"
 #include "plana/cooker/AudioCooker.h"
+#include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -42,6 +43,8 @@ std::string GetCookerUsageText() {
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
+           "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
+           "                             folder --output: executable, libraries, <GAME>.pak, cooked shaders, licenses\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -77,6 +80,8 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
             ValueTarget = &Options.ModelPath;
         } else if (Arg == "--model-prefix") {
             ValueTarget = &Options.ModelPrefix;
+        } else if (Arg == "--package") {
+            ValueTarget = &Options.PackageGame;
         } else if (Arg == "--no-lods") {
             Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
@@ -103,6 +108,9 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
         return core::Fail(core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
     }
     if (Options.OutputCookedDirectory.empty()) {
+        if (!Options.PackageGame.empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, "--package needs --output <DIR>, the package folder");
+        }
         Options.OutputCookedDirectory = "content/cooked";
     }
     return Options;
@@ -177,6 +185,25 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     }
 
     const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
+
+    if (!Options.PackageGame.empty()) {
+        const core::Result<GamePackageSummary> Packaged =
+            PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
+        if (!Packaged) {
+            std::cerr << "Error packaging '" << Options.PackageGame << "': " << Packaged.error().Message << "\n";
+            return 1;
+        }
+        PLANA_LOG_INFO(
+            Cooker,
+            "Packaged '{}' into {} ({} files in {}, {} files copied)",
+            Options.PackageGame,
+            Options.OutputCookedDirectory,
+            Packaged->PackedFileCount,
+            Packaged->PakPath,
+            Packaged->CopiedFileCount
+        );
+        return 0;
+    }
 
     // A single audio source becomes a .paudio stream keyed by --prefix (default engine://music/<stem>).
     if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {

@@ -123,6 +123,7 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     CheckFails(Parse({"-i", "a.gltf", "--model-prefix"}), core::ErrorCode::InvalidData, "'--model-prefix'");
     CheckFails(Parse({"--force"}), core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
     CheckFails(Parse({}), core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
+    CheckFails(Parse({"-i", "bin", "--package", "demo"}), core::ErrorCode::InvalidData, "--package needs --output");
 }
 
 TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][texture]") {
