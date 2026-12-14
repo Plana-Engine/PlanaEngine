@@ -713,8 +713,24 @@ core::Result<AnimationAssetData> ParseAnimationContainerFromVfs(
     return Animation;
 }
 
-// `assets`: asset key -> cooked path, written as the path itself (avatars) or as the cooker's entry object.
-void ReadManifestAssets(core::JsonObjectReader& Assets, std::unordered_map<std::string, std::string>& OutRoutes) {
+// The folder that holds a manifest's own folder. The cooker writes each cooked path from there ("cooked/<hash>.passet"
+// beside "cooked/asset_manifest.json"), so a game's "game://cooked/asset_manifest.json" routes into "game://cooked/".
+[[nodiscard]] std::string_view ManifestRootOf(std::string_view ManifestLogicalPath) {
+    const usize FileSlash = ManifestLogicalPath.rfind('/');
+    if (FileSlash == std::string_view::npos) {
+        return {};
+    }
+    const usize FolderSlash = ManifestLogicalPath.substr(0, FileSlash).rfind('/');
+    return FolderSlash == std::string_view::npos ? std::string_view{} : ManifestLogicalPath.substr(0, FolderSlash + 1);
+}
+
+// `assets`: asset key -> cooked path below ManifestRoot, written as the path itself (avatars) or as the cooker's entry
+// object.
+void ReadManifestAssets(
+    core::JsonObjectReader& Assets,
+    std::string_view ManifestRoot,
+    std::unordered_map<std::string, std::string>& OutRoutes
+) {
     for (const std::string& Key : Assets.Keys()) {
         std::string CookedPath;
         if (const core::Json* Value = Assets.Find(Key); Value != nullptr && Value->IsObject()) {
@@ -729,7 +745,7 @@ void ReadManifestAssets(core::JsonObjectReader& Assets, std::unordered_map<std::
             Assets.Read(Key, CookedPath);
         }
         if (std::string AssetKey = CheckAssetKey(Key); !AssetKey.empty() && !CookedPath.empty()) {
-            OutRoutes[std::move(AssetKey)] = std::move(CookedPath);
+            OutRoutes[std::move(AssetKey)] = std::string(ManifestRoot) + CookedPath;
         }
     }
 }
@@ -1097,8 +1113,8 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
 
     std::unordered_map<std::string, std::string> NewRoutes;
     std::unordered_map<std::string, CookedModelEntry> NewModels;
-    Reader.ReadObject("assets", [&NewRoutes](core::JsonObjectReader& Assets) {
-        ReadManifestAssets(Assets, NewRoutes);
+    Reader.ReadObject("assets", [&NewRoutes, ManifestLogicalPath](core::JsonObjectReader& Assets) {
+        ReadManifestAssets(Assets, ManifestRootOf(ManifestLogicalPath), NewRoutes);
     });
     Reader.ReadObject("models", [&NewModels](core::JsonObjectReader& Models) {
         ReadManifestModels(Models, NewModels);

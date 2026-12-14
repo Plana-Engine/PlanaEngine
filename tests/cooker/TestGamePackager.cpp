@@ -45,6 +45,7 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     WriteTestFile(Bin / "content" / "local" / "models" / "private.glb", "not redistributable");
     WriteTestFile(Bin / "content" / "cooked" / "asset_manifest.json", "{}");
     WriteTestFile(Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json", "{}");
+    WriteTestFile(Bin / "games" / "demo" / "content" / "cooked" / "asset_manifest.json", "{}");
     WriteTestFile(Bin / "games" / "demo" / "content" / "local" / "scenes" / "test.scene.json", "{}");
     return Bin;
 }
@@ -87,6 +88,8 @@ TEST_CASE(
     CHECK(Index->Files.contains("engine://scenes/menu.scene.json"));
     CHECK(Index->Files.contains("cooked://asset_manifest.json"));
     CHECK(Index->Files.contains("game://scenes/level.scene.json"));
+    // The game's cooked images stay in its own folder, where its manifest names them.
+    CHECK(Index->Files.contains("game://cooked/asset_manifest.json"));
     CHECK_FALSE(Index->Files.contains("engine://local/models/private.glb"));
     CHECK_FALSE(Index->Files.contains("game://local/scenes/test.scene.json"));
     CHECK_FALSE(Index->Files.contains("engine://cooked/asset_manifest.json"));

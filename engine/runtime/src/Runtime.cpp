@@ -353,7 +353,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->SimulationInputSuppressed = false;
     Self->SceneGameModuleMismatch = false;
     Self->WatchedSceneLogicalPath.clear();
-    Self->WatchedManifestLogicalPath.clear();
+    Self->WatchedManifestLogicalPaths.clear();
     Self->LastLoadedSceneText.clear();
 
     platform::VfsConfig VfsConfig{};
@@ -392,15 +392,22 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
-    if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, Self->Config.AssetManifestPath)) {
+    if (!Self->Assets.Initialize(Self->Vfs, Self->Jobs, {})) {
         return AbortInitialize({.Code = core::ErrorCode::Internal, .Message = "the asset manager did not start"});
     }
     Rollback.AssetsUp = true;
-    if (Self->Config.EnableHotReload && !Self->Config.AssetManifestPath.empty()) {
-        const std::string ManifestPhysics = Self->Vfs.ResolveReadPath(Self->Config.AssetManifestPath);
-        if (!ManifestPhysics.empty()) {
-            Self->WatchedManifestLogicalPath = Self->Config.AssetManifestPath;
-            WatchForHotReload(Self->Watcher, Self->WatchedManifestLogicalPath, ManifestPhysics);
+    for (const std::string& Manifest : Self->Config.AssetManifestPaths) {
+        if (!Self->Vfs.Exists(Manifest)) {
+            continue;
+        }
+        if (const core::Result<void> Loaded = Self->Assets.ReloadManifest(Manifest); !Loaded) {
+            PLANA_LOG_ERROR(Runtime, "{}; its cooked assets do not load", Loaded.error().Message);
+        }
+        Self->WatchedManifestLogicalPaths.push_back(Manifest);
+        if (Self->Config.EnableHotReload) {
+            if (const std::string ManifestPhysics = Self->Vfs.ResolveReadPath(Manifest); !ManifestPhysics.empty()) {
+                WatchForHotReload(Self->Watcher, Manifest, ManifestPhysics);
+            }
         }
     }
 

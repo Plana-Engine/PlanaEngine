@@ -367,6 +367,7 @@ flowchart TD
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
   마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
+  쿠킹된 에셋은 엔진의 `content/cooked/`와 실행 중인 게임의 `content/cooked/`에 매니페스트가 하나씩 있고, 게임 이미지(게임 `content/`의 `local/`·`cooked/` 밖 `.png`)는 빌드가 `game://<경로, 확장자 제외>` 키로 게임 쪽에 쿠킹합니다.
   배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고, 개발 빌드의 `plana --cook-shaders`가 미리 만든 SPIR-V를 `<실행 파일 폴더>/shaders/cooked/`에서 읽습니다.
   배포 빌드는 텍스처를 블록 압축(색·데이터 `BC7`, 노멀 `BC5`)으로 따로 쿠킹하고(`plana_cooker --compress-textures`), 개발 빌드는 인코딩이 Debug에서 수 분 걸리므로 RGBA8로 쿠킹합니다.
   그래서 노멀맵은 X·Y만 믿고 셰이더가 Z를 다시 계산합니다.

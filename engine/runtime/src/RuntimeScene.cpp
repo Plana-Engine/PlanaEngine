@@ -600,8 +600,8 @@ u32 Runtime::PollHotReload() {
             } else {
                 PLANA_LOG_WARN(Runtime, "UI screen reload kept the old screen: {}", Screen.error().Message);
             }
-        } else if (!Self->WatchedManifestLogicalPath.empty() && Event.LogicalPath == Self->WatchedManifestLogicalPath) {
-            if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(Self->WatchedManifestLogicalPath)) {
+        } else if (std::ranges::contains(Self->WatchedManifestLogicalPaths, Event.LogicalPath)) {
+            if (const core::Result<void> Manifest = Self->Assets.ReloadManifest(Event.LogicalPath)) {
                 ++Reloaded;
                 ++Self->Stats.HotReloadEventsApplied;
                 PLANA_LOG_INFO(Runtime, "Live-reloaded cooked asset manifest '{}'", Event.LogicalPath);

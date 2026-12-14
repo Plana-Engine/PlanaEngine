@@ -105,7 +105,8 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    // Reloads cooked/asset_manifest.json mapping logical source/hash keys to cooked .passet files.
+    // Reads a manifest mapping asset keys to cooked .passet files and adds its routes to those already read; a cooked
+    // path is read from the folder above the manifest's own ("game://cooked/asset_manifest.json" -> "game://cooked/").
     [[nodiscard]] core::Result<void> ReloadManifest(
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
     );

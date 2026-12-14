@@ -89,7 +89,8 @@ struct Runtime::Impl {
     std::vector<std::string> WatchedUiScreenPaths;
     // A UI menu screen took the last frame's input (ui::UiInputUse::AllInputUsed): the mouse stays free.
     bool UiTakesAllInput = false;
-    std::string WatchedManifestLogicalPath;
+    // The asset manifests found at start (RuntimeConfig::AssetManifestPaths), read again when one changes.
+    std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     // Authored changes since the scene was loaded (agent entity_spawn / entity_patch); SaveScene writes them.
     world::SceneEditSet SceneEdits;
