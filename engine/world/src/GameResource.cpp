@@ -1,5 +1,9 @@
 #include "plana/world/GameResource.h"
 
+#include <format>
+#include <utility>
+#include <vector>
+
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -10,6 +14,34 @@ core::Json World::SerializeGameResources(core::FieldFlags RequiredFlag) const {
         Result[Slot.Descriptor->Name] = Slot.Descriptor->ToJson(Slot.Find(*this), RequiredFlag);
     }
     return Result;
+}
+
+core::Result<std::vector<GameResourceSetter>> World::ReadGameResources(const core::Json& Values) const {
+    if (!Values.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "game resources: expected an object keyed by resource name");
+    }
+    std::vector<GameResourceSetter> Setters;
+    for (const auto& [Name, Fields] : Values.Members()) {
+        const GameResourceSlot* Found = nullptr;
+        for (const GameResourceSlot& Slot : GameResources) {
+            if (Slot.Descriptor->Name == Name) {
+                Found = &Slot;
+                break;
+            }
+        }
+        if (Found == nullptr) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("game resources: '{}' is not a game resource this game registers", Name)
+            );
+        }
+        core::Result<GameResourceSetter> Read = Found->Read(Fields);
+        if (!Read) {
+            return core::Fail(std::move(Read).error().WithContext(std::format("game resource '{}'", Name)));
+        }
+        Setters.push_back(*std::move(Read));
+    }
+    return Setters;
 }
 
 }  // namespace plana::world

@@ -11,6 +11,7 @@ add_library(plana_gameplay STATIC
     src/PlayerSpawn.cpp
     src/PlayerStartDebugDraw.cpp
     src/PlayerCharacterInput.cpp
+    src/SaveGame.cpp
 )
 add_library(plana::gameplay ALIAS plana_gameplay)
 

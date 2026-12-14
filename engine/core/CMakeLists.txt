@@ -13,6 +13,7 @@ add_library(plana_core STATIC
     src/LogHistory.cpp
     src/Profiler.cpp
     src/Reflection.cpp
+    src/SchemaUpgrade.cpp
     src/StringId.cpp
     src/Timer.cpp
     src/UiDrawList.cpp

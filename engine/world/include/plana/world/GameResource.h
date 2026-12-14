@@ -5,7 +5,9 @@
 #include <string_view>
 #include <typeindex>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/Result.h"
 
 namespace plana::world {
 
@@ -30,12 +32,18 @@ concept GameResource = std::is_class_v<ResourceType> && std::default_initializab
         { ResourceType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// One registered game resource: its reflection and how to reach or reset its value in a World.
+// A game resource value read from JSON and not yet put in a World: Set puts it in (replacing the current value).
+using GameResourceSetter = std::function<void(World&)>;
+
+// One registered game resource: its reflection and how to reach, reset or read its value.
 struct GameResourceSlot {
     std::type_index Type;
     const core::TypeDescriptor* Descriptor = nullptr;
     std::function<const void*(const World&)> Find;
     std::function<void(World&)> Reset;
+    // The value the JSON fields (Serializable ones, as World::SerializeGameResources writes them) give over the type's
+    // defaults, all or nothing; nothing changes until the setter runs.
+    std::function<core::Result<GameResourceSetter>(const core::Json&)> Read;
 };
 
 }  // namespace plana::world

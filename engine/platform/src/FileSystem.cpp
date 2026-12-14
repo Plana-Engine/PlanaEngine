@@ -16,6 +16,7 @@
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/PakFile.h"
+#include "plana/platform/Process.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
@@ -140,6 +141,24 @@ bool IsUnsafeMountSubpath(std::string_view PathText) {
 // '/engine/x', so one content file has exactly one spelling.
 [[nodiscard]] bool IsContentRootAlias(std::string_view Alias) noexcept {
     return Alias == "engine" || Alias == "game";
+}
+
+// The player's per-user data folder (VfsConfig::SaveDirectory): %LOCALAPPDATA% on Windows, $XDG_DATA_HOME or
+// ~/.local/share elsewhere, and Fallback when the environment names none.
+[[nodiscard]] std::filesystem::path GetUserDataDirectory(const std::filesystem::path& Fallback) {
+#if defined(_WIN32)
+    if (const std::string LocalAppData = ReadEnvironmentVariable("LOCALAPPDATA"); !LocalAppData.empty()) {
+        return Utf8ToPath(LocalAppData);
+    }
+#else
+    if (const std::string DataHome = ReadEnvironmentVariable("XDG_DATA_HOME"); !DataHome.empty()) {
+        return Utf8ToPath(DataHome);
+    }
+    if (const std::string Home = ReadEnvironmentVariable("HOME"); !Home.empty()) {
+        return Utf8ToPath(Home) / ".local" / "share";
+    }
+#endif
+    return Fallback;
 }
 
 }  // namespace
@@ -488,6 +507,15 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
             SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "scratch" / "captures";
     }
     Impl->MountUnlocked("captures", PathToUtf8(CaptureRoot), 100, true);
+    // 5. Writable player saves, outside every content root (a player's files are never game data).
+    const std::string SaveFolderName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
+    std::filesystem::path SaveRoot = Utf8ToPath(Config.SaveDirectory);
+    if (SaveRoot.empty()) {
+        SaveRoot = SourceRepoRoot.empty()
+            ? GetUserDataDirectory(Impl->ExecutableDirectory) / Utf8ToPath(SaveFolderName) / "saves"
+            : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
+    }
+    Impl->MountUnlocked("saves", PathToUtf8(SaveRoot), 100, true);
     // Read-only golden references so agents can verify captures with logical 'golden/<name>.png' paths.
     if (!SourceRepoRoot.empty()) {
         Impl->MountUnlocked("golden", PathToUtf8(SourceRepoRoot / "tests" / "golden"), 60, false);

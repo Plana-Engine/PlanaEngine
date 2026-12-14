@@ -28,6 +28,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -91,6 +92,83 @@ core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const co
     // The scene is ready: this machine's player joins (the game's AddOnPlayerJoined systems run at the next tick).
     (void)JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
+    return {};
+}
+
+void Runtime::ApplyPendingSaveGame() {
+    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.SaveSlot, std::nullopt)) {
+        if (const core::Result<void> Saved = WriteSaveSlot(*Slot); !Saved) {
+            PLANA_LOG_ERROR(
+                Runtime,
+                "SaveGameRequest for slot '{}' failed: {}",
+                Slot->GetText(),
+                Saved.error().Message
+            );
+        }
+    }
+    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.LoadSlot, std::nullopt)) {
+        if (Self->SceneLoad.Request.has_value()) {
+            PLANA_LOG_WARN(
+                Runtime,
+                "LoadGameRequest for slot '{}' drops this tick's SceneLoadRequest",
+                Slot->GetText()
+            );
+            Self->SceneLoad.Request.reset();
+        }
+        if (const core::Result<void> Loaded = LoadSaveSlot(*Slot); !Loaded) {
+            PLANA_LOG_ERROR(
+                Runtime,
+                "LoadGameRequest for slot '{}' failed: {}",
+                Slot->GetText(),
+                Loaded.error().Message
+            );
+        }
+    }
+}
+
+core::Result<void> Runtime::WriteSaveSlot(core::StringId Slot) {
+    core::Result<std::string> Path = gameplay::GetSaveSlotPath(Slot);
+    if (!Path) {
+        return core::Fail(std::move(Path).error());
+    }
+    if (GetLoadedScenePath().empty()) {
+        return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a save names the scene to load again");
+    }
+    core::Result<core::Json> Save = gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath());
+    if (!Save) {
+        return core::Fail(std::move(Save).error());
+    }
+    return Self->Vfs.WriteTextAtomic(*Path, core::ToCanonicalJsonText(*Save));
+}
+
+core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
+    core::Result<std::string> Path = gameplay::GetSaveSlotPath(Slot);
+    if (!Path) {
+        return core::Fail(std::move(Path).error());
+    }
+    // Everything is read and checked before the running game is touched.
+    std::string Text;
+    if (!Self->Vfs.ReadText(*Path, Text)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': no such save file", *Path));
+    }
+    std::string ParseError;
+    std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
+    if (!Root.has_value()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
+    }
+    core::Result<gameplay::SaveGameContents> Contents = gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld);
+    if (!Contents) {
+        return core::Fail(std::move(Contents).error().WithContext(*Path));
+    }
+    if (core::Result<void> Loaded = LoadScene(Contents->Scene.GetPath()); !Loaded) {
+        return core::Fail(std::move(Loaded).error().WithContext(*Path));
+    }
+    for (const world::GameResourceSetter& Set : Contents->GameResources) {
+        Set(Self->ActiveWorld);
+    }
+    if (!Contents->GameState.IsEmpty()) {
+        Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Contents->GameState});
+    }
     return {};
 }
 
