@@ -4,10 +4,12 @@
 
 #include <DirectXTex.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <thread>
 
 namespace plana::cooker {
 
@@ -44,32 +46,59 @@ core::Result<std::vector<u8>> EncodeTextureBlocks(
         return core::Fail(core::ErrorCode::InvalidData, "the RGBA8 texels do not match the texture size");
     }
 
-    const DirectX::Image Source{
-        .width = Width,
-        .height = Height,
-        .format = SourceFormat,
-        .rowPitch = RowBytes,
-        .slicePitch = Rgba8.size(),
-        // DirectXTex reads through a non-const pointer but does not write the source.
-        .pixels = const_cast<u8*>(Rgba8.data()),
-    };
-    DirectX::ScratchImage Encoded;
-    // BC7_QUICK tries only BC7 mode 6: about 20x faster than the full mode search, at slightly lower quality.
-    const HRESULT Status = DirectX::Compress(
-        Source,
-        BlockFormat,
-        DirectX::TEX_COMPRESS_PARALLEL | DirectX::TEX_COMPRESS_BC7_QUICK,
-        DirectX::TEX_THRESHOLD_DEFAULT,
-        Encoded
-    );
-    if (FAILED(Status) || Encoded.GetImageCount() != 1) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("block encoding failed (HRESULT {:#010x})", static_cast<u32>(Status))
-        );
+    // Horizontal strips of whole block rows encode on their own threads (DirectXTex's TEX_COMPRESS_PARALLEL needs an
+    // OpenMP build of it, which vcpkg does not promise); BC blocks are stored row by row, so the strips concatenate.
+    const u32 BlockRows = (Height + 3u) / 4u;
+    const u32 StripCount = std::clamp(std::thread::hardware_concurrency(), 1u, BlockRows);
+    const u32 BlockRowsPerStrip = (BlockRows + StripCount - 1u) / StripCount;
+    std::vector<std::vector<u8>> Strips(StripCount);
+    std::vector<HRESULT> Statuses(StripCount, S_OK);
+    {
+        std::vector<std::jthread> Workers;
+        Workers.reserve(StripCount);
+        for (u32 Strip = 0; Strip < StripCount; ++Strip) {
+            const u32 FirstRow = std::min(Height, Strip * BlockRowsPerStrip * 4u);
+            const u32 Rows = std::min(Height, FirstRow + BlockRowsPerStrip * 4u) - FirstRow;
+            if (Rows == 0) {
+                continue;
+            }
+            Workers.emplace_back([&, Strip, FirstRow, Rows] {
+                const DirectX::Image Source{
+                    .width = Width,
+                    .height = Rows,
+                    .format = SourceFormat,
+                    .rowPitch = RowBytes,
+                    .slicePitch = RowBytes * Rows,
+                    // DirectXTex reads through a non-const pointer but does not write the source.
+                    .pixels = const_cast<u8*>(Rgba8.data() + (RowBytes * FirstRow)),
+                };
+                DirectX::ScratchImage Encoded;
+                // BC7_QUICK tries only BC7 mode 6: about 20x faster than the full mode search, slightly lower quality.
+                Statuses[Strip] = DirectX::Compress(
+                    Source,
+                    BlockFormat,
+                    DirectX::TEX_COMPRESS_BC7_QUICK,
+                    DirectX::TEX_THRESHOLD_DEFAULT,
+                    Encoded
+                );
+                if (SUCCEEDED(Statuses[Strip])) {
+                    const DirectX::Image& Blocks = *Encoded.GetImage(0, 0, 0);
+                    Strips[Strip].assign(Blocks.pixels, Blocks.pixels + Blocks.slicePitch);
+                }
+            });
+        }
     }
-    const DirectX::Image& Blocks = *Encoded.GetImage(0, 0, 0);
-    return std::vector<u8>(Blocks.pixels, Blocks.pixels + Blocks.slicePitch);
+    std::vector<u8> Blocks;
+    for (u32 Strip = 0; Strip < StripCount; ++Strip) {
+        if (FAILED(Statuses[Strip])) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("block encoding failed (HRESULT {:#010x})", static_cast<u32>(Statuses[Strip]))
+            );
+        }
+        Blocks.insert(Blocks.end(), Strips[Strip].begin(), Strips[Strip].end());
+    }
+    return Blocks;
 }
 
 }  // namespace plana::cooker
