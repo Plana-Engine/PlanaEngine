@@ -102,7 +102,11 @@ const core::TypeDescriptor& HidingSpotComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("FrontM", &HidingSpotComponent::FrontM)
             .AtLeast(0.0)
-            .Field("SeenInsideBy", &HidingSpotComponent::SeenInsideBy, core::FieldFlags::Inspectable)
+            .Field(
+                "SeenInsideBy",
+                &HidingSpotComponent::SeenInsideBy,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
             .Build();
     return Descriptor;
 }

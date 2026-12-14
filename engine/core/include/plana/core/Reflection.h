@@ -35,8 +35,6 @@ enum class FieldFlags : u32 {
     Transient = 1u << 0,
     // Tools, agents, DevTools and tuning patches cannot edit it; only valid together with Transient (FieldFlagSet).
     ReadOnly = 1u << 1,
-    // temporary: remove when games/horror_sample converts
-    Inspectable = Transient | ReadOnly,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {

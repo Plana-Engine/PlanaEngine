@@ -264,7 +264,7 @@ const core::TypeDescriptor& ChaserPatrolPointComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ChaserComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Inspectable;
+    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ChaserComponent>(
             "Chaser",
