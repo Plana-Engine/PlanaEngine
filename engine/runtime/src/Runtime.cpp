@@ -16,6 +16,7 @@
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
 #include "plana/ai/Navigation.h"
+#include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -64,6 +65,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterInteractionTypes(TargetWorld);
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
     ai::RegisterNavigationTypes(TargetWorld);
+    ai::RegisterPerceptionTypes(TargetWorld);
 }
 
 Runtime::Runtime()
