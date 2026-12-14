@@ -108,6 +108,19 @@ TEST_CASE("playtest_run: the First Person Sample scenario knocks the block wall"
     CHECK(Response["result"]["goal"].Size() == 2u);
 }
 
+TEST_CASE("playtest_run: the Horror Sample scenario escapes through the loading dock", "[agent][playtest]") {
+    using namespace plana;
+    games::horror_sample::HorrorSampleModule Module;
+    PlaytestSession Session(Module, "game://scenes/horror_sample.scene.json");
+    REQUIRE(Session.Initialized);
+
+    const core::Json Response = Session.Run("game://playtests/escape.playtest.json");
+    INFO(core::ToCompactJsonText(Response));
+    REQUIRE(Response.Contains("result"));
+    CHECK(Response["result"]["passed"] == true);
+    CHECK_FALSE(Response["result"].Contains("failure"));
+}
+
 TEST_CASE("playtest_run: a missed goal, fail_if and a timeout fail the report with the reason", "[agent][playtest]") {
     using namespace plana;
     games::third_person_sample::ThirdPersonSampleModule Module;
