@@ -885,3 +885,102 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
     Physics.Shutdown();
     Jobs.Shutdown();
 }
+
+TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body built fresh", "[physics]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    // Y translation and X rotation locked, so the balls float and differ from a body built without LockedAxes.
+    const auto SpawnBall = [&](const char* Name, const core::WorldPosition64& Position, physics::PhysicsLayer Layer) {
+        const world::EntityId Ball = SimWorld.Spawn(Name);
+        SimWorld.AddOrReplace<world::TransformComponent>(Ball).Position = Position;
+        auto& RigidBody = SimWorld.AddOrReplace<physics::RigidBodyComponent>(Ball);
+        RigidBody.Layer = Layer;
+        RigidBody.LinearDamping = 0.4f;
+        RigidBody.AngularDamping = 0.3f;
+        RigidBody.AllowSleeping = false;
+        auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Ball);
+        Collider.Shape = physics::ColliderShapeKind::Sphere;
+        Collider.Radius = 0.25f;
+        auto& Axes = SimWorld.AddOrReplace<physics::LockedAxesComponent>(Ball);
+        Axes.LockTranslationY = true;
+        Axes.LockRotationX = true;
+        return Ball;
+    };
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    const auto StepTicks = [&](i32 Ticks) {
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
+            plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+            plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        }
+    };
+    const auto BodyIdOf = [&](world::EntityId Entity) {
+        return Physics.InspectEntity(SimWorld, Entity).Find("rigid_body")->Find("jolt_body_id")->AsU64().value_or(0u);
+    };
+    const auto RuntimeOf = [&](world::EntityId Entity) {
+        return *SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Entity);
+    };
+
+    const world::EntityId Rebuilt =
+        SpawnBall("Rebuilt", core::WorldPosition64{0.0, 10.0, 0.0}, physics::PhysicsLayer::DynamicProp);
+    SimWorld.TryGet<physics::RigidBodyComponent>(Rebuilt)->InitialLinearVelocityMps = core::Vec3{0.0f, 0.0f, 2.0f};
+    StepTicks(1);
+    CHECK(RuntimeOf(Rebuilt).LinearVelocityMps.z > 1.9f);
+
+    // A velocity other than the initial one, then a layer change, which rebuilds the body.
+    SimWorld.SendRequest(
+        physics::SetVelocityRequest{
+            .Target = SimWorld.MakeRef(Rebuilt),
+            .LinearVelocityMps = core::Vec3{1.0f, 0.0f, -3.0f},
+            .AngularVelocityRadPerSec = core::Vec3{0.5f, 2.0f, 0.0f},
+        }
+    );
+    StepTicks(1);
+    const u64 BodyIdBefore = BodyIdOf(Rebuilt);
+    const physics::RigidBodyRuntimeComponent VelocityBefore = RuntimeOf(Rebuilt);
+    REQUIRE(VelocityBefore.LinearVelocityMps.z < -2.5f);
+    SimWorld.TryGet<physics::RigidBodyComponent>(Rebuilt)->Layer = physics::PhysicsLayer::Debris;
+
+    // The same body built fresh on the new layer, 5 m to the side, starting at the velocity the rebuilt one had.
+    const core::WorldPosition64 RebuiltStart = SimWorld.TryGet<world::TransformComponent>(Rebuilt)->Position;
+    const core::WorldPosition64 FreshStart{RebuiltStart.X + 5.0, RebuiltStart.Y, RebuiltStart.Z};
+    const world::EntityId Fresh = SpawnBall("Fresh", FreshStart, physics::PhysicsLayer::Debris);
+    auto& FreshBody = *SimWorld.TryGet<physics::RigidBodyComponent>(Fresh);
+    FreshBody.InitialLinearVelocityMps = VelocityBefore.LinearVelocityMps;
+    FreshBody.InitialAngularVelocityRadPerSec = VelocityBefore.AngularVelocityRadPerSec;
+
+    StepTicks(1);
+    CHECK(BodyIdOf(Rebuilt) != BodyIdBefore);
+    StepTicks(19);
+
+    // Damping and locked axes act on both alike, so the two still move and turn the same.
+    const physics::RigidBodyRuntimeComponent RebuiltRun = RuntimeOf(Rebuilt);
+    const physics::RigidBodyRuntimeComponent FreshRun = RuntimeOf(Fresh);
+    for (i32 Axis = 0; Axis < 3; ++Axis) {
+        CHECK(RebuiltRun.LinearVelocityMps[Axis] == Catch::Approx(FreshRun.LinearVelocityMps[Axis]).margin(1e-4));
+        CHECK(
+            RebuiltRun.AngularVelocityRadPerSec[Axis] ==
+            Catch::Approx(FreshRun.AngularVelocityRadPerSec[Axis]).margin(1e-4)
+        );
+    }
+    CHECK(RebuiltRun.AngularVelocityRadPerSec.x == Catch::Approx(0.0f));
+    const core::WorldPosition64 RebuiltEnd = SimWorld.TryGet<world::TransformComponent>(Rebuilt)->Position;
+    const core::WorldPosition64 FreshEnd = SimWorld.TryGet<world::TransformComponent>(Fresh)->Position;
+    CHECK(RebuiltEnd.X - RebuiltStart.X == Catch::Approx(FreshEnd.X - FreshStart.X).margin(1e-4));
+    CHECK(RebuiltEnd.Y == Catch::Approx(RebuiltStart.Y).margin(1e-3));
+    CHECK(RebuiltEnd.Z - RebuiltStart.Z == Catch::Approx(FreshEnd.Z - FreshStart.Z).margin(1e-4));
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
