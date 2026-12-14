@@ -53,7 +53,7 @@ void UseDrawers(UseDrawersWorld& WorldRef) {
 }  // namespace
 
 const core::TypeDescriptor& DrawerComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Inspectable;
+    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DrawerComponent>(
             "Drawer",

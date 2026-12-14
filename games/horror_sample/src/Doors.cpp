@@ -62,7 +62,7 @@ void UseDoors(UseDoorsWorld& WorldRef) {
 }  // namespace
 
 const core::TypeDescriptor& DoorComponent::DescribeType() {
-    constexpr core::FieldFlags StateFlags = core::FieldFlags::Inspectable;
+    constexpr core::FieldFlags StateFlags = core::FieldFlags::Transient | core::FieldFlags::ReadOnly;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<DoorComponent>(
             "Door",
