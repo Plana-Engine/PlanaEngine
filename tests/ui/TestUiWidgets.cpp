@@ -343,15 +343,15 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
     Ui.GetWorld().TryGet<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume"))->Value = 60.0f;
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).ThumbSizePixels = {400.0f, 24.0f};
     Update();
-    CHECK(Ui.HandleInput(
-                ui::UiInput{
-                    .PointerPresent = true,
-                    .PointerPixels = {900.0f, 660.0f},
-                    .PointerPressed = true,
-                    .PointerDown = true,
-                }
-            )
-              .Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
+    const ui::UiInputUse Narrow = Ui.HandleInput(
+        ui::UiInput{
+            .PointerPresent = true,
+            .PointerPixels = {900.0f, 660.0f},
+            .PointerPressed = true,
+            .PointerDown = true,
+        }
+    );
+    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
 
     // A part with no height draws nothing: of the slider, held down, only its row fill and its thumb draw.
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).TrackThicknessPixels = 0.0f;
