@@ -125,25 +125,25 @@ flowchart TD
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
 | `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon; draws a `RenderScene` and reads no world component |
-| `plana::world` | `engine/world` | `core`, `platform` | ECS `World`, resources, requests, messages, `SystemScheduler`, scenes, tuning resources, components that `render`/`audio` read through snapshots |
-| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects, `ParticleEffect` component, burst request, emitter spawning; the GPU simulates the particles |
+| `plana::world` | `engine/world` | `core`, `platform` | ECS, `SystemScheduler`, scenes, tuning, components that `render`/`audio` see through snapshots |
+| `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects (GPU-simulated) |
 | `plana::physics` | `engine/physics` | `core`, `platform`, `asset`, `world` | Jolt, double precision, character controller, ragdoll |
 | `plana::anim` | `engine/anim` | `core`, `platform`, `asset`, `world` | CPU-only humanoid animation, IK, `SpringBone` (no `rhi`/`render`/`physics`) |
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
-| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text, the UI draw list; `RegisterUi` only from `runtime` |
-| `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Systems that join animation and physics for humanoids: root motion handoff, ragdoll activation, post-physics locomotion input and foot placement, locomotion debug lines |
-| `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics` | Navigation mesh of the level's static colliders (Recast/Detour, PIMPL), agents walking characters along it, sight and hearing, behavior state machines (`.behavior.json`) |
+| `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text |
+| `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Humanoid glue between animation and physics (root motion, ragdoll, foot placement) |
+| `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing, behavior state machines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
-| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract` stage: reads the world into the frame's `RenderScene`, look components, `RenderTuningParams` |
+| `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
 | `plana::launch` | `engine/launch` | `core`, `runtime` | Command-line option table, shipping game entry point |
 | `plana::agent` | `engine/agent` | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` | JSON-RPC, TCP IPC, MCP bridge, AI chat |
 | `plana::cooker_lib` | `tools/cooker` | `core`, `platform`, `asset` | Offline glTF/VRM/MMD -> `.passet`, audio -> `.paudio` |
 | `plana::devtools` | `tools/devtools` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `anim`, `gameplay`, `render_extract`, `runtime`, `agent` | Dear ImGui DevTools (`!PLANA_HEADLESS_ONLY`) |
 | `plana::cli_lib` | `tools/cli` | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `devtools` (window builds) | Development entry point of `plana` and game executables |
-| `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person course sample |
-| `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person ball-launcher sample |
-| `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample: a dark hotel floor, flashlight, keys and locked doors |
+| `plana::games::third_person_sample` | `games/third_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Third-person sample |
+| `plana::games::first_person_sample` | `games/first_person_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | First-person sample |
+| `plana::games::horror_sample` | `games/horror_sample` | `gameplay` (executable: the module + `cli_lib`, `launch` in `PLANA_SHIPPING`) | Horror sample |
 
 *게임 프로젝트(`games/*`)는 `plana_project.json`에서 발견되어 자동으로 DAG 검사를 받습니다([cmake/PlanaGameProject.cmake](../cmake/PlanaGameProject.cmake)).
 계획된 `plana::net`의 의존성도 목록에 미리 있습니다.*
@@ -182,8 +182,7 @@ flowchart TD
   씬마다 다른 룩은 엔티티에 있습니다: Toon 룩과 안개는 환경 엔티티의 `Toon`·`Fog`, 후처리와 노출 보정은 카메라 엔티티의 `PostProcess`, 렌즈는 카메라의 `Projection`·`Exposure`·`DepthOfField`입니다.
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
-  이펙트는 언제나 `ParticleEffectComponent`를 단 엔티티이고, 한 번 터지는 효과는 `Once` 엔티티를 스폰하면 방출이 끝난 뒤 스스로 사라집니다.
-  있는 이펙트에 대한 버스트만 요청(3.5 "게임 → 엔진 명령")으로 보냅니다.
+  이펙트는 언제나 엔티티이고, 한 번 터지는 효과도 스폰한 엔티티라 생명주기가 하나입니다.
 - **확장 경로**: 시간대·대기 산란(M27), VRAM 스트리밍 예산·HLOD(M26), 날씨 파티클·데칼(M28) 순서로 도시 규모로 넓힙니다.
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
@@ -224,9 +223,8 @@ flowchart TD
 - **콘텐츠 경로**: 경로는 종류마다 타입이 다르고(`core::AssetPath`), 데이터에서 읽을 때 형식을 검사해 텍스처 경로가 메시 자리에 들어가거나 틀린 경로가 저장되지 않습니다.
 - **대규모 좌표계**: 월드와 물리는 `double`(`WorldPosition64`, `JPH_DOUBLE_PRECISION`)이고, 렌더링·오디오 직전에만 카메라·리스너 기준 `float`로 바꿉니다.
   수십 km 정밀도 검증은 M26입니다.
-- **축 규칙 (Axis Convention)**: 오른손 좌표계·`+Y` 위·미터이고, 카메라와 광원을 포함한 모든 엔티티의 정면은 로컬 `-Z`, 오른쪽은 `+X`입니다(Bevy·Godot와 같음).
-  요가 양수면 위에서 볼 때 반시계로 돕니다.
-  glTF 모델은 `+Z` 정면이라 쿠커가 가져올 때 한 번 돌리고(`tools/cooker/include/plana/cooker/SourceConventions.h`), 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다(AGENTS.md 규칙 `axis-convention`).
+- **축 규칙 (Axis Convention)**: 규칙은 AGENTS.md 규칙 `axis-convention`(`-Z` 정면, `+X` 오른쪽, Bevy·Godot와 같음)이고, 요가 양수면 위에서 볼 때 반시계로 돕니다.
+  외부 모델은 쿠커가 가져올 때 한 번만 돌리고(`tools/cooker/include/plana/cooker/SourceConventions.h`), 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
 - **트랜스폼 계층**: 부모는 `ChildOf` 컴포넌트이고, `Transform`은 부모 기준, 월드 포즈는 저장하지 않는 `GlobalTransform`이며 `World::SyncTransforms`만 씁니다.
   보이기도 같은 계층을 따릅니다(`Visibility` → `GlobalVisibility`).
   본을 따라가는 엔티티(손에 든 무기)도 `ChildOf` + `BoneSocket` 하나로 붙어, 따라가기 규칙이 하나입니다.
@@ -254,30 +252,27 @@ flowchart TD
   `Extract`는 본 팔레트와 모프 가중치만 넘기고 스키닝은 GPU가 합니다.
   `Animator`는 두 재생 방식이 함께 쓰는 값만 갖고, 무엇을 재생할지는 `AnimationClipPlayer`나 `AnimationGraphPlayer` 중 하나가 정합니다.
   게임은 `AnimationGraphPlayer`에 원하는 상태를 쓰고, 일회성 동작은 요청으로 보냅니다.
-- **애니메이션 단계**: 한 틱의 애니메이션은 이름 있는 시스템 여덟 개가 `AnimationStageOrder`(`AnimationEngine.h`) 순서로 돌고, 보정과 SpringBone 단계는 꺼서 기본 자세만 볼 수 있습니다.
+- **애니메이션 단계**: 한 틱의 애니메이션은 이름 있는 시스템들이 `AnimationStageOrder`(`AnimationEngine.h`) 순서로 돌고, 보정과 SpringBone 단계는 꺼서 기본 자세만 볼 수 있습니다.
   틱이 돌지 않은 프레임(일시정지, 틱 사이 편집, 캡처)은 `Animation` 단계를 시간 0으로 한 번 돌려, 편집과 막 불러온 에셋이 같은 시스템으로 화면에 반영됩니다.
 - **표준 휴머노이드**: 엔진의 사람 규격은 VRM 1.0 휴머노이드 55본(`HumanoidBoneId`, T-포즈 기준)이고, 쿠커가 VRM·MMD·Mixamo·UE·MPFB2·Rigify 뼈 이름을 이 규격으로 매핑합니다.
   샘플·영상·테스트의 사람은 표준 마네킹 `ual_mannequin` 하나이고, 휴머노이드 클립은 모두 표준 뼈대 `mpfb2_human`에 들어 있어 리타깃으로 재생합니다.
   사람이 하나라 비교 영상과 수치가 늘 같은 몸으로 나옵니다(검사: `[standard-humanoid]` 테스트).
 - **캐릭터 (`plana::character`)**: 애니메이션과 물리를 잇는 휴머노이드 연결(루트 모션 넘기기, 래그돌 전환, 물리 뒤 자세 맞추기)은 이 모듈이 맡습니다.
   `anim`과 `physics`는 서로 모르는 채로 남고, 조율 계층 `plana::runtime`은 기능을 갖지 않는 Composition Root로 남습니다.
-- **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱합니다.
-  `audio.update`가 믹싱한 프레임 수만큼 `world::AudioClock`을 진행시켜 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
-  `plana::audio`는 월드를 모르고 스냅샷만 받습니다.
-  단발 효과음은 고정 틱 시스템이 `world::SoundPlayRequest`(사운드 큐 `.soundcue.json`, 소리 나는 엔티티)를 보내고, `audio.play_sounds`가 활성 카메라 기준 위치로 바꾼 거리 감쇠·패닝(`audio::ComputeSpatialMix`)만 믹서에 넘깁니다.
+- **오디오 (`plana::audio`)**: miniaudio를 PIMPL로 감추고 장치 없이 호출 스레드에서 믹싱하며, 월드를 모르고 스냅샷만 받습니다.
+  믹싱한 프레임 수만큼 `world::AudioClock`이 진행해 클럭과 소리가 구조적으로 어긋나지 않고, 실시간 장치는 출력을 듣기만 합니다.
+  게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
-  벽 너머 소리는 같은 시스템이 카메라에서 쏜 물리 레이로 줄이고 로우패스로 먹먹하게 하며, 카메라가 든 `world::ReverbZoneComponent`의 잔향을 효과음 버스에 걸고, `world::AmbientSoundComponent` 환경음을 반복하거나 무작위 간격으로 냅니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 버튼의 `UiActionRequest`(예정 M16)가 다음 틱에 게임으로 갑니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
-- **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json` 상태 머신)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
-  `ai::NavigationMesh`는 월드 좌표 삼각형에서 Recast로 만들고 Detour로 경로를 묻습니다(PIMPL); 레벨 삼각형은 `physics::PhysicsWorld::CollectStaticTriangles`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, 문처럼 움직이는 몸체는 메시에 들어가지 않습니다.
-  메시는 엔진 서비스 `ai::NavigationService`가 갖고(정적 콜라이더가 바뀌면 다시 만듦), 에이전트의 길 상태는 `ai::NavigationAgentRuntimeComponent`에 있어 `ai.follow_paths`만 씁니다.
-  감지(`ai::PerceptionComponent`)는 `ai.perceive`가 PostPhysics에서 물리 레이캐스트로 시야와 소리를 판정해 `ai::PerceptionRuntimeComponent`에 쓰고, 소리는 게임이 쓰는 `ai::NoiseMessage`에서 옵니다; 그걸 보고 무엇을 할지는 게임이 정합니다.
-  행동은 `ai::BehaviorComponent`가 가리키는 `.behavior.json` 상태 머신이고, `ai.run_behaviors`가 감지 바로 뒤에 상태를 옮기며(`ai::BehaviorRuntimeComponent`), 상태마다 무엇을 할지(속도, 갈 곳)는 게임 시스템이 상태를 읽어 정합니다.
+- **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
+  레벨 삼각형은 `physics`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, Recast/Detour는 PIMPL 뒤에 있습니다.
+  메시는 버려도 다시 만들 수 있는 엔진 서비스이고, 에이전트의 길·감지 결과는 `ai`만 쓰는 `*RuntimeComponent`에 있습니다.
+  엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.
@@ -339,7 +334,6 @@ flowchart TD
 - **명령 프로토콜**: JSON-RPC 2.0 명령을 도구의 입력 스키마로 먼저 검사하고 `Runtime` 메인 스레드의 프레임 경계에서 트랜잭션으로 실행합니다.
   도구 종류는 query(읽기), edit(변경 세트에 기록), control(실행 중인 엔진을 움직이고 저장되지 않음)이고, MCP 도구 이름은 JSON-RPC 메서드와 같은 snake_case 하나입니다.
   World(엔티티·컴포넌트·리소스)를 읽는 길은 `world_query` 하나이고, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 엔진 내부는 `entity_inspect`, 측정값은 `perf_inspect`가 읽어 같은 값이 두 도구에 나오지 않습니다.
-  저장된 기록을 읽는 도구는 `_read`이고, 생명주기는 ECS 이름을 따라 `entity_spawn`/`entity_despawn`입니다.
   AI 직접 플레이는 `sim_step` 한 번이 입력(액션·축 이름) → 진행 → 관찰을 닫고, 게임 상태는 게임의 컴포넌트와 리소스라 `world_query`(관찰의 `query`)로 봅니다.
   엔티티를 가리키는 도구는 `uuid`만 받습니다(3.5 원칙 2).
 - **실행 옵션과 진입점 (`plana::launch`)**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나가 정의하고, 파싱과 `--help`가 그 표를 읽습니다.
