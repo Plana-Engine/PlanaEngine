@@ -251,6 +251,11 @@ endfunction()
 # C++ exceptions are off in engine, tools and games code (AGENTS.md rule `exception-boundary`): a failure is a
 # core::Result, and a standard-library or third-party throw ends the process through the crash handler. Only test
 # programs turn them on, for Catch2 (plana_enable_exceptions); they still link the exception-free engine libraries.
+# CMake's default MSVC flags hold /EHsc, which each target's own /EHs-c- would override with a D9025 warning
+# per file; plana_compiler_options alone picks the exception flags.
+if(MSVC)
+    string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
 define_property(TARGET PROPERTY PLANA_CPP_EXCEPTIONS
     BRIEF_DOCS "Compile this target with C++ exceptions"
     FULL_DOCS "Set by plana_enable_exceptions() on test programs; read by plana_compiler_options.")
@@ -435,6 +440,16 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_notices)
         unset(_plana_port_dir)
         unset(_plana_port)
+        # The Visual C++ runtime DLLs go beside the executables (Microsoft allows this app-local copy), so the game
+        # package also starts on a PC without Visual Studio or its redistributable installed.
+        if(MSVC)
+            set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+            include(InstallRequiredSystemLibraries)
+            if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+                message(FATAL_ERROR "PLANA_SHIPPING: InstallRequiredSystemLibraries found no Visual C++ runtime DLLs")
+            endif()
+            file(COPY ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        endif()
     endif()
 
     # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
