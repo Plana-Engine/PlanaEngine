@@ -1097,6 +1097,354 @@
       }
     },
     {
+      "name": "Wardrobe101Back",
+      "uuid": "4ccf037e-9442-5126-9ffb-f896f37c701a",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.0, 1.05, 9.875],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 2.1, 0.05]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe101Left",
+      "uuid": "265308e1-6219-5040-8c6c-aa4e58c3e670",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.525, 1.05, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe101Right",
+      "uuid": "977d40e0-931a-5276-b7f8-9500c03e6a7f",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [-14.475, 1.05, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe101Top",
+      "uuid": "e8949de3-d1c1-5cf3-9267-05494479253d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.0, 2.125, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.05, 0.95]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe101Door",
+      "uuid": "a43e2c74-ed69-5a93-bb1c-2d857dfcab69",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.5, 0.0, 8.95],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe101Inside",
+      "uuid": "fa976c7d-94d9-5615-bf08-548f7800d396",
+      "components": {
+        "HidingSpot": {
+          "door": "a43e2c74-ed69-5a93-bb1c-2d857dfcab69"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+        },
+        "Transform": {
+          "position": [-15.0, 0.0, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Back",
+      "uuid": "e643dfac-de14-56e0-9841-ff58d086f9d9",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 1.05, 9.875],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 2.1, 0.05]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Left",
+      "uuid": "9e7fa135-e0a7-50bb-9476-5aaa53df2078",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [14.475, 1.05, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Right",
+      "uuid": "72efa94c-7d7b-5110-8b89-889721578298",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.525, 1.05, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Top",
+      "uuid": "fff1f4a1-db2a-522d-b15a-83caae4b1049",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 2.125, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.05, 0.95]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Door",
+      "uuid": "cb4f6be7-d8b5-5c6f-8404-f7b502a05cde",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+        },
+        "Transform": {
+          "position": [14.5, 0.0, 8.95],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "Wardrobe102Inside",
+      "uuid": "f5458e3f-9a42-57a8-9ff9-0f9251f18fb2",
+      "components": {
+        "HidingSpot": {
+          "door": "cb4f6be7-d8b5-5c6f-8404-f7b502a05cde"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 0.0, 9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenBack",
+      "uuid": "1b2650b2-3b0b-5e80-a56a-2fb818869d32",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [10.0, 1.05, -3.875],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 2.1, 0.05]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenLeft",
+      "uuid": "f191b7de-c0f3-5cf0-91a6-c076187f3d13",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [9.475, 1.05, -3.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenRight",
+      "uuid": "29ce3ed9-7f19-5e89-b450-a6d59492b19f",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [10.525, 1.05, -3.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenTop",
+      "uuid": "5570364e-ea8c-5027-9425-ab63ea6db5c6",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [10.0, 2.125, -3.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.05, 0.95]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenDoor",
+      "uuid": "15bb5402-2b78-56e3-8f9d-7feb4da47c0f",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+        },
+        "Transform": {
+          "position": [10.5, 0.0, -2.95],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeLinenInside",
+      "uuid": "a6406889-6bf7-5aab-976a-386f26e3e4eb",
+      "components": {
+        "HidingSpot": {
+          "door": "15bb5402-2b78-56e3-8f9d-7feb4da47c0f"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+        },
+        "Transform": {
+          "position": [10.0, 0.0, -3.4],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityBack",
+      "uuid": "f775f99e-64bb-5ee7-a02f-6e08dd7d6720",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 1.05, -9.875],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 2.1, 0.05]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityLeft",
+      "uuid": "e7a77189-2a47-55ab-b36e-d8a27ec1e63d",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [14.475, 1.05, -9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityRight",
+      "uuid": "731867a1-eb7c-55f1-877e-2037e5bb5e8b",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.525, 1.05, -9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [0.05, 2.1, 0.9]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityTop",
+      "uuid": "be9163b6-62ec-5c54-b89d-73b120f8d619",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_board.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 2.125, -9.4],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.1, 0.05, 0.95]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityDoor",
+      "uuid": "2499d342-88aa-5952-800a-0fccdfaa8590",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/wardrobe_door.prefab.json"
+        },
+        "Transform": {
+          "position": [15.5, 0.0, -8.95],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "WardrobeSecurityInside",
+      "uuid": "33147954-812f-563e-9751-086fc06c03e4",
+      "components": {
+        "HidingSpot": {
+          "door": "2499d342-88aa-5952-800a-0fccdfaa8590"
+        },
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/hiding_spot.prefab.json"
+        },
+        "Transform": {
+          "position": [15.0, 0.0, -9.4],
+          "rotation": [0.0, 0.0, 1.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
       "name": "ExitZone",
       "uuid": "45edc6ee-3b30-5a4f-9cf2-2c9ad0ac10b1",
       "components": {

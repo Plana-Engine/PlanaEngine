@@ -1,0 +1,65 @@
+{
+  "required_game_module": "horror_sample",
+  "scene_name": "wardrobe_door",
+  "schema_version": 5,
+  "entities": [
+    {
+      "name": "Door",
+      "uuid": "f700912b-6845-51d4-9d12-7e10921be5df",
+      "components": {
+        "Collider": {
+          "enabled": true,
+          "half_extents": [0.5, 1.05, 0.03],
+          "local_offset": [0.5, 1.05, 0.0],
+          "shape": "Box",
+          "surface": "Wood"
+        },
+        "Door": {
+          "close_sound": "game://audio/door_close.soundcue.json",
+          "locked_sound": "game://audio/door_locked.soundcue.json",
+          "noise_range_m": 6.0,
+          "open_angle_deg": 100.0,
+          "open_sound": "game://audio/door_open.soundcue.json",
+          "required_key": ""
+        },
+        "Interactable": {
+          "max_distance_m": 2.5,
+          "prompt": "prompt.door"
+        },
+        "KinematicMover": {
+          "move_duration_sec": 0.8
+        },
+        "RigidBody": {
+          "layer": "DynamicProp",
+          "motion_kind": "Kinematic"
+        },
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "DoorPanel",
+      "uuid": "8ee893f8-bfd4-5df2-b4e3-a641b25d5364",
+      "components": {
+        "ChildOf": {
+          "parent": "f700912b-6845-51d4-9d12-7e10921be5df"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.3, 0.22, 0.15, 1.0]
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://primitives/box"
+        },
+        "Transform": {
+          "position": [0.5, 1.05, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 2.1, 0.06]
+        }
+      }
+    }
+  ]
+}

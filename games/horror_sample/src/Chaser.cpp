@@ -12,6 +12,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Flow.h"
+#include "plana/games/horror_sample/Hiding.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Messages.h"
 #include "plana/games/horror_sample/Prefabs.h"
@@ -40,12 +41,13 @@ using OpenDoorsWorld = gameplay::GameWorld<
     world::Reads<
         ChaserComponent,
         DoorComponent,
+        HidingSpotComponent,
         world::TransformComponent,
         ai::NavigationAgentRuntimeComponent,
         gameplay::GamePhysics>,
     world::Writes<DoorBlocksChaserMessage>>;
 using CatchWorld = gameplay::GameWorld<
-    world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent>,
+    world::Reads<ChaserComponent, gameplay::PlayerComponent, world::TransformComponent, ai::PerceptionRuntimeComponent>,
     world::Writes<PlayerCaughtMessage>>;
 using RestartWorld = gameplay::
     GameWorld<world::Reads<world::FixedTime>, world::Writes<ChaserComponent>, world::Sends<gameplay::SceneLoadRequest>>;
@@ -180,49 +182,61 @@ void SteerChaser(SteerWorld& WorldRef) {
     );
 }
 
-// A closed door the chaser may open, right in the way it walks, is opened (horror_sample.use_doors).
+// Whether Door shuts a hiding spot: the chaser opens one only when it saw the player hide (Hiding.h).
+[[nodiscard]] bool ShutsHidingSpot(OpenDoorsWorld& WorldRef, world::EntityId Door) {
+    bool Shuts = false;
+    WorldRef.Each<HidingSpotComponent>([&](world::EntityId /*Entity*/, const HidingSpotComponent& Spot) {
+        Shuts = Shuts || WorldRef.Resolve(Spot.Door) == Door;
+    });
+    return Shuts;
+}
+
+// A closed door the chaser may open, right in the way it walks, is opened (horror_sample.use_doors); a wardrobe's door
+// is not, as its way may end in one.
 void ChaserOpensDoors(OpenDoorsWorld& WorldRef) {
     const gameplay::GamePhysics& Physics = WorldRef.GetResource<gameplay::GamePhysics>();
     const KeyRingComponent NoKeys{};
-    WorldRef.Each<ChaserComponent, world::TransformComponent>(
-        [&](world::EntityId Entity, const ChaserComponent& /*Chaser*/, const world::TransformComponent& Transform) {
-            const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
-            if (Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
-                Walk->NextCorner >= Walk->Corners.size()) {
-                return;
-            }
-            const core::Vec3& Corner = Walk->Corners[Walk->NextCorner];
-            const core::Vec3 Toward{
-                static_cast<f32>(static_cast<f64>(Corner.x) - Transform.Position.X),
-                0.0f,
-                static_cast<f32>(static_cast<f64>(Corner.z) - Transform.Position.Z)
-            };
-            if (glm::length(Toward) <= 0.0f) {
-                return;
-            }
-            const physics::RaycastHit Hit = Physics.RaycastClosest({
-                .Origin = {Transform.Position.X, Transform.Position.Y + DoorHandleHeightM, Transform.Position.Z},
-                .Direction = glm::normalize(Toward),
-                .MaxDistance = DoorReachM,
-                .IgnoreEntity1 = Entity,
-            });
-            const auto* Door = Hit.Hit ? WorldRef.TryGet<DoorComponent>(Hit.Entity) : nullptr;
-            if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys)) {
-                WorldRef.WriteMessage(
-                    DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Entity), .Door = WorldRef.MakeRef(Hit.Entity)}
-                );
-            }
+    WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
+                                                                  const ChaserComponent& /*Chaser*/,
+                                                                  const world::TransformComponent& Transform) {
+        const auto* Walk = WorldRef.TryGet<ai::NavigationAgentRuntimeComponent>(Entity);
+        if (Walk == nullptr || Walk->Status != ai::NavigationAgentStatus::Moving ||
+            Walk->NextCorner >= Walk->Corners.size()) {
+            return;
         }
-    );
+        const core::Vec3& Corner = Walk->Corners[Walk->NextCorner];
+        const core::Vec3 Toward{
+            static_cast<f32>(static_cast<f64>(Corner.x) - Transform.Position.X),
+            0.0f,
+            static_cast<f32>(static_cast<f64>(Corner.z) - Transform.Position.Z)
+        };
+        if (glm::length(Toward) <= 0.0f) {
+            return;
+        }
+        const physics::RaycastHit Hit = Physics.RaycastClosest({
+            .Origin = {Transform.Position.X, Transform.Position.Y + DoorHandleHeightM, Transform.Position.Z},
+            .Direction = glm::normalize(Toward),
+            .MaxDistance = DoorReachM,
+            .IgnoreEntity1 = Entity,
+        });
+        const auto* Door = Hit.Hit ? WorldRef.TryGet<DoorComponent>(Hit.Entity) : nullptr;
+        if (Door != nullptr && !Door->Open && CanOperateDoor(*Door, NoKeys) && !ShutsHidingSpot(WorldRef, Hit.Entity)) {
+            WorldRef.WriteMessage(
+                DoorBlocksChaserMessage{.Chaser = WorldRef.MakeRef(Entity), .Door = WorldRef.MakeRef(Hit.Entity)}
+            );
+        }
+    });
 }
 
-// A chaser within reach of a player character catches it (the round ends in horror_sample.end_round).
+// A chaser that sees a player character within reach catches it (the round ends in horror_sample.end_round).
 void Catch(CatchWorld& WorldRef) {
     WorldRef.Each<ChaserComponent, world::TransformComponent>([&](world::EntityId Entity,
                                                                   const ChaserComponent& Chaser,
                                                                   const world::TransformComponent& Transform) {
         const std::optional<PlayerCharacter> Target = NearestPlayerCharacter(WorldRef, Transform.Position);
-        if (Target && IsCatching(Chaser, Transform.Position, Target->Position)) {
+        const auto* Senses = WorldRef.TryGet<ai::PerceptionRuntimeComponent>(Entity);
+        const bool Sees = Target && Senses != nullptr && WorldRef.Resolve(Senses->Seen) == Target->Entity;
+        if (Target && IsCatching(Chaser, Transform.Position, Target->Position, Sees)) {
             WorldRef.WriteMessage(
                 PlayerCaughtMessage{.Chaser = WorldRef.MakeRef(Entity), .Character = WorldRef.MakeRef(Target->Entity)}
             );
@@ -307,8 +321,12 @@ f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State) {
 bool IsCatching(
     const ChaserComponent& Chaser,
     const core::WorldPosition64& ChaserPosition,
-    const core::WorldPosition64& PlayerPosition
+    const core::WorldPosition64& PlayerPosition,
+    bool SeesPlayer
 ) {
+    if (!SeesPlayer) {
+        return false;
+    }
     const f64 DistanceM = std::hypot(PlayerPosition.X - ChaserPosition.X, PlayerPosition.Z - ChaserPosition.Z);
     return DistanceM <= static_cast<f64>(Chaser.CatchDistanceM);
 }

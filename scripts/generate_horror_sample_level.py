@@ -155,6 +155,16 @@ AMBIENT_SOUNDS = [
     ("KitchenFridge", "fridge_hum", (-17.4, 4.5), 0.9),
     ("LaundryDrip", "dripping_pipe", (17.4, -5.0), 2.2),
 ]
+# Wardrobes to hide in: name, the center of the inside on the floor and the direction its door faces (into its room);
+# each stands with its back to a room wall. Inside they are 1 m wide, 0.9 m deep and as tall as a door.
+WARDROBES = [
+    ("Wardrobe101", (-15.0, 9.4), "-z"),
+    ("Wardrobe102", (15.0, 9.4), "-z"),
+    ("WardrobeLinen", (10.0, -3.4), "+z"),
+    ("WardrobeSecurity", (15.0, -9.4), "+z"),
+]
+WARDROBE_INSIDE_M = (DOOR_WIDTH_M, DOOR_HEIGHT_M, 0.9)
+WARDROBE_BOARD_M = 0.05
 PLAYER_START = (0.0, 9.0)
 # The chaser appears in the east corridor, facing west, when the first key is picked up.
 CHASER_START = (13.0, 0.0)
@@ -221,7 +231,7 @@ def static_box_prefab(name, tint, surface="Concrete"):
     return prefab_document(name, [entity(name, components, name)])
 
 
-def door_prefab(name, required_key, tint):
+def door_prefab(name, required_key, tint, noise_range_m=10.0):
     """A hinged door: the root (origin on the hinge) is a kinematic mover with the collider and the game's Door; the
     panel mesh is its child."""
     half_width = DOOR_WIDTH_M / 2.0
@@ -235,7 +245,7 @@ def door_prefab(name, required_key, tint):
             "Door": {
                 "close_sound": sound("door_close"),
                 "locked_sound": sound("door_locked"),
-                "noise_range_m": 10.0,
+                "noise_range_m": noise_range_m,
                 "open_angle_deg": 100.0,
                 "open_sound": sound("door_open"),
                 "required_key": required_key,
@@ -332,6 +342,8 @@ def make_prefabs():
         "ceiling": static_box_prefab("ceiling", [0.4, 0.4, 0.4, 1.0]),
         "table": static_box_prefab("table", [0.36, 0.25, 0.17, 1.0], "Wood"),
         "door": door_prefab("door", "", [0.45, 0.33, 0.22, 1.0]),
+        "wardrobe_door": door_prefab("wardrobe_door", "", [0.3, 0.22, 0.15, 1.0], noise_range_m=6.0),
+        "wardrobe_board": static_box_prefab("wardrobe_board", [0.3, 0.22, 0.15, 1.0], "Wood"),
         "office_door": door_prefab("office_door", "office_key", [0.42, 0.16, 0.12, 1.0]),
         "kitchen_door": door_prefab("kitchen_door", "access_card", [0.25, 0.32, 0.42, 1.0]),
         "office_key": key_prefab("office_key", "office_key", "prompt.take_office_key", [0.85, 0.68, 0.22, 1.0]),
@@ -464,6 +476,26 @@ def make_prefabs():
         "chaser_patrol_point",
         [entity("ChaserPatrolPoint", {"ChaserPatrolPoint": {}, "Transform": transform()}, "chaser_patrol_point")],
     )
+    inside_width, inside_height, inside_depth = WARDROBE_INSIDE_M
+    prefabs["hiding_spot"] = prefab_document(
+        "hiding_spot",
+        [
+            entity(
+                "HidingSpot",
+                {
+                    # A little smaller than the inside, so a chaser standing at the open door is not in it.
+                    "Collider": box_collider(
+                        (inside_width / 2.0 - 0.05, inside_height / 2.0, inside_depth / 2.0 - 0.05),
+                        (0.0, inside_height / 2.0, 0.0),
+                    ),
+                    "HidingSpot": {"front_m": 1.8, "open_reach_m": 2.2},
+                    "Sensor": {},
+                    "Transform": transform(),
+                },
+                "hiding_spot",
+            )
+        ],
+    )
     prefabs["exit_zone"] = prefab_document(
         "exit_zone",
         [
@@ -537,6 +569,27 @@ def door_instance(name, line, center, swing, prefab):
     return instance(name, prefab, position, DOOR_ROTATIONS[swing])
 
 
+def wardrobe_instances(name, center, facing):
+    """A wardrobe: boards on its back, sides and top, a door on its front swinging out into the room, and the hiding
+    spot (a sensor) filling its inside, which knows its door."""
+    x, z = center
+    width, height, depth = WARDROBE_INSIDE_M
+    board = WARDROBE_BOARD_M
+    front = 1.0 if facing == "+z" else -1.0
+    boards = [
+        ("Back", (x, height / 2.0, z - front * (depth + board) / 2.0), (width + 2.0 * board, height, board)),
+        ("Left", (x - (width + board) / 2.0, height / 2.0, z), (board, height, depth)),
+        ("Right", (x + (width + board) / 2.0, height / 2.0, z), (board, height, depth)),
+        ("Top", (x, height + board / 2.0, z), (width + 2.0 * board, board, depth + board)),
+    ]
+    entities = [instance(f"{name}{part}", "wardrobe_board", position, scale=size) for part, position, size in boards]
+    door = door_instance(f"{name}Door", ("z", z + front * depth / 2.0), x, facing, "wardrobe_door")
+    # The spot faces out through its door: identity faces -Z.
+    spot = instance(f"{name}Inside", "hiding_spot", (x, 0.0, z), IDENTITY if facing == "-z" else [0.0, 0.0, 1.0, 0.0])
+    spot["components"]["HidingSpot"] = {"door": door["uuid"]}
+    return entities + [door, spot]
+
+
 def make_scene():
     entities = [instance("Night", "night")]
     (floor_x0, floor_x1), (floor_z0, floor_z1) = FLOOR_EXTENT
@@ -596,6 +649,8 @@ def make_scene():
     for index, point in enumerate(patrol):
         point["components"]["ChaserPatrolPoint"] = {"next": patrol[(index + 1) % len(patrol)]["uuid"]}
     entities.extend(patrol)
+    for name, center, facing in WARDROBES:
+        entities.extend(wardrobe_instances(name, center, facing))
     entities.append(instance("ExitZone", "exit_zone", EXIT_ZONE_CENTER))
     for name, (x, z) in EMERGENCY_LIGHTS:
         entities.append(instance(name, "emergency_light", (x, WALL_HEIGHT_M - 0.3, z)))

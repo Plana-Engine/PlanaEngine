@@ -33,7 +33,10 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
 - 첫 열쇠를 주우면 동쪽 복도에 추적자(표준 마네킹)가 나타나 링 복도의 네 모서리를 순찰합니다(1.2 m/s).
   시야(90도, 15 m)에 들어오면 본 자리로 쫓아오고(1.9 m/s, 뛰지 않음), 8초 동안 못 보면 마지막으로 보거나 들은 자리를 15초 수색한 뒤 순찰로 돌아갑니다.
   플레이어가 뛰는 소리(12 m)와 문 쓰는 소리(10 m)를 듣고, 벽 하나마다 절반으로 줄어듭니다.
-  길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 1.2 m 안에 들면 잡혀 2초 뒤 처음부터 다시 합니다.
+  길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 플레이어가 보이는 채로 1.2 m 안에 들면 잡혀 2초 뒤 처음부터 다시 합니다.
+- 객실 101·102, 리넨실, 경비실에 옷장이 하나씩 있습니다(`Hiding.cpp`).
+  들어가서 문을 닫으면 추적자가 보지 못해 바로 앞에서도 잡히지 않습니다.
+  다만 들어가는 모습을 본 추적자는 그 옷장 앞으로 와서 문을 열고 잡습니다.
   상태 전이는 `games/horror_sample/content/behaviors/chaser.behavior.json`에 있습니다.
 - 하역장 마당의 탈출 구역에 들어가면 탈출이고, 4초 뒤 타이틀로 돌아갑니다.
 - 씬은 타이틀(`Title`)에서 열리고 `interact`를 누르면 판이 시작됩니다; 화면 표시는 M16 UI 때 붙입니다.
@@ -52,4 +55,4 @@ M13~M20 엔진 기능을 한 게임 안에서 함께 써 보는 것이 목적이
   - `Drawers`: 서랍은 윗면 가운데에 원점을 둔 `KinematicMover`이고, `interact`로 앞쪽으로 빼고 넣습니다; 처음 열 때 `Contents` 프리팹(출입 카드)이 서랍 안에 나타납니다.
   - `Memos`: `Memo`를 바라보고 `interact`하면 캐릭터의 `MemoLog`에 남고 `MemoRead` 메시지를 남깁니다.
   - `Doors`: 문은 경첩에 원점을 둔 엔진 `KinematicMover`이고, `interact`로 열고 닫습니다; `RequiredKey`가 있으면 그 열쇠가 있어야 열리고, 한 번 열리면 계속 열린 상태(`Unlocked`)입니다.
-- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름을 확인합니다.
+- 열쇠 맞음·문 열림·잡힘·탈출 같은 규칙은 `World` 없이 시험하는 함수(`HasKey`, `AddKey`, `CanOperateDoor`, `OperateDoor`, `OperateDrawer`, `AddMemo`, `ChaserStateOf`, `ChaserSpeedMps`, `IsHeardRunning`, `IsCatching`, `OpensHidingSpot`)이고, Headless 테스트(`tests/games/horror_sample/`)는 에이전트가 `sim_step` 입력만으로 타이틀에서 시작해 열쇠 두 개(하나는 서랍 속)와 메모를 거쳐 하역장으로 탈출하고 타이틀로 돌아오는 판 전체와, 잡히면 처음부터 다시 시작하는 흐름, 추적자의 순찰 → 추적 → 수색 → 순찰과 문 너머 뛰는 소리를 듣고 문을 열어 쫓아오는 흐름, 숨는 걸 본 추적자가 옷장을 열어 잡는 흐름과 보지 못한 추적자가 옷장 앞을 수색하다 떠나는 흐름을 확인합니다.
