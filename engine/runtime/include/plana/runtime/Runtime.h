@@ -54,6 +54,7 @@ class PhysicsWorld;
 namespace plana::gameplay {
 class CameraRigEngine;
 class IGameModule;
+struct SaveGameContents;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -563,7 +564,7 @@ private:
     // Writes, then loads, the save slots a SaveGameRequest and a LoadGameRequest of the tick that just ended named
     // (plana/gameplay/SaveGame.h); a load drops that tick's SceneLoadRequest. Failures are logged.
     void ApplyPendingSaveGame();
-    // Writes the game into Slot's save file, and loads it: the scene, the game resources, then the state next tick.
+    // Writes the game into Slot's save file, and loads it: the scene and the saved values, then the state next tick.
     [[nodiscard]] core::Result<void> WriteSaveSlot(core::StringId Slot);
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
@@ -611,11 +612,18 @@ private:
     // Input so it does not also act.
     void UpdateMouseLock(platform::InputFrame& Input);
 
-    // Scene load shared by LoadScene and StartReplay: Root is the parsed scene, Text what LastLoadedSceneText keeps.
+    // Reads and loads a scene file (LoadScene), with a save game's values when Save is set (LoadSaveSlot).
+    [[nodiscard]] core::Result<void> LoadSceneFile(
+        std::string_view LogicalOrPhysicalPath,
+        const gameplay::SaveGameContents* Save
+    );
+    // Scene load shared by LoadSceneFile and StartReplay: Root is the parsed scene, Text what
+    // LastLoadedSceneText keeps. A save game's values (Save) go in right after the scene, before the player joins.
     [[nodiscard]] core::Result<void> LoadSceneJson(
         std::string_view LogicalPath,
         const core::Json& Root,
-        std::string Text
+        std::string Text,
+        const gameplay::SaveGameContents* Save = nullptr
     );
     // Input recording and replay steps of the fixed-tick loop (RuntimeReplay.cpp).
     void BeginInputRecording();

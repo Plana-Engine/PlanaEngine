@@ -137,6 +137,10 @@ public:
     [[nodiscard]] u64 GetUuidCounter() const noexcept {
         return NextUuidCounter;
     }
+    // Puts the counter back to a saved one (a save game load); only the runtime holds the key.
+    void SetUuidCounter(const runtime::RuntimeWriteKey& /*Key*/, u64 Counter) noexcept {
+        NextUuidCounter = Counter;
+    }
 
     void SetSceneName(std::string_view Name) {
         SceneName = std::string(Name);
