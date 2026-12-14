@@ -407,7 +407,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
         Lists.push_back(Entity);
     });
     for (const world::EntityId List : Lists) {
-        const UiListComponent Source = Ui.Get<UiListComponent>(List);
+        const auto Source = Ui.Get<UiListComponent>(List);
         const auto Template = Templates.find(Source.Template);
         const std::optional<core::Json> Array = ReadGameValue(*Game, Source.From);
         if (Template == Templates.end() || !Array || !Array->IsArray()) {
