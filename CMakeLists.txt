@@ -422,13 +422,28 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_vvl_libs)
     endif()
 
+    # Shipping builds stage every library's copyright notice in <bin>/licenses/third_party/ for the game package
+    # (plana_cooker --package), and no shader compiler: they read cooked SPIR-V.
+    if(PLANA_SHIPPING)
+        file(GLOB _plana_notices "${_plana_vcpkg_prefix}/share/*/copyright")
+        foreach(_plana_notice IN LISTS _plana_notices)
+            get_filename_component(_plana_port_dir "${_plana_notice}" DIRECTORY)
+            get_filename_component(_plana_port "${_plana_port_dir}" NAME)
+            configure_file("${_plana_notice}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/licenses/third_party/${_plana_port}.txt"
+                           COPYONLY)
+        endforeach()
+        unset(_plana_notices)
+        unset(_plana_port_dir)
+        unset(_plana_port)
+    endif()
+
     # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
     set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/lib")
     if(WIN32)
         set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/bin")
     endif()
 
-    if(EXISTS "${_plana_slang_runtime_dir}")
+    if(EXISTS "${_plana_slang_runtime_dir}" AND NOT PLANA_SHIPPING)
         file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
         file(GLOB _plana_slang_dirs LIST_DIRECTORIES true
              "${_plana_slang_runtime_dir}/slang-standard-module-*")

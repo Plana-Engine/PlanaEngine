@@ -369,6 +369,7 @@ flowchart TD
   배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고, 개발 빌드의 `plana --cook-shaders`가 미리 만든 SPIR-V를 `<실행 파일 폴더>/shaders/cooked/`에서 읽습니다.
   배포 빌드는 텍스처를 블록 압축(색·데이터 `BC7`, 노멀 `BC5`)으로 따로 쿠킹하고(`plana_cooker --compress-textures`), 개발 빌드는 인코딩이 Debug에서 수 분 걸리므로 RGBA8로 쿠킹합니다.
   그래서 노멀맵은 X·Y만 믿고 셰이더가 Z를 다시 계산합니다.
+  게임 패키지(`plana_cooker --package`)는 배포 빌드에서 실행 파일·공유 라이브러리·`<게임>.pak`·쿠킹된 셰이더·라이선스 고지를 한 폴더로 묶고, `engine://local/`·`game://local/`을 가리키는 콘텐츠가 있으면 거부합니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
@@ -433,6 +434,12 @@ python scripts/motion_variants.py run scratch/variants/<date> --batch A
 
 # Headless-load every gitignored content/local scene (scripts/build.ps1 runs it after every build)
 powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
+
+# Game package from a shipping build: executable, libraries, <game>.pak, cooked shaders, licenses in one new folder.
+# Package outside the checkout: a game run inside it also reads the repository's content folders.
+cmake --preset headless-shipping && cmake --build --preset headless-shipping
+build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
+build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
 
 # Cooker, headless inspect, golden diff, MCP stdio, DevTools
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json
