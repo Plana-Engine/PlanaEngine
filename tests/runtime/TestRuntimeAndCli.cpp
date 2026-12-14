@@ -845,6 +845,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_tick_start_transforms",
             "runtime.record_tick_start_poses",
             "gameplay.end_player_joins",
+            "gameplay.ui_actions",
             "runtime.timeline",
         }
     );
