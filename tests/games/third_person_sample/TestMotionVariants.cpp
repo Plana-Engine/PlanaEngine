@@ -117,9 +117,9 @@ TEST_CASE(
     INFO(Error);
     REQUIRE(test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, Error));
     world::World& World = Session.Engine.GetWorld();
-    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Session.Player)->Graph.GetPath() == test::HybridGraph);
-    CHECK(World.TryGet<anim::AnimatorComponent>(Session.Player)->TransitionHalfLifeSec == 0.125f);
-    CHECK(World.TryGet<physics::CharacterControllerComponent>(Session.Player)->TurnSpeedDegPerSec == 123.0f);
+    CHECK(World.Get<anim::AnimationGraphPlayerComponent>(Session.Player).Graph.GetPath() == test::HybridGraph);
+    CHECK(World.Get<anim::AnimatorComponent>(Session.Player).TransitionHalfLifeSec == 0.125f);
+    CHECK(World.Get<physics::CharacterControllerComponent>(Session.Player).TurnSpeedDegPerSec == 123.0f);
     CHECK(
         Session.Engine.GetAnimationEngine().GetAnimationGraphs().Get(test::HybridGraph)->BlendWeightHalfLifeSec == 0.25f
     );

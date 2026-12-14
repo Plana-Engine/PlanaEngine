@@ -40,7 +40,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
 
     // Its owner moves the Transform 0.1 m per tick for ten ticks, then leaves it.
     for (i32 Tick = 1; Tick <= 10; ++Tick) {
-        SimWorld.TryGet<world::TransformComponent>(Platform)->Position =
+        SimWorld.Get<world::TransformComponent>(Platform).Position =
             core::WorldPosition64{0.1 * static_cast<f64>(Tick), 5.0, 0.0};
         StepTick();
     }
@@ -56,7 +56,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     REQUIRE(Hit.Hit);
     CHECK(Hit.Entity == Platform);
     CHECK(Hit.Position.Y == Catch::Approx(5.25).margin(1e-3));
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.X == Catch::Approx(1.0).margin(1e-6));
+    CHECK(SimWorld.Get<world::TransformComponent>(Platform).Position.X == Catch::Approx(1.0).margin(1e-6));
 
     Physics.Shutdown();
     Jobs.Shutdown();

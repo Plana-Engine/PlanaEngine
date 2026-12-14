@@ -151,7 +151,7 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     Animation.ResetCaches();
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     REQUIRE(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) != nullptr);
-    CHECK(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine)->Simulation.ResetCount == ResetsBefore);
+    CHECK(World.Get<anim::SpringBoneRuntimeComponent>(Heroine).Simulation.ResetCount == ResetsBefore);
     REQUIRE(World.Remove<anim::SpringBoneComponent>(Heroine));
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(World.TryGet<anim::SpringBoneRuntimeComponent>(Heroine) == nullptr);

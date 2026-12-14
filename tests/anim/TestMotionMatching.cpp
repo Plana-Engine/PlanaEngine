@@ -966,7 +966,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
             Result.LeftFootsteps += Event.EventName == "FootstepLeft" ? 1u : 0u;
             Result.RightFootsteps += Event.EventName == "FootstepRight" ? 1u : 0u;
         }
-        if (World.TryGet<anim::AnimatorRuntimeComponent>(Entity)->MotionMatching.SteadyGaitBlend) {
+        if (World.Get<anim::AnimatorRuntimeComponent>(Entity).MotionMatching.SteadyGaitBlend) {
             Result.StartBlendTicks += TimeSec < 0.25f ? 1 : 0;
             Result.StraightBlendTicks += (TimeSec > 2.0f && TimeSec < 3.0f) ? 1 : 0;
             Result.StopBlendTicks += (TimeSec > 6.6f && TimeSec < 7.3f) ? 1 : 0;

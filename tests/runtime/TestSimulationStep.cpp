@@ -319,11 +319,11 @@ TEST_CASE("On paused ticks a teleport places a body and a velocity waits", "[run
         }
     );
     REQUIRE(Engine.StepFrames(4) == 4);
-    CHECK(World.TryGet<world::TransformComponent>(Crate)->Position.X == 5.0);
+    CHECK(World.Get<world::TransformComponent>(Crate).Position.X == 5.0);
 
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(10) == 10);
-    const f64 TravelM = World.TryGet<world::TransformComponent>(Crate)->Position.X - 5.0;
+    const f64 TravelM = World.Get<world::TransformComponent>(Crate).Position.X - 5.0;
     CHECK(TravelM > 0.5);
     CHECK(TravelM < 1.1);
     Engine.Shutdown();

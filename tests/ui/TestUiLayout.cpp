@@ -379,7 +379,7 @@ TEST_CASE("The UI world and the game World share no components, resources or ent
     const world::EntityId GameEntity = Game.Spawn();
     Game.AddOrReplace<ui::NodeComponent>(GameEntity, ui::NodeComponent{.Width = ui::UiLength::Px(7.0f)});
     CHECK(Test.Entities().GetAliveEntityCount() == 0u);
-    CHECK(Game.TryGet<ui::NodeComponent>(GameEntity)->Width == ui::UiLength::Px(7.0f));
+    CHECK(Game.Get<ui::NodeComponent>(GameEntity).Width == ui::UiLength::Px(7.0f));
 
     // Two UI worlds lay out on their own.
     UiTestWorld Other;

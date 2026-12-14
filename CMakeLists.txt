@@ -481,7 +481,8 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
 endif()
 unset(_plana_vcpkg_prefix)
 
-# Stage engine Slang shader sources & declarative content next to binaries for CWD-independent execution
+# Stage engine Slang shader sources (and, in shipping builds, declarative content) next to binaries for
+# CWD-independent execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.slang"
      "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
@@ -490,28 +491,26 @@ if(_plana_engine_shaders)
 endif()
 unset(_plana_engine_shaders)
 
-if(EXISTS "${CMAKE_SOURCE_DIR}/content")
-    # Mirror, not just copy: file(COPY) never deletes, so content moved or removed in the source tree would
-    # linger in <bin>/content and show up through the VFS overlay (e.g. duplicate scenes in "Load Scene").
-    # Prune staged files whose source is gone; cooked/ is skipped because the cooker writes there directly.
-    set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
-    if(EXISTS "${_plana_staged_content}")
-        file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
-        foreach(_plana_staged_rel IN LISTS _plana_staged_files)
-            if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
-                file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
-            endif()
-        endforeach()
-        unset(_plana_staged_files)
-        unset(_plana_staged_rel)
-    endif()
-    unset(_plana_staged_content)
-    if(PLANA_SHIPPING)
-        # Shipping builds cook their own compressed textures (tools/cooker/CMakeLists.txt) into <bin>/content/cooked.
-        file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
-    else()
-        file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-    endif()
+# Only PLANA_SHIPPING builds copy content/ to <bin>/content, which plana_cooker --package reads. Development builds
+# read the source content/ (the VFS mounts the checkout above <bin>/content).
+set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
+# Mirror, not just copy: file(COPY) never deletes, so content moved or removed in the source tree would linger in
+# <bin>/content and show up through the VFS overlay (e.g. duplicate scenes in "Load Scene"). Prune staged files whose
+# source is gone, also in a copy an older development configure left; cooked/ is skipped because the cooker writes it.
+if(EXISTS "${_plana_staged_content}")
+    file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
+    foreach(_plana_staged_rel IN LISTS _plana_staged_files)
+        if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
+            file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
+        endif()
+    endforeach()
+    unset(_plana_staged_files)
+    unset(_plana_staged_rel)
+endif()
+unset(_plana_staged_content)
+if(PLANA_SHIPPING AND EXISTS "${CMAKE_SOURCE_DIR}/content")
+    # Shipping builds cook their own compressed textures (tools/cooker/CMakeLists.txt) into <bin>/content/cooked.
+    file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
 endif()
 
 # ------------------------------------------------------------------------------

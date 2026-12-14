@@ -28,10 +28,10 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
     Added.Target = World.MakeRef(Target);
     const f32 DefaultFovDeg = Added.FovDeg.Value;
     const auto FovOf = [&World, Camera] {
-        return World.TryGet<world::ProjectionComponent>(Camera)->FovYDeg.Value;
+        return World.Get<world::ProjectionComponent>(Camera).FovYDeg.Value;
     };
     const auto ArmOf = [&World, Camera] {
-        return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->CurrentArmLengthM;
+        return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).CurrentArmLengthM;
     };
 
     // The first tick puts the rig's field of view in place of the authored one and starts the arm at full length.
@@ -68,12 +68,12 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
     World.AddOrReplace<world::CameraComponent>(Camera);
     World.GetOrAdd<world::ProjectionComponent>(Camera).FovYDeg = core::Degrees{90.0f};
     const auto Default = World.AddOrReplace<gameplay::FirstPersonCameraComponent>(Camera);
-    World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->Target = World.MakeRef(Target);
+    World.Get<gameplay::FirstPersonCameraComponent>(Camera).Target = World.MakeRef(Target);
     const auto FovOf = [&World, Camera] {
-        return World.TryGet<world::ProjectionComponent>(Camera)->FovYDeg.Value;
+        return World.Get<world::ProjectionComponent>(Camera).FovYDeg.Value;
     };
     const auto PitchOf = [&World, Camera] {
-        return World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera)->PitchDeg.Value;
+        return World.Get<gameplay::FirstPersonCameraRuntimeComponent>(Camera).PitchDeg.Value;
     };
     const auto AimDown = [&World, Camera] {
         World.SendRequest(
@@ -122,10 +122,10 @@ TEST_CASE("Look input turns a camera rig only on ticks that move", "[gameplay][c
         Look.LookDelta = core::Vec2{10.0f, 0.0f};
         REQUIRE(Engine.SubmitPlayerInput(1u, Look));
         REQUIRE(Engine.StepFrame());
-        return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->OrbitYawDeg.Value;
+        return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg.Value;
     };
 
-    const f32 StartYawDeg = World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Camera)->OrbitYawDeg.Value;
+    const f32 StartYawDeg = World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg.Value;
     Engine.SetSimulationPaused(true);
     CHECK(LookAndStep() == StartYawDeg);
     Engine.SetSimulationPaused(false);

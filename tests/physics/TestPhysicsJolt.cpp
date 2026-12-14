@@ -189,8 +189,8 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
         plana::test::SyncPhysicsToWorld(PhysicsB, WorldB);
     }
 
-    CHECK(WorldA.TryGet<plana::world::TransformComponent>(BallA)->Position.Y < 6.0);
-    CHECK(WorldB.TryGet<plana::world::TransformComponent>(BallB)->Position.Y == Catch::Approx(10.0).margin(1e-5));
+    CHECK(WorldA.Get<plana::world::TransformComponent>(BallA).Position.Y < 6.0);
+    CHECK(WorldB.Get<plana::world::TransformComponent>(BallB).Position.Y == Catch::Approx(10.0).margin(1e-5));
 
     PhysicsA.Shutdown();
     PhysicsB.Shutdown();
@@ -242,8 +242,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     MoveIntent.MoveInput = core::Vec2{0.0f, 1.0f};
     StepTicks(120);
 
-    const plana::core::Vec3 Velocity =
-        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
+    const plana::core::Vec3 Velocity = SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).VelocityMps;
     const plana::core::Vec3 HorizontalVelocity{Velocity.x, 0.0f, Velocity.z};
     REQUIRE(glm::length(HorizontalVelocity) > 0.5f);
     CHECK(glm::dot(glm::normalize(HorizontalVelocity), ExpectedForward) > 0.99f);
@@ -261,7 +260,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
     StepTicks(6);
     const plana::core::Vec3 StrafeVelocity =
-        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
+        SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).VelocityMps;
     const plana::core::Vec3 StrafeHorizontal{StrafeVelocity.x, 0.0f, StrafeVelocity.z};
     REQUIRE(glm::length(StrafeHorizontal) > 0.1f);
     CHECK(glm::dot(glm::normalize(StrafeHorizontal), ExpectedRight) > 0.95f);
@@ -273,12 +272,12 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     const f32 TurnSpeedDegPerSec = physics::CharacterControllerComponent{}.TurnSpeedDegPerSec;
     const f32 MaxTickTurnRad = glm::radians(TurnSpeedDegPerSec) * static_cast<f32>(DeltaSec);
     for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
-        const plana::core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 Before = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
         StepTicks(1);
-        const plana::core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 After = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
         CHECK(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)) < MaxTickTurnRad * 1.05f);
     }
-    CHECK(glm::dot(SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward(), ExpectedForward) < -0.99f);
+    CHECK(glm::dot(SimWorld.Get<world::TransformComponent>(Walker).GetForward(), ExpectedForward) < -0.99f);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -331,7 +330,7 @@ TEST_CASE(
         for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
             StepTicks(1);
             const plana::core::Vec3 Velocity =
-                SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->VelocityMps;
+                SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).VelocityMps;
             Slowest = std::min(Slowest, glm::length(plana::core::Vec2{Velocity.x, Velocity.z}));
         }
         Physics.Shutdown();
@@ -388,7 +387,7 @@ TEST_CASE(
         return SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker);
     };
     const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
-        return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
     };
     StepTicks(45);
     REQUIRE(CharacterRunOf().IsGrounded);
@@ -449,7 +448,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
             return SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker);
         };
         const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
-            return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+            return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
         };
         const auto StepTick = [&]() {
             plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
@@ -462,7 +461,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         REQUIRE(CharacterRunOf().IsGrounded);
 
         for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
-            if (SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z >= TakeOffZ) {
+            if (SimWorld.Get<world::TransformComponent>(Walker).Position.Z >= TakeOffZ) {
                 break;
             }
             CharacterOf().MoveInput = plana::core::Vec2{0.0f, 1.0f};
@@ -549,7 +548,7 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
     SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Other)});
     StepTicks(1);
     const auto UpSpeedMps = [&](world::EntityId Entity) {
-        return SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Entity)->VelocityMps.y;
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Entity).VelocityMps.y;
     };
     CHECK(UpSpeedMps(Changed) == Catch::Approx(3.0f).margin(0.3));
     CHECK(UpSpeedMps(Other) == Catch::Approx(5.4f).margin(0.3));
@@ -577,7 +576,7 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     SimWorld.AddOrReplace<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{0.0, 0.05, 0.0};
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker).JumpTakeoffDelaySec = 0.13f;
     const auto CharacterRunOf = [&]() -> const physics::CharacterControllerRuntimeComponent& {
-        return *SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker);
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
     };
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTick = [&]() {
@@ -656,11 +655,11 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         StepTicks(30, 0.0f, false);
         SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
         StepTicks(60, 0.0f, true);
-        const plana::core::Vec3 Before = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 Before = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
         // Right is -X at yaw 0: the animation turns that way (negative yaw).
         SimWorld.GetOrAdd<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
         StepTicks(10, -AnimationDeg, true);
-        const plana::core::Vec3 After = SimWorld.TryGet<world::TransformComponent>(Walker)->GetForward();
+        const plana::core::Vec3 After = SimWorld.Get<world::TransformComponent>(Walker).GetForward();
         Physics.Shutdown();
         Jobs.Shutdown();
         return glm::degrees(std::acos(std::clamp(glm::dot(Before, After), -1.0f, 1.0f)));
@@ -738,12 +737,12 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     const auto* BallRun = SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Ball);
     REQUIRE(BallRun != nullptr);
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(2.0f).margin(1e-3));
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.Z == Catch::Approx(1.0).margin(0.05));
+    CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.Z == Catch::Approx(1.0).margin(0.05));
 
     // Writing a dynamic body's Transform does not move it: physics writes it back.
-    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = plana::core::WorldPosition64{50.0, 5.0, 0.0};
+    SimWorld.Get<world::TransformComponent>(Ball).Position = plana::core::WorldPosition64{50.0, 5.0, 0.0};
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(0.0).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(0.0).margin(1e-3));
 
     // A TeleportRequest moves it and stops it.
     SimWorld.SendRequest(
@@ -754,8 +753,8 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         }
     );
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(3.0).margin(1e-3));
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.Z == Catch::Approx(0.0).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(3.0).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.Z == Catch::Approx(0.0).margin(1e-3));
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(0.0f).margin(1e-3));
 
     // A SetVelocityRequest sets the velocity; the last one of a tick wins.
@@ -776,10 +775,10 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(BallRun->LinearVelocityMps.y == Catch::Approx(4.0f).margin(1e-3));
 
     // A kinematic body follows the Transform its owner writes; physics does not write it back.
-    SimWorld.TryGet<world::TransformComponent>(Platform)->Position = plana::core::WorldPosition64{10.0, 5.0, 1.0};
+    SimWorld.Get<world::TransformComponent>(Platform).Position = plana::core::WorldPosition64{10.0, 5.0, 1.0};
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.Z == Catch::Approx(1.0));
-    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.z > 1.0f);
+    CHECK(SimWorld.Get<world::TransformComponent>(Platform).Position.Z == Catch::Approx(1.0));
+    CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Platform).LinearVelocityMps.z > 1.0f);
     // Neither request applies to it.
     SimWorld.SendRequest(
         physics::TeleportRequest{
@@ -794,14 +793,14 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         }
     );
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Platform)->Position.X == Catch::Approx(10.0));
-    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.y < 1.0f);
+    CHECK(SimWorld.Get<world::TransformComponent>(Platform).Position.X == Catch::Approx(10.0));
+    CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Platform).LinearVelocityMps.y < 1.0f);
 
     // A character: a Transform write is overwritten, a TeleportRequest moves it.
-    const plana::core::WorldPosition64 WalkerStart = SimWorld.TryGet<world::TransformComponent>(Walker)->Position;
-    SimWorld.TryGet<world::TransformComponent>(Walker)->Position = plana::core::WorldPosition64{-20.0, 0.0, 0.0};
+    const plana::core::WorldPosition64 WalkerStart = SimWorld.Get<world::TransformComponent>(Walker).Position;
+    SimWorld.Get<world::TransformComponent>(Walker).Position = plana::core::WorldPosition64{-20.0, 0.0, 0.0};
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(WalkerStart.X).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.X == Catch::Approx(WalkerStart.X).margin(1e-3));
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Walker),
@@ -810,13 +809,13 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         }
     );
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.X == Catch::Approx(-20.0).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.X == Catch::Approx(-20.0).margin(1e-3));
 
     // An editing tool's Transform write is followed through FollowEditedTransform.
-    SimWorld.TryGet<world::TransformComponent>(Ball)->Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
+    SimWorld.Get<world::TransformComponent>(Ball).Position = plana::core::WorldPosition64{6.0, 5.0, 0.0};
     physics::FollowEditedTransform(SimWorld, Ball);
     StepTicks(1);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Ball)->Position.X == Catch::Approx(6.0).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Ball).Position.X == Catch::Approx(6.0).margin(1e-3));
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -867,20 +866,18 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
 
     // Without LockedAxes the ball falls and spins; with Y locked it stays at its height and does not turn about Y,
     // while it still moves along the free Z axis.
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y < 9.0);
-    CHECK(SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Free)->AngularVelocityRadPerSec.y > 1.0f);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Y == Catch::Approx(10.0).margin(1e-3));
-    CHECK(
-        SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Locked)->AngularVelocityRadPerSec.y == Catch::Approx(0.0f)
-    );
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Locked)->Position.Z == Catch::Approx(1.0).margin(0.05));
+    CHECK(SimWorld.Get<world::TransformComponent>(Free).Position.Y < 9.0);
+    CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Free).AngularVelocityRadPerSec.y > 1.0f);
+    CHECK(SimWorld.Get<world::TransformComponent>(Locked).Position.Y == Catch::Approx(10.0).margin(1e-3));
+    CHECK(SimWorld.Get<physics::RigidBodyRuntimeComponent>(Locked).AngularVelocityRadPerSec.y == Catch::Approx(0.0f));
+    CHECK(SimWorld.Get<world::TransformComponent>(Locked).Position.Z == Catch::Approx(1.0).margin(0.05));
 
     // Adding LockedAxes to a live body locks it from the next step on.
     SimWorld.AddOrReplace<physics::LockedAxesComponent>(Free).LockTranslationY = true;
     StepTicks(1);
-    const f64 HeldY = SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y;
+    const f64 HeldY = SimWorld.Get<world::TransformComponent>(Free).Position.Y;
     StepTicks(10);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Free)->Position.Y == Catch::Approx(HeldY).margin(1e-3));
+    CHECK(SimWorld.Get<world::TransformComponent>(Free).Position.Y == Catch::Approx(HeldY).margin(1e-3));
 
     Physics.Shutdown();
     Jobs.Shutdown();

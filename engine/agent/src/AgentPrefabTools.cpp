@@ -271,8 +271,8 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     const f64 HalfFov = static_cast<f64>(core::ToRadians(FovY).Value) * 0.5;
     const f64 Distance = (Radius / std::sin(HalfFov)) * 1.05;
     const core::DVec3 ViewOffset = glm::normalize(core::DVec3{0.55, 0.45, -1.0}) * Distance;
-    const world::TransformComponent SavedCamera = *WorldRef.TryGet<world::TransformComponent>(Camera);
-    world::TransformComponent& CameraTransform = *WorldRef.TryGet<world::TransformComponent>(Camera);
+    const auto SavedCamera = WorldRef.Get<world::TransformComponent>(Camera);
+    auto& CameraTransform = WorldRef.Get<world::TransformComponent>(Camera);
     CameraTransform.Position = core::WorldPosition64(Center + ViewOffset);
     CameraTransform.SetLookAt(core::WorldPosition64(Center));
     WorldRef.SyncTransforms();
@@ -281,7 +281,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabThumbnail(const core::Json
     const bool Captured = TargetRuntime.RenderAndCaptureOffscreen(Image);
 
     // The world is left as it was: the instance goes and the camera moves back.
-    *WorldRef.TryGet<world::TransformComponent>(Camera) = SavedCamera;
+    WorldRef.Get<world::TransformComponent>(Camera) = SavedCamera;
     (void)WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
 

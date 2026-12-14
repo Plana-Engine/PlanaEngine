@@ -63,15 +63,15 @@ TEST_CASE("A navigation agent walks its character around a wall to where it was 
     f64 FarthestZ = -6.0;
     for (i32 Tick = 0; Tick < 360 && AgentState(World, Walker).Status == ai::NavigationAgentStatus::Moving; ++Tick) {
         REQUIRE(Engine.StepFrames(1) == 1ULL);
-        FarthestZ = std::max(FarthestZ, World.TryGet<world::TransformComponent>(Walker)->Position.Z);
+        FarthestZ = std::max(FarthestZ, World.Get<world::TransformComponent>(Walker).Position.Z);
     }
     CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Arrived);
-    const core::WorldPosition64 End = World.TryGet<world::TransformComponent>(Walker)->Position;
+    const core::WorldPosition64 End = World.Get<world::TransformComponent>(Walker).Position;
     CHECK(std::abs(End.X - 3.0) < 0.5);
     CHECK(std::abs(End.Z + 3.0) < 0.5);
     // It went through the gap past the wall's end at z = 3, and stands still there.
     CHECK(FarthestZ > 3.0);
-    CHECK(World.TryGet<physics::CharacterMoveInputComponent>(Walker)->MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
 
     // Sent back and stopped on the way: it stays where it stopped.
     World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {-3.0, 0.0, -3.0}});
@@ -80,7 +80,7 @@ TEST_CASE("A navigation agent walks its character around a wall to where it was 
     World.SendRequest(ai::NavigationStopRequest{.Agent = World.MakeRef(Walker)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Idle);
-    CHECK(World.TryGet<physics::CharacterMoveInputComponent>(Walker)->MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
     Engine.Shutdown();
 }
 
@@ -95,8 +95,8 @@ TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[ai][n
     World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AgentState(World, Walker).Status == ai::NavigationAgentStatus::Unreachable);
-    CHECK(World.TryGet<physics::CharacterMoveInputComponent>(Walker)->MoveInput == core::Vec2{0.0f, 0.0f});
-    CHECK(World.TryGet<world::TransformComponent>(Walker)->Position.X < -2.5);
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
+    CHECK(World.Get<world::TransformComponent>(Walker).Position.X < -2.5);
     Engine.Shutdown();
 }
 

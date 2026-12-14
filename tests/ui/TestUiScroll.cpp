@@ -145,7 +145,7 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
     Test.Update();
     CHECK(Test.Placed(List.List).ScrollOffsetPixels.y == 220.0f);
     CHECK(Test.Placed(List.Rows[9]).PositionPixels.y + 50.0f == 390.0f);
-    CHECK(Test.Entities().TryGet<ui::ScrollPositionComponent>(List.List)->OffsetPixels.y == 9000.0f);
+    CHECK(Test.Entities().Get<ui::ScrollPositionComponent>(List.List).OffsetPixels.y == 9000.0f);
 
     Test.Entities().AddOrReplace<ui::ScrollPositionComponent>(
         List.List,

@@ -505,7 +505,7 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
     // A disabled component stops emitting.
-    SimWorld.TryGet<particles::ParticleEffectComponent>(Entity)->Enabled = false;
+    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Enabled = false;
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
@@ -544,7 +544,7 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
-    SimWorld.TryGet<particles::ParticleEffectComponent>(Entity)->Enabled = false;
+    SimWorld.Get<particles::ParticleEffectComponent>(Entity).Enabled = false;
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 

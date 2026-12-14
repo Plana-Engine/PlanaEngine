@@ -173,7 +173,7 @@ TEST_CASE(
     // Ready before any tick: the slot 0 Player exists and controls nothing yet.
     const world::EntityId Player = World.FindEntityByName("PlayerSlot0");
     REQUIRE(Player.IsValid());
-    CHECK_FALSE(World.Resolve(World.TryGet<gameplay::PlayerComponent>(Player)->Controlled).IsValid());
+    CHECK_FALSE(World.Resolve(World.Get<gameplay::PlayerComponent>(Player).Controlled).IsValid());
     CHECK(ControlledOnJoin.empty());
 
     // While paused the player waits; the joined system runs on the first tick that moves, and only once. A scene
@@ -229,7 +229,7 @@ TEST_CASE(
     World.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Idle);
 
     const auto XOf = [&World](world::EntityId Entity) {
-        return World.TryGet<world::TransformComponent>(Entity)->Position.X;
+        return World.Get<world::TransformComponent>(Entity).Position.X;
     };
     REQUIRE(Engine.StepFrame());
     CHECK(XOf(Orbit) == Catch::Approx(0.0).margin(5.0));
@@ -240,16 +240,16 @@ TEST_CASE(
     World.SendRequest(gameplay::CameraAimRequest{.Camera = World.MakeRef(Orbit), .YawDeg = core::Degrees{90.0f}});
     World.SendRequest(gameplay::CameraAimRequest{.Camera = World.MakeRef(Eyes), .YawDeg = core::Degrees{90.0f}});
     REQUIRE(Engine.StepFrame());
-    CHECK(World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit)->OrbitYawDeg.Value == Catch::Approx(90.0f));
-    const u32 OrbitSerial = World.TryGet<world::TransformComponent>(Orbit)->TeleportSerial;
-    World.TryGet<gameplay::ThirdPersonCameraComponent>(Orbit)->Target = World.MakeRef(Second);
-    World.TryGet<gameplay::FirstPersonCameraComponent>(Eyes)->Target = World.MakeRef(Second);
+    CHECK(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit).OrbitYawDeg.Value == Catch::Approx(90.0f));
+    const u32 OrbitSerial = World.Get<world::TransformComponent>(Orbit).TeleportSerial;
+    World.Get<gameplay::ThirdPersonCameraComponent>(Orbit).Target = World.MakeRef(Second);
+    World.Get<gameplay::FirstPersonCameraComponent>(Eyes).Target = World.MakeRef(Second);
     REQUIRE(Engine.StepFrame());
     CHECK(XOf(Orbit) == Catch::Approx(40.0).margin(5.0));
     CHECK(XOf(Eyes) == Catch::Approx(40.0));
     CHECK(XOf(Idle) == Catch::Approx(-40.0));
-    CHECK(World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit)->OrbitYawDeg.Value == Catch::Approx(0.0f));
-    CHECK(World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Eyes)->YawDeg.Value == Catch::Approx(0.0f));
-    CHECK(World.TryGet<world::TransformComponent>(Orbit)->TeleportSerial == OrbitSerial + 1u);
-    CHECK(World.Resolve(World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit)->Followed) == Second);
+    CHECK(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit).OrbitYawDeg.Value == Catch::Approx(0.0f));
+    CHECK(World.Get<gameplay::FirstPersonCameraRuntimeComponent>(Eyes).YawDeg.Value == Catch::Approx(0.0f));
+    CHECK(World.Get<world::TransformComponent>(Orbit).TeleportSerial == OrbitSerial + 1u);
+    CHECK(World.Resolve(World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Orbit).Followed) == Second);
 }

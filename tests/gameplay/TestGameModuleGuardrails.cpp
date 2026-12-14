@@ -203,7 +203,7 @@ TEST_CASE(
         }
     };
     const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
-        return *World.TryGet<physics::CharacterMoveInputComponent>(Entity);
+        return World.Get<physics::CharacterMoveInputComponent>(Entity);
     };
 
     Play(40, core::Vec2{0.0f, 1.0f}, {});
@@ -216,7 +216,7 @@ TEST_CASE(
     // Crouch: physics switches to the crouching capsule, and from then on the controls ask for the crouch speed.
     Play(10, core::Vec2{0.0f, 0.0f}, {platform::KeyCode::LeftControl});
     CHECK(CharacterOf(Player).Crouch);
-    REQUIRE(World.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->UsingCrouchShape);
+    REQUIRE(World.Get<physics::CharacterControllerRuntimeComponent>(Player).UsingCrouchShape);
     CHECK(CharacterOf(Player).MoveSpeedMps == 0.5f);
 
     CHECK(CharacterOf(Other).MoveInput.y == 0.0f);
@@ -273,10 +273,10 @@ TEST_CASE(
     const world::EntityId RigB = SpawnRig("RigB", CharacterB);
 
     const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
-        return *World.TryGet<physics::CharacterMoveInputComponent>(Entity);
+        return World.Get<physics::CharacterMoveInputComponent>(Entity);
     };
     const auto YawOf = [&World](world::EntityId Rig) {
-        return World.TryGet<gameplay::ThirdPersonCameraRuntimeComponent>(Rig)->OrbitYawDeg.Value;
+        return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Rig).OrbitYawDeg.Value;
     };
     const auto StepWithLocalMove = [&](core::Vec2 Move) {
         platform::InputFrame Frame{};

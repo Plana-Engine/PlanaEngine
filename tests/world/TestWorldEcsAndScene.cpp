@@ -5,6 +5,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -73,7 +74,7 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     const auto* Kept0 = WorldA.TryGet<plana::world::TagComponent>(Handles[0]);
     REQUIRE(Kept0 != nullptr);
     CHECK(Kept0->Tag == "Even");
-    CHECK(WorldA.TryGet<plana::world::TransformComponent>(Handles[0])->Position.X == Catch::Approx(0.0));
+    CHECK(WorldA.Get<plana::world::TransformComponent>(Handles[0]).Position.X == Catch::Approx(0.0));
 }
 
 TEST_CASE("Each on a const World visits the same entities and locks iteration", "[world][ecs]") {
@@ -125,6 +126,30 @@ TEST_CASE("Each on a const World visits the same entities and locks iteration", 
         }
     );
     CHECK(VisitsWithoutPool == 0u);
+}
+
+TEST_CASE("Find returns the first matching entity and Get the component that must be there", "[world][ecs]") {
+    plana::world::World World(0x4444ULL);
+    std::vector<plana::world::EntityId> Tagged;
+    for (plana::u32 Index = 0; Index < 4; ++Index) {
+        const auto Entity = World.Spawn("Entity_" + std::to_string(Index));
+        World.AddOrReplace<plana::world::TagComponent>(Entity).Tag = (Index % 2u) == 0u ? "Even" : "Odd";
+        Tagged.push_back(Entity);
+    }
+
+    REQUIRE(World.Find<plana::world::TagComponent>() == Tagged[0]);
+    auto TaggedAs = [](std::string_view Wanted) {
+        return [Wanted](plana::world::EntityId /*Entity*/, const plana::world::TagComponent& Tag) {
+            return Tag.Tag == Wanted;
+        };
+    };
+    const auto FirstOdd = World.Find<plana::world::TagComponent>(TaggedAs("Odd"));
+    REQUIRE(FirstOdd == Tagged[1]);
+    REQUIRE_FALSE(World.Find<plana::world::TagComponent>(TaggedAs("None")).IsValid());
+    REQUIRE_FALSE(World.Find<plana::world::TransformComponent>().IsValid());
+
+    World.Get<plana::world::TagComponent>(FirstOdd).Tag = "Changed";
+    REQUIRE(std::as_const(World).Get<plana::world::TagComponent>(FirstOdd).Tag == "Changed");
 }
 
 TEST_CASE("Declarative .scene.json diff-friendly round-trip and Runtime Live Hot-Reload", "[world][scene][hotreload]") {
@@ -415,9 +440,9 @@ TEST_CASE("World ApplyCommands handles cascading destroys and deep hierarchy Syn
 
     // Single SyncTransforms call must resolve depth-3 chain cleanly
     TestWorld.SyncTransforms();
-    REQUIRE(TestWorld.TryGet<plana::world::GlobalTransformComponent>(Child3)->Position.X == Catch::Approx(17.0));
+    REQUIRE(TestWorld.Get<plana::world::GlobalTransformComponent>(Child3).Position.X == Catch::Approx(17.0));
     // Transform keeps the parent-relative value; only GlobalTransform is the world pose.
-    REQUIRE(TestWorld.TryGet<plana::world::TransformComponent>(Child3)->Position.X == Catch::Approx(4.0));
+    REQUIRE(TestWorld.Get<plana::world::TransformComponent>(Child3).Position.X == Catch::Approx(4.0));
 
     // Despawning the root despawns the whole chain.
     TestWorld.GetCommands().Despawn(Root);
@@ -538,7 +563,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     const plana::core::Result<void> Patched = WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch);
     REQUIRE_FALSE(Patched);
     CHECK(Patched.error().Code == plana::core::ErrorCode::NotFound);
-    REQUIRE(WorldA.TryGet<CustomQuestMarkerComponent>(Reallocated)->QuestStage == 3);
+    REQUIRE(WorldA.Get<CustomQuestMarkerComponent>(Reallocated).QuestStage == 3);
 
     const plana::core::Result<void> Removed =
         WorldA.RemoveEntityComponentsByName(Reallocated, {"QuestMarker", "UnknownComponent"});
@@ -554,19 +579,18 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
     REQUIRE(plana::world::SceneSerializer::FromJson(WorldB, SavedScene));
     const auto LoadedHero = WorldB.FindEntityByName("HeroAfterClear");
     REQUIRE(LoadedHero.IsValid());
-    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(12.5f));
+    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(12.5f));
 
     // Hot-reload deleting 'trigger_radius' from disk JSON must revert it to default (5.0f) while
     // preserving untouched live Position edits!
-    WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position =
-        plana::core::WorldPosition64{42.0, 7.0, -3.0};
+    WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position = plana::core::WorldPosition64{42.0, 7.0, -3.0};
     plana::core::Json EditedScene = SavedScene;
     REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
-    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->QuestStage == 7);
-    REQUIRE(WorldB.TryGet<CustomQuestMarkerComponent>(LoadedHero)->TriggerRadius == Catch::Approx(5.0f));
-    REQUIRE(WorldB.TryGet<plana::world::TransformComponent>(LoadedHero)->Position.X == Catch::Approx(42.0));
+    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).QuestStage == 7);
+    REQUIRE(WorldB.Get<CustomQuestMarkerComponent>(LoadedHero).TriggerRadius == Catch::Approx(5.0f));
+    REQUIRE(WorldB.Get<plana::world::TransformComponent>(LoadedHero).Position.X == Catch::Approx(42.0));
 
     // Duplicate explicit UUIDs in a scene file must be rejected cleanly without wiping WorldB.
     plana::core::Json DuplicateUuidScene = SavedScene;
@@ -719,7 +743,7 @@ TEST_CASE(
         const auto ActorEntity = Engine.GetWorld().FindEntityByName("GuardrailTestActor");
         REQUIRE(ActorEntity.IsValid());
         CHECK(
-            Engine.GetWorld().TryGet<plana::physics::CharacterControllerComponent>(ActorEntity)->CapsuleRadiusM ==
+            Engine.GetWorld().Get<plana::physics::CharacterControllerComponent>(ActorEntity).CapsuleRadiusM ==
             plana::physics::CharacterControllerComponent{}.CapsuleRadiusM
         );
 
@@ -780,7 +804,7 @@ TEST_CASE(
 
         REQUIRE(Engine.StepFrame());
         CHECK(Engine.GetWorld().Resolve(std::as_const(Rig).Target) == TargetB);
-        CHECK(Engine.GetWorld().TryGet<plana::world::TransformComponent>(CameraEntity)->Position.X > 40.0);
+        CHECK(Engine.GetWorld().Get<plana::world::TransformComponent>(CameraEntity).Position.X > 40.0);
 
         Engine.Shutdown();
     }
@@ -1082,7 +1106,7 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     CHECK_FALSE(TestWorld.SpawnWithUuid("Zero", plana::core::Uuid{}).IsValid());
     CHECK(TestWorld.GetAliveEntityCount() == 1u);
     REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
-    CHECK(TestWorld.TryGet<world::NameComponent>(Crate)->Name == "Crate");
+    CHECK(TestWorld.Get<world::NameComponent>(Crate).Name == "Crate");
 
     // Once the entity is gone the Uuid can be used again (scene reload, undo).
     REQUIRE(TestWorld.Despawn(Crate));

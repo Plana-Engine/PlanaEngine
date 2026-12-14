@@ -212,7 +212,7 @@ TEST_CASE("A text or panel whose style is missing does not draw", "[ui][style]")
     REQUIRE(Ui.Update(ui::UiFrameOptions{.DeltaSec = 0.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}));
     CHECK(Ui.GetDrawList().Commands.size() == 1u);
 
-    Entities.TryGet<ui::PanelComponent>(Box)->Style = "nothing"_id;
+    Entities.Get<ui::PanelComponent>(Box).Style = "nothing"_id;
     REQUIRE(Ui.Update(ui::UiFrameOptions{.DeltaSec = 0.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}));
     CHECK(Ui.GetDrawList().Commands.empty());
 }

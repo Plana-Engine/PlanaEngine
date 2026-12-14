@@ -100,7 +100,7 @@ TEST_CASE(
     CHECK(Scene.Step().empty());
 
     // Out of the interactable's own distance: nothing is focused and interact does nothing.
-    WorldRef.TryGet<gameplay::InteractableComponent>(Scene.Door)->MaxDistanceM = 1.0f;
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).MaxDistanceM = 1.0f;
     Scene.PressInteract();
     CHECK(Scene.Step().empty());
     CHECK_FALSE(Scene.GetFocus().Focused.Id.IsValid());
@@ -112,20 +112,20 @@ TEST_CASE("A disabled interactable, a character no player steers and no camera f
     InteractionScene Scene;
     world::World& WorldRef = Scene.Engine.GetWorld();
 
-    WorldRef.TryGet<gameplay::InteractableComponent>(Scene.Door)->Enabled = false;
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Enabled = false;
     Scene.PressInteract();
     CHECK(Scene.Step().empty());
     CHECK_FALSE(Scene.GetFocus().Focused.Id.IsValid());
 
     // Focused, but nobody steers the character: no one pressed interact for it.
-    WorldRef.TryGet<gameplay::InteractableComponent>(Scene.Door)->Enabled = true;
-    WorldRef.TryGet<gameplay::PlayerComponent>(Scene.Player)->Controlled = {};
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Enabled = true;
+    WorldRef.Get<gameplay::PlayerComponent>(Scene.Player).Controlled = {};
     Scene.PressInteract();
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == Scene.Door);
 
     // Without an active camera there is no look.
-    WorldRef.TryGet<world::CameraComponent>(Scene.Camera)->IsActive = false;
+    WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
     CHECK(Scene.Step().empty());
     CHECK_FALSE(Scene.GetFocus().Focused.Id.IsValid());
 }
