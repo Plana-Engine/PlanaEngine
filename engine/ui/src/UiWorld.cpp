@@ -249,18 +249,39 @@ core::Result<core::Json> ReadTemplate(const UiFileReader& ReadFile, std::string_
     return std::move(*Parsed);
 }
 
+// The kind of a template's preview_item: what its "item" sources read when the template is shown alone.
+core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
+    if (Value.IsObject()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Object};
+    }
+    if (Value.IsBool()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Bool};
+    }
+    if (Value.IsString()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::String};
+    }
+    if (Value.IsNumber()) {
+        return UiListItemKind{.ElementKind = core::FieldKind::Float64};
+    }
+    return core::Fail(
+        core::ErrorCode::InvalidData,
+        "preview_item is an object, string, number or boolean, like one item of the list"
+    );
+}
+
 // Checks the bindings of a screen's entities and reads and checks every UiList template it names.
 core::Result<UiListTemplates> ReadListTemplates(
     const core::Json& Screen,
     const world::World* Game,
     const UiFileReader& ReadFile,
     const std::set<std::string, std::less<>>& Allowed,
-    const UiStyles& Styles
+    const UiStyles& Styles,
+    const UiListItemKind* PreviewItem
 ) {
     UiListTemplates Templates;
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         const core::Json& Components = Entity["components"];
-        if (core::Result<void> Bound = CheckEntityBindings(Components, Game, nullptr); !Bound) {
+        if (core::Result<void> Bound = CheckEntityBindings(Components, Game, PreviewItem); !Bound) {
             return core::Fail(std::move(Bound).error());
         }
         if (!Components.Contains(UiListComponent::DescribeType().Name)) {
@@ -387,8 +408,23 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     if (core::Result<void> Checked = CheckScreenFile(Screen, Self->ScreenComponents, *Styles); !Checked) {
         return core::Fail(Checked.error().Code, std::format("screen '{}': {}", Path, Checked.error().Message));
     }
-    core::Result<UiListTemplates> Templates =
-        ReadListTemplates(Screen, Self->Game, Self->ReadFile, Self->ScreenComponents, *Styles);
+    // A list template opened alone (a designer's preview) shows its preview_item where a list shows each item.
+    std::optional<UiListItemKind> PreviewKind;
+    if (Screen.Contains(UiPreviewItemKey)) {
+        core::Result<UiListItemKind> Kind = ReadPreviewItemKind(Screen[UiPreviewItemKey]);
+        if (!Kind) {
+            return core::Fail(Kind.error().Code, std::format("screen '{}': {}", Path, Kind.error().Message));
+        }
+        PreviewKind = *Kind;
+    }
+    core::Result<UiListTemplates> Templates = ReadListTemplates(
+        Screen,
+        Self->Game,
+        Self->ReadFile,
+        Self->ScreenComponents,
+        *Styles,
+        PreviewKind.has_value() ? &*PreviewKind : nullptr
+    );
     if (!Templates) {
         return core::Fail(Templates.error().Code, std::format("screen '{}': {}", Path, Templates.error().Message));
     }
@@ -413,6 +449,8 @@ core::Result<void> UiWorld::LoadScreen(std::string_view Path, const core::Json& 
     if (!Loaded) {
         return core::Fail(Loaded.error().Code, std::format("screen '{}': {}", Path, Loaded.error().Message));
     }
+    Self->Entities.TryGetResource<UiPreviewItem>()->Value =
+        PreviewKind.has_value() ? std::optional<core::Json>(Screen[UiPreviewItemKey]) : std::nullopt;
     Self->ScreenPath = std::string(Path);
     Self->ScreenJson = std::move(AsScene);
     Self->Templates = std::move(*Templates);
@@ -622,6 +660,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     (void)Entities.SetResource(UiStringTable{});
     (void)Entities.SetResource(UiStyles{});
     (void)Entities.SetResource(UiGameWorld{.Game = Ui.Self->Game});
+    (void)Entities.SetResource(UiPreviewItem{});
     (void)Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
     );

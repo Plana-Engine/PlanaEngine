@@ -473,7 +473,9 @@ struct UiBindComponent {
 };
 
 // A list as long as a game array: one copy of Template (a .ui.json file with one root entity) for each item of From,
-// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name").
+// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name"). A
+// template file may hold a "preview_item" (one item, as the game's array holds it) that the template shows when it is
+// loaded as a screen of its own, so a designer previews it (plana.exe --ui-screen); lists never read it.
 struct UiListComponent {
     UiBindSource From;
     std::string Template;
