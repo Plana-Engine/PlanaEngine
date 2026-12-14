@@ -9,17 +9,21 @@
 #include <string_view>
 #include <utility>
 
+#include "RuntimeWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/Player.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 using plana::operator""_id;
@@ -64,6 +68,60 @@ public:
         return {};
     }
 };
+
+// How often the room game's joined system ran, across scene loads (they reset every game resource).
+u32 RoomJoins = 0;
+
+using RoomJoinWorld = gameplay::GameWorld<world::Reads<world::NameComponent>, world::Writes<gameplay::PlayerComponent>>;
+
+// The joining player steers the scene's "Hero".
+void TakeHero(RoomJoinWorld& World, gameplay::PlayerComponent& Player) {
+    ++RoomJoins;
+    World.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent& Name) {
+        if (Name.Name == "Hero") {
+            Player.Controlled = World.MakeRef(Entity);
+        }
+    });
+}
+
+class RoomGameModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "save_rooms";
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        return Systems.AddOnPlayerJoined({.Name = "save_rooms.take_hero"}, TakeHero);
+    }
+};
+
+// A door, a key and the hero marked Saved, and a lamp that is not.
+constexpr std::string_view RoomScene = R"({
+  "schema_version": 5,
+  "scene_name": "save_rooms",
+  "entities": [
+    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Door",
+     "components": {"Saved": {}, "Transform": {"position": [0.0, 0.0, 0.0]}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000b", "name": "Key",
+     "components": {"Saved": {}, "Transform": {"position": [1.0, 0.0, 0.0]}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000c", "name": "Hero",
+     "components": {"Saved": {}, "Transform": {"position": [0.0, 0.0, 5.0]}}},
+    {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Lamp",
+     "components": {"Transform": {"position": [2.0, 0.0, 0.0]}}}
+  ]
+})";
+
+[[nodiscard]] core::WorldPosition64 PositionOf(const world::World& Source, std::string_view Name) {
+    const world::EntityId Entity = Source.FindEntityByName(Name);
+    REQUIRE(Entity.IsValid());
+    return Source.TryGet<world::TransformComponent>(Entity)->Position;
+}
+
+void MoveTo(world::World& Target, std::string_view Name, core::WorldPosition64 Position) {
+    const world::EntityId Entity = Target.FindEntityByName(Name);
+    REQUIRE(Entity.IsValid());
+    Target.TryGet<world::TransformComponent>(Entity)->Position = Position;
+}
 
 void WriteFile(const std::filesystem::path& Path, std::string_view Text) {
     std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
@@ -258,4 +316,83 @@ TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay
     REQUIRE(Engine.StepFrame());
     CHECK(CountErrors(Engine, Start, "SaveGameRequest for slot 'no_scene' failed") == 1u);
     CHECK_FALSE(std::filesystem::exists(Saves.Path / "no_scene.save.json"));
+}
+
+TEST_CASE(
+    "Saved entities come back over the reloaded scene; a player steering one comes back without joining again",
+    "[gameplay][runtime]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_rooms");
+    const test::ScopedTemporaryDirectory GameRoot("plana_save_rooms_game");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    WriteFile(GameRoot.Path / "scenes" / "rooms.scene.json", RoomScene);
+    RoomJoins = 0;
+    RoomGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-save-rooms", "game://scenes/rooms.scene.json");
+    Config.GameModule = &Module;
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    Config.SaveDirectory = Saves.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(RoomJoins == 1u);
+
+    // Play: the door moves, the key is picked up, the hero walks, the lamp is knocked over, an ember is spawned.
+    MoveTo(LiveWorld, "Door", {0.0, 3.0, 0.0});
+    REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Key")));
+    MoveTo(LiveWorld, "Hero", {4.0, 0.0, 4.0});
+    MoveTo(LiveWorld, "Lamp", {9.0, 9.0, 9.0});
+    const world::EntityId Ember =
+        LiveWorld.SpawnAtRuntime(runtime::RuntimeWrite, "Ember", core::Uuid::FromName("plana://test/ember"));
+    REQUIRE(Ember.IsValid());
+    LiveWorld.AddOrReplace<gameplay::SavedComponent>(Ember);
+    LiveWorld.AddOrReplace<world::TransformComponent>(Ember).Position = {7.0, 0.0, 0.0};
+    LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "rooms"_id});
+    REQUIRE(Engine.StepFrame());
+
+    const core::Json Written = ReadJsonFile(Saves.Path / "rooms.save.json");
+    REQUIRE(Written["entities"].Size() == 3u);
+    CHECK(
+        Written["players"] ==
+        core::Json::MakeArray({{{"slot", 0}, {"controlled", "00000000-0000-4000-8000-00000000000c"}}})
+    );
+
+    // Play on, then load the save.
+    MoveTo(LiveWorld, "Door", {0.0, 9.0, 0.0});
+    REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Ember")));
+    LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "rooms"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 3.0, 0.0});
+    CHECK_FALSE(LiveWorld.FindEntityByName("Key").IsValid());
+    CHECK(PositionOf(LiveWorld, "Hero") == core::WorldPosition64{4.0, 0.0, 4.0});
+    // What the game did not mark comes back as the scene file has it.
+    CHECK(PositionOf(LiveWorld, "Lamp") == core::WorldPosition64{2.0, 0.0, 0.0});
+    const world::EntityId Restored = LiveWorld.FindEntityByName("Ember");
+    REQUIRE(Restored.IsValid());
+    CHECK(LiveWorld.IsSpawnedAtRuntime(Restored));
+    CHECK(PositionOf(LiveWorld, "Ember") == core::WorldPosition64{7.0, 0.0, 0.0});
+
+    // The player steers the hero again and did not join again: the game's joined system ran only for the first load.
+    REQUIRE(Engine.StepFrame());
+    CHECK(RoomJoins == 1u);
+    usize Players = 0;
+    LiveWorld.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
+        ++Players;
+        CHECK(Player.Slot == 0u);
+        CHECK(LiveWorld.Resolve(Player.Controlled) == LiveWorld.FindEntityByName("Hero"));
+    });
+    CHECK(Players == 1u);
+
+    // A save that names a component this game does not have is refused before anything changes.
+    core::Json Foreign = Written;
+    Foreign["entities"][0]["components"]["Wobble"] = core::Json::MakeObject();
+    WriteFile(Saves.Path / "foreign_entity.save.json", core::ToCompactJsonText(Foreign));
+    MoveTo(LiveWorld, "Door", {0.0, 5.0, 0.0});
+    const u64 Start = Engine.GetLogHistory().GetLastSequence();
+    LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "foreign_entity"_id});
+    REQUIRE(Engine.StepFrame());
+    CHECK(CountErrors(Engine, Start, "LoadGameRequest for slot") == 1u);
+    CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 5.0, 0.0});
 }

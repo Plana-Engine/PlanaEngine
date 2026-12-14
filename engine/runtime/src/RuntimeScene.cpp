@@ -1,6 +1,7 @@
 // Scene/Tuning file load and save, and Hot Reload of watched files.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -10,11 +11,13 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "PlayerJoin.h"
 #include "RuntimeImpl.h"
+#include "RuntimeWriteKey.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -45,6 +48,68 @@
 
 namespace plana::runtime {
 
+namespace {
+
+// Puts a save game's values into the world its scene was just loaded into (plana/gameplay/SaveGame.h), before the
+// player joins. The save was checked against this game's types, so only what the scene file changed since can fail
+// here; that is logged and the rest goes on.
+void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents& Save) {
+    for (const world::GameResourceSetter& Set : Save.GameResources) {
+        Set(TargetWorld);
+    }
+
+    // A marked scene entity, or a child of one, that the save does not hold was despawned while playing.
+    std::unordered_set<core::Uuid, core::UuidHasher> Saved;
+    for (const gameplay::SaveGameContents::Entity& Entry : Save.Entities) {
+        Saved.insert(Entry.Id);
+    }
+    std::vector<world::EntityId> Gone;
+    TargetWorld.Each<gameplay::SavedComponent>([&](world::EntityId Marked, const gameplay::SavedComponent& /*Marker*/) {
+        for (const world::EntityId Entity : TargetWorld.CollectWithDescendants(Marked)) {
+            if (!Saved.contains(TargetWorld.GetUuid(Entity))) {
+                Gone.push_back(Entity);
+            }
+        }
+    });
+    for (const world::EntityId Entity : Gone) {
+        (void)TargetWorld.Despawn(Entity);
+    }
+
+    for (const gameplay::SaveGameContents::Entity& Entry : Save.Entities) {
+        world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
+        if (Entity.IsValid()) {
+            // The components it had in the scene file and no longer had when saved (removable ones: engine state is
+            // its module's) go.
+            std::vector<std::string> Dropped;
+            for (const auto& [Name, Fields] : TargetWorld.SerializeEntity(Entity)["components"].Members()) {
+                if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
+                    Dropped.push_back(Name);
+                }
+            }
+            if (core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Dropped); !Removed) {
+                PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Removed.error().Message);
+            }
+        } else {
+            Entity = Entry.SpawnedAtRuntime ? TargetWorld.SpawnAtRuntime(RuntimeWrite, Entry.Name, Entry.Id)
+                                            : TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id);
+        }
+        if (core::Result<void> Applied =
+                TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, core::FieldFlags::Serializable);
+            !Applied) {
+            PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Applied.error().Message);
+        }
+    }
+    if (!Save.Entities.empty()) {
+        TargetWorld.SetUuidCounter(RuntimeWrite, Save.UuidCounter);
+    }
+    for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
+        (void)RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
+    }
+    TargetWorld.SyncTransforms();
+}
+
+}  // namespace
+
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath) {
     if (const core::Result<void> Watched = Watcher.WatchFile(LogicalPath, PhysicalPath); !Watched) {
         PLANA_LOG_WARN(Runtime, "Hot reload does not watch '{}': {}", LogicalPath, Watched.error().Message);
@@ -52,6 +117,13 @@ void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalP
 }
 
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
+    return LoadSceneFile(LogicalOrPhysicalPath, nullptr);
+}
+
+core::Result<void> Runtime::LoadSceneFile(
+    std::string_view LogicalOrPhysicalPath,
+    const gameplay::SaveGameContents* Save
+) {
     std::string Text;
     if (!Self->Vfs.ReadText(LogicalOrPhysicalPath, Text)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("scene file not found: '{}'", LogicalOrPhysicalPath));
@@ -64,12 +136,20 @@ core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
         );
     }
     const core::Json& Root = *ParsedRoot;
-    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text));
+    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(Text), Save);
 }
 
-core::Result<void> Runtime::LoadSceneJson(std::string_view LogicalPath, const core::Json& Root, std::string Text) {
+core::Result<void> Runtime::LoadSceneJson(
+    std::string_view LogicalPath,
+    const core::Json& Root,
+    std::string Text,
+    const gameplay::SaveGameContents* Save
+) {
     if (core::Result<void> Loaded = world::SceneSerializer::FromJson(Self->ActiveWorld, Root); !Loaded) {
         return Loaded;
+    }
+    if (Save != nullptr) {
+        RestoreSaveGame(Self->ActiveWorld, *Save);
     }
 
     Self->ResetAfterWorldReplacement();
@@ -160,11 +240,8 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(*Path));
     }
-    if (core::Result<void> Loaded = LoadScene(Contents->Scene.GetPath()); !Loaded) {
+    if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(*Path));
-    }
-    for (const world::GameResourceSetter& Set : Contents->GameResources) {
-        Set(Self->ActiveWorld);
     }
     if (!Contents->GameState.IsEmpty()) {
         Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Contents->GameState});
