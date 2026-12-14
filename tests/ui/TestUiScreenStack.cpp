@@ -126,21 +126,25 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     StackWorld Test;
     Test.Open(HudPath, Hud);
 
-    // The HUD alone: the pointer clicks its button, the keyboard stays the game's.
+    // The HUD alone: the pointer clicks its button (which takes the focus), the keyboard stays the game's.
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
     const ui::UiInputUse HudKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .ConfirmPressed = true});
     CHECK_FALSE(HudKeys.NavigationUsed);
     CHECK_FALSE(HudKeys.AllInputUsed);
-    CHECK_FALSE(Test.Focused().IsValid());
+    CHECK(HudKeys.Actions.empty());
+    CHECK(Test.Focused() == Test.Find("hud_map"));
 
+    // The pause menu opens without a focus, over the HUD; its button above the HUD's takes the click.
     Test.Open(PausePath, Pause);
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath), std::string(PausePath)});
+    CHECK_FALSE(Test.Focused().IsValid());
     CHECK(Test.StackIndexOf("pause_resume") > Test.StackIndexOf("hud_map"));
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"pause.resume"_id});
+    CHECK(Test.Focused() == Test.Find("pause_resume"));
     const ui::UiInputUse MenuKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(MenuKeys.NavigationUsed);
     CHECK(MenuKeys.AllInputUsed);
-    CHECK(Test.Focused() == Test.Find("pause_resume"));
+    CHECK(Test.Focused() == Test.Find("pause_options"));
     CHECK(
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
         std::vector<core::StringId>{"pause.resume"_id}
@@ -151,6 +155,8 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     Test.Update();
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{std::string(HudPath)});
     CHECK_FALSE(Test.Find("pause_resume").IsValid());
+    // The focus is back where it was on the HUD.
+    CHECK(Test.Focused() == Test.Find("hud_map"));
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"hud.map"_id});
     CHECK_FALSE(Test.Ui.CloseScreen(PausePath));
 }

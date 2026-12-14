@@ -349,8 +349,9 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     const world::EntityId Label = Test.Find("6f6b0c64-0000-4000-8000-0000000000a2");
     CHECK(Test.Ui.GetWorld().TryGet<ui::TextComponent>(Label)->Key == "sword"_id);
 
-    // An object item reads by field; the item's kind is checked against its bindings like a list's.
-    Previewed["preview_item"] = core::Json::Parse(R"({"name": "shield"})").value_or(core::Json());
+    // A preview item is one item: its kind is checked against the bindings like a list's (a number cannot be a text
+    // key), and an array is no item.
+    Previewed["preview_item"] = 3;
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
     Previewed["preview_item"] = core::Json::Parse("[1, 2]").value_or(core::Json());
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
