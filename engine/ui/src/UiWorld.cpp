@@ -144,7 +144,20 @@ core::Result<void> CheckStyleName(
     return {};
 }
 
-// That every style a screen's components name exists.
+// That a Slider's range is not empty: its Max is above its Min.
+core::Result<void> CheckSliderRange(const core::Json& Fields) {
+    const f64 Min = Fields["min"].AsF64().value_or(0.0);
+    const f64 Max = Fields["max"].AsF64().value_or(1.0);
+    if (!(Max > Min)) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'Slider' max ({}) must be above its min ({})", Max, Min)
+        );
+    }
+    return {};
+}
+
+// That every style a screen's components name exists, and that every Slider's range is not empty.
 core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles) {
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         for (const auto& [Component, Fields] : Entity["components"].Members()) {
@@ -161,6 +174,17 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
                 Named = CheckStyleName(Fields, Component, "button", [&](core::StringId Name) {
                     return Styles.FindButton(Name) != nullptr;
                 });
+            } else if (Component == CheckboxComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "checkbox", [&](core::StringId Name) {
+                    return Styles.FindCheckbox(Name) != nullptr;
+                });
+            } else if (Component == SliderComponent::DescribeType().Name) {
+                Named = CheckStyleName(Fields, Component, "slider", [&](core::StringId Name) {
+                    return Styles.FindSlider(Name) != nullptr;
+                });
+                if (Named) {
+                    Named = CheckSliderRange(Fields);
+                }
             }
             if (!Named) {
                 return Named;
@@ -861,6 +885,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ButtonComponent>();
     (void)Entities.RegisterComponent<InteractionRuntimeComponent>();
     RegisterScreenComponent.operator()<UiActionComponent>();
+    RegisterScreenComponent.operator()<CheckboxComponent>();
+    RegisterScreenComponent.operator()<SliderComponent>();
     (void)Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);

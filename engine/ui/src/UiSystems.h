@@ -11,6 +11,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/ui/UiComponents.h"
+#include "plana/ui/UiStyle.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Entity.h"
 #include "plana/world/World.h"
@@ -118,6 +119,19 @@ using UiListTemplates = std::unordered_map<std::string, core::Json>;
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const world::World* Game);
 // One copy of a template's entities, its root a child of Parent; the root, or an invalid id for an empty template.
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
+
+// Where a Slider's parts sit in display pixels, in its Node's layout box (UiTransform not applied). The track runs
+// across the content box (inside border and padding) at its middle; the thumb's center travels from TravelStart for
+// TravelPixels, half a thumb in from each end, so the thumb never leaves the box.
+struct SliderTrack {
+    core::Vec2 Min{0.0f, 0.0f};
+    core::Vec2 Size{0.0f, 0.0f};
+    core::Vec2 TravelStart{0.0f, 0.0f};
+    f32 TravelPixels = 0.0f;
+    core::Vec2 ThumbSize{0.0f, 0.0f};
+};
+
+[[nodiscard]] SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale);
 
 [[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);

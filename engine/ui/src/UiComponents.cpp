@@ -87,13 +87,15 @@ struct BindTargetName {
 };
 
 // Every target but TextArg, by its whole name; TextArg is "Text.args.<name>".
-constexpr std::array<BindTargetName, 6> NamedTargets = {{
+constexpr std::array<BindTargetName, 8> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
     {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
     {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
     {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
+    {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
+    {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -452,6 +454,46 @@ const core::TypeDescriptor& UiActionComponent::DescribeType() {
         core::TypeBuilder<UiActionComponent>("UiAction", "The game action a Button asks for when pressed")
             .Requires<ButtonComponent>()
             .Field("Name", &UiActionComponent::Name, core::FieldFlags::Default, "A name the game registered")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& CheckboxComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<CheckboxComponent>("Checkbox", "A Button that is on or off")
+            .Requires<ButtonComponent>()
+            .ConflictsWith<SliderComponent>()
+            .Field("Checked", &CheckboxComponent::Checked, core::FieldFlags::Default, "Bind it to the game's value")
+            .Field("Style", &CheckboxComponent::Style, core::FieldFlags::Default, "A checkbox style name")
+            .Build();
+    return Description;
+}
+
+f32 SliderComponent::Clamp(f32 Asked) const noexcept {
+    if (!(Max > Min) || !std::isfinite(Asked)) {
+        return Min;
+    }
+    f32 Clamped = std::clamp(Asked, Min, Max);
+    if (Step > 0.0f) {
+        Clamped = std::min(Min + (std::round((Clamped - Min) / Step) * Step), Max);
+    }
+    return Clamped;
+}
+
+f32 SliderComponent::Fraction() const noexcept {
+    return Max > Min ? std::clamp((Value - Min) / (Max - Min), 0.0f, 1.0f) : 0.0f;
+}
+
+const core::TypeDescriptor& SliderComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<SliderComponent>("Slider", "A Button that holds a number from Min to Max")
+            .Requires<ButtonComponent>()
+            .Field("Min", &SliderComponent::Min)
+            .Field("Max", &SliderComponent::Max, core::FieldFlags::Default, "Above Min")
+            .Field("Step", &SliderComponent::Step, core::FieldFlags::Default, "0: any value")
+            .AtLeast(0.0)
+            .Field("Value", &SliderComponent::Value, core::FieldFlags::Default, "Bind it to the game's value")
+            .Field("Style", &SliderComponent::Style, core::FieldFlags::Default, "A slider style name")
             .Build();
     return Description;
 }

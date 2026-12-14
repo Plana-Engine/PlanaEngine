@@ -116,7 +116,11 @@ struct StackWorld {
             .PointerDown = false,
             .PointerReleased = true,
         };
-        return Ui.HandleInput(Tap).Actions;
+        std::vector<core::StringId> Names;
+        for (const ui::UiRequestedAction& Action : Ui.HandleInput(Tap).Actions) {
+            Names.push_back(Action.Action);
+        }
+        return Names;
     }
 };
 
@@ -147,7 +151,7 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     CHECK(Test.Focused() == Test.Find("pause_options"));
     CHECK(
         Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
-        std::vector<core::StringId>{"pause.resume"_id}
+        std::vector<ui::UiRequestedAction>{{"pause.resume"_id}}
     );
     // Opening the open menu again leaves it as it is: still on top, once, with its focus.
     CHECK(Test.Ui.OpenScreen(PausePath, Parse(Pause)));

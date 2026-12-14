@@ -148,6 +148,15 @@ struct InputFocus {
     world::EntityRef Focused{};
 };
 
+// A UiAction the input asked for, with the value of the widget that asked (gameplay::UiActionRequest).
+struct UiRequestedAction {
+    core::StringId Action;
+    // A Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
+    f32 Value = 0.0f;
+
+    bool operator==(const UiRequestedAction&) const = default;
+};
+
 // What the UI did with this frame's input (UiWorld::HandleInput), so the game does not also act on it.
 struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
@@ -158,8 +167,9 @@ struct UiInputUse {
     bool NavigationUsed = false;
     // A menu screen is open (UiInputMode::Menu): the game gets none of this frame's input and the mouse stays free.
     bool AllInputUsed = false;
-    // The UiAction names of the Buttons pressed (and of the cancel_action of a cancelled menu), in press order.
-    std::vector<core::StringId> Actions;
+    // The UiActions of the Buttons pressed and the Sliders and Checkboxes changed (and the cancel_action of a
+    // cancelled menu), in input order.
+    std::vector<UiRequestedAction> Actions;
     // The click_sound cues of those Buttons' styles, to play in 2D, in press order.
     std::vector<core::SoundCuePath> Sounds;
 };

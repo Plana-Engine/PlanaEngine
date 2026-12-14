@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <utility>
@@ -14,7 +15,8 @@ namespace plana::ui {
 
 namespace {
 
-constexpr std::array<std::string_view, 4> Sections = {"palette", "text_styles", "panel_styles", "button_styles"};
+constexpr std::array<std::string_view, 6> Sections =
+    {"palette", "text_styles", "panel_styles", "button_styles", "checkbox_styles", "slider_styles"};
 
 // Each section of every file, merged by name: a later file's entry replaces an earlier one's.
 core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const core::Json> Files) {
@@ -31,7 +33,11 @@ core::Result<std::array<core::Json, Sections.size()>> MergeFiles(std::span<const
             if (Found == Sections.end()) {
                 return core::Fail(
                     core::ErrorCode::InvalidData,
-                    std::format("unknown key '{}' (known: palette, text_styles, panel_styles, button_styles)", Key)
+                    std::format(
+                        "unknown key '{}' (known: palette, text_styles, panel_styles, button_styles, "
+                        "checkbox_styles, slider_styles)",
+                        Key
+                    )
                 );
             }
             if (!Value.IsObject()) {
@@ -188,6 +194,85 @@ core::Result<void> ReadButtonStyles(const core::Json& Section, UiStyles& Styles)
     return {};
 }
 
+// Reads the panel style named by Key into Out; a name that is not a panel style is an error.
+void ReadPanelName(core::JsonObjectReader& Reader, std::string_view Key, const UiStyles& Styles, core::StringId& Out) {
+    std::string Name;
+    Reader.ReadRequired(Key, Name);
+    if (Reader.HasError()) {
+        return;
+    }
+    Out = core::StringId::FromText(Name);
+    if (Styles.FindPanel(Out) == nullptr) {
+        Reader.Fail(Key, std::format("'{}' is not a panel style", Name));
+    }
+}
+
+core::Result<void> CheckSizes(std::string_view Where, std::initializer_list<f32> Sizes) {
+    if (std::ranges::any_of(Sizes, [](f32 Size) {
+            return !(Size >= 0.0f);
+        })) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: sizes in pixels are 0 or more", Where));
+    }
+    return {};
+}
+
+core::Result<void> ReadCheckboxStyles(const core::Json& Section, UiStyles& Styles) {
+    for (const auto& [Name, Value] : Section.Members()) {
+        const std::string Where = std::format("checkbox_styles.{}", Name);
+        core::JsonObjectReader Reader(Value, Where);
+        UiCheckboxStyle Style;
+        ReadPanelName(Reader, "box", Styles, Style.Box);
+        ReadPanelName(Reader, "check", Styles, Style.Check);
+        Reader.Read("box_size_pixels", Style.BoxSizePixels);
+        Reader.Read("check_inset_pixels", Style.CheckInsetPixels);
+        Reader.Read("corner_radius_pixels", Style.CornerRadiusPixels);
+        Reader.Read("border_pixels", Style.BorderPixels);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return Read;
+        }
+        if (core::Result<void> Sizes = CheckSizes(
+                Where,
+                {Style.BoxSizePixels, Style.CheckInsetPixels, Style.CornerRadiusPixels, Style.BorderPixels}
+            );
+            !Sizes) {
+            return Sizes;
+        }
+        Styles.CheckboxStyles.insert_or_assign(core::StringId::FromText(Name), Style);
+    }
+    return {};
+}
+
+core::Result<void> ReadSliderStyles(const core::Json& Section, UiStyles& Styles) {
+    for (const auto& [Name, Value] : Section.Members()) {
+        const std::string Where = std::format("slider_styles.{}", Name);
+        core::JsonObjectReader Reader(Value, Where);
+        UiSliderStyle Style;
+        ReadPanelName(Reader, "track", Styles, Style.Track);
+        ReadPanelName(Reader, "fill", Styles, Style.Fill);
+        ReadPanelName(Reader, "thumb", Styles, Style.Thumb);
+        Reader.Read("track_thickness_pixels", Style.TrackThicknessPixels);
+        Reader.Read("thumb_size_pixels", Style.ThumbSizePixels);
+        Reader.Read("corner_radius_pixels", Style.CornerRadiusPixels);
+        Reader.Read("border_pixels", Style.BorderPixels);
+        if (core::Result<void> Read = Reader.Finish(); !Read) {
+            return Read;
+        }
+        if (core::Result<void> Sizes = CheckSizes(
+                Where,
+                {Style.TrackThicknessPixels,
+                 Style.ThumbSizePixels.x,
+                 Style.ThumbSizePixels.y,
+                 Style.CornerRadiusPixels,
+                 Style.BorderPixels}
+            );
+            !Sizes) {
+            return Sizes;
+        }
+        Styles.SliderStyles.insert_or_assign(core::StringId::FromText(Name), Style);
+    }
+    return {};
+}
+
 template <typename StyleType>
 const StyleType* FindStyle(
     const std::unordered_map<core::StringId, StyleType, core::StringIdHasher>& Map,
@@ -211,13 +296,22 @@ const UiButtonStyle* UiStyles::FindButton(core::StringId Name) const {
     return FindStyle(ButtonStyles, Name);
 }
 
+const UiCheckboxStyle* UiStyles::FindCheckbox(core::StringId Name) const {
+    return FindStyle(CheckboxStyles, Name);
+}
+
+const UiSliderStyle* UiStyles::FindSlider(core::StringId Name) const {
+    return FindStyle(SliderStyles, Name);
+}
+
 core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
     core::Result<std::array<core::Json, Sections.size()>> Merged = MergeFiles(Files);
     if (!Merged) {
         return core::Fail(std::move(Merged).error());
     }
     UiStyles Styles;
-    // Colors first, then what names them: text and panel styles, then buttons, which name those.
+    // Colors first, then what names them: text and panel styles, then buttons, checkboxes and sliders, which name
+    // those.
     if (core::Result<void> Read = ReadPalette((*Merged)[0], Styles); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -228,6 +322,12 @@ core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
         return core::Fail(std::move(Read).error());
     }
     if (core::Result<void> Read = ReadButtonStyles((*Merged)[3], Styles); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (core::Result<void> Read = ReadCheckboxStyles((*Merged)[4], Styles); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    if (core::Result<void> Read = ReadSliderStyles((*Merged)[5], Styles); !Read) {
         return core::Fail(std::move(Read).error());
     }
     return Styles;

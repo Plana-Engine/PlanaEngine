@@ -1134,8 +1134,8 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
             platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
         }
     }
-    for (const core::StringId Action : Used.Actions) {
-        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    for (const ui::UiRequestedAction& Action : Used.Actions) {
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action.Action, .Value = Action.Value});
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {
         Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
