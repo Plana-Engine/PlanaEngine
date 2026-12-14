@@ -24,7 +24,7 @@
 1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
 2. `run_plana.bat` 실행 → `[1] 씬 열기` (처음엔 자동 빌드, vcpkg 의존성 받느라 오래 걸림)
 
-명령줄 빌드: `scripts/build.ps1 -Preset windows-debug` (Linux: `scripts/build.sh`), 프리셋 목록은 [AGENTS.md](AGENTS.md#1-quick-commands-configure--build--test).
+명령줄 빌드는 [AGENTS.md](AGENTS.md#1-quick-commands-configure--build--test)에 있습니다.
 
 ### 단축키
 
