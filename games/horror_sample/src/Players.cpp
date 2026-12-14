@@ -1,7 +1,6 @@
 #include "plana/games/horror_sample/Players.h"
 
 #include <optional>
-#include <utility>
 
 #include "plana/gameplay/CameraRigEngine.h"
 #include "plana/gameplay/GameModule.h"
@@ -28,22 +27,20 @@ void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player)
     if (!Start) {
         return;
     }
-    gameplay::FirstPersonCameraComponent* Camera = nullptr;
-    WorldRef.Each<gameplay::FirstPersonCameraComponent>([&](world::EntityId /*Entity*/,
-                                                            gameplay::FirstPersonCameraComponent& Rig) {
-        if (Camera == nullptr && !WorldRef.Resolve(Rig.Target).IsValid()) {
-            Camera = &Rig;
-        }
-    });
-    const auto& Place = *WorldRef.TryGet<world::TransformComponent>(*Start);
+    const world::EntityId Camera =
+        WorldRef.Find<gameplay::FirstPersonCameraComponent>([&](world::EntityId /*Entity*/,
+                                                                const gameplay::FirstPersonCameraComponent& Rig) {
+            return !WorldRef.Resolve(Rig.Target).IsValid();
+        });
+    const auto& Place = WorldRef.Get<world::TransformComponent>(*Start);
     const world::EntityRef Character = WorldRef.GetCommands().SpawnPrefab(
         prefabs::HorrorCharacter(),
         world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation}
     );
     // The player and its camera always take the new character together.
     Player.Controlled = Character;
-    if (Camera != nullptr) {
-        Camera->Target = Character;
+    if (Camera.IsValid()) {
+        WorldRef.Get<gameplay::FirstPersonCameraComponent>(Camera).Target = Character;
     }
 }
 
@@ -57,10 +54,11 @@ core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems)
     }
 
     // Input: the player's keyboard and pad drive the player character while the round runs.
-    world::SystemPlacement PlayerInput{};
-    PlayerInput.Name = "horror_sample.player_character_input";
-    PlayerInput.Stage = world::SystemStage::Input;
-    return Systems.AddInState(HorrorState::Playing, std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.player_character_input", .Stage = world::SystemStage::Input},
+        gameplay::ApplyPlayerCharacterInput
+    );
 }
 
 }  // namespace plana::games::horror_sample

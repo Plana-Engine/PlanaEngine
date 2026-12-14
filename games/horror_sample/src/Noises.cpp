@@ -1,7 +1,5 @@
 #include "plana/games/horror_sample/Noises.h"
 
-#include <utility>
-
 #include "plana/ai/Perception.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/horror_sample/Flow.h"
@@ -64,10 +62,11 @@ void RegisterNoiseComponents(gameplay::GameComponentRegistrar& Components) {
 
 core::Result<void> RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics, where the characters stand after this tick's moves; the chaser hears it next tick (ai.perceive).
-    world::SystemPlacement Running{};
-    Running.Name = "horror_sample.running_noise";
-    Running.Stage = world::SystemStage::PostPhysics;
-    return Systems.AddInState(HorrorState::Playing, std::move(Running), MakeRunningNoise);
+    return Systems.AddInState(
+        HorrorState::Playing,
+        {.Name = "horror_sample.running_noise", .Stage = world::SystemStage::PostPhysics},
+        MakeRunningNoise
+    );
 }
 
 }  // namespace plana::games::horror_sample

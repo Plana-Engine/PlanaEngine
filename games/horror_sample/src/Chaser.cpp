@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <optional>
-#include <utility>
 
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
@@ -58,16 +57,14 @@ struct PlayerCharacter {
 };
 
 // The player character nearest to From.
-template <typename WorldType>
 [[nodiscard]] std::optional<PlayerCharacter> NearestPlayerCharacter(
-    WorldType& WorldRef,
+    CatchWorld& WorldRef,
     const core::WorldPosition64& From
 ) {
     std::optional<PlayerCharacter> Nearest;
-    WorldRef.template Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
-                                                          const gameplay::PlayerComponent& Player) {
+    WorldRef.Each<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/, const gameplay::PlayerComponent& Player) {
         const world::EntityId Character = WorldRef.Resolve(Player.Controlled);
-        const auto* Transform = WorldRef.template TryGet<world::TransformComponent>(Character);
+        const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Character);
         if (Transform != nullptr &&
             (!Nearest || From.DistanceTo(Transform->Position) < From.DistanceTo(Nearest->Position))) {
             Nearest = PlayerCharacter{.Entity = Character, .Position = Transform->Position};
@@ -78,27 +75,17 @@ template <typename WorldType>
 
 // The chaser comes with the first key picked up, at the ChaserStart marker.
 void ChaserAppears(AppearWorld& WorldRef) {
-    if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty()) {
+    if (WorldRef.ReadMessages<KeyPickedUpMessage>().empty() || WorldRef.Find<ChaserComponent>().IsValid()) {
         return;
     }
-    bool HasChaser = false;
-    WorldRef.Each<ChaserComponent>([&](world::EntityId /*Entity*/, const ChaserComponent& /*Chaser*/) {
-        HasChaser = true;
-    });
-    if (HasChaser) {
+    const world::EntityId Start = WorldRef.Find<ChaserStartComponent>();
+    if (!Start.IsValid()) {
         return;
     }
-    WorldRef.Each<ChaserStartComponent, world::TransformComponent>(
-        [&](world::EntityId /*Entity*/, const ChaserStartComponent& /*Start*/, const world::TransformComponent& Place) {
-            if (HasChaser) {
-                return;
-            }
-            HasChaser = true;
-            (void)WorldRef.GetCommands().SpawnPrefab(
-                prefabs::Chaser(),
-                world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
-            );
-        }
+    const auto& Place = WorldRef.Get<world::TransformComponent>(Start);
+    WorldRef.GetCommands().SpawnPrefab(
+        prefabs::Chaser(),
+        world::PrefabSpawnOptions{.Position = Place.Position, .Rotation = Place.Rotation, .Name = "Chaser"}
     );
 }
 
@@ -340,44 +327,52 @@ void RegisterChaserComponents(gameplay::GameComponentRegistrar& Components) {
 core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
     // PostPhysics; reading KeyPickedUpMessage puts it after horror_sample.pick_up_keys. The chaser enters at the next
     // sync point.
-    world::SystemPlacement Appear{};
-    Appear.Name = "horror_sample.chaser_appears";
-    Appear.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Appear), ChaserAppears); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.chaser_appears", .Stage = world::SystemStage::PostPhysics},
+            ChaserAppears
+        );
+        !Added) {
         return Added;
     }
 
     // Input, like the player's: where the chaser walks and how fast, for ai.follow_paths before this tick's physics
     // step (its state is the one ai.run_behaviors left last tick).
-    world::SystemPlacement Steer{};
-    Steer.Name = "horror_sample.steer_chaser";
-    Steer.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Steer), SteerChaser); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.steer_chaser", .Stage = world::SystemStage::Input},
+            SteerChaser
+        );
+        !Added) {
         return Added;
     }
 
     // PrePhysics, on the way ai.follow_paths planned: horror_sample.use_doors opens the door in this tick's
     // PostPhysics.
-    world::SystemPlacement OpenDoors{};
-    OpenDoors.Name = "horror_sample.chaser_opens_doors";
-    OpenDoors.Stage = world::SystemStage::PrePhysics;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(OpenDoors), ChaserOpensDoors);
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.chaser_opens_doors", .Stage = world::SystemStage::PrePhysics},
+            ChaserOpensDoors
+        );
         !Added) {
         return Added;
     }
 
     // PostPhysics: where everyone stands after this tick's moves.
-    world::SystemPlacement CatchStep{};
-    CatchStep.Name = "horror_sample.catch";
-    CatchStep.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(CatchStep), Catch); !Added) {
+    if (core::Result<void> Added = Systems.AddInState(
+            HorrorState::Playing,
+            {.Name = "horror_sample.catch", .Stage = world::SystemStage::PostPhysics},
+            Catch
+        );
+        !Added) {
         return Added;
     }
 
-    world::SystemPlacement Restart{};
-    Restart.Name = "horror_sample.restart_after_catch";
-    Restart.Stage = world::SystemStage::PostPhysics;
-    return Systems.AddInState(HorrorState::Caught, std::move(Restart), RestartAfterCatch);
+    return Systems.AddInState(
+        HorrorState::Caught,
+        {.Name = "horror_sample.restart_after_catch", .Stage = world::SystemStage::PostPhysics},
+        RestartAfterCatch
+    );
 }
 
 }  // namespace plana::games::horror_sample
