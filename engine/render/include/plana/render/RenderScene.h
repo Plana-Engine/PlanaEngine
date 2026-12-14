@@ -250,7 +250,6 @@ struct RenderReflectionProbe {
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
-    f32 IntensityScale = 1.0f;
     // ReflectionProbeComponent::RecaptureSerial: a new value forces a new capture (lighting changed in a way the
     // renderer cannot see).
     u32 RecaptureSerial = 0;

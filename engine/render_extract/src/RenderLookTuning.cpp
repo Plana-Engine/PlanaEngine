@@ -192,7 +192,8 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "GiEnabled",
                 &Self::GiEnabled,
                 core::FieldFlags::Default,
-                "Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes only)"
+                "Realtime probe GI inside GiVolume boxes (needs GPU ray tracing; off = sky IBL and reflection probes "
+                "only)"
             )
             .Field(
                 "GiProbesPerFrame",

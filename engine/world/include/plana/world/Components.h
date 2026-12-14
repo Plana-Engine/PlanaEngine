@@ -472,7 +472,6 @@ struct ReflectionProbeComponent {
     bool Enabled = true;
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
-    f32 IntensityScale = 1.0f;
     // Bumped by MarkRecapture() to force a recapture (for example after a lighting change the renderer cannot see).
     u32 RecaptureSerial = 0;
 

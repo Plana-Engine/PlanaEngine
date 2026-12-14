@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "values": {
-    "anti_aliasing": "Fxaa",
+    "anti_aliasing": "Taa",
     "auto_exposure_enabled": true,
     "auto_exposure_max_compensation_ev": 2.0,
     "auto_exposure_min_compensation_ev": -2.737,

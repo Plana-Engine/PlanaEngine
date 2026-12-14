@@ -188,7 +188,7 @@ struct RenderGiSettings {
 
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
-    AntiAliasingMode AntiAliasing = AntiAliasingMode::Fxaa;
+    AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
     bool AutoExposureEnabled = true;
     // Active camera EV100 the runtime already applied to every light value (reported by Inspect(), not used here).
     f32 CameraExposureEv100 = 0.0f;

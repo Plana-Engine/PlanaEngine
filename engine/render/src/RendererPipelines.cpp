@@ -36,6 +36,19 @@ using rhi::ShaderStage;
     };
 }
 
+// A compute stage of the ray-traced probe GI (ShaderRecipe::NeedsRayQuery).
+[[nodiscard]] ShaderRecipe RayQueryStage(
+    std::string_view ModuleName,
+    std::string_view FileName,
+    std::string_view EntryPoint,
+    std::string_view DebugName,
+    rhi::ShaderHandle Shaders::* Slot
+) {
+    ShaderRecipe Recipe = Stage(ModuleName, FileName, EntryPoint, ShaderStage::Compute, DebugName, Slot);
+    Recipe.NeedsRayQuery = true;
+    return Recipe;
+}
+
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
 [[nodiscard]] std::vector<ShaderRecipe> BuildShaderRecipes() {
     // Kept in the original startup order.
@@ -402,6 +415,22 @@ using rhi::ShaderStage;
             "SelectionOutlineFS",
             &Shaders::SelectionOutlineFs
         ),
+        RayQueryStage("ProbeGiTrace", "ProbeGiTrace.slang", "TraceMain", "GiTraceCS", &Shaders::GiTraceCs),
+        RayQueryStage(
+            "ProbeGiUpdate",
+            "ProbeGiUpdate.slang",
+            "BlendIrradianceMain",
+            "GiIrradianceBlendCS",
+            &Shaders::GiIrradianceBlendCs
+        ),
+        RayQueryStage(
+            "ProbeGiUpdate",
+            "ProbeGiUpdate.slang",
+            "BlendDistanceMain",
+            "GiDistanceBlendCS",
+            &Shaders::GiDistanceBlendCs
+        ),
+        RayQueryStage("ProbeGiUpdate", "ProbeGiUpdate.slang", "RelocateMain", "GiRelocateCS", &Shaders::GiRelocateCs),
     };
 }
 
@@ -589,6 +618,23 @@ using rhi::ShaderStage;
         .MakeComputeDescription = std::move(Make),
         .ComputeSlot = Slot,
     };
+}
+
+// A probe GI compute pipeline (PipelineRecipe::NeedsRayQuery); every GI pass takes GiPushConstants.
+[[nodiscard]] PipelineRecipe RayQueryCompute(
+    std::string_view Name,
+    rhi::ComputePipelineHandle Pipes::* Slot,
+    rhi::ShaderHandle Shaders::* ShaderSlot
+) {
+    PipelineRecipe Recipe = Compute(Name, Slot, [Name, ShaderSlot](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.*ShaderSlot,
+            .PushConstantBytes = sizeof(GiPushConstants),
+            .DebugName = std::string(Name),
+        };
+    });
+    Recipe.NeedsRayQuery = true;
+    return Recipe;
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
@@ -1081,6 +1127,14 @@ using rhi::ShaderStage;
             .DebugName = "SelectionOutlinePipeline",
         };
     }));
+    Out.push_back(RayQueryCompute("GiTracePipeline", &Pipes::GiTracePipeline, &Shaders::GiTraceCs));
+    Out.push_back(
+        RayQueryCompute("GiIrradianceBlendPipeline", &Pipes::GiIrradianceBlendPipeline, &Shaders::GiIrradianceBlendCs)
+    );
+    Out.push_back(
+        RayQueryCompute("GiDistanceBlendPipeline", &Pipes::GiDistanceBlendPipeline, &Shaders::GiDistanceBlendCs)
+    );
+    Out.push_back(RayQueryCompute("GiRelocatePipeline", &Pipes::GiRelocatePipeline, &Shaders::GiRelocateCs));
     return Out;
 }
 
@@ -1099,6 +1153,10 @@ bool PipelineRegistry::CompileShaders(
 ) const {
     bool AllCompiled = true;
     for (const ShaderRecipe& Recipe : Shaders) {
+        if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
+            OutShaders.*Recipe.Slot = {};
+            continue;
+        }
         const auto Blob = Compiler.Compile(
             rhi::ShaderCompileRequest{
                 .ModuleName = std::string(Recipe.ModuleName),
@@ -1139,6 +1197,9 @@ bool PipelineRegistry::CreatePipelines(
 ) const {
     bool RequiredOk = true;
     for (const PipelineRecipe& Recipe : Pipelines) {
+        if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
+            continue;
+        }
         bool Created = false;
         if (Recipe.GraphicsSlot != nullptr) {
             OutPipelines.*Recipe.GraphicsSlot =

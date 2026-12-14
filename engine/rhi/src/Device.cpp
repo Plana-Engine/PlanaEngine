@@ -547,8 +547,7 @@ bool Device::Initialize(const DeviceConfig& Config) {
         Impl->Properties.SupportsRayQuery = true;
 
         VkPhysicalDeviceAccelerationStructurePropertiesKHR AccelerationStructureProperties{};
-        AccelerationStructureProperties.sType =
-            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+        AccelerationStructureProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
         VkPhysicalDeviceProperties2 RayProperties2{};
         RayProperties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
         RayProperties2.pNext = &AccelerationStructureProperties;

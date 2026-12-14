@@ -611,14 +611,6 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field(
-                "IntensityScale",
-                &ReflectionProbeComponent::IntensityScale,
-                core::FieldFlags::Default,
-                "Multiplier for the captured light (1 = as captured)"
-            )
-            .AtLeast(0.0)
-            .Step(0.05)
-            .Field(
                 "RecaptureSerial",
                 &ReflectionProbeComponent::RecaptureSerial,
                 core::FieldFlags::Default,

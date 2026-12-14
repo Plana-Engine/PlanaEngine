@@ -112,6 +112,8 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     # Bumped by MarkRecapture() like Camera.cut_serial.
     "ReflectionProbe": {
         "recapture_counter": "recapture_serial",
+        # Probe GI lights rooms; a hand-set brightness per probe is no longer needed.
+        "intensity_scale": None,
     },
     # A body's velocity moved to the runtime-only RigidBodyRuntime component: the authored value is where it starts.
     "RigidBody": {

@@ -12,18 +12,20 @@ GiVolumeLayout ComputeGiVolumeLayout(const core::Vec3& HalfExtentsM, f32 ProbeSp
     GiVolumeLayout Layout{};
     const f32 Spacing = std::max(ProbeSpacingM, 0.01f);
     for (u32 Axis = 0; Axis < 3u; ++Axis) {
-        const f32 Size = std::max(HalfExtentsM[static_cast<i32>(Axis)], 0.0f) * 2.0f;
-        const f32 Intervals = std::round(Size / Spacing);
-        const u32 Count = std::clamp(static_cast<u32>(Intervals) + 1u, 2u, interop::GiMaxProbesPerAxis);
+        const auto Index = static_cast<i32>(Axis);
+        const f32 Size = std::max(HalfExtentsM[Index] * 2.0f, MinGiCellSizeM * 2.0f);
+        const u32 Count = std::clamp(static_cast<u32>(std::round(Size / Spacing)), 2u, interop::GiMaxProbesPerAxis);
+        const f32 CellSize = Size / static_cast<f32>(Count);
         Layout.ProbeCounts[Axis] = Count;
-        Layout.ProbeSpacingM[static_cast<i32>(Axis)] = Size / static_cast<f32>(Count - 1u);
+        Layout.ProbeSpacingM[Index] = CellSize;
+        Layout.FirstProbeOffsetM[Index] = -0.5f * Size + 0.5f * CellSize;
     }
     return Layout;
 }
 
 std::vector<u32> SelectGiVolumes(std::span<const RenderGiVolume> Volumes) {
     std::vector<u32> Order(Volumes.size());
-    std::iota(Order.begin(), Order.end(), 0u);
+    std::ranges::iota(Order, 0u);
     const auto BoxVolume = [&](u32 Index) {
         const core::Vec3& Half = Volumes[Index].HalfExtentsM;
         return Half.x * Half.y * Half.z;

@@ -201,6 +201,7 @@ void Renderer::Shutdown() {
     Impl->Probes = ImplState::ReflectionProbeState{};
     Impl->Occlusion = ImplState::OcclusionCullState{};
     Impl->Particles = ImplState::ParticleGpuState{};
+    Impl->ProbeGi = ImplState::ProbeGiState{};
     Impl->Overlay.OverlayVertexCapacity = 0;
     Impl->Overlay.OverlayIndexCapacity = 0;
     Impl->Initialized = false;

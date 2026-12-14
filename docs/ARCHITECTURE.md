@@ -174,7 +174,7 @@ flowchart TD
   이 경계가 시뮬레이션과 렌더링을 다른 스레드에서 겹쳐 돌릴 수 있게 하는 전제입니다.
 - **하이브리드 포워드 파이프라인**: G-버퍼 없는 Clustered Forward+와 Depth/Stencil Prepass입니다.
   `LitPbr`과 Toon 서브프로필, 반투명이 라이팅 경로 하나를 공유하므로, 광원·그림자·IBL·SSR을 한 번 고치면 실사와 Toon이 함께 바뀝니다.
-  간접광은 굽지 않고 실시간 프로브 GI(DDGI 방식, 하드웨어 레이 트레이싱) 하나로 하고, 레이 트레이싱이 없는 GPU는 IBL만 씁니다(예정 M18).
+  간접광은 굽지 않고 실시간 프로브 GI(DDGI 방식, 하드웨어 레이 쿼리) 하나로 하고, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
   굽는 단계가 없어야 손전등·움직이는 광원·시간대가 같은 길로 따라오고, 씬을 고치면 바로 보입니다.
 - **Visualization mode**: World 튜닝 `"render"`의 `visualization_mode` 하나가 무엇을 그릴지 고르고, 사람(DevTools `View` 메뉴)과 AI(`render_capture`, `tuning_patch`)가 같은 값을 씁니다.
 - **렌더 설정의 자리**: 값마다 주인이 하나입니다.

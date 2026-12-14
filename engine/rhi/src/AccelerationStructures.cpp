@@ -155,7 +155,10 @@ void RecordMemoryBarrier(
     vkCmdPipelineBarrier2(Command, &Dependency);
 }
 
-[[nodiscard]] AccelerationStructureHandle StoreAccelerationStructure(DeviceImplState& State, AccelerationStructureSlot Slot) {
+[[nodiscard]] AccelerationStructureHandle StoreAccelerationStructure(
+    DeviceImplState& State,
+    AccelerationStructureSlot Slot
+) {
     u32 SlotIndex = 0;
     if (!State.FreeAccelerationStructureIndices.empty()) {
         SlotIndex = State.FreeAccelerationStructureIndices.back();
@@ -229,7 +232,14 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
     const VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
         MakeBuildInfo(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, &Geometry);
     if (!Created ||
-        !CreateStructureStorage(*Impl, Slot, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, BuildInfo, MaxInstances, Name)) {
+        !CreateStructureStorage(
+            *Impl,
+            Slot,
+            VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+            BuildInfo,
+            MaxInstances,
+            Name
+        )) {
         for (BufferHandle Buffer : Slot.InstanceBuffers) {
             DestroyBuffer(Buffer);
         }

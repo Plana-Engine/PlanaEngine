@@ -32,6 +32,7 @@
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ParticleSlots.h"
+#include "plana/render/ProbeGiPlan.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ShaderInterop.h"
@@ -835,6 +836,54 @@ struct Renderer::ImplState {
     };
     VolumetricFogState VolumetricFog{};
 
+    // Realtime probe GI (ProbeGiPlan.h, ProbeGi*.slang), active only on a device with ray queries.
+    struct ProbeGiBuffer {
+        rhi::BufferHandle Buffer{};
+        u32 Bindless = rhi::Device::InvalidBindlessIndex;
+        rhi::ResourceState State = rhi::ResourceState::Undefined;
+        usize SizeBytes = 0;
+    };
+    // A drawn mesh slice (one LOD of one submesh) in the GpuAssetCache arenas: one bottom-level structure each.
+    struct GiMeshSlice {
+        u32 FirstIndex = 0;
+        u32 IndexCount = 0;
+        i32 BaseVertex = 0;
+
+        auto operator<=>(const GiMeshSlice&) const = default;
+    };
+    // What the probe grids were laid out from: a change clears every probe's history.
+    struct GiVolumeKey {
+        u64 EntityId = 0;
+        std::array<f64, 3> WorldPosition{};
+        core::Vec3 HalfExtentsM{0.0f};
+        f32 ProbeSpacingM = 0.0f;
+
+        bool operator==(const GiVolumeKey&) const = default;
+    };
+    struct ProbeGiState {
+        // Persistent probe maps (ProbeGi.slang) and this frame's rays.
+        ProbeGiBuffer Irradiance{};
+        ProbeGiBuffer Distance{};
+        ProbeGiBuffer ProbeStates{};
+        ProbeGiBuffer Rays{};
+        RingStorageBuffer<FrameRingSlots> VolumeRing;
+        std::vector<GpuGiVolume> CpuVolumes;
+        std::vector<GiVolumeKey> LayoutKeys;
+        bool ResetProbes = false;
+        u32 TotalProbes = 0;
+        GiProbeUpdateRange Update{};
+        bool Active = false;
+        // The ray tracing scene: bottom-level structures built once per mesh slice (all dropped when the asset cache
+        // moves geometry), the top-level one rebuilt every frame from the static instances.
+        std::map<GiMeshSlice, rhi::AccelerationStructureHandle> BottomLevels;
+        std::vector<rhi::AccelerationStructureHandle> PendingBottomLevelBuilds;
+        u64 GeometryRevision = 0;
+        rhi::AccelerationStructureHandle TopLevel{};
+        u32 TopLevelCapacity = 0;
+        std::vector<rhi::AccelerationStructureInstance> Instances;
+    };
+    ProbeGiState ProbeGi{};
+
     // Auto exposure: luminance histogram and the adapted exposure.
     struct AutoExposureState {
         rhi::BufferHandle LuminanceHistogramBuffer{};
@@ -1199,6 +1248,12 @@ struct Renderer::ImplState {
         RenderGraphTextureHandle RenderGraphProbeSourceCube{};
         RenderGraphTextureHandle RenderGraphProbeIrradiance{};
         RenderGraphTextureHandle RenderGraphProbePrefiltered{};
+        // Probe GI buffers (valid only while ProbeGi.Active).
+        RenderGraphBufferHandle RenderGraphGiIrradiance{};
+        RenderGraphBufferHandle RenderGraphGiDistance{};
+        RenderGraphBufferHandle RenderGraphGiProbeStates{};
+        RenderGraphBufferHandle RenderGraphGiRays{};
+        RenderGraphBufferHandle RenderGraphGiVolumes{};
     };
 
     // Resolves one RenderObject's submeshes and appends its GPU instances, active morph slice, transparent /
@@ -1272,6 +1327,16 @@ struct Renderer::ImplState {
     // (Re)creates the two screen-space reflection targets at Width x Height; false when they cannot be created.
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();
+    // Lays out the probe GI volumes, schedules this frame's probes, gathers the static instances the GI rays see
+    // and fills the Globals GI block. GI stays off (GiVolumeCount 0) without ray queries, volumes or the setting.
+    [[nodiscard]] bool PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals);
+    [[nodiscard]] bool EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name);
+    [[nodiscard]] bool EnsureProbeGiTopLevel(u32 InstanceCount);
+    // The bottom-level structure of a mesh slice, created (and queued for building this frame) on first use.
+    [[nodiscard]] rhi::AccelerationStructureHandle FindOrCreateGiBottomLevel(const GiMeshSlice& Slice);
+    void ReleaseProbeGiBottomLevels();
+    // Pass 6e (optional): acceleration structures, probe ray trace, irradiance / distance blend, probe relocation.
+    void AddProbeGiPasses(FrameState& F);
     // Pass 7: HDR opaque PBR + skybox (MRT: HdrSceneColor + VelocityBuffer + depth).
     void AddOpaquePass(FrameState& F);
     void DrawWireframeOverlay(

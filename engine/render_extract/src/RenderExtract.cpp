@@ -339,14 +339,15 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .WorldPosition = Transform.Position,
                     .HalfExtentsM = HalfExtents,
                     .BlendDistanceM = std::max(Probe.BlendDistanceM, 0.0f),
-                    .IntensityScale = std::max(Probe.IntensityScale, 0.0f),
                     .RecaptureSerial = Probe.RecaptureSerial,
                 }
             );
         }
     );
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::GiVolumeComponent>(
-        [&](world::EntityId Entity, const world::GlobalTransformComponent& Transform, const world::GiVolumeComponent& Volume) {
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& Transform,
+            const world::GiVolumeComponent& Volume) {
             const core::Vec3 HalfExtents = glm::max(Volume.HalfExtentsM, core::Vec3{0.0f});
             if (!Volume.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f) ||
                 !(Volume.ProbeSpacingM > 0.0f)) {

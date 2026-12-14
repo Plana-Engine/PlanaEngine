@@ -9,13 +9,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
-    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
     RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
     RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
@@ -24,7 +17,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
-    RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
@@ -56,14 +48,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 Builder.ReadTexture(F.RenderGraphProbeIrradiance, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(F.RenderGraphProbePrefiltered, rhi::ResourceState::ShaderRead);
             }
-            Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+            DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
             Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
         },
@@ -405,14 +390,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             if (F.RenderGraphLocalShadowAtlas.IsValid()) {
                 Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
             }
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+            DeclarePbrGeometryReads(F, Builder);
         },
         [this, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);

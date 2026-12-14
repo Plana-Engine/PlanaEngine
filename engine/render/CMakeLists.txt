@@ -20,6 +20,7 @@ add_library(plana_render STATIC
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPostProcess.cpp
+    src/RendererProbeGi.cpp
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp

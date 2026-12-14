@@ -204,26 +204,14 @@ struct GpuGiVolume {
 };
 static_assert(sizeof(GpuGiVolume) == 48, "GpuGiVolume must be 48 bytes");
 
-// Matches `GpuGiInstance` in `ProbeGiTrace.slang` (48 bytes): what a GI ray reads about the instance it hit (the
-// acceleration structure instance's custom index).
-struct GpuGiInstance {
-    u32 FirstIndex = 0;
-    i32 BaseVertex = 0;
-    u32 MaterialIndex = 0;
-    // 1 = both faces are surfaces (a GI ray hitting its back is not inside a wall).
-    u32 DoubleSided = 0;
-    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec2 UvScale{1.0f, 1.0f};
-    u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
-};
-static_assert(sizeof(GpuGiInstance) == 48, "GpuGiInstance must be 48 bytes");
-
-// Matches `GiPushConstants` in `ProbeGiTrace.slang` and `ProbeGiUpdate.slang` (64 bytes).
+// Matches `GiPushConstants` in `ProbeGi.slang` (64 bytes): the push constants of every probe GI pass.
 struct GiPushConstants {
     u32 GlobalsBufferBindless = rhi::Device::InvalidBindlessIndex;
+    // One float4 per traced ray: rgb = radiance, w = hit distance (negative = a back face, miss = GiMissDistance).
     u32 RayBufferBindless = rhi::Device::InvalidBindlessIndex;
+    // This frame's GpuInstanceData; a hit's acceleration structure instance custom index is its instance index.
     u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
+    // GpuAssetCache's vertex (asset::PbrStaticVertex) and index (u32) arenas.
     u32 VertexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 IndexBufferBindless = rhi::Device::InvalidBindlessIndex;
     // Probes re-traced this frame: ProbeCount from FirstProbe on, wrapping at TotalProbes.
@@ -232,12 +220,11 @@ struct GiPushConstants {
     u32 ProbeCount = 0;
     // Rotation of this frame's ray directions (quaternion xyzw), so successive updates cover new directions.
     core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
-    // Share of a probe's old light an update keeps (0 the first time).
+    // Share of a probe's old light an update keeps once it has history.
     f32 Hysteresis = 0.95f;
-    // Only local lights within this many of the scene's lights light what a GI ray hits.
-    u32 MaxBounceLights = 0;
     u32 Reserved0 = 0;
     u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 
@@ -245,7 +232,7 @@ static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes")
 struct GpuReflectionProbe {
     // xyz = box center (= capture point), w = blend distance in meters.
     core::Vec4 CenterAndBlendDistance{0.0f, 0.0f, 0.0f, 1.0f};
-    // xyz = box half extents in meters, w = brightness relative to the sky IBL (probe scale / IBL intensity).
+    // xyz = box half extents in meters, w = 1 / IBL intensity (the captured light is used as is).
     core::Vec4 HalfExtentsAndIntensity{1.0f, 1.0f, 1.0f, 1.0f};
     u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
     u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;

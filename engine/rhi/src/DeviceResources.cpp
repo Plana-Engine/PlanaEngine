@@ -22,7 +22,11 @@ BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
     return CreateBufferWithUsage(*Impl, Description, Usage);
 }
 
-BufferHandle CreateBufferWithUsage(DeviceImplState& State, const BufferDescription& Description, VkBufferUsageFlags Usage) {
+BufferHandle CreateBufferWithUsage(
+    DeviceImplState& State,
+    const BufferDescription& Description,
+    VkBufferUsageFlags Usage
+) {
     if (Description.SizeBytes == 0) {
         return {};
     }

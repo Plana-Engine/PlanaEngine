@@ -642,7 +642,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
         Probes.CpuProbes.push_back(
             GpuReflectionProbe{
                 .CenterAndBlendDistance = core::Vec4{Center, std::max(Probe.BlendDistanceM, 0.01f)},
-                .HalfExtentsAndIntensity = core::Vec4{Probe.HalfExtentsM, Probe.IntensityScale * InverseIblIntensity},
+                .HalfExtentsAndIntensity = core::Vec4{Probe.HalfExtentsM, InverseIblIntensity},
                 .PrefilteredCubeBindless = Slot.PrefilteredBindless,
                 .IrradianceCubeBindless = Slot.IrradianceBindless,
             }

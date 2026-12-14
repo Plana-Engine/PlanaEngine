@@ -30,7 +30,7 @@ struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
     render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
-    render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Fxaa;
+    render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Taa;
 
     // Auto exposure meters the frame and moves it toward mid gray, within [Min, Max] stops around the camera's EV100
     // plus the active camera's PostProcessComponent::ExposureCompensationEv.
