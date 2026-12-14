@@ -11,6 +11,7 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
+#include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
@@ -218,4 +219,127 @@ TEST_CASE("playtest_run: a malformed scenario is refused before anything runs", 
     }
     CHECK(Session.Run("game://scenes/third_person_sample.scene.json").Contains("error"));
     CHECK(Session.Engine.GetStats().FramesExecuted == TickBefore);
+}
+
+TEST_CASE("playtest_run: Use presses interact only on the entity the player looks at", "[agent][playtest]") {
+    using namespace plana;
+    using core::Json;
+    games::horror_sample::HorrorSampleModule Module;
+    PlaytestSession Session(Module, "game://scenes/horror_sample.scene.json");
+    REQUIRE(Session.Initialized);
+    const Json GameState{
+        {"tool", "engine_state"},
+        {"params", {{"subsystem", "game"}}},
+        {"path", "/game_state"},
+    };
+    const auto StateIs = [&GameState](const char* Compare, const char* State) {
+        Json Check = GameState;
+        Check[Compare] = State;
+        return Check;
+    };
+    const auto LobbyDoorOpen = [](bool Open) {
+        return Json{
+            {"tool", "world_query"},
+            {"params", {{"name", "LobbyDoor"}}},
+            {"path", "/entities/0/components/Door/open"},
+            {"equals", Open},
+        };
+    };
+    // The title waits for "interact"; then run to the lobby door.
+    const Json Start = Json::MakeArray({
+        {{"do", "Step"}, {"duration_sec", 0.1}, {"press", Json::MakeArray({"interact"})}},
+        {{"do", "Check"}, {"check", StateIs("equals", "Playing")}},
+        {{"do", "MoveTo"},
+         {"position", Json::MakeArray({0.0, 0.0, 7.5})},
+         {"input", {{"keys", Json::MakeArray({"KeyW", "LeftShift"})}}}},
+    });
+
+    SECTION("the door the player aims at opens") {
+        Json Steps = Start;
+        Steps.PushBack({{"do", "Use"}, {"entity", "LobbyDoor"}, {"aim_at", Json::MakeArray({0.0, 1.2, 6.0})}});
+        Steps.PushBack({{"do", "Check"}, {"check", LobbyDoorOpen(true)}});
+        Steps.PushBack({{"do", "LookAt"}, {"entity", "LobbyDoor"}});
+        Steps.PushBack({{"do", "Call"}, {"tool", "engine_state"}, {"params", {{"subsystem", "game"}}}});
+        const Json Response = Session.RunWritten(
+            "use_door",
+            {
+                {"schema_version", 1},
+                {"title", "open the lobby door"},
+                {"scene", "game://scenes/horror_sample.scene.json"},
+                {"fail_if", Json::MakeArray({StateIs("equals", "Caught")})},
+                {"steps", std::move(Steps)},
+                {"goal",
+                 Json::MakeArray({
+                     LobbyDoorOpen(true),
+                     {{"tool", "world_query"},
+                      {"params", {{"with_components", {"Door"}}}},
+                      {"path", "/entities"},
+                      {"at_least", 2}},
+                     {{"tool", "perf_inspect"}, {"path", "/frames_executed"}, {"at_most", 100000}},
+                 })},
+            }
+        );
+        INFO(core::ToCompactJsonText(Response));
+        REQUIRE(Response.Contains("result"));
+        CHECK(Response["result"]["passed"] == true);
+    }
+
+    SECTION("aiming away from the door refuses the press and says what the player focuses") {
+        Json Steps = Start;
+        Steps.PushBack({{"do", "Use"}, {"entity", "LobbyDoor"}, {"aim_at", Json::MakeArray({0.0, 3.0, 20.0})}});
+        const Json Response = Session.RunWritten(
+            "use_wrong_aim",
+            {
+                {"schema_version", 1},
+                {"title", "look the other way"},
+                {"steps", std::move(Steps)},
+                {"goal", Json::MakeArray({LobbyDoorOpen(true)})},
+            }
+        );
+        INFO(core::ToCompactJsonText(Response));
+        REQUIRE(Response.Contains("result"));
+        const Json& Report = Response["result"];
+        CHECK(Report["passed"] == false);
+        CHECK(Report["failure"]["step"] == 3);
+        CHECK(Report["failure"]["reason"].AsString()->starts_with("the interactor focuses"));
+        CHECK(Report["goal"][0]["actual"] == false);
+    }
+
+    SECTION("a Check that does not hold, and a MoveTo that cannot arrive, fail with the value and the distance") {
+        const Json CheckResponse = Session.RunWritten(
+            "check_fails",
+            {
+                {"schema_version", 1},
+                {"title", "the round has not started"},
+                {"steps", Json::MakeArray({{{"do", "Check"}, {"check", StateIs("not_equals", "Title")}}})},
+                {"goal", Json::MakeArray({StateIs("equals", "Title")})},
+            }
+        );
+        INFO(core::ToCompactJsonText(CheckResponse));
+        REQUIRE(CheckResponse.Contains("result"));
+        CHECK(
+            *CheckResponse["result"]["failure"]["reason"].AsString() ==
+            R"(engine_state /game_state is "Title", wanted not_equals "Title")"
+        );
+
+        // On the title the character does not move.
+        const Json MoveResponse = Session.RunWritten(
+            "move_blocked",
+            {
+                {"schema_version", 1},
+                {"title", "run before the round starts"},
+                {"steps",
+                 Json::MakeArray(
+                     {{{"do", "MoveTo"},
+                       {"entity", "LobbyDoor"},
+                       {"input", {{"keys", Json::MakeArray({"KeyW"})}}},
+                       {"max_sec", 0.3}}}
+                 )},
+                {"goal", Json::MakeArray({StateIs("equals", "Title")})},
+            }
+        );
+        INFO(core::ToCompactJsonText(MoveResponse));
+        REQUIRE(MoveResponse.Contains("result"));
+        CHECK(MoveResponse["result"]["failure"]["reason"].AsString()->starts_with("did not get within 0.3 m in 0.3 s"));
+    }
 }
