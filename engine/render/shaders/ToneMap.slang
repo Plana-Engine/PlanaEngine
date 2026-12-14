@@ -19,6 +19,10 @@ struct ToneMapPushConstants {
     uint DiffusionTextureBindless; // 0xFFFFFFFF = bloom diffusion off
     float DiffusionStrength;       // 0..1 blend toward the glow where it is brighter than the frame
     float DiffusionGlowScale;      // 1 / sum of the chain's mip weights, so the glow keeps the frame's average
+    float VignetteStrength;        // 0 = off, 1 = black corners
+    float VignetteStartFraction;   // where the darkening starts: 0 = center, 1 = corners
+    float FilmGrainStrength;       // 0 = off; grain amplitude in display values
+    uint FrameIndex;               // changes the grain every frame
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -304,6 +308,28 @@ float3 LinearToSrgb(float3 LinearCol) {
                   (Clamped.b <= 0.0031308) ? Low.b : High.b);
 }
 
+// Darkens toward the corners: 0 closer than VignetteStartFraction, VignetteStrength at the corners (distance 1).
+float VignetteFactor(float2 Uv) {
+    float Distance = length(Uv - 0.5) * 1.41421356;
+    return 1.0 - Push.VignetteStrength * smoothstep(Push.VignetteStartFraction, 1.0, Distance);
+}
+
+// PCG hash (Jarzynski & Olano 2020) of the pixel and the frame: uniform in [-0.5, 0.5).
+float GrainNoise(uint2 Pixel, uint Frame) {
+    uint State = Pixel.x * 1973u + Pixel.y * 9277u + Frame * 26699u;
+    State = State * 747796405u + 2891336453u;
+    uint Word = ((State >> ((State >> 28u) + 4u)) ^ State) * 277803737u;
+    Word = (Word >> 22u) ^ Word;
+    return float(Word) * (1.0 / 4294967296.0) - 0.5;
+}
+
+// Monochrome grain on the display image, strongest in the shadows and midtones and fading in the highlights.
+float3 ApplyFilmGrain(float3 Srgb, uint2 Pixel) {
+    float Luma = dot(Srgb, float3(0.2126, 0.7152, 0.0722));
+    float Grain = GrainNoise(Pixel, Push.FrameIndex) * Push.FilmGrainStrength * (1.0 - 0.7 * Luma);
+    return saturate(Srgb + Grain);
+}
+
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Hdr =
@@ -353,10 +379,16 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (Push.ColorGradingEnabled != 0u) {
         Mapped = ApplyColorGrading(Mapped);
     }
+    if (Push.VignetteStrength > 0.0) {
+        Mapped *= VignetteFactor(Input.Uv);
+    }
 
     float3 Srgb = LinearToSrgb(Mapped);
     if (Push.ColorGradingEnabled != 0u && Push.LutTextureBindless != 0xFFFFFFFFu) {
         Srgb = lerp(Srgb, ApplyLutStrip(Srgb), saturate(Push.LutStrength));
+    }
+    if (Push.FilmGrainStrength > 0.0) {
+        Srgb = ApplyFilmGrain(Srgb, uint2(Input.Position.xy));
     }
     return float4(Srgb, 1.0);
 }

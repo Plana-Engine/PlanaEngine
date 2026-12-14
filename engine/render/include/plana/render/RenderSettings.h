@@ -186,6 +186,16 @@ struct RenderGiSettings {
     u32 ProbesPerFrame = 2048;
 };
 
+// Screen effects drawn by the tone map pass on the display image, from the active camera's PostProcess component.
+struct RenderScreenEffectSettings {
+    // How much the frame's corners darken (0 = off, 1 = black corners).
+    f32 VignetteStrength = 0.0f;
+    // Distance from the center where the darkening starts (0 = center, 1 = the corners).
+    f32 VignetteStartFraction = 0.4f;
+    // Amplitude of the monochrome film grain in display values (0 = off); it changes every frame.
+    f32 FilmGrainStrength = 0.0f;
+};
+
 struct RenderPostProcessSettings {
     ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
@@ -196,6 +206,7 @@ struct RenderPostProcessSettings {
     // component. Manual mode applies it directly; auto mode adds it to the metered target and clamps the result to
     // [Min, Max] stops.
     f32 ExposureCompensationEv = 0.0f;
+    // Auto exposure range around the camera's EV100, from the active camera's PostProcess component.
     // log2(0.15): auto exposure never darkens below 0.15x the camera exposure.
     f32 AutoExposureMinCompensationEv = -2.737f;
     f32 AutoExposureMaxCompensationEv = 2.0f;
@@ -213,6 +224,7 @@ struct RenderPostProcessSettings {
     RenderAmbientOcclusionSettings AmbientOcclusion{};
     RenderScreenReflectionSettings ScreenReflections{};
     RenderGiSettings Gi{};
+    RenderScreenEffectSettings ScreenEffects{};
 };
 
 // One row of the multi-layer Toon ramp LUT atlas (indexed by asset::MaterialPartRole). The defaults are the
