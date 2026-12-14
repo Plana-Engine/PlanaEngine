@@ -6,8 +6,8 @@
 //   patrol: from the nearest ChaserPatrolPoint marker on along their Next links, at PatrolSpeedMps
 //   chase:  to where it last saw a player character, at ChaseSpeedMps; 8 s without sight it searches
 //   search: to where it last saw or heard something, at PatrolSpeedMps; 15 s later it patrols again
-// It opens the unlocked doors in its way (Doors.h). Within CatchDistanceM it catches the player and the round goes to
-// HorrorState::Caught.
+// It opens the unlocked doors in its way (Doors.h) and the wardrobe it saw the player hide in (Hiding.h). Seeing the
+// player within CatchDistanceM, it catches them and the round goes to HorrorState::Caught.
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/GameTimer.h"
@@ -63,11 +63,13 @@ enum class ChaserState : u8 {
 // How fast the chaser walks in State.
 [[nodiscard]] f32 ChaserSpeedMps(const ChaserComponent& Chaser, ChaserState State);
 
-// Whether a chaser at Chaser catches a player at Player (horizontal distance).
+// Whether a chaser at ChaserPosition catches a player at PlayerPosition: it sees them (SeesPlayer) within
+// CatchDistanceM (horizontal), so a player behind a wall or a shut wardrobe door is safe however close.
 [[nodiscard]] bool IsCatching(
     const ChaserComponent& Chaser,
     const core::WorldPosition64& ChaserPosition,
-    const core::WorldPosition64& PlayerPosition
+    const core::WorldPosition64& PlayerPosition,
+    bool SeesPlayer
 );
 
 // Registers the chaser components and its systems: horror_sample.chaser_appears (on the first KeyPickedUpMessage),
