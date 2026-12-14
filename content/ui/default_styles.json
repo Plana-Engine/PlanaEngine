@@ -17,6 +17,34 @@
         "panel": "button_pressed",
         "text": "button"
       }
+    },
+    "row": {
+      "disabled": {
+        "panel": "row",
+        "text": "button_disabled"
+      },
+      "hovered": {
+        "panel": "row_hovered",
+        "text": "body"
+      },
+      "normal": {
+        "panel": "row",
+        "text": "body"
+      },
+      "pressed": {
+        "panel": "row_hovered",
+        "text": "body"
+      }
+    }
+  },
+  "checkbox_styles": {
+    "checkbox": {
+      "border_pixels": 2,
+      "box": "checkbox_box",
+      "box_size_pixels": 32,
+      "check": "checkbox_check",
+      "check_inset_pixels": 7,
+      "corner_radius_pixels": 6
     }
   },
   "palette": {
@@ -30,6 +58,7 @@
     "text_muted": [0.6, 0.62, 0.66, 1.0]
   },
   "panel_styles": {
+    "row": {},
     "button": {
       "background_color": "surface",
       "border_color": "panel_border"
@@ -46,9 +75,38 @@
       "background_color": "accent_pressed",
       "border_color": "accent"
     },
+    "checkbox_box": {
+      "background_color": "surface",
+      "border_color": "panel_border"
+    },
+    "checkbox_check": {
+      "background_color": "accent"
+    },
     "panel": {
       "background_color": "panel",
       "border_color": "panel_border"
+    },
+    "row_hovered": {
+      "background_color": "surface_hovered"
+    },
+    "slider_fill": {
+      "background_color": "accent"
+    },
+    "slider_thumb": {
+      "background_color": "text"
+    },
+    "slider_track": {
+      "background_color": "surface"
+    }
+  },
+  "slider_styles": {
+    "slider": {
+      "corner_radius_pixels": 12,
+      "fill": "slider_fill",
+      "thumb": "slider_thumb",
+      "thumb_size_pixels": [24, 24],
+      "track": "slider_track",
+      "track_thickness_pixels": 8
     }
   },
   "text_styles": {

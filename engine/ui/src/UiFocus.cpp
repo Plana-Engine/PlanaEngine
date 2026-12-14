@@ -1,6 +1,8 @@
-// ui.focus: Button interactions, the input focus and pressed Buttons' actions from the frame's UiInput.
+// ui.focus: Button interactions, the input focus, pressed Buttons' actions and Checkbox and Slider changes from the
+// frame's UiInput.
 // ui.button_look: each Button's panel and text style from its button style and state.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -26,8 +28,9 @@ using FocusWorld = world::SystemWorld<
         world::ChildOfComponent,
         UiInput,
         UiScreens,
-        UiStyles>,
-    world::Writes<InteractionRuntimeComponent, InputFocus, UiInputUse>>;
+        UiStyles,
+        UiScale>,
+    world::Writes<InteractionRuntimeComponent, CheckboxComponent, SliderComponent, InputFocus, UiInputUse>>;
 
 // The Buttons that take input this frame: those of the top menu screen and the screens over it, or of every screen
 // when no menu is open (then only the pointer reaches them).
@@ -157,15 +160,78 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     return First;
 }
 
-void Activate(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
+// Asks for the Button's UiAction, if it has one, with Value.
+void AskAction(FocusWorld& World, world::EntityId Button, f32 Value, UiInputUse& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
-        Use.Actions.push_back(Action->Name);
+        Use.Actions.push_back(UiRequestedAction{.Action = Action->Name, .Input = Value});
     }
+}
+
+// Plays the Button style's click sound, if it has one.
+void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     const auto* Look = World.TryGet<ButtonComponent>(Button);
     const UiButtonStyle* Style = Look != nullptr ? World.GetResource<UiStyles>().FindButton(Look->Style) : nullptr;
     if (Style != nullptr && Style->ClickSound.IsSet()) {
         Use.Sounds.push_back(Style->ClickSound);
     }
+}
+
+// A click or confirm: a Checkbox flips, a plain Button asks for its action; a Slider takes its value from the pointer
+// or the arrows instead.
+void Activate(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
+    if (World.Has<SliderComponent>(Button)) {
+        return;
+    }
+    if (auto* Checkbox = World.TryGet<CheckboxComponent>(Button); Checkbox != nullptr) {
+        Checkbox->Checked = !Checkbox->Checked;
+        AskAction(World, Button, Checkbox->Checked ? 1.0f : 0.0f, Use);
+    } else {
+        AskAction(World, Button, 0.0f, Use);
+    }
+    PlayClick(World, Button, Use);
+}
+
+// Sets the Slider to Asked (on its range and steps); a change asks for its action with the new value. True when the
+// value changed.
+bool SetSliderValue(FocusWorld& World, world::EntityId Entity, f32 Asked, UiInputUse& Use) {
+    auto* Slider = World.TryGet<SliderComponent>(Entity);
+    if (Slider == nullptr) {
+        return false;
+    }
+    const f32 Next = Slider->Clamp(Asked);
+    if (Next == Slider->Value) {
+        return false;
+    }
+    Slider->Value = Next;
+    AskAction(World, Entity, Next, Use);
+    return true;
+}
+
+// The Slider value under the pointer's x.
+f32 SliderValueAt(FocusWorld& World, world::EntityId Entity, const SliderComponent& Slider, f32 PointerX) {
+    const UiSliderStyle* Style = World.GetResource<UiStyles>().FindSlider(Slider.Style);
+    const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+    if (Style == nullptr || Placed == nullptr) {
+        return Slider.Value;
+    }
+    const SliderTrack Track = PlaceSliderTrack(*Placed, *Style, World.GetResource<UiScale>().Factor);
+    const f32 Fraction = Track.TravelPixels > 0.0f
+        ? std::clamp((PointerX - Track.TravelStart.x) / Track.TravelPixels, 0.0f, 1.0f)
+        : 0.0f;
+    return Slider.Min + (Fraction * (Slider.Max - Slider.Min));
+}
+
+// Left and right step a focused Slider: by its Step, or a tenth of its range without one. True when they did.
+bool StepSlider(FocusWorld& World, world::EntityId Entity, const UiInput& Input, UiInputUse& Use) {
+    const auto* Slider = World.TryGet<SliderComponent>(Entity);
+    if (Slider == nullptr || !(Input.LeftPressed || Input.RightPressed)) {
+        return false;
+    }
+    const f32 Step = Slider->Step > 0.0f ? Slider->Step : (Slider->Max - Slider->Min) / 10.0f;
+    if (SetSliderValue(World, Entity, Slider->Value + (Input.RightPressed ? Step : -Step), Use)) {
+        PlayClick(World, Entity, Use);
+    }
+    return true;
 }
 
 std::optional<core::Vec2> NavigationDirection(const UiInput& Input) {
@@ -200,7 +266,9 @@ void Navigate(
     if (Targets.Menu == nullptr) {
         return;
     }
-    if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
+    if (Focused.IsValid() && StepSlider(World, Focused, Input, Use)) {
+        Use.NavigationUsed = true;
+    } else if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
         const world::EntityId Next =
             Focused.IsValid() ? FindNeighbor(World, Targets, Focused, *Direction) : FindFirst(World, Targets);
         if (Next.IsValid()) {
@@ -214,7 +282,7 @@ void Navigate(
         Use.NavigationUsed = true;
     }
     if (Input.CancelPressed && !Targets.Menu->CancelAction.IsEmpty()) {
-        Use.Actions.push_back(Targets.Menu->CancelAction);
+        Use.Actions.push_back(UiRequestedAction{.Action = Targets.Menu->CancelAction});
         Use.NavigationUsed = true;
     }
 }
@@ -240,7 +308,15 @@ void FocusSystem(FocusWorld& World) {
         Held = CanFocus(World, Targets, Pointed) ? Pointed : world::EntityId{};
         if (Held.IsValid()) {
             Focus.Focused = World.MakeRef(Held);
+            if (World.Has<SliderComponent>(Held)) {
+                PlayClick(World, Held, Use);
+            }
         }
+    }
+    // A Slider held down follows the pointer, from the press until the release.
+    if (const auto* Slider = Held.IsValid() ? World.TryGet<SliderComponent>(Held) : nullptr;
+        Slider != nullptr && Input.PointerPresent) {
+        SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, Input.PointerPixels.x), Use);
     }
     // A click is down and up on the same Button, in one frame (a quick tap) or over several.
     if (Held.IsValid() && (Input.PointerReleased || !Input.PointerDown)) {

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <ranges>
 #include <unordered_map>
 #include <vector>
@@ -82,7 +83,9 @@ using LayoutWorld = world::SystemWorld<
         TextRuntimeComponent,
         TextLayoutComponent,
         ScrollPositionComponent,
-        UiStyles>,
+        UiStyles,
+        UiWorldAnchorComponent,
+        UiWorldView>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
 constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
@@ -642,6 +645,28 @@ core::Vec2 ApplyScroll(
     };
 }
 
+// Where a UiWorldAnchor's point is seen on the display, in display pixels; none while it is behind the camera, beyond
+// its MaxDistanceM, or when there is no camera.
+std::optional<core::Vec2> ProjectAnchor(
+    const UiWorldAnchorComponent& Anchor,
+    const UiWorldView& View,
+    core::Vec2 DisplayPixels
+) {
+    if (!View.Present) {
+        return std::nullopt;
+    }
+    const core::Vec3 Offset{Anchor.Position.OffsetFrom(View.CameraPosition)};
+    if (Anchor.MaxDistanceM > 0.0f && glm::length(Offset) > Anchor.MaxDistanceM) {
+        return std::nullopt;
+    }
+    const core::Vec4 Clip = View.CameraRelativeViewProjection * core::Vec4{Offset, 1.0f};
+    if (!(Clip.w > 0.0f) || Clip.z < 0.0f) {
+        return std::nullopt;
+    }
+    const core::Vec2 Ndc{Clip.x / Clip.w, Clip.y / Clip.w};
+    return core::Vec2{(Ndc.x + 1.0f) * 0.5f * DisplayPixels.x, (1.0f - Ndc.y) * 0.5f * DisplayPixels.y};
+}
+
 // Writes NodeRuntime of Root and everything below it, positions made absolute from Origin.
 void PlaceTree(
     LayoutWorld& World,
@@ -665,10 +690,19 @@ void PlaceTree(
             continue;
         }
         const bool Displayed = Frame.ParentDisplayed && Style->Display == UiDisplay::Flex;
-        const core::Vec2 Position =
-            Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
-        Placed->PositionPixels = Position;
         Placed->SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
+        core::Vec2 Position =
+            Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
+        bool InView = true;
+        if (const auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Frame.Entity); Anchor != nullptr) {
+            const std::optional<core::Vec2> Seen =
+                ProjectAnchor(*Anchor, World.GetResource<UiWorldView>(), DisplayPixels);
+            InView = Seen.has_value();
+            if (Seen.has_value()) {
+                Position = *Seen - (Placed->SizePixels * 0.5f);
+            }
+        }
+        Placed->PositionPixels = Position;
         Placed->BorderPixels = core::Vec4{
             YGNodeLayoutGetBorder(Node, YGEdgeLeft),
             YGNodeLayoutGetBorder(Node, YGEdgeTop),
@@ -683,7 +717,7 @@ void PlaceTree(
         };
         Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
         const bool Shown =
-            Displayed && IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
+            Displayed && InView && IsShownBy(World.TryGet<world::VisibilityComponent>(Frame.Entity), Frame.ParentShown);
         Placed->Shown = Shown;
         Placed->ClipMinPixels = Frame.ClipMinPixels;
         Placed->ClipMaxPixels = Frame.ClipMaxPixels;

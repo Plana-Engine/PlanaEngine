@@ -100,7 +100,14 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::Image:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
+        case UiBindTarget::CheckboxChecked:
             return Kind == core::FieldKind::Bool;
+        case UiBindTarget::SliderValue:
+            return Kind == core::FieldKind::Int32 || Kind == core::FieldKind::UInt32 ||
+                Kind == core::FieldKind::Int64 || Kind == core::FieldKind::UInt64 || Kind == core::FieldKind::Float32 ||
+                Kind == core::FieldKind::Float64;
+        case UiBindTarget::WorldAnchor:
+            return Kind == core::FieldKind::WorldPosition64 || Kind == core::FieldKind::Vector3;
     }
     return false;
 }
@@ -117,6 +124,12 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return ImageNodeComponent::DescribeType().Name;
         case UiBindTarget::Visibility:
             return world::VisibilityComponent::DescribeType().Name;
+        case UiBindTarget::WorldAnchor:
+            return UiWorldAnchorComponent::DescribeType().Name;
+        case UiBindTarget::CheckboxChecked:
+            return CheckboxComponent::DescribeType().Name;
+        case UiBindTarget::SliderValue:
+            return SliderComponent::DescribeType().Name;
     }
     return {};
 }
@@ -131,7 +144,14 @@ using BindWorld = world::SystemWorld<
         UiListRuntimeComponent,
         UiGameWorld,
         UiPreviewItem>,
-    world::Writes<TextComponent, PanelComponent, ImageNodeComponent, world::VisibilityComponent>>;
+    world::Writes<
+        TextComponent,
+        PanelComponent,
+        ImageNodeComponent,
+        world::VisibilityComponent,
+        UiWorldAnchorComponent,
+        CheckboxComponent,
+        SliderComponent>>;
 
 // The list item Entity was made for (itself or an ancestor is an item of a UiList); outside every list, the preview
 // item of a template shown alone, else nullopt.
@@ -217,6 +237,25 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
                 Visibility != nullptr && Value.IsBool()) {
                 Visibility->Value =
                     Value.AsBool().value_or(true) ? world::Visibility::Inherited : world::Visibility::Hidden;
+            }
+            return;
+        case UiBindTarget::WorldAnchor:
+            if (auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Entity); Anchor != nullptr) {
+                if (core::Result<core::WorldPosition64> Position =
+                        core::FieldCodec<core::WorldPosition64>::FromJson(Value);
+                    Position) {
+                    Anchor->Position = *Position;
+                }
+            }
+            return;
+        case UiBindTarget::CheckboxChecked:
+            if (auto* Checkbox = World.TryGet<CheckboxComponent>(Entity); Checkbox != nullptr && Value.IsBool()) {
+                Checkbox->Checked = Value.AsBool().value_or(false);
+            }
+            return;
+        case UiBindTarget::SliderValue:
+            if (auto* Slider = World.TryGet<SliderComponent>(Entity); Slider != nullptr && Value.IsNumber()) {
+                Slider->Value = Slider->Clamp(static_cast<f32>(Value.AsF64().value_or(0.0)));
             }
             return;
     }

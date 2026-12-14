@@ -262,7 +262,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     const ui::UiInputUse Release = Test.Pointer(OnResume, false, false, true);
     CHECK(Release.PointerUsed);
-    CHECK(Release.Actions == std::vector<core::StringId>{"menu.resume"_id});
+    CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
 
     CHECK(Release.Sounds.empty());
@@ -272,7 +272,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
     const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
     CHECK(Tap.PointerUsed);
-    CHECK(Tap.Actions == std::vector<core::StringId>{"menu.quit"_id});
+    CHECK(Tap.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
     CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
 
     // Pressed on one button and let go over another: no click.
@@ -321,7 +321,7 @@ TEST_CASE(
 
     const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(Confirm.NavigationUsed);
-    CHECK(Confirm.Actions == std::vector<core::StringId>{"menu.quit"_id});
+    CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
@@ -332,7 +332,8 @@ TEST_CASE(
 
     // Cancel sends the menu's cancel_action.
     CHECK(
-        Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions == std::vector<core::StringId>{"menu.resume"_id}
+        Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
+        std::vector<ui::UiRequestedAction>{{"menu.resume"_id}}
     );
 }
 

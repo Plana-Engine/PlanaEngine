@@ -83,6 +83,17 @@ struct UiViewport {
     u32 HeightPixels = 0;
 };
 
+// The game camera the UI places UiWorldAnchor nodes by, given each frame (UiFrameOptions::WorldView): where it is and
+// its camera-relative view-projection (camera at the origin; clip space with y up, depth 0..1). Without one
+// (Present false: no camera, a headless server) anchored nodes are hidden.
+struct UiWorldView {
+    static constexpr std::string_view ResourceName = "UiWorldView";
+
+    bool Present = false;
+    core::WorldPosition64 CameraPosition{};
+    core::Mat4 CameraRelativeViewProjection{1.0f};
+};
+
 // How reference pixels become display pixels (Bevy `UiScale`, plus the reference resolution). Every length in a
 // .ui.json file is a reference pixel; Factor = min(display width / reference width, display height / reference height)
 // x UserScale, so the whole UI fits any aspect ratio and the spare axis grows through percentages and flex.
@@ -137,6 +148,15 @@ struct InputFocus {
     world::EntityRef Focused{};
 };
 
+// A UiAction the input asked for, with the value of the widget that asked (gameplay::UiActionRequest).
+struct UiRequestedAction {
+    core::StringId Action;
+    // A Slider's new value, a Checkbox's 1 (checked) or 0; 0 from a plain Button.
+    f32 Input = 0.0f;
+
+    bool operator==(const UiRequestedAction&) const = default;
+};
+
 // What the UI did with this frame's input (UiWorld::HandleInput), so the game does not also act on it.
 struct UiInputUse {
     static constexpr std::string_view ResourceName = "UiInputUse";
@@ -147,8 +167,9 @@ struct UiInputUse {
     bool NavigationUsed = false;
     // A menu screen is open (UiInputMode::Menu): the game gets none of this frame's input and the mouse stays free.
     bool AllInputUsed = false;
-    // The UiAction names of the Buttons pressed (and of the cancel_action of a cancelled menu), in press order.
-    std::vector<core::StringId> Actions;
+    // The UiActions of the Buttons pressed and the Sliders and Checkboxes changed (and the cancel_action of a
+    // cancelled menu), in input order.
+    std::vector<UiRequestedAction> Actions;
     // The click_sound cues of those Buttons' styles, to play in 2D, in press order.
     std::vector<core::SoundCuePath> Sounds;
 };
@@ -289,6 +310,7 @@ struct UiFrameOptions {
     u32 DisplayWidthPixels = 0;
     u32 DisplayHeightPixels = 0;
     UiSafeArea SafeArea{};
+    UiWorldView WorldView{};
 };
 
 // The UI's own world: UI entities live here, apart from the game World, so rewinds, saves and network sync never see

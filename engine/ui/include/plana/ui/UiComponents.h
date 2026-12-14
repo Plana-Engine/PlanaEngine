@@ -256,6 +256,18 @@ struct UiTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Places a Node over a point of the game world, drawn flat on the screen (an "E to open" prompt above a door): layout
+// puts the Node's center where Position is seen from the camera (UiWorldView) each frame, and the Node and everything
+// under it are hidden while the point is behind the camera, farther than MaxDistanceM (0: no limit), or when there is
+// no camera. The game sends Position through a binding ("to": "UiWorldAnchor.position"), never by touching the Node.
+// Give the Node "position_type": "Absolute", so it takes no room in its parent's layout.
+struct UiWorldAnchorComponent {
+    core::WorldPosition64 Position{};
+    f32 MaxDistanceM = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // How opaque a Node and everything under it draw: 0 invisible, 1 as their styles say.
 struct UiOpacityComponent {
     f32 Value = 1.0f;
@@ -356,6 +368,39 @@ struct UiActionComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// A Button that is on or off (Bevy `Checkbox`). A click or confirm flips Checked and asks for the Button's UiAction
+// with the new value (1 checked, 0 not). Bind Checked to the game's value ("Checkbox.checked"): the game decides, and
+// the box shows what it decided. The Button's style draws the whole Node (the row, with its label as a Text child);
+// the checkbox style draws the box at the Node's left edge, inside its border, so give the Node left padding for it.
+struct CheckboxComponent {
+    bool Checked = false;
+    // A checkbox style (UiStyles::CheckboxStyles): the box and the check mark.
+    core::StringId Style;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// A Button that holds a number from Min to Max (Bevy `Slider`). Pressing it sets the value under the pointer and
+// dragging moves it; while it has the input focus, left and right step it. Each change asks for the Button's UiAction
+// with the new value. Bind Value to the game's value ("Slider.value"): the game decides, and the slider shows what it
+// decided. The slider style draws the track across the Node's content box, the fill up to the value and the thumb.
+struct SliderComponent {
+    f32 Min = 0.0f;
+    f32 Max = 1.0f;
+    // Values are Min plus whole steps; 0 allows any value, and left and right then move a tenth of the range.
+    f32 Step = 0.0f;
+    f32 Value = 0.0f;
+    // A slider style (UiStyles::SliderStyles): track, fill and thumb.
+    core::StringId Style;
+
+    // Value on the range and its steps; Min when the range is empty.
+    [[nodiscard]] f32 Clamp(f32 Asked) const noexcept;
+    // Where Value sits on the range, 0 at Min to 1 at Max.
+    [[nodiscard]] f32 Fraction() const noexcept;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // The named values a Text's string takes ("{ammo} / {max}"), by name. In files and patches it is an object of
 // strings, numbers or booleans: {"ammo": 12, "max": 30}. Numbers and names only: what players read comes from the
 // string table (Text.Key).
@@ -452,6 +497,12 @@ enum class UiBindTarget : u8 {
     Image,
     // "Visibility.value": a boolean, true shows (Inherited) and false hides.
     Visibility,
+    // "Checkbox.checked": a boolean.
+    CheckboxChecked,
+    // "Slider.value": a number.
+    SliderValue,
+    // "UiWorldAnchor.position": a world position (or a float vector) in meters.
+    WorldAnchor,
 };
 
 // One copy from the game to the UI, written {"to": "Text.args.ammo", "from": "PlayerAmmo.current"}.
