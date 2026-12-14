@@ -141,6 +141,20 @@ EMERGENCY_LIGHTS = [
     ("EmergencyLightSouthEast", (13.0, 5.0)),
     ("EmergencyLightLobby", (-4.0, 9.0)),
 ]
+# How each kind of room rings (world::ReverbZoneComponent): a reverb prefab and its decay and loudness. The corridor's
+# zone covers the whole hotel, so a room's own smaller zone wins inside it; the yard outside is dry.
+REVERBS = {
+    "reverb_room": {"decay_sec": 0.6, "wet_db": -16.0},
+    "reverb_tiled": {"decay_sec": 1.1, "wet_db": -12.0},
+    "reverb_corridor": {"decay_sec": 1.6, "wet_db": -12.0},
+}
+TILED_ROOMS = {"Kitchen", "Laundry"}
+CORRIDOR_ZONE = ((-18.0, 18.0), (-10.0, 10.0))
+# Sounds of places (world::AmbientSoundComponent): name, prefab, position on the floor and height.
+AMBIENT_SOUNDS = [
+    ("KitchenFridge", "fridge_hum", (-17.4, 4.5), 0.9),
+    ("LaundryDrip", "dripping_pipe", (17.4, -5.0), 2.2),
+]
 PLAYER_START = (0.0, 9.0)
 # The chaser appears in the east corridor, facing west, when the first key is picked up.
 CHASER_START = (13.0, 0.0)
@@ -400,6 +414,46 @@ def make_prefabs():
         "flashlight",
     )
     prefabs["flashlight"] = prefab_document("flashlight", [flashlight])
+    # A reverb zone's box is a unit cube that the scene instance scales to its room.
+    for name, values in REVERBS.items():
+        prefabs[name] = prefab_document(
+            name,
+            [
+                entity(
+                    "ReverbZone",
+                    {"ReverbZone": {"half_extents_m": [0.5, 0.5, 0.5], **values}, "Transform": transform()},
+                    name,
+                )
+            ],
+        )
+    prefabs["fridge_hum"] = prefab_document(
+        "fridge_hum",
+        [
+            entity(
+                "FridgeHum",
+                {"AmbientSound": {"cue": sound("fridge_hum"), "looping": True}, "Transform": transform()},
+                "fridge_hum",
+            )
+        ],
+    )
+    prefabs["dripping_pipe"] = prefab_document(
+        "dripping_pipe",
+        [
+            entity(
+                "DrippingPipe",
+                {
+                    "AmbientSound": {
+                        "cue": sound("drip"),
+                        "looping": False,
+                        "max_interval_sec": 7.0,
+                        "min_interval_sec": 2.0,
+                    },
+                    "Transform": transform(),
+                },
+                "dripping_pipe",
+            )
+        ],
+    )
     prefabs["chaser_start"] = prefab_document(
         "chaser_start", [entity("ChaserStart", {"ChaserStart": {}, "Transform": transform()}, "chaser_start")]
     )
@@ -531,6 +585,13 @@ def make_scene():
     entities.append(instance("ExitZone", "exit_zone", EXIT_ZONE_CENTER))
     for name, (x, z) in EMERGENCY_LIGHTS:
         entities.append(instance(name, "emergency_light", (x, WALL_HEIGHT_M - 0.3, z)))
+    for name, (x_range, z_range) in [(room, (xs, zs)) for room, xs, zs in ROOMS] + [("Corridor", CORRIDOR_ZONE)]:
+        prefab = "reverb_corridor" if name == "Corridor" else ("reverb_tiled" if name in TILED_ROOMS else "reverb_room")
+        center = ((x_range[0] + x_range[1]) / 2.0, WALL_HEIGHT_M / 2.0, (z_range[0] + z_range[1]) / 2.0)
+        size = (float(x_range[1] - x_range[0]), WALL_HEIGHT_M, float(z_range[1] - z_range[0]))
+        entities.append(instance(f"{name}Reverb", prefab, center, scale=size))
+    for name, prefab, (x, z), height in AMBIENT_SOUNDS:
+        entities.append(instance(name, prefab, (x, height, z)))
     return {
         "required_game_module": "horror_sample",
         "scene_name": "horror_sample",

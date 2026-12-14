@@ -1111,6 +1111,202 @@
           "scale": [1.0, 1.0, 1.0]
         }
       }
+    },
+    {
+      "name": "OfficeReverb",
+      "uuid": "64aa36d4-3c28-53f4-b01f-bca13d56c3d2",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [-12.0, 1.5, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "LoungeReverb",
+      "uuid": "f65183f4-b27a-5132-b03d-0a69a0657a8c",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "SecurityRoomReverb",
+      "uuid": "ccd11415-e4cd-596c-a924-7406226569f7",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [12.0, 1.5, -8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "GuestRoom101Reverb",
+      "uuid": "82810e3c-e0d2-5e88-bc5e-7697a9f741c4",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [-12.0, 1.5, 8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "LobbyReverb",
+      "uuid": "fdf8ee1d-329f-5866-bf99-f692f3e6e3ec",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "GuestRoom102Reverb",
+      "uuid": "3d5b3c5e-3f18-5a97-98bc-24cb46b53ff0",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [12.0, 1.5, 8.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [12.0, 3.0, 4.0]
+        }
+      }
+    },
+    {
+      "name": "KitchenReverb",
+      "uuid": "90b0ca07-6ada-578d-b884-87f5619cca90",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
+        },
+        "Transform": {
+          "position": [-16.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [4.0, 3.0, 12.0]
+        }
+      }
+    },
+    {
+      "name": "LaundryReverb",
+      "uuid": "a79cdeb1-0ee9-563b-8c56-7856776cbd40",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_tiled.prefab.json"
+        },
+        "Transform": {
+          "position": [16.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [4.0, 3.0, 12.0]
+        }
+      }
+    },
+    {
+      "name": "DiningRoomReverb",
+      "uuid": "5a09d8c5-29da-528a-942e-25935f272fbf",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [-8.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.0, 3.0, 8.0]
+        }
+      }
+    },
+    {
+      "name": "BarReverb",
+      "uuid": "50a2a40b-6a3a-558a-9697-9f903a74e64e",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.0, 3.0, 8.0]
+        }
+      }
+    },
+    {
+      "name": "LinenRoomReverb",
+      "uuid": "aba3138e-8e90-5418-92b3-65af32a65a20",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "position": [8.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [8.0, 3.0, 8.0]
+        }
+      }
+    },
+    {
+      "name": "CorridorReverb",
+      "uuid": "d5fc2188-f935-53b7-9d31-497aafab3853",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/reverb_corridor.prefab.json"
+        },
+        "Transform": {
+          "position": [0.0, 1.5, 0.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [36.0, 3.0, 20.0]
+        }
+      }
+    },
+    {
+      "name": "KitchenFridge",
+      "uuid": "164064ff-9852-53ed-8c4f-709a7c3e1038",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/fridge_hum.prefab.json"
+        },
+        "Transform": {
+          "position": [-17.4, 0.9, 4.5],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "name": "LaundryDrip",
+      "uuid": "f295f8a7-fcac-5905-b323-4f76a807e3d8",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/horror_sample/dripping_pipe.prefab.json"
+        },
+        "Transform": {
+          "position": [17.4, 2.2, -5.0],
+          "rotation": [1.0, 0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
     }
   ]
 }
