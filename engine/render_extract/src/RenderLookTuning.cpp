@@ -87,18 +87,6 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Enable GPU luminance histogram auto-exposure"
             )
             .Field(
-                "AutoExposureMinCompensationEv",
-                &Self::AutoExposureMinCompensationEv,
-                core::FieldFlags::Default,
-                "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
-            )
-            .Field(
-                "AutoExposureMaxCompensationEv",
-                &Self::AutoExposureMaxCompensationEv,
-                core::FieldFlags::Default,
-                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest)"
-            )
-            .Field(
                 "ExposureAdaptationSpeed",
                 &Self::ExposureAdaptationSpeed,
                 core::FieldFlags::Default,
@@ -230,8 +218,6 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.ToneMapper = ToneMapper;
     Settings.AntiAliasing = AntiAliasing;
     Settings.AutoExposureEnabled = AutoExposureEnabled;
-    Settings.AutoExposureMinCompensationEv = AutoExposureMinCompensationEv;
-    Settings.AutoExposureMaxCompensationEv = AutoExposureMaxCompensationEv;
     Settings.AdaptationSpeed = ExposureAdaptationSpeed;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
@@ -404,12 +390,27 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<Self>(
             "PostProcess",
-            "Cinematic post-processing of the camera (Bokeh DoF, motion blur, Mip-chain Dual-Kawase bloom, color "
-            "grading + 3D LUT, screen-space AO)."
+            "Cinematic post-processing of the camera (auto-exposure range, Bokeh DoF, motion blur, Mip-chain "
+            "Dual-Kawase bloom, color grading + 3D LUT, screen-space AO, vignette, film grain)."
         )
             .Requires<world::CameraComponent>()
             .Field("ExposureCompensationEv", &Self::ExposureCompensationEv)
             .Range(-8.0, 8.0)
+            .Field(
+                "AutoExposureMinCompensationEv",
+                &Self::AutoExposureMinCompensationEv,
+                core::FieldFlags::Default,
+                "Lowest auto-exposure adjustment in stops relative to the camera's EV100 (darkest)"
+            )
+            .Range(-16.0, 0.0)
+            .Field(
+                "AutoExposureMaxCompensationEv",
+                &Self::AutoExposureMaxCompensationEv,
+                core::FieldFlags::Default,
+                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest; near 0 keeps "
+                "dark rooms dark)"
+            )
+            .Range(0.0, 16.0)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)
             .Range(1.0, 32.0)
             .Field("MotionBlurEnabled", &Self::MotionBlurEnabled)
@@ -460,12 +461,20 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Range(1.0, 4.0)
             .Field("AoStepsPerSlice", &Self::AoStepsPerSlice)
             .Range(1.0, 8.0)
+            .Field("VignetteStrength", &Self::VignetteStrength)
+            .Range(0.0, 1.0)
+            .Field("VignetteStartFraction", &Self::VignetteStartFraction)
+            .Range(0.0, 0.99)
+            .Field("FilmGrainStrength", &Self::FilmGrainStrength)
+            .Range(0.0, 1.0)
             .Build();
     return Descriptor;
 }
 
 void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) const {
     Settings.ExposureCompensationEv = ExposureCompensationEv;
+    Settings.AutoExposureMinCompensationEv = AutoExposureMinCompensationEv;
+    Settings.AutoExposureMaxCompensationEv = AutoExposureMaxCompensationEv;
 
     Settings.DepthOfField.MaxCocRadiusPixels = DofMaxCocRadiusPixels;
 
@@ -499,6 +508,10 @@ void PostProcessComponent::ApplyTo(render::RenderPostProcessSettings& Settings) 
     Settings.AmbientOcclusion.Power = AoPower;
     Settings.AmbientOcclusion.SliceCount = AoSliceCount;
     Settings.AmbientOcclusion.StepsPerSlice = AoStepsPerSlice;
+
+    Settings.ScreenEffects.VignetteStrength = VignetteStrength;
+    Settings.ScreenEffects.VignetteStartFraction = VignetteStartFraction;
+    Settings.ScreenEffects.FilmGrainStrength = FilmGrainStrength;
 }
 
 // ------------------------------------------------------------------------------------------------

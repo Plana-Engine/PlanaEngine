@@ -543,6 +543,13 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 }
                 LastStats.ColorGradingApplied = true;
             }
+            if (!RawVisualizationMode) {
+                const RenderScreenEffectSettings& Effects = PostConfig.ScreenEffects;
+                Push.VignetteStrength = std::clamp(Effects.VignetteStrength, 0.0f, 1.0f);
+                Push.VignetteStartFraction = std::clamp(Effects.VignetteStartFraction, 0.0f, 0.99f);
+                Push.FilmGrainStrength = std::clamp(Effects.FilmGrainStrength, 0.0f, 1.0f);
+                Push.FrameIndex = static_cast<u32>(TemporalFrame());
+            }
             PassCommand.PushConstants(Pipelines.ToneMapPipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;

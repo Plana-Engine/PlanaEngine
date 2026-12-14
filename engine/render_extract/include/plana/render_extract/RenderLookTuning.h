@@ -32,11 +32,9 @@ struct RenderTuningParams {
     render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
     render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Taa;
 
-    // Auto exposure meters the frame and moves it toward mid gray, within [Min, Max] stops around the camera's EV100
-    // plus the active camera's PostProcessComponent::ExposureCompensationEv.
+    // Auto exposure meters the frame and moves it toward mid gray, within the active camera's PostProcessComponent
+    // range around the camera's EV100 plus its ExposureCompensationEv.
     bool AutoExposureEnabled = true;
-    f32 AutoExposureMinCompensationEv = -2.737f;
-    f32 AutoExposureMaxCompensationEv = 2.0f;
     f32 ExposureAdaptationSpeed = 3.0f;
 
     bool GpuCullingEnabled = true;
@@ -109,13 +107,20 @@ struct ToonComponent {
     [[nodiscard]] render::RenderToonSettings ToRenderSettings() const;
 };
 
-// Cinematic post-processing of a camera: Bokeh DoF, motion blur, Mip-chain bloom, color grading, screen-space AO.
-// A component on the camera entity; the active camera's is drawn (none = these defaults).
+// Cinematic post-processing of a camera: exposure range, Bokeh DoF, motion blur, Mip-chain bloom, color grading,
+// screen-space AO, vignette and film grain. A component on the camera entity; the active camera's is drawn (none =
+// these defaults).
 struct PostProcessComponent {
     // The one exposure compensation, in stops on top of the camera's EV100 (positive = brighter). Auto exposure
     // (RenderTuningParams) pulls every scene's average to mid gray; a bright outdoor camera raises this to look like
     // daylight.
     f32 ExposureCompensationEv = 0.0f;
+    // How far auto exposure may move from the camera's EV100, in stops. A dark interior keeps its darkness when the
+    // camera's EV100 fits the room and Max is near 0, so metering cannot brighten it to mid gray. The field ranges
+    // keep Min at or below 0 and Max at or above it.
+    // log2(0.15): auto exposure never darkens below 0.15x the camera exposure.
+    f32 AutoExposureMinCompensationEv = -2.737f;
+    f32 AutoExposureMaxCompensationEv = 2.0f;
 
     // Bokeh depth of field is on while the active camera has a world::DepthOfFieldComponent, which also holds the lens
     // (focus distance / target, aperture, sensor); this sets only how far it may blur.
@@ -157,6 +162,11 @@ struct PostProcessComponent {
     f32 AoPower = 1.6f;
     u32 AoSliceCount = 2;
     u32 AoStepsPerSlice = 4;
+
+    // Vignette and film grain (render::RenderScreenEffectSettings documents each value); 0 strength = off.
+    f32 VignetteStrength = 0.0f;
+    f32 VignetteStartFraction = 0.4f;
+    f32 FilmGrainStrength = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 

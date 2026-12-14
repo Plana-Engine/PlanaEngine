@@ -608,8 +608,13 @@ struct ToneMapPushConstants {
     u32 DiffusionTextureBindless = rhi::Device::InvalidBindlessIndex;
     f32 DiffusionStrength = 0.0f;
     f32 DiffusionGlowScale = 1.0f;
+    f32 VignetteStrength = 0.0f;
+    f32 VignetteStartFraction = 0.4f;
+    f32 FilmGrainStrength = 0.0f;
+    u32 FrameIndex = 0;
 };
-static_assert(sizeof(ToneMapPushConstants) == 112, "ToneMapPushConstants must be 112 bytes");
+// 128 bytes is the push constant size every Vulkan device guarantees.
+static_assert(sizeof(ToneMapPushConstants) == 128, "ToneMapPushConstants must be 128 bytes");
 
 // Matches `DofPushConstants` in `DepthOfField.slang`.
 struct DofPushConstants {
