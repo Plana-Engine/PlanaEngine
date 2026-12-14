@@ -35,11 +35,9 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset headless-debu
 
 ### Before a Pull Request
 ```powershell
-# PC: stacked-PR rules, merge origin/main, conflicts with other open PRs, format, windows-debug build, clang-tidy on
-# changed files (Windows, and Linux in WSL), the changed modules' tests; PASS/FAIL per step. CI runs the rest;
-# -FullTests (whole suite), -Linux (WSL Linux build, tests, changed-line coverage) and -Mutation bring a CI step forward
+# PC, before opening or pushing a pull request; CI runs the rest (steps and switches: the script's header)
 powershell -ExecutionPolicy Bypass -File scripts/pre_pr_check.ps1
-# Once per PC, for the Linux clang-tidy step, -Linux and -Mutation: the WSL distros of the Linux steps
+# Once per PC: the WSL distros its Linux steps use
 powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
 ```
 
@@ -122,19 +120,14 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
   Each asset folder keeps the source readme and license.
   Tests and scripts that need them `SKIP` when missing; `scripts/smoke_scenes.ps1` opens local scenes after every Windows build (ARCHITECTURE 4.1).
   Checked part: CTest `plana_local_content_check` (committed data referencing `local/`).
-- **Workflow** (`workflow`): Open every change as a pull request against `main`, ready for review.
-  Open it as a draft only when it is unfinished or must not merge before another pull request (stacked or overlapping), and mark it ready (`gh pr ready <number>`) once it may merge; a draft never merges.
-  A change that needs another open pull request is built on that pull request's branch and opened against `main` as a draft; once the lower one merges, it is rebased onto `main` without the lower one's commits and marked ready (steps and checks: `scripts/check_pr_stack.py`).
-  CI runs the fast jobs on the pull request, and the merge queue runs every job (Windows and the sanitizers included) on it merged on top of `main` and merges it when that passes, so leave nothing for a human to merge.
-  A pull request dropped from the queue failed there: read the queue run's failing job, fix, and push.
-  On a PC, run `scripts/pre_pr_check.ps1` (steps: section 1) from the change's worktree before opening or pushing a pull request.
-  `build/` holds builds only (preset build dirs); git worktrees go next to the repository, in `../PlanaEngine.worktrees/<name>/`, never inside it; outputs (captures, comparison images, videos, logs, temporary files) go to `scratch/` at the repository root, which may be emptied at any time.
-  Worktrees are deleted (`git worktree remove`) once their change merges or is dropped; never hide leftovers with `.gitignore`.
-  A PR fixing a bug an earlier PR introduced adds a `Fixes-regression-from: #N` line to its description (feeds `scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.
-  Reports say which claims were measured and which are guesses, and runs are compared only with the same inputs (build, scene, content).
-  `scripts/clean_build.py` lists leftover worktrees and leftovers under `build/` and `scratch/` (remove them by hand after checking the list); `--remove-finished-worktrees`, which PC sessions run at start (`.claude/settings.json`, `.codex/hooks.json` and `.gemini/settings.json` hooks, kept identical), removes clean worktrees whose branch merged and those branches, never unpushed branches; `--remove-empty-dirs` removes empty folders outside `.git` and git-ignored folders.
-  On a PC, run git from the repository root in the forms `.claude/settings.json` pre-allows (`git fetch --prune`, `git worktree remove`, `git branch -d`), not `git -C <path>`.
-  Checked part: `scripts/clean_build.py --warn` (launcher header, end of `scripts/pre_pr_check.ps1`) warns when finished worktrees or 5 GB of leftovers pile up.
+- **Workflow** (`workflow`): Every change is a pull request against `main`, opened ready for review; the merge queue tests it on top of `main` and merges it, so leave nothing for a human to merge.
+  Open a draft only while it is unfinished or must not merge before another pull request; a change that needs another open pull request is stacked on that one's branch (steps: `scripts/check_pr_stack.py`).
+  On a PC, run `scripts/pre_pr_check.ps1` from the change's worktree before opening or pushing; a pull request dropped from the queue failed there: read the failing job, fix, and push.
+  Worktrees go in `../PlanaEngine.worktrees/<name>/`, outputs (captures, images, logs) in `scratch/`, and `build/` holds builds only; delete leftovers (`scripts/clean_build.py` lists them; the session-start hooks of `.claude`, `.codex` and `.gemini`, kept identical, remove finished worktrees), never hide them with `.gitignore`.
+  On a PC, run git from the repository root in the forms `.claude/settings.json` pre-allows, not `git -C <path>`.
+  A pull request fixing an earlier one's bug adds `Fixes-regression-from: #N` to its description (`scripts/ci/quality_trend.py`); a pure reformatting commit goes in `.git-blame-ignore-revs`.
+  Reports say which claims were measured and which are guesses, and compare runs only with the same inputs (build, scene, content).
+  Checked part: stacks and conflicts with open pull requests (`scripts/pre_pr_check.ps1`); piled-up leftovers (`scripts/clean_build.py --warn`).
 
 ### 3.2 Checked: Know These Before Designing
 
@@ -182,5 +175,5 @@ Each rule has a slug; how rules are written, cited and dropped: `single-source-o
 
 ### 3.3 Left to the Style Tools
 
-Run `scripts/format.ps1` before committing and `scripts/pre_pr_check.ps1` before pushing; CI runs the rest.
+Run `scripts/format.ps1` before committing; CI runs the rest.
 These rules live in their checks, and each failure names the rule and how to fix it: `mechanical-formatting` (`scripts/format.sh --check`, CTest `plana_coding_style_check`), `auto-when-obvious` (clang-tidy `custom-explicit-numeric-type`), `no-milestone-labels` (`cmake/CheckArchitecture.cmake`), `enum-switch-no-default` (clang-tidy `custom-enum-switch-default`), `doc-paths-exist` (CTest `plana_doc_paths_check`), `function-size` (clang-tidy `readability-function-size`, marker count in `cmake/CheckArchitecture.cmake`).
