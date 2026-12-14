@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "title": "Shooting range: walk up to the block wall and knock it with a ball",
+  "goal": [
+    {
+      "equals": 1,
+      "path": "/entities/0/components/ProjectileLauncher/shots_fired",
+      "tool": "world_query",
+      "params": {
+        "name": "Gun"
+      }
+    },
+    {
+      "not_equals": null,
+      "path": "/entities/0/components/Projectile/first_hit",
+      "tool": "world_query",
+      "params": {
+        "name": "Projectile1"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "do": "Step",
+      "duration_sec": 1.0,
+      "label": "let the blocks settle"
+    },
+    {
+      "do": "MoveTo",
+      "label": "walk between the pillars toward the wall",
+      "max_sec": 10.0,
+      "position": [0.0, 0.0, -4.0],
+      "input": {
+        "move_axis": [0.0, 1.0]
+      }
+    },
+    {
+      "do": "LookAt",
+      "entity": "WallBlock2_3",
+      "label": "aim at the middle of the wall"
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.1,
+      "label": "fire one ball",
+      "press": ["primary_action"]
+    },
+    {
+      "do": "WaitUntil",
+      "label": "the ball hits something",
+      "max_sec": 3.0,
+      "check": {
+        "not_equals": null,
+        "path": "/entities/0/components/Projectile/first_hit",
+        "tool": "world_query",
+        "params": {
+          "name": "Projectile1"
+        }
+      }
+    }
+  ]
+}

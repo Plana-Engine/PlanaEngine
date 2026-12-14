@@ -109,6 +109,22 @@
         "CMAKE_BUILD_TYPE": "Release",
         "PLANA_HEADLESS_ONLY": "OFF"
       }
+    },
+    {
+      "name": "windows-shipping",
+      "displayName": "Windows Shipping games (SDL3, plana::launch only: no agent, DevTools, CLI or tests)",
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PLANA_HEADLESS_ONLY": "OFF",
+        "PLANA_SHIPPING": "ON",
+        "PLANA_BUILD_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -143,6 +159,10 @@
     {
       "name": "windows-release",
       "configurePreset": "windows-release"
+    },
+    {
+      "name": "windows-shipping",
+      "configurePreset": "windows-shipping"
     }
   ],
   "testPresets": [

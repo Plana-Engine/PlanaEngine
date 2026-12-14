@@ -247,6 +247,119 @@ TEST_CASE("Checkbox and slider styles draw the box and check, and the track, fil
     CHECK(Test.Ui.GetDrawList().Commands[2].Rect.Size == core::Vec2{18.0f, 18.0f});
 }
 
+TEST_CASE("A slider's value stays on its range and steps", "[ui][widgets]") {
+    const ui::SliderComponent Stepped{.Min = 10.0f, .Max = 110.0f, .Step = 10.0f, .Value = 60.0f};
+    CHECK(Stepped.Clamp(34.0f) == 30.0f);
+    CHECK(Stepped.Clamp(-5.0f) == 10.0f);
+    CHECK(Stepped.Clamp(500.0f) == 110.0f);
+    CHECK(Stepped.Fraction() == 0.5f);
+    const ui::SliderComponent Free{.Min = 10.0f, .Max = 110.0f, .Value = 10.0f};
+    CHECK(Free.Clamp(33.5f) == 33.5f);
+    CHECK(Free.Fraction() == 0.0f);
+    // An empty range holds its Min.
+    const ui::SliderComponent Empty{.Min = 5.0f, .Max = 5.0f, .Value = 5.0f};
+    CHECK(Empty.Clamp(7.0f) == 5.0f);
+    CHECK(Empty.Fraction() == 0.0f);
+}
+
+// At 3840 x 2160 the UI scale is 2. The checkbox (4 px left border) is drawn twice as big by its UiTransform; the
+// 10..110 slider without steps has a 5 px border and 10 px padding at each side.
+constexpr const char* ScaledScreen = R"({
+  "schema_version": 5,
+  "screen": "scaled",
+  "input_mode": "menu",
+  "entities": [
+    {"uuid": "5e000000-0000-4000-8000-000000000011", "name": "vsync", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
+               "border_left_pixels": 4},
+      "UiTransform": {"scale": [2, 2]},
+      "Button": {"style": "row"},
+      "Checkbox": {"style": "checkbox", "checked": true},
+      "UiAction": {"name": "settings.vsync"}}},
+    {"uuid": "5e000000-0000-4000-8000-000000000012", "name": "volume", "components": {
+      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px",
+               "border_left_pixels": 5, "border_right_pixels": 5, "padding_left": "10px", "padding_right": "10px"},
+      "Button": {"style": "row"},
+      "Slider": {"min": 10, "max": 110, "value": 60, "style": "slider"},
+      "UiAction": {"name": "settings.volume"}}}
+  ]
+})";
+
+bool Near(core::Vec2 Left, core::Vec2 Right) {
+    return glm::all(glm::lessThan(glm::abs(Left - Right), core::Vec2(0.01f)));
+}
+
+TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTransform", "[ui][widgets]") {
+    world::World Game;
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    Ui.SetActionNames({"settings.volume"_id, "settings.vsync"_id});
+    REQUIRE(Ui.LoadScreen("game://ui/scaled.ui.json", Parse(ScaledScreen)));
+    const auto Update = [&] {
+        REQUIRE(Ui.Update(
+            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 3840, .DisplayHeightPixels = 2160}
+        ));
+    };
+    Update();
+    const core::UiDrawList& List = Ui.GetDrawList();
+    REQUIRE(List.Commands.size() == 5u);
+    // The 64 px box at (208, 228), inside the 8 px border, is scaled 2x about the node's center (600, 260).
+    const core::UiRect& Box = List.Commands[0].Rect;
+    CHECK(Near(Box.Min, core::Vec2{-184.0f, 196.0f}));
+    CHECK(Near(Box.Size, core::Vec2{128.0f, 128.0f}));
+    CHECK(Box.CornerRadii.x == 24.0f);
+    CHECK(Box.BorderWidth == 8.0f);
+    // The check mark, 14 px in, has no corner left of the box's 12 px radius.
+    const core::UiRect& Check = List.Commands[1].Rect;
+    CHECK(Near(Check.Min, core::Vec2{-156.0f, 224.0f}));
+    CHECK(Near(Check.Size, core::Vec2{72.0f, 72.0f}));
+    CHECK(Check.CornerRadii.x == 0.0f);
+
+    // The content box runs from x 230 for 740 px; the 48 px thumb travels 692 px from x 254.
+    const core::UiRect& Track = List.Commands[2].Rect;
+    CHECK(Near(Track.Min, core::Vec2{230.0f, 652.0f}));
+    CHECK(Near(Track.Size, core::Vec2{740.0f, 16.0f}));
+    CHECK(Track.CornerRadii.x == 24.0f);
+    CHECK(Near(List.Commands[3].Rect.Size, core::Vec2{370.0f, 16.0f}));
+    CHECK(Near(List.Commands[4].Rect.Min, core::Vec2{576.0f, 636.0f}));
+    CHECK(Near(List.Commands[4].Rect.Size, core::Vec2{48.0f, 48.0f}));
+
+    // A quarter along the travel is a quarter along the range, off any step; a key moves a tenth of the range.
+    const ui::UiInputUse Pressed = Ui.HandleInput(
+        ui::UiInput{
+            .PointerPresent = true,
+            .PointerPixels = {254.0f + (692.0f * 0.25f), 660.0f},
+            .PointerPressed = true,
+            .PointerDown = false,
+            .PointerReleased = true,
+        }
+    );
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 35.0f}});
+    CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
+
+    // A slider narrower than its thumb has no travel: it holds its Min.
+    Ui.GetWorld().TryGet<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume"))->Value = 60.0f;
+    Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).ThumbSizePixels = {400.0f, 24.0f};
+    Update();
+    const ui::UiInputUse Narrow = Ui.HandleInput(
+        ui::UiInput{
+            .PointerPresent = true,
+            .PointerPixels = {900.0f, 660.0f},
+            .PointerPressed = true,
+            .PointerDown = true,
+        }
+    );
+    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
+
+    // A part with no height draws nothing: after the checkbox's box and check mark, only the slider's thumb draws.
+    Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).TrackThicknessPixels = 0.0f;
+    Update();
+    REQUIRE(Ui.GetDrawList().Commands.size() == 3u);
+    CHECK(Near(Ui.GetDrawList().Commands[2].Rect.Size, core::Vec2{800.0f, 48.0f}));
+}
+
 TEST_CASE("Checkboxes and sliders load only with a button, their style and a range", "[ui][widgets]") {
     SettingsWorld Test;
     CHECK(Test.Ui.LoadScreen(

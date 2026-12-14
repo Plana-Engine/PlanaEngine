@@ -167,6 +167,8 @@ private:
 
     // replay_save / play / inspect / stop (AgentReplay.cpp); Action is the part after "replay_".
     [[nodiscard]] core::Result<core::Json> HandleReplay(std::string_view Action, const core::Json& Params);
+    // playtest_run (AgentPlaytest.cpp): plays a .playtest.json scenario through this dispatcher's tools.
+    [[nodiscard]] core::Result<core::Json> HandlePlaytestRun(const core::Json& Params);
 
     // sim_step "observe" (checked by the tool schema before stepping), built after the frames ran.
     [[nodiscard]] core::Json BuildObservation(const core::Json& Specification);

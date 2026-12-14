@@ -375,6 +375,8 @@ flowchart TD
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
 - **입력 리플레이 (Input Replay)**: 시작 상태와 틱마다 풀린 입력 액션, 튜닝 변경만 기록해(3.5 원칙 3) 같은 장면을 다시 돌리고 끝 상태 해시로 같은지 확인합니다.
   다시 하지 못하는 월드 편집·핫 리로드는 `unrepeated_changes`로 알립니다.
+- **AI 플레이테스트 (`playtest_run`)**: 시나리오 파일(`game://playtests/*.playtest.json`)의 단계를 `sim_step` 입력과 다른 에이전트 도구로만 플레이하고, 목표 검사가 모두 맞는지와 단계별 결과·시간·`perf_inspect`를 리포트로 돌려줍니다.
+  에이전트가 MCP로 하는 것과 같은 길이라 시나리오가 통과하면 AI도 같은 입력으로 끝까지 갈 수 있고, 게임 규칙은 모르고 검사는 도구 결과의 값만 비교합니다(단계와 검사의 형식: `engine/agent/src/AgentPlaytest.cpp`).
 - **오프라인 영상 출력 (Offline Movie Output)**: `plana --write-movie`가 결정적 클럭으로 모든 프레임과 정확히 맞는 소리를 저장하므로, GPU 없는 CI에서도 리뷰 영상을 만듭니다.
 
 ---
@@ -416,6 +418,9 @@ powershell -ExecutionPolicy Bypass -File scripts/launcher.ps1 -Action game:third
 .\build\windows-debug\bin\plana.exe --scene tests/scenes/stage_timeline.scene.json --write-movie scratch/video/stage_clip --frames 900 --warmup-frames 30
 python scripts/encode_movie.py scratch/video/stage_clip
 
+# AI playtest: plays a scenario headless and prints its report; exit code 5 when it did not pass
+.\build\windows-debug\bin\plana_third_person_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/course_run.playtest.json"}}'
+
 # Real-time window recording with system audio (needs ffmpeg)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json
 
@@ -440,6 +445,11 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 cmake --preset headless-shipping && cmake --build --preset headless-shipping
 build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
 build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
+# Windows: the same with windows-shipping (the shaders are cooked by a windows-release build's plana.exe). The package
+# also holds the Visual C++ runtime DLLs, so it runs on a Windows PC without Visual Studio or the SDK.
+cmake --preset windows-shipping; cmake --build --preset windows-shipping
+.\build\windows-release\bin\plana.exe --cook-shaders build\windows-shipping\bin\shaders\cooked
+.\build\windows-shipping\bin\plana_cooker.exe --package horror_sample --input build\windows-shipping\bin --output ..\package\horror_sample
 
 # Cooker, headless inspect, golden diff, MCP stdio, DevTools
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json

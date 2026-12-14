@@ -359,6 +359,15 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     REQUIRE(World.TryGet<plana::world::ChildOfComponent>(Barrel) != nullptr);
     CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == Root.Id);
     CHECK(World.TryGet<plana::world::PrefabComponent>(Barrel) == nullptr);
+    // World poses are placed at the sync point: the spawn position and scale reach every instance entity.
+    const auto* RootGlobal = World.TryGet<plana::world::GlobalTransformComponent>(RootEntity);
+    REQUIRE(RootGlobal != nullptr);
+    CHECK(RootGlobal->Position.Y == 2.0);
+    const auto* SightGlobal = World.TryGet<plana::world::GlobalTransformComponent>(World.FindEntityByName("Sight"));
+    REQUIRE(SightGlobal != nullptr);
+    CHECK(SightGlobal->Position.X == 1.0);
+    CHECK(SightGlobal->Position.Y == 6.0);
+    CHECK(SightGlobal->Position.Z == 3.0);
 
     // The root Uuid comes from the seeded sequence: a second world with the same seed gets the same one.
     ComponentWorld Replay;

@@ -1,4 +1,4 @@
-#include <algorithm>
+﻿#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -10,6 +10,7 @@
 #include "TestPlayerJoin.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
+#include "plana/ai/Perception.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -22,6 +23,7 @@
 #include "plana/games/horror_sample/Doors.h"
 #include "plana/games/horror_sample/Drawers.h"
 #include "plana/games/horror_sample/Flow.h"
+#include "plana/games/horror_sample/Hiding.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
@@ -355,8 +357,8 @@ TEST_CASE(
 
     const core::Json State = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(State));
-    // One door per room (11) and the loading dock's.
-    CHECK(State["doors"].Size() == 12u);
+    // One door per room (11), the loading dock's and the four wardrobes'.
+    CHECK(State["doors"].Size() == 16u);
     const core::Json* Office = FindByName(State["doors"], "OfficeDoor");
     const core::Json* Kitchen = FindByName(State["doors"], "KitchenDoor");
     REQUIRE(Office != nullptr);
@@ -487,7 +489,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Horror Sample: the chaser's state sets its pace, running is heard and it catches within reach",
+    "Horror Sample: the chaser's state sets its pace, running is heard, it catches what it sees within reach and opens "
+    "a hiding spot only while it hunts",
     "[horror_sample]"
 ) {
     using namespace plana;
@@ -510,9 +513,18 @@ TEST_CASE(
     CHECK(IsHeardRunning(Running, 3.0f));
     CHECK(IsHeardRunning(Running, 4.5f));
 
-    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}));
-    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}));  // Height does not count.
-    CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}));
+    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.1, 0.0, 0.0}, true));
+    CHECK(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.0, 1.7, 1.2}, true));  // Height does not count.
+    CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.7}, true));
+    // Unseen (behind a wall or a shut wardrobe door), the player is safe however close.
+    CHECK_FALSE(IsCatching(Chaser, {0.0, 0.0, 0.0}, {0.5, 0.0, 0.0}, false));
+
+    // A chaser that saw the player hide opens the spot within reach while it chases or searches, never on patrol.
+    const HidingSpotComponent Spot{};
+    CHECK(OpensHidingSpot(Spot, ChaserState::Chase, 2.2));
+    CHECK(OpensHidingSpot(Spot, ChaserState::Search, 0.4));
+    CHECK_FALSE(OpensHidingSpot(Spot, ChaserState::Chase, 2.3));
+    CHECK_FALSE(OpensHidingSpot(Spot, ChaserState::Patrol, 0.4));
 }
 
 TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[horror_sample]") {
@@ -521,8 +533,8 @@ TEST_CASE("Horror Sample: reach holds at its edge and away from the origin", "[h
 
     // Exactly at reach (a 3-4-5 triangle) still catches.
     const ChaserComponent Chaser{.CatchDistanceM = 5.0f};
-    CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}));
-    CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}));
+    CHECK(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.0}, true));
+    CHECK_FALSE(IsCatching(Chaser, {1.0, 0.0, 1.0}, {4.0, 0.0, 5.5}, true));
 }
 
 TEST_CASE(
@@ -568,11 +580,13 @@ TEST_CASE(
     }
     CHECK(HeardFootstep);
 
-    // Put the player in the chaser's reach, a step behind it along the corridor (the chaser walks its middle, so a step
-    // to the side would be in the wall): the round is caught, and after the pause the scene starts again.
-    const core::WorldPosition64 ChaserAt = World.TryGet<world::TransformComponent>(Chaser)->Position;
+    // Put the player in the chaser's reach, a step ahead of it along the corridor where it sees them (it walks the
+    // corridor's middle, so a step to the side would be in the wall): the round is caught, and after the pause the
+    // scene starts again.
+    const auto& ChaserPlace = *World.TryGet<world::TransformComponent>(Chaser);
+    const core::WorldPosition64 InFront = ChaserPlace.Position.Translated(core::DVec3{ChaserPlace.GetForward()});
     World.SendRequest(
-        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {ChaserAt.X, 0.0, ChaserAt.Z + 1.0}}
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {InFront.X, 0.0, InFront.Z}}
     );
     Session.Step(2);
     CHECK(Session.GameState()["state"] == "Caught");
@@ -709,6 +723,145 @@ TEST_CASE(
     }
     CHECK(DoorOpened);
     CHECK(Chased);
+}
+
+namespace {
+
+// Where the middle of a door's panel is now (open or shut): the door's origin is on its hinge and the panel runs along
+// its local +X.
+[[nodiscard]] plana::core::WorldPosition64 DoorPanelCenter(plana::world::World& World, plana::world::EntityId Door) {
+    const auto* Place = World.TryGet<plana::world::GlobalTransformComponent>(Door);
+    REQUIRE(Place != nullptr);
+    return Place->Position.Translated(plana::core::DVec3{Place->Rotation * plana::core::Vec3{0.5f, 1.05f, 0.0f}});
+}
+
+// Uses the door from where the character stands (the middle of its panel); false when it is not in focus.
+[[nodiscard]] bool UseDoor(SampleSession& Session, plana::world::EntityId Door) {
+    const plana::core::WorldPosition64 Panel = DoorPanelCenter(Session.Engine.GetWorld(), Door);
+    return UseAt(Session, Door, Panel.X, Panel.Y, Panel.Z);
+}
+
+[[nodiscard]] bool IsDoorOpen(plana::world::World& World, plana::world::EntityId Door) {
+    const auto* State = World.TryGet<plana::games::horror_sample::DoorComponent>(Door);
+    REQUIRE(State != nullptr);
+    return State->Open;
+}
+
+// The wardrobe in guest room 102: its inside (on the floor) and the place in the room in front of its door.
+constexpr plana::f64 WardrobeX = 15.0;
+constexpr plana::f64 WardrobeInsideZ = 9.4;
+constexpr plana::f64 WardrobeFrontZ = 7.8;
+
+}  // namespace
+
+TEST_CASE(
+    "Horror Sample: a chaser that saw the player hide in a wardrobe comes back, opens it and catches them",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    const world::EntityId Door = World.FindEntityByName("Wardrobe102Door");
+    const world::EntityId Spot = World.FindEntityByName("Wardrobe102Inside");
+    REQUIRE(Door.IsValid());
+    REQUIRE(Spot.IsValid());
+
+    // The player opens the wardrobe and steps in, its door still open.
+    World.SendRequest(
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {WardrobeX, 0.0, WardrobeFrontZ}}
+    );
+    Session.Step(2);
+    REQUIRE(UseDoor(Session, Door));
+    REQUIRE(IsDoorOpen(World, Door));
+    World.SendRequest(
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {WardrobeX, 0.0, WardrobeInsideZ}}
+    );
+    // The chaser stands in the room facing +Z and sees the player inside through the open door: the spot remembers it.
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Chaser),
+            .Position = {17.0, 0.0, 6.6},
+            .Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f}
+        }
+    );
+    bool Remembered = false;
+    for (i32 Frame = 0; Frame < 10 && !Remembered; ++Frame) {
+        Session.Step(1);
+        const auto* Hiding = World.TryGet<games::horror_sample::HidingSpotComponent>(Spot);
+        REQUIRE(Hiding != nullptr);
+        Remembered = World.Resolve(Hiding->SeenInsideBy) == Chaser;
+    }
+    REQUIRE(Remembered);
+    CHECK(ChaserStateName(World, Chaser) == "chase"_id);
+
+    // The player shuts the door from inside before the chaser gets there; it opens the door again and catches them.
+    const core::WorldPosition64 Panel = DoorPanelCenter(World, Door);
+    const core::WorldPosition64 Eye = CameraView(World).Position;
+    Session.Step(
+        1,
+        LookToward(
+            World,
+            core::Vec3{
+                static_cast<f32>(Panel.X - Eye.X),
+                static_cast<f32>(Panel.Y - Eye.Y),
+                static_cast<f32>(Panel.Z - Eye.Z)
+            }
+        )
+    );
+    Session.Step(1, {{"actions", {"interact"}}});
+    REQUIRE_FALSE(IsDoorOpen(World, Door));
+    bool Reopened = false;
+    bool CaughtBeforeReopened = false;
+    bool Caught = false;
+    for (i32 Frame = 0; Frame < 20 * 60 && !Caught; ++Frame) {
+        Session.Step(1);
+        Reopened = Reopened || IsDoorOpen(World, Door);
+        Caught = Session.GameState()["state"] == "Caught";
+        CaughtBeforeReopened = CaughtBeforeReopened || (Caught && !Reopened);
+    }
+    INFO("chaser at " << PositionOf(World, Chaser).X << ", " << PositionOf(World, Chaser).Z);
+    CHECK(Reopened);
+    CHECK(Caught);
+    CHECK_FALSE(CaughtBeforeReopened);
+}
+
+TEST_CASE(
+    "Horror Sample: a chaser that did not see the player hide searches right outside the wardrobe and walks away",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = FindPlayerCharacter(World);
+    const world::EntityId Chaser = BringChaser(Session);
+    const world::EntityId Door = World.FindEntityByName("Wardrobe102Door");
+    REQUIRE(Door.IsValid());
+
+    // The player is inside the shut wardrobe; the chaser, in the room with its back to it, hears something at the
+    // wardrobe's door and searches there.
+    World.SendRequest(
+        physics::TeleportRequest{.Target = World.MakeRef(Character), .Position = {WardrobeX, 0.0, WardrobeInsideZ}}
+    );
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Chaser), .Position = {WardrobeX, 0.0, 6.6}});
+    World.SendRequest(ai::NoiseRequest{.Position = {WardrobeX, 1.0, 8.9}, .RangeM = 6.0f});
+    REQUIRE(StepUntilState(Session, Chaser, "search"_id, 5));
+
+    // It stands right outside for its whole search, a step from the player, and never opens the door or catches them;
+    // then it patrols again.
+    f64 NearestM = 100.0;
+    for (i32 Frame = 0; Frame < 16 * 60 && ChaserStateName(World, Chaser) == "search"_id; ++Frame) {
+        Session.Step(1);
+        const core::WorldPosition64 At = PositionOf(World, Chaser);
+        NearestM = std::min(NearestM, std::hypot(At.X - WardrobeX, At.Z - WardrobeInsideZ));
+        REQUIRE_FALSE(IsDoorOpen(World, Door));
+        REQUIRE(Session.GameState()["state"] == "Playing");
+    }
+    CHECK(NearestM < 2.0);
+    CHECK(ChaserStateName(World, Chaser) == "patrol"_id);
 }
 
 TEST_CASE(

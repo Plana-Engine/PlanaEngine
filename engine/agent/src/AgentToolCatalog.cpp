@@ -856,6 +856,26 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
         }
     );
 
+    Tools.push_back(
+        AgentToolSpecification{
+            .Kind = AgentToolKind::Control,
+            .Name = "playtest_run",
+            .Run = &CallHandler<&AgentDispatcher::HandlePlaytestRun>,
+            .Description =
+                "Play a .playtest.json scenario inside this call and return its report: the steps "
+                "(Step, MoveTo, LookAt, Use, WaitUntil, Check, Call) play through sim_step input and the "
+                "other agent tools as an agent would, fail_if checks end the run early, and 'passed' says "
+                "whether every goal check held at the end. The report also has each step's result, the "
+                "simulated and wall seconds (sim_sec, wall_sec) and perf_inspect. 'path' is a logical path such as "
+                "'game://playtests/<name>.playtest.json'",
+            .InputSchema = {
+                {"type", "object"},
+                {"required", {"path"}},
+                {"properties", {{"path", {{"type", "string"}}}}},
+            },
+        }
+    );
+
     for (AgentToolSpecification& Tool : Tools) {
         switch (Tool.Kind) {
             case AgentToolKind::Query:

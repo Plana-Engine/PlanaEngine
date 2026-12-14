@@ -423,6 +423,24 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     CHECK(SameRotation(HipsRotation(World, Plain), PlainAlone));
     CHECK(SameRotation(HipsRotation(World, Turned), TurnedAlone));
 
+    // A clip whose source skeleton is not loaded (still loading, in a window) is not played on the target skeleton
+    // as it is: the target keeps its bind pose instead of taking the source's joint values.
+    Assets.RegisterMemoryAvatar(
+        "engine://test_retarget_pair/unloaded_source_avatar",
+        MakeHipsAvatar("engine://test_retarget_pair/unloaded_skeleton", Identity)
+    );
+    asset::AnimationAssetData WaitingClip = LeanClip;
+    WaitingClip.SourceAvatarPath = "engine://test_retarget_pair/unloaded_source_avatar";
+    (void)Assets.RegisterMemoryAnimation("engine://test_retarget_pair/anim_LeanWaiting", WaitingClip);
+    world::World WaitingWorld;
+    anim::AnimationEngine::RegisterComponents(WaitingWorld);
+    const world::EntityId Waiting = SpawnRetargeted(WaitingWorld, "engine://test_retarget_pair/plain_avatar");
+    WaitingWorld.AddOrReplace<anim::AnimationClipPlayerComponent>(Waiting).ClipAssetPath =
+        core::AnimationClipPath("engine://test_retarget_pair/anim_LeanWaiting");
+    anim::AnimationEngine WaitingEngine;
+    test::RunAnimationTick(WaitingEngine, WaitingWorld, Assets, Jobs, 1.0f / 60.0f);
+    CHECK(SameRotation(HipsRotation(WaitingWorld, Waiting), Identity));
+
     Assets.Shutdown();
     Jobs.Shutdown();
 }

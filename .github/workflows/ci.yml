@@ -307,6 +307,50 @@ jobs:
           ctest --preset $env:PRESET
           exit $LASTEXITCODE
 
+      # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
+      # Linux shipping step. The engine objects other than rhi and render match the windows-release build above, so
+      # they come from its sccache; its plana cooks the shaders. The runner has no Vulkan driver, so the packages run
+      # without --render. Standing in for "a PC without the SDK": every DLL that the packaged executable and its DLLs
+      # import is in the package, or ships with Windows (System32, API sets) or with the GPU driver (vulkan-1.dll);
+      # the Visual C++ runtime does not count as Windows, so it must be in the package.
+      - name: Build, package, and run the Windows shipping games
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'windows-release' && matrix.part.name == 'build'
+        shell: pwsh
+        run: |
+          cmake --preset windows-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build --preset windows-shipping
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/windows-release/bin/plana.exe --cook-shaders build/windows-shipping/bin/shaders/cooked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($game in 'plana_first_person_sample', 'plana_third_person_sample', 'plana_horror_sample') {
+            $package = Join-Path $env:RUNNER_TEMP "package/$game"
+            build/windows-shipping/bin/plana_cooker.exe --package $game.Substring(6) --input build/windows-shipping/bin `
+              --output $package
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $binaries = @(Get-ChildItem $package -Recurse -File -Include *.exe, *.dll)
+            $packaged = $binaries | ForEach-Object { $_.Name.ToLowerInvariant() }
+            foreach ($binary in $binaries) {
+              foreach ($line in (dumpbin /nologo /dependents $binary.FullName)) {
+                if ($line -notmatch '^\s+(\S+\.dll)\s*$') { continue }
+                $dll = $Matches[1].ToLowerInvariant()
+                $vcRuntime = $dll -match '^(vcruntime|msvcp|concrt|vccorlib|vcomp)'
+                if ($packaged -contains $dll -or $dll -like 'api-ms-win-*' -or $dll -like 'ext-ms-*' -or
+                    $dll -eq 'vulkan-1.dll' -or (-not $vcRuntime -and (Test-Path "$env:WINDIR\System32\$dll"))) {
+                  continue
+                }
+                Write-Output "::error::$game package: $($binary.Name) needs $dll, which is not in the package"
+                exit 1
+              }
+            }
+            if ($packaged | Where-Object { $_ -like 'slang*' -or $_ -like 'vklayer*' }) {
+              Write-Output "::error::$game package holds the Slang compiler or a Vulkan layer: $packaged"
+              exit 1
+            }
+            & "$package/$game.exe" --frames 2 --no-hot-reload
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
       - name: Build this shard's objects with clang-tidy
         if: env.RUN_BUILD == 'true' && env.TIDY_SHARD != ''
         shell: pwsh

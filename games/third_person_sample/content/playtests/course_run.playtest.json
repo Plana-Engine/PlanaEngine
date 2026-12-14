@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "title": "Riser course: run and hop up the three risers to the goal",
+  "goal": [
+    {
+      "equals": true,
+      "path": "/entities/0/components/CourseRunner/finished",
+      "tool": "world_query",
+      "params": {
+        "name": "PlayerMannequin"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "do": "Step",
+      "duration_sec": 0.5,
+      "label": "land after the spawn"
+    },
+    {
+      "do": "MoveTo",
+      "label": "run to the foot of the first riser",
+      "max_sec": 10.0,
+      "position": [0.0, 0.0, -3.5],
+      "input": {
+        "move_axis": [0.0, 1.0]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "entity": "GoalMarker",
+      "label": "hop up the risers onto the goal platform",
+      "max_sec": 20.0,
+      "press": ["jump"],
+      "within_m": 0.6,
+      "input": {
+        "move_axis": [0.0, 1.0]
+      }
+    }
+  ]
+}
