@@ -118,21 +118,18 @@ core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
     world::SystemPlacement Exit{};
     Exit.Name = "horror_sample.reach_exit";
     Exit.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState<ReachExitWorld>(HorrorState::Playing, std::move(Exit), ReachExit);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Exit), ReachExit); !Added) {
         return Added;
     }
     // Reading PlayerCaughtMessage and PlayerEscapedMessage puts it after horror_sample.catch and reach_exit.
     world::SystemPlacement End{};
     End.Name = "horror_sample.end_round";
     End.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState<EndRoundWorld>(HorrorState::Playing, std::move(End), EndRound);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(End), EndRound); !Added) {
         return Added;
     }
     if (core::Result<void> Added =
-            Systems
-                .AddOnExit<StopWorld>(HorrorState::Playing, {.Name = "horror_sample.stop_characters"}, StopCharacters);
+            Systems.AddOnExit(HorrorState::Playing, {.Name = "horror_sample.stop_characters"}, StopCharacters);
         !Added) {
         return Added;
     }
@@ -140,15 +137,13 @@ core::Result<void> RegisterFlowSystems(gameplay::GameSystemRegistrar& Systems) {
     world::SystemPlacement Start{};
     Start.Name = "horror_sample.start_round";
     Start.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added =
-            Systems.AddInState<StartRoundWorld>(HorrorState::Title, std::move(Start), StartRound);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Title, std::move(Start), StartRound); !Added) {
         return Added;
     }
     world::SystemPlacement Return{};
     Return.Name = "horror_sample.return_to_title";
     Return.Stage = world::SystemStage::PostPhysics;
-    return Systems.AddInState<ReturnToTitleWorld>(HorrorState::Escaped, std::move(Return), ReturnToTitle);
+    return Systems.AddInState(HorrorState::Escaped, std::move(Return), ReturnToTitle);
 }
 
 }  // namespace plana::games::horror_sample

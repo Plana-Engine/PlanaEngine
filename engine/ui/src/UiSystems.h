@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -82,6 +83,19 @@ struct UiGameWorld {
     const world::World* Game = nullptr;
 };
 
+// The item a list template's "item" sources read when the template is the loaded screen itself: its "preview_item"
+// (UiPreviewItemKey), so a designer sees one item without a game list. Unset for other screens.
+struct UiPreviewItem {
+    static constexpr std::string_view ResourceName = "UiPreviewItem";
+
+    std::optional<core::Json> Value;
+};
+
+inline constexpr std::string_view UiPreviewItemKey = "preview_item";
+// A screen file's input mode (UiInputMode) and a menu's cancel action (UiScreenLayer::CancelAction).
+inline constexpr std::string_view UiInputModeKey = "input_mode";
+inline constexpr std::string_view UiCancelActionKey = "cancel_action";
+
 // What a UiList template's "item" sources read: the kind of the list's array elements.
 struct UiListItemKind {
     core::FieldKind ElementKind = core::FieldKind::Object;
@@ -105,6 +119,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
 // One copy of a template's entities, its root a child of Parent; the root, or an invalid id for an empty template.
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
 
+[[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);

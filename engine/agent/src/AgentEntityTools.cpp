@@ -122,7 +122,13 @@ core::Result<void> ValidateTransformParenting(
 }  // namespace
 
 core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Params) {
-    const world::World& WorldRef = TargetRuntime.GetWorld();
+    // "ui" reads the UI's own world: its screens' entities with their computed boxes (NodeRuntime) and button states.
+    const bool UiWorld = Params["world"].AsString() != nullptr && *Params["world"].AsString() == "ui";
+    const world::World* Target = UiWorld ? TargetRuntime.GetUiWorld() : &TargetRuntime.GetWorld();
+    if (Target == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
+    }
+    const world::World& WorldRef = *Target;
 
     // The tool schema checks that the component lists are string arrays.
     std::vector<std::string> WithComponents;

@@ -15,6 +15,7 @@
 
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
@@ -35,6 +36,8 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/UiAction.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -63,9 +66,12 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
+    gameplay::RegisterUiActionTypes(TargetWorld);
+    gameplay::RegisterUiScreenTypes(TargetWorld);
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
     ai::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
+    ai::RegisterBehaviorTypes(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -108,7 +114,7 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         return;
     }
     const bool RigWantsLock = Self->CameraRig.WantsMouseLock() && !Self->SimulationInputSuppressed &&
-        !Self->ViewerCamera.Enabled && !IsGamePaused();
+        !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             (void)PlatformRef.SetMouseLocked(false);
@@ -293,6 +299,10 @@ render::Renderer* Runtime::GetRenderer() noexcept {
     return Self->RendererLayer.get();
 }
 
+const world::World* Runtime::GetUiWorld() const noexcept {
+    return Self->Ui != nullptr ? &std::as_const(*Self->Ui).GetWorld() : nullptr;
+}
+
 ui::UiWorld* Runtime::GetUi() noexcept {
     return Self->Ui.get();
 }
@@ -372,6 +382,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Animation.GetAnimationGraphs().SetFileSystem(&Self->Vfs);
     Self->ActiveWorld.GetPrefabs().Clear();
     Self->ActiveWorld.GetPrefabs().SetFileSystem(&Self->Vfs);
+    Self->Behaviors.GetBehaviors().Clear();
+    Self->Behaviors.GetBehaviors().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
@@ -533,6 +545,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
             CandidateUi->SetGameWorld(&Self->ActiveWorld);
+            if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+                Actions != nullptr) {
+                CandidateUi->SetActionNames(Actions->Names);
+            }
             if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
                 PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
             }
@@ -594,6 +610,15 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
         if (core::Result<void> Loaded = LoadScene(Self->Config.InitialScenePath); !Loaded) {
             core::Error Failure =
                 std::move(Loaded).error().WithContext(std::format("initial scene '{}'", Self->Config.InitialScenePath));
+            PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
+            Shutdown();
+            return core::Fail(std::move(Failure));
+        }
+    }
+    if (!Self->Config.InitialUiScreenPath.empty()) {
+        if (core::Result<void> Shown = LoadUiScreen(Self->Config.InitialUiScreenPath); !Shown) {
+            core::Error Failure =
+                std::move(Shown).error().WithContext(std::format("UI screen '{}'", Self->Config.InitialUiScreenPath));
             PLANA_LOG_ERROR(Runtime, "Runtime did not start: {}", Failure.Message);
             Shutdown();
             return core::Fail(std::move(Failure));
@@ -1057,6 +1082,60 @@ core::Json Runtime::Inspect() const {
         Json["ui"] = Self->Ui->Inspect();
     }
     return Json;
+}
+
+void Runtime::HandleUiInput(platform::InputFrame& Input) {
+    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
+        return;
+    }
+    // While the person's input flies the viewer camera or goes to DevTools, the UI sees none of it (a press it held
+    // ends without a click).
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
+        (void)Self->Ui->HandleInput(ui::UiInput{});
+        Self->UiTakesAllInput = false;
+        return;
+    }
+    using platform::KeyCode;
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const auto Pressed = [&](core::StringId Action) {
+        return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
+    };
+    // The DevTools viewport is a picture inside the window: the window's pointer does not map onto it.
+    const ui::UiInput UiFrameInput{
+        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
+        .PointerPixels = Input.PointerPosition,
+        .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
+        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+        .UpPressed = Pressed(platform::UiUpAction),
+        .DownPressed = Pressed(platform::UiDownAction),
+        .LeftPressed = Pressed(platform::UiLeftAction),
+        .RightPressed = Pressed(platform::UiRightAction),
+        .ConfirmPressed = Pressed(platform::UiConfirmAction),
+        .CancelPressed = Pressed(platform::UiCancelAction),
+    };
+    const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
+    Self->UiTakesAllInput = Used.AllInputUsed;
+    if (Used.PointerUsed) {
+        Input.ConsumeKeyPress(KeyCode::MouseLeft);
+    }
+    if (Used.NavigationUsed) {
+        for (const core::StringId Action :
+             {platform::UiUpAction,
+              platform::UiDownAction,
+              platform::UiLeftAction,
+              platform::UiRightAction,
+              platform::UiConfirmAction}) {
+            platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
+        }
+    }
+    for (const core::StringId Action : Used.Actions) {
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    }
+    // A menu is open: none of the frame's input reaches the game.
+    if (Used.AllInputUsed) {
+        Input.ClearControls();
+    }
 }
 
 void Runtime::RunUiFrame(f64 DeltaSec) {

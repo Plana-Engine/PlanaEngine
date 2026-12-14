@@ -580,7 +580,7 @@ public:
             Description.Stage = Stage;
             Description.After = std::move(After);
             Description.Before = std::move(Before);
-            return Systems.Add<ProbeWorld>(std::move(Description), Run);
+            return Systems.Add(std::move(Description), Run);
         };
         for (plana::core::Result<void> Added : {
                  Add(ProbeInput, "stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),
@@ -707,6 +707,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_tick_start_transforms",
             "runtime.record_tick_start_poses",
             "gameplay.end_player_joins",
+            "gameplay.ui_actions",
             "runtime.timeline",
             "stage_order_probe.input",
         }
@@ -732,6 +733,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "stage_order_probe.post_physics",
             "character.humanoid_post_physics",
             "ai.perceive",
+            "ai.run_behaviors",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
@@ -761,7 +763,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.state_transition",
             "gameplay.despawn_on_exit",
             "gameplay.apply_state_exit",
-            "runtime.scene_load"
+            "runtime.scene_load",
+            "runtime.ui_screens"
         }
     );
     CHECK(
@@ -843,6 +846,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "world.sync_tick_start_transforms",
             "runtime.record_tick_start_poses",
             "gameplay.end_player_joins",
+            "gameplay.ui_actions",
             "runtime.timeline",
         }
     );
@@ -851,6 +855,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "character.humanoid_post_physics",
             "ai.perceive",
+            "ai.run_behaviors",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",

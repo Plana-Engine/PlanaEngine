@@ -27,6 +27,8 @@ enum class AssetPathKind : u8 {
     AnimationGraph,
     Prefab,
     Scene,
+    Behavior,
+    UiScreen,
 };
 
 // A content path: it names its content root (`engine://...` or `game://...`, AssetManager's asset keys and the VFS),
@@ -73,10 +75,16 @@ using AnimationGraphPath = AssetPath<AssetPathKind::AnimationGraph>;
 // name fails to compile.
 using PrefabPath = AssetPath<AssetPathKind::Prefab>;
 using ScenePath = AssetPath<AssetPathKind::Scene>;
+// A `.behavior.json` (ai::BehaviorDescription): an NPC's state machine.
+using BehaviorPath = AssetPath<AssetPathKind::Behavior>;
+// A UI screen file (`.ui.json`, plana::ui).
+using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
 inline constexpr std::string_view SoundCueFileSuffix = ".soundcue.json";
+inline constexpr std::string_view BehaviorFileSuffix = ".behavior.json";
+inline constexpr std::string_view UiScreenFileSuffix = ".ui.json";
 
 // What a Kind path names, in words for messages ("a prefab", "an animation clip").
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);

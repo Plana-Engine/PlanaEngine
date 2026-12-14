@@ -1,9 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -75,7 +77,7 @@ constexpr const char* BodyUuid = "6f6b0c64-0000-4000-8000-000000000003";
 TEST_CASE("A screen file loads its UI entities with the scene loader", "[ui][screen]") {
     ScreenTestWorld Test;
     REQUIRE(Test.Ui.LoadScreen("game://ui/pause_menu.ui.json", ParseScreen(PauseMenu)));
-    CHECK(Test.Ui.GetScreenPath() == "game://ui/pause_menu.ui.json");
+    CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Test.Ui.GetWorld().GetSceneName() == "pause_menu");
     Test.Update();
@@ -124,7 +126,7 @@ TEST_CASE("A broken screen file is refused and the loaded screen stays", "[ui][s
     const core::Result<void> Loaded = Test.Ui.LoadScreen(Path, ParseScreen(Broken));
     REQUIRE_FALSE(Loaded);
     CHECK(Loaded.error().Message.find(Path) != std::string::npos);
-    CHECK(Test.Ui.GetScreenPath() == "game://ui/pause_menu.ui.json");
+    CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/pause_menu.ui.json"});
     CHECK(Test.Ui.GetWorld().GetAliveEntityCount() == 3u);
     CHECK(Test.Find(TitleUuid) == Title);
 }
@@ -185,15 +187,21 @@ TEST_CASE(
         )
     );
 
+    {
+        std::ofstream Screen(Content.Path / "ui" / "pause_menu.ui.json", std::ios::binary);
+        Screen << PauseMenu;
+    }
+
+    // The screen a designer previews (--ui-screen) shows from the start and reloads like any other.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen", "", 320, 180);
     Config.ContentRootDirectory = Content.Path.generic_string();
     Config.EnableHotReload = true;
+    Config.InitialUiScreenPath = "engine://ui/pause_menu.ui.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen hot reload test");
     }
-    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", PauseMenu));
-    REQUIRE(Engine.LoadUiScreen("engine://ui/pause_menu.ui.json"));
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
     CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
     ui::UiWorld& Ui = *Engine.GetUi();
     core::Uuid TitleId{};
@@ -234,4 +242,16 @@ TEST_CASE(
     CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
 
     Engine.Shutdown();
+}
+
+TEST_CASE("A UI screen given at start that does not load stops the start", "[ui][screen]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    // Without graphics there is no UI to show it on, which fails the same way as a missing or broken file.
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-ui-screen-missing");
+    Config.InitialUiScreenPath = "engine://ui/missing.ui.json";
+    runtime::Runtime Engine;
+    const core::Result<void> Started = Engine.Initialize(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Message.find("missing.ui.json") != std::string::npos);
+    CHECK_FALSE(Engine.IsInitialized());
 }

@@ -76,7 +76,7 @@ core::Result<void> RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
     Read.Name = "horror_sample.read_memos";
     Read.Stage = world::SystemStage::PostPhysics;
     Read.After = {"gameplay.interaction"};
-    return Systems.AddInState<ReadMemosWorld>(HorrorState::Playing, std::move(Read), ReadMemos);
+    return Systems.AddInState(HorrorState::Playing, std::move(Read), ReadMemos);
 }
 
 }  // namespace plana::games::horror_sample

@@ -49,6 +49,7 @@ struct LaunchOptions {
     u32 Height = 720;  // --height
 
     std::string SceneFilePath;  // --scene; empty = an empty world
+    std::string UiScreenPath;  // --ui-screen; empty = no screen
     std::string ContentRootDirectory;  // --content-root
     std::string GameContentRootDirectory;  // --game-content-root
     std::string CaptureDirectory;  // --capture-dir
@@ -71,6 +72,7 @@ struct LaunchOptions {
     std::string GoldenPath;  // --golden
     std::string GoldenDiffPath;  // --golden-diff
     std::string MovieDirectory;  // --write-movie
+    std::string ShaderCookDirectory;  // --cook-shaders
     bool PrintInspectJson = false;  // --inspect
 
     // --agent-port (0 = any free port); a development window run serves on any free port without it, so an agent

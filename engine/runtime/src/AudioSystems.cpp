@@ -369,6 +369,9 @@ void SoundPlayer::Release(audio::AudioEngine& Audio) {
     }
     Voices.clear();
     AmbientEmitters.clear();
+    ReverbDecaySec = DryReverbDecaySec;
+    ReverbWetGain = 0.0f;
+    Files.clear();
 }
 
 core::Result<void> AddAudioSystems(

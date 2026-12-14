@@ -289,10 +289,15 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
 
     InputContextBindings& UiContext = Contexts[UiInputContext];
     UiContext.CameraLook = false;
-    UiContext.Actions["ui_confirm"_id] = {{KeyCode::Enter, KeyCode::Space, KeyCode::MouseLeft, KeyCode::GamepadSouth}};
-    UiContext.Actions["ui_cancel"_id] = {
+    // The mouse is the UI pointer (ui::UiInput), not a confirm key.
+    UiContext.Actions[UiConfirmAction] = {{KeyCode::Enter, KeyCode::Space, KeyCode::GamepadSouth}};
+    UiContext.Actions[UiCancelAction] = {
         {KeyCode::Backspace, KeyCode::Escape, KeyCode::GamepadEast, KeyCode::GamepadStart}
     };
+    UiContext.Actions[UiUpAction] = {{KeyCode::Up, KeyCode::GamepadDpadUp}};
+    UiContext.Actions[UiDownAction] = {{KeyCode::Down, KeyCode::GamepadDpadDown}};
+    UiContext.Actions[UiLeftAction] = {{KeyCode::Left, KeyCode::GamepadDpadLeft}};
+    UiContext.Actions[UiRightAction] = {{KeyCode::Right, KeyCode::GamepadDpadRight}};
     return Contexts;
 }
 
@@ -342,6 +347,37 @@ bool InputActionMap::IsContextActionDown(
     }
     const auto It = Context->Actions.find(ActionName);
     return It != Context->Actions.end() && AnyKeyDown(Frame, It->second);
+}
+
+bool InputActionMap::WasContextActionPressed(
+    const InputBindingsParams& Bindings,
+    core::StringId ContextName,
+    core::StringId ActionName,
+    const InputFrame& Frame
+) {
+    const InputContextBindings* Context = Bindings.FindContext(ContextName);
+    if (Context == nullptr) {
+        return false;
+    }
+    const auto It = Context->Actions.find(ActionName);
+    return It != Context->Actions.end() && AnyKeyPressed(Frame, It->second);
+}
+
+void InputActionMap::ConsumeContextActionPress(
+    const InputBindingsParams& Bindings,
+    core::StringId ContextName,
+    core::StringId ActionName,
+    InputFrame& Frame
+) {
+    const InputContextBindings* Context = Bindings.FindContext(ContextName);
+    if (Context == nullptr) {
+        return;
+    }
+    if (const auto It = Context->Actions.find(ActionName); It != Context->Actions.end()) {
+        for (const KeyCode Key : It->second.Keys) {
+            Frame.ConsumeKeyPress(Key);
+        }
+    }
 }
 
 core::Vec2 InputActionMap::EvaluateContextMoveVector(

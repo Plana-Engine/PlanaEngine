@@ -36,6 +36,10 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "a prefab";
         case AssetPathKind::Scene:
             return "a scene";
+        case AssetPathKind::Behavior:
+            return "a behavior";
+        case AssetPathKind::UiScreen:
+            return "a UI screen";
     }
     return "a content";
 }
@@ -78,6 +82,12 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     }
     if (Kind == AssetPathKind::SoundCue && !Path.ends_with(SoundCueFileSuffix)) {
         return std::format("'{}' is not a sound cue path: sound cues end in {}", Path, SoundCueFileSuffix);
+    }
+    if (Kind == AssetPathKind::Behavior && !Path.ends_with(BehaviorFileSuffix)) {
+        return std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix);
+    }
+    if (Kind == AssetPathKind::UiScreen && !Path.ends_with(UiScreenFileSuffix)) {
+        return std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix);
     }
     return {};
 }

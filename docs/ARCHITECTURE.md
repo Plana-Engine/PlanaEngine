@@ -123,7 +123,7 @@ flowchart TD
 | `plana::core` | `engine/core` | *(none)* | Jobs, `WorldPosition64`, `Uuid`, reflection, `Result`, `AssetPath` |
 | `plana::platform` | `engine/platform` | `core` | Input, VFS, file watching, optional SDL3 |
 | `plana::asset` | `engine/asset` | `core`, `platform` | CPU-only async asset loading (no `rhi`) |
-| `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang |
+| `plana::rhi` | `engine/rhi` | `core`, `platform` | Thin Vulkan 1.3 + VMA + Slang (Slang: development builds only) |
 | `plana::render` | `engine/render` | `core`, `platform`, `asset`, `rhi` | RenderGraph, bindless PBR/Toon; draws a `RenderScene` and reads no world component |
 | `plana::world` | `engine/world` | `core`, `platform` | ECS, `SystemScheduler`, scenes, tuning, components that `render`/`audio` see through snapshots |
 | `plana::particles` | `engine/particles` | `core`, `platform`, `world` | `.particle.json` effects (GPU-simulated) |
@@ -132,7 +132,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Humanoid glue between animation and physics (root motion, ragdoll, foot placement) |
-| `plana::ai` | `engine/ai` | `core`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing |
+| `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing, behavior state machines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
@@ -264,15 +264,19 @@ flowchart TD
   게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
+  에이전트는 `world_query`(`"world": "ui"`)로 UI 엔티티와 계산된 박스를, `engine_state ui`로 열린 화면과 포커스를 읽고, 화면은 `world_send_request`(`OpenScreenRequest`)로 열며, 버튼은 사람과 같은 입력 경로인 `sim_step`의 `pointer`·키로 누릅니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
-  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 버튼의 `UiActionRequest`(예정 M16)가 다음 틱에 게임으로 갑니다.
+  게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼의 `UiActionRequest`가 다음 틱에 `gameplay::UiActionMessage`로 게임 시스템에 갑니다(게임은 다루는 액션 이름을 등록하고, 없는 이름을 쓰는 화면은 불러오지 않음).
+  입력은 UI가 틱보다 먼저 보고(`UiWorld::HandleInput`, Focus 단계), 버튼에 쓴 클릭과 내비게이션 키는 게임으로 가지 않습니다.
+  화면은 스택으로 쌓이고(게임이 `gameplay::OpenScreenRequest`/`CloseScreenRequest`를 보내면 틱이 끝날 때 적용), 열린 화면 전체를 씬 하나로 다시 불러와 남는 화면의 엔티티와 포커스가 uuid로 유지됩니다.
+  `"input_mode": "menu"` 화면이 열려 있으면 UI가 입력을 모두 가져가 키보드·게임패드는 맨 위 메뉴만 움직이고, 메뉴가 닫히면 포커스가 아래 화면의 자리로 돌아갑니다.
   화면 문자열은 모두 문자열 표 키라 번역 대상이고, 색·글꼴은 이름 붙은 스타일로만 고릅니다.
   UI는 DevTools와 같은 2D 그리기 목록 `core::UiDrawList`(`core`에 있어 `ui`가 `render`를 링크하지 않음)로 그려, 2D 그리기 경로가 하나입니다.
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
   레벨 삼각형은 `physics`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, Recast/Detour는 PIMPL 뒤에 있습니다.
   메시는 버려도 다시 만들 수 있는 엔진 서비스이고, 에이전트의 길·감지 결과는 `ai`만 쓰는 `*RuntimeComponent`에 있습니다.
-  엔진은 보고 들은 것까지만 정하고, 그걸 보고 무엇을 할지는 게임이 정합니다.
+  엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.
@@ -361,7 +365,8 @@ flowchart TD
   외부 형식(MMD, VRM 0.x, glTF)의 축·단위 변환은 `SourceConventions.h` 한 파일에 있습니다(AGENTS.md 규칙 `source-conventions`).
 - **VFS와 배포 패키징**: 콘텐츠는 논리 경로로만 읽고 씁니다.
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
-  배포 빌드는 `.pak`(예정 M20)을 쓰고 agent·devtools·런타임 셰이더 컴파일러를 뺍니다.
+  마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
+  배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고, 개발 빌드의 `plana --cook-shaders`가 미리 만든 SPIR-V를 `<실행 파일 폴더>/shaders/cooked/`에서 읽습니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
@@ -433,6 +438,8 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 .\build\windows-debug\bin\plana.exe --render --content-root content --scene engine://scenes/lookdev_day.scene.json --frames 8 --width 320 --height 240 --golden tests/golden/lookdev_day_medium_320x240.png --golden-diff scratch/diff.png
 .\build\windows-debug\bin\plana.exe --render --mcp
 .\build\windows-debug\bin\plana.exe --devtools --maximized --scene engine://scenes/default_sandbox.scene.json --agent-port 19777
+# UI 화면 미리보기: 파일을 저장하면 Hot Reload로 바로 바뀜(바인딩이 있는 화면은 그 게임 실행 파일로)
+.\build\windows-debug\bin\plana.exe --window --ui-screen engine://ui/<screen>.ui.json --language en
 ```
 
 인자 없이 실행하면(더블클릭) 최대화한 창을 열고, 인자가 하나라도 있으면 `--window`나 `--devtools`가 없는 한 Headless로 돕니다: 스크립트가 항상 플래그를 명시하게 하려는 것입니다.

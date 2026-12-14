@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "RendererGpuTypes.h"
+#include "ShaderLoader.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/Log.h"
 #include "plana/core/UiDrawList.h"
@@ -1144,48 +1145,33 @@ PipelineRegistry::PipelineRegistry()
     : Shaders(BuildShaderRecipes())
     , Pipelines(BuildPipelineRecipes()) {}
 
-bool PipelineRegistry::CompileShaders(
+bool PipelineRegistry::LoadShaders(
     rhi::Device& Device,
-    rhi::ShaderCompiler& Compiler,
-    const ShaderCompileEnvironment& Environment,
+    ShaderLoader& Loader,
     RendererShaders& OutShaders,
     std::string* OutDiagnostics
 ) const {
-    bool AllCompiled = true;
+    bool AllLoaded = true;
     for (const ShaderRecipe& Recipe : Shaders) {
         if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
             OutShaders.*Recipe.Slot = {};
             continue;
         }
-        const auto Blob = Compiler.Compile(
-            rhi::ShaderCompileRequest{
-                .ModuleName = std::string(Recipe.ModuleName),
-                .SourcePath = (Environment.ShaderDirectory / Recipe.FileName).string(),
-                .EntryPoint = std::string(Recipe.EntryPoint),
-                .Stage = Recipe.Stage,
-                .SearchPaths = Environment.SearchPaths,
-            }
-        );
-        if (!Blob.Success) {
-            PLANA_LOG_ERROR(
-                Render,
-                "Shader compile failed ({}:{}): {}",
-                Recipe.FileName,
-                Recipe.EntryPoint,
-                Blob.Diagnostics
-            );
+        std::string Diagnostics;
+        const std::vector<u32> Spirv = Loader.Load(Recipe, Diagnostics);
+        if (Spirv.empty()) {
+            PLANA_LOG_ERROR(Render, "Shader load failed ({}:{}): {}", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
             if (OutDiagnostics != nullptr) {
-                *OutDiagnostics += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Blob.Diagnostics);
+                *OutDiagnostics += std::format("{}:{}: {}\n", Recipe.FileName, Recipe.EntryPoint, Diagnostics);
             }
             OutShaders.*Recipe.Slot = {};
-            AllCompiled = false;
+            AllLoaded = false;
             continue;
         }
-        OutShaders.*Recipe.Slot =
-            Device.CreateShader(Blob.SpirvWords, Recipe.Stage, Blob.Reflection.SpirvEntryPoint, Recipe.DebugName);
-        AllCompiled = AllCompiled && (OutShaders.*Recipe.Slot).IsValid();
+        OutShaders.*Recipe.Slot = Device.CreateShader(Spirv, Recipe.Stage, Recipe.EntryPoint, Recipe.DebugName);
+        AllLoaded = AllLoaded && (OutShaders.*Recipe.Slot).IsValid();
     }
-    return AllCompiled;
+    return AllLoaded;
 }
 
 bool PipelineRegistry::CreatePipelines(

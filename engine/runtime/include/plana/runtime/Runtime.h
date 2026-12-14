@@ -150,6 +150,9 @@ struct RuntimeConfig {
     std::string GameContentRootDirectory;
     std::string AssetManifestPath = "cooked/asset_manifest.json";
     std::string InitialScenePath;
+    // A UI screen (.ui.json) to show from the start (LoadUiScreen), such as a designer previewing it; a screen that
+    // does not load fails Initialize.
+    std::string InitialUiScreenPath;
     // Writable 'captures' VFS mount for screenshots; empty picks '<repo>/scratch/captures'
     // (VfsConfig::CaptureDirectory).
     std::string CaptureDirectory;
@@ -422,6 +425,8 @@ public:
     [[nodiscard]] const render::Renderer* GetRenderer() const noexcept;
     // The game UI's world, drawn on every rendered frame; nullptr without graphics (headless servers have no UI).
     [[nodiscard]] ui::UiWorld* GetUi() noexcept;
+    // The UI world's entities and resources (world_query "world": "ui"); nullptr without UI.
+    [[nodiscard]] const world::World* GetUiWorld() const noexcept;
     // Loads a screen file (.ui.json under engine:// or game://) into the game UI and, with hot reload on, reloads it
     // in place when the file changes (a failed reload keeps the screen).
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
@@ -489,6 +494,9 @@ private:
     void RollBackInitialize(const InitializationRollback& Rollback);
     // Registers the built-in engine systems, then the game module's systems, and builds the schedule.
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    // The UI takes the frame's input before the ticks (UiWorld::HandleInput): what it used no longer reaches gameplay,
+    // and each pressed Button's action goes to the game World as a gameplay::UiActionRequest.
+    void HandleUiInput(platform::InputFrame& Input);
     // One UI frame (UiWorld::Update) on the UI clock, its draw list handed to the renderer's game layer.
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
@@ -550,6 +558,10 @@ private:
     void DropUntakenRequests(u64 Tick);
     // Loads the scene a SceneLoadRequest of the tick that just ended asked for, then sends its NextState.
     void ApplyPendingSceneLoad();
+    // Opens and closes the UI screens the tick asked for (OpenScreenRequest, CloseScreenRequest), closes first.
+    void ApplyPendingUiScreens();
+    // Reads a screen file for the UI and watches it for hot reload.
+    [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     // The world::FrameTime resource and what gameplay.drawn_camera reads of the runtime (gameplay::DrawnCameraInput).
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);
     void UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha);

@@ -91,6 +91,13 @@ struct InputMoveBinding {
 inline constexpr core::StringId DefaultInputContext = "Default"_id;
 inline constexpr core::StringId FreeCameraInputContext = "FreeCamera"_id;
 inline constexpr core::StringId UiInputContext = "Ui"_id;
+// The "Ui" context's actions: UI navigation and confirm and cancel (the runtime gives them to ui::UiInput).
+inline constexpr core::StringId UiUpAction = "ui_up"_id;
+inline constexpr core::StringId UiDownAction = "ui_down"_id;
+inline constexpr core::StringId UiLeftAction = "ui_left"_id;
+inline constexpr core::StringId UiRightAction = "ui_right"_id;
+inline constexpr core::StringId UiConfirmAction = "ui_confirm"_id;
+inline constexpr core::StringId UiCancelAction = "ui_cancel"_id;
 
 // A value per action, axis or context name.
 template <typename ValueType>
@@ -188,6 +195,21 @@ public:
         core::StringId ContextName,
         core::StringId ActionName,
         const InputFrame& Frame
+    );
+    // True when a key of the context's action went down this frame.
+    [[nodiscard]] static bool WasContextActionPressed(
+        const InputBindingsParams& Bindings,
+        core::StringId ContextName,
+        core::StringId ActionName,
+        const InputFrame& Frame
+    );
+    // Drops this frame's presses of the keys the context's action is bound to (InputFrame::ConsumeKeyPress): input
+    // the UI used does not also reach gameplay.
+    static void ConsumeContextActionPress(
+        const InputBindingsParams& Bindings,
+        core::StringId ContextName,
+        core::StringId ActionName,
+        InputFrame& Frame
     );
     [[nodiscard]] static core::Vec2 EvaluateContextMoveVector(
         const InputBindingsParams& Bindings,

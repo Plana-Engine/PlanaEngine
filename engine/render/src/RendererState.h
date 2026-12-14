@@ -21,12 +21,12 @@
 
 #include "RendererGpuTypes.h"
 #include "RendererPipelines.h"
+#include "ShaderLoader.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
-#include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
 #include "plana/render/LocalShadowAtlas.h"
@@ -38,7 +38,6 @@
 #include "plana/render/ShaderInterop.h"
 #include "plana/render/ToneMapLut.h"
 #include "plana/render/TransparentOrder.h"
-#include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
 
@@ -257,37 +256,6 @@ inline void ComputeCascadedShadowMatrices(
     }
 }
 
-inline std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirectory) {
-    std::error_code Ec;
-    if (!ConfiguredDirectory.empty()) {
-        const std::filesystem::path Direct(ConfiguredDirectory);
-        if (std::filesystem::exists(Direct / "PbrLit.slang", Ec)) {
-            return Direct;
-        }
-    }
-
-    const std::filesystem::path ExecutableDirectory(platform::VirtualFileSystem::GetExecutableDirectory());
-    const std::filesystem::path Cwd = std::filesystem::current_path(Ec);
-    const std::array<std::filesystem::path, 5> Candidates = {
-#if defined(PLANA_SHADER_SOURCE_DIR)
-        std::filesystem::path(PLANA_SHADER_SOURCE_DIR),
-#else
-        Cwd / "engine" / "render" / "shaders",
-#endif
-        Cwd / "engine" / "render" / "shaders",
-        ExecutableDirectory / "shaders",
-        Cwd / "shaders",
-        Cwd.parent_path() / "shaders",
-    };
-
-    for (const auto& Directory : Candidates) {
-        if (!Directory.empty() && std::filesystem::exists(Directory / "PbrCommon.slang", Ec)) {
-            return Directory;
-        }
-    }
-    return {};
-}
-
 // CPU-written storage buffer per frame-ring slot, registered as a Bindless StorageBuffer. Grows (with WaitIdle)
 // when a frame needs more bytes.
 template <u32 SlotCount>
@@ -378,10 +346,9 @@ struct Renderer::ImplState {
     RendererConfig Config{};
     asset::AssetManager* Assets = nullptr;
     rhi::Device RhiDevice;
-    rhi::ShaderCompiler Compiler;
+    ShaderLoader ShaderFiles;
     // Shader + pipeline recipes (RendererPipelines.h) and what they produced.
     PipelineRegistry PipelineRecipes;
-    ShaderCompileEnvironment ShaderEnvironment;
     RendererShaders Shaders;
     RendererPipelines Pipelines;
     // Shader Hot Reload bookkeeping (Inspect()["shader_hot_reload"]).
@@ -1270,7 +1237,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateFrameRingBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
-    [[nodiscard]] bool CompileShadersAndPipelines(const std::string& ShaderSearchDirectory);
+    [[nodiscard]] bool LoadShadersAndPipelines();
 
     // Renderer::RenderFrame steps (RendererFrame.cpp).
     void ResizeSwapchainTargetsIfNeeded();

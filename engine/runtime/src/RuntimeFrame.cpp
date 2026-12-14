@@ -203,6 +203,7 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
     // What the frame's hooks (tools, tests) queued is in before the ticks.
     Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
+    HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
     Stages.Lap(world::SystemStage::Input);
     return Context;
@@ -393,6 +394,7 @@ std::optional<f64> Runtime::RunFixedTick(
     }
     DropUntakenRequests(Context.SimTick);
     ApplyPendingSceneLoad();
+    ApplyPendingUiScreens();
 
     Context.Input.ClearKeyTransitions();
     ++Self->Stats.SimTicksExecuted;

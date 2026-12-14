@@ -8,6 +8,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
 #include "plana/world/TimelineComponent.h"
@@ -17,7 +18,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 15> EngineStateNames = {
+constexpr std::array<std::string_view, 16> EngineStateNames = {
     "world",
     "render",
     "rhi",
@@ -33,6 +34,7 @@ constexpr std::array<std::string_view, 15> EngineStateNames = {
     "game",
     "audio",
     "systems",
+    "ui",
 };
 
 }  // namespace
@@ -83,6 +85,9 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
         if (const auto* States = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
             OutResult["game_state"] = std::string(States->Current.GetText());
         }
+    } else if (Name == "ui") {
+        OutResult = Self->Ui != nullptr ? Self->Ui->Inspect()
+                                        : core::Json{{"subsystem", "plana::ui::UiWorld"}, {"initialized", false}};
     } else if (Name == "audio") {
         OutResult = Self->Audio.Inspect();
         if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {

@@ -11,10 +11,20 @@
 - **Modern Explicit Graphics**: Windows 우선 · Vulkan 1.3 단일 백엔드(`plana::rhi`) · Slang 셰이더 · GPU-Driven Bindless PBR
 - **Tooling**: 경량 런타임 DevTools(`plana::devtools`)
 
-## Quick Start (Configure → Build → Test)
+## 요구사항
 
-- **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
-  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 오픈
+- Windows x64 (Linux는 Headless만 검증)
+- Vulkan 1.3 GPU (레이 트레이싱 GPU면 프로브 GI, 아니면 IBL만)
+- Visual Studio C++ x64 도구(C++23), CMake 3.25+, Ninja, vcpkg
+- Python 3 (스크립트용)
+- Vulkan SDK는 필요 없음 (vcpkg가 받음)
+
+## 설치와 실행
+
+1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
+2. `run_plana.bat` 실행 → `[1] 씬 열기` (처음엔 자동 빌드, vcpkg 의존성 받느라 오래 걸림)
+
+명령줄 빌드는 [AGENTS.md](AGENTS.md#1-quick-commands-configure--build--test)에 있습니다.
 
 ### 단축키
 

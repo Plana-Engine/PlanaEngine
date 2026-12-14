@@ -317,6 +317,45 @@ struct ZIndexComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// What the pointer does to a Button (Bevy `Interaction`).
+enum class UiInteraction : u8 {
+    None,
+    // The pointer is over it.
+    Hovered,
+    // The pointer went down on it and is still down.
+    Pressed,
+};
+
+// A Node players press (Bevy `Button`): a pointer click (down and up on it), or confirm while it has the input focus
+// (InputFocus). Pressing it asks for its UiAction. Style is a button style (UiStyles::ButtonStyles): each state's panel
+// style on this Node's Panel and text style on its Text children, so the button owns those two style names. A
+// disabled button takes the pointer but never the focus and asks for nothing.
+struct ButtonComponent {
+    core::StringId Style;
+    bool Disabled = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// Where the pointer is on a Button. Runtime only: ui.focus writes it.
+struct InteractionRuntimeComponent {
+    using RuntimeOf = ButtonComponent;
+    using WriteKey = UiWriteKey;
+
+    UiInteraction Value = UiInteraction::None;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// The game action a Button asks for when pressed: the game gets it as a gameplay::UiActionMessage on its next tick.
+// The game registers the names it handles (GameComponentRegistrar::RegisterUiAction); a screen naming another does
+// not load.
+struct UiActionComponent {
+    core::StringId Name;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 // The named values a Text's string takes ("{ammo} / {max}"), by name. In files and patches it is an object of
 // strings, numbers or booleans: {"ammo": 12, "max": 30}. Numbers and names only: what players read comes from the
 // string table (Text.Key).
@@ -434,7 +473,9 @@ struct UiBindComponent {
 };
 
 // A list as long as a game array: one copy of Template (a .ui.json file with one root entity) for each item of From,
-// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name").
+// made as this Node's children in item order. Bindings inside the template read the item ("item", "item.name"). A
+// template file may hold a "preview_item" (one item, as the game's array holds it) that the template shows when it is
+// loaded as a screen of its own, so a designer previews it (plana.exe --ui-screen); lists never read it.
 struct UiListComponent {
     UiBindSource From;
     std::string Template;

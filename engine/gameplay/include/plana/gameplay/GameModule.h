@@ -21,6 +21,7 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputFrame.h"
@@ -147,10 +148,11 @@ struct EventSystemPlacement {
 // replaced from game code. A body runs only on ticks that advance time, with the World of that tick:
 //   using GoalWorld = GameWorld<world::Reads<CourseGoalComponent>, world::Writes<CourseRunnerComponent>>;
 //   void RecordFinishedRunners(GoalWorld& World);
-//   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
+//   return Systems.Add({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
 //       RecordFinishedRunners);
-// A body is a function pointer, so a capturing lambda does not compile: a system keeps no state of its own or of the
-// module, and what a later tick reads back lives in a component or a game resource.
+// The view type comes from the body's parameter, so it is not written at the call. A body is a function pointer, so a
+// capturing lambda does not compile: a system keeps no state of its own or of the module, and what a later tick reads
+// back lives in a component or a game resource.
 // A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
 // the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
 // AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other
@@ -344,6 +346,13 @@ public:
     template <world::TuningResource TuningType>
     void RegisterTuning() {
         Target.RegisterGameTuning<TuningType>();
+    }
+    // A UI action the game handles (plana/gameplay/UiAction.h), such as "memo.close": a UI button asks for it with
+    // UiAction and a game system reads it as a UiActionMessage. A screen naming an action the game did not register
+    // does not load.
+    void RegisterUiAction(std::string_view Name) {
+        const core::Result<void> Added = AddUiActionName(Target, Name);
+        PLANA_VERIFY(Added.has_value(), "RegisterUiAction: {}", Added.has_value() ? "" : Added.error().Message);
     }
     // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
     // The game is paused while it is in one of PausedStates (an Esc menu). A game has one state enum; registering a

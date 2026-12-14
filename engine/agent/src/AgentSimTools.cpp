@@ -54,6 +54,13 @@ core::Result<core::Json> AgentDispatcher::HandleSimStep(const core::Json& Params
                 }
                 Frame.LookDelta = *Parsed;
             }
+            if (InObject.Contains("pointer") && !InObject["pointer"].IsNull()) {
+                core::Result<core::Vec2> Parsed = core::FieldCodec<core::Vec2>::FromJson(InObject["pointer"]);
+                if (!Parsed) {
+                    return core::Fail(std::move(Parsed).error().WithContext("inputs.pointer"));
+                }
+                Frame.PointerPosition = *Parsed;
+            }
             AgentParamsReader InputReader(InObject);
             Frame.LeftTrigger = InputReader.ReadF32("left_trigger", 0.0f);
             Frame.RightTrigger = InputReader.ReadF32("right_trigger", 0.0f);

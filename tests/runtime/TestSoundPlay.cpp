@@ -294,3 +294,46 @@ TEST_CASE(
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     Engine.Shutdown();
 }
+
+TEST_CASE(
+    "A scene change stops the sounds of the old scene and its room reverb; a failed load keeps them",
+    "[runtime][audio]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    // The camera in a hall, a looping fridge hum and a two-second hum just started.
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera);
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    const world::EntityId Hall = World.Spawn("Hall");
+    World.AddOrReplace<world::TransformComponent>(Hall);
+    World.AddOrReplace<world::ReverbZoneComponent>(Hall) =
+        world::ReverbZoneComponent{.HalfExtentsM = {10.0f, 3.0f, 10.0f}, .DecaySec = 2.5f, .WetDb = -6.0f};
+    const world::EntityId Fridge = World.Spawn("Fridge");
+    World.AddOrReplace<world::TransformComponent>(Fridge);
+    World.AddOrReplace<world::AmbientSoundComponent>(Fridge).Cue = core::SoundCuePath(Hum);
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Camera)});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 2u);
+    const auto Reverb = [&Engine] {
+        return Engine.GetAudioEngine().Inspect()["effects_reverb"];
+    };
+    REQUIRE(Reverb()["wet_gain"].AsF32().value_or(0.0f) == Catch::Approx(0.501187f));
+
+    // A scene that cannot be read leaves the world, and what it sounds like, as it was.
+    REQUIRE_FALSE(Engine.LoadScene("engine://scenes/missing.scene.json"));
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 2u);
+
+    // The new, empty scene is silent and dry at once: no tail of the old hall fading out.
+    Engine.ClearWorldScene("next");
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
+    CHECK(Reverb()["wet_gain"].AsF32() == 0.0f);
+    CHECK(Reverb()["decay_sec"].AsF32() == 1.0f);
+    Engine.Shutdown();
+}

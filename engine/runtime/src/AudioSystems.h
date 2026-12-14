@@ -55,7 +55,8 @@ public:
     explicit SoundPlayer(const platform::VirtualFileSystem& InVfs) noexcept
         : Vfs(InVfs) {}
 
-    // Stops and closes every playing sound (scene change, shutdown).
+    // Stops and closes every playing sound, forgets the ambient emitters and the room reverb, and drops the sound files
+    // read so far, so a file changed or added since is read again (scene change, shutdown).
     void Release(audio::AudioEngine& Audio);
 
     [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
@@ -86,9 +87,12 @@ public:
     }
 
 private:
+    // The reverb before the camera is in any zone (heard dry: the wet gain is 0).
+    static constexpr f32 DryReverbDecaySec = 1.0f;
+
     audio::SoundCueLibrary Cues;
     u32 DrawCount = 0;
-    f32 ReverbDecaySec = 1.0f;
+    f32 ReverbDecaySec = DryReverbDecaySec;
     f32 ReverbWetGain = 0.0f;
     std::map<world::EntityId, AmbientEmitter> AmbientEmitters;
     std::vector<SoundVoice> Voices;

@@ -28,8 +28,8 @@ struct VfsConfig {
     bool AllowPhysicalPathFallback = true;
 };
 
-// Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD and
-// preparing for transparent .pak archive mounting in PLANA_SHIPPING builds. Content file paths always name
+// Instance-owned Virtual FileSystem isolating logical content/shader/cooked paths from CWD; a mount is a folder or a
+// .pak (MountPak), read through the same logical paths. Content file paths always name
 // their root: 'engine://' is the root content/ folder and 'game://' the active game project's
 // games/<name>/content/ folder. A relative path without a prefix never reaches a content root: a read takes it
 // as a working-directory path when AllowPhysicalPathFallback is on (and logs once when nothing is there), a write
@@ -58,6 +58,12 @@ public:
         bool Writable = false
     );
 
+    // Mounts every file of a .pak (platform::WritePakFile) under the alias its paths name ('engine://x' reads from the
+    // .pak's 'engine' files), read-only; mounts of the same alias are searched highest Priority first. Initialize
+    // mounts each '<executable dir>/*.pak' at priority 55. False (logged) when the .pak cannot be read.
+    [[nodiscard]] bool MountPak(std::string_view PakFilePath, i32 Priority = 0);
+
+    // The loose file a path names; empty for a file inside a .pak, which has no path of its own (read it with Read*).
     [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
 
@@ -102,7 +108,6 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    [[nodiscard]] std::string ResolveReadPathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
     [[nodiscard]] std::string ResolveWritePathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
 
     struct ImplState;

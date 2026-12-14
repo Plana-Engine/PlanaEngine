@@ -97,7 +97,8 @@ struct ShaderCompilerConfig {
     std::filesystem::path CacheDirectory;
 };
 
-// Slang -> SPIR-V shader compiler & reflection extractor.
+// Slang -> SPIR-V shader compiler & reflection extractor. Development builds only: PLANA_SHIPPING builds read the
+// SPIR-V render::CookShaders wrote and do not build or link this compiler.
 // Slang SDK headers are strictly isolated inside ShaderCompiler.cpp.
 class ShaderCompiler {
 public:

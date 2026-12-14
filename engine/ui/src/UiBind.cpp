@@ -124,17 +124,24 @@ std::string_view TargetComponent(UiBindTarget Target) {
 // --- ui.bind ---
 
 using BindWorld = world::SystemWorld<
-    world::Reads<UiBindComponent, world::ChildOfComponent, UiListComponent, UiListRuntimeComponent, UiGameWorld>,
+    world::Reads<
+        UiBindComponent,
+        world::ChildOfComponent,
+        UiListComponent,
+        UiListRuntimeComponent,
+        UiGameWorld,
+        UiPreviewItem>,
     world::Writes<TextComponent, PanelComponent, ImageNodeComponent, world::VisibilityComponent>>;
 
-// The list item Entity was made for (itself or an ancestor is an item of a UiList), or nullopt.
+// The list item Entity was made for (itself or an ancestor is an item of a UiList); outside every list, the preview
+// item of a template shown alone, else nullopt.
 std::optional<core::Json> ReadItemValue(BindWorld& World, const world::World& Game, world::EntityId Entity) {
     world::EntityId Current = Entity;
     for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Current.IsValid(); ++Depth) {
         const auto* Parent = World.TryGet<world::ChildOfComponent>(Current);
         const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
         if (!ParentEntity.IsValid()) {
-            return std::nullopt;
+            return World.GetResource<UiPreviewItem>().Value;
         }
         const auto* Items = World.TryGet<UiListRuntimeComponent>(ParentEntity);
         const auto* List = World.TryGet<UiListComponent>(ParentEntity);

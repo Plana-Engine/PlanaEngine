@@ -139,7 +139,9 @@ flowchart TB
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 쓰는 `ai::NoiseMessage`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.
-- **행동**: 선언적 상태 머신/행동 트리(`.behavior.json`).
+- **행동**: 선언적 상태 머신.
+  들어감: `.behavior.json` 상태 머신(시작 상태와 전이: 보임·놓침·들림·도착·도달 불가·상태 시간·게임 이벤트), 프리팹의 `ai::BehaviorComponent`가 파일을 가리키고 `ai.run_behaviors`가 `BehaviorRuntimeComponent`의 상태를 옮김.
+  행동 트리는 상태 머신으로 모자란 NPC가 생길 때 더합니다.
   엔진은 장르 중립 실행기와 감지까지, 추적자의 상태·수치와 숨는 곳 규칙은 게임에 둡니다.
 - **조종 관계**: AI 컨트롤러도 플레이어와 같은 컨트롤러 → 조종 대상(`world::EntityRef`) 관계를 써서, 입력 라우팅·카메라·승하차가 같은 원본을 읽습니다.
 - **ECS 규모 벤치마크 (`plana::world`)**: 엔티티 수가 처음 커지는 때라 1천·1만·10만 엔티티 기준선을 잡고, 변경 감지가 필요한지 이 수치로 정합니다([BEVY_ECS_COMPARISON.md](research/BEVY_ECS_COMPARISON.md) 2.4).
@@ -163,8 +165,8 @@ flowchart TB
   - 이름은 Bevy UI를 따르고, 다른 점은 별도 UI 월드, 스타일 이름으로만 고르는 모양, `UiBind`/`UiList`, 옵저버 대신 요청입니다.
   - 모양은 `ui/styles.json`의 이름 붙은 스타일로만 고르고(`game://`가 `engine://`를 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
   - 화면 문자열은 모두 문자열 표 키이고, 게임은 `plana_project.json`에 지원 언어와 기본 언어를 반드시 적습니다.
-- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`).
-- **남은 순서**: `Button`/`Interaction`/`InputFocus`/`UiAction` → 화면 스택(`OpenScreen`/`CloseScreen`, 화면마다 입력 모드와 포커스 복원) → 에이전트 `ui.*` 명령 → 샘플 화면(상호작용 안내, 메모, 인벤토리, 메뉴, First Person Sample 조준점).
+- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`).
+- **남은 순서**: 샘플 화면(상호작용 안내, 메모, 인벤토리, 메뉴, First Person Sample 조준점).
   텍스트 입력·IME·긴 목록·도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
 - **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 월드 고정 UI, UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 타임라인이 움직이는 UI.
   전투 HUD는 M24입니다.
@@ -226,8 +228,8 @@ flowchart TB
 
 - **들어간 것**: 옵션 표 하나(`plana::launch`)와 게임 진입점 분리; `PLANA_SHIPPING` 구성은 `agent`·`devtools`·`cli_lib`·테스트를 만들지 않고, CI가 샘플 게임을 이 구성으로 빌드합니다.
   공포 샘플은 첫 뼈대부터 이 CI 빌드에 넣습니다.
-- **VFS `.pak`**: 개발 폴더와 같은 논리 경로, 청크 단위 읽기(M26 대비).
-- **오프라인 셰이더 쿠킹**: Shipping 빌드는 런타임 컴파일러 없이 쿠킹된 `.spv`만 읽고, Validation Layers도 뺍니다.
+- **VFS `.pak` (들어감)**: 개발 폴더와 같은 논리 경로로 읽는 묶음 파일(`platform::WritePakFile`, `VirtualFileSystem::MountPak`)이고, 압축 없이 저장해 범위 읽기가 `.pak` 안의 한 번의 탐색입니다(M26 청크 스트리밍 대비).
+- **오프라인 셰이더 쿠킹 (들어감)**: Shipping 빌드는 Slang을 링크하지 않고 `plana --cook-shaders`가 만든 `.spv`만 읽으며, Validation Layers도 켜지 않습니다.
 - **텍스처 블록 압축**: 색 `BC7`, 노멀 `BC5`, HDR `BC6H`.
 - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + DLL + 라이선스 고지를 묶고, 로컬 전용 경로(`content/local/`)는 거부합니다.
 - **플레이어 그래픽 설정**: 품질 단계(M18)를 여기서 정합니다.
