@@ -1,11 +1,22 @@
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
 #include <optional>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "TestUiFiles.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
+#include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/UiAction.h"
+#include "plana/platform/InputFrame.h"
+#include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/World.h"
@@ -94,6 +105,58 @@ struct MenuWorld {
     }
 };
 
+// A game that counts the menu actions it hears.
+struct MenuLogResource {
+    static constexpr std::string_view ResourceName = "MenuLog";
+    u32 Resumed = 0;
+    u32 Quit = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<MenuLogResource>("MenuLog", "Test game resource: menu actions heard.")
+                .Field("Resumed", &MenuLogResource::Resumed)
+                .Field("Quit", &MenuLogResource::Quit)
+                .Build();
+        return Descriptor;
+    }
+};
+
+using MenuGameWorld = gameplay::GameWorld<world::Reads<gameplay::UiActionMessage>, world::Writes<MenuLogResource>>;
+
+void HearMenu(MenuGameWorld& World) {
+    for (const gameplay::UiActionMessage& Message : World.ReadMessages<gameplay::UiActionMessage>()) {
+        MenuLogResource& Log = World.GetResource<MenuLogResource>();
+        Log.Resumed += Message.Action == "menu.resume"_id ? 1u : 0u;
+        Log.Quit += Message.Action == "menu.quit"_id ? 1u : 0u;
+    }
+}
+
+class MenuGameModule final : public gameplay::IGameModule {
+public:
+    [[nodiscard]] std::string_view GetName() const noexcept override {
+        return "menu_game";
+    }
+
+    void OnRegisterComponents(gameplay::GameComponentRegistrar& Components) override {
+        Components.RegisterGameResource<MenuLogResource>();
+        Components.RegisterUiAction("menu.resume");
+        Components.RegisterUiAction("menu.quit");
+    }
+
+    core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
+        return Systems.Add({.Name = "menu_game.hear", .Stage = world::SystemStage::PrePhysics}, HearMenu);
+    }
+};
+
+// One frame of input that presses and lets go of Key, with the pointer at PointerPixels.
+platform::InputFrame Tap(platform::KeyCode Key, core::Vec2 PointerPixels = {0.0f, 0.0f}) {
+    platform::InputFrame Frame{};
+    Frame.PointerPosition = PointerPixels;
+    Frame.RecordKeyEvent(Key, true);
+    Frame.RecordKeyEvent(Key, false);
+    return Frame;
+}
+
 constexpr core::Vec2 OnResume{300.0f, 150.0f};
 constexpr core::Vec2 OnQuit{300.0f, 350.0f};
 constexpr core::Vec2 OnLocked{300.0f, 550.0f};
@@ -139,6 +202,11 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Release.PointerUsed);
     CHECK(Release.Actions == std::vector<core::StringId>{"menu.resume"_id});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
+
+    // A quick tap, down and up within one frame, is a click too.
+    const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
+    CHECK(Tap.PointerUsed);
+    CHECK(Tap.Actions == std::vector<core::StringId>{"menu.quit"_id});
 
     // Pressed on one button and let go over another: no click.
     CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
@@ -207,4 +275,54 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
     (void)Test.Pointer(OnResume, false, false, false);
     Test.Update();
     CHECK(Test.Ui.GetWorld().TryGet<ui::TextComponent>(Label)->Style == "title"_id);
+}
+
+TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana-ui-button");
+    std::error_code Ignored;
+    std::filesystem::create_directories(Content.Path / "ui", Ignored);
+    REQUIRE(
+        std::filesystem::copy_file(
+            test::GetContentDirectory() / "ui" / "styles.json",
+            Content.Path / "ui" / "styles.json",
+            Ignored
+        )
+    );
+
+    MenuGameModule Module;
+    // 1920 x 1080 shows the menu at its reference size, so its pixels are the file's.
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button", "", 1920, 1080);
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button runtime test");
+    }
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
+    REQUIRE(Engine.LoadUiScreen("engine://ui/menu.ui.json"));
+    REQUIRE(Engine.StepFrame());
+    const auto Log = [&Engine]() -> const MenuLogResource& {
+        return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
+    };
+
+    // A click on a button: the game hears its action once.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK(Log().Resumed == 1u);
+
+    // Keyboard: the first arrow focuses the top button, the next moves down, and Enter presses it.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Enter));
+    REQUIRE(Engine.StepFrames(4) == 4);
+    CHECK(Log().Quit == 1u);
+    CHECK(Log().Resumed == 1u);
+
+    // A click on no button is the game's: no action.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnNothing));
+    REQUIRE(Engine.StepFrames(2) == 2);
+    CHECK(Log().Resumed == 1u);
+    CHECK(Log().Quit == 1u);
+    Engine.Shutdown();
 }

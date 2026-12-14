@@ -162,15 +162,16 @@ void FocusSystem(FocusWorld& World) {
         if (Held.IsValid()) {
             Focus.Focused = World.MakeRef(Held);
         }
-    } else if (Held.IsValid() && (Input.PointerReleased || !Input.PointerDown)) {
-        // A click is down and up on the same Button.
+    }
+    // A click is down and up on the same Button, in one frame (a quick tap) or over several.
+    if (Held.IsValid() && (Input.PointerReleased || !Input.PointerDown)) {
         Use.PointerUsed = true;
         if (Input.PointerReleased && Held == Pointed) {
             Activate(World, Held, Use);
         }
         Held = {};
     } else if (Held.IsValid()) {
-        Use.PointerUsed = Use.PointerUsed || Input.PointerDown;
+        Use.PointerUsed = true;
     }
 
     Navigate(World, Input, Focus, Use);

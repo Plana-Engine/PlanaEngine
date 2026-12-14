@@ -44,7 +44,7 @@ core::Result<void> AddUiActionName(world::World& TargetWorld, std::string_view N
             std::format("UI action name '{}' is empty or has spaces (\"memo.close\")", Name)
         );
     }
-    UiActionNames* const Actions = TargetWorld.TryGetResource<UiActionNames>();
+    auto* const Actions = TargetWorld.TryGetResource<UiActionNames>();
     if (Actions == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "the World has no UiActionNames (RegisterUiActionTypes)");
     }

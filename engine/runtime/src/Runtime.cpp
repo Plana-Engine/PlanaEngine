@@ -1089,7 +1089,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         return;
     }
     using platform::KeyCode;
-    const platform::InputBindingsParams& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const auto Pressed = [&](core::StringId Action) {
         return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
     };
