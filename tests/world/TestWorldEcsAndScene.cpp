@@ -675,7 +675,7 @@ TEST_CASE(
         CHECK(VisitedPairs == 2u);
     }
 
-    // 2. Live world_query exposes Inspectable telemetry & readOnly schema metadata, while
+    // 2. Live world_query exposes read-only telemetry & readOnly schema metadata, while
     //    entity_patch and SceneSerializer reject read-only/transient field writes atomically.
     {
         plana::runtime::Runtime Engine;
@@ -723,6 +723,9 @@ TEST_CASE(
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
         CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);
+        CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["x_transient"] == true);
+        CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["x_transient"] == true);
+        CHECK(Schemas["CharacterController"]["properties"]["enabled"]["x_transient"] == false);
 
         // Attempting to patch read-only telemetry via entity_patch must fail transactionally!
         const plana::core::Json BadTelemetryPatch = Dispatcher.ExecuteRequest({
@@ -858,17 +861,9 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
                 FeatureToggles.push_back(Field.CppName);
             }
 
-            // Every reflected component field must be Inspectable (no invisible ghost fields).
-            CHECK(plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Inspectable));
-
-            // Every Serializable scene field must also be LiveTunable for consistent authoring.
-            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable)) {
-                CHECK(plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::LiveTunable));
-            }
-
             // Cross-entity links are one world::EntityRef field (saved as the Uuid), never a name to look up or a
             // separate *_entity_uuid / *_entity_name pair (AGENTS.md rule `ecs-state-placement`).
-            if (plana::core::HasFieldFlag(Field.Flags, plana::core::FieldFlags::Serializable)) {
+            if (Field.PassesFilter(plana::core::FieldFilter::Saved)) {
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_name"));
                 CHECK_FALSE(Field.JsonKey.ends_with("_entity_uuid"));
             }
@@ -886,15 +881,15 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             CHECK(FeatureToggles.size() <= 1u);
         }
 
-        // Verify cloned pool round-trip under Serializable and LiveTunable contexts.
+        // Verify cloned pool round-trip under the Saved and Editable filters.
         plana::world::IComponentPool* ClonedPool = StagingWorld.FindPoolByName(Description->Name);
         REQUIRE(ClonedPool != nullptr);
         REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
 
         plana::core::Json DefaultSerialized;
-        REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
-        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::Serializable));
-        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFlags::LiveTunable));
+        REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Saved));
+        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Saved));
+        CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Editable));
     }
 
     // Full-world ToJson -> FromJson round-trip with every registered component attached. A prefab

@@ -7,7 +7,7 @@ namespace plana::gameplay {
 const core::TypeDescriptor& OpenScreenRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<OpenScreenRequest>("OpenScreenRequest", "Opens a UI screen over the open ones")
-            .Field("Path", &OpenScreenRequest::Path, core::FieldFlags::Default, "The screen file (.ui.json)")
+            .Field("Path", &OpenScreenRequest::Path, core::FieldFlags::None, "The screen file (.ui.json)")
             .Build();
     return Descriptor;
 }
@@ -15,7 +15,7 @@ const core::TypeDescriptor& OpenScreenRequest::DescribeType() {
 const core::TypeDescriptor& CloseScreenRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CloseScreenRequest>("CloseScreenRequest", "Closes an open UI screen")
-            .Field("Path", &CloseScreenRequest::Path, core::FieldFlags::Default, "The screen file (.ui.json)")
+            .Field("Path", &CloseScreenRequest::Path, core::FieldFlags::None, "The screen file (.ui.json)")
             .Build();
     return Descriptor;
 }

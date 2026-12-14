@@ -215,7 +215,7 @@ core::Result<core::Json> AgentDispatcher::HandlePrefabSpawn(const core::Json& Pa
         Spawn.RootUuid.ToString(),
         EntityUuids.Size()
     );
-    core::Json Response = WorldRef.SerializeEntity(Root, core::FieldFlags::Inspectable);
+    core::Json Response = WorldRef.SerializeEntity(Root, core::FieldFilter::All);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;

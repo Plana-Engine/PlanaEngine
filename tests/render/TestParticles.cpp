@@ -510,13 +510,13 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
     // The renderer's live counts are telemetry for Inspect only: the entity (and so the replay state hash, which
-    // hashes Inspectable fields) does not change with what the GPU counted.
-    const core::Json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+    // hashes every field) does not change with what the GPU counted.
+    const core::Json EntityBefore = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
     const u64 Key = Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey;
     const std::vector<particles::ParticleLiveCount> Counts = {{.RenderKey = Key, .LiveParticles = 17u}};
     particles::ParticleSimulation::SetLiveParticleCounts(Instances(SimWorld), Counts);
     Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
-    CHECK(SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable) == EntityBefore);
+    CHECK(SimWorld.SerializeEntity(Entity, core::FieldFilter::All) == EntityBefore);
     CHECK(Instances(SimWorld).GetLiveParticleCount() == 17u);
     CHECK(
         Simulation.Inspect(Instances(SimWorld)).Find("instances")->Element(0)->Find("live_particles")->AsU64() == 17u

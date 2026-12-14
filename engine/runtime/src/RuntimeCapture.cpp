@@ -36,7 +36,7 @@ core::Json Runtime::BuildCaptureMetadata() {
         for (const std::string_view ComponentName : CameraViewComponents) {
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentName);
             core::Json ComponentJson;
-            if (Pool != nullptr && Pool->SerializeEntityJson(Camera, ComponentJson, core::FieldFlags::Serializable)) {
+            if (Pool != nullptr && Pool->SerializeEntityJson(Camera, ComponentJson, core::FieldFilter::Saved)) {
                 Components[std::string{ComponentName}] = std::move(ComponentJson);
             }
         }
@@ -62,7 +62,7 @@ core::Json Runtime::BuildCaptureMetadata() {
     // Every world tuning resource ("render", "animation"), so a capture names the values it was drawn with.
     core::Json Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFlags::LiveTunable);
+        Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFilter::Editable);
     }
     return core::Json{
         {"version", CaptureMetadataVersion},

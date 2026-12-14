@@ -73,7 +73,7 @@ void EditRender(runtime::Runtime& Engine, const std::function<void(render_extrac
     Edit(Copy);
     (void)Engine.PatchTuning(
         render_extract::RenderTuningParams::TuningName,
-        render_extract::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFlags::LiveTunable)
+        render_extract::RenderTuningParams::DescribeType().ToJson(&Copy, core::FieldFilter::Editable)
     );
 }
 
@@ -153,7 +153,7 @@ const world::DebugDrawParams& ShownDebugDraw(const runtime::Runtime& Engine) {
 void SetDebugDraw(runtime::Runtime& Engine, const world::DebugDrawParams& Shown) {
     (void)Engine.PatchTuning(
         world::DebugDrawParams::TuningName,
-        world::DebugDrawParams::DescribeType().ToJson(&Shown, core::FieldFlags::LiveTunable)
+        world::DebugDrawParams::DescribeType().ToJson(&Shown, core::FieldFilter::Editable)
     );
 }
 

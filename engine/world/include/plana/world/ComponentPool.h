@@ -81,17 +81,17 @@ public:
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     ) const = 0;
     [[nodiscard]] virtual core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     ) = 0;
     [[nodiscard]] virtual bool SerializeEntityJson(
         EntityId Entity,
         core::Json& OutJson,
-        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+        core::FieldFilter Filter = core::FieldFilter::Saved
     ) const = 0;
     [[nodiscard]] virtual core::Json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
@@ -212,20 +212,20 @@ public:
     [[nodiscard]] core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     ) const override {
         ComponentType Staged = (TryGet(Entity) != nullptr) ? *TryGet(Entity) : ComponentType{};
-        return Descriptor.PatchFromJson(&Staged, Json, RequiredFlag);
+        return Descriptor.PatchFromJson(&Staged, Json, Filter);
     }
 
     [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFlags RequiredFlag = core::FieldFlags::None
+        core::FieldFilter Filter = core::FieldFilter::All
     ) override {
         ComponentType* Existing = TryGet(Entity);
         ComponentType Patched = Existing != nullptr ? *Existing : ComponentType{};
-        if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, RequiredFlag); !Written) {
+        if (core::Result<void> Written = Descriptor.PatchFromJson(&Patched, Json, Filter); !Written) {
             return Written;
         }
         if (Existing != nullptr) {
@@ -239,13 +239,13 @@ public:
     [[nodiscard]] bool SerializeEntityJson(
         EntityId Entity,
         core::Json& OutJson,
-        core::FieldFlags RequiredFlag = core::FieldFlags::Serializable
+        core::FieldFilter Filter = core::FieldFilter::Saved
     ) const override {
         const ComponentType* Existing = TryGet(Entity);
         if (Existing == nullptr) {
             return false;
         }
-        OutJson = Descriptor.ToJson(Existing, RequiredFlag);
+        OutJson = Descriptor.ToJson(Existing, Filter);
         return true;
     }
 

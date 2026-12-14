@@ -366,7 +366,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
             References.emplace(Staging.GetUuid(Created), TakeSceneReferences(Components));
         }
         if (core::Result<void> Applied =
-                Staging.ApplyEntityComponentsJson(Created, Components, core::FieldFlags::Serializable);
+                Staging.ApplyEntityComponentsJson(Created, Components, core::FieldFilter::Saved);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
@@ -427,7 +427,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
         if (Components.Contains("Prefab")) {
             (void)TakeSceneReferences(Components);
         }
-        (void)TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFlags::Serializable);
+        (void)TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFilter::Saved);
     }
     // The staging world expanded the same instances (same uuids, same references), so this cannot fail.
     (void)ExpandPrefabInstances(TargetWorld, References);
@@ -536,7 +536,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
                 NewInstanceReferences.emplace(Id, TakeSceneReferences(Placement));
             }
             if (core::Result<void> Applied =
-                    TargetWorld.ApplyEntityComponentsJson(Entity, Placement, core::FieldFlags::Serializable);
+                    TargetWorld.ApplyEntityComponentsJson(Entity, Placement, core::FieldFilter::Saved);
                 !Applied) {
                 return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
             }
@@ -579,7 +579,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
             }
             if (!DeltaComponents.IsEmpty()) {
                 if (core::Result<void> Applied =
-                        TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComponents, core::FieldFlags::Serializable);
+                        TargetWorld.ApplyEntityComponentsJson(Entity, DeltaComponents, core::FieldFilter::Saved);
                     !Applied) {
                     return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
                 }

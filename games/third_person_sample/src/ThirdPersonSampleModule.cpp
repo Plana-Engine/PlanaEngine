@@ -124,7 +124,11 @@ const core::TypeDescriptor& FallRespawnPendingComponent::DescribeType() {
             "FallRespawnPending",
             "Third-person sample: a player whose fallen character was despawned gets a new one at a PlayerStart."
         )
-            .Field("Fallen", &FallRespawnPendingComponent::Fallen, core::FieldFlags::Inspectable)
+            .Field(
+                "Fallen",
+                &FallRespawnPendingComponent::Fallen,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
             .Build();
     return Descriptor;
 }
@@ -141,16 +145,27 @@ const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CourseRunnerComponent::DescribeType() {
-    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CourseRunnerComponent>(
             "CourseRunner",
             "Third-person sample course runner: a character that keeps its own course result (finished, when, where)."
         )
             .Field("Enabled", &CourseRunnerComponent::Enabled)
-            .Field("Finished", &CourseRunnerComponent::Finished, TelemetryFlags)
-            .Field("FinishedSimTick", &CourseRunnerComponent::FinishedSimTick, TelemetryFlags)
-            .Field("FinishedGoal", &CourseRunnerComponent::FinishedGoal, TelemetryFlags)
+            .Field(
+                "Finished",
+                &CourseRunnerComponent::Finished,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
+            .Field(
+                "FinishedSimTick",
+                &CourseRunnerComponent::FinishedSimTick,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
+            .Field(
+                "FinishedGoal",
+                &CourseRunnerComponent::FinishedGoal,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly
+            )
             .Build();
     return Descriptor;
 }

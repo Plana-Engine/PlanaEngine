@@ -19,8 +19,9 @@ class World;
 // Authored scene changes (agent entity_spawn / entity_patch, DevTools Inspector edits), recorded at the moment they are
 // made. Saving applies them to the scene file, so a save writes what was asked for and never a value the simulation
 // moved afterwards (AGENTS.md rule `shared-editor-commands`). Each recorded value is copied from the world right
-// after the change, before any tick runs. Only Serializable fields are kept. Changes to entities the running game made
-// (World::IsSpawnedAtRuntime) are not recorded, and recorded links to them are kept unset: no scene file holds them.
+// after the change, before any tick runs. Only saved (non-Transient) fields are kept. Changes to entities the running
+// game made (World::IsSpawnedAtRuntime) are not recorded, and recorded links to them are kept unset: no scene file
+// holds them.
 class SceneEditSet {
 public:
     // What was recorded for one entity.

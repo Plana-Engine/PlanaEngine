@@ -208,7 +208,7 @@ core::Result<core::Json> AgentDispatcher::HandleWorldQuery(const core::Json& Par
 
         if (MatchIndex >= Offset && MatchedEntities.Size() < Limit) {
             if (IncludeComponents) {
-                MatchedEntities.PushBack(WorldRef.SerializeEntity(Entity, core::FieldFlags::Inspectable));
+                MatchedEntities.PushBack(WorldRef.SerializeEntity(Entity, core::FieldFilter::All));
             } else {
                 MatchedEntities.PushBack({
                     {"uuid", WorldRef.GetUuid(Entity).ToString()},
@@ -382,11 +382,9 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
 
     // Phase 1: Validate components and look_at BEFORE creating or mutating any entity.
     if (Params.Contains("components") && !Params["components"].IsNull()) {
-        if (core::Result<void> Valid = WorldRef.ValidateEntityComponentsJson(
-                world::EntityId{},
-                Params["components"],
-                core::FieldFlags::LiveTunable
-            );
+        if (core::Result<void> Valid =
+                WorldRef
+                    .ValidateEntityComponentsJson(world::EntityId{}, Params["components"], core::FieldFilter::Editable);
             !Valid) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
@@ -432,7 +430,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
 
     if (Params.Contains("components") && !Params["components"].IsNull()) {
         if (core::Result<void> Applied =
-                WorldRef.ApplyEntityComponentsJson(Created, Params["components"], core::FieldFlags::LiveTunable);
+                WorldRef.ApplyEntityComponentsJson(Created, Params["components"], core::FieldFilter::Editable);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
@@ -455,7 +453,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntitySpawn(const core::Json& Pa
         WorldRef.GetUuid(Created).ToString(),
         WorldRef.GetAliveEntityCount()
     );
-    return WorldRef.SerializeEntity(Created, core::FieldFlags::Inspectable);
+    return WorldRef.SerializeEntity(Created, core::FieldFilter::All);
 }
 
 core::Result<core::Json> AgentDispatcher::HandleEntityDespawn(const core::Json& Params) {
@@ -506,7 +504,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
     if (ComponentPatch != nullptr) {
         if (core::Result<void> Valid =
-                WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, core::FieldFlags::LiveTunable);
+                WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, core::FieldFilter::Editable);
             !Valid) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
@@ -565,7 +563,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
 
     if (ComponentPatch != nullptr) {
         if (core::Result<void> Applied =
-                WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, core::FieldFlags::LiveTunable);
+                WorldRef.ApplyEntityComponentsJson(Target, *ComponentPatch, core::FieldFilter::Editable);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
@@ -606,7 +604,7 @@ core::Result<core::Json> AgentDispatcher::HandleEntityPatch(const core::Json& Pa
     }
 
     WorldRef.SyncTransforms();
-    core::Json Response = WorldRef.SerializeEntity(Target, core::FieldFlags::Inspectable);
+    core::Json Response = WorldRef.SerializeEntity(Target, core::FieldFilter::All);
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
         // Shown before saving: scene_save writes this edit into the prefab, which every live instance then takes.
         Response["prefab_instance"] = core::Json{

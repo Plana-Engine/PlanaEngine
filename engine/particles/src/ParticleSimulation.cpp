@@ -26,17 +26,17 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             "bursts requested by game code. Particles are visual only and are not entities"
         )
             .Requires<world::TransformComponent>()
-            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::Default, "Effect is emitting")
+            .Field("Enabled", &ParticleEffectComponent::Enabled, core::FieldFlags::None, "Effect is emitting")
             .Field(
                 "EffectPath",
                 &ParticleEffectComponent::EffectPath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Content path of the .particle.json effect file"
             )
             .Field(
                 "Once",
                 &ParticleEffectComponent::Once,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Plays the effect once (a burst, then each emitter's duration) and despawns the entity"
             )
             .Build();
@@ -52,7 +52,7 @@ const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
             .Field(
                 "PlayedSec",
                 &ParticleEffectRuntimeComponent::PlayedSec,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::Transient | core::FieldFlags::ReadOnly,
                 "Seconds the Once effect has played"
             )
             .Build();
@@ -71,7 +71,7 @@ const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
             "ParticleBurstRequest",
             "One burst of every emitter of the ParticleEffect on an entity"
         )
-            .Field("Effect", &ParticleBurstRequest::Effect, core::FieldFlags::Default, "Entity with a ParticleEffect")
+            .Field("Effect", &ParticleBurstRequest::Effect, core::FieldFlags::None, "Entity with a ParticleEffect")
             .Build();
     return Description;
 }

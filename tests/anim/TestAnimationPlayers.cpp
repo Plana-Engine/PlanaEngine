@@ -141,10 +141,8 @@ TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved
     REQUIRE(SpringRun != nullptr);
     CHECK(SpringRun->Simulation.SimInitialized);
     CHECK_FALSE(SpringRun->Simulation.CurrentTails.empty());
-    CHECK(World.SerializeEntity(Heroine, core::FieldFlags::Inspectable)["components"].Contains("SpringBoneRuntime"));
-    CHECK_FALSE(
-        World.SerializeEntity(Heroine, core::FieldFlags::Serializable)["components"].Contains("SpringBoneRuntime")
-    );
+    CHECK(World.SerializeEntity(Heroine, core::FieldFilter::All)["components"].Contains("SpringBoneRuntime"));
+    CHECK_FALSE(World.SerializeEntity(Heroine, core::FieldFilter::Saved)["components"].Contains("SpringBoneRuntime"));
 
     // Dropping the caches keeps the swing (it is on the entity); removing the SpringBone removes it.
     const u32 ResetsBefore = SpringRun->Simulation.ResetCount;

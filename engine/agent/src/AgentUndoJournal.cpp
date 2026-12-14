@@ -74,7 +74,7 @@ struct TurnRecord {
     const world::IComponentPool* Pool = SourceWorld.FindPoolByName(Component);
     core::Json Value;
     if (Pool == nullptr || !Pool->Contains(Entity) ||
-        !Pool->SerializeEntityJson(Entity, Value, core::FieldFlags::LiveTunable)) {
+        !Pool->SerializeEntityJson(Entity, Value, core::FieldFilter::Editable)) {
         return core::Json{};
     }
     return Value;
@@ -220,8 +220,8 @@ void AgentUndoJournal::BeforeEntityDestroyed(const world::World& SourceWorld, wo
     if (Record == nullptr || !Record->Existed || !Record->Destroyed.IsNull()) {
         return;
     }
-    core::Json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFlags::Serializable);
-    const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFlags::LiveTunable);
+    core::Json Whole = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
+    const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Editable);
     core::JsonObjectReader LiveReader(Live, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     core::Json LiveComponents = core::Json::MakeObject();
     LiveReader.ReadRaw("components", LiveComponents);

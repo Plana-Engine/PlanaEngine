@@ -10,12 +10,7 @@ namespace plana::world {
 const core::TypeDescriptor& NameComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NameComponent>("Name", "Human/agent-readable entity name")
-            .Field(
-                "Name",
-                &NameComponent::Name,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
-                "Entity display or lookup name"
-            )
+            .Field("Name", &NameComponent::Name, core::FieldFlags::None, "Entity display or lookup name")
             .Build();
     return Description;
 }
@@ -23,13 +18,12 @@ const core::TypeDescriptor& NameComponent::DescribeType() {
 const core::TypeDescriptor& TagComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TagComponent>("Tag", "Grouping word for people and agents; game systems cannot read it")
-            .Field("Tag", &TagComponent::Tag, core::FieldFlags::Default, "Category such as Environment or Lighting")
+            .Field("Tag", &TagComponent::Tag, core::FieldFlags::None, "Category such as Environment or Lighting")
             .Build();
     return Description;
 }
 
 const core::TypeDescriptor& TransformComponent::DescribeType() {
-    constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TransformComponent>(
             "Transform",
@@ -39,25 +33,25 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
             .Field(
                 "Position",
                 &TransformComponent::Position,
-                ReplicatedDefault,
+                core::FieldFlags::None,
                 "[x, y, z] in meters (float64), in the parent's space when the entity has a ChildOf parent"
             )
             .Field(
                 "Rotation",
                 &TransformComponent::Rotation,
-                ReplicatedDefault,
+                core::FieldFlags::None,
                 "Unit quaternion [w, x, y, z], relative to the ChildOf parent when it has one"
             )
             .Field(
                 "Scale",
                 &TransformComponent::Scale,
-                ReplicatedDefault,
+                core::FieldFlags::None,
                 "Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one"
             )
             .Field(
                 "TeleportSerial",
                 &TransformComponent::TeleportSerial,
-                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                core::FieldFlags::Transient,
                 "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once"
             )
             .Build();
@@ -65,13 +59,12 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ChildOfComponent::DescribeType() {
-    constexpr core::FieldFlags ReplicatedDefault = core::FieldFlags::Default | core::FieldFlags::Replicated;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ChildOfComponent>(
             "ChildOf",
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
-            .Field("Parent", &ChildOfComponent::Parent, ReplicatedDefault, "Parent entity UUID")
+            .Field("Parent", &ChildOfComponent::Parent, core::FieldFlags::None, "Parent entity UUID")
             .Build();
     return Description;
 }
@@ -86,7 +79,7 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
             .Field(
                 "SocketName",
                 &BoneSocketComponent::SocketName,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name"
             )
             .Build();
@@ -94,17 +87,16 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<BoneSocketRuntimeComponent>(
             "BoneSocketRuntime",
             "Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)"
         )
             .MarkRuntimeOnly()
-            .Field("Found", &BoneSocketRuntimeComponent::Found, Telemetry)
-            .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM, Telemetry)
-            .Field("Rotation", &BoneSocketRuntimeComponent::Rotation, Telemetry)
-            .Field("Scale", &BoneSocketRuntimeComponent::Scale, Telemetry)
+            .Field("Found", &BoneSocketRuntimeComponent::Found)
+            .Field("OffsetM", &BoneSocketRuntimeComponent::OffsetM)
+            .Field("Rotation", &BoneSocketRuntimeComponent::Rotation)
+            .Field("Scale", &BoneSocketRuntimeComponent::Scale)
             .Build();
     return Description;
 }
@@ -131,25 +123,25 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
             .Field(
                 "Position",
                 &GlobalTransformComponent::Position,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::None,
                 "World [x, y, z] in meters (float64)"
             )
             .Field(
                 "Rotation",
                 &GlobalTransformComponent::Rotation,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::None,
                 "World unit quaternion [w, x, y, z]"
             )
             .Field(
                 "Scale",
                 &GlobalTransformComponent::Scale,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::None,
                 "World scale [x, y, z] (per-axis product with the parents')"
             )
             .Field(
                 "TeleportSerial",
                 &GlobalTransformComponent::TeleportSerial,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::None,
                 "Sum of the Transform TeleportSerial of the entity and its parents"
             )
             .Build();
@@ -157,19 +149,18 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<GlobalTransformRuntimeComponent>(
             "GlobalTransformRuntime",
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("Position", &GlobalTransformRuntimeComponent::Position, Telemetry)
-            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation, Telemetry)
-            .Field("Scale", &GlobalTransformRuntimeComponent::Scale, Telemetry)
-            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial, Telemetry)
-            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial, Telemetry)
-            .Field("Tick", &GlobalTransformRuntimeComponent::Tick, Telemetry)
+            .Field("Position", &GlobalTransformRuntimeComponent::Position)
+            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation)
+            .Field("Scale", &GlobalTransformRuntimeComponent::Scale)
+            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial)
+            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial)
+            .Field("Tick", &GlobalTransformRuntimeComponent::Tick)
             .Build();
     return Description;
 }
@@ -186,14 +177,14 @@ const core::TypeDescriptor& MeshComponent::DescribeType() {
             .Field(
                 "MeshAssetPath",
                 &MeshComponent::MeshAssetPath,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                core::FieldFlags::None,
                 "Cooked mesh/model key, .passet path, or built-in engine://primitives/<shape> with <shape> = box, "
                 "sphere, plane, capsule, cylinder, cone or ramp"
             )
             .Field(
                 "CastShadows",
                 &MeshComponent::CastShadows,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Include the mesh in shadow map depth passes"
             )
             .Build();
@@ -210,26 +201,26 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             .Field(
                 "MaterialAssetPath",
                 &MaterialOverrideComponent::MaterialAssetPath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Optional cooked material key, .passet override, or built-in engine://materials/checker (empty = mesh "
                 "material; solid for primitives)"
             )
             .Field(
                 "TintColor",
                 &MaterialOverrideComponent::TintColor,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Linear RGBA albedo tint [r, g, b, a]"
             )
             .Field(
                 "UvScale",
                 &MaterialOverrideComponent::UvScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Texture UV tiling factor [u, v]"
             )
             .EnumField(
                 "ShadingModel",
                 &MaterialOverrideComponent::ShadingModel,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Debug/preview shading override; keep FromMaterial for unified scene materials"
             )
             .Build();
@@ -245,7 +236,7 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
             .EnumField(
                 "Value",
                 &VisibilityComponent::Value,
-                core::FieldFlags::Default | core::FieldFlags::Replicated,
+                core::FieldFlags::None,
                 "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting children"
             )
             .Build();
@@ -262,7 +253,7 @@ const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
             .Field(
                 "Visible",
                 &GlobalVisibilityComponent::Visible,
-                core::FieldFlags::Inspectable,
+                core::FieldFlags::None,
                 "Drawn (its own Visibility and its parents' allow it)"
             )
             .Build();
@@ -275,25 +266,25 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Field(
                 "SkyZenithColor",
                 &EnvironmentComponent::SkyZenithColor,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Linear HDR sky zenith color [r, g, b]"
             )
             .Field(
                 "SkyHorizonColor",
                 &EnvironmentComponent::SkyHorizonColor,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Linear HDR sky horizon color [r, g, b]"
             )
             .Field(
                 "GroundColor",
                 &EnvironmentComponent::GroundColor,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Lower hemisphere bounce albedo [r, g, b]"
             )
             .Field(
                 "SkyLuminanceNits",
                 &EnvironmentComponent::SkyLuminanceNits,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Sky luminance scale in cd/m2 (nits): brightness of the visible sky and of the ambient (IBL) light it "
                 "casts "
                 "(clear day sky ~ 28000 at EV100 14.5, night stage ~ 3 at EV100 5)"
@@ -312,19 +303,19 @@ const core::TypeDescriptor& CameraComponent::DescribeType() {
             .Field(
                 "IsActive",
                 &CameraComponent::IsActive,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Can be the active camera (the active one is the IsActive camera with the highest Order)"
             )
             .Field(
                 "Order",
                 &CameraComponent::Order,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Of the IsActive cameras, the highest Order is the active camera"
             )
             .Field(
                 "CutSerial",
                 &CameraComponent::CutSerial,
-                core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable,
+                core::FieldFlags::Transient,
                 "Bump to mark a camera cut: renderer TAA / fog / exposure history resets for the new view"
             )
             .Build();
@@ -338,7 +329,7 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
             .Field(
                 "FovYDeg",
                 &ProjectionComponent::FovYDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Vertical field of view in degrees"
             )
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
@@ -346,17 +337,12 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
             .Field(
                 "NearPlaneM",
                 &ProjectionComponent::NearPlaneM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Near clip distance in meters"
             )
             .AtLeast(0.01)
             .Step(0.01)
-            .Field(
-                "FarPlaneM",
-                &ProjectionComponent::FarPlaneM,
-                core::FieldFlags::Default,
-                "Far clip distance in meters"
-            )
+            .Field("FarPlaneM", &ProjectionComponent::FarPlaneM, core::FieldFlags::None, "Far clip distance in meters")
             .AtLeast(0.0001)
             .Step(1.0)
             .Build();
@@ -364,14 +350,13 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& ExposureComponent::DescribeType() {
-    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ExposureComponent>("Exposure", "Physical exposure of a camera")
             .Requires<CameraComponent>()
             .Field(
                 "Ev100",
                 &ExposureComponent::Ev100,
-                LensFlags,
+                core::FieldFlags::None,
                 "Camera exposure as EV100: higher = darker image (sunny day ~ 14.5, office ~ 8, night stage ~ 5). "
                 "Light values are physical; brighten or darken the whole image here, not on the lights"
             )
@@ -381,7 +366,6 @@ const core::TypeDescriptor& ExposureComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
-    constexpr core::FieldFlags LensFlags = core::FieldFlags::Default | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldComponent>(
             "DepthOfField",
@@ -391,7 +375,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field(
                 "FocusDistanceM",
                 &DepthOfFieldComponent::FocusDistanceM,
-                LensFlags,
+                core::FieldFlags::None,
                 "Focus distance along the view axis in meters while no FocusTarget is set or found"
             )
             .AtLeast(0.05)
@@ -399,7 +383,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field(
                 "ApertureFStop",
                 &DepthOfFieldComponent::ApertureFStop,
-                LensFlags,
+                core::FieldFlags::None,
                 "Lens aperture f-number (smaller = shallower depth of field)"
             )
             .Range(0.5, 64.0)
@@ -407,7 +391,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field(
                 "SensorHeightMm",
                 &DepthOfFieldComponent::SensorHeightMm,
-                LensFlags,
+                core::FieldFlags::None,
                 "Sensor height in millimeters (24 = full frame)"
             )
             .Range(4.0, 100.0)
@@ -415,13 +399,13 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field(
                 "FocusTarget",
                 &DepthOfFieldComponent::FocusTarget,
-                LensFlags,
+                core::FieldFlags::None,
                 "Entity kept in focus (humanoids: face center); unset = FocusDistanceM"
             )
             .Field(
                 "FocusSmoothingPerSec",
                 &DepthOfFieldComponent::FocusSmoothingPerSec,
-                LensFlags,
+                core::FieldFlags::None,
                 "Exponential focus-pull rate in 1/s (0 = snap each frame; ~4..10 = cinematic rack focus)"
             )
             .AtLeast(0.0)
@@ -431,15 +415,14 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& DepthOfFieldRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DepthOfFieldRuntimeComponent>(
             "DepthOfFieldRuntime",
             "Focus distance render_extract.camera_focus feeds the renderer (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("FocusDistanceM", &DepthOfFieldRuntimeComponent::FocusDistanceM, Telemetry)
-            .Field("CutSerial", &DepthOfFieldRuntimeComponent::CutSerial, Telemetry)
+            .Field("FocusDistanceM", &DepthOfFieldRuntimeComponent::FocusDistanceM)
+            .Field("CutSerial", &DepthOfFieldRuntimeComponent::CutSerial)
             .Build();
     return Description;
 }
@@ -451,24 +434,19 @@ const core::TypeDescriptor& FreeFlyCameraComponent::DescribeType() {
             "Moved by the free-fly controls (right mouse + WASD) while it is the active camera"
         )
             .Requires<CameraComponent>()
-            .Field(
-                "MoveSpeedMps",
-                &FreeFlyCameraComponent::MoveSpeedMps,
-                core::FieldFlags::Default,
-                "Flying speed in m/s"
-            )
+            .Field("MoveSpeedMps", &FreeFlyCameraComponent::MoveSpeedMps, core::FieldFlags::None, "Flying speed in m/s")
             .AtLeast(0.0)
             .Field(
                 "SprintMultiplier",
                 &FreeFlyCameraComponent::SprintMultiplier,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Speed multiplier while sprint is held"
             )
             .AtLeast(0.0)
             .Field(
                 "LookTurnPerPixelRad",
                 &FreeFlyCameraComponent::LookTurnPerPixelRad,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Turn in radians per pixel of mouse movement"
             )
             .AtLeast(0.0)
@@ -483,13 +461,13 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             "Scene directional sun light, shining along its entity's forward (-Z of its Transform rotation)"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &DirectionalLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
-            .Field("Color", &DirectionalLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field("Enabled", &DirectionalLightComponent::Enabled, core::FieldFlags::None, "Light is on")
+            .Field("Color", &DirectionalLightComponent::Color, core::FieldFlags::None, "RGB light color")
             .AtLeast(0.0)
             .Field(
                 "IlluminanceLux",
                 &DirectionalLightComponent::IlluminanceLux,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Illuminance in lux on a surface facing the light (direct sun ~ 100000, overcast ~ 1000, "
                 "full moon ~ 0.3)"
             )
@@ -498,7 +476,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Field(
                 "ShadowMaxDistanceM",
                 &DirectionalLightComponent::ShadowMaxDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Maximum view distance covered by CSM cascades in meters"
             )
             .AtLeast(0.0)
@@ -506,20 +484,20 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Field(
                 "ShadowNormalBias",
                 &DirectionalLightComponent::ShadowNormalBias,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "World-space surface normal shadow bias in meters"
             )
             .Field(
                 "ShadowCascadeCount",
                 &DirectionalLightComponent::ShadowCascadeCount,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Active CSM cascade count (1..4)"
             )
             .Range(1.0, 4.0)
             .Field(
                 "ContactShadowLengthM",
                 &DirectionalLightComponent::ContactShadowLengthM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Screen-space contact shadow ray length in meters toward the sun (0 = off, 0.1..0.2 typical for "
                 "characters)"
             )
@@ -530,17 +508,16 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& DirectionalLightRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<DirectionalLightRuntimeComponent>(
             "DirectionalLightRuntime",
             "Color and rotation a timeline keys on the light this tick (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("ColorKeyed", &DirectionalLightRuntimeComponent::ColorKeyed, Telemetry)
-            .Field("Color", &DirectionalLightRuntimeComponent::Color, Telemetry)
-            .Field("RotationKeyed", &DirectionalLightRuntimeComponent::RotationKeyed, Telemetry)
-            .Field("Rotation", &DirectionalLightRuntimeComponent::Rotation, Telemetry)
+            .Field("ColorKeyed", &DirectionalLightRuntimeComponent::ColorKeyed)
+            .Field("Color", &DirectionalLightRuntimeComponent::Color)
+            .Field("RotationKeyed", &DirectionalLightRuntimeComponent::RotationKeyed)
+            .Field("Rotation", &DirectionalLightRuntimeComponent::Rotation)
             .Build();
     return Description;
 }
@@ -549,13 +526,13 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PointLightComponent>("PointLight", "Omnidirectional local light at the entity position")
             .Requires<TransformComponent>()
-            .Field("Enabled", &PointLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
-            .Field("Color", &PointLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field("Enabled", &PointLightComponent::Enabled, core::FieldFlags::None, "Light is on")
+            .Field("Color", &PointLightComponent::Color, core::FieldFlags::None, "RGB light color")
             .AtLeast(0.0)
             .Field(
                 "IntensityLm",
                 &PointLightComponent::IntensityLm,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Luminous power in lumens, emitted in all directions (60 W bulb ~ 800, stage wash ~ 1000)"
             )
             .AtLeast(0.0)
@@ -563,7 +540,7 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
             .Field(
                 "RangeM",
                 &PointLightComponent::RangeM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Distance in meters where the light fades to zero"
             )
             .AtLeast(0.0)
@@ -571,13 +548,13 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
             .Field(
                 "CastShadows",
                 &PointLightComponent::CastShadows,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Render six cube face shadow map tiles for this light"
             )
             .Field(
                 "VolumetricScale",
                 &PointLightComponent::VolumetricScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Multiplier for volumetric scattering (0 = no beam)"
             )
             .AtLeast(0.0)
@@ -593,11 +570,11 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             "Axis-aligned box that lights its inside with cubemaps captured at the entity position"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &ReflectionProbeComponent::Enabled, core::FieldFlags::Default, "Probe is used")
+            .Field("Enabled", &ReflectionProbeComponent::Enabled, core::FieldFlags::None, "Probe is used")
             .Field(
                 "HalfExtentsM",
                 &ReflectionProbeComponent::HalfExtentsM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half size of the influence box in meters (world axes; rotation and scale are ignored)"
             )
             .AtLeast(0.0)
@@ -605,7 +582,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .Field(
                 "BlendDistanceM",
                 &ReflectionProbeComponent::BlendDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Distance inside the box faces over which the probe fades into the sky light or a larger probe"
             )
             .AtLeast(0.0)
@@ -613,7 +590,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .Field(
                 "RecaptureSerial",
                 &ReflectionProbeComponent::RecaptureSerial,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Bumped by MarkRecapture(); a change forces a recapture"
             )
             .Build();
@@ -627,11 +604,11 @@ const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
             "Axis-aligned box of realtime GI probes that light its inside with bounced light (needs GPU ray tracing)"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &GiVolumeComponent::Enabled, core::FieldFlags::Default, "Volume is used")
+            .Field("Enabled", &GiVolumeComponent::Enabled, core::FieldFlags::None, "Volume is used")
             .Field(
                 "HalfExtentsM",
                 &GiVolumeComponent::HalfExtentsM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half size of the probe box in meters (world axes; rotation and scale are ignored)"
             )
             .AtLeast(0.0)
@@ -639,7 +616,7 @@ const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
             .Field(
                 "ProbeSpacingM",
                 &GiVolumeComponent::ProbeSpacingM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Distance between neighboring probes in meters (smaller = finer light, more probes to update)"
             )
             .AtLeast(0.1)
@@ -655,20 +632,20 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             "Texture projected along the entity's forward (local -Z) onto the surfaces inside a box"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &DecalComponent::Enabled, core::FieldFlags::Default, "Decal is drawn")
+            .Field("Enabled", &DecalComponent::Enabled, core::FieldFlags::None, "Decal is drawn")
             .Field(
                 "BaseColorTexturePath",
                 &DecalComponent::BaseColorTexturePath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Cooked texture key whose color replaces the surface's base color where its alpha covers, image top "
                 "toward local +Y, e.g. engine://decals/painted_arrow"
             )
-            .Field("Color", &DecalComponent::Color, core::FieldFlags::Default, "RGB tint multiplying the texture")
+            .Field("Color", &DecalComponent::Color, core::FieldFlags::None, "RGB tint multiplying the texture")
             .AtLeast(0.0)
             .Field(
                 "Opacity",
                 &DecalComponent::Opacity,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How much of the texture's coverage replaces the surface (0 = invisible)"
             )
             .Range(0.0, 1.0)
@@ -676,7 +653,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "Roughness",
                 &DecalComponent::Roughness,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Roughness the covered surface moves toward by RoughnessBlend"
             )
             .Range(0.0, 1.0)
@@ -684,7 +661,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "RoughnessBlend",
                 &DecalComponent::RoughnessBlend,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How far the covered surface's roughness moves toward Roughness (0 = keeps its own)"
             )
             .Range(0.0, 1.0)
@@ -692,7 +669,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "SizeM",
                 &DecalComponent::SizeM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Box size in meters: width (local X), height (local Y) and projection depth (local Z), centered "
                 "on the entity"
             )
@@ -701,7 +678,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "FadeStartAngleDeg",
                 &DecalComponent::FadeStartAngleDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Angle in degrees between a surface's normal and the way back toward the decal where the decal "
                 "starts to fade"
             )
@@ -710,7 +687,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "FadeEndAngleDeg",
                 &DecalComponent::FadeEndAngleDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Angle in degrees past which surfaces get none of the decal"
             )
             .Range(0.0, 90.0)
@@ -718,7 +695,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Field(
                 "SortOrder",
                 &DecalComponent::SortOrder,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Decals with a higher order lie on top of overlapping ones"
             )
             .Build();
@@ -729,13 +706,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpotLightComponent>("SpotLight", "Cone light shining along the entity's forward (local -Z)")
             .Requires<TransformComponent>()
-            .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::Default, "Light is on")
-            .Field("Color", &SpotLightComponent::Color, core::FieldFlags::Default, "RGB light color")
+            .Field("Enabled", &SpotLightComponent::Enabled, core::FieldFlags::None, "Light is on")
+            .Field("Color", &SpotLightComponent::Color, core::FieldFlags::None, "RGB light color")
             .AtLeast(0.0)
             .Field(
                 "IntensityLm",
                 &SpotLightComponent::IntensityLm,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Lumens of an equivalent point light (cone angles do not change brightness, as in Unreal and "
                 "Bevy); a fixture's datasheet lumens convert with SpotLumensFromFixtureLumens"
             )
@@ -744,7 +721,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "RangeM",
                 &SpotLightComponent::RangeM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Distance in meters where the light fades to zero"
             )
             .AtLeast(0.0)
@@ -752,7 +729,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "InnerConeDeg",
                 &SpotLightComponent::InnerConeDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-angle in degrees with full intensity"
             )
             .Range(0.0, 90.0)
@@ -760,7 +737,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "OuterConeDeg",
                 &SpotLightComponent::OuterConeDeg,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Half-angle in degrees where the cone fades to zero"
             )
             .Range(0.0, 90.0)
@@ -768,13 +745,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "CastShadows",
                 &SpotLightComponent::CastShadows,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Render a shadow map tile for this light"
             )
             .Field(
                 "VolumetricScale",
                 &SpotLightComponent::VolumetricScale,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Multiplier for volumetric scattering (0 = no beam)"
             )
             .AtLeast(0.0)
@@ -782,13 +759,13 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "ToonKeyLight",
                 &SpotLightComponent::ToonKeyLight,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Toon characters use this light instead of the sun as their key light"
             )
             .Field(
                 "CookieTexturePath",
                 &SpotLightComponent::CookieTexturePath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Cooked texture key of a light cookie projected along the cone (fitted around the outer cone, top "
                 "toward the light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight "
                 "(empty = none)"
@@ -796,7 +773,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Field(
                 "IesProfilePath",
                 &SpotLightComponent::IesProfilePath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
                 "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
             )
@@ -807,8 +784,8 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
 const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<TimelineSeekRequest>("TimelineSeekRequest", "Jumps a timeline to a time")
-            .Field("Target", &TimelineSeekRequest::Target, core::FieldFlags::Default, "Entity with a Timeline")
-            .Field("TimeSec", &TimelineSeekRequest::TimeSec, core::FieldFlags::Default, "Timeline time")
+            .Field("Target", &TimelineSeekRequest::Target, core::FieldFlags::None, "Entity with a Timeline")
+            .Field("TimeSec", &TimelineSeekRequest::TimeSec, core::FieldFlags::None, "Timeline time")
             .AtLeast(0.0)
             .Build();
     return Descriptor;
@@ -817,9 +794,9 @@ const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
 const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity, or in 2D")
-            .Field("Cue", &SoundPlayRequest::Cue, core::FieldFlags::Default, "Sound cue")
-            .Field("Emitter", &SoundPlayRequest::Emitter, core::FieldFlags::Default, "Entity it plays at and follows")
-            .Field("Spatial", &SoundPlayRequest::Spatial, core::FieldFlags::Default, "False: 2D, no emitter")
+            .Field("Cue", &SoundPlayRequest::Cue, core::FieldFlags::None, "Sound cue")
+            .Field("Emitter", &SoundPlayRequest::Emitter, core::FieldFlags::None, "Entity it plays at and follows")
+            .Field("Spatial", &SoundPlayRequest::Spatial, core::FieldFlags::None, "False: 2D, no emitter")
             .Build();
     return Descriptor;
 }
@@ -875,7 +852,7 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
             .Field(
                 "CameraClipPath",
                 &TimelineComponent::CameraClipPath,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Clip with the camera / light channels; empty = use clip"
             )
             .Field("AudioPath", &TimelineComponent::AudioPath)
@@ -888,23 +865,22 @@ const core::TypeDescriptor& TimelineComponent::DescribeType() {
     return Description;
 }
 const core::TypeDescriptor& TimelineRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TimelineRuntimeComponent>(
             "TimelineRuntime",
             "Time, length and load state runtime.timeline computed (runtime only)"
         )
             .MarkRuntimeOnly()
-            .Field("TimeSec", &TimelineRuntimeComponent::TimeSec, Telemetry)
-            .Field("DurationSec", &TimelineRuntimeComponent::DurationSec, Telemetry)
-            .Field("AtEnd", &TimelineRuntimeComponent::AtEnd, Telemetry)
-            .Field("AnchorTimeSec", &TimelineRuntimeComponent::AnchorTimeSec, Telemetry)
-            .Field("AnchorClockFrames", &TimelineRuntimeComponent::AnchorClockFrames, Telemetry)
-            .Field("Anchored", &TimelineRuntimeComponent::Anchored, Telemetry)
-            .Field("CutCount", &TimelineRuntimeComponent::CutCount, Telemetry)
-            .Field("SeekCount", &TimelineRuntimeComponent::SeekCount, Telemetry)
-            .Field("ClipReady", &TimelineRuntimeComponent::ClipReady, Telemetry)
-            .Field("AudioReady", &TimelineRuntimeComponent::AudioReady, Telemetry)
+            .Field("TimeSec", &TimelineRuntimeComponent::TimeSec)
+            .Field("DurationSec", &TimelineRuntimeComponent::DurationSec)
+            .Field("AtEnd", &TimelineRuntimeComponent::AtEnd)
+            .Field("AnchorTimeSec", &TimelineRuntimeComponent::AnchorTimeSec)
+            .Field("AnchorClockFrames", &TimelineRuntimeComponent::AnchorClockFrames)
+            .Field("Anchored", &TimelineRuntimeComponent::Anchored)
+            .Field("CutCount", &TimelineRuntimeComponent::CutCount)
+            .Field("SeekCount", &TimelineRuntimeComponent::SeekCount)
+            .Field("ClipReady", &TimelineRuntimeComponent::ClipReady)
+            .Field("AudioReady", &TimelineRuntimeComponent::AudioReady)
             .Build();
     return Description;
 }

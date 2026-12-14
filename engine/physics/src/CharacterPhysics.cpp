@@ -136,19 +136,18 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
 
 const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
     // Asked anew every tick by the game or an AI, so never saved.
-    constexpr core::FieldFlags CommandFlags = core::FieldFlags::Inspectable | core::FieldFlags::LiveTunable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterMoveInputComponent>(
             "CharacterMoveInput",
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
-            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, CommandFlags)
-            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, CommandFlags)
-            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps, CommandFlags)
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, core::FieldFlags::Transient)
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, core::FieldFlags::Transient)
+            .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps, core::FieldFlags::Transient)
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterMoveInputComponent::Crouch, CommandFlags)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch, core::FieldFlags::Transient)
             .Build();
     return Descriptor;
 }
@@ -165,23 +164,22 @@ const core::TypeDescriptor& CharacterExternalControlComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags TelemetryFlags = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
             "CharacterControllerRuntime",
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
             .MarkRuntimeOnly()
-            .EnumField("State", &CharacterControllerRuntimeComponent::State, TelemetryFlags)
-            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps, TelemetryFlags)
-            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps, TelemetryFlags)
-            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, TelemetryFlags)
-            .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface, TelemetryFlags)
-            .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec, TelemetryFlags)
-            .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec, TelemetryFlags)
-            .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec, TelemetryFlags)
-            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, TelemetryFlags)
-            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, TelemetryFlags)
+            .EnumField("State", &CharacterControllerRuntimeComponent::State)
+            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
+            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
+            .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
+            .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
+            .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
+            .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
+            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape)
+            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps)
             .Build();
     return Descriptor;
 }

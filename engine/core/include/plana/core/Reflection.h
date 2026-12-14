@@ -26,13 +26,17 @@
 
 namespace plana::core {
 
+// What a field is besides a normal field. No flags = saved in scene / prefab / save files and editable by tools,
+// agents, DevTools and tuning patches. Every reflected field is visible. Fields of a MarkRuntimeOnly() type take no
+// flags: TypeBuilder::Build() makes each Transient | ReadOnly.
 enum class FieldFlags : u32 {
     None = 0,
-    Serializable = 1u << 0,
-    Inspectable = 1u << 1,
-    LiveTunable = 1u << 2,
-    Replicated = 1u << 3,
-    Default = Serializable | Inspectable | LiveTunable,
+    // Not written to scene, prefab or save files (commands, values tuned while running).
+    Transient = 1u << 0,
+    // Tools, agents, DevTools and tuning patches cannot edit it; only valid together with Transient (FieldFlagSet).
+    ReadOnly = 1u << 1,
+    // temporary: remove when games/horror_sample converts
+    Inspectable = Transient | ReadOnly,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -46,6 +50,41 @@ enum class FieldFlags : u32 {
 [[nodiscard]] constexpr bool HasFieldFlag(FieldFlags Flags, FieldFlags Bit) noexcept {
     return (static_cast<u32>(Flags) & static_cast<u32>(Bit)) != 0;
 }
+
+// Reached only while a FieldFlagSet is built at compile time from ReadOnly without Transient: not constexpr, so that
+// combination does not compile.
+inline void ReadOnlyFieldMustBeTransient() {}
+
+// The flags argument of TypeBuilder fields: built at compile time, so a read-only field that would be saved in files
+// (ReadOnly without Transient) is a compile error.
+class FieldFlagSet {
+public:
+    // Implicit, so a field declaration writes core::FieldFlags::Transient directly.
+    consteval FieldFlagSet(FieldFlags InFlags)
+        : Flags(InFlags) {
+        if (HasFieldFlag(InFlags, FieldFlags::ReadOnly) && !HasFieldFlag(InFlags, FieldFlags::Transient)) {
+            ReadOnlyFieldMustBeTransient();
+        }
+    }
+
+    [[nodiscard]] constexpr FieldFlags Get() const noexcept {
+        return Flags;
+    }
+
+private:
+    FieldFlags Flags;
+};
+
+// Which fields a reader or writer of reflected values takes, by purpose.
+enum class FieldFilter : u8 {
+    // Every field (inspection, in-memory copies).
+    All,
+    // Fields written to scene, prefab and save files: not Transient. Readers of whole entities also skip
+    // MarkRuntimeOnly() components.
+    Saved,
+    // Fields tools, agents, DevTools and tuning patches may write: not ReadOnly.
+    Editable,
+};
 
 enum class FieldKind : u8 {
     Bool = 0,
@@ -590,7 +629,7 @@ struct FieldDescriptor {
     FieldKind Kind = FieldKind::Int32;
     // The kind of each element when Kind is Array (unused otherwise).
     FieldKind ElementKind = FieldKind::Int32;
-    FieldFlags Flags = FieldFlags::Default;
+    FieldFlags Flags = FieldFlags::None;
     std::vector<EnumEntry> EnumOptions;
     // Allowed values of a number field, or of every component of a vector field (TypeBuilder::Range / AtLeast).
     // WriteJson rejects a value outside them, so agents, DevTools and files all get the same check.
@@ -603,6 +642,9 @@ struct FieldDescriptor {
     std::function<Json(const void*)> ReadJson;
     // Writes Value into the field of Instance; a value the field cannot take is InvalidData and leaves it unchanged.
     std::function<Result<void>(void*, const Json&)> WriteJson;
+
+    // Whether readers and writers asking for Filter take this field.
+    [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
     [[nodiscard]] bool HasRange() const noexcept {
         return Minimum.has_value() || Maximum.has_value();
@@ -622,7 +664,7 @@ public:
     u64 TypeHash = 0;
     usize SizeBytes = 0;
     // Runtime-only component (carried simulation state): never written to scene files and kept when a scene
-    // hot reload omits it; still visible to Inspect / agents through its Inspectable fields.
+    // hot reload omits it; its fields are all Transient | ReadOnly, visible to Inspect / agents but not editable.
     bool RuntimeOnly = false;
     // Root-only component: its systems write the entity's world pose into TransformComponent (physics bodies, bone
     // sockets), so an entity holding it may not have a parent. Scene load and agent edits refuse that.
@@ -640,14 +682,14 @@ public:
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
-    [[nodiscard]] Json ToJson(const void* Instance, FieldFlags RequiredFlag = FieldFlags::Serializable) const;
+    [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter = FieldFilter::Saved) const;
 
-    // Writes every field PatchJson names, all or nothing; a field the type lacks, one without RequiredFlag or a value
-    // a field rejects is InvalidData (Refused for a missing flag).
+    // Writes every field PatchJson names, all or nothing; a field the type lacks or a value a field rejects is
+    // InvalidData, a field Filter leaves out is Refused.
     [[nodiscard]] Result<void> PatchFromJson(
         void* Instance,
         const Json& PatchJson,
-        FieldFlags RequiredFlag = FieldFlags::None
+        FieldFilter Filter = FieldFilter::All
     ) const;
 
     [[nodiscard]] Json BuildJsonSchema() const;
@@ -703,7 +745,7 @@ public:
     TypeBuilder& Field(
         std::string_view CppName,
         MemberType ClassType::* MemberPtr,
-        FieldFlags Flags = FieldFlags::Default,
+        FieldFlagSet Flags = FieldFlags::None,
         std::string_view Description = {}
     ) {
         FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
@@ -731,7 +773,7 @@ public:
         std::string_view CppName,
         NestedType ClassType::* NestedPtr,
         MemberType NestedType::* MemberPtr,
-        FieldFlags Flags = FieldFlags::Default,
+        FieldFlagSet Flags = FieldFlags::None,
         std::string_view Description = {}
     ) {
         FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName, Flags, Description);
@@ -757,7 +799,7 @@ public:
     TypeBuilder& EnumField(
         std::string_view CppName,
         EnumType ClassType::* MemberPtr,
-        FieldFlags Flags = FieldFlags::Default,
+        FieldFlagSet Flags = FieldFlags::None,
         std::string_view Description = {}
     ) {
         FieldDescriptor NewField{};
@@ -765,7 +807,7 @@ public:
         NewField.CppName = std::string(CppName);
         NewField.Description = std::string(Description);
         NewField.Kind = FieldKind::Enum;
-        NewField.Flags = Flags;
+        NewField.Flags = Flags.Get();
         for (const EnumType Value : EnumValues<EnumType>) {
             NewField.EnumOptions.push_back(
                 EnumEntry{.Name = std::string(EnumName(Value)), .Value = static_cast<i64>(Value)}
@@ -821,7 +863,19 @@ public:
         return *this;
     }
 
+    // A MarkRuntimeOnly() type's fields take no flags and become Transient | ReadOnly here.
     [[nodiscard]] TypeDescriptor Build() {
+        if (Descriptor.RuntimeOnly) {
+            for (FieldDescriptor& Field : Descriptor.Fields) {
+                PLANA_ASSERT(
+                    Field.Flags == FieldFlags::None,
+                    "{}.{}: fields of a runtime-only type take no flags (they are all Transient | ReadOnly)",
+                    Descriptor.Name,
+                    Field.CppName
+                );
+                Field.Flags = FieldFlags::Transient | FieldFlags::ReadOnly;
+            }
+        }
         return std::move(Descriptor);
     }
 
@@ -854,7 +908,7 @@ private:
     template <typename MemberType>
     [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(
         std::string_view CppName,
-        FieldFlags Flags,
+        FieldFlagSet Flags,
         std::string_view Description
     ) {
         FieldDescriptor NewField{};
@@ -868,7 +922,7 @@ private:
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;
         }
-        NewField.Flags = Flags;
+        NewField.Flags = Flags.Get();
         return NewField;
     }
 

@@ -90,8 +90,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         }
     }
     if (!Patch.IsEmpty()) {
-        if (core::Result<void> Applied =
-                Target.ApplyEntityComponentsJson(Entity, Patch, core::FieldFlags::Serializable);
+        if (core::Result<void> Applied = Target.ApplyEntityComponentsJson(Entity, Patch, core::FieldFilter::Saved);
             !Applied) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
@@ -129,8 +128,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             std::format("uuid {} for new entity '{}' is already used", UuidText, Name)
         );
     }
-    if (core::Result<void> Applied =
-            Target.ApplyEntityComponentsJson(Spawned, Components, core::FieldFlags::Serializable);
+    if (core::Result<void> Applied = Target.ApplyEntityComponentsJson(Spawned, Components, core::FieldFilter::Saved);
         !Applied) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
     }

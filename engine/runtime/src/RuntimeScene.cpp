@@ -94,7 +94,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
                                             : TargetWorld.SpawnWithUuid(Entry.Name, Entry.Id);
         }
         if (core::Result<void> Applied =
-                TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, core::FieldFlags::Serializable);
+                TargetWorld.ApplyEntityComponentsJson(Entity, Entry.Components, core::FieldFilter::Saved);
             !Applied) {
             PLANA_LOG_ERROR(Runtime, "Save game entity {}: {}", Entry.Id.ToString(), Applied.error().Message);
         }

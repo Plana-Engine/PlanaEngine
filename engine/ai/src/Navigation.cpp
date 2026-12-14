@@ -22,7 +22,7 @@ const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
             .Field(
                 "ArriveDistanceM",
                 &NavigationAgentComponent::ArriveDistanceM,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "How close to the destination counts as there"
             )
             .AtLeast(0.01f)
@@ -31,18 +31,17 @@ const core::TypeDescriptor& NavigationAgentComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
-    constexpr core::FieldFlags Telemetry = core::FieldFlags::Inspectable;
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationAgentRuntimeComponent>(
             "NavigationAgentRuntime",
             "Where a navigation agent is going and the way it found (runtime only)"
         )
             .MarkRuntimeOnly()
-            .EnumField("Status", &NavigationAgentRuntimeComponent::Status, Telemetry)
-            .Field("Destination", &NavigationAgentRuntimeComponent::Destination, Telemetry)
-            .Field("Corners", &NavigationAgentRuntimeComponent::Corners, Telemetry)
-            .Field("NextCorner", &NavigationAgentRuntimeComponent::NextCorner, Telemetry)
-            .Field("PlannedMeshVersion", &NavigationAgentRuntimeComponent::PlannedMeshVersion, Telemetry)
+            .EnumField("Status", &NavigationAgentRuntimeComponent::Status)
+            .Field("Destination", &NavigationAgentRuntimeComponent::Destination)
+            .Field("Corners", &NavigationAgentRuntimeComponent::Corners)
+            .Field("NextCorner", &NavigationAgentRuntimeComponent::NextCorner)
+            .Field("PlannedMeshVersion", &NavigationAgentRuntimeComponent::PlannedMeshVersion)
             .Build();
     return Descriptor;
 }
@@ -50,13 +49,8 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationMoveRequest>("NavigationMoveRequest", "Sends a navigation agent walking to a place")
-            .Field(
-                "Agent",
-                &NavigationMoveRequest::Agent,
-                core::FieldFlags::Default,
-                "Uuid of the NavigationAgent entity"
-            )
-            .Field("Destination", &NavigationMoveRequest::Destination, core::FieldFlags::Default, "Where it walks to")
+            .Field("Agent", &NavigationMoveRequest::Agent, core::FieldFlags::None, "Uuid of the NavigationAgent entity")
+            .Field("Destination", &NavigationMoveRequest::Destination, core::FieldFlags::None, "Where it walks to")
             .Build();
     return Descriptor;
 }
@@ -64,12 +58,7 @@ const core::TypeDescriptor& NavigationMoveRequest::DescribeType() {
 const core::TypeDescriptor& NavigationStopRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationStopRequest>("NavigationStopRequest", "Stops a navigation agent where it is")
-            .Field(
-                "Agent",
-                &NavigationStopRequest::Agent,
-                core::FieldFlags::Default,
-                "Uuid of the NavigationAgent entity"
-            )
+            .Field("Agent", &NavigationStopRequest::Agent, core::FieldFlags::None, "Uuid of the NavigationAgent entity")
             .Build();
     return Descriptor;
 }

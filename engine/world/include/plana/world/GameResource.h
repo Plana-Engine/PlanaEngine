@@ -41,7 +41,7 @@ struct GameResourceSlot {
     const core::TypeDescriptor* Descriptor = nullptr;
     std::function<const void*(const World&)> Find;
     std::function<void(World&)> Reset;
-    // The value the JSON fields (Serializable ones, as World::SerializeGameResources writes them) give over the type's
+    // The value the JSON fields (saved ones, as World::SerializeGameResources writes them) give over the type's
     // defaults, all or nothing; nothing changes until the setter runs.
     std::function<core::Result<GameResourceSetter>(const core::Json&)> Read;
 };

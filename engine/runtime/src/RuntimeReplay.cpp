@@ -92,7 +92,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
             continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
                        // it.
         }
-        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFlags::Inspectable);
+        core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
             (void)EntityJson["components"].Erase(Component);
         }

@@ -145,7 +145,8 @@ struct AnimationRagdollPoseRequest {
 // losing its settings). The solvers run in anim.adjust after the base pose; see docs/ARCHITECTURE.md.
 
 // Physics-raycast foot placement with pelvis height compensation. character.humanoid_post_physics probes the ground
-// and writes the telemetry block every tick; anim.adjust reads it. Telemetry fields are Inspectable only (not saved).
+// and writes the telemetry block every tick; anim.adjust reads it. Telemetry fields are Transient | ReadOnly (not
+// saved).
 struct FootPlacementComponent {
     bool Enabled = true;
     f32 RayUpMarginM = 0.48f;

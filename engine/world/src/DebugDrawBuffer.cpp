@@ -16,45 +16,45 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
             .Field(
                 "WorldOriginAxes",
                 &Self::WorldOriginAxes,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "RGB axes at the world origin (0,0,0)"
             )
-            .Field("PhysicsColliders", &Self::PhysicsColliders, core::FieldFlags::Default, "Jolt collider wireframes")
+            .Field("PhysicsColliders", &Self::PhysicsColliders, core::FieldFlags::None, "Jolt collider wireframes")
             .Field(
                 "PhysicsContacts",
                 &Self::PhysicsContacts,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Jolt collision contact points and normals"
             )
             .Field(
                 "PhysicsVelocities",
                 &Self::PhysicsVelocities,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Linear velocity vectors of dynamic bodies and characters"
             )
             .Field(
                 "PhysicsConstraints",
                 &Self::PhysicsConstraints,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Physics constraint wireframes"
             )
             .Field(
                 "HumanoidSkeleton",
                 &Self::HumanoidSkeleton,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Humanoid skeleton joints, bone sockets and foot IK probes"
             )
             .Field(
                 "Locomotion",
                 &Self::Locomotion,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Each character's move input, predicted and playing motion matching paths, body offset from the "
                 "capsule, pinned feet and foot IK targets"
             )
             .Field(
                 "PlayerStarts",
                 &Self::PlayerStarts,
-                core::FieldFlags::Default,
+                core::FieldFlags::None,
                 "Each PlayerStart as the capsule of a character starting there (character tuning's default profile) "
                 "and an arrow toward its facing"
             )
