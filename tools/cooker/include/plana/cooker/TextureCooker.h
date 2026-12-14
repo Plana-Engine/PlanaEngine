@@ -46,11 +46,14 @@ struct CookedTexture {
     const DecodedImageRgba* MetallicRoughnessImage
 );
 
+// CompressBlocks (shipping cooks only: encoding takes seconds per large texture) stores color and linear data as BC7
+// and a normal map as BC5 (X and Y; shaders rebuild Z). HDR images stay RGBA16Float.
 [[nodiscard]] core::Result<CookedTexture> CookDecodedTexture(
     const DecodedImageRgba& SourceImage,
     TextureSemantic Semantic,
     const core::Uuid& SourceHash,
-    bool GenerateMipmaps = true
+    bool GenerateMipmaps = true,
+    bool CompressBlocks = false
 );
 
 [[nodiscard]] core::Result<CookedTexture> CookTextureFromBytes(
@@ -72,15 +75,16 @@ struct ImageCookSummary {
     u32 Height = 0;
 };
 
-// Cooks one sRGB color image (with mips unless GenerateMipmaps is off), or the linear lookup texture of an IES light
-// profile (BakeIesProfileImage, no mips), into OutputCookedDirectory under LogicalKey
-// (default "engine://textures/<file stem>") and lists it in that folder's asset_manifest.json.
+// Cooks one sRGB color image (with mips unless GenerateMipmaps is off; BC7 with CompressBlocks), or the linear lookup
+// texture of an IES light profile (BakeIesProfileImage, no mips, never compressed), into OutputCookedDirectory under
+// LogicalKey (default "engine://textures/<file stem>") and lists it in that folder's asset_manifest.json.
 [[nodiscard]] core::Result<ImageCookSummary> CookImageFile(
     std::string_view InputPhysicalPath,
     std::string_view OutputCookedDirectory,
     std::string_view LogicalKey,
     bool GenerateMipmaps,
-    bool ForceRecook
+    bool ForceRecook,
+    bool CompressBlocks = false
 );
 
 }  // namespace plana::cooker

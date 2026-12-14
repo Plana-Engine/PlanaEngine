@@ -336,8 +336,8 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
     Extractor.MotionHistory.Clear();
-    // The sounds of the world just replaced end with it (an ambient loop, a one-shot still ringing).
-    Sounds.Release(Audio);
+    // The sounds of the world just replaced end with it (an ambient loop, a one-shot still ringing); 2D ones play on.
+    Sounds.ReleaseScene(Audio);
     Latch.Reset();
     Stepper.Reset();
     Pacer.Reset();

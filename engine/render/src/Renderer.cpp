@@ -303,18 +303,34 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
     const auto Top = std::ranges::find_if(Cpu->Mips, [](const asset::TextureMipPayload& Mip) {
         return Mip.MipLevel == 0 && Mip.ArrayLayer == 0;
     });
-    const bool Rgba8 = Cpu->Header.PixelFormat == asset::CookedPixelFormat::RGBA8Unorm ||
-        Cpu->Header.PixelFormat == asset::CookedPixelFormat::RGBA8Srgb;
-    if (!Rgba8 || Cpu->Header.IsCubemap != 0 || Top == Cpu->Mips.end()) {
-        return Fail("a UI image is a 2D RGBA8 texture");
+    // Sampled as stored (the Unorm view of an sRGB image): the overlay blends colors as written, like the vertex
+    // colors it draws.
+    rhi::Format StoredFormat = rhi::Format::Undefined;
+    switch (Cpu->Header.PixelFormat) {
+        case asset::CookedPixelFormat::RGBA8Unorm:
+        case asset::CookedPixelFormat::RGBA8Srgb:
+            StoredFormat = rhi::Format::RGBA8Unorm;
+            break;
+        case asset::CookedPixelFormat::BC7Unorm:
+        case asset::CookedPixelFormat::BC7Srgb:
+            StoredFormat = rhi::Format::BC7Unorm;
+            break;
+        case asset::CookedPixelFormat::Undefined:
+        case asset::CookedPixelFormat::RG16Float:
+        case asset::CookedPixelFormat::RGBA16Float:
+        case asset::CookedPixelFormat::RGBA32Float:
+        case asset::CookedPixelFormat::BC5Unorm:
+            break;
+    }
+    if (StoredFormat == rhi::Format::Undefined || Cpu->Header.IsCubemap != 0 || Top == Cpu->Mips.end()) {
+        return Fail("a UI image is a 2D RGBA8 or BC7 texture");
     }
     rhi::Device& Device = Impl->RhiDevice;
-    // Sampled as stored: the overlay blends colors as written, like the vertex colors it draws.
     const rhi::TextureHandle Texture = Device.CreateTexture(
         rhi::TextureDescription{
             .Width = Top->Width,
             .Height = Top->Height,
-            .PixelFormat = rhi::Format::RGBA8Unorm,
+            .PixelFormat = StoredFormat,
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
             .DebugName = Found->first,
         }

@@ -171,6 +171,15 @@ core::Result<void> ReadButtonStyles(const core::Json& Section, UiStyles& Styles)
                 };
             });
         }
+        std::string ClickSound;
+        Reader.Read("click_sound", ClickSound);
+        if (!ClickSound.empty()) {
+            if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::SoundCue, ClickSound);
+                !Problem.empty()) {
+                Reader.Fail("click_sound", Problem);
+            }
+            Style.ClickSound = core::SoundCuePath(ClickSound);
+        }
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
         }

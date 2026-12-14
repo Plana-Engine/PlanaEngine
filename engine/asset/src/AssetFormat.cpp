@@ -50,24 +50,23 @@ core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept {
     return core::Uuid{High, Low};
 }
 
-u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept {
+u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noexcept {
+    const u64 Texels = static_cast<u64>(Width) * Height;
+    const u64 Blocks = ((static_cast<u64>(Width) + 3u) / 4u) * ((static_cast<u64>(Height) + 3u) / 4u);
     switch (PixelFormat) {
         case CookedPixelFormat::RGBA8Unorm:
         case CookedPixelFormat::RGBA8Srgb:
         case CookedPixelFormat::RG16Float:
-            return 4;
+            return Texels * 4u;
         case CookedPixelFormat::RGBA16Float:
-            return 8;
+            return Texels * 8u;
         case CookedPixelFormat::RGBA32Float:
-            return 16;
-        case CookedPixelFormat::Undefined:
-        case CookedPixelFormat::BC1Unorm:
-        case CookedPixelFormat::BC1Srgb:
-        case CookedPixelFormat::BC3Unorm:
-        case CookedPixelFormat::BC3Srgb:
+            return Texels * 16u;
         case CookedPixelFormat::BC5Unorm:
         case CookedPixelFormat::BC7Unorm:
         case CookedPixelFormat::BC7Srgb:
+            return Blocks * 16u;
+        case CookedPixelFormat::Undefined:
             break;
     }
     return 0;

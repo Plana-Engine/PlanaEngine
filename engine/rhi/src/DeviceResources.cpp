@@ -435,8 +435,8 @@ bool Device::UploadTextureSubresources(
         return false;
     }
 
-    const u32 BytesPerPixel = GetFormatBytesPerPixel(DestinationSlot->Description.PixelFormat);
-    if (BytesPerPixel == 0) {
+    const Format PixelFormat = DestinationSlot->Description.PixelFormat;
+    if (GetFormatBlock(PixelFormat).BytesPerBlock == 0) {
         return false;
     }
     // Satisfies both optimalBufferCopyOffsetAlignment (16B) and 12-byte RGB32Float texel alignment.
@@ -458,8 +458,7 @@ bool Device::UploadTextureSubresources(
         const u32 MipD = (DestinationSlot->Description.Dimension == TextureDimension::Texture3D)
             ? std::max(1u, DestinationSlot->Description.Depth >> Slice.MipLevel)
             : 1u;
-        const u64 ExpectedBytes =
-            static_cast<u64>(MipW) * static_cast<u64>(MipH) * static_cast<u64>(MipD) * BytesPerPixel;
+        const u64 ExpectedBytes = GetFormatRegionBytes(PixelFormat, MipW, MipH, MipD);
         if (Slice.SizeBytes < ExpectedBytes) {
             return false;
         }

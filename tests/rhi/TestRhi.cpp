@@ -19,13 +19,54 @@
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
 
-TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
+TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats by whole 4x4 blocks", "[rhi]") {
     using plana::rhi::Format;
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA8Unorm) == 4u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA16Float) == 8u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGB32Float) == 12u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA32Float) == 16u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::Undefined) == 0u);
+    using plana::rhi::GetFormatRegionBytes;
+    CHECK(GetFormatRegionBytes(Format::RGBA8Unorm, 1, 1) == 4u);
+    CHECK(GetFormatRegionBytes(Format::RGBA16Float, 1, 1) == 8u);
+    CHECK(GetFormatRegionBytes(Format::RGB32Float, 1, 1) == 12u);
+    CHECK(GetFormatRegionBytes(Format::RGBA32Float, 2, 3, 4) == 384u);
+    CHECK(GetFormatRegionBytes(Format::BC7Srgb, 8, 8) == 64u);
+    CHECK(GetFormatRegionBytes(Format::BC5Unorm, 5, 1) == 32u);
+    CHECK(GetFormatRegionBytes(Format::BC7Unorm, 1, 1) == 16u);
+    CHECK(GetFormatRegionBytes(Format::Undefined, 4, 4) == 0u);
+}
+
+TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge blocks included", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiBlockTextureTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    // 6x5 -> 3x2 -> 1x1: 2x2 blocks, then one block, then one block.
+    const plana::rhi::TextureHandle Texture = Device.CreateTexture(
+        plana::rhi::TextureDescription{
+            .Width = 6,
+            .Height = 5,
+            .MipLevels = 3,
+            .PixelFormat = plana::rhi::Format::BC7Srgb,
+            .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDestination,
+            .DebugName = "BlockCompressedTexture",
+        }
+    );
+    REQUIRE(Texture.IsValid());
+    const std::vector<plana::u8> Blocks(64, 0u);
+    const std::array<plana::rhi::TextureUploadSlice, 3> Mips = {{
+        {.MipLevel = 0, .Pixels = Blocks.data(), .SizeBytes = 64},
+        {.MipLevel = 1, .Pixels = Blocks.data(), .SizeBytes = 16},
+        {.MipLevel = 2, .Pixels = Blocks.data(), .SizeBytes = 16},
+    }};
+    CHECK(Device.UploadTextureSubresources(Texture, Mips, plana::rhi::ResourceState::ShaderRead));
+    // A mip one block short is refused before anything reaches the GPU.
+    const std::array<plana::rhi::TextureUploadSlice, 1> Short = {{
+        {.MipLevel = 0, .Pixels = Blocks.data(), .SizeBytes = 48},
+    }};
+    CHECK_FALSE(Device.UploadTextureSubresources(Texture, Short, plana::rhi::ResourceState::ShaderRead));
+    Device.DestroyTexture(Texture);
+    Device.WaitIdle();
 }
 
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {

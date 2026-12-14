@@ -36,6 +36,12 @@ VkFormat ToVkFormat(Format PixelFormat) noexcept {
             return VK_FORMAT_D32_SFLOAT;
         case Format::D32FloatS8Uint:
             return VK_FORMAT_D32_SFLOAT_S8_UINT;
+        case Format::BC5Unorm:
+            return VK_FORMAT_BC5_UNORM_BLOCK;
+        case Format::BC7Unorm:
+            return VK_FORMAT_BC7_UNORM_BLOCK;
+        case Format::BC7Srgb:
+            return VK_FORMAT_BC7_SRGB_BLOCK;
         case Format::Undefined:
             break;
     }
@@ -74,6 +80,12 @@ Format FromVkFormat(VkFormat PixelFormat) noexcept {
             return Format::D32Float;
         case VK_FORMAT_D32_SFLOAT_S8_UINT:
             return Format::D32FloatS8Uint;
+        case VK_FORMAT_BC5_UNORM_BLOCK:
+            return Format::BC5Unorm;
+        case VK_FORMAT_BC7_UNORM_BLOCK:
+            return Format::BC7Unorm;
+        case VK_FORMAT_BC7_SRGB_BLOCK:
+            return Format::BC7Srgb;
         default:
             return Format::Undefined;
     }
