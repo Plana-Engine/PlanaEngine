@@ -60,11 +60,14 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                            "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
                            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
                            "request and message schemas. Engine internals outside the World are engine_state, one "
-                           "entity's engine internals entity_inspect, timings perf_inspect",
+                           "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
+                           "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
+                           "InteractionRuntime their button states (screens and focus: engine_state ui)",
             .InputSchema = {
                 {"type", "object"},
                 {"properties",
                  {
+                     {"world", {{"type", "string"}, {"enum", {"game", "ui"}}}},
                      {"with_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                      {"without_components", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                      {"name", {{"type", "string"}}},
@@ -90,7 +93,8 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
                 "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
                 "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
-                "its scene match and the game state it is in. Entities, components and resources (tunings, game "
+                "its scene match and the game state it is in; 'ui' the open UI screens (bottom first, input mode, "
+                "cancel action) and the focused button. Entities, components and resources (tunings, game "
                 "values, Timeline and TimelineRuntime) are world_query; one entity's engine internals "
                 "entity_inspect; timings perf_inspect",
             .InputSchema = {
@@ -288,7 +292,9 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                 "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
                 "then optionally observe the result in the same call. Each inputs[] entry is one frame "
                 "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
-                "\"KeyW\", \"Space\", \"GamepadSouth\") and/or "
+                "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"; pointer: [x, y] display pixels, so a UI "
+                "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
+                "with the same pointer and no key) and/or "
                 "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
                 "active input context, then Default, then other contexts. observe: {entities (uuids), "
                 "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
@@ -308,6 +314,7 @@ std::vector<AgentToolSpecification> AgentDispatcher::BuildToolCatalogForWorld(co
                           {
                               {"move_axis", Vector2Schema},
                               {"look_delta", Vector2Schema},
+                              {"pointer", Vector2Schema},
                               {"left_trigger", {{"type", "number"}}},
                               {"right_trigger", {{"type", "number"}}},
                               {"raw_left_trigger", {{"type", "number"}}},

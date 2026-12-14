@@ -772,6 +772,30 @@ core::Json UiWorld::Inspect() const {
     Result["fonts"] = static_cast<u64>(Self->Text.GetFontCount());
     Result["atlas_glyphs"] = static_cast<u64>(Self->Text.GetAtlasGlyphCount());
     Result["images"] = static_cast<u64>(Self->Images.GetImageCount());
+    // The open screens, bottom first, and the Button with the focus (uuid and name; null when none has it).
+    core::Json Screens = core::Json::MakeArray();
+    if (const UiScreens* Open = Self->Entities.TryGetResource<UiScreens>(); Open != nullptr) {
+        for (const UiScreenLayer& Layer : Open->Layers) {
+            Screens.PushBack(
+                core::Json{
+                    {"path", Layer.Path},
+                    {"input_mode", Layer.InputMode == UiInputMode::Menu ? "menu" : "game"},
+                    {"cancel_action", std::string(Layer.CancelAction.GetText())},
+                }
+            );
+        }
+    }
+    Result["screens"] = std::move(Screens);
+    Result["focus"] = core::Json();
+    if (const InputFocus* Focus = Self->Entities.TryGetResource<InputFocus>(); Focus != nullptr) {
+        if (const world::EntityId Focused = Self->Entities.Resolve(Focus->Focused); Focused.IsValid()) {
+            const auto* Name = Self->Entities.TryGet<world::NameComponent>(Focused);
+            Result["focus"] = core::Json{
+                {"uuid", Self->Entities.GetUuid(Focused).ToString()},
+                {"name", Name != nullptr ? Name->Name : std::string()},
+            };
+        }
+    }
     if (const UiScale* Scale = Self->Entities.TryGetResource<UiScale>(); Scale != nullptr) {
         Result["scale_factor"] = Scale->Factor;
     }

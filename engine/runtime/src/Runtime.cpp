@@ -299,6 +299,10 @@ render::Renderer* Runtime::GetRenderer() noexcept {
     return Self->RendererLayer.get();
 }
 
+const world::World* Runtime::GetUiWorld() const noexcept {
+    return Self->Ui != nullptr ? &std::as_const(*Self->Ui).GetWorld() : nullptr;
+}
+
 ui::UiWorld* Runtime::GetUi() noexcept {
     return Self->Ui.get();
 }
