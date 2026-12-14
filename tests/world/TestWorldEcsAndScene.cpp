@@ -5,6 +5,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -137,7 +138,7 @@ TEST_CASE("Find returns the first matching entity and Get the component that mus
     }
 
     REQUIRE(World.Find<plana::world::TagComponent>() == Tagged[0]);
-    auto TaggedAs = [](std::string Wanted) {
+    auto TaggedAs = [](std::string_view Wanted) {
         return [Wanted](plana::world::EntityId /*Entity*/, const plana::world::TagComponent& Tag) {
             return Tag.Tag == Wanted;
         };

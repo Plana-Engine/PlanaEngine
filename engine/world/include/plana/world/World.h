@@ -345,20 +345,20 @@ public:
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
     [[nodiscard]] ComponentType& Get(EntityId Entity) noexcept {
-        ComponentType* const Found = TryGetMutable<ComponentType>(Entity);
+        auto* const Found = TryGetMutable<ComponentType>(Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
         return *Found;
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
     [[nodiscard]] ComponentType& Get(const typename ComponentType::WriteKey& Key, EntityId Entity) noexcept {
-        ComponentType* const Found = TryGet<ComponentType>(Key, Entity);
+        auto* const Found = TryGet<ComponentType>(Key, Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
         return *Found;
     }
     template <ReflectableComponent ComponentType>
     [[nodiscard]] const ComponentType& Get(EntityId Entity) const noexcept {
-        const ComponentType* const Found = TryGet<ComponentType>(Entity);
+        const auto* const Found = TryGet<ComponentType>(Entity);
         PLANA_VERIFY(Found != nullptr, "entity has no {}", ComponentType::DescribeType().Name);
         return *Found;
     }
