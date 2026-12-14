@@ -3,7 +3,7 @@
 #   1. Every module links PRIVATE by default and PUBLIC only what its public headers include, so the compiler
 #      refuses an #include from a module the target does not link (the header is not on its include path).
 #   2. Each engine/tools target must link exactly the modules listed here (existing targets only; planned ones
-#      such as plana::ai are skipped until they exist), so this list is the real dependency graph.
+#      such as plana::net are skipped until they exist), so this list is the real dependency graph.
 #   3. The 2.1 table must list the same dependencies for every target here.
 # Content-layer targets (games/*) may link a subset of their list; see the end of this file.
 

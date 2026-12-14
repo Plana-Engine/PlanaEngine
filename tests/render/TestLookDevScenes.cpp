@@ -1,13 +1,17 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/PakFile.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -146,6 +150,51 @@ TEST_CASE("Look-dev lighting and shading golden images", "[render][lookdev][gold
             Engine.Shutdown();
         }
     }
+}
+
+// A game package reads its content from a .pak (plana_cooker --package): the same day golden, with the engine content
+// and the cooked assets packed the way the package packs them. The .pak is mounted above every content folder before
+// the scene opens, so the scene and the assets it loads come out of the .pak.
+TEST_CASE("Look-dev day golden image with the content read from a .pak", "[render][lookdev][golden][pak]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const std::filesystem::path Content = test::GetContentDirectory();
+    // Declared before Engine, which closes the .pak first; the folder goes away however the test ends.
+    const test::ScopedTemporaryDirectory PakFolder("plana_lookdev_golden_pak");
+    const std::filesystem::path PakPath = PakFolder.Path / "lookdev.pak";
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config = MakeLookDevConfig("day", 320, 240);
+    Config.InitialScenePath.clear();
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the .pak look-dev golden");
+    }
+    const std::array<platform::PakSource, 2> Sources{{
+        {.Alias = "engine", .Directory = Content.generic_string(), .SkipFolders = {"local", "cooked"}},
+        {.Alias = "cooked", .Directory = (Content / "cooked").generic_string()},
+    }};
+    REQUIRE(platform::WritePakFile(PakPath.generic_string(), Sources));
+    REQUIRE(Engine.GetVfs().MountPak(PakPath.generic_string(), 200));
+    constexpr std::string_view Scene = "engine://scenes/lookdev_day.scene.json";
+    // A file inside a .pak has no loose file: the scene resolves into the .pak, not the content folder.
+    CHECK(Engine.GetVfs().ResolveReadPath(Scene).empty());
+    REQUIRE(Engine.LoadScene(Scene));
+    test::TurnOffAntiAliasingForGolden(Engine);
+    MakeActive(Engine.GetWorld(), "Shot_Medium");
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    CHECK(TargetRenderer->GetLastFrameStats().ToonInstances > 0u);
+
+    render::ImageRgba8 Captured{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+    test::CheckGoldenImage(
+        "lookdev_day_medium_320x240.png",
+        Captured,
+        TargetRenderer->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
+    Engine.Shutdown();
 }
 
 // The background PBR scene (lookdev_materials, no character): the cooked kit keeps its glTF material extensions and

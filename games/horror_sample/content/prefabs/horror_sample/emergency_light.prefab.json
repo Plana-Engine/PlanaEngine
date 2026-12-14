@@ -8,7 +8,7 @@
       "uuid": "e8340086-e52c-54ba-8df8-6fae59bd2bd5",
       "components": {
         "PointLight": {
-          "cast_shadows": false,
+          "cast_shadows": true,
           "color": [1.0, 0.42, 0.3],
           "intensity_lm": 150.0,
           "range_m": 7.0

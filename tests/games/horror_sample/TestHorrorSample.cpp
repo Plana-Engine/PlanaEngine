@@ -29,6 +29,7 @@
 #include "plana/games/horror_sample/Memos.h"
 #include "plana/games/horror_sample/Noises.h"
 #include "plana/physics/PhysicsRequests.h"
+#include "plana/render/ShaderInterop.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -387,6 +388,19 @@ TEST_CASE(
     const world::EntityId Character = FindPlayerCharacter(World);
     REQUIRE(Character.IsValid());
     CHECK(World.TryGet<gameplay::InteractorComponent>(Character) != nullptr);
+
+    // Lights stop at the walls: every light casts shadows, and all their shadow tiles fit in one frame.
+    u32 ShadowTiles = 0;
+    World.Each<world::PointLightComponent>([&](world::EntityId /*Entity*/, const world::PointLightComponent& Light) {
+        CHECK(Light.CastShadows);
+        ShadowTiles += 6u;
+    });
+    World.Each<world::SpotLightComponent>([&](world::EntityId /*Entity*/, const world::SpotLightComponent& Light) {
+        CHECK(Light.CastShadows);
+        ShadowTiles += 1u;
+    });
+    CHECK(ShadowTiles > 0u);
+    CHECK(ShadowTiles <= render::interop::LocalShadowViewCount);
 }
 
 TEST_CASE(

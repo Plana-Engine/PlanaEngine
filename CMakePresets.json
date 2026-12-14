@@ -125,34 +125,6 @@
         "PLANA_SHIPPING": "ON",
         "PLANA_BUILD_TESTS": "OFF"
       }
-    },
-    {
-      "name": "linux-debug",
-      "displayName": "Linux Debug (SDL3 + Headless, Experimental)",
-      "inherits": "base",
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Linux"
-      },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "PLANA_HEADLESS_ONLY": "OFF"
-      }
-    },
-    {
-      "name": "linux-release",
-      "displayName": "Linux Release (SDL3 + Headless, Experimental)",
-      "inherits": "base",
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Linux"
-      },
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "PLANA_HEADLESS_ONLY": "OFF"
-      }
     }
   ],
   "buildPresets": [
@@ -191,14 +163,6 @@
     {
       "name": "windows-shipping",
       "configurePreset": "windows-shipping"
-    },
-    {
-      "name": "linux-debug",
-      "configurePreset": "linux-debug"
-    },
-    {
-      "name": "linux-release",
-      "configurePreset": "linux-release"
     }
   ],
   "testPresets": [
@@ -283,26 +247,6 @@
       "execution": {
         "timeout": 1200
       }
-    },
-    {
-      "name": "linux-debug",
-      "configurePreset": "linux-debug",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "timeout": 1200
-      }
-    },
-    {
-      "name": "linux-release",
-      "configurePreset": "linux-release",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "timeout": 1200
-      }
     }
   ],
   "workflowPresets": [
@@ -352,22 +296,6 @@
         { "type": "configure", "name": "windows-release" },
         { "type": "build", "name": "windows-release" },
         { "type": "test", "name": "windows-release" }
-      ]
-    },
-    {
-      "name": "linux-debug",
-      "steps": [
-        { "type": "configure", "name": "linux-debug" },
-        { "type": "build", "name": "linux-debug" },
-        { "type": "test", "name": "linux-debug" }
-      ]
-    },
-    {
-      "name": "linux-release",
-      "steps": [
-        { "type": "configure", "name": "linux-release" },
-        { "type": "build", "name": "linux-release" },
-        { "type": "test", "name": "linux-release" }
       ]
     }
   ]
