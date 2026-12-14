@@ -87,7 +87,7 @@ TEST_CASE(
 
         core::Result<void> OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
             // The usual player controls: they must see no move or sprint while "Dialogue" is active.
-            if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
+            if (core::Result<void> Added = Systems.Add(
                     world::SystemPlacement{
                         .Name = "custom_input_module.player_character_input",
                         .Stage = world::SystemStage::Input,
@@ -100,7 +100,7 @@ TEST_CASE(
             world::SystemPlacement Description{};
             Description.Name = "custom_input_module.read_actions";
             Description.Stage = world::SystemStage::Input;
-            return Systems.Add<DialogueActionsWorld>(std::move(Description), ReadDialogueActions);
+            return Systems.Add(std::move(Description), ReadDialogueActions);
         }
     };
 
@@ -338,10 +338,8 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
     using namespace plana;
     world::SystemScheduler Scheduler;
     gameplay::GameSystemRegistrar Registrar(Scheduler, "stage_game.");
-    const core::Result<void> PerFrame = Registrar.Add<PlayerOnlyWorld>(
-        {.Name = "stage_game.draw", .Stage = world::SystemStage::FrameUpdate},
-        ReadNothing
-    );
+    const core::Result<void> PerFrame =
+        Registrar.Add({.Name = "stage_game.draw", .Stage = world::SystemStage::FrameUpdate}, ReadNothing);
     REQUIRE_FALSE(PerFrame);
     CHECK(PerFrame.error().Code == core::ErrorCode::InvalidData);
     CHECK(PerFrame.error().Message.find("per-frame stage") != std::string::npos);
@@ -349,14 +347,10 @@ TEST_CASE("Game systems run only in fixed-tick stages and read input per player"
         Registrar.Add<PlayerOnlyWorld>({.Name = "stage_game.empty", .Stage = world::SystemStage::Animation}, nullptr);
     REQUIRE_FALSE(NoRun);
     CHECK(NoRun.error().Message == "game system 'stage_game.empty' has no Run function");
-    CHECK(
-        Registrar.Add<PlayerOnlyWorld>({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing)
-    );
+    CHECK(Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing));
     // The scheduler refuses a second system with the same name.
-    const core::Result<void> Twice = Registrar.Add<PlayerOnlyWorld>(
-        {.Name = "stage_game.tick", .Stage = world::SystemStage::Animation},
-        ReadNothing
-    );
+    const core::Result<void> Twice =
+        Registrar.Add({.Name = "stage_game.tick", .Stage = world::SystemStage::Animation}, ReadNothing);
     REQUIRE_FALSE(Twice);
     CHECK(Twice.error().Message == "system 'stage_game.tick' is already registered");
 

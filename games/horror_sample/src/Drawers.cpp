@@ -90,7 +90,7 @@ core::Result<void> RegisterDrawerSystems(gameplay::GameSystemRegistrar& Systems)
     Use.Name = "horror_sample.use_drawers";
     Use.Stage = world::SystemStage::PostPhysics;
     Use.After = {"gameplay.interaction"};
-    return Systems.AddInState<UseDrawersWorld>(HorrorState::Playing, std::move(Use), UseDrawers);
+    return Systems.AddInState(HorrorState::Playing, std::move(Use), UseDrawers);
 }
 
 }  // namespace plana::games::horror_sample

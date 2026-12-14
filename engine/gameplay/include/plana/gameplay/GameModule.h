@@ -147,10 +147,11 @@ struct EventSystemPlacement {
 // replaced from game code. A body runs only on ticks that advance time, with the World of that tick:
 //   using GoalWorld = GameWorld<world::Reads<CourseGoalComponent>, world::Writes<CourseRunnerComponent>>;
 //   void RecordFinishedRunners(GoalWorld& World);
-//   return Systems.Add<GoalWorld>({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
+//   return Systems.Add({.Name = "my_game.record", .Stage = world::SystemStage::PostPhysics},
 //       RecordFinishedRunners);
-// A body is a function pointer, so a capturing lambda does not compile: a system keeps no state of its own or of the
-// module, and what a later tick reads back lives in a component or a game resource.
+// The view type comes from the body's parameter, so it is not written at the call. A body is a function pointer, so a
+// capturing lambda does not compile: a system keeps no state of its own or of the module, and what a later tick reads
+// back lives in a component or a game resource.
 // A game with a game state (plana/gameplay/GameState.h) runs a system only in one state (AddInState) or once when
 // the game enters or leaves a state (AddOnEnter / AddOnExit, in the StateTransition stage). A system added with
 // AddOnPlayerJoined runs once for each player that joined (plana/gameplay/PlayerSpawn.h), before the game's other

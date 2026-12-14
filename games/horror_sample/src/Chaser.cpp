@@ -175,9 +175,7 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
     world::SystemPlacement Appear{};
     Appear.Name = "horror_sample.chaser_appears";
     Appear.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added =
-            Systems.AddInState<AppearWorld>(HorrorState::Playing, std::move(Appear), ChaserAppears);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(Appear), ChaserAppears); !Added) {
         return Added;
     }
 
@@ -185,8 +183,7 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
     world::SystemPlacement ChaseStep{};
     ChaseStep.Name = "horror_sample.chase";
     ChaseStep.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.AddInState<ChaseWorld>(HorrorState::Playing, std::move(ChaseStep), Chase);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(ChaseStep), Chase); !Added) {
         return Added;
     }
 
@@ -194,15 +191,14 @@ core::Result<void> RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems)
     world::SystemPlacement CatchStep{};
     CatchStep.Name = "horror_sample.catch";
     CatchStep.Stage = world::SystemStage::PostPhysics;
-    if (core::Result<void> Added = Systems.AddInState<CatchWorld>(HorrorState::Playing, std::move(CatchStep), Catch);
-        !Added) {
+    if (core::Result<void> Added = Systems.AddInState(HorrorState::Playing, std::move(CatchStep), Catch); !Added) {
         return Added;
     }
 
     world::SystemPlacement Restart{};
     Restart.Name = "horror_sample.restart_after_catch";
     Restart.Stage = world::SystemStage::PostPhysics;
-    return Systems.AddInState<RestartWorld>(HorrorState::Caught, std::move(Restart), RestartAfterCatch);
+    return Systems.AddInState(HorrorState::Caught, std::move(Restart), RestartAfterCatch);
 }
 
 }  // namespace plana::games::horror_sample

@@ -86,7 +86,7 @@ core::Result<void> RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
     PickUp.Name = "horror_sample.pick_up_keys";
     PickUp.Stage = world::SystemStage::PostPhysics;
     PickUp.After = {"gameplay.interaction"};
-    return Systems.AddInState<PickUpWorld>(HorrorState::Playing, std::move(PickUp), PickUpKeys);
+    return Systems.AddInState(HorrorState::Playing, std::move(PickUp), PickUpKeys);
 }
 
 }  // namespace plana::games::horror_sample

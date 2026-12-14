@@ -93,7 +93,7 @@ core::Result<void> RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
     Use.Name = "horror_sample.use_doors";
     Use.Stage = world::SystemStage::PostPhysics;
     Use.After = {"gameplay.interaction"};
-    return Systems.AddInState<UseDoorsWorld>(HorrorState::Playing, std::move(Use), UseDoors);
+    return Systems.AddInState(HorrorState::Playing, std::move(Use), UseDoors);
 }
 
 }  // namespace plana::games::horror_sample
