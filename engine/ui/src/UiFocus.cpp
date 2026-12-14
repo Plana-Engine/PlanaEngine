@@ -19,7 +19,14 @@ namespace plana::ui {
 namespace {
 
 using FocusWorld = world::SystemWorld<
-    world::Reads<ButtonComponent, UiActionComponent, NodeRuntimeComponent, world::ChildOfComponent, UiInput, UiScreens>,
+    world::Reads<
+        ButtonComponent,
+        UiActionComponent,
+        NodeRuntimeComponent,
+        world::ChildOfComponent,
+        UiInput,
+        UiScreens,
+        UiStyles>,
     world::Writes<InteractionRuntimeComponent, InputFocus, UiInputUse>>;
 
 // The Buttons that take input this frame: those of the top menu screen and the screens over it, or of every screen
@@ -153,6 +160,11 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
 void Activate(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     if (const auto* Action = World.TryGet<UiActionComponent>(Button); Action != nullptr) {
         Use.Actions.push_back(Action->Name);
+    }
+    const auto* Look = World.TryGet<ButtonComponent>(Button);
+    const UiButtonStyle* Style = Look != nullptr ? World.GetResource<UiStyles>().FindButton(Look->Style) : nullptr;
+    if (Style != nullptr && Style->ClickSound.IsSet()) {
+        Use.Sounds.push_back(Style->ClickSound);
     }
 }
 

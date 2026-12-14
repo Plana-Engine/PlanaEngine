@@ -27,6 +27,7 @@ namespace plana::runtime {
 // A one-shot sound that is playing (world::SoundPlayRequest).
 struct SoundVoice {
     audio::AudioStreamHandle Stream{};
+    // Unset for a 2D sound (no emitter in its request): centered, not placed, muffled or reverberated.
     world::EntityRef Emitter{};
     // Where it plays: the emitter's position, kept once the emitter is gone.
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
@@ -56,8 +57,11 @@ public:
         : Vfs(InVfs) {}
 
     // Stops and closes every playing sound, forgets the ambient emitters and the room reverb, and drops the sound files
-    // read so far, so a file changed or added since is read again (scene change, shutdown).
+    // read so far, so a file changed or added since is read again (shutdown).
     void Release(audio::AudioEngine& Audio);
+    // Release for a scene change: the same, except that 2D sounds play on to their end (a menu click that loads a
+    // scene), as they belong to no place in the scene.
+    void ReleaseScene(audio::AudioEngine& Audio);
 
     [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
         return Vfs;
@@ -87,6 +91,8 @@ public:
     }
 
 private:
+    void ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D);
+
     // The reverb before the camera is in any zone (heard dry: the wet gain is 0).
     static constexpr f32 DryReverbDecaySec = 1.0f;
 

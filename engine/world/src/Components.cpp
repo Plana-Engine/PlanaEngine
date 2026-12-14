@@ -816,9 +816,14 @@ const core::TypeDescriptor& TimelineSeekRequest::DescribeType() {
 
 const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity")
+        core::TypeBuilder<SoundPlayRequest>("SoundPlayRequest", "Plays a sound once at an entity, or in 2D")
             .Field("Cue", &SoundPlayRequest::Cue, core::FieldFlags::Default, "Sound cue")
-            .Field("Emitter", &SoundPlayRequest::Emitter, core::FieldFlags::Default, "Entity it plays at and follows")
+            .Field(
+                "Emitter",
+                &SoundPlayRequest::Emitter,
+                core::FieldFlags::Default,
+                "Entity it plays at and follows; unset: 2D"
+            )
             .Build();
     return Descriptor;
 }

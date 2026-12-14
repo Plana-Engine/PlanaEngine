@@ -118,7 +118,7 @@ flowchart TB
 **목표**: 효과음, 3D 음향, 사운드 큐, 벽 차폐, 방별 잔향, 환경음을 갖춥니다.
 도시 규모 음원 관리·도플러·스트리밍은 M26·M28입니다.
 
-- **들어간 것**: 단발 효과음과 3D 음향(`world::SoundPlayRequest`), 사운드 큐 `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향.
+- **들어간 것**: 단발 효과음과 3D 음향(`world::SoundPlayRequest`), 위치 없는 2D 효과음(`Emitter` 없는 요청, 씬이 바뀌어도 끝까지 재생), 사운드 큐 `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향.
   게임이 낸 소리 요청이 M15 소리 감지의 사운드 이벤트도 되고, 음악·타임라인 소리는 효과음 버스(잔향)를 거치지 않습니다.
 - **완료 조건 밖 후보**: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
 - **완료 조건**
@@ -165,7 +165,7 @@ flowchart TB
   - 이름은 Bevy UI를 따르고, 다른 점은 별도 UI 월드, 스타일 이름으로만 고르는 모양, `UiBind`/`UiList`, 옵저버 대신 요청입니다.
   - 모양은 이름 붙은 스타일로만 고르고(`game://ui/styles.json`이 `engine://ui/default_styles.json`을 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
   - 화면 문자열은 모두 문자열 표 키이고, 게임은 `plana_project.json`에 지원 언어와 기본 언어를 반드시 적습니다.
-- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), First Person Sample 조준점.
+- **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 버튼 클릭 소리(버튼 스타일 `click_sound`, 2D 효과음), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), First Person Sample 조준점.
 - **남은 순서**: 공포 샘플 화면(상호작용 안내, 메모, 인벤토리, 메뉴).
   텍스트 입력·IME·긴 목록·도킹은 M22에서 처음 쓰는 위젯과 함께 받습니다.
 - **완료 조건 밖 후보**: DPI·터치, 게임패드 버튼 아이콘·진동, 키프레임 UI 클립, 월드 고정 UI, UI 머티리얼 효과, UI 파티클, UI 안의 오프스크린 3D, 타임라인이 움직이는 UI.
