@@ -15,11 +15,8 @@
 #include "RuntimeImpl.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
-<<<<<<< HEAD
-#include "plana/ai/Behavior.h"
-=======
 #include "UiScreenSystems.h"
->>>>>>> ec8e9406 (ui: screen stack: the game opens and closes screens, menus take the input and give the focus back)
+#include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
@@ -97,10 +94,11 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     AddModule(render_extract::AddRenderExtractSystems(Self->Systems));
     AddModule(particles::AddParticleSystems(Self->Systems, Self->ActiveWorld, Self->Particles));
 
-    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game systems
-    // included, is engine_state "systems").
+    // The stage table: every engine system in run order, stages in SystemStage order (the full schedule, game
+    // systems included, is engine_state "systems").
     std::vector<std::string> EngineOrder = {
-        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the tick
+        // Input: the clock first (audio mixed and time advanced before anything else reads it), then the poses the
+        // tick
         // starts from, before anything moves (edits made between ticks included), then the end of the
         // game's AddOnPlayerJoined systems (they run before gameplay.end_player_joins, so a joining player has its
         // character before the game's input systems), then the UI buttons pressed since the last tick (as
@@ -113,7 +111,8 @@ core::Result<void> Runtime::RegisterEngineSystems() {
         "gameplay.ui_actions",
         "runtime.timeline",
         // PrePhysics: world.apply_commands is the sync point between the game's PrePhysics systems and physics:
-        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation then
+        // prefabs a game spawned this tick are in before physics.sync_from_world makes their bodies. Navigation
+        // then
         // takes the game's move requests and steers its agents' characters for this tick's physics (on the mesh of
         // last tick's static bodies).
         "character.root_motion_handoff",

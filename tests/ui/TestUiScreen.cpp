@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"

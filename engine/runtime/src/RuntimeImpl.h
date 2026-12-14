@@ -13,11 +13,8 @@
 #include "AudioSystems.h"
 #include "SceneLoadSystems.h"
 #include "TimelineSystems.h"
-<<<<<<< HEAD
-#include "plana/ai/Behavior.h"
-=======
 #include "UiScreenSystems.h"
->>>>>>> ec8e9406 (ui: screen stack: the game opens and closes screens, menus take the input and give the focus back)
+#include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
@@ -82,12 +79,13 @@ struct Runtime::Impl {
     // flood the log).
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
-    // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared read-only
-    // with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer keeps its
-    // snapshot.
+    // Live material look overrides (SetMaterialOverrides, edited by plana/agent/MaterialOverrides.h), shared
+    // read-only with each RenderScene; replaced, never mutated in place, so a scene already handed to the renderer
+    // keeps its snapshot.
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
     std::string WatchedSceneLogicalPath;
-    // The UI screen files shown since start (LoadUiScreen, OpenScreenRequest), reloaded when they change while open.
+    // The UI screen files shown since start (LoadUiScreen, OpenScreenRequest), reloaded when they change while
+    // open.
     std::vector<std::string> WatchedUiScreenPaths;
     // A UI menu screen took the last frame's input (ui::UiInputUse::AllInputUsed): the mouse stays free.
     bool UiTakesAllInput = false;
@@ -188,8 +186,8 @@ struct Runtime::Impl {
         std::string ScenePath;
         // The loaded scene file text with the unsaved authored changes (SceneEdits) a scene file can hold applied.
         core::Json StartScene;
-        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does not
-        // hold it.
+        // The game's flow state (gameplay::GameStateResource::Current); it outlives scene loads, so the scene does
+        // not hold it.
         core::StringId StartGameState;
         // The rest of those changes: edits inside prefab instances (world::TakeInstanceEdits), made again after
         // loading.
@@ -201,8 +199,8 @@ struct Runtime::Impl {
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
         core::Json UnrepeatedChanges = core::Json::MakeArray();
-        // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick it
-        // came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
+        // Every tuning change since the start (Runtime::PatchTuning / ReplaceTuning), each with the recorded tick
+        // it came before: {"tick", "domain", "patch" or "replace"}. A replay makes them again.
         core::Json TuningChanges = core::Json::MakeArray();
         InputTickLog Ticks;
     };
@@ -226,8 +224,9 @@ struct Runtime::Impl {
     ReplayState Replay;
     bool Initialized = false;
 
-    // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before (simulation
-    // caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of that.
+    // After the world was replaced by a loaded scene or cleared: drops what belonged to the scene before
+    // (simulation caches, unsaved edits, input and pacing state). A failed load never calls it, so it keeps all of
+    // that.
     void ResetAfterWorldReplacement();
 };
 
