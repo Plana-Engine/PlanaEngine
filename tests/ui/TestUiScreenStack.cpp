@@ -208,3 +208,23 @@ TEST_CASE("A screen's input mode and cancel action are checked when it opens", "
     CHECK_FALSE(Test.Ui.ReloadScreen("game://ui/c.ui.json", WithHeader(R"("input_mode": "game")")));
     CHECK(Test.Ui.GetOpenScreens() == std::vector<std::string>{"game://ui/a.ui.json", "game://ui/b.ui.json"});
 }
+
+TEST_CASE("Inspect lists the open screens and the focused button", "[ui][screen][stack]") {
+    // A UI world without RegisterUi has no screens and no focus.
+    const ui::UiWorld Empty;
+    CHECK(Empty.Inspect()["screens"].Size() == 0u);
+    CHECK(Empty.Inspect()["focus"].IsNull());
+
+    StackWorld Test;
+    Test.Open(HudPath, Hud);
+    Test.Open(PausePath, Pause);
+    CHECK(Test.Ui.Inspect()["focus"].IsNull());
+    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    const core::Json State = Test.Ui.Inspect();
+    REQUIRE(State["screens"].Size() == 2u);
+    CHECK(State["screens"][0]["path"] == std::string(HudPath));
+    CHECK(State["screens"][0]["input_mode"] == "game");
+    CHECK(State["screens"][1]["input_mode"] == "menu");
+    CHECK(State["screens"][1]["cancel_action"] == "pause.resume");
+    CHECK(State["focus"]["name"] == "pause_resume");
+}
