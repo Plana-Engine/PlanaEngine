@@ -211,7 +211,9 @@ struct AnimationEngine::ImplState {
             Out.SourceSkeleton = Assets.GetSkeleton(Slot.SourceSkeletonLease);
         }
         if (!Out.SourceSkeleton) {
-            return Out;
+            // A clip of another skeleton plays only through its retarget: sampled onto this skeleton as it is, its
+            // joint values bend the body into the source's pose (the hips on the floor while the skeleton loads).
+            return {};
         }
 
         // Re-resolve SourceAvatar once its SourceSkeleton finishes async loading.
