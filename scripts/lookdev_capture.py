@@ -49,11 +49,7 @@ VIEWS = (
 
 def default_exe():
     names = ("plana.exe",) if os.name == "nt" else ("plana",)
-    presets = (
-        ("windows-debug", "windows-release")
-        if os.name == "nt"
-        else ("headless-debug", "headless-release")
-    )
+    presets = ("windows-debug", "windows-release") if os.name == "nt" else ("headless-debug", "headless-release")
     for preset in presets:
         for name in names:
             path = os.path.join(ROOT, "build", preset, "bin", name)
