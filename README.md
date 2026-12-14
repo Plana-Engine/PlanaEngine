@@ -11,10 +11,43 @@
 - **Modern Explicit Graphics**: Windows 우선 · Vulkan 1.3 단일 백엔드(`plana::rhi`) · Slang 셰이더 · GPU-Driven Bindless PBR
 - **Tooling**: 경량 런타임 DevTools(`plana::devtools`)
 
-## Quick Start (Configure → Build → Test)
+## 요구사항
 
-- **Windows 원클릭 통합 실행기** (터미널 `cd` 불필요):
-  - 루트의 `run_plana.bat` 더블클릭: 대화형 실행기 오픈
+| 항목 | 요구 |
+| --- | --- |
+| OS | Windows x64가 주 개발 환경입니다. Linux는 Headless 빌드(창 없이 시뮬레이션·테스트)가 CI에서 검증되고, 창 빌드(`linux-*`)는 실험 단계입니다. |
+| GPU | Vulkan 1.3을 지원하는 GPU와 최신 드라이버가 필요합니다. |
+| 레이 트레이싱 | 선택입니다. 레이 쿼리(`VK_KHR_ray_query`)를 지원하는 GPU에서만 실시간 프로브 GI가 켜지고, 없으면 간접광은 IBL만 씁니다. |
+| 컴파일러 | C++23 컴파일러가 필요합니다. Windows는 Visual Studio의 MSVC x64 C++ 도구, Linux는 GCC 또는 Clang입니다. |
+| 빌드 도구 | CMake 3.25 이상, Ninja, vcpkg(매니페스트 모드)가 필요합니다. Visual Studio에 들어 있는 CMake·Ninja·vcpkg를 그대로 써도 됩니다. |
+| Vulkan SDK | 필요 없습니다. Vulkan 헤더·검증 레이어·Slang 셰이더 컴파일러는 vcpkg가 받아 옵니다. |
+| Python | 포맷·검사·에셋 스크립트(`scripts/*.py`)에 Python 3이 필요합니다(CI는 3.12). |
+| 포맷터 | 코드를 고칠 때만 clang-format 22.1.3이 필요합니다([AGENTS.md](AGENTS.md#formatting-clang-format-2213-enforced-in-ci-and-by-ctest-plana_coding_style_check)). |
+| Linux 패키지 | `ninja-build pkg-config curl zip unzip tar libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev`가 필요하고, GPU 없이 돌릴 때는 `mesa-vulkan-drivers`(Lavapipe 소프트웨어 Vulkan)를 추가합니다. |
+
+## 설치와 실행
+
+1. 저장소를 받습니다: `git clone https://github.com/Plana-Engine/PlanaEngine.git`
+2. vcpkg 위치를 알려 줍니다.
+   환경 변수 `VCPKG_ROOT`가 있으면 그것을 쓰고, 없으면 Visual Studio 개발자 셸의 내장 vcpkg를 씁니다.
+   의존성은 첫 configure 때 vcpkg가 자동으로 빌드합니다(처음 한 번은 오래 걸립니다).
+3. 빌드하고 실행합니다.
+   - **Windows 실행기**: 루트의 `run_plana.bat`을 더블클릭합니다.
+     `[1] 씬 열기`를 고르면 필요할 때 `windows-debug`를 먼저 빌드한 뒤 씬을 DevTools와 함께 엽니다.
+   - **Windows 명령줄**: `powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Preset windows-debug`
+     Visual Studio x64 개발자 셸을 스스로 불러오므로 아무 터미널에서나 됩니다.
+   - **Linux**: `scripts/build.sh headless-debug`(= `cmake --workflow --preset headless-debug`)
+4. 빌드 결과는 `build/<프리셋>/bin/`에 생깁니다(예: `plana.exe`, `plana_tests.exe`).
+
+### CMake 프리셋
+
+| 프리셋 | 용도 |
+| --- | --- |
+| `windows-debug`, `windows-release` | Windows 창 + DevTools + Headless 전체 빌드 |
+| `headless-debug`, `headless-release` | 창(SDL3) 없는 빌드, Windows·Linux 공통 |
+| `headless-shipping` | 출시용 게임 실행 파일만(에이전트·DevTools·CLI·테스트 제외) |
+| `headless-sanitize-address`, `headless-sanitize-thread` | Linux ASan+UBSan / TSan 검사 빌드 |
+| `linux-debug`, `linux-release` | Linux 창 빌드(실험) |
 
 ### 단축키
 
