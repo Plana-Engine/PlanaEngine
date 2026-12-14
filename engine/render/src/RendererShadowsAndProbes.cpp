@@ -219,7 +219,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     return;
                 }
                 PassCommand.SetViewportAndScissor(ShadowResolution, ShadowResolution, true);
-                PassCommand.BindGraphicsPipeline(Pipelines.ShadowPipeline);
+                PassCommand.BindGraphicsPipeline(Pipelines.CsmShadowPipeline);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
@@ -232,7 +232,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                 Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
                 Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
-                PassCommand.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
+                PassCommand.PushConstants(Pipelines.CsmShadowPipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
                     static_cast<u64>(CascadeIndex) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
@@ -279,7 +279,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCommand.BindGraphicsPipeline(Pipelines.ShadowPipeline);
+                PassCommand.BindGraphicsPipeline(Pipelines.LocalShadowPipeline);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
                 for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
@@ -300,7 +300,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                     Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
                     Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
-                    PassCommand.PushConstants(Pipelines.ShadowPipeline, &Push, sizeof(Push), 0);
+                    PassCommand.PushConstants(Pipelines.LocalShadowPipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                     const u64 CommandOffset =

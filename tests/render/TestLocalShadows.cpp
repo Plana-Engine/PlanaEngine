@@ -172,6 +172,61 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     Engine.Shutdown();
 }
 
+TEST_CASE("Point light shadows keep a wall that reaches past the light", "[render][lights][shadow]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = MakeConfig();
+    Config.InstanceName = "plana-point-shadow-wall";
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/point_shadow.scene.json";
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light wall shadow test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+
+    // The box becomes a wall taller than the light, just left of it: the downward cube face sees the wall's
+    // triangles cross the light's own height, and they must still block the floor behind the wall.
+    world::World& SimWorld = Engine.GetWorld();
+    const world::EntityId Wall = SimWorld.FindEntityByName("Occluder");
+    const world::EntityId Light = SimWorld.FindEntityByName("ShadowPoint");
+    REQUIRE(Wall.IsValid());
+    REQUIRE(Light.IsValid());
+    auto* WallTransform = SimWorld.TryGet<world::TransformComponent>(Wall);
+    REQUIRE(WallTransform != nullptr);
+    WallTransform->Position = core::WorldPosition64{1.4, 2.0, 0.0};
+    WallTransform->Scale = core::Vec3{0.1f, 4.0f, 8.0f};
+    auto* LightTransform = SimWorld.TryGet<world::TransformComponent>(Light);
+    REQUIRE(LightTransform != nullptr);
+    LightTransform->Position = core::WorldPosition64{1.8, 2.2, 0.0};
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+
+    render::Renderer* TargetRenderer = Engine.GetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    render::ImageRgba8 Shadowed{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));
+    SimWorld.Each<world::PointLightComponent>([](world::EntityId, world::PointLightComponent& PointLight) {
+        PointLight.CastShadows = false;
+    });
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    render::ImageRgba8 Unshadowed{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
+    (void)test::SaveTestImage("point_shadow_wall_before", Unshadowed);
+    (void)test::SaveTestImage("point_shadow_wall_after", Shadowed);
+
+    // The floor just behind the wall (screen right of its foot), lit through the wall when the downward face lost it.
+    constexpr u32 BehindX0 = 120;
+    constexpr u32 BehindY0 = 130;
+    constexpr u32 BehindX1 = 165;
+    constexpr u32 BehindY1 = 200;
+    const double Behind = plana::test::MeanLuma(Shadowed, BehindX0, BehindY0, BehindX1, BehindY1);
+    const double Reference = plana::test::MeanLuma(Unshadowed, BehindX0, BehindY0, BehindX1, BehindY1);
+    INFO("floor behind the wall luma shadowed=" << Behind << " unshadowed=" << Reference);
+    CHECK(Behind < Reference * 0.5);
+    CHECK(TargetRenderer->GetDevice().GetValidationStats().ErrorCount == 0u);
+
+    Engine.Shutdown();
+}
+
 TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[render][lights][shadow][runtime]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

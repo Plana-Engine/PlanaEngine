@@ -743,7 +743,10 @@ using rhi::ShaderStage;
         };
     }));
 
-    Out.push_back(Graphics("CsmShadowDepthPipeline", &Pipes::ShadowPipeline, [](const Shaders& S) {
+    // Sun cascades clamp depth so casters behind a cascade's near plane still land in it (pancaking). Local light
+    // tiles are perspective views around the light: with depth clamp, caster triangles that reach behind the light
+    // are lost from the tile (a wall taller than the light vanishes from its downward face) and light passes walls.
+    const auto ShadowDepthDescription = [](const Shaders& S, bool DepthClamp, const char* DebugName) {
         return rhi::GraphicsPipelineDescription{
             .VertexShader = S.ShadowVs,
             .FragmentShader = S.ShadowFs,
@@ -755,13 +758,19 @@ using rhi::ShaderStage;
             .DepthWriteEnable = true,
             .DepthCompare = rhi::CompareOp::LessOrEqual,
             .Cull = CullMode::None,
-            .DepthClampEnable = true,
+            .DepthClampEnable = DepthClamp,
             .DepthBiasEnable = true,
             .DepthBiasConstantFactor = 1.25f,
             .DepthBiasSlopeFactor = 1.75f,
             .PushConstantBytes = sizeof(ShadowPushConstants),
-            .DebugName = "CsmShadowDepthPipeline",
+            .DebugName = DebugName,
         };
+    };
+    Out.push_back(Graphics("CsmShadowDepthPipeline", &Pipes::CsmShadowPipeline, [=](const Shaders& S) {
+        return ShadowDepthDescription(S, true, "CsmShadowDepthPipeline");
+    }));
+    Out.push_back(Graphics("LocalShadowDepthPipeline", &Pipes::LocalShadowPipeline, [=](const Shaders& S) {
+        return ShadowDepthDescription(S, false, "LocalShadowDepthPipeline");
     }));
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
