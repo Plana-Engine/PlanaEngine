@@ -1,15 +1,18 @@
-// The one file that includes DirectXTex (its SAL annotations need the standard headers first).
+// The one file that includes DirectXTex. Its SAL annotation macros (__valid, ...) break libstdc++ headers included
+// after it, so every standard header comes first.
 
 #include "TextureBlockEncoder.h"
 
-#include <DirectXTex.h>
-
+// clang-format off
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <format>
 #include <thread>
+
+#include <DirectXTex.h>
+// clang-format on
 
 namespace plana::cooker {
 
