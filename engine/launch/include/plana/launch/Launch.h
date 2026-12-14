@@ -49,6 +49,7 @@ struct LaunchOptions {
     u32 Height = 720;  // --height
 
     std::string SceneFilePath;  // --scene; empty = an empty world
+    std::string UiScreenPath;  // --ui-screen; empty = no screen
     std::string ContentRootDirectory;  // --content-root
     std::string GameContentRootDirectory;  // --game-content-root
     std::string CaptureDirectory;  // --capture-dir

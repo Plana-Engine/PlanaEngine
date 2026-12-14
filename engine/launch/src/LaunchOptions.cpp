@@ -101,6 +101,17 @@ core::Result<void> ReadScene(LaunchOptions& Options, std::string_view Value) {
     return {};
 }
 
+core::Result<void> ReadUiScreen(LaunchOptions& Options, std::string_view Value) {
+    if (!Value.ends_with(".ui.json")) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("--ui-screen needs a screen file (a path ending in .ui.json), got '{}'", Value)
+        );
+    }
+    Options.UiScreenPath = std::string(Value);
+    return {};
+}
+
 using enum LaunchFlagGroup;
 
 // The option table: the one definition of every command-line option, in --help order.
@@ -190,6 +201,15 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
         .Apply = ReadScene,
+    },
+    LaunchFlag{
+        .Name = "--ui-screen",
+        .ValueName = "<SCREEN>",
+        .Help = "UI screen to show (a .ui.json under engine:// or game://); with hot reload on, saving the file\n"
+                "shows the change at once. Needs --window or --render",
+        .Group = SceneAndContent,
+        .DevelopmentOnly = true,
+        .Apply = ReadUiScreen,
     },
     LaunchFlag{
         .Name = "--content-root",
@@ -694,6 +714,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.ContentRootDirectory = Options.ContentRootDirectory;
     Config.GameContentRootDirectory = Options.GameContentRootDirectory;
     Config.InitialScenePath = Options.SceneFilePath;
+    Config.InitialUiScreenPath = Options.UiScreenPath;
     Config.CaptureDirectory = Options.CaptureDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
     Config.UiLanguage = Options.UiLanguage;

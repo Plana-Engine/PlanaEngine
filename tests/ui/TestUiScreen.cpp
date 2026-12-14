@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -185,15 +186,21 @@ TEST_CASE(
         )
     );
 
+    {
+        std::ofstream Screen(Content.Path / "ui" / "pause_menu.ui.json", std::ios::binary);
+        Screen << PauseMenu;
+    }
+
+    // The screen a designer previews (--ui-screen) shows from the start and reloads like any other.
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen", "", 320, 180);
     Config.ContentRootDirectory = Content.Path.generic_string();
     Config.EnableHotReload = true;
+    Config.InitialUiScreenPath = "engine://ui/pause_menu.ui.json";
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen hot reload test");
     }
-    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", PauseMenu));
-    REQUIRE(Engine.LoadUiScreen("engine://ui/pause_menu.ui.json"));
+    CHECK(Engine.GetUi()->GetScreenPath() == "engine://ui/pause_menu.ui.json");
     CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
     ui::UiWorld& Ui = *Engine.GetUi();
     core::Uuid TitleId{};
