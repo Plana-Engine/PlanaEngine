@@ -443,6 +443,7 @@ void World::ApplyCommands() {
         return;
     }
     PLANA_PROFILE_SCOPE("World::ApplyCommands");
+    const bool SpawnsPrefabs = !PendingCommands.PendingPrefabSpawns.empty();
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
         std::vector<PendingPrefabSpawn> Spawns;
         Spawns.swap(PendingCommands.PendingPrefabSpawns);
@@ -479,6 +480,12 @@ void World::ApplyCommands() {
                 DespawnSingle(Entity);
             }
         }
+    }
+    // A spawned instance's world poses start as its prefab's local ones (MatchGlobalTransform runs before the spawn
+    // position and parent are set). Placed now, so a system later this tick (particles.step bursting a Once effect,
+    // a sound) does not see it at the world origin.
+    if (SpawnsPrefabs) {
+        SyncTransforms();
     }
 }
 
