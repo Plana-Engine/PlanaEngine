@@ -125,7 +125,7 @@ void Renderer::ImplState::EnsureTonyLut() {
         return;
     }
     LookTextures.TonyLutAttempted = true;
-    const std::filesystem::path LutPath = ShaderEnvironment.ShaderDirectory / TonyMcMapfaceLutFileName;
+    const std::filesystem::path LutPath = ShaderFiles.GetShaderDirectory() / TonyMcMapfaceLutFileName;
     std::vector<u8> Bytes;
     if (std::ifstream File(LutPath, std::ios::binary); File) {
         Bytes.assign(std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>());

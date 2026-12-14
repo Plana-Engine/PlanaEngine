@@ -22,6 +22,7 @@
 #include "plana/launch/Launch.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/ShaderCooking.h"
 #include "plana/rhi/Device.h"
 #if !defined(PLANA_HEADLESS_ONLY)
 #include "plana/devtools/DevToolsApp.h"
@@ -135,6 +136,14 @@ i32 RunCli(
         return 0;
     }
     launch::ApplyLogLevels(*Parsed);
+    if (!Parsed->ShaderCookDirectory.empty()) {
+        const core::Result<u32> Cooked = render::CookShaders(Parsed->ShaderCookDirectory);
+        if (!Cooked) {
+            PLANA_LOG_ERROR(Cli, "--cook-shaders: {}", Cooked.error().Message);
+            return 1;
+        }
+        return 0;
+    }
 
 #if defined(PLANA_HEADLESS_ONLY)
     if (Parsed->Mode == runtime::RuntimeMode::Window) {

@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "plana/rhi/Device.h"
-#include "plana/rhi/ShaderCompiler.h"
 
 namespace plana::render {
 
@@ -173,10 +172,7 @@ struct PipelineRecipe {
     bool NeedsRayQuery = false;
 };
 
-struct ShaderCompileEnvironment {
-    std::filesystem::path ShaderDirectory;
-    std::vector<std::string> SearchPaths;
-};
+class ShaderLoader;
 
 class PipelineRegistry {
 public:
@@ -189,12 +185,11 @@ public:
         return Pipelines;
     }
 
-    // Compiles every shader recipe into OutShaders. Logs each failure (and appends it to OutDiagnostics when
-    // given) and returns false if any stage failed.
-    [[nodiscard]] bool CompileShaders(
+    // Loads every shader recipe (ShaderLoader) into OutShaders. Logs each failure (and appends it to OutDiagnostics
+    // when given) and returns false if any stage failed.
+    [[nodiscard]] bool LoadShaders(
         rhi::Device& Device,
-        rhi::ShaderCompiler& Compiler,
-        const ShaderCompileEnvironment& Environment,
+        ShaderLoader& Loader,
         RendererShaders& OutShaders,
         std::string* OutDiagnostics = nullptr
     ) const;

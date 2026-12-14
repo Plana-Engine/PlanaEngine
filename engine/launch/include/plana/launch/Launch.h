@@ -72,6 +72,7 @@ struct LaunchOptions {
     std::string GoldenPath;  // --golden
     std::string GoldenDiffPath;  // --golden-diff
     std::string MovieDirectory;  // --write-movie
+    std::string ShaderCookDirectory;  // --cook-shaders
     bool PrintInspectJson = false;  // --inspect
 
     // --agent-port (0 = any free port); a development window run serves on any free port without it, so an agent

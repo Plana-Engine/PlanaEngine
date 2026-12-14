@@ -154,9 +154,9 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--no-validation",
         .ValueName = "",
-        .Help = "Turn off the Vulkan validation layers",
+        .Help = "Turn off the Vulkan validation layers (shipping games never turn them on)",
         .Group = WindowAndRendering,
-        .DevelopmentOnly = false,
+        .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
             Options.EnableValidation = false;
             return {};
@@ -421,6 +421,18 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
             Options.MovieDirectory = std::string(Value);
+            return {};
+        },
+    },
+    LaunchFlag{
+        .Name = "--cook-shaders",
+        .ValueName = "<DIR>",
+        .Help = "Compile every renderer shader into <DIR> as the SPIR-V a shipping build reads\n"
+                "(<shipping executable dir>/shaders/cooked), then exit",
+        .Group = ImageOutput,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            Options.ShaderCookDirectory = std::string(Value);
             return {};
         },
     },
