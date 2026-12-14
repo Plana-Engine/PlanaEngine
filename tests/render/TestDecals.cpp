@@ -97,7 +97,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping decal test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));

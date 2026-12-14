@@ -102,6 +102,8 @@ TEST_CASE(
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping visualization mode test");
     }
+    // FXAA, the anti-aliasing this test was written for: TAA blends each frame with the ones before it.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     render::Renderer* TargetRenderer = Engine.GetRenderer();
     REQUIRE(TargetRenderer != nullptr);
