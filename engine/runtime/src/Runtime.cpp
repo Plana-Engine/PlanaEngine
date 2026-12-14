@@ -1134,7 +1134,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
     }
     for (const core::SoundCuePath& Sound : Used.Sounds) {
-        Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound});
+        Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
     }
     // A menu is open: none of the frame's input reaches the game.
     if (Used.AllInputUsed) {

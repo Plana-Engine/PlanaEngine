@@ -1,5 +1,5 @@
 // One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays its cue at its emitter, placed around the active
-// camera every tick (or in 2D without one), and the stream closes when the sound ends; a FootstepSoundComponent plays
+// camera every tick (or in 2D), and the stream closes when the sound ends; a FootstepSoundComponent plays
 // its cue on footstep notifies.
 
 #include <catch2/catch_approx.hpp>
@@ -116,7 +116,7 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
     Engine.Shutdown();
 }
 
-TEST_CASE("A sound without an emitter plays in 2D and plays on through a scene change", "[runtime][audio]") {
+TEST_CASE("A 2D sound plays centered and plays on through a scene change", "[runtime][audio]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
@@ -130,7 +130,7 @@ TEST_CASE("A sound without an emitter plays in 2D and plays on through a scene c
     World.AddOrReplace<world::TransformComponent>(Emitter).Position = {52.0, 0.0, 0.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
-    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum)});
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Spatial = false});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Flat = OnlyStream(Engine);
     CHECK(Flat["playing"] == true);

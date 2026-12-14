@@ -27,8 +27,9 @@ namespace plana::runtime {
 // A one-shot sound that is playing (world::SoundPlayRequest).
 struct SoundVoice {
     audio::AudioStreamHandle Stream{};
-    // Unset for a 2D sound (no emitter in its request): centered, not placed, muffled or reverberated.
     world::EntityRef Emitter{};
+    // False for a 2D sound (world::SoundPlayRequest::Spatial): centered, not placed, muffled or reverberated.
+    bool Spatial = true;
     // Where it plays: the emitter's position, kept once the emitter is gone.
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
     f32 VolumeGain = 1.0f;

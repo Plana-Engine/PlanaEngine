@@ -96,8 +96,8 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     return Sounds.GetFiles().emplace(Path, std::move(Bytes)).first->second;
 }
 
-// Starts one play of a requested cue at its emitter, or in 2D without one (Looping: over and over); dropped (with a
-// warning) when the emitter is gone or the cue or the file is missing.
+// Starts one play of a requested cue at its emitter, or in 2D (Looping: over and over); dropped (with a warning) when
+// a spatial sound's emitter is gone or the cue or the file is missing.
 std::optional<audio::AudioStreamHandle> StartSound(
     PlaySoundsWorld& World,
     const world::SoundPlayRequest& Request,
@@ -105,9 +105,9 @@ std::optional<audio::AudioStreamHandle> StartSound(
 ) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const bool Positional = Request.Emitter.IsSet();
-    const auto* Emitter = World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter));
-    if (Positional && Emitter == nullptr) {
+    const auto* Emitter =
+        Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter)) : nullptr;
+    if (Request.Spatial && Emitter == nullptr) {
         PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
         return std::nullopt;
     }
@@ -126,7 +126,7 @@ std::optional<audio::AudioStreamHandle> StartSound(
         PLANA_LOG_WARN(Runtime, "Sound '{}' failed to open: {}", Sound.GetPath(), Opened.error().Message);
         return std::nullopt;
     }
-    if (Positional) {
+    if (Request.Spatial) {
         (void)Audio.SetStreamThroughEffects(*Opened);
     }
     (void)Audio.SetStreamLooping(*Opened, Looping);
@@ -134,8 +134,9 @@ std::optional<audio::AudioStreamHandle> StartSound(
     Sounds.GetVoices().push_back(
         SoundVoice{
             .Stream = *Opened,
-            .Emitter = Request.Emitter,
-            .Position = Positional ? Emitter->Position : core::WorldPosition64{},
+            .Emitter = Request.Spatial ? Request.Emitter : world::EntityRef{},
+            .Spatial = Request.Spatial,
+            .Position = Request.Spatial ? Emitter->Position : core::WorldPosition64{},
             .VolumeGain = audio::DecibelsToGain(Choice.VolumeDb),
             .Attenuation = Cue->Attenuation,
             .OccludedGain = audio::DecibelsToGain(Cue->OccludedVolumeDb),
@@ -327,7 +328,7 @@ void PlaySounds(PlaySoundsWorld& World) {
             Audio.CloseStream(Voice.Stream);
             return true;
         }
-        if (!Voice.Emitter.IsSet()) {
+        if (!Voice.Spatial) {
             (void)Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
             return false;
         }
@@ -380,7 +381,7 @@ void SoundPlayer::ReleaseScene(audio::AudioEngine& Audio) {
 
 void SoundPlayer::ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D) {
     std::erase_if(Voices, [&](const SoundVoice& Voice) {
-        if (Keep2D && !Voice.Emitter.IsSet()) {
+        if (Keep2D && !Voice.Spatial) {
             return false;
         }
         Audio.CloseStream(Voice.Stream);
