@@ -64,7 +64,8 @@ float IrradianceHysteresis(float4 State, float3 Old, float3 New) {
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThreadID, uint LocalIndex : SV_GroupIndex) {
+void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThreadID,
+                         uint LocalIndex : SV_GroupIndex) {
     uint Slot = GroupId.y;
     if (Slot >= Push.ProbeCount) {
         return;

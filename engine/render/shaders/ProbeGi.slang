@@ -75,7 +75,8 @@ void GiOctBilinearTaps(float3 Direction, uint TexelCount, out uint Indices[4], o
         int2 Offset = int2(int(Tap & 1u), int(Tap >> 1u));
         uint2 Texel = GiWrapTexel(Base + Offset, int(TexelCount));
         Indices[Tap] = Texel.y * TexelCount + Texel.x;
-        float2 Axis = float2(Offset.x == 0 ? 1.0 - Fraction.x : Fraction.x, Offset.y == 0 ? 1.0 - Fraction.y : Fraction.y);
+        float2 Axis = float2(Offset.x == 0 ? 1.0 - Fraction.x : Fraction.x,
+                             Offset.y == 0 ? 1.0 - Fraction.y : Fraction.y);
         Weights[Tap] = Axis.x * Axis.y;
     }
 }
