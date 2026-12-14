@@ -162,7 +162,7 @@ TEST_CASE("UiOpacity multiplies down the tree and a transparent Node draws nothi
     const u32 FirstVertex = static_cast<u32>(Test.Drawn().Commands[0].VertexOffset);
     CHECK(Test.Drawn().Vertices[FirstVertex].ColorRgba8 >> 24u == 64u);
 
-    Test.Entities().TryGet<ui::UiOpacityComponent>(Parent)->Value = 0.0f;
+    Test.Entities().Get<ui::UiOpacityComponent>(Parent).Value = 0.0f;
     Test.Update();
     CHECK(Test.Drawn().Commands.empty());
 }
@@ -181,8 +181,8 @@ TEST_CASE("A UiTransition eases a new opacity and transform on the UI clock", "[
     Test.Update();
     CHECK(Test.Shown(Node).Opacity == 1.0f);
 
-    Test.Entities().TryGet<ui::UiOpacityComponent>(Node)->Value = 0.0f;
-    Test.Entities().TryGet<ui::UiTransformComponent>(Node)->TranslationPixels = core::Vec2{100.0f, 0.0f};
+    Test.Entities().Get<ui::UiOpacityComponent>(Node).Value = 0.0f;
+    Test.Entities().Get<ui::UiTransformComponent>(Node).TranslationPixels = core::Vec2{100.0f, 0.0f};
     // The change starts easing on the frame that sees it.
     Test.Update(0.5);
     CHECK(Test.Shown(Node).Opacity == 1.0f);
@@ -193,7 +193,7 @@ TEST_CASE("A UiTransition eases a new opacity and transform on the UI clock", "[
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{200.0f, 150.0f}));
 
     // A new target midway eases on from what shows.
-    Test.Entities().TryGet<ui::UiOpacityComponent>(Node)->Value = 1.0f;
+    Test.Entities().Get<ui::UiOpacityComponent>(Node).Value = 1.0f;
     Test.Update(0.0);
     Test.Update(0.5);
     CHECK(Near(Test.Shown(Node).Opacity, 0.75f));
@@ -217,7 +217,7 @@ TEST_CASE("A UiTransition eases style colors, fading a color the new style lacks
     Test.Update();
     CHECK(Test.Shown(Node).FillColor == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
 
-    Test.Entities().TryGet<ui::PanelComponent>(Node)->Style = Blue;
+    Test.Entities().Get<ui::PanelComponent>(Node).Style = Blue;
     Test.Update(0.0);
     Test.Update(0.5);
     CHECK(Near(Test.Shown(Node).FillColor.r, 0.5f));
@@ -225,7 +225,7 @@ TEST_CASE("A UiTransition eases style colors, fading a color the new style lacks
     CHECK(Test.Drawn().Commands.size() == 1u);
 
     Test.Update(1.0);
-    Test.Entities().TryGet<ui::PanelComponent>(Node)->Style = Bare;
+    Test.Entities().Get<ui::PanelComponent>(Node).Style = Bare;
     Test.Update(0.0);
     Test.Update(0.5);
     // Blue fading out, not turning black.
@@ -247,7 +247,7 @@ TEST_CASE("Easing curves start at 0, end at 1 and differ in between", "[ui][tran
             ui::UiTransitionComponent{.DurationSec = 1.0f, .Easing = Easing}
         );
         Test.Update(0.0);
-        Test.Entities().TryGet<ui::UiOpacityComponent>(Node)->Value = 1.0f;
+        Test.Entities().Get<ui::UiOpacityComponent>(Node).Value = 1.0f;
         Test.Update(0.0);
         Test.Update(0.5);
         return Test.Shown(Node).Opacity;
@@ -273,6 +273,6 @@ TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui]
     CHECK(Transform->TranslationPixels == core::Vec2{4.0f, 5.0f});
     CHECK(Transform->Scale == core::Vec2{2.0f, 3.0f});
     CHECK(Transform->Rotation.Value == 30.0f);
-    CHECK(Test.Entities().TryGet<ui::UiOpacityComponent>(Node)->Value == 0.25f);
-    CHECK(Test.Entities().TryGet<ui::UiTransitionComponent>(Node)->Easing == ui::UiEasing::EaseInOut);
+    CHECK(Test.Entities().Get<ui::UiOpacityComponent>(Node).Value == 0.25f);
+    CHECK(Test.Entities().Get<ui::UiTransitionComponent>(Node).Easing == ui::UiEasing::EaseInOut);
 }

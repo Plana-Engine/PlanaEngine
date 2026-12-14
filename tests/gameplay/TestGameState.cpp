@@ -494,7 +494,7 @@ struct PauseSession {
     }
 
     [[nodiscard]] f64 CrateY() const {
-        return Engine.GetWorld().TryGet<world::TransformComponent>(Crate)->Position.Y;
+        return Engine.GetWorld().Get<world::TransformComponent>(Crate).Position.Y;
     }
 };
 

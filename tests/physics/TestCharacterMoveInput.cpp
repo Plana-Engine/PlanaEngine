@@ -42,12 +42,12 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
         }
     };
     const auto SpeedOf = [&] {
-        return SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->HorizontalSpeedMps;
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).HorizontalSpeedMps;
     };
 
     // No CharacterMoveInput: no intent, so the character stands still.
     StepTicks(60);
-    REQUIRE(SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->IsGrounded);
+    REQUIRE(SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).IsGrounded);
     CHECK(SpeedOf() < 0.01f);
 
     auto& MoveIntent = SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker);
@@ -55,7 +55,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     MoveIntent.MoveSpeedMps = 2.0f;
     StepTicks(60);
     CHECK(SpeedOf() > 1.9f);
-    CHECK(SimWorld.TryGet<world::TransformComponent>(Walker)->Position.Z < -1.0);
+    CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.Z < -1.0);
 
     // Taking the intent away stops it again.
     REQUIRE(SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker));
@@ -107,16 +107,16 @@ TEST_CASE(
 
     // Game code moves the character while it is under external control; physics leaves the Transform where it was put.
     for (i32 Tick = 0; Tick < 10; ++Tick) {
-        SimWorld.TryGet<world::TransformComponent>(Walker)->Position = core::WorldPosition64{3.0, 2.0, 1.0};
+        SimWorld.Get<world::TransformComponent>(Walker).Position = core::WorldPosition64{3.0, 2.0, 1.0};
         plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
         plana::test::StepPhysics(Physics, SimWorld, 1.0 / 60.0);
         plana::test::SyncPhysicsToWorld(Physics, SimWorld);
     }
     CHECK(
-        SimWorld.TryGet<physics::CharacterControllerRuntimeComponent>(Walker)->State ==
+        SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).State ==
         physics::CharacterMovementState::ExternalControl
     );
-    const core::WorldPosition64 Position = SimWorld.TryGet<world::TransformComponent>(Walker)->Position;
+    const core::WorldPosition64 Position = SimWorld.Get<world::TransformComponent>(Walker).Position;
     CHECK(Position.X == 3.0);
     CHECK(Position.Y == 2.0);
 

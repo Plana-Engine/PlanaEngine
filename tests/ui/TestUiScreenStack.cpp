@@ -105,7 +105,7 @@ struct StackWorld {
     }
 
     u32 StackIndexOf(std::string_view Name) {
-        return Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Find(Name))->StackIndex;
+        return Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Find(Name)).StackIndex;
     }
 
     std::vector<core::StringId> Click(core::Vec2 At) {

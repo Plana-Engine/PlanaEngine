@@ -146,13 +146,13 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     const plana::world::EntityId Root = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
     REQUIRE(Root.IsValid());
     // The root keeps the scene's name and placement and takes the rest from the prefab.
-    CHECK(World.TryGet<plana::world::NameComponent>(Root)->Name == "TurretA");
-    CHECK(World.TryGet<plana::world::TransformComponent>(Root)->Position.X == 3.0);
-    CHECK(World.TryGet<plana::world::TransformComponent>(Root)->Position.Y == 0.0);
+    CHECK(World.Get<plana::world::NameComponent>(Root).Name == "TurretA");
+    CHECK(World.Get<plana::world::TransformComponent>(Root).Position.X == 3.0);
+    CHECK(World.Get<plana::world::TransformComponent>(Root).Position.Y == 0.0);
     REQUIRE(World.TryGet<plana::world::MeshComponent>(Root) != nullptr);
     const plana::world::EntityId Barrel = Content.Barrel(FirstRootUuid);
     REQUIRE(Barrel.IsValid());
-    CHECK(World.TryGet<plana::world::ChildOfComponent>(Barrel)->Parent.Id == ParseUuid(FirstRootUuid));
+    CHECK(World.Get<plana::world::ChildOfComponent>(Barrel).Parent.Id == ParseUuid(FirstRootUuid));
 
     const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
     REQUIRE(Saved["entities"].Size() == 1u);
@@ -256,10 +256,8 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(Reloaded, Scene, &Before));
     const plana::world::EntityId ReloadedSpotter = Reloaded.FindEntityByUuid(ParseUuid(FirstRootUuid));
     REQUIRE(ReloadedSpotter.IsValid());
-    CHECK(
-        Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->FocusTarget.Id == ParseUuid(TargetUuid)
-    );
-    CHECK(Reloaded.TryGet<plana::world::DepthOfFieldComponent>(ReloadedSpotter)->ApertureFStop == 4.0f);
+    CHECK(Reloaded.Get<plana::world::DepthOfFieldComponent>(ReloadedSpotter).FocusTarget.Id == ParseUuid(TargetUuid));
+    CHECK(Reloaded.Get<plana::world::DepthOfFieldComponent>(ReloadedSpotter).ApertureFStop == 4.0f);
 
     // Other values of the same component stay the prefab's: the scene cannot change them.
     plana::core::Json Overriding = MakeSpotterEntry(TargetUuid);
@@ -317,9 +315,9 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     REQUIRE(plana::world::ApplyInstanceEdits(Again, Taken));
     const plana::world::EntityId AgainSpotter = Again.FindEntityByUuid(ParseUuid(FirstRootUuid));
     REQUIRE(Again.TryGet<plana::world::DepthOfFieldComponent>(AgainSpotter) != nullptr);
-    CHECK(Again.TryGet<plana::world::DepthOfFieldComponent>(AgainSpotter)->ApertureFStop == 8.0f);
+    CHECK(Again.Get<plana::world::DepthOfFieldComponent>(AgainSpotter).ApertureFStop == 8.0f);
     const plana::world::EntityId AgainBarrel = Again.FindEntityByUuid(World.GetUuid(Barrel));
     REQUIRE(Again.TryGet<plana::world::TransformComponent>(AgainBarrel) != nullptr);
-    CHECK(Again.TryGet<plana::world::TransformComponent>(AgainBarrel)->Position.Y == 2.5);
+    CHECK(Again.Get<plana::world::TransformComponent>(AgainBarrel).Position.Y == 2.5);
     CHECK_FALSE(Again.Has<plana::world::ChildOfComponent>(AgainBarrel));
 }

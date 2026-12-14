@@ -291,7 +291,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
         REQUIRE(Scheduler.RunStage(SystemStage::PrePhysics, Context));
     }
 
-    CHECK(TargetWorld.TryGet<plana::world::TransformComponent>(Mover)->Position.X == 3.0);
+    CHECK(TargetWorld.Get<plana::world::TransformComponent>(Mover).Position.X == 3.0);
     const StepClock& Stored = *TargetWorld.TryGetResource<StepClock>();
     CHECK(Stored.Ticks == 3);
     CHECK(Stored.ElapsedSec == 1.5);

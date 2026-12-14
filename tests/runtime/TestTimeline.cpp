@@ -223,23 +223,22 @@ TEST_CASE("Timeline time, camera and sun follow the audio clock", "[runtime][tim
     CHECK(GetKeyedSun(Engine, S).Color.x == Catch::Approx(0.75f));
     CHECK(GetKeyedSun(Engine, S).Color.z == Catch::Approx(0.25f));
     CHECK(
-        Engine.GetWorld().TryGet<world::DirectionalLightComponent>(S.Sun)->Color ==
-        world::DirectionalLightComponent{}.Color
+        Engine.GetWorld().Get<world::DirectionalLightComponent>(S.Sun).Color == world::DirectionalLightComponent{}.Color
     );
     // The rotation keys turn the light, not its entity: its Transform keeps the authored rotation.
     REQUIRE(GetKeyedSun(Engine, S).RotationKeyed);
     CHECK((GetKeyedSun(Engine, S).Rotation * core::Axis::Forward).y == Catch::Approx(-1.0f).margin(1e-5f));
-    CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(S.Sun)->Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(Engine.GetWorld().Get<world::TransformComponent>(S.Sun).Rotation == core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
 
     // Crossing the cut marks exactly one camera cut on the tick that passes 2 s.
-    const u32 CutSerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;
+    const u32 CutSerialBefore = Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial;
     REQUIRE(Engine.StepFrames(59) == 59ULL);
     CHECK(GetTimelineRun(Engine, S).CutCount == 0u);
-    CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore);
+    CHECK(Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial == CutSerialBefore);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(GetTimelineRun(Engine, S).TimeSec == 2.0f);
     CHECK(GetTimelineRun(Engine, S).CutCount == 1u);
-    CHECK(Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial == CutSerialBefore + 1u);
+    CHECK(Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial == CutSerialBefore + 1u);
     const core::Vec3 AfterCut = CameraPosition(Engine, S);
     const core::Vec3 ExpectedAfterCut = ExpectedOrbitPosition(1.5f);
     CHECK(AfterCut.x == Catch::Approx(ExpectedAfterCut.x).margin(1e-5f));
@@ -276,7 +275,7 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         const Stage S = BuildStage(Engine);
         GetTimeline(Engine, S).Playing = true;
         REQUIRE(Engine.StepFrames(TicksBeforeSeek) == TicksBeforeSeek);
-        const u32 SerialBefore = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial;
+        const u32 SerialBefore = Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial;
         SeekTimeline(Engine, S, 1.5f);
         REQUIRE(Engine.StepFrames(1) == 1ULL);
         CHECK(GetTimelineRun(Engine, S).TimeSec == 1.5f);
@@ -284,10 +283,10 @@ TEST_CASE("Timeline seek lands on the same state from anywhere", "[runtime][time
         Result Out{};
         Out.Time = GetTimelineRun(Engine, S).TimeSec;
         Out.CameraPosition = CameraPosition(Engine, S);
-        Out.CameraRotation = Engine.GetWorld().TryGet<world::TransformComponent>(S.Camera)->Rotation;
+        Out.CameraRotation = Engine.GetWorld().Get<world::TransformComponent>(S.Camera).Rotation;
         Out.SunColor = GetKeyedSun(Engine, S).Color;
         Out.Seeks = GetTimelineRun(Engine, S).SeekCount;
-        Out.CutSerialDelta = Engine.GetWorld().TryGet<world::CameraComponent>(S.Camera)->CutSerial - SerialBefore;
+        Out.CutSerialDelta = Engine.GetWorld().Get<world::CameraComponent>(S.Camera).CutSerial - SerialBefore;
         Engine.Shutdown();
         return Out;
     };
@@ -474,12 +473,12 @@ TEST_CASE("Timeline drives its performer without overwriting the authored settin
     CHECK(Animator->StartTimeSec == 0.25f);
     CHECK_FALSE(World.Has<anim::AnimationClipPlayerComponent>(Dancer));
     REQUIRE(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer) != nullptr);
-    CHECK(World.TryGet<anim::AnimationGraphPlayerComponent>(Dancer)->Graph.GetPath() == test::BlendSpaceGraph);
-    CHECK(World.TryGet<anim::ExpressionComponent>(Dancer)->AutoBlinkEnabled);
+    CHECK(World.Get<anim::AnimationGraphPlayerComponent>(Dancer).Graph.GetPath() == test::BlendSpaceGraph);
+    CHECK(World.Get<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled);
 
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(World.Has<anim::AnimationGraphPlayerComponent>(Dancer));
 
     Engine.Shutdown();
@@ -540,7 +539,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     const f32 TickX = HipsX();
     CHECK(TickX == Catch::Approx(GetTimelineRun(Engine, S).TimeSec).margin(0.02f));
     CHECK(TickX > 0.5f);
-    CHECK(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
 
     // A frame without a tick (or an offscreen capture) refreshes the pose with zero dt: it keeps the drive.
     test::RunAnimationTick(Engine.GetAnimationEngine(), World, Assets, Engine.GetJobSystem(), 0.0f);
@@ -549,7 +548,7 @@ TEST_CASE("Timeline pose holds through zero-dt refreshes between ticks", "[runti
     // Without the timeline the next tick hands the dancer back to its (empty) authored clip: bind pose.
     REQUIRE(World.Remove<world::TimelineComponent>(S.Timeline));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK_FALSE(World.TryGet<anim::AnimatorRuntimeComponent>(Dancer)->ExternalDriveApplied);
+    CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));
     test::RunAnimationTick(Engine.GetAnimationEngine(), World, Assets, Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));

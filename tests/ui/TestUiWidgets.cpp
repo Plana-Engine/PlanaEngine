@@ -126,11 +126,11 @@ struct SettingsWorld {
     }
 
     bool Checked() {
-        return Ui.GetWorld().TryGet<ui::CheckboxComponent>(Ui.GetWorld().FindEntityByName("vsync"))->Checked;
+        return Ui.GetWorld().Get<ui::CheckboxComponent>(Ui.GetWorld().FindEntityByName("vsync")).Checked;
     }
 
     f32 Volume() {
-        return Ui.GetWorld().TryGet<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume"))->Value;
+        return Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value;
     }
 };
 
@@ -340,7 +340,7 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
     CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
 
     // A slider narrower than its thumb has no travel: it holds its Min.
-    Ui.GetWorld().TryGet<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume"))->Value = 60.0f;
+    Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value = 60.0f;
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).ThumbSizePixels = {400.0f, 24.0f};
     Update();
     const ui::UiInputUse Narrow = Ui.HandleInput(

@@ -154,7 +154,7 @@ TEST_CASE("Text reads its string from the string table and fills in its argument
     CHECK(Test.Laid(Unknown).String == "{missing} 남음");
     CHECK(Test.Laid(Missing).String == "hud.not_in_table");
 
-    Test.Entities().TryGet<ui::TextComponent>(Ammo)->Args.Set("ammo", core::Json(11));
+    Test.Entities().Get<ui::TextComponent>(Ammo).Args.Set("ammo", core::Json(11));
     Test.Update();
     CHECK(Test.Laid(Ammo).String == "탄약 11 / 30");
 
@@ -242,7 +242,7 @@ TEST_CASE("Text scales with UiScale and its font size", "[ui][text]") {
     const f32 Width = Test.Laid(Label).SizePixels.x;
 
     // Switching the style is how a text changes its look.
-    Test.Entities().TryGet<ui::TextComponent>(Label)->Style =
+    Test.Entities().Get<ui::TextComponent>(Label).Style =
         test::AddTextStyle(Test.Ui, "big", ui::UiTextStyle{.SizePixels = 64.0f});
     Test.Update();
     CHECK(Test.Laid(Label).SizePixels.x == Approx(Width * 2.0f));
@@ -258,7 +258,7 @@ TEST_CASE("Glyphs a Text's font lacks or cannot load come from the default font"
     TextTestWorld Test;
     Test.SetStrings(R"({"label": "Missing 폰트 42"})");
     const world::EntityId Label = Test.SpawnText("label");
-    Test.Entities().TryGet<ui::TextComponent>(Label)->Style =
+    Test.Entities().Get<ui::TextComponent>(Label).Style =
         test::AddTextStyle(Test.Ui, "missing_font", ui::UiTextStyle{.Font = "engine://fonts/missing/Missing.otf"});
     Test.Update();
     CHECK(Test.Laid(Label).LineCount == 1u);

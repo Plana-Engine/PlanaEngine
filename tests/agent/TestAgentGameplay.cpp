@@ -108,7 +108,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     // 3. Scripted sim_step with 'repeat': the player walks forward after a short wait.
     const world::EntityId Hero = Engine.GetWorld().FindEntityByName("VrmHeroine");
     REQUIRE(Hero.IsValid());
-    const core::WorldPosition64 StartPosition = Engine.GetWorld().TryGet<world::TransformComponent>(Hero)->Position;
+    const core::WorldPosition64 StartPosition = Engine.GetWorld().Get<world::TransformComponent>(Hero).Position;
     const core::Json StepResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
         {"id", 5},
@@ -125,7 +125,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     });
     REQUIRE(StepResponse.Contains("result"));
     CHECK(StepResponse["result"]["frames_executed"].AsU64().value_or(0) == 120ULL);
-    CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(Hero)->Position.DistanceSquaredTo(StartPosition) > 1.0);
+    CHECK(Engine.GetWorld().Get<world::TransformComponent>(Hero).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
@@ -169,7 +169,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
 
     const world::EntityId Player = Engine.GetWorld().FindEntityByName("PlayerMannequin");
     REQUIRE(Player.IsValid());
-    const core::WorldPosition64 StartPosition = Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position;
+    const core::WorldPosition64 StartPosition = Engine.GetWorld().Get<world::TransformComponent>(Player).Position;
     const u64 FramesBefore = Engine.GetStats().FramesExecuted;
 
     // Bad requests fail before any frame runs.
@@ -215,7 +215,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     CHECK(Observed["entities"][0]["name"] == "PlayerMannequin");
     CHECK(Observed["entities"][1].Contains("error"));
     CHECK(Observed["engine_state"].Contains("physics"));
-    CHECK(Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(StartPosition) > 1.0);
+    CHECK(Engine.GetWorld().Get<world::TransformComponent>(Player).Position.DistanceSquaredTo(StartPosition) > 1.0);
 
     Engine.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);

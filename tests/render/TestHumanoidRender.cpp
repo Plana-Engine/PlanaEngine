@@ -121,7 +121,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     CHECK_FALSE(ExtractedScene.MorphChannels.empty());
 
     // Incompatible cross-rig part mesh (mannequin part on the VRoid skeleton) must be rejected cleanly!
-    WorldRef.TryGet<world::MeshComponent>(ModularParts.back())->MeshAssetPath =
+    WorldRef.Get<world::MeshComponent>(ModularParts.back()).MeshAssetPath =
         core::MeshPath("engine://models/ual_mannequin/mesh_0");
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
@@ -142,13 +142,13 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     // 5. Verify GPU Morph Target evaluation visibly changes close-up face pixels on VrmHeroine (eyes ~1.41 m)!
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");
     REQUIRE(CameraEntity.IsValid());
-    const core::WorldPosition64 HeroPosition = WorldRef.TryGet<world::TransformComponent>(HeroEntity)->Position;
-    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position =
+    const core::WorldPosition64 HeroPosition = WorldRef.Get<world::TransformComponent>(HeroEntity).Position;
+    WorldRef.Get<world::TransformComponent>(CameraEntity).Position =
         core::WorldPosition64{HeroPosition.X, HeroPosition.Y + 1.38, HeroPosition.Z - 0.55};
     // Look down world +Z at the face: cameras face local -Z, so turn 180 deg about +Y.
-    WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
-    WorldRef.TryGet<anim::LookAtIkComponent>(HeroEntity)->Enabled = false;
-    WorldRef.TryGet<anim::AnimatorComponent>(HeroEntity)->Playing = false;
+    WorldRef.Get<world::TransformComponent>(CameraEntity).Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
+    WorldRef.Get<anim::LookAtIkComponent>(HeroEntity).Enabled = false;
+    WorldRef.Get<anim::AnimatorComponent>(HeroEntity).Playing = false;
 
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(HeroEntity);
     REQUIRE(HeroExpression != nullptr);
@@ -242,7 +242,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
                 SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
                 SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
             } else {
-                WorldRef.TryGet<world::MeshComponent>(Entity)->MeshAssetPath =
+                WorldRef.Get<world::MeshComponent>(Entity).MeshAssetPath =
                     core::MeshPath("engine://models/ual_mannequin/mesh_0");
                 SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/ual_mannequin/skeleton");
                 SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/ual_mannequin/avatar");

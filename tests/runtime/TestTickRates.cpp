@@ -38,7 +38,7 @@ using namespace plana;
     Body.AllowSleeping = false;
     World.AddOrReplace<physics::ColliderComponent>(Ball).Shape = physics::ColliderShapeKind::Sphere;
     REQUIRE(Engine.StepFrames(TickHz) == TickHz);
-    return 100.0 - World.TryGet<world::TransformComponent>(Ball)->Position.Y;
+    return 100.0 - World.Get<world::TransformComponent>(Ball).Position.Y;
 }
 
 }  // namespace

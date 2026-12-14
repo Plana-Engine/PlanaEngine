@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "title": "start to escape",
+  "fail_if": [
+    {
+      "equals": "Caught",
+      "path": "/game_state",
+      "tool": "engine_state",
+      "params": {
+        "subsystem": "game"
+      }
+    }
+  ],
+  "goal": [
+    {
+      "equals": "Escaped",
+      "path": "/game_state",
+      "tool": "engine_state",
+      "params": {
+        "subsystem": "game"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "do": "Step",
+      "duration_sec": 0.1
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.016666666666666666,
+      "press": ["interact"]
+    },
+    {
+      "do": "Step",
+      "duration_sec": 0.016666666666666666
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, 7.5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [0, 1.2, 6],
+      "do": "Use",
+      "entity": "LobbyDoor"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, 5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-13, 0, 5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-13, 0, -5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -5.2],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [0, 1.2, -4],
+      "do": "Use",
+      "entity": "BarDoor"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -2],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [0, 0.85, -1],
+      "do": "Use",
+      "entity": "OfficeKeyItem"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [0, 0, -5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-9, 0, -5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [-9, 1.2, -6],
+      "do": "Use",
+      "entity": "OfficeDoor"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-9, 0, -7.6],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-12.5, 0, -8],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [-13.8, 0.83, -8],
+      "do": "Use",
+      "entity": "ManagerMemoItem"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-12, 0, -8],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [-13.25, 0.64, -8],
+      "do": "Use",
+      "entity": "OfficeDrawer"
+    },
+    {
+      "do": "Check",
+      "check": {
+        "at_least": 1,
+        "path": "/entities",
+        "tool": "world_query",
+        "params": {
+          "with_components": ["KeyPickup"]
+        }
+      }
+    },
+    {
+      "aim_at": [-13.15, 0.75, -8],
+      "do": "Use",
+      "entity": "KeyItem"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-9, 0, -7.6],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-9, 0, -5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-13, 0, -5],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-12.9, 0, 0],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [-14, 1.2, 0],
+      "do": "Use",
+      "entity": "KitchenDoor"
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-16, 0, 0],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "do": "MoveTo",
+      "max_sec": 15,
+      "position": [-16, 0, 3],
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    },
+    {
+      "aim_at": [-18, 1.2, 3],
+      "do": "Use",
+      "entity": "LoadingDockDoor"
+    },
+    {
+      "do": "WaitUntil",
+      "max_sec": 5,
+      "check": {
+        "equals": "Escaped",
+        "path": "/game_state",
+        "tool": "engine_state",
+        "params": {
+          "subsystem": "game"
+        }
+      },
+      "input": {
+        "keys": ["KeyW", "LeftShift"]
+      }
+    }
+  ]
+}

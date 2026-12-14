@@ -323,7 +323,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     REQUIRE(Engine.StepFrames(45) == 45ULL);
     // Falling dynamic prop fell right through the y=2.0 Hitbox sphere down toward the floor!
-    CHECK(WorldRef.TryGet<world::TransformComponent>(FallingProp)->Position.Y < 1.2);
+    CHECK(WorldRef.Get<world::TransformComponent>(FallingProp).Position.Y < 1.2);
 
     // 2. A hard hit (the impulse a car at 15 m/s gives a pedestrian) triggers the 11-limb JPH::Ragdoll -> settles ->
     // GetUp recovery! Deciding that a hit knocks a character down is game logic; the engine only acts on the request.
@@ -341,7 +341,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Hero),
             .Position = core::WorldPosition64{0.0, 0.02, -12.0},
-            .Rotation = WorldRef.TryGet<world::TransformComponent>(Hero)->Rotation,
+            .Rotation = WorldRef.Get<world::TransformComponent>(Hero).Rotation,
         }
     );
     REQUIRE(Engine.StepFrame());
@@ -372,7 +372,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
         REQUIRE(Engine.StepFrame());
         if (RagdollRunOf(WorldRef, Hero).IsRecovering()) {
             SawRecoveryPhase = true;
-            const auto AnimationState = WorldRef.TryGet<anim::LocomotionInputRuntimeComponent>(Hero)->Posture;
+            const auto AnimationState = WorldRef.Get<anim::LocomotionInputRuntimeComponent>(Hero).Posture;
             CHECK(
                 (AnimationState == anim::LocomotionAnimationState::GetUpFront ||
                  AnimationState == anim::LocomotionAnimationState::GetUpBack)
@@ -512,9 +512,8 @@ TEST_CASE(
     // HeroAlpha rolled, tumbled in Jolt Ragdoll, stood back up, and sprinted on foot!
     CHECK(RagdollRunOf(WorldA, HeroA).State == physics::RagdollState::Inactive);
     CHECK(
-        WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
-            core::WorldPosition64{0.0, 0.0, 0.0}
-        ) > 25.0
+        WorldA.Get<world::TransformComponent>(HeroA).Position.DistanceSquaredTo(core::WorldPosition64{0.0, 0.0, 0.0}) >
+        25.0
     );
 
     f64 MaxPositionError = 0.0;

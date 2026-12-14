@@ -126,7 +126,7 @@ struct MannequinDriver {
         Motion.LocomotionSpeedMps = std::abs(SpeedZMps);
         Motion.LocalMoveInput = ToLocal(GoalSpeedZMps == 0.0f ? 0.0f : std::copysign(1.0f, GoalSpeedZMps));
         test::RunAnimationTick(Animation, World, Assets, Jobs, TickSec);
-        return *World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
+        return World.Get<anim::AnimatorRuntimeComponent>(Entity);
     }
 
     core::Vec3 BoneModel(asset::HumanoidBoneId Bone) const {
@@ -225,7 +225,7 @@ TEST_CASE(
     for (i32 Tick = 0; Tick < 18; ++Tick) {
         Driver.Step(4.0f);
     }
-    REQUIRE(std::abs(Driver.World.TryGet<anim::AnimatorRuntimeComponent>(Driver.Entity)->Locomotion.LeanRad.y) > 0.05f);
+    REQUIRE(std::abs(Driver.World.Get<anim::AnimatorRuntimeComponent>(Driver.Entity).Locomotion.LeanRad.y) > 0.05f);
     const core::Vec3 Before = Driver.BoneModel(asset::HumanoidBoneId::Head);
     Driver.World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(character::CharacterWrite, Driver.Entity).Posture =
         anim::LocomotionAnimationState::Jumping;
@@ -271,10 +271,10 @@ TEST_CASE(
         for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(0.0f);
         }
-        Driver.World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Driver.Entity)->NormalizedPhase =
+        Driver.World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Driver.Entity).NormalizedPhase =
             StalePhase;
         Driver.Step(1.6f);
-        FirstPhases.push_back(Driver.World.TryGet<anim::AnimatorRuntimeComponent>(Driver.Entity)->NormalizedPhase);
+        FirstPhases.push_back(Driver.World.Get<anim::AnimatorRuntimeComponent>(Driver.Entity).NormalizedPhase);
     }
     for (const f32 Phase : FirstPhases) {
         CHECK(Phase == Catch::Approx(FirstPhases.front()).margin(0.01));

@@ -63,13 +63,7 @@ TEST_CASE("plana::devtools Dear ImGui docked workspace composites 3D PBR viewpor
     REQUIRE(Engine.GetRenderer()->GetLastFrameStats().OverlayDrawCalls > 0u);
 
     // Select a Mesh entity and verify SelectionMaskPass + SelectionOutlinePass execute
-    plana::world::EntityId MeshEntity{};
-    Engine.GetWorld().Each<plana::world::MeshComponent>([&](plana::world::EntityId Entity,
-                                                            const plana::world::MeshComponent&) {
-        if (!MeshEntity.IsValid()) {
-            MeshEntity = Entity;
-        }
-    });
+    const plana::world::EntityId MeshEntity = Engine.GetWorld().Find<plana::world::MeshComponent>();
     REQUIRE(MeshEntity.IsValid());
     Session.SelectEntity(MeshEntity);
 

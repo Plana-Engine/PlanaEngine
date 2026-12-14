@@ -375,7 +375,7 @@ void StepTimelines(TimelineWorld& World) {
         TimelineEntities.push_back(Entity);
     });
     for (const world::EntityId Entity : TimelineEntities) {
-        const world::TimelineComponent& Timeline = *World.TryGet<world::TimelineComponent>(Entity);
+        const auto& Timeline = World.Get<world::TimelineComponent>(Entity);
         auto* const TimelineRunPtr = World.TryGet<world::TimelineRuntimeComponent>(Entity);
         if (TimelineRunPtr == nullptr) {
             continue;
