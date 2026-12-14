@@ -93,7 +93,8 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
     rhi::ComputePipelineHandle ExposureAdaptPipeline{};
-    rhi::GraphicsPipelineHandle ShadowPipeline{};
+    rhi::GraphicsPipelineHandle CsmShadowPipeline{};
+    rhi::GraphicsPipelineHandle LocalShadowPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};

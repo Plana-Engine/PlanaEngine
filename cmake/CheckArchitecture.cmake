@@ -738,14 +738,23 @@ endif()
 # computed into the RenderScene and computes nothing others also need. From the feature modules it includes only their
 # data headers (*Component.h, *Components.h), so their systems, services and helpers (a physics raycast, a camera rig
 # sweep, a debug line emitter) cannot be called from it; a value it needs is computed by its owner and kept on a
-# component or resource.
+# component or resource. The feature modules are render_extract's dependencies in cmake/VerifyModuleDag.cmake other
+# than the layers it builds on, so a module added to its dependencies is checked without an edit here.
+file(STRINGS "${SOURCE_ROOT}/cmake/VerifyModuleDag.cmake" EXTRACT_DEPENDENCY_LINE REGEX "^ *\"plana::render_extract\\|")
+string(REGEX REPLACE "^ *\"plana::render_extract\\|([^\"]*)\".*$" "\\1" EXTRACT_FEATURE_MODULES "${EXTRACT_DEPENDENCY_LINE}")
+string(REPLACE " " ";" EXTRACT_FEATURE_MODULES "${EXTRACT_FEATURE_MODULES}")
+list(REMOVE_ITEM EXTRACT_FEATURE_MODULES core platform asset render world)
+if(NOT EXTRACT_FEATURE_MODULES)
+    message(FATAL_ERROR "cmake/VerifyModuleDag.cmake has no plana::render_extract entry with feature modules to check.")
+endif()
+string(JOIN "|" EXTRACT_FEATURE_REGEX ${EXTRACT_FEATURE_MODULES})
 set(EXTRACT_OWNER_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH RELATIVE_FILE "${SOURCE_ROOT}" "${FILE_PATH}")
     if(NOT RELATIVE_FILE MATCHES "^engine/render_extract/")
         continue()
     endif()
-    file(STRINGS "${FILE_PATH}" INCLUDE_LINES REGEX "^#include \"plana/(anim|physics|particles|gameplay|audio|ui|ai)/")
+    file(STRINGS "${FILE_PATH}" INCLUDE_LINES REGEX "^#include \"plana/(${EXTRACT_FEATURE_REGEX})/")
     foreach(INCLUDE_LINE IN LISTS INCLUDE_LINES)
         string(REGEX REPLACE "^#include \"([^\"]+)\".*$" "\\1" INCLUDED "${INCLUDE_LINE}")
         if(NOT INCLUDED MATCHES "Components?\\.h$")
