@@ -31,6 +31,8 @@ enum class LogCategory : u8 {
     Audio,
     Physics,
     Animation,
+    Character,
+    Particles,
     Ai,
     World,
     Gameplay,

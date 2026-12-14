@@ -12,6 +12,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/gameplay/GameModule.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/InputFrame.h"
@@ -42,16 +43,11 @@ constexpr std::array<std::string_view, 3> PerEntityOwned{TransformName, "Project
     return std::ranges::find(PerEntityOwned, Component) != PerEntityOwned.end();
 }
 
-// Engine systems are named "<module>.<system>"; a game module's systems start with the game's name.
-[[nodiscard]] bool IsEngineSystem(std::string_view Name) {
-    constexpr std::array<std::string_view, 7>
-        EngineModules{"anim.", "audio.", "gameplay.", "physics.", "render.", "runtime.", "world."};
-    for (const std::string_view Module : EngineModules) {
-        if (Name.starts_with(Module)) {
-            return true;
-        }
-    }
-    return false;
+// Engine systems are named "<module>.<system>"; the game module's systems start with "<game>." (the prefix the
+// runtime gives its GameSystemRegistrar), so every system without it is an engine one, whatever its module.
+[[nodiscard]] bool IsGameSystem(const runtime::Runtime& Engine, std::string_view Name) {
+    const gameplay::IGameModule* Game = Engine.GetGameModule();
+    return Game != nullptr && Name.starts_with(std::string(Game->GetName()) + '.');
 }
 
 // A system's module: its name up to the first dot ("physics.step" -> "physics", "my_game.move" -> "my_game").
@@ -133,7 +129,7 @@ private:
         }
         const WorldSnapshot After = TakeSnapshot(WorldRef);
         const std::set<u64> MovedAfter = EntitiesMovedByPhysics(WorldRef);
-        const bool EngineSystem = IsEngineSystem(System.Name);
+        const bool EngineSystem = !IsGameSystem(Engine, System.Name);
         for (const auto& [Key, Fields] : After) {
             const auto Previous = Before.find(Key);
             if (Previous == Before.end() || Fields == Previous->second) {
