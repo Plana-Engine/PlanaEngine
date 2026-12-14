@@ -181,8 +181,8 @@ TEST_CASE(
     // The engine's styles, which the screen names; the test changes them below.
     REQUIRE(
         std::filesystem::copy_file(
-            test::GetContentDirectory() / "ui" / "styles.json",
-            Content.Path / "ui" / "styles.json",
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
             Ignored
         )
     );
@@ -228,14 +228,14 @@ TEST_CASE(
         return Ui.GetWorld().TryGetResource<ui::UiStyles>()->FindPanel("panel"_id)->BackgroundColor;
     };
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://ui/styles.json",
+        "engine://ui/default_styles.json",
         R"({"palette": {"red": [1, 0, 0, 1]}, "panel_styles": {"panel": {"background_color": "red"},
             "button": {"background_color": "red"}, "button_pressed": {"background_color": "red"}}})"
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
     REQUIRE(Engine.GetVfs().WriteTextAtomic(
-        "engine://ui/styles.json",
+        "engine://ui/default_styles.json",
         R"({"palette": {"blue": [0, 0, 1, 1]}, "panel_styles": {"panel": {"background_color": "blue"}}})"
     ));
     REQUIRE(Engine.StepFrame());

@@ -163,7 +163,7 @@ flowchart TB
   - 게임과 잇는 길은 둘: 게임 → UI는 화면 모델 `GameResource`를 `UiBind`/`UiList`가 복사, UI → 게임은 `UiActionRequest`.
     게임은 `gameplay`만 링크하므로 게임이 쓰는 UI 타입은 게임 월드 쪽에 둡니다.
   - 이름은 Bevy UI를 따르고, 다른 점은 별도 UI 월드, 스타일 이름으로만 고르는 모양, `UiBind`/`UiList`, 옵저버 대신 요청입니다.
-  - 모양은 `ui/styles.json`의 이름 붙은 스타일로만 고르고(`game://`가 `engine://`를 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
+  - 모양은 이름 붙은 스타일로만 고르고(`game://ui/styles.json`이 `engine://ui/default_styles.json`을 이름으로 덮어씀), 노드에 색·글꼴 필드는 없습니다.
   - 화면 문자열은 모두 문자열 표 키이고, 게임은 `plana_project.json`에 지원 언어와 기본 언어를 반드시 적습니다.
 - **들어간 것**: `core::UiDrawList`, Yoga 배치, 글자(FreeType SDF + HarfBuzz, Pretendard), `.ui.json` 불러오기·`Hot Reload`, 현지화, 스타일, `UiBind`/`UiList`, `ImageNode`와 스크롤·잘라내기, `UiTransform`·`UiTransition`, 해상도·안전 영역, 성능 게이트(`scripts/benchmark.ps1 -Benchmark Ui`), `Button`·`InteractionRuntime`·`InputFocus`·`UiAction`(UI가 입력을 먼저 씀), 화면 미리보기(`--ui-screen`, 목록 조각은 `preview_item`), 화면 스택(`OpenScreenRequest`/`CloseScreenRequest`, `input_mode`, `cancel_action`, 포커스 복원), 에이전트 UI 조회·클릭(`world_query` `"world": "ui"`, `engine_state ui`, `sim_step` `pointer`), First Person Sample 조준점.
 - **남은 순서**: 공포 샘플 화면(상호작용 안내, 메모, 인벤토리, 메뉴).

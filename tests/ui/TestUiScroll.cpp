@@ -267,7 +267,7 @@ TEST_CASE("A panel style image draws as a 9-slice over the fill", "[ui][image]")
     CHECK(Drawn.Commands[1].IndexCount == 54u);
 }
 
-TEST_CASE("Panel style images read from ui/styles.json", "[ui][image][style]") {
+TEST_CASE("Panel style images read from the style files", "[ui][image][style]") {
     const auto Read = [](const char* Panel) {
         std::optional<core::Json> File = core::Json::Parse(
             std::string(R"({"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": {"framed": )") + Panel + "}}"

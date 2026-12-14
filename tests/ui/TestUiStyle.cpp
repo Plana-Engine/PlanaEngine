@@ -131,7 +131,7 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == core::ErrorCode::NotFound);
 
-    (*Files)["engine://ui/styles.json"] = EngineStyles;
+    (*Files)["engine://ui/default_styles.json"] = EngineStyles;
     REQUIRE(Ui.LoadStyles());
     const auto Styles = [&Ui] {
         return Ui.GetWorld().TryGetResource<ui::UiStyles>();
@@ -152,7 +152,7 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     (*Files)["game://ui/styles.json"] = "{}";
     REQUIRE(Ui.LoadScreen("game://ui/hud.ui.json", ParseJson(R"({"schema_version": 5, "screen": "hud", "entities": [
             {"components": {"Node": {}, "Text": {"key": "hud.title", "style": "title"}}}]})")));
-    (*Files)["engine://ui/styles.json"] = R"({"palette": {"w": [1, 1, 1, 1]},
+    (*Files)["engine://ui/default_styles.json"] = R"({"palette": {"w": [1, 1, 1, 1]},
         "text_styles": {"body": {"color": "w"}}})";
     const core::Result<void> Dropped = Ui.LoadStyles();
     REQUIRE_FALSE(Dropped);
