@@ -36,6 +36,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/gameplay/UiAction.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/rhi/Device.h"
@@ -64,6 +65,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterInteractionTypes(TargetWorld);
+    gameplay::RegisterUiActionTypes(TargetWorld);
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
     ai::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
@@ -537,6 +539,10 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
                 Scale->ReferenceHeightPixels = static_cast<f32>(Self->Config.Project.UiReferenceHeightPixels);
             }
             CandidateUi->SetGameWorld(&Self->ActiveWorld);
+            if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+                Actions != nullptr) {
+                CandidateUi->SetActionNames(Actions->Names);
+            }
             if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
                 PLANA_LOG_ERROR(Runtime, "UI styles: {}; styled nodes do not draw", Styles.error().Message);
             }
@@ -1070,6 +1076,54 @@ core::Json Runtime::Inspect() const {
         Json["ui"] = Self->Ui->Inspect();
     }
     return Json;
+}
+
+void Runtime::HandleUiInput(platform::InputFrame& Input) {
+    if (Self->Ui == nullptr || Self->RendererLayer == nullptr) {
+        return;
+    }
+    // While the person's input flies the viewer camera or goes to DevTools, the UI sees none of it (a press it held
+    // ends without a click).
+    if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
+        (void)Self->Ui->HandleInput(ui::UiInput{});
+        return;
+    }
+    using platform::KeyCode;
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const auto Pressed = [&](core::StringId Action) {
+        return platform::InputActionMap::WasContextActionPressed(Bindings, platform::UiInputContext, Action, Input);
+    };
+    // The DevTools viewport is a picture inside the window: the window's pointer does not map onto it.
+    const ui::UiInput UiFrameInput{
+        .PointerPresent = !Self->PlatformLayer.IsMouseLocked() && !Self->RendererLayer->IsViewportCompositionMode(),
+        .PointerPixels = Input.PointerPosition,
+        .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
+        .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
+        .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft),
+        .UpPressed = Pressed(platform::UiUpAction),
+        .DownPressed = Pressed(platform::UiDownAction),
+        .LeftPressed = Pressed(platform::UiLeftAction),
+        .RightPressed = Pressed(platform::UiRightAction),
+        .ConfirmPressed = Pressed(platform::UiConfirmAction),
+        .CancelPressed = Pressed(platform::UiCancelAction),
+    };
+    const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);
+    if (Used.PointerUsed) {
+        Input.ConsumeKeyPress(KeyCode::MouseLeft);
+    }
+    if (Used.NavigationUsed) {
+        for (const core::StringId Action :
+             {platform::UiUpAction,
+              platform::UiDownAction,
+              platform::UiLeftAction,
+              platform::UiRightAction,
+              platform::UiConfirmAction}) {
+            platform::InputActionMap::ConsumeContextActionPress(Bindings, platform::UiInputContext, Action, Input);
+        }
+    }
+    for (const core::StringId Action : Used.Actions) {
+        Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    }
 }
 
 void Runtime::RunUiFrame(f64 DeltaSec) {

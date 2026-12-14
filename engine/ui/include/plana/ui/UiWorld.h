@@ -16,6 +16,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/UiDrawList.h"
 #include "plana/ui/UiStyle.h"
+#include "plana/world/EntityRef.h"
 #include "plana/world/SystemScheduler.h"
 
 namespace plana::world {
@@ -104,6 +105,47 @@ struct UiSafeArea {
     f32 TopPixels = 0.0f;
     f32 RightPixels = 0.0f;
     f32 BottomPixels = 0.0f;
+};
+
+// The player's input the UI reads this frame (UiWorld::HandleInput): the pointer in display pixels and the UI
+// navigation actions (the "Ui" input context's ui_up, ui_down, ui_left, ui_right, ui_confirm, ui_cancel). Presses are
+// the ones of this frame only.
+struct UiInput {
+    static constexpr std::string_view ResourceName = "UiInput";
+
+    // False while there is no pointer on the UI: the mouse is locked to turn a camera, or no mouse.
+    bool PointerPresent = false;
+    core::Vec2 PointerPixels{0.0f, 0.0f};
+    bool PointerPressed = false;
+    bool PointerDown = false;
+    bool PointerReleased = false;
+    bool UpPressed = false;
+    bool DownPressed = false;
+    bool LeftPressed = false;
+    bool RightPressed = false;
+    bool ConfirmPressed = false;
+    bool CancelPressed = false;
+};
+
+// The Button that keyboard and gamepad navigation and confirm act on (Bevy `InputFocus`); unset when none has it.
+// Navigation gives it to the nearest Button in the pressed direction, the first press to the top-left Button, a click
+// to the clicked Button. An entity reference, so a screen reloaded in place keeps it.
+struct InputFocus {
+    static constexpr std::string_view ResourceName = "InputFocus";
+
+    world::EntityRef Focused{};
+};
+
+// What the UI did with this frame's input (UiWorld::HandleInput), so the game does not also act on it.
+struct UiInputUse {
+    static constexpr std::string_view ResourceName = "UiInputUse";
+
+    // The pointer press or release was on a Button (or ended a press that began on one).
+    bool PointerUsed = false;
+    // A navigation or confirm press moved or used the focus.
+    bool NavigationUsed = false;
+    // The UiAction names of the Buttons pressed, in press order.
+    std::vector<core::StringId> Actions;
 };
 
 // The frame's draw list, made by ui.stack in display pixels.
@@ -230,8 +272,13 @@ public:
     [[nodiscard]] const world::World& GetWorld() const noexcept;
     [[nodiscard]] UiScheduler& GetSystems() noexcept;
 
-    // Advances the UI clock, sets the display, safe area and scale, then runs every stage. False when the schedule
-    // cannot be built (nothing runs).
+    // Runs the Focus stage on this frame's input, before the game's ticks see it (the UI takes input first): Button
+    // interactions, the input focus and the pressed Buttons' actions, on the layout of the last Update. The caller
+    // keeps what the result says the UI used from the game and sends its actions to the game.
+    [[nodiscard]] UiInputUse HandleInput(const UiInput& Input);
+
+    // Advances the UI clock, sets the display, safe area and scale, then runs the stages after Focus. False when the
+    // schedule cannot be built (nothing runs).
     [[nodiscard]] bool Update(const UiFrameOptions& Options);
 
     // Loads a screen file (.ui.json: the scene format with a "screen" name in place of "scene_name", holding only UI
@@ -245,6 +292,9 @@ public:
     // Reads the style files (UiStyleFiles) into UiStyles, after RegisterUi and on hot reload. Refused, keeping the
     // styles it had, when a file is broken or the loaded screen names a style the files no longer have.
     [[nodiscard]] core::Result<void> LoadStyles();
+
+    // The UI actions the game handles (gameplay::UiActionNames): a screen naming another in a UiAction does not load.
+    void SetActionNames(std::vector<core::StringId> Names);
 
     // The game World that UiBind and UiList read, never write; the runtime gives its own. Set it before loading a
     // screen with bindings: loading checks every source against the game's resources.

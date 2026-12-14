@@ -42,7 +42,11 @@
         "move": null,
         "actions": {
           "ui_cancel": ["Backspace", "Escape", "GamepadEast", "GamepadStart"],
-          "ui_confirm": ["Enter", "Space", "MouseLeft", "GamepadSouth"]
+          "ui_confirm": ["Enter", "Space", "GamepadSouth"],
+          "ui_down": ["Down", "GamepadDpadDown"],
+          "ui_left": ["Left", "GamepadDpadLeft"],
+          "ui_right": ["Right", "GamepadDpadRight"],
+          "ui_up": ["Up", "GamepadDpadUp"]
         }
       }
     },

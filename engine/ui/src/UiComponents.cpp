@@ -411,6 +411,34 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& ButtonComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ButtonComponent>("Button", "A Node players press: click, or confirm while focused")
+            .Requires<NodeComponent>()
+            .Field("Style", &ButtonComponent::Style, core::FieldFlags::Default, "A button style name")
+            .Field("Disabled", &ButtonComponent::Disabled, core::FieldFlags::Default, "Shown disabled; asks nothing")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<InteractionRuntimeComponent>("InteractionRuntime", "Where the pointer is on a Button")
+            .MarkRuntimeOnly()
+            .EnumField("Value", &InteractionRuntimeComponent::Value, core::FieldFlags::Inspectable)
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiActionComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiActionComponent>("UiAction", "The game action a Button asks for when pressed")
+            .Requires<ButtonComponent>()
+            .Field("Name", &UiActionComponent::Name, core::FieldFlags::Default, "A name the game registered")
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& ZIndexComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ZIndexComponent>("ZIndex", "Draw order among siblings: higher draws on top")

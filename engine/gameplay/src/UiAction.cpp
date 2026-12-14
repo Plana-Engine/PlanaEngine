@@ -1,0 +1,84 @@
+#include "plana/gameplay/UiAction.h"
+
+#include <algorithm>
+#include <format>
+#include <string>
+
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/Time.h"
+#include "plana/world/World.h"
+
+namespace plana::gameplay {
+
+const core::TypeDescriptor& UiActionRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<UiActionRequest>("UiActionRequest", "A UI button asks the game for an action")
+            .Field("Action", &UiActionRequest::Action, core::FieldFlags::Default, "A name the game registered")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& UiActionMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<UiActionMessage>("UiActionMessage", "A UI button asked the game for an action this tick")
+            .Field("Action", &UiActionMessage::Action, core::FieldFlags::Default, "A name the game registered")
+            .Build();
+    return Descriptor;
+}
+
+bool UiActionNames::Has(core::StringId Name) const {
+    return std::ranges::binary_search(Names, Name);
+}
+
+void RegisterUiActionTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterRequest<UiActionRequest>();
+    TargetWorld.RegisterMessage<UiActionMessage>();
+    TargetWorld.SetResource(UiActionNames{});
+}
+
+core::Result<void> AddUiActionName(world::World& TargetWorld, std::string_view Name) {
+    if (Name.empty() || Name.find_first_of(" \t\n") != std::string_view::npos) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("UI action name '{}' is empty or has spaces (\"memo.close\")", Name)
+        );
+    }
+    auto* const Actions = TargetWorld.TryGetResource<UiActionNames>();
+    if (Actions == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "the World has no UiActionNames (RegisterUiActionTypes)");
+    }
+    const core::StringId Id = core::StringId::FromText(Name);
+    if (!Actions->Has(Id)) {
+        Actions->Names.insert(std::ranges::upper_bound(Actions->Names, Id), Id);
+    }
+    return {};
+}
+
+namespace {
+
+using UiActionWorld = world::SystemWorld<
+    world::Reads<world::FixedTime>,
+    world::Writes<UiActionMessage>,
+    world::Sends<>,
+    world::Takes<UiActionRequest>>;
+
+void RelayUiActions(UiActionWorld& World) {
+    // The game systems that read the message do not run while tools pause the game; the requests wait for them.
+    if (World.GetResource<world::FixedTime>().IsPausedByTools()) {
+        return;
+    }
+    for (const UiActionRequest& Request : World.TakeRequests<UiActionRequest>()) {
+        World.WriteMessage(UiActionMessage{.Action = Request.Action});
+    }
+}
+
+}  // namespace
+
+core::Result<void> AddUiActionSystems(world::SystemScheduler& Systems) {
+    return Systems.AddSystem(
+        world::MakeSystem({.Name = "gameplay.ui_actions", .Stage = world::SystemStage::Input}, &RelayUiActions)
+    );
+}
+
+}  // namespace plana::gameplay

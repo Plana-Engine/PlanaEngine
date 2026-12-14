@@ -105,6 +105,7 @@ void SyncListItems(world::World& Ui, const UiListTemplates& Templates, const wor
 // One copy of a template's entities, its root a child of Parent; the root, or an invalid id for an empty template.
 [[nodiscard]] world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, world::EntityId Parent);
 
+[[nodiscard]] core::Result<void> AddFocusSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddBindSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddLayoutSystems(UiScheduler& Systems);
 [[nodiscard]] core::Result<void> AddStackSystems(UiScheduler& Systems);
