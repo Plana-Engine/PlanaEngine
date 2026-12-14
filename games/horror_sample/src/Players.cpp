@@ -51,8 +51,7 @@ void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player)
 
 core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems) {
     // A joining player gets a character first, before the Input systems steer it.
-    if (core::Result<void> Added =
-            Systems.AddOnPlayerJoined<SpawnPlayersWorld>({.Name = "horror_sample.spawn_players"}, SpawnPlayer);
+    if (core::Result<void> Added = Systems.AddOnPlayerJoined({.Name = "horror_sample.spawn_players"}, SpawnPlayer);
         !Added) {
         return Added;
     }
@@ -61,11 +60,7 @@ core::Result<void> RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems)
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "horror_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    return Systems.AddInState<gameplay::PlayerCharacterInputWorld>(
-        HorrorState::Playing,
-        std::move(PlayerInput),
-        gameplay::ApplyPlayerCharacterInput
-    );
+    return Systems.AddInState(HorrorState::Playing, std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput);
 }
 
 }  // namespace plana::games::horror_sample

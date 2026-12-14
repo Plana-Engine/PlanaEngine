@@ -265,7 +265,7 @@ void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     // A joining player gets a character first, before the Input systems steer it.
     if (core::Result<void> Added =
-            Systems.AddOnPlayerJoined<SpawnPlayersWorld>({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
+            Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_players"}, SpawnPlayer);
         !Added) {
         return Added;
     }
@@ -274,11 +274,7 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "first_person_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
-            std::move(PlayerInput),
-            gameplay::ApplyPlayerCharacterInput
-        );
-        !Added) {
+    if (core::Result<void> Added = Systems.Add(std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput); !Added) {
         return Added;
     }
 
@@ -287,7 +283,7 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     Fire.Name = "first_person_sample.fire_projectiles";
     Fire.Stage = world::SystemStage::PrePhysics;
     Fire.Before = {"physics.sync_from_world"};
-    if (core::Result<void> Added = Systems.Add<FireWorld>(std::move(Fire), FireProjectiles); !Added) {
+    if (core::Result<void> Added = Systems.Add(std::move(Fire), FireProjectiles); !Added) {
         return Added;
     }
 
@@ -295,7 +291,7 @@ core::Result<void> FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     world::SystemPlacement Hits{};
     Hits.Name = "first_person_sample.projectile_hits";
     Hits.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add<HitsWorld>(std::move(Hits), RecordProjectileHits);
+    return Systems.Add(std::move(Hits), RecordProjectileHits);
 }
 
 }  // namespace plana::games::first_person_sample

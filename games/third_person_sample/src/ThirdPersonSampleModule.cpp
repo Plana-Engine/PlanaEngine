@@ -169,7 +169,7 @@ void ThirdPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegist
 core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     // A joining player gets a character first, before the Input systems steer it.
     if (core::Result<void> Added =
-            Systems.AddOnPlayerJoined<SpawnPlayersWorld>({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
+            Systems.AddOnPlayerJoined({.Name = "third_person_sample.spawn_players"}, SpawnPlayer);
         !Added) {
         return Added;
     }
@@ -177,15 +177,14 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     world::SystemPlacement FallDespawn{};
     FallDespawn.Name = "third_person_sample.fall_despawn";
     FallDespawn.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add<FallDespawnWorld>(std::move(FallDespawn), DespawnFallenCharacters);
-        !Added) {
+    if (core::Result<void> Added = Systems.Add(std::move(FallDespawn), DespawnFallenCharacters); !Added) {
         return Added;
     }
     // PrePhysics: the player gets its new character before physics places it.
     world::SystemPlacement Fall{};
     Fall.Name = "third_person_sample.fall_respawn";
     Fall.Stage = world::SystemStage::PrePhysics;
-    if (core::Result<void> Added = Systems.Add<FallRespawnWorld>(std::move(Fall), RespawnFallenPlayers); !Added) {
+    if (core::Result<void> Added = Systems.Add(std::move(Fall), RespawnFallenPlayers); !Added) {
         return Added;
     }
 
@@ -193,11 +192,7 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     world::SystemPlacement PlayerInput{};
     PlayerInput.Name = "third_person_sample.player_character_input";
     PlayerInput.Stage = world::SystemStage::Input;
-    if (core::Result<void> Added = Systems.Add<gameplay::PlayerCharacterInputWorld>(
-            std::move(PlayerInput),
-            gameplay::ApplyPlayerCharacterInput
-        );
-        !Added) {
+    if (core::Result<void> Added = Systems.Add(std::move(PlayerInput), gameplay::ApplyPlayerCharacterInput); !Added) {
         return Added;
     }
 
@@ -205,7 +200,7 @@ core::Result<void> ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSyst
     world::SystemPlacement Description{};
     Description.Name = "third_person_sample.course_goal";
     Description.Stage = world::SystemStage::PostPhysics;
-    return Systems.Add<CourseGoalWorld>(std::move(Description), RecordFinishedRunners);
+    return Systems.Add(std::move(Description), RecordFinishedRunners);
 }
 
 }  // namespace plana::games::third_person_sample

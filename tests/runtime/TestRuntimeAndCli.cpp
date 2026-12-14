@@ -580,7 +580,7 @@ public:
             Description.Stage = Stage;
             Description.After = std::move(After);
             Description.Before = std::move(Before);
-            return Systems.Add<ProbeWorld>(std::move(Description), Run);
+            return Systems.Add(std::move(Description), Run);
         };
         for (plana::core::Result<void> Added : {
                  Add(ProbeInput, "stage_order_probe.input", plana::world::SystemStage::Input, {}, {}),

@@ -28,9 +28,9 @@ using PlayerCharacterInputWorld = GameWorld<
 // physics::CharacterJumpRequest. ReferenceYawRad takes the look yaw of the enabled camera rig (ThirdPersonCamera or
 // FirstPersonCamera) whose Target is the character, so "forward" is where the camera looks. A character no player
 // controls is left alone.
-//   Systems.Add<gameplay::PlayerCharacterInputWorld>(
+//   Systems.Add(
 //       {.Name = "my_game.player_character_input", .Stage = world::SystemStage::Input},
-//       gameplay::ApplyPlayerCharacterInput, OutError);
+//       gameplay::ApplyPlayerCharacterInput);
 // A game with other controls (riding, menus, AI) writes the CharacterMoveInputComponent from its own system instead.
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World);
 
