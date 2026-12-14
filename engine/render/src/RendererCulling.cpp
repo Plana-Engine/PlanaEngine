@@ -184,7 +184,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
                 CullPushConstants Push{};
                 Push.FrustumPlanes = ExtractFrustumPlanesZo(CascadeMatrices[CascadeIndex]);
-                // Disable ortho near plane because ShadowPipeline uses DepthClampEnable=true
+                // Disable ortho near plane because CsmShadowPipeline uses DepthClampEnable=true
                 // to clamp tall/distant sunward shadow casters to z=0.0.
                 Push.FrustumPlanes[4] = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
                 Push.InstanceCount = PbrInstanceCount;
