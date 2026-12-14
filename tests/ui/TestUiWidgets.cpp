@@ -353,10 +353,11 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
     );
     CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
 
-    // A part with no height draws nothing: of the slider, held down, only its row fill and its thumb draw.
+    // A part with no height draws nothing: after the checkbox's box and check mark, only the slider's thumb draws.
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).TrackThicknessPixels = 0.0f;
     Update();
-    CHECK(Ui.GetDrawList().Commands.size() == 4u);
+    REQUIRE(Ui.GetDrawList().Commands.size() == 3u);
+    CHECK(Near(Ui.GetDrawList().Commands[2].Rect.Size, core::Vec2{800.0f, 48.0f}));
 }
 
 TEST_CASE("Checkboxes and sliders load only with a button, their style and a range", "[ui][widgets]") {
