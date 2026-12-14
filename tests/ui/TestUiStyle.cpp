@@ -121,6 +121,40 @@ TEST_CASE("A button style needs a look for every state", "[ui][style]") {
     CHECK(Styles.error().Message.find("button_styles.half.hovered") != std::string::npos);
 }
 
+TEST_CASE("A button style's click sound is a sound cue path", "[ui][style]") {
+    constexpr std::string_view Looks = R"("normal": {"panel": "panel", "text": "body"},
+        "hovered": {"panel": "panel", "text": "body"}, "pressed": {"panel": "panel", "text": "body"},
+        "disabled": {"panel": "panel", "text": "body"})";
+    const core::Result<ui::UiStyles> Styles = ui::UiStyles::FromJson(
+        std::vector<core::Json>{
+            ParseJson(EngineStyles),
+            ParseJson(
+                std::format(
+                    R"({{"button_styles": {{"clicky": {{{}, "click_sound": "game://audio/click.soundcue.json"}}}}}})",
+                    Looks
+                )
+            ),
+        }
+    );
+    REQUIRE(Styles);
+    CHECK(Styles->FindButton("clicky"_id)->ClickSound == core::SoundCuePath("game://audio/click.soundcue.json"));
+    CHECK_FALSE(Styles->FindButton("button"_id)->ClickSound.IsSet());
+
+    const core::Result<ui::UiStyles> Wrong = ui::UiStyles::FromJson(
+        std::vector<core::Json>{
+            ParseJson(EngineStyles),
+            ParseJson(
+                std::format(
+                    R"({{"button_styles": {{"clicky": {{{}, "click_sound": "game://audio/click.wav"}}}}}})",
+                    Looks
+                )
+            ),
+        }
+    );
+    REQUIRE_FALSE(Wrong);
+    CHECK(Wrong.error().Message.find("button_styles.clicky.click_sound") != std::string::npos);
+}
+
 TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]") {
     auto Files = std::make_shared<std::map<std::string, std::string, std::less<>>>();
     ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = MapReader{.Files = Files}});

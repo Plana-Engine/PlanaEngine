@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -148,6 +149,8 @@ struct UiInputUse {
     bool AllInputUsed = false;
     // The UiAction names of the Buttons pressed (and of the cancel_action of a cancelled menu), in press order.
     std::vector<core::StringId> Actions;
+    // The click_sound cues of those Buttons' styles, to play in 2D, in press order.
+    std::vector<core::SoundCuePath> Sounds;
 };
 
 // Who gets the input while a screen is open, from its file's "input_mode".

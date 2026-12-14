@@ -48,6 +48,7 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/DrawPose.h"
 #include "plana/world/SceneSerializer.h"
+#include "plana/world/Sound.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/Time.h"
@@ -1134,6 +1135,9 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
     }
     for (const core::StringId Action : Used.Actions) {
         Self->ActiveWorld.SendRequest(gameplay::UiActionRequest{.Action = Action});
+    }
+    for (const core::SoundCuePath& Sound : Used.Sounds) {
+        Self->ActiveWorld.SendRequest(world::SoundPlayRequest{.Cue = Sound, .Spatial = false});
     }
     // A menu is open: none of the frame's input reaches the game.
     if (Used.AllInputUsed) {

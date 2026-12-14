@@ -1,6 +1,6 @@
 // One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays its cue at its emitter, placed around the active
-// camera every tick, and the stream closes when the sound ends; a FootstepSoundComponent plays its cue on footstep
-// notifies.
+// camera every tick (or in 2D), and the stream closes when the sound ends; a FootstepSoundComponent plays
+// its cue on footstep notifies.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -113,6 +113,38 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
     );
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A 2D sound plays centered and plays on through a scene change", "[runtime][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-sound-play-test")));
+    world::World& World = Engine.GetWorld();
+    // The camera looks away from where nothing plays: a 2D sound is not placed, muffled or reverberated.
+    const world::EntityId Camera = World.Spawn("Camera");
+    World.AddOrReplace<world::TransformComponent>(Camera).Position = {50.0, 0.0, 0.0};
+    World.AddOrReplace<world::CameraComponent>(Camera);
+    World.AddOrReplace<world::ProjectionComponent>(Camera);
+    const world::EntityId Emitter = World.Spawn("Emitter");
+    World.AddOrReplace<world::TransformComponent>(Emitter).Position = {52.0, 0.0, 0.0};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Spatial = false});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const core::Json Flat = OnlyStream(Engine);
+    CHECK(Flat["playing"] == true);
+    CHECK(Flat["pan"].AsF32() == 0.0f);
+    CHECK(Flat["gain"].AsF32() == 1.0f);
+    CHECK(Flat["through_effects"] == false);
+
+    // A scene change ends the scene's sounds; the 2D one plays on.
+    World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Emitter)});
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    REQUIRE(Engine.GetAudioEngine().GetStreamCount() == 2u);
+    Engine.ClearWorldScene();
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(OnlyStream(Engine)["pan"].AsF32() == 0.0f);
     Engine.Shutdown();
 }
 

@@ -12,6 +12,8 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestUiFiles.h"
+#include "plana/audio/AudioEngine.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
@@ -263,16 +265,22 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Release.Actions == std::vector<core::StringId>{"menu.resume"_id});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
 
-    // A quick tap, down and up within one frame, is a click too.
+    CHECK(Release.Sounds.empty());
+
+    // A quick tap, down and up within one frame, is a click too, and plays its style's click sound.
+    const core::SoundCuePath Click("engine://audio/blip.soundcue.json");
+    Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
     const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
     CHECK(Tap.PointerUsed);
     CHECK(Tap.Actions == std::vector<core::StringId>{"menu.quit"_id});
+    CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
 
     // Pressed on one button and let go over another: no click.
     CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
     const ui::UiInputUse Moved = Test.Pointer(OnQuit, false, false, true);
     CHECK(Moved.PointerUsed);
     CHECK(Moved.Actions.empty());
+    CHECK(Moved.Sounds.empty());
 
     // A press on no button is the game's.
     CHECK_FALSE(Test.Pointer(OnNothing, true, true, false).PointerUsed);
@@ -368,14 +376,30 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/menu.ui.json", Menu));
     REQUIRE(Engine.LoadUiScreen("engine://ui/menu.ui.json"));
     REQUIRE(Engine.StepFrame());
+    // The menu's buttons click with the blip.
+    std::filesystem::create_directories(Content.Path / "audio", Ignored);
+    for (const char* File : {"blip.soundcue.json", "blip.wav"}) {
+        REQUIRE(
+            std::filesystem::copy_file(
+                test::GetContentDirectory() / "audio" / File,
+                Content.Path / "audio" / File,
+                Ignored
+            )
+        );
+    }
+    Engine.GetUi()->GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound =
+        core::SoundCuePath("engine://audio/blip.soundcue.json");
     const auto Log = [&Engine]() -> const MenuLogResource& {
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
     };
 
-    // A click on a button: the game hears its action once.
+    // A click on a button: the game hears its action once, and the click plays in 2D.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Log().Resumed == 1u);
+    const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+    REQUIRE(Streams.Size() == 1u);
+    CHECK(Streams[usize{0}]["pan"].AsF32() == 0.0f);
 
     // Keyboard: the first arrow focuses the top button, the next moves down, and Enter presses it.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));

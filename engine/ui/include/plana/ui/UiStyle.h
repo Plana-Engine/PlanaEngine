@@ -11,7 +11,7 @@
 //                              "line_height_factor": 1.25, "color": "text_primary"}},
 //     "panel_styles": {"dark": {"background_color": "panel_dark", "border_color": "accent"}},
 //     "button_styles": {"primary": {"normal": {"panel": "dark", "text": "body"}, "hovered": ..., "pressed": ...,
-//                                   "disabled": ...}}
+//                                   "disabled": ..., "click_sound": "engine://audio/blip.soundcue.json"}}
 //   }
 //
 // Colors are sRGB and alpha, 0..1, and a style names them from the palette only. Changing a node's look at runtime
@@ -24,6 +24,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
@@ -79,6 +80,8 @@ struct UiButtonStyle {
 
     // By UiButtonState.
     std::array<Look, 4> States{};
+    // Played in 2D when the Button is clicked or confirmed ("click_sound", optional).
+    core::SoundCuePath ClickSound;
 
     [[nodiscard]] const Look& Get(UiButtonState State) const noexcept {
         return States[static_cast<usize>(State)];
