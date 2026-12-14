@@ -300,7 +300,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
     CHECK(Loaded->Header.MipLevels == 7u);
     REQUIRE(Loaded->Mips.size() == 7u);
-    CHECK(Loaded->Mips.front().Pixels.size() == 16u * 16u * 16u);
+    CHECK(Loaded->Mips.front().Pixels.size() == plana::usize{16} * 16u * 16u);
     CHECK(Loaded->Mips.back().Pixels.size() == 16u);
     Assets.Shutdown();
     Jobs.Shutdown();
