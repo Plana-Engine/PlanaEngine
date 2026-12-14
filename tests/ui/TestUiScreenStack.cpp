@@ -160,11 +160,11 @@ TEST_CASE("Closing a menu gives the focus back to where it was on the menu under
     Test.Open(PausePath, Pause);
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    const world::EntityId Options = Test.Find("pause_options");
-    REQUIRE(Test.Focused() == Options);
+    const world::EntityId OptionsButton = Test.Find("pause_options");
+    REQUIRE(Test.Focused() == OptionsButton);
 
     // The options menu starts without a focus, and the pause menu's buttons under it take none.
-    Test.Open(OptionsPath, ::Options);
+    Test.Open(OptionsPath, Options);
     CHECK_FALSE(Test.Focused().IsValid());
     (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("options_back"));
@@ -173,11 +173,11 @@ TEST_CASE("Closing a menu gives the focus back to where it was on the menu under
     // A reload of the screen under it keeps both screens and its entities.
     REQUIRE(Test.Ui.ReloadScreen(PausePath, Parse(Pause)));
     CHECK(Test.Ui.GetOpenScreens().size() == 2u);
-    CHECK(Test.Find("pause_options") == Options);
+    CHECK(Test.Find("pause_options") == OptionsButton);
 
     REQUIRE(Test.Ui.CloseScreen(OptionsPath));
     Test.Update();
-    CHECK(Test.Focused() == Options);
+    CHECK(Test.Focused() == OptionsButton);
 }
 
 TEST_CASE("A screen's input mode and cancel action are checked when it opens", "[ui][screen][stack]") {

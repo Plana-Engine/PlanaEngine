@@ -532,7 +532,7 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
         PreviewKind = *Kind;
         Read.PreviewItem = Screen[UiPreviewItemKey];
     }
-    core::Result<UiListTemplates> Templates = ReadListTemplates(
+    core::Result<UiListTemplates> ListTemplates = ReadListTemplates(
         Screen,
         Game,
         ReadFile,
@@ -540,13 +540,13 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
         *Styles,
         PreviewKind.has_value() ? &*PreviewKind : nullptr
     );
-    if (!Templates) {
-        return Failed(Templates.error());
+    if (!ListTemplates) {
+        return Failed(ListTemplates.error());
     }
     if (core::Result<void> Actions = CheckScreenActions(Screen, ActionNames); !Actions) {
         return Failed(Actions.error());
     }
-    for (const auto& [TemplatePath, Template] : *Templates) {
+    for (const auto& [TemplatePath, Template] : *ListTemplates) {
         if (core::Result<void> Actions = CheckScreenActions(Template, ActionNames); !Actions) {
             return core::Fail(
                 Actions.error().Code,
@@ -554,7 +554,7 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
             );
         }
     }
-    Read.Templates = std::move(*Templates);
+    Read.Templates = std::move(*ListTemplates);
     // The scene loader reads the screen's name as the world's scene name.
     Read.Scene = Screen;
     Read.Scene["scene_name"] = Screen["screen"];
