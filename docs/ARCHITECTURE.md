@@ -132,7 +132,7 @@ flowchart TD
 | `plana::audio` | `engine/audio` | `core`, `platform`, `asset` | miniaudio (PIMPL), offline mixing, sample clock, sound cues |
 | `plana::ui` | `engine/ui` | `core`, `world` | Game UI world (`UiWorld`), Yoga layout, text |
 | `plana::character` | `engine/character` | `core`, `platform`, `asset`, `world`, `physics`, `anim` | Humanoid glue between animation and physics (root motion, ragdoll, foot placement) |
-| `plana::ai` | `engine/ai` | `core`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing |
+| `plana::ai` | `engine/ai` | `core`, `platform`, `world`, `physics` | NavMesh (Recast/Detour), path following, sight and hearing, behavior state machines |
 | `plana::gameplay` | `engine/gameplay` | `core`, `platform`, `asset`, `world`, `particles`, `physics`, `anim`, `ai` | `IGameModule` boundary for `games/*`, camera rigs, game state; its `PUBLIC` links are what game code can include |
 | `plana::render_extract` | `engine/render_extract` | `core`, `platform`, `asset`, `render`, `world`, `particles`, `physics`, `anim` | `Extract`: world -> the frame's `RenderScene` |
 | `plana::runtime` | `engine/runtime` | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `particles`, `physics`, `anim`, `character`, `audio`, `gameplay`, `render_extract`, `ui`, `ai`, `net` (planned) | Composition root, cross-module engine systems (no `agent`/`devtools`) |
@@ -272,7 +272,7 @@ flowchart TD
 - **AI (`plana::ai`)** (M15 진행 중): 정적 NavMesh, 시야·소리 감지, 선언적 행동(`.behavior.json`)으로 시작해 스트리밍 NavMesh(M26), 교통·군중(M28)으로 넓힙니다.
   레벨 삼각형은 `physics`가 정적 콜라이더에서 주므로 `ai`는 Jolt를 모르고, Recast/Detour는 PIMPL 뒤에 있습니다.
   메시는 버려도 다시 만들 수 있는 엔진 서비스이고, 에이전트의 길·감지 결과는 `ai`만 쓰는 `*RuntimeComponent`에 있습니다.
-  엔진은 보고 들은 것까지만 정하고, 그걸 보고 무엇을 할지는 게임이 정합니다.
+  엔진은 보고 들은 것과 `.behavior.json` 상태 머신의 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
 ### 3.5 `plana::gameplay`, `plana::runtime` & `plana::net` (게임 모듈 · 프레임 조율 · 멀티플레이)
 - **정적 링크 엔진/게임 분리**: `engine/*`는 정적 라이브러리이고, 게임은 `games/<이름>/`에서 `IGameModule`을 구현해 엔진을 한 방향으로만 참조합니다.

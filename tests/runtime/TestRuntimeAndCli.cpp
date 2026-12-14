@@ -732,6 +732,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "stage_order_probe.post_physics",
             "character.humanoid_post_physics",
             "ai.perceive",
+            "ai.run_behaviors",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
@@ -851,6 +852,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "character.humanoid_post_physics",
             "ai.perceive",
+            "ai.run_behaviors",
             "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
