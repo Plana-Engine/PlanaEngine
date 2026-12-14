@@ -19,13 +19,17 @@
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
 
-TEST_CASE("Pixel sizes: every format has one, Undefined has none", "[rhi]") {
+TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats by whole 4x4 blocks", "[rhi]") {
     using plana::rhi::Format;
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA8Unorm) == 4u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA16Float) == 8u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGB32Float) == 12u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::RGBA32Float) == 16u);
-    CHECK(plana::rhi::GetFormatBytesPerPixel(Format::Undefined) == 0u);
+    using plana::rhi::GetFormatRegionBytes;
+    CHECK(GetFormatRegionBytes(Format::RGBA8Unorm, 1, 1) == 4u);
+    CHECK(GetFormatRegionBytes(Format::RGBA16Float, 1, 1) == 8u);
+    CHECK(GetFormatRegionBytes(Format::RGB32Float, 1, 1) == 12u);
+    CHECK(GetFormatRegionBytes(Format::RGBA32Float, 2, 3, 4) == 384u);
+    CHECK(GetFormatRegionBytes(Format::BC7Srgb, 8, 8) == 64u);
+    CHECK(GetFormatRegionBytes(Format::BC5Unorm, 5, 1) == 32u);
+    CHECK(GetFormatRegionBytes(Format::BC7Unorm, 1, 1) == 16u);
+    CHECK(GetFormatRegionBytes(Format::Undefined, 4, 4) == 0u);
 }
 
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {

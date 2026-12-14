@@ -91,11 +91,7 @@ enum class CookedPixelFormat : u8 {
     RG16Float = 3,
     RGBA16Float = 4,
     RGBA32Float = 5,
-    // Reserved GPU block-compressed formats for open-world VRAM streaming (BC1-BC7, not written yet).
-    BC1Unorm = 6,
-    BC1Srgb = 7,
-    BC3Unorm = 8,
-    BC3Srgb = 9,
+    // Block-compressed: 16 bytes for each 4x4 texel block. BC5 holds a normal map's X and Y, BC7 color or linear data.
     BC5Unorm = 10,
     BC7Unorm = 11,
     BC7Srgb = 12,
@@ -481,7 +477,8 @@ struct AssetChunkWriteInput {
 };
 
 [[nodiscard]] core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept;
-[[nodiscard]] u32 GetCookedBytesPerPixel(CookedPixelFormat PixelFormat) noexcept;
+// Bytes of one Width x Height mip in PixelFormat (partial edge blocks count whole); 0 for Undefined.
+[[nodiscard]] u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noexcept;
 
 // Most chunks one container holds; the reader refuses a directory claiming more.
 inline constexpr u32 MaxAssetContainerChunks = 4096;

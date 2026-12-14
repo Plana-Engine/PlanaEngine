@@ -472,18 +472,22 @@ SurfaceFrame ComputeSurfaceFrame(PbrVertexOutput Input, GpuMaterialData Material
     return Frame;
 }
 
+// A tangent-space normal from a normal map's X and Y: cooked normal maps are BC5, which stores only those two, so Z is
+// rebuilt from unit length.
+float3 DecodeNormalMap(float4 Texel) {
+    float2 Xy = Texel.xy * 2.0 - 1.0;
+    return float3(Xy, sqrt(saturate(1.0 - dot(Xy, Xy))));
+}
+
 // Shading normal: the material's normal map in the surface frame, with the tiling detail normal map (Lit PBR
 // backgrounds) reoriented onto it (Barre-Brisebois & Hill 2012, "Blending in Detail").
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
     float3 NormalMapSample =
-        BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv).xyz * 2.0 - 1.0;
+        DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv));
     NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
     if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
-        float3 Detail = BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
-                            .Sample(Uv * Material.DetailUvScale)
-                            .xyz *
-                            2.0 -
-                        1.0;
+        float3 Detail = DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
+                                            .Sample(Uv * Material.DetailUvScale));
         Detail.xy *= Material.DetailNormalScale;
         float3 Base = normalize(NormalMapSample) + float3(0.0, 0.0, 1.0);
         float3 Reoriented = normalize(Detail) * float3(-1.0, -1.0, 1.0);
