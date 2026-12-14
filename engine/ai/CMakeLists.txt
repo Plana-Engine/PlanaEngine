@@ -1,4 +1,5 @@
 add_library(plana_ai STATIC
+    src/Behavior.cpp
     src/NavigationMesh.cpp
     src/Navigation.cpp
     src/Perception.cpp
@@ -14,6 +15,7 @@ target_include_directories(plana_ai
 target_link_libraries(plana_ai
     PUBLIC
         plana::core
+        plana::platform
         plana::world
     PRIVATE
         plana::compiler_options

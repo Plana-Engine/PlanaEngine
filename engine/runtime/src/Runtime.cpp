@@ -15,6 +15,7 @@
 
 #include "RuntimeImpl.h"
 #include "RuntimeWriteKey.h"
+#include "plana/ai/Behavior.h"
 #include "plana/ai/Navigation.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationComponents.h"
@@ -66,6 +67,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     gameplay::RegisterKinematicMoverTypes(TargetWorld);
     ai::RegisterNavigationTypes(TargetWorld);
     ai::RegisterPerceptionTypes(TargetWorld);
+    ai::RegisterBehaviorTypes(TargetWorld);
 }
 
 Runtime::Runtime()
@@ -372,6 +374,8 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& InConfig) {
     Self->Animation.GetAnimationGraphs().SetFileSystem(&Self->Vfs);
     Self->ActiveWorld.GetPrefabs().Clear();
     Self->ActiveWorld.GetPrefabs().SetFileSystem(&Self->Vfs);
+    Self->Behaviors.GetBehaviors().Clear();
+    Self->Behaviors.GetBehaviors().SetFileSystem(&Self->Vfs);
 
     Self->Jobs.Initialize(Self->Config.WorkerThreads);
     Rollback.JobsUp = true;
