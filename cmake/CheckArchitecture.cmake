@@ -203,29 +203,50 @@ if(GAME_PREFAB_PATH_ERRORS)
         "prefabs/ folders:\n${GAME_PREFAB_PATH_TEXT}")
 endif()
 
-# Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> logs as that module's
-# core::LogCategory, tools/<tool> as that tool's. games/* use PLANA_GAME_LOG_* (checked above). tests/* are not
-# checked: they log as Test but also log other categories to test per-category levels.
+# Log category = the module the file lives in (ARCHITECTURE 3.1, Log): engine/<module> and tools/<tool> log as the
+# core::LogCategory named like the folder in PascalCase (engine/ai -> Ai), or as LOG_CATEGORY_NAME_OVERRIDES says.
+# Every module folder needs its category, so a new module cannot slip past the check. games/* use PLANA_GAME_LOG_*
+# (checked above). tests/* are not checked: they log as Test but also log other categories to test per-category levels.
 # Catches a log call copied from another module together with its category.
-set(LOG_CATEGORY_BY_FOLDER
-    "engine/core:Core"
-    "engine/platform:Platform"
-    "engine/rhi:Rhi"
-    "engine/render:Render"
-    "engine/render_extract:Render"
-    "engine/asset:Asset"
-    "engine/audio:Audio"
-    "engine/physics:Physics"
+set(LOG_CATEGORY_NAME_OVERRIDES
     "engine/anim:Animation"
-    "engine/world:World"
-    "engine/gameplay:Gameplay"
-    "engine/runtime:Runtime"
-    "engine/agent:Agent"
-    "engine/launch:Launch"
-    "tools/cli:Cli"
-    "tools/cooker:Cooker"
+    "engine/render_extract:Render"
     "tools/devtools:DevTools"
 )
+file(READ "${SOURCE_ROOT}/engine/core/include/plana/core/Log.h" LOG_HEADER_TEXT)
+string(REGEX MATCH "enum class LogCategory[^{]*{([^}]*)}" _ "${LOG_HEADER_TEXT}")
+string(REGEX MATCHALL "[A-Za-z0-9_]+" LOG_CATEGORIES "${CMAKE_MATCH_1}")
+list(REMOVE_ITEM LOG_CATEGORIES u8)
+file(GLOB LOG_MODULE_FOLDERS LIST_DIRECTORIES true RELATIVE "${SOURCE_ROOT}" "${SOURCE_ROOT}/engine/*" "${SOURCE_ROOT}/tools/*")
+foreach(LOG_FOLDER IN LISTS LOG_MODULE_FOLDERS)
+    if(NOT IS_DIRECTORY "${SOURCE_ROOT}/${LOG_FOLDER}")
+        continue()
+    endif()
+    set(LOG_CATEGORY "")
+    foreach(LOG_OVERRIDE IN LISTS LOG_CATEGORY_NAME_OVERRIDES)
+        if(LOG_OVERRIDE MATCHES "^${LOG_FOLDER}:(.+)$")
+            set(LOG_CATEGORY "${CMAKE_MATCH_1}")
+        endif()
+    endforeach()
+    if(LOG_CATEGORY STREQUAL "")
+        string(REGEX REPLACE "^[a-z]+/" "" LOG_MODULE "${LOG_FOLDER}")
+        string(REPLACE "_" ";" LOG_WORDS "${LOG_MODULE}")
+        foreach(LOG_WORD IN LISTS LOG_WORDS)
+            string(SUBSTRING "${LOG_WORD}" 0 1 LOG_FIRST)
+            string(SUBSTRING "${LOG_WORD}" 1 -1 LOG_REST)
+            string(TOUPPER "${LOG_FIRST}" LOG_FIRST)
+            string(APPEND LOG_CATEGORY "${LOG_FIRST}${LOG_REST}")
+        endforeach()
+    endif()
+    if(NOT LOG_CATEGORY IN_LIST LOG_CATEGORIES)
+        message(FATAL_ERROR
+            "${LOG_FOLDER} has no log category: add '${LOG_CATEGORY}' to core::LogCategory "
+            "(engine/core/include/plana/core/Log.h), or map the folder in LOG_CATEGORY_NAME_OVERRIDES "
+            "(cmake/CheckArchitecture.cmake).")
+    endif()
+    string(REPLACE "/" "_" LOG_KEY "${LOG_FOLDER}")
+    set(LOG_CATEGORY_OF_${LOG_KEY} "${LOG_CATEGORY}")
+endforeach()
 set(LOG_CATEGORY_ERRORS "")
 foreach(LOG_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH LOG_RELATIVE "${SOURCE_ROOT}" "${LOG_PATH}")
@@ -233,18 +254,10 @@ foreach(LOG_PATH IN LISTS ALL_CODE_FILES)
     if(LOG_RELATIVE MATCHES "^engine/core/include/plana/core/Log\\.h$|^engine/gameplay/include/plana/gameplay/GameLog\\.h$")
         continue()
     endif()
-    set(EXPECTED_CATEGORY "")
-    foreach(LOG_ENTRY IN LISTS LOG_CATEGORY_BY_FOLDER)
-        string(REPLACE ":" ";" LOG_PAIR "${LOG_ENTRY}")
-        list(GET LOG_PAIR 0 LOG_FOLDER)
-        list(GET LOG_PAIR 1 LOG_CATEGORY)
-        if(LOG_RELATIVE MATCHES "^${LOG_FOLDER}/")
-            set(EXPECTED_CATEGORY "${LOG_CATEGORY}")
-        endif()
-    endforeach()
-    if(EXPECTED_CATEGORY STREQUAL "")
+    if(NOT LOG_RELATIVE MATCHES "^(engine|tools)/([a-z_]+)/")
         continue()
     endif()
+    set(EXPECTED_CATEGORY "${LOG_CATEGORY_OF_${CMAKE_MATCH_1}_${CMAKE_MATCH_2}}")
     file(READ "${LOG_PATH}" LOG_TEXT)
     string(REGEX MATCHALL "PLANA_LOG_(TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\\([ \t\r\n]*[A-Za-z0-9_]+" LOG_CALLS "${LOG_TEXT}")
     foreach(LOG_CALL IN LISTS LOG_CALLS)
