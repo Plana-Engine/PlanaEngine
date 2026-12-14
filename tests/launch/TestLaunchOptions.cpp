@@ -99,6 +99,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         "--pseudo-localize",
         "--ui-screen",
         "engine://ui/pause_menu.ui.json",
+        "--cook-shaders",
+        "scratch/cooked_shaders",
     });
     REQUIRE(Parsed.Ok);
     CHECK(Parsed.Options.GetFrames() == 10u);
@@ -114,6 +116,7 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
     CHECK(Parsed.Options.Width == 320u);
     CHECK(Parsed.Options.Height == 240u);
     CHECK(Parsed.Options.SceneFilePath == "engine://scenes/default_sandbox.scene.json");
+    CHECK(Parsed.Options.ShaderCookDirectory == "scratch/cooked_shaders");
 
     const plana::runtime::RuntimeConfig Config = plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr);
     CHECK(Config.MaxFrames == 12u);

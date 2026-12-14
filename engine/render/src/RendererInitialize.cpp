@@ -169,15 +169,8 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
     return true;
 }
 
-bool Renderer::ImplState::CompileShadersAndPipelines(const std::string& ShaderSearchDirectory) {
-    const std::filesystem::path ShaderDirectory = ResolveShaderDirectory(ShaderSearchDirectory);
-    if (ShaderDirectory.empty()) {
-        PLANA_LOG_ERROR(Render, "Could not locate Slang shader directory (PbrCommon.slang)");
-        return false;
-    }
-    ShaderEnvironment =
-        ShaderCompileEnvironment{.ShaderDirectory = ShaderDirectory, .SearchPaths = {ShaderDirectory.string()}};
-    if (!PipelineRecipes.CompileShaders(RhiDevice, Compiler, ShaderEnvironment, Shaders)) {
+bool Renderer::ImplState::LoadShadersAndPipelines() {
+    if (!PipelineRecipes.LoadShaders(RhiDevice, ShaderFiles, Shaders)) {
         return false;
     }
     return PipelineRecipes.CreatePipelines(RhiDevice, Shaders, Pipelines);

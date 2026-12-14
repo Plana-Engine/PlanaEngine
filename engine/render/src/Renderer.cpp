@@ -1,8 +1,6 @@
 #include "plana/render/Renderer.h"
 
 #include "RendererState.h"
-#include "plana/platform/FileSystem.h"
-#include "plana/platform/FileUtility.h"
 
 namespace plana::render {
 
@@ -40,11 +38,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         return false;
     }
 
-    // Compiled shaders are kept next to the executable, so each build (and worktree) has its own.
-    const rhi::ShaderCompilerConfig CompilerConfig{
-        .CacheDirectory = platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
-    };
-    if (!Impl->Compiler.Initialize(CompilerConfig)) {
+    if (!Impl->ShaderFiles.Initialize(Config.ShaderSearchDirectory)) {
         Impl->RhiDevice.Shutdown();
         return false;
     }
@@ -70,7 +64,7 @@ bool Renderer::Initialize(const RendererConfig& Config) {
         !Impl->EnsureInstanceAndIndirectCapacity(ImplState::InitialMaxInstances) ||
         !Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices) ||
         !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices) ||
-        !Impl->CompileShadersAndPipelines(Config.ShaderSearchDirectory)) {
+        !Impl->LoadShadersAndPipelines()) {
         Shutdown();
         return false;
     }
@@ -93,7 +87,7 @@ void Renderer::Shutdown() {
     Impl->RhiDevice.WaitIdle();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
-    Impl->Compiler.Shutdown();
+    Impl->ShaderFiles.Shutdown();
     Impl->RhiDevice.Shutdown();
     Impl->Targets.SceneColor = {};
     Impl->Targets.SceneDepth = {};
@@ -507,7 +501,7 @@ const RenderGraph& Renderer::GetLastRenderGraph() const noexcept {
 }
 
 std::string Renderer::GetShaderDirectory() const {
-    return Impl->ShaderEnvironment.ShaderDirectory.string();
+    return Impl->ShaderFiles.GetShaderDirectory().string();
 }
 
 ShaderReloadResult Renderer::ReloadShaders() {
@@ -520,13 +514,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
 
     RendererShaders FreshShaders;
     RendererPipelines FreshPipelines;
-    bool Ok = Impl->PipelineRecipes.CompileShaders(
-        Impl->RhiDevice,
-        Impl->Compiler,
-        Impl->ShaderEnvironment,
-        FreshShaders,
-        &Result.Diagnostics
-    );
+    bool Ok = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders, &Result.Diagnostics);
     if (Ok) {
         Ok = Impl->PipelineRecipes
                  .CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines, &Impl->Pipelines, &Result.Diagnostics);
@@ -622,7 +610,7 @@ core::Json Renderer::Inspect() const {
          }},
         {"shader_hot_reload",
          {
-             {"shader_dir", Impl->ShaderEnvironment.ShaderDirectory.generic_string()},
+             {"shader_dir", Impl->ShaderFiles.GetShaderDirectory().generic_string()},
              {"attempts", Impl->ShaderReloadAttempts},
              {"applied", Impl->ShaderReloadsApplied},
              {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},
@@ -676,7 +664,7 @@ core::Json Renderer::Inspect() const {
              {"bloom_mip_capacity", Impl->Targets.BloomChain.MipCount},
          }},
         {"gpu_asset_cache", Impl->AssetCache.Inspect()},
-        {"shader_compiler", Impl->Compiler.Inspect()},
+        {"shader_loader", Impl->ShaderFiles.Inspect()},
         {"render_graph", Impl->Graph.Inspect()},
         {"rhi_device", Impl->RhiDevice.Inspect()},
     };

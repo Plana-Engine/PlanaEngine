@@ -9,8 +9,6 @@ add_library(plana_rhi STATIC
     src/DevicePipelines.cpp
     src/DeviceResources.cpp
     src/DeviceSwapchain.cpp
-    src/ShaderCache.cpp
-    src/ShaderCompiler.cpp
     src/VmaUsage.cpp
 )
 add_library(plana::rhi ALIAS plana_rhi)
@@ -28,8 +26,12 @@ target_link_libraries(plana_rhi
         Vulkan::Headers
         volk::volk_headers
         GPUOpen::VulkanMemoryAllocator
-        slang::slang
 )
+# The Slang shader compiler: development builds only. PLANA_SHIPPING builds read cooked SPIR-V and ship no compiler.
+if(NOT PLANA_SHIPPING)
+    target_sources(plana_rhi PRIVATE src/ShaderCache.cpp src/ShaderCompiler.cpp)
+    target_link_libraries(plana_rhi PRIVATE slang::slang)
+endif()
 
 if(NOT PLANA_HEADLESS_ONLY)
     target_link_libraries(plana_rhi
