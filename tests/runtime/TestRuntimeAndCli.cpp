@@ -20,6 +20,7 @@
 #include "AnimationWriteKey.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
+#include "TestLogLevels.h"
 #include "TestResult.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
@@ -938,17 +939,11 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const std::array<std::string_view, 6> Args = {"--frames", "10", "--seed", "0xABCD", "--threads", "2"};
     REQUIRE(plana::cli::RunCli(Args) == 0);
 
-    std::array<plana::core::LogLevel, plana::core::LogCategoryCount> PreviousLevels{};
-    for (const plana::core::LogCategory Category : plana::core::EnumValues<plana::core::LogCategory>) {
-        PreviousLevels[static_cast<plana::usize>(Category)] = plana::core::Logger::GetMinLevel(Category);
-    }
+    const plana::test::ScopedLogLevels LogLevels;
     const std::array<std::string_view, 4> RunWithLogLevel = {"--log-level", "warn", "--log-level", "Physics=error"};
     REQUIRE(plana::cli::RunCli(RunWithLogLevel) == 0);
     CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Render) == plana::core::LogLevel::Warn);
     CHECK(plana::core::Logger::GetMinLevel(plana::core::LogCategory::Physics) == plana::core::LogLevel::Error);
-    for (const plana::core::LogCategory Category : plana::core::EnumValues<plana::core::LogCategory>) {
-        plana::core::Logger::SetMinLevel(Category, PreviousLevels[static_cast<plana::usize>(Category)]);
-    }
 
     const std::array<std::string_view, 1> BadArgs = {"--nonexistent-flag"};
     REQUIRE(plana::cli::RunCli(BadArgs) == 2);
