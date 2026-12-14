@@ -7,6 +7,7 @@ add_library(plana_agent STATIC
     src/AgentDebugTools.cpp
     src/AgentDispatcher.cpp
     src/AgentEntityTools.cpp
+    src/AgentPlaytest.cpp
     src/AgentPrefabTools.cpp
     src/AgentReplay.cpp
     src/AgentSceneTools.cpp

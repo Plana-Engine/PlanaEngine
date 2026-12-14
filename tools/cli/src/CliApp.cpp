@@ -78,7 +78,8 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
             Item["result"]["golden_diff"].IsObject()) {
             return Item["result"]["golden_diff"]["passed"].AsBool().value_or(true);
         }
-        return true;
+        // A result that reports "passed" (playtest_run) fails the batch when it did not pass.
+        return Item.Contains("result") ? Item["result"]["passed"].AsBool().value_or(true) : true;
     };
 
     if (Response.IsArray()) {
