@@ -242,3 +242,15 @@ TEST_CASE(
 
     Engine.Shutdown();
 }
+
+TEST_CASE("A UI screen given at start that does not load stops the start", "[ui][screen]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    // Without graphics there is no UI to show it on, which fails the same way as a missing or broken file.
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-ui-screen-missing");
+    Config.InitialUiScreenPath = "engine://ui/missing.ui.json";
+    runtime::Runtime Engine;
+    const core::Result<void> Started = Engine.Initialize(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Message.find("missing.ui.json") != std::string::npos);
+    CHECK_FALSE(Engine.IsInitialized());
+}
