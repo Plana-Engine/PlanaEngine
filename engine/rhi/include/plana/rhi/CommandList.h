@@ -69,6 +69,16 @@ public:
         u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
     );
 
+    // Builds a bottom-level acceleration structure from its geometry, after every earlier write to that geometry.
+    void BuildBottomLevelAccelerationStructure(AccelerationStructureHandle BottomLevel);
+    // Rebuilds a top-level acceleration structure from Instances (at most its MaxInstances; instances whose
+    // bottom-level structure is gone are left out). Waits for earlier builds and for the ray queries of earlier
+    // frames, and makes the result visible to later compute and fragment shaders.
+    void BuildTopLevelAccelerationStructure(
+        AccelerationStructureHandle TopLevel,
+        std::span<const AccelerationStructureInstance> Instances
+    );
+
     void Dispatch(u32 GroupCountX, u32 GroupCountY = 1, u32 GroupCountZ = 1);
 
     void FillBufferU32(BufferHandle DestinationBuffer, u64 DestinationOffsetBytes, u64 SizeBytes, u32 Value);

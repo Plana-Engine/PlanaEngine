@@ -22,6 +22,13 @@ namespace plana::render {
 
 namespace {
 
+// The vertex and index arenas: drawn from, read by shaders that fetch the triangle a ray hit, and ray tracing build
+// input.
+constexpr rhi::BufferUsage VertexArenaUsage = rhi::BufferUsage::Vertex | rhi::BufferUsage::Storage |
+    rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
+constexpr rhi::BufferUsage IndexArenaUsage = rhi::BufferUsage::Index | rhi::BufferUsage::Storage |
+    rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
+
 rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
     switch (PixelFormat) {
         case asset::CookedPixelFormat::RGBA8Unorm:
@@ -339,7 +346,12 @@ struct GpuAssetCache::ImplState {
     rhi::BufferHandle MorphDeltaBuffer{};
     rhi::BufferHandle IndexBuffer{};
     rhi::BufferHandle MaterialBuffer{};
+    u32 VertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    u32 IndexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    // Bumped whenever freed mesh geometry returns to the vertex or index arena (its range may hold another mesh
+    // later).
+    u64 GeometryRevision = 0;
     u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -483,6 +495,9 @@ struct GpuAssetCache::ImplState {
         std::erase_if(PendingArenaFrees, [&](const DeferredArenaFreeEntry& Item) {
             if (CompletedValue < Item.RetireTimelineValue) {
                 return false;
+            }
+            if (Item.VertexCount > 0 || Item.IndexCount > 0) {
+                ++GeometryRevision;
             }
             if (Item.VertexCount > 0) {
                 VertexArena.Free(Item.VertexOffset, Item.VertexCount);
@@ -841,7 +856,7 @@ bool GpuAssetCache::Initialize(
     Impl->VertexBuffer = InDevice.CreateBuffer(
         rhi::BufferDescription{
             .SizeBytes = static_cast<u64>(ImplState::InitialMaxVertices) * sizeof(asset::PbrStaticVertex),
-            .Usage = rhi::BufferUsage::Vertex | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
+            .Usage = VertexArenaUsage | rhi::BufferUsage::StagingSource,
             .Memory = rhi::MemoryUsage::GpuOnly,
             .DebugName = "GlobalPbrVertexArena",
         }
@@ -876,7 +891,7 @@ bool GpuAssetCache::Initialize(
     Impl->IndexBuffer = InDevice.CreateBuffer(
         rhi::BufferDescription{
             .SizeBytes = static_cast<u64>(ImplState::InitialMaxIndices) * sizeof(u32),
-            .Usage = rhi::BufferUsage::Index | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
+            .Usage = IndexArenaUsage | rhi::BufferUsage::StagingSource,
             .Memory = rhi::MemoryUsage::GpuOnly,
             .DebugName = "GlobalPbrIndexArena",
         }
@@ -896,6 +911,8 @@ bool GpuAssetCache::Initialize(
         return false;
     }
 
+    Impl->VertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->VertexBuffer);
+    Impl->IndexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->IndexBuffer);
     Impl->ExtraVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->ExtraVertexBuffer);
     Impl->SkinVertexBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->SkinVertexBuffer);
     Impl->MorphDeltaBindlessIndex = InDevice.RegisterBindlessStorageBuffer(Impl->MorphDeltaBuffer);
@@ -1092,6 +1109,12 @@ void GpuAssetCache::Shutdown() {
     CleanupDefaultTexture(Impl->DefaultOrmTexture, Impl->DefaultOrmBindless);
     CleanupDefaultTexture(Impl->CheckerTexture, Impl->CheckerBindless);
 
+    for (u32* Slot : {&Impl->VertexBindlessIndex, &Impl->IndexBindlessIndex}) {
+        if (*Slot != rhi::Device::InvalidBindlessIndex) {
+            Device.UnregisterBindlessStorageBuffer(*Slot);
+            *Slot = rhi::Device::InvalidBindlessIndex;
+        }
+    }
     if (Impl->ExtraVertexBindlessIndex != rhi::Device::InvalidBindlessIndex) {
         Device.UnregisterBindlessStorageBuffer(Impl->ExtraVertexBindlessIndex);
         Impl->ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
@@ -1298,10 +1321,10 @@ bool GpuAssetCache::ResolveCookedMesh(
                     Impl->VertexArena.GetHighWaterMark(),
                     NewCap,
                     sizeof(asset::PbrStaticVertex),
-                    rhi::BufferUsage::Vertex | rhi::BufferUsage::ShaderDeviceAddress,
+                    VertexArenaUsage,
                     rhi::ResourceState::VertexAndIndexBuffer,
                     "GlobalPbrVertexArena",
-                    nullptr
+                    &Impl->VertexBindlessIndex
                 )) {
                 return false;
             }
@@ -1328,10 +1351,10 @@ bool GpuAssetCache::ResolveCookedMesh(
                     Impl->IndexArena.GetHighWaterMark(),
                     NewCap,
                     sizeof(u32),
-                    rhi::BufferUsage::Index | rhi::BufferUsage::ShaderDeviceAddress,
+                    IndexArenaUsage,
                     rhi::ResourceState::VertexAndIndexBuffer,
                     "GlobalPbrIndexArena",
-                    nullptr
+                    &Impl->IndexBindlessIndex
                 )) {
                 return false;
             }
@@ -1687,6 +1710,22 @@ rhi::BufferHandle GpuAssetCache::GetMorphDeltaBuffer() const noexcept {
 
 rhi::BufferHandle GpuAssetCache::GetMaterialBuffer() const noexcept {
     return Impl ? Impl->MaterialBuffer : rhi::BufferHandle{};
+}
+
+u32 GpuAssetCache::GetVertexBindlessIndex() const noexcept {
+    return Impl ? Impl->VertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
+}
+
+u32 GpuAssetCache::GetIndexBindlessIndex() const noexcept {
+    return Impl ? Impl->IndexBindlessIndex : rhi::Device::InvalidBindlessIndex;
+}
+
+u32 GpuAssetCache::GetVertexCapacity() const noexcept {
+    return Impl ? Impl->VertexArena.GetCapacity() : 0u;
+}
+
+u64 GpuAssetCache::GetGeometryRevision() const noexcept {
+    return Impl ? Impl->GeometryRevision : 0u;
 }
 
 u32 GpuAssetCache::GetExtraVertexBindlessIndex() const noexcept {

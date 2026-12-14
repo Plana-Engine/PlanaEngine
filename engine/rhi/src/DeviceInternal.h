@@ -157,12 +157,29 @@ struct ComputePipelineSlot {
     bool Alive = false;
 };
 
+// A bottom- or top-level acceleration structure and the buffers it owns (destroyed with it).
+struct AccelerationStructureSlot {
+    VkAccelerationStructureKHR Structure = VK_NULL_HANDLE;
+    VkDeviceAddress Address = 0;
+    BufferHandle StorageBuffer{};
+    BufferHandle ScratchBuffer{};
+    bool IsTopLevel = false;
+    // Bottom level: the geometry it is built from.
+    BottomLevelGeometryDescription Geometry{};
+    // Top level: instance records written by the host, one buffer per frame in flight.
+    u32 MaxInstances = 0;
+    std::array<BufferHandle, 2> InstanceBuffers{};
+    u32 Generation = 1;
+    bool Alive = false;
+};
+
 enum class DeferredResourceKind : u8 {
     Buffer = 0,
     Texture = 1,
     Sampler = 2,
     Shader = 3,
     Pipeline = 4,
+    AccelerationStructure = 5,
 };
 
 struct DeferredDeletionEntry {
@@ -177,6 +194,7 @@ struct DeferredDeletionEntry {
     VkShaderModule ShaderModule = VK_NULL_HANDLE;
     VkPipeline Pipeline = VK_NULL_HANDLE;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    VkAccelerationStructureKHR AccelerationStructure = VK_NULL_HANDLE;
 };
 
 enum class BindlessDomain : u8 {
@@ -311,6 +329,11 @@ struct DeviceImplState {
     std::vector<ComputePipelineSlot> ComputePipelines;
     std::vector<u32> FreeComputePipelineIndices;
 
+    std::vector<AccelerationStructureSlot> AccelerationStructures;
+    std::vector<u32> FreeAccelerationStructureIndices;
+    // VkPhysicalDeviceAccelerationStructurePropertiesKHR::minAccelerationStructureScratchOffsetAlignment.
+    u32 ScratchAlignmentBytes = 256;
+
     mutable std::mutex ValidationMutex;
     ValidationStats Validation{};
 
@@ -366,6 +389,16 @@ struct DeviceImplState {
         return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
     }
 
+    [[nodiscard]] const AccelerationStructureSlot* FindAccelerationStructure(
+        AccelerationStructureHandle Handle
+    ) const noexcept {
+        if (!Handle.IsValid() || Handle.Index >= AccelerationStructures.size()) {
+            return nullptr;
+        }
+        const AccelerationStructureSlot& Slot = AccelerationStructures[Handle.Index];
+        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
+    }
+
     [[nodiscard]] const ComputePipelineSlot* FindComputePipeline(ComputePipelineHandle Handle) const noexcept {
         if (!Handle.IsValid() || Handle.Index >= ComputePipelines.size()) {
             return nullptr;
@@ -384,6 +417,14 @@ struct Device::ImplState : DeviceImplState {};
 [[nodiscard]] VkPrimitiveTopology ToVkTopology(PrimitiveTopology Topology) noexcept;
 [[nodiscard]] VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept;
 [[nodiscard]] VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept;
+
+// Device::CreateBuffer with Vulkan usage flags of its own (acceleration structure storage, which RHI users never ask
+// for).
+[[nodiscard]] BufferHandle CreateBufferWithUsage(
+    DeviceImplState& State,
+    const BufferDescription& Description,
+    VkBufferUsageFlags Usage
+);
 
 void DestroySwapchainResources(DeviceImplState& State);
 [[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);

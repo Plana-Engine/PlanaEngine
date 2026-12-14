@@ -154,6 +154,15 @@ public:
     [[nodiscard]] rhi::BufferHandle GetMorphDeltaBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
 
+    // The vertex (PbrStaticVertex) and index (u32) arenas as storage buffers, for shaders that read the triangle a ray
+    // hit; every arena buffer is also ray tracing build input.
+    [[nodiscard]] u32 GetVertexBindlessIndex() const noexcept;
+    [[nodiscard]] u32 GetIndexBindlessIndex() const noexcept;
+    // Vertices the vertex arena holds (an upper bound for any mesh's index values from its base vertex).
+    [[nodiscard]] u32 GetVertexCapacity() const noexcept;
+    // Changes whenever freed mesh geometry returns to the arenas, so a range may later hold another mesh: anything
+    // keyed by arena ranges (ray tracing structures) must be rebuilt.
+    [[nodiscard]] u64 GetGeometryRevision() const noexcept;
     [[nodiscard]] u32 GetExtraVertexBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetSkinVertexBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;

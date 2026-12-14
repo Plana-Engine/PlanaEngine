@@ -12,14 +12,25 @@
 namespace plana::rhi {
 
 BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
-    if (!IsInitialized() || Description.SizeBytes == 0) {
+    if (!IsInitialized()) {
+        return {};
+    }
+    VkBufferUsageFlags Usage = ToVkBufferUsage(Description.Usage);
+    if (!Impl->Properties.SupportsRayQuery) {
+        Usage &= ~static_cast<VkBufferUsageFlags>(VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR);
+    }
+    return CreateBufferWithUsage(*Impl, Description, Usage);
+}
+
+BufferHandle CreateBufferWithUsage(DeviceImplState& State, const BufferDescription& Description, VkBufferUsageFlags Usage) {
+    if (Description.SizeBytes == 0) {
         return {};
     }
 
     VkBufferCreateInfo BufferInfo{};
     BufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     BufferInfo.size = Description.SizeBytes;
-    BufferInfo.usage = ToVkBufferUsage(Description.Usage);
+    BufferInfo.usage = Usage;
     if (Description.Memory == MemoryUsage::GpuOnly) {
         BufferInfo.usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     }
@@ -46,7 +57,7 @@ BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
     VmaAllocation Allocation = VK_NULL_HANDLE;
     VmaAllocationInfo AllocationInfo{};
     if (vmaCreateBuffer(
-            Impl->Allocator,
+            State.Allocator,
             &BufferInfo,
             &AllocationCreateInfo,
             &NativeBuffer,
@@ -58,23 +69,23 @@ BufferHandle Device::CreateBuffer(const BufferDescription& Description) {
     }
 
     VkDeviceAddress DeviceAddress = 0;
-    if (HasBufferUsage(Description.Usage, BufferUsage::ShaderDeviceAddress)) {
+    if ((Usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) != 0) {
         VkBufferDeviceAddressInfo AddressInfo{};
         AddressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
         AddressInfo.buffer = NativeBuffer;
-        DeviceAddress = vkGetBufferDeviceAddress(Impl->LogicalDevice, &AddressInfo);
+        DeviceAddress = vkGetBufferDeviceAddress(State.LogicalDevice, &AddressInfo);
     }
 
     u32 SlotIndex = 0;
-    if (!Impl->FreeBufferIndices.empty()) {
-        SlotIndex = Impl->FreeBufferIndices.back();
-        Impl->FreeBufferIndices.pop_back();
+    if (!State.FreeBufferIndices.empty()) {
+        SlotIndex = State.FreeBufferIndices.back();
+        State.FreeBufferIndices.pop_back();
     } else {
-        SlotIndex = static_cast<u32>(Impl->Buffers.size());
-        Impl->Buffers.emplace_back();
+        SlotIndex = static_cast<u32>(State.Buffers.size());
+        State.Buffers.emplace_back();
     }
 
-    BufferSlot& Slot = Impl->Buffers[SlotIndex];
+    BufferSlot& Slot = State.Buffers[SlotIndex];
     Slot.Buffer = NativeBuffer;
     Slot.Allocation = Allocation;
     Slot.AllocationInfo = AllocationInfo;

@@ -75,7 +75,7 @@ constexpr u8 StencilRefHair = 1u;
 inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
-// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1136 bytes).
+// Matches `GpuSceneGlobals` in `PbrCommon.slang` (1184 bytes).
 struct GpuSceneGlobals {
     core::Mat4 CameraRelativeViewProj{1.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
@@ -179,8 +179,67 @@ struct GpuSceneGlobals {
     u32 DecalClusterGridBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalClusterIndexBindless = rhi::Device::InvalidBindlessIndex;
     u32 DecalCount = 0;
+
+    // Realtime probe GI block (32 bytes, ProbeGi.slang). GiVolumeCount == 0 = the sky IBL and reflection probes light
+    // diffuse surfaces.
+    u32 GiVolumeBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 GiVolumeCount = 0;
+    u32 GiIrradianceBindless = rhi::Device::InvalidBindlessIndex;
+    u32 GiDistanceBindless = rhi::Device::InvalidBindlessIndex;
+    u32 GiProbeStateBindless = rhi::Device::InvalidBindlessIndex;
+    u32 GiReserved0 = 0;
+    u32 GiReserved1 = 0;
+    u32 GiReserved2 = 0;
 };
-static_assert(sizeof(GpuSceneGlobals) == 1152, "GpuSceneGlobals must be 1152 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1184, "GpuSceneGlobals must be 1184 bytes");
+
+// Matches `GpuGiVolume` in `PbrCommon.slang` (48 bytes).
+struct GpuGiVolume {
+    // xyz = camera-relative position of probe (0, 0, 0).
+    core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};
+    // xyz = distance between neighboring probes along each axis in meters.
+    core::Vec4 Spacing{1.0f, 1.0f, 1.0f, 0.0f};
+    // Probes per axis, then the index of probe (0, 0, 0) in the probe buffers.
+    std::array<u32, 4> CountsAndFirst{2u, 2u, 2u, 0u};
+};
+static_assert(sizeof(GpuGiVolume) == 48, "GpuGiVolume must be 48 bytes");
+
+// Matches `GpuGiInstance` in `ProbeGiTrace.slang` (48 bytes): what a GI ray reads about the instance it hit (the
+// acceleration structure instance's custom index).
+struct GpuGiInstance {
+    u32 FirstIndex = 0;
+    i32 BaseVertex = 0;
+    u32 MaterialIndex = 0;
+    // 1 = both faces are surfaces (a GI ray hitting its back is not inside a wall).
+    u32 DoubleSided = 0;
+    core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
+    core::Vec2 UvScale{1.0f, 1.0f};
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(GpuGiInstance) == 48, "GpuGiInstance must be 48 bytes");
+
+// Matches `GiPushConstants` in `ProbeGiTrace.slang` and `ProbeGiUpdate.slang` (64 bytes).
+struct GiPushConstants {
+    u32 GlobalsBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 RayBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 VertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 IndexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    // Probes re-traced this frame: ProbeCount from FirstProbe on, wrapping at TotalProbes.
+    u32 TotalProbes = 0;
+    u32 FirstProbe = 0;
+    u32 ProbeCount = 0;
+    // Rotation of this frame's ray directions (quaternion xyzw), so successive updates cover new directions.
+    core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
+    // Share of a probe's old light an update keeps (0 the first time).
+    f32 Hysteresis = 0.95f;
+    // Only local lights within this many of the scene's lights light what a GI ray hits.
+    u32 MaxBounceLights = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 
 // Matches `GpuReflectionProbe` in `PbrCommon.slang` (48 bytes). Positions are camera-relative.
 struct GpuReflectionProbe {

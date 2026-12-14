@@ -61,6 +61,10 @@ struct RenderTuningParams {
     f32 ScreenReflectionMaxDistanceM = 30.0f;
     f32 ScreenReflectionThicknessM = 0.15f;
 
+    // Realtime probe GI (render::RenderGiSettings documents each value).
+    bool GiEnabled = true;
+    i32 GiProbesPerFrame = 2048;
+
     // Viewport debug view (DevTools View menu, agent render_capture); debug lines are world::DebugDrawParams.
     render::VisualizationMode VisualizationMode = render::VisualizationMode::Lit;
 

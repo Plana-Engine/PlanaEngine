@@ -105,4 +105,15 @@ inline constexpr u32 IndirectViewMainLateSingleSided = IndirectViewProbeFace0 + 
 inline constexpr u32 IndirectViewMainLateDoubleSided = IndirectViewMainLateSingleSided + 1u;
 inline constexpr u32 IndirectViewCount = IndirectViewMainLateDoubleSided + 1u;
 
+// Realtime probe GI (Gi* in `ProbeGi.slang`). Each probe traces GiRaysPerProbe rays per update and keeps an
+// octahedral map of its irradiance (GiIrradianceTexels squared texels) and of the distance to what it sees
+// (GiDistanceTexels squared texels). render::SelectGiVolumes keeps at most GiMaxVolumes volumes and GiMaxProbes
+// probes, render::ComputeGiVolumeLayout at most GiMaxProbesPerAxis probes along each axis of a volume.
+inline constexpr u32 GiRaysPerProbe = 128u;
+inline constexpr u32 GiIrradianceTexels = 8u;
+inline constexpr u32 GiDistanceTexels = 16u;
+inline constexpr u32 GiMaxVolumes = 8u;
+inline constexpr u32 GiMaxProbes = 16384u;
+inline constexpr u32 GiMaxProbesPerAxis = 64u;
+
 }  // namespace plana::render::interop

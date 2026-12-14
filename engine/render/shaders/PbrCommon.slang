@@ -176,7 +176,7 @@ public struct GpuIndirectDrawCommand {
     public uint FirstInstance;
 };
 
-// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1136 bytes).
+// Scene-wide PBR / CSM / IBL uniform data stored in a Bindless StorageBuffer (1184 bytes).
 public struct GpuSceneGlobals {
     public float4x4 CameraRelativeViewProj;
     public float4x4 UnjitteredViewProj;
@@ -275,6 +275,26 @@ public struct GpuSceneGlobals {
     public uint DecalClusterGridBindless;
     public uint DecalClusterIndexBindless;
     public uint DecalCount;
+
+    // Realtime probe GI block (32 bytes, ProbeGi.slang). GiVolumeCount == 0 = the sky IBL and reflection probes light
+    // diffuse surfaces.
+    public uint GiVolumeBufferBindless;
+    public uint GiVolumeCount;
+    // Per probe: GiIrradianceTexels^2 float4 irradiance texels (E / Pi), GiDistanceTexels^2 float2 distance texels
+    // (mean, mean^2), one float4 state (xyz = offset from its grid point in meters, w = 1 once it has light).
+    public uint GiIrradianceBindless;
+    public uint GiDistanceBindless;
+    public uint GiProbeStateBindless;
+    public uint GiReserved0;
+    public uint GiReserved1;
+    public uint GiReserved2;
+};
+
+// Matches GpuGiVolume in RendererGpuTypes.h (48 bytes): one GI volume's probe grid, smallest boxes first.
+public struct GpuGiVolume {
+    public float4 Origin;       // xyz = camera-relative position of probe (0, 0, 0)
+    public float4 Spacing;      // xyz = distance between neighboring probes along each axis in meters
+    public uint4 CountsAndFirst; // xyz = probes per axis, w = index of probe (0, 0, 0) in the probe buffers
 };
 
 // Matches GpuOcclusionCullParams in RendererGpuTypes.h: per-frame inputs of OcclusionCulling.slang.

@@ -483,4 +483,18 @@ struct ReflectionProbeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Realtime probe GI volume: a grid of light probes filling an axis-aligned box around the entity (one probe every
+// ProbeSpacingM, faces included). Each probe traces rays into the scene with hardware ray tracing and keeps the light
+// arriving from every direction and how far the walls are, so bounced light from the sun, the sky and every light
+// (a moving flashlight too) lights the inside of the box without baking, and walls stop it from leaking into the next
+// room. Inside the box it replaces the sky IBL and reflection probes for diffuse light; reflections keep using them.
+// Without ray tracing on the GPU the renderer ignores the volume. Rotation and scale are ignored.
+struct GiVolumeComponent {
+    bool Enabled = true;
+    core::Vec3 HalfExtentsM{5.0f, 2.0f, 5.0f};
+    f32 ProbeSpacingM = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 }  // namespace plana::world

@@ -45,6 +45,11 @@ void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entr
                 vkDestroyPipelineLayout(State.LogicalDevice, Entry.PipelineLayout, nullptr);
             }
             break;
+        case DeferredResourceKind::AccelerationStructure:
+            if (Entry.AccelerationStructure != VK_NULL_HANDLE) {
+                vkDestroyAccelerationStructureKHR(State.LogicalDevice, Entry.AccelerationStructure, nullptr);
+            }
+            break;
     }
 }
 

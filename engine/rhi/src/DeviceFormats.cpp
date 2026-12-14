@@ -242,6 +242,9 @@ VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept {
     if (HasBufferUsage(Usage, BufferUsage::Indirect)) {
         Flags |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
     }
+    if (HasBufferUsage(Usage, BufferUsage::AccelerationStructureInput)) {
+        Flags |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+    }
     return Flags;
 }
 
