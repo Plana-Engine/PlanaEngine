@@ -269,6 +269,80 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
 #endif
 }
 
+TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays half float", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_block_cooker_test");
+    const std::filesystem::path Source =
+        plana::test::GetContentDirectory() / "particles" / "textures" / "sparkle_star.png";
+    const plana::core::Result<plana::cooker::ImageCookSummary> Cooked = plana::cooker::CookImageFile(
+        Source.string(),
+        (Temporary.Path / "cooked").string(),
+        "engine://particles/textures/sparkle_star",
+        true,
+        false,
+        true
+    );
+    if (!Cooked) {
+        FAIL(Cooked.error().Message);
+    }
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
+    REQUIRE(Assets.GetTextureState(Texture) == plana::asset::AssetLoadState::Ready);
+    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture);
+    REQUIRE(Loaded != nullptr);
+    CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
+    CHECK(Loaded->Header.MipLevels == 7u);
+    REQUIRE(Loaded->Mips.size() == 7u);
+    CHECK(Loaded->Mips.front().Pixels.size() == 16u * 16u * 16u);
+    CHECK(Loaded->Mips.back().Pixels.size() == 16u);
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+
+    // A normal map keeps only X and Y (BC5); shaders rebuild Z.
+    plana::cooker::DecodedImageRgba Flat{};
+    Flat.Width = 8;
+    Flat.Height = 8;
+    for (plana::u32 Texel = 0; Texel < 64u; ++Texel) {
+        Flat.PixelsRgba8.insert(Flat.PixelsRgba8.end(), {128u, 128u, 255u, 255u});
+    }
+    const plana::core::Result<plana::cooker::CookedTexture> Normal = plana::cooker::CookDecodedTexture(
+        Flat,
+        plana::cooker::TextureSemantic::NormalMapLinear,
+        plana::core::Uuid::FromName("flat_normal"),
+        false,
+        true
+    );
+    REQUIRE(Normal);
+    CHECK(Normal->Header.PixelFormat == plana::asset::CookedPixelFormat::BC5Unorm);
+    CHECK(Normal->Header.IsNormalMap == 1u);
+
+    plana::cooker::DecodedImageRgba Hdr{};
+    Hdr.Width = 4;
+    Hdr.Height = 4;
+    Hdr.IsHdrFloat = true;
+    Hdr.PixelsRgba32F.assign(64, 2.0f);
+    const plana::core::Result<plana::cooker::CookedTexture> HdrCooked = plana::cooker::CookDecodedTexture(
+        Hdr,
+        plana::cooker::TextureSemantic::HdrEnvironment,
+        plana::core::Uuid::FromName("hdr"),
+        false,
+        true
+    );
+    REQUIRE(HdrCooked);
+    CHECK(HdrCooked->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render]") {
 #if defined(PLANA_HAS_COOKER)
     // Quadrant-symmetric type C web (horizontal 0 and 90 only), candela multiplier 2, with tilt data to skip.

@@ -28,6 +28,7 @@ add_library(plana_cooker_lib STATIC
     src/IesProfile.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
+    src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
     src/VmdCooker.cpp
 )
@@ -51,6 +52,7 @@ target_link_libraries(plana_cooker_lib
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus
+        Microsoft::DirectXTex
 )
 
 add_executable(plana_cooker
@@ -80,7 +82,15 @@ set(_plana_showcase_glass_gltf
 )
 set(_plana_stage_timeline_vmd "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_camera.vmd")
 set(_plana_stage_timeline_rig "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_rig.gltf")
-set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
+# Shipping games load block-compressed textures (BC7 color, BC5 normal maps: a quarter of the GPU memory). Encoding
+# takes minutes, so development builds cook RGBA8 into the shared content/cooked and shipping builds cook their own.
+if(PLANA_SHIPPING)
+    set(_plana_cooked_dir "${CMAKE_BINARY_DIR}/cooked")
+    set(_plana_texture_compression --compress-textures)
+else()
+    set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
+    set(_plana_texture_compression "")
+endif()
 set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
 
 if(EXISTS "${_plana_default_gltf}")
@@ -104,6 +114,7 @@ if(EXISTS "${_plana_default_gltf}")
                 --input "${_plana_decal_texture}"
                 --output "${_plana_cooked_dir}"
                 --prefix "engine://decals/${_plana_decal_texture_name}"
+                ${_plana_texture_compression}
         )
     endforeach()
     # Engine particle textures (content/particles/textures/<name>.png -> cooked key engine://particles/textures/<name>).
@@ -116,6 +127,7 @@ if(EXISTS "${_plana_default_gltf}")
                 --input "${_plana_particle_texture}"
                 --output "${_plana_cooked_dir}"
                 --prefix "engine://particles/textures/${_plana_particle_texture_name}"
+                ${_plana_texture_compression}
         )
     endforeach()
     # Engine spot light cookies (content/lights/cookies/<name>.png -> cooked key engine://lights/cookies/<name>).
@@ -128,6 +140,7 @@ if(EXISTS "${_plana_default_gltf}")
                 --input "${_plana_light_cookie}"
                 --output "${_plana_cooked_dir}"
                 --prefix "engine://lights/cookies/${_plana_light_cookie_name}"
+                ${_plana_texture_compression}
         )
     endforeach()
     # Engine IES light profiles (content/lights/ies/<name>.ies -> cooked key engine://lights/ies/<name>).
@@ -149,34 +162,42 @@ if(EXISTS "${_plana_default_gltf}")
             --input "${_plana_default_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/pbr_test_kit
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_mpfb2_human_glb}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/mpfb2_human
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_ual_mannequin_glb}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/ual_mannequin
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_vroid_sample_vrm}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/vroid_sample_a
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_toon_kit_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/toon_test_kit
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_lookdev_kit_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/lookdev_kit
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_pbr_material_kit_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/pbr_material_kit
+            ${_plana_texture_compression}
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_showcase_glass_gltf}"
             --output "${_plana_cooked_dir}"
             --prefix engine://models/particle_showcase_glass
+            ${_plana_texture_compression}
         # Stage timeline camera / light clip -> engine://motions/stage_timeline_camera.
         COMMAND $<TARGET_FILE:plana_cooker>
             --input "${_plana_stage_timeline_vmd}"
@@ -207,7 +228,7 @@ if(EXISTS "${_plana_default_gltf}")
             ${_plana_particle_textures}
             ${_plana_light_cookies}
             ${_plana_light_profiles}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures, light cookies and IES light profiles into content/cooked"
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass), the stage timeline clip, particle textures, light cookies and IES light profiles into ${_plana_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

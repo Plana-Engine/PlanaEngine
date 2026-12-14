@@ -230,7 +230,8 @@ flowchart TB
   공포 샘플은 첫 뼈대부터 이 CI 빌드에 넣습니다.
 - **VFS `.pak` (들어감)**: 개발 폴더와 같은 논리 경로로 읽는 묶음 파일(`platform::WritePakFile`, `VirtualFileSystem::MountPak`)이고, 압축 없이 저장해 범위 읽기가 `.pak` 안의 한 번의 탐색입니다(M26 청크 스트리밍 대비).
 - **오프라인 셰이더 쿠킹 (들어감)**: Shipping 빌드는 Slang을 링크하지 않고 `plana --cook-shaders`가 만든 `.spv`만 읽으며, Validation Layers도 켜지 않습니다.
-- **텍스처 블록 압축**: 색 `BC7`, 노멀 `BC5`, HDR `BC6H`.
+- **텍스처 블록 압축 (들어감)**: 배포 빌드만 색·데이터 `BC7`, 노멀 `BC5`로 쿠킹합니다.
+  HDR 텍스처는 쿠킹하는 원본이 생기면 `BC6H`를 더합니다.
 - **프로젝트별 패키지 스크립트**: `plana_project.json` 기반으로 실행 파일 + `.pak` + DLL + 라이선스 고지를 묶고, 로컬 전용 경로(`content/local/`)는 거부합니다.
 - **플레이어 그래픽 설정**: 품질 단계(M18)를 여기서 정합니다.
 - **FSR 3**: 자체 TAA(M18)를 FSR 3로 바꿉니다.

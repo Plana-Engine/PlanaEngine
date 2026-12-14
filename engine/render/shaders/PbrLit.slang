@@ -472,8 +472,8 @@ SurfaceFrame ComputeSurfaceFrame(PbrVertexOutput Input, GpuMaterialData Material
     return Frame;
 }
 
-// A tangent-space normal from a normal map's X and Y: cooked normal maps are BC5, which stores only those two, so Z is
-// rebuilt from unit length.
+// A tangent-space normal from a normal map's X and Y: shipping cooks store normal maps as BC5, which keeps only those
+// two, so Z is rebuilt from unit length.
 float3 DecodeNormalMap(float4 Texel) {
     float2 Xy = Texel.xy * 2.0 - 1.0;
     return float3(Xy, sqrt(saturate(1.0 - dot(Xy, Xy))));

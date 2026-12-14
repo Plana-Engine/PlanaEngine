@@ -1742,7 +1742,7 @@ bool GltfCookJob::CookSingleTextureSlot(
     const std::string LogicalTexture = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
     const core::Uuid SourceHash = core::Uuid::FromName(LogicalTexture);
     const core::Result<CookedTexture> TextureResult =
-        CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps);
+        CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps, Options.CompressTextures);
     if (!TextureResult) {
         return false;
     }
@@ -1809,8 +1809,13 @@ bool GltfCookJob::CookSidecarTexture(
     // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; a detail normal map tiles
     // over the surface and needs mips like any material texture.
     const bool GenerateMips = Options.GenerateMipmaps && Semantic == TextureSemantic::NormalMapLinear;
-    const core::Result<CookedTexture> TextureResult =
-        CookDecodedTexture(*Decoded, Semantic, core::Uuid::FromName(LogicalTexture), GenerateMips);
+    const core::Result<CookedTexture> TextureResult = CookDecodedTexture(
+        *Decoded,
+        Semantic,
+        core::Uuid::FromName(LogicalTexture),
+        GenerateMips,
+        Options.CompressTextures
+    );
     if (!TextureResult ||
         !SaveCookedContainer(
             LogicalTexture,
@@ -2040,7 +2045,8 @@ bool GltfCookJob::CookMaterial(usize MaterialIndex) {
                 CombinedOrm,
                 TextureSemantic::LinearData,
                 core::Uuid::FromName(OrmLogical),
-                Options.GenerateMipmaps
+                Options.GenerateMipmaps,
+                Options.CompressTextures
             );
             if (OrmResult) {
                 if (!SaveCookedContainer(

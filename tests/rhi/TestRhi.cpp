@@ -32,6 +32,43 @@ TEST_CASE("Format region sizes: texel formats by texel, block-compressed formats
     CHECK(GetFormatRegionBytes(Format::Undefined, 4, 4) == 0u);
 }
 
+TEST_CASE("A BC7 texture uploads whole 4x4 blocks for every mip, partial edge blocks included", "[rhi]") {
+    plana::rhi::Device Device;
+    plana::rhi::DeviceConfig Config{};
+    Config.ApplicationName = "PlanaRhiBlockTextureTest";
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    if (!Device.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 ICD available on host; skipping GPU execution");
+    }
+    // 6x5 -> 3x2 -> 1x1: 2x2 blocks, then one block, then one block.
+    const plana::rhi::TextureHandle Texture = Device.CreateTexture(
+        plana::rhi::TextureDescription{
+            .Width = 6,
+            .Height = 5,
+            .MipLevels = 3,
+            .PixelFormat = plana::rhi::Format::BC7Srgb,
+            .Usage = plana::rhi::TextureUsage::Sampled | plana::rhi::TextureUsage::TransferDestination,
+            .DebugName = "BlockCompressedTexture",
+        }
+    );
+    REQUIRE(Texture.IsValid());
+    const std::vector<plana::u8> Blocks(64, 0u);
+    const std::array<plana::rhi::TextureUploadSlice, 3> Mips = {{
+        {.MipLevel = 0, .Pixels = Blocks.data(), .SizeBytes = 64},
+        {.MipLevel = 1, .Pixels = Blocks.data(), .SizeBytes = 16},
+        {.MipLevel = 2, .Pixels = Blocks.data(), .SizeBytes = 16},
+    }};
+    CHECK(Device.UploadTextureSubresources(Texture, Mips, plana::rhi::ResourceState::ShaderRead));
+    // A mip one block short is refused before anything reaches the GPU.
+    const std::array<plana::rhi::TextureUploadSlice, 1> Short = {{
+        {.MipLevel = 0, .Pixels = Blocks.data(), .SizeBytes = 48},
+    }};
+    CHECK_FALSE(Device.UploadTextureSubresources(Texture, Short, plana::rhi::ResourceState::ShaderRead));
+    Device.DestroyTexture(Texture);
+    Device.WaitIdle();
+}
+
 TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata", "[rhi][slang]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
