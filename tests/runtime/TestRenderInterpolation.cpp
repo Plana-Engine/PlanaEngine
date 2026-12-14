@@ -86,7 +86,7 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 for (const world::EntityId Entity : {Moving.Camera, Moving.Box}) {
-                    Engine.GetWorld().TryGet<world::TransformComponent>(Entity)->Position.X += SpeedMps * TickSec;
+                    Engine.GetWorld().Get<world::TransformComponent>(Entity).Position.X += SpeedMps * TickSec;
                 }
                 if (TeleportNextTick) {
                     auto* BoxTransform = Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Box);
@@ -163,7 +163,7 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
                 .Writes = world::Access<world::CameraComponent>(),
                 .Run = [&](world::SystemContext&) {
                     if (CutNextTick) {
-                        Engine.GetWorld().TryGet<world::CameraComponent>(Moving.Camera)->MarkCut();
+                        Engine.GetWorld().Get<world::CameraComponent>(Moving.Camera).MarkCut();
                         CutNextTick = false;
                     }
                 },
@@ -201,7 +201,7 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
             .Stage = world::SystemStage::PrePhysics,
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
-                Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X += SpeedMps * TickSec;
+                Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera).Position.X += SpeedMps * TickSec;
             },
         }
     );
@@ -237,7 +237,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);
 
-    const f32 Sensitivity = World.TryGet<gameplay::FirstPersonCameraComponent>(Camera)->LookSensitivityDegPerUnit;
+    const f32 Sensitivity = World.Get<gameplay::FirstPersonCameraComponent>(Camera).LookSensitivityDegPerUnit;
     const auto TickLook = [&]() {
         const auto* Look = std::as_const(World).TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
         REQUIRE(Look != nullptr);
@@ -327,7 +327,7 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 if (Moving) {
-                    Engine.GetWorld().TryGet<world::TransformComponent>(Player)->Position.X += SpeedMps * TickSec;
+                    Engine.GetWorld().Get<world::TransformComponent>(Player).Position.X += SpeedMps * TickSec;
                 }
             },
         }
@@ -348,7 +348,7 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     // The player stands; the mouse turns the view on frames without a tick too.
     Moving = false;
     REQUIRE(Engine.StepFrames(4) == 4);
-    const f32 Sensitivity = World.TryGet<gameplay::ThirdPersonCameraComponent>(Camera)->LookSensitivityDegPerUnit;
+    const f32 Sensitivity = World.Get<gameplay::ThirdPersonCameraComponent>(Camera).LookSensitivityDegPerUnit;
     const core::Vec2 MouseStep{1.5f, 0.0f};
     f32 PendingX = 0.0f;
     u64 FramesWithoutTick = 0;
@@ -482,7 +482,7 @@ TEST_CASE(
             .Stage = world::SystemStage::PrePhysics,
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
-                Engine.GetWorld().TryGet<world::TransformComponent>(Moving.Camera)->Position.X += SpeedMps * TickSec;
+                Engine.GetWorld().Get<world::TransformComponent>(Moving.Camera).Position.X += SpeedMps * TickSec;
             },
         }
     );
@@ -561,7 +561,7 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
     const world::EntityId Walker = SpawnRootMotionWalker(Engine);
     const auto WalkedM = [&] {
-        return -std::as_const(Engine.GetWorld()).TryGet<world::TransformComponent>(Walker)->Position.Z;
+        return -std::as_const(Engine.GetWorld()).Get<world::TransformComponent>(Walker).Position.Z;
     };
 
     // Half the walk, with frames that run no tick between the ticks.

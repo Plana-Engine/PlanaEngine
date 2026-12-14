@@ -77,7 +77,7 @@ TEST_CASE("An observer sees the nearest perceivable entity in its sight cone", "
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Near);
 
     // Walking out of the cone, the nearer one is lost and the far one is seen again.
-    World.TryGet<world::TransformComponent>(Near)->Position = {6.0, 0.0, -2.0};
+    World.Get<world::TransformComponent>(Near).Position = {6.0, 0.0, -2.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Far);
     Engine.Shutdown();
@@ -95,7 +95,7 @@ TEST_CASE("A collider between an observer and a target hides the target", "[ai][
     CHECK_FALSE(World.Resolve(Perception(World, Observer).Seen).IsValid());
 
     // Out from behind the wall it is seen.
-    World.TryGet<world::TransformComponent>(Target)->Position = {5.0, 0.0, -8.0};
+    World.Get<world::TransformComponent>(Target).Position = {5.0, 0.0, -8.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(World.Resolve(Perception(World, Observer).Seen) == Target);
     Engine.Shutdown();

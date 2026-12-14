@@ -238,7 +238,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     VroidAnimation->UpperBodyAction = "Wave";
     VroidAnimation->UpperBodyWeight = 1.0f;
-    World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.25f;
+    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.25f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
 
     const core::Vec3 MaskedFootPosition{
@@ -252,7 +252,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     VroidAnimation->UpperBodyAction = "HitRecoil";
     VroidAnimation->UpperBodyWeight = 1.0f;
-    World.TryGet<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity)->UpperBodyTimeSec = 0.12f;
+    World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.12f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
 
     const core::Vec3 AdditiveFootPosition{
@@ -291,12 +291,12 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     CHECK(SawLeftFootstep);
     CHECK(SawRightFootstep);
     // The baton hangs from the hand, well above the ground; its own Transform stays the offset from the socket.
-    REQUIRE(World.TryGet<world::BoneSocketRuntimeComponent>(Baton)->Found);
-    CHECK(World.TryGet<world::GlobalTransformComponent>(Baton)->Position.Y > 0.60);
-    CHECK(World.TryGet<world::TransformComponent>(Baton)->Position.Y == 0.10);
+    REQUIRE(World.Get<world::BoneSocketRuntimeComponent>(Baton).Found);
+    CHECK(World.Get<world::GlobalTransformComponent>(Baton).Position.Y > 0.60);
+    CHECK(World.Get<world::TransformComponent>(Baton).Position.Y == 0.10);
     const auto* BatonGlobal = World.TryGet<world::GlobalTransformComponent>(Baton);
     const core::Vec3 TipOffset{
-        World.TryGet<world::GlobalTransformComponent>(Tip)->Position.OffsetFrom(BatonGlobal->Position)
+        World.Get<world::GlobalTransformComponent>(Tip).Position.OffsetFrom(BatonGlobal->Position)
     };
     CHECK(
         glm::distance(TipOffset, BatonGlobal->Rotation * (BatonGlobal->Scale * core::Vec3{0.0f, 0.20f, 0.0f})) < 1e-4f
@@ -478,16 +478,14 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     std::vector<std::string> Played;
     for (i32 Tick = 0; Tick < 600 && (Played.empty() || !Played.back().empty()); ++Tick) {
         REQUIRE(Engine.StepFrames(1) == 1ULL);
-        const std::string& Action = WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->ActionStateName;
+        const std::string& Action = WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName;
         if (Played.empty() || Played.back() != Action) {
             Played.push_back(Action);
         }
     }
     CHECK(Played == std::vector<std::string>{"Rolling", "GetUpBack", ""});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    CHECK(
-        WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero)->ActiveState == anim::LocomotionAnimationState::Grounded
-    );
+    CHECK(WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActiveState == anim::LocomotionAnimationState::Grounded);
 }
 
 TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning", "[anim][agent][tuning]") {
@@ -514,7 +512,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
 
     // 1. Trigger Root-Motion CustomState ("Rolling") -> verify capsule advances -Z (forward) while visual Hips XZ stays
     // locked near character origin!
-    const f64 StartZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
+    const f64 StartZ = WorldRef.Get<world::TransformComponent>(Hero).Position.Z;
     auto* HeroAnimation = WorldRef.TryGet<anim::AnimatorComponent>(Hero);
     REQUIRE(HeroAnimation != nullptr);
     WorldRef.SendRequest(anim::AnimationActionRequest{.Target = WorldRef.MakeRef(Hero), .StateName = "Rolling"});
@@ -522,7 +520,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     HeroAnimation->UpperBodyWeight = 0.0f;
 
     REQUIRE(Engine.StepFrames(48) == 48ULL);
-    const f64 EndZ = WorldRef.TryGet<world::TransformComponent>(Hero)->Position.Z;
+    const f64 EndZ = WorldRef.Get<world::TransformComponent>(Hero).Position.Z;
     CHECK(EndZ < StartZ - 1.2);
 
     const asset::HumanoidAvatarData* HeroAvatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Hero);
@@ -541,12 +539,12 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(HeroRun->ActiveState == anim::LocomotionAnimationState::Grounded);
     CHECK(HeroRun->ActionStateName.empty());
     REQUIRE(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero) != nullptr);
-    CHECK(WorldRef.TryGet<anim::AnimationGraphPlayerComponent>(Hero)->CustomStateName.empty());
+    CHECK(WorldRef.Get<anim::AnimationGraphPlayerComponent>(Hero).CustomStateName.empty());
 
     // 1c. A one-shot upper-body layer ("HitRecoil") finishes by itself, resets its time, leaves the Animator
     // untouched and can be sent again at once.
     const auto HeroUpperBody = [&WorldRef, Hero]() {
-        return *WorldRef.TryGet<anim::AnimatorRuntimeComponent>(Hero);
+        return WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero);
     };
     WorldRef.SendRequest(
         anim::AnimationUpperBodyActionRequest{.Target = WorldRef.MakeRef(Hero), .ActionName = "HitRecoil"}
@@ -618,7 +616,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero), .ImpulseNs = core::Vec3{40.0f, 30.0f, 90.0f}}
     );
     REQUIRE(Engine.StepFrames(5) == 5ULL);
-    REQUIRE(WorldRef.TryGet<physics::RagdollRuntimeComponent>(Hero)->IsPhysicsActive());
+    REQUIRE(WorldRef.Get<physics::RagdollRuntimeComponent>(Hero).IsPhysicsActive());
     const auto RagdollMorphs = plana::anim::FindActiveMorphWeights(Engine.GetWorld(), Hero);
     CHECK_FALSE(RagdollMorphs.empty());
     CHECK_FALSE(plana::anim::FindPreviousMorphWeights(Engine.GetWorld(), Hero).empty());
@@ -729,7 +727,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
             REQUIRE(Engine.StepFrames(62) == 62ULL);
         }
         const core::Vec3 TurnForward =
-            WorldRef.TryGet<world::TransformComponent>(TurnEntity)->Rotation * core::Axis::Forward;
+            WorldRef.Get<world::TransformComponent>(TurnEntity).Rotation * core::Axis::Forward;
         // +90 deg around +Y turns left: forward -Z -> -X!
         CHECK(TurnForward.x == Catch::Approx(-1.0f).margin(0.05f));
         CHECK(std::abs(TurnForward.z) < 0.08f);
@@ -899,7 +897,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     };
     CHECK(PatchHeroRagdoll(-20.0f).Contains("error"));
     REQUIRE(PatchHeroRagdoll(84.0f).Contains("result"));
-    CHECK(WorldRef.TryGet<physics::RagdollComponent>(Hero)->TotalMassKg == Catch::Approx(84.0f));
+    CHECK(WorldRef.Get<physics::RagdollComponent>(Hero).TotalMassKg == Catch::Approx(84.0f));
 
     // 3. The graph file is not a tuning domain: a changed document replaces it while the character plays.
     const anim::AnimationGraphLibrary& LoadedGraphs = Engine.GetAnimationEngine().GetAnimationGraphs();
@@ -1005,8 +1003,8 @@ TEST_CASE(
     }
     CHECK(MaxDiff < 1.0e-4f);
     CHECK(
-        Reference.GetWorld().TryGet<world::TransformComponent>(ReferenceHero)->Position.Z ==
-        Catch::Approx(RebuiltWorld.TryGet<world::TransformComponent>(RebuiltHero)->Position.Z).margin(1.0e-6)
+        Reference.GetWorld().Get<world::TransformComponent>(ReferenceHero).Position.Z ==
+        Catch::Approx(RebuiltWorld.Get<world::TransformComponent>(RebuiltHero).Position.Z).margin(1.0e-6)
     );
 
     Rebuilt.Shutdown();

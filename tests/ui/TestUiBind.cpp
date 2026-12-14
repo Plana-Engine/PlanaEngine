@@ -208,7 +208,7 @@ TEST_CASE("UiBind copies game resource fields into UI fields every frame", "[ui]
     const core::Json* Ammo = Text->Args.Find("ammo");
     REQUIRE(Ammo != nullptr);
     CHECK(*Ammo == core::Json(12));
-    CHECK(Test.Ui.GetWorld().TryGet<ui::TextRuntimeComponent>(Prompt)->String == "press_e");
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Prompt).String == "press_e");
 
     Test.Hud().Ammo = 3;
     Test.Hud().Prompt = "reload";
@@ -217,13 +217,13 @@ TEST_CASE("UiBind copies game resource fields into UI fields every frame", "[ui]
     Test.Update();
     CHECK(*Text->Args.Find("ammo") == core::Json(3));
     CHECK(Text->Key == "reload"_id);
-    CHECK(Test.Ui.GetWorld().TryGet<ui::PanelComponent>(Prompt)->Style == "button"_id);
-    CHECK(Test.Ui.GetWorld().TryGet<world::VisibilityComponent>(Prompt)->Value == world::Visibility::Hidden);
-    CHECK_FALSE(Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Prompt)->Shown);
+    CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Prompt).Style == "button"_id);
+    CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Prompt).Value == world::Visibility::Hidden);
+    CHECK_FALSE(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Prompt).Shown);
 
     Test.Hud().Shown = true;
     Test.Update();
-    CHECK(Test.Ui.GetWorld().TryGet<world::VisibilityComponent>(Prompt)->Value == world::Visibility::Inherited);
+    CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Prompt).Value == world::Visibility::Inherited);
 }
 
 TEST_CASE("A UiList keeps one template copy per item of its game array", "[ui][bind]") {
@@ -347,7 +347,7 @@ TEST_CASE("A list template opened alone shows its preview item", "[ui][bind][pre
     REQUIRE(Test.Ui.LoadScreen("game://ui/slot.ui.json", Previewed));
     Test.Update();
     const world::EntityId Label = Test.Find("6f6b0c64-0000-4000-8000-0000000000a2");
-    CHECK(Test.Ui.GetWorld().TryGet<ui::TextComponent>(Label)->Key == "sword"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Key == "sword"_id);
 
     // A preview item is one item: its kind is checked against the bindings like a list's (a number cannot be a text
     // key), and an array is no item.

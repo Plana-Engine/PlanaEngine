@@ -114,13 +114,13 @@ constexpr std::string_view RoomScene = R"({
 [[nodiscard]] core::WorldPosition64 PositionOf(const world::World& Source, std::string_view Name) {
     const world::EntityId Entity = Source.FindEntityByName(Name);
     REQUIRE(Entity.IsValid());
-    return Source.TryGet<world::TransformComponent>(Entity)->Position;
+    return Source.Get<world::TransformComponent>(Entity).Position;
 }
 
 void MoveTo(world::World& Target, std::string_view Name, core::WorldPosition64 Position) {
     const world::EntityId Entity = Target.FindEntityByName(Name);
     REQUIRE(Entity.IsValid());
-    Target.TryGet<world::TransformComponent>(Entity)->Position = Position;
+    Target.Get<world::TransformComponent>(Entity).Position = Position;
 }
 
 void WriteFile(const std::filesystem::path& Path, std::string_view Text) {

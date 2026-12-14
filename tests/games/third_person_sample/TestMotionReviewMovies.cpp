@@ -92,7 +92,7 @@ public:
         Transform->Position = core::WorldPosition64{Position.x, Position.y, Position.z};
         Transform->Rotation = glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right);
         if (Snap) {
-            WorldRef.TryGet<world::CameraComponent>(Camera)->MarkCut();
+            WorldRef.Get<world::CameraComponent>(Camera).MarkCut();
         }
     }
 

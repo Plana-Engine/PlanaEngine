@@ -14,13 +14,10 @@ namespace plana::runtime {
 namespace {
 
 [[nodiscard]] world::EntityId FindPlayer(const world::World& TargetWorld, u32 Slot) {
-    world::EntityId Existing{};
-    TargetWorld.Each<gameplay::PlayerComponent>([&](world::EntityId Entity, const gameplay::PlayerComponent& Player) {
-        if (!Existing.IsValid() && Player.Slot == Slot) {
-            Existing = Entity;
-        }
+    return TargetWorld.Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
+                                                           const gameplay::PlayerComponent& Player) {
+        return Player.Slot == Slot;
     });
-    return Existing;
 }
 
 // The Player entity of Slot, controlling nothing yet.

@@ -187,7 +187,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     RuntimeWorld.AddOrReplace<world::FreeFlyCameraComponent>(Camera);
 
     const auto StepWithKeys = [&](bool RightMouse, std::initializer_list<platform::KeyCode> Keys) {
-        const f64 Before = RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y;
+        const f64 Before = RuntimeWorld.Get<world::TransformComponent>(Camera).Position.Y;
         platform::InputFrame Frame{};
         Frame.SetKeyDown(platform::KeyCode::MouseRight, RightMouse);
         for (const platform::KeyCode Key : Keys) {
@@ -195,7 +195,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
         }
         EngineRuntime.GetPlatform().InjectInput(Frame);
         REQUIRE(EngineRuntime.StepFrame());
-        return RuntimeWorld.TryGet<world::TransformComponent>(Camera)->Position.Y - Before;
+        return RuntimeWorld.Get<world::TransformComponent>(Camera).Position.Y - Before;
     };
 
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) > 1e-4);
@@ -891,7 +891,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     const plana::u64 MoveHook = EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [&](const plana::runtime::FrameContext& Context) {
-            WorldRef.TryGet<plana::world::TransformComponent>(Platform)->Position.X += SpeedMps * Context.FixedDeltaSec;
+            WorldRef.Get<plana::world::TransformComponent>(Platform).Position.X += SpeedMps * Context.FixedDeltaSec;
         }
     );
 
@@ -909,7 +909,7 @@ TEST_CASE("A Kinematic RigidBody follows its Transform moved before physics", "[
     CHECK(Transform->Position.Y == Catch::Approx(1.0));
     // The RigidBodyRuntime velocity of a kinematic body is the Jolt read-back of that motion.
     CHECK(
-        WorldRef.TryGet<plana::physics::RigidBodyRuntimeComponent>(Platform)->LinearVelocityMps.x ==
+        WorldRef.Get<plana::physics::RigidBodyRuntimeComponent>(Platform).LinearVelocityMps.x ==
         Catch::Approx(2.0f).epsilon(0.02)
     );
 

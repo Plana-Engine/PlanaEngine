@@ -42,22 +42,22 @@ TEST_CASE(
 
     // 1. Settle on foot, then walk up the 0.2 m stairs (x -7, first step at z -3.0, top 1.2 m) without jumping.
     REQUIRE(Engine.StepFrames(10) == 10);
-    CHECK(WorldRef.TryGet<physics::CharacterControllerRuntimeComponent>(Player)->IsGrounded);
+    CHECK(WorldRef.Get<physics::CharacterControllerRuntimeComponent>(Player).IsGrounded);
     WorldRef.SendRequest(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Player),
             .Position = core::WorldPosition64{-7.0, 0.02, -1.8},
-            .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
+            .Rotation = WorldRef.Get<world::TransformComponent>(Player).Rotation,
         }
     );
-    WorldRef.TryGet<gameplay::ThirdPersonCameraComponent>(CameraEntity)->StartYawDeg = core::Degrees{0.0f};
+    WorldRef.Get<gameplay::ThirdPersonCameraComponent>(CameraEntity).StartYawDeg = core::Degrees{0.0f};
     f64 HighestY = 0.0;
     for (plana::i32 Tick = 0; Tick < 180; ++Tick) {
         platform::InputFrame WalkFrame{};
         WalkFrame.MoveAxis = core::Vec2{0.0f, 1.0f};
         Engine.GetPlatform().InjectInput(WalkFrame);
         REQUIRE(Engine.StepFrame());
-        HighestY = std::max(HighestY, WorldRef.TryGet<world::TransformComponent>(Player)->Position.Y);
+        HighestY = std::max(HighestY, WorldRef.Get<world::TransformComponent>(Player).Position.Y);
     }
     CHECK(HighestY > 0.75);
 
@@ -67,7 +67,7 @@ TEST_CASE(
         physics::TeleportRequest{
             .Target = WorldRef.MakeRef(Player),
             .Position = core::WorldPosition64{0.0, 0.02, 8.0},
-            .Rotation = WorldRef.TryGet<world::TransformComponent>(Player)->Rotation,
+            .Rotation = WorldRef.Get<world::TransformComponent>(Player).Rotation,
         }
     );
     REQUIRE(Engine.StepFrames(10) == 10);
@@ -86,11 +86,11 @@ TEST_CASE(
     const f32 YawRad = core::ToRadians(CameraRigRun->OrbitYawDeg).Value;
     const f32 PitchRad = core::ToRadians(CameraRigRun->OrbitPitchDeg).Value;
     const core::Vec3 LookDirection = core::YawPitchForward(YawRad, PitchRad);
-    const core::WorldPosition64 CameraPosition = WorldRef.TryGet<world::TransformComponent>(CameraEntity)->Position;
+    const core::WorldPosition64 CameraPosition = WorldRef.Get<world::TransformComponent>(CameraEntity).Position;
     const core::WorldPosition64 PivotPosition =
         CameraPosition.Translated(LookDirection * CameraRigRun->CurrentArmLengthM);
     const core::WorldPosition64 PlayerPositionBeforeOcclusion =
-        WorldRef.TryGet<world::TransformComponent>(Player)->Position;
+        WorldRef.Get<world::TransformComponent>(Player).Position;
 
     // A small panel across the pivot -> camera segment only.
     const world::EntityId CameraWall = WorldRef.Spawn("CameraOccluderWall");
@@ -108,7 +108,7 @@ TEST_CASE(
             REQUIRE(Engine.StepFrame());
             MaxPlayerDriftSquared = std::max(
                 MaxPlayerDriftSquared,
-                WorldRef.TryGet<world::TransformComponent>(Player)->Position.DistanceSquaredTo(
+                WorldRef.Get<world::TransformComponent>(Player).Position.DistanceSquaredTo(
                     PlayerPositionBeforeOcclusion
                 )
             );

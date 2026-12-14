@@ -49,10 +49,9 @@ TEST_CASE("A runtime component comes and goes with its game component", "[world]
     (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(HasFocus(World, Camera));
     // Replacing the game component keeps the engine state it already has.
-    World.TryGet<world::DepthOfFieldRuntimeComponent>(render_extract::RenderExtractWrite, Camera)->FocusDistanceM =
-        7.0f;
+    World.Get<world::DepthOfFieldRuntimeComponent>(render_extract::RenderExtractWrite, Camera).FocusDistanceM = 7.0f;
     (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
-    CHECK(World.TryGet<world::DepthOfFieldRuntimeComponent>(Camera)->FocusDistanceM == 7.0f);
+    CHECK(World.Get<world::DepthOfFieldRuntimeComponent>(Camera).FocusDistanceM == 7.0f);
 
     REQUIRE(World.Remove<world::DepthOfFieldComponent>(Camera));
     CHECK_FALSE(HasFocus(World, Camera));

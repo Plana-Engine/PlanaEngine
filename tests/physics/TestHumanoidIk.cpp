@@ -49,7 +49,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
 
     // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
-    WorldRef.TryGet<world::TransformComponent>(Bravo)->Position = core::WorldPosition64{3.2, 0.38, 1.0};
+    WorldRef.Get<world::TransformComponent>(Bravo).Position = core::WorldPosition64{3.2, 0.38, 1.0};
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
     CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
@@ -59,7 +59,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     auto* HeroHand = WorldRef.TryGet<anim::HandIkComponent>(Hero);
     REQUIRE(HeroLookAt != nullptr);
     REQUIRE(HeroHand != nullptr);
-    WorldRef.TryGet<anim::AnimatorComponent>(Hero)->UpperBodyWeight = 0.0f;
+    WorldRef.Get<anim::AnimatorComponent>(Hero).UpperBodyWeight = 0.0f;
 
     const asset::HumanoidAvatarData* HeroAvatar = plana::anim::FindEntityAvatar(Engine.GetWorld(), Hero);
     REQUIRE(HeroAvatar != nullptr);

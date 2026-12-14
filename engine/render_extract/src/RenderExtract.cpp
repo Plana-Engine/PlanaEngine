@@ -1179,21 +1179,18 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
 
     Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
-    bool FoundEnvironment = false;
     FogComponent Fog{};
-    Context.ActiveWorld.Each<world::EnvironmentComponent>([&](world::EntityId Entity,
-                                                              const world::EnvironmentComponent& Environment) {
-        if (!FoundEnvironment) {
-            if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(Entity)) {
-                Fog = *EntityFog;
-            }
-            Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
-            Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
-            Scene.Environment.GroundColor = Environment.GroundColor;
-            Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
-            FoundEnvironment = true;
+    if (const world::EntityId EnvironmentEntity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
+        EnvironmentEntity.IsValid()) {
+        const auto& Environment = Context.ActiveWorld.Get<world::EnvironmentComponent>(EnvironmentEntity);
+        if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(EnvironmentEntity)) {
+            Fog = *EntityFog;
         }
-    });
+        Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
+        Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
+        Scene.Environment.GroundColor = Environment.GroundColor;
+        Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+    }
 
     // The scene's toon look (its environment entity's ToonComponent) and the camera's post-processing.
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);

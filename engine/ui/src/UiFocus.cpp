@@ -178,7 +178,7 @@ world::EntityId FindNeighbor(
     world::EntityId From,
     core::Vec2 Direction
 ) {
-    const core::Vec2 Start = Center(*World.TryGet<NodeRuntimeComponent>(From));
+    const core::Vec2 Start = Center(World.Get<NodeRuntimeComponent>(From));
     world::EntityId Best{};
     f32 BestScore = std::numeric_limits<f32>::max();
     World.Each<ButtonComponent, NodeRuntimeComponent>(
@@ -247,7 +247,7 @@ void SetDropdownOpen(FocusWorld& World, world::EntityId Dropdown, bool Open, Inp
 // While the open list's Dropdown has the focus, the focus goes to the chosen option, from the first frame the list is
 // laid out and shown. Returns what navigation acts on: the option, or nothing before it is shown.
 world::EntityId TakeFocusToChosenOption(FocusWorld& World, const InputTargets& Targets, InputFocus& Focus) {
-    const u32 Selected = World.TryGet<DropdownComponent>(Targets.OpenDropdown)->Selected;
+    const u32 Selected = World.Get<DropdownComponent>(Targets.OpenDropdown).Selected;
     if (Selected >= Targets.Options.size() || !CanFocus(World, Targets, Targets.Options[Selected])) {
         return {};
     }
@@ -269,7 +269,7 @@ void Activate(
     }
     if (const auto Option = std::ranges::find(Targets.Options, Button); Option != Targets.Options.end()) {
         const auto Index = static_cast<u32>(Option - Targets.Options.begin());
-        World.TryGet<DropdownComponent>(Targets.OpenDropdown)->Selected = Index;
+        World.Get<DropdownComponent>(Targets.OpenDropdown).Selected = Index;
         AskAction(World, Targets.OpenDropdown, static_cast<f32>(Index), Use);
         SetDropdownOpen(World, Targets.OpenDropdown, false, Focus);
     } else if (World.Has<DropdownComponent>(Button)) {

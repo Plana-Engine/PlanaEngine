@@ -105,9 +105,8 @@ TEST_CASE("1000-frame headless deterministic character + collision replay (0.0 e
     const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
     REQUIRE(HeroA.IsValid());
     CHECK(
-        WorldA.TryGet<world::TransformComponent>(HeroA)->Position.DistanceSquaredTo(
-            core::WorldPosition64{0.82, 0.0, 0.0}
-        ) > 4.0
+        WorldA.Get<world::TransformComponent>(HeroA).Position.DistanceSquaredTo(core::WorldPosition64{0.82, 0.0, 0.0}) >
+        4.0
     );
 
     f64 MaxPositionError = 0.0;
@@ -256,7 +255,7 @@ TEST_CASE(
     // Floor (1) + Character native inner body (1) = 2 total Jolt bodies (no 3rd leaked standalone collider).
     CHECK(Physics.GetTotalBodyCount() == 2u);
 
-    const core::WorldPosition64 OnFootDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPosition64 OnFootDriverPosition = World.Get<world::TransformComponent>(Driver).Position;
     physics::RaycastQuery CharacterRay{};
     CharacterRay.Origin = OnFootDriverPosition.Translated(core::Vec3{0.0f, 0.9f, -2.0f});
     CharacterRay.Direction = core::Vec3{0.0f, 0.0f, 1.0f};
@@ -298,7 +297,7 @@ TEST_CASE(
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
     plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
-    const core::WorldPosition64 SeatedDriverPosition = World.TryGet<world::TransformComponent>(Driver)->Position;
+    const core::WorldPosition64 SeatedDriverPosition = World.Get<world::TransformComponent>(Driver).Position;
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 

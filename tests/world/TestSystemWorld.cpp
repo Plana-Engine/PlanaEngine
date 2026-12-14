@@ -84,7 +84,7 @@ static_assert(std::is_constructible_v<LensWorld, world::World&, const render_ext
 static_assert(std::is_constructible_v<NarrowWorld, world::World&>);
 
 void TouchNarrow(NarrowWorld World, world::EntityId Entity, f64& OutX) {
-    OutX = World.TryGet<world::TransformComponent>(Entity)->Position.X;
+    OutX = World.Get<world::TransformComponent>(Entity).Position.X;
 }
 
 }  // namespace
@@ -101,7 +101,7 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     (void)Target.AddOrReplace<world::TransformComponent>(Entity);
 
     const WideWorld View(Target);
-    View.TryGet<world::TransformComponent>(Entity)->Position.X = 2.0;
+    View.Get<world::TransformComponent>(Entity).Position.X = 2.0;
     ++View.GetResource<CounterService>().Calls;
     CHECK(&View.GetResource<CounterService>() == &Counter);
     CHECK(Counter.Calls == 1u);
@@ -118,7 +118,7 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
         ++Visited;
     });
     CHECK(Visited == 1u);
-    CHECK(Target.TryGet<world::TransformComponent>(Entity)->Position.Y == 1.0);
+    CHECK(Target.Get<world::TransformComponent>(Entity).Position.Y == 1.0);
 
     View.SendRequest(NudgeRequest{.Amount = 3});
     const std::vector<NudgeRequest> Taken = View.TakeRequests<NudgeRequest>();
@@ -236,7 +236,7 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
 
     Target.ApplyCommands();
     REQUIRE(Target.Has<world::DepthOfFieldComponent>(Camera));
-    CHECK(Target.TryGet<world::DepthOfFieldComponent>(Camera)->FocusDistanceM == 5.0f);
+    CHECK(Target.Get<world::DepthOfFieldComponent>(Camera).FocusDistanceM == 5.0f);
     // The engine state that follows the lens came with it.
     CHECK(Target.Has<world::DepthOfFieldRuntimeComponent>(Camera));
 

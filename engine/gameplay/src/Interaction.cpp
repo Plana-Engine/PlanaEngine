@@ -159,7 +159,7 @@ void StepInteraction(InteractionWorld& World) {
                 ? FindFocus(World, *Camera, Entity, Transform.Position, Interactor)
                 : world::EntityId{};
             Focus.Focused = Target.IsValid() ? World.MakeRef(Target) : world::EntityRef{};
-            Focus.Prompt = Target.IsValid() ? World.TryGet<InteractableComponent>(Target)->Prompt : std::string{};
+            Focus.Prompt = Target.IsValid() ? World.Get<InteractableComponent>(Target).Prompt : std::string{};
             if (!Target.IsValid() || IsPaused) {
                 return;
             }

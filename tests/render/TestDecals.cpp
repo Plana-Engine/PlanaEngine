@@ -140,7 +140,7 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     const world::EntityId Green = SpawnDecal(core::Vec3{0.05f, 1.0f, 0.05f}, 0);
     const core::Vec3 RedOnTop = MeanLitColor(Capture(), Plain);
     CHECK(RedOnTop.r > RedOnTop.g);
-    SimWorld.TryGet<world::DecalComponent>(Green)->SortOrder = 2;
+    SimWorld.Get<world::DecalComponent>(Green).SortOrder = 2;
     const core::Vec3 GreenOnTop = MeanLitColor(Capture(), Plain);
     CHECK(GreenOnTop.g > GreenOnTop.r);
 
@@ -152,10 +152,10 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(SimWorld.Despawn(Green));
 
     // Opacity 0, a projection along the floor (the floor faces away from it) or no decal leave the floor as it was.
-    SimWorld.TryGet<world::DecalComponent>(Red)->Opacity = 0.0f;
+    SimWorld.Get<world::DecalComponent>(Red).Opacity = 0.0f;
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    SimWorld.TryGet<world::DecalComponent>(Red)->Opacity = 1.0f;
-    SimWorld.TryGet<world::TransformComponent>(Red)->Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    SimWorld.Get<world::DecalComponent>(Red).Opacity = 1.0f;
+    SimWorld.Get<world::TransformComponent>(Red).Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     CHECK(SimWorld.Despawn(Red));
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);

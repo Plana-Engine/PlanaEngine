@@ -86,7 +86,7 @@ TEST_CASE("A kinematic mover moves to an offset from its rest pose and back, say
     CHECK(Run.ReachedCount == 1u);
     // Physics moved the kinematic body with it and stopped it there.
     CHECK(
-        glm::length(std::as_const(WorldRef).TryGet<physics::RigidBodyRuntimeComponent>(Run.Door)->LinearVelocityMps) ==
+        glm::length(std::as_const(WorldRef).Get<physics::RigidBodyRuntimeComponent>(Run.Door).LinearVelocityMps) ==
         Catch::Approx(0.0f).margin(1e-4)
     );
 
@@ -121,7 +121,7 @@ TEST_CASE("A request during a move starts from where the mover is; one for anoth
     // The new move starts at the halfway point, not at the far end.
     CHECK(Run.GetTransform().Position.Z > Halfway);
     CHECK(Run.GetTransform().Position.Z == Catch::Approx(Halfway * 0.9).margin(0.01));
-    CHECK(std::as_const(WorldRef).TryGet<world::TransformComponent>(Wall)->Position.X == Catch::Approx(0.0));
+    CHECK(std::as_const(WorldRef).Get<world::TransformComponent>(Wall).Position.X == Catch::Approx(0.0));
     Run.StepTicks(10);
     CHECK(Run.GetTransform().Position.Z == Catch::Approx(0.0).margin(1e-6));
     CHECK(Run.ReachedCount == 1u);

@@ -15,7 +15,7 @@ TEST_CASE("JoinPlayer makes the slot's Player once, controlling nothing", "[runt
 
     const world::EntityId Joined = runtime::JoinPlayer(World, 0);
     REQUIRE(Joined.IsValid());
-    CHECK(World.TryGet<world::NameComponent>(Joined)->Name == "PlayerSlot0");
+    CHECK(World.Get<world::NameComponent>(Joined).Name == "PlayerSlot0");
     CHECK(World.IsSpawnedAtRuntime(Joined));
     const auto* Player = World.TryGet<gameplay::PlayerComponent>(Joined);
     REQUIRE(Player != nullptr);

@@ -1306,7 +1306,7 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -1.6f};
         Motion.LocomotionSpeedMps = 1.6f;
         if (GroundFoot && !Feet.empty()) {
-            const f32 SoleM = World.TryGet<anim::FootPlacementComponent>(Entity)->SoleHeightM;
+            const f32 SoleM = World.Get<anim::FootPlacementComponent>(Entity).SoleHeightM;
             auto& Foot = World.GetOrAdd<anim::FootPlacementRuntimeComponent>(character::CharacterWrite, Entity);
             const core::Vec3& Left = Feet[Feet.size() - 2];
             const core::Vec3& Right = Feet[Feet.size() - 1];
@@ -1385,7 +1385,7 @@ TEST_CASE(
         Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -SpeedMps};
         Motion.LocomotionSpeedMps = SpeedMps;
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);
-        return World.TryGet<anim::AnimatorRuntimeComponent>(Entity)->BlendWeights;
+        return World.Get<anim::AnimatorRuntimeComponent>(Entity).BlendWeights;
     };
     // The first pose blends for the current speed at once; a change then eases every weight in over several ticks.
     std::vector<f32> Previous = StepAt(1.6f);

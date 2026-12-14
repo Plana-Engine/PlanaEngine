@@ -159,8 +159,8 @@ TEST_CASE("Reloading the loaded screen keeps its entities and applies the change
     CHECK(Test.Find(TitleUuid) == Title);
     CHECK_FALSE(Test.Find(BodyUuid).IsValid());
     CHECK(Test.Find("6f6b0c64-0000-4000-8000-000000000004").IsValid());
-    CHECK(Test.Ui.GetWorld().TryGet<ui::PanelComponent>(Title)->Style == "button_pressed"_id);
-    CHECK(Test.Ui.GetWorld().TryGet<ui::NodeRuntimeComponent>(Title)->SizePixels.y == 200.0f);
+    CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).SizePixels.y == 200.0f);
 
     // Another screen replaces the whole world.
     constexpr const char* Other =
@@ -214,14 +214,14 @@ TEST_CASE(
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Red));
     REQUIRE(Engine.StepFrame());
     CHECK(Ui.GetWorld().FindEntityByUuid(TitleId) == Title);
-    CHECK(Ui.GetWorld().TryGet<ui::PanelComponent>(Title)->Style == "button_pressed"_id);
+    CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
 
     std::string Broken = Red;
     Broken.replace(Broken.find(R"("Node": {"height")"), 6, R"("Mesh")");
     REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Broken));
     REQUIRE(Engine.StepFrame());
     CHECK(Ui.GetWorld().GetAliveEntityCount() == 3u);
-    CHECK(Ui.GetWorld().TryGet<ui::PanelComponent>(Title)->Style == "button_pressed"_id);
+    CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
 
     // A style file change restyles the screen; one that drops a style the screen names keeps the old styles.
     const auto PanelColor = [&Ui] {
