@@ -350,8 +350,8 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     std::filesystem::create_directories(Content.Path / "ui", Ignored);
     REQUIRE(
         std::filesystem::copy_file(
-            test::GetContentDirectory() / "ui" / "styles.json",
-            Content.Path / "ui" / "styles.json",
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
             Ignored
         )
     );
@@ -405,8 +405,8 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     std::filesystem::create_directories(Content.Path / "ui", Ignored);
     REQUIRE(
         std::filesystem::copy_file(
-            test::GetContentDirectory() / "ui" / "styles.json",
-            Content.Path / "ui" / "styles.json",
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
             Ignored
         )
     );

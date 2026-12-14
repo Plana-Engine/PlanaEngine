@@ -132,13 +132,13 @@ core::Result<void> CheckStyleName(
     if (Name == nullptr || Name->empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format(R"('{}' names a {} style: "style": "<name>" (ui/styles.json))", Component, Kind)
+            std::format(R"('{}' names a {} style: "style": "<name>" (ui style files))", Component, Kind)
         );
     }
     if (!Find(core::StringId::FromText(*Name))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("'{}' names {} style '{}', which ui/styles.json does not have", Component, Kind, *Name)
+            std::format("'{}' names {} style '{}', which the ui style files do not have", Component, Kind, *Name)
         );
     }
     return {};
@@ -433,7 +433,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
 
 core::Result<void> UiWorld::OpenScreen(std::string_view Path, const core::Json& Screen) {
     if (IsScreenOpen(Path)) {
-        return core::Fail(core::ErrorCode::Refused, std::format("screen '{}' is already open", Path));
+        return {};
     }
     core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen);
     if (!Read) {

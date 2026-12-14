@@ -2,8 +2,8 @@
 
 // Named looks for UI nodes, like CommonUI styles: a screen names a style (Text.Style, Panel.Style) and never holds a
 // color, font or size itself, so a game restyles every screen from one file. Style files are
-// engine://ui/styles.json, the engine's default set, then game://ui/styles.json, whose styles and colors replace the
-// engine's of the same name:
+// engine://ui/default_styles.json, the engine's default set, then game://ui/styles.json, whose styles and colors
+// replace the engine's of the same name (two file names: a game file never sits at an engine file's path):
 //
 //   {
 //     "palette": {"text_primary": [0.95, 0.95, 0.97, 1.0], "panel_dark": [0.08, 0.09, 0.11, 0.9]},
@@ -34,7 +34,10 @@ namespace plana::ui {
 
 // The style files, read in this order; a later file's palette colors and styles replace an earlier one's of the same
 // name. The engine's must exist, the game's may not.
-inline constexpr std::array<std::string_view, 2> UiStyleFiles = {"engine://ui/styles.json", "game://ui/styles.json"};
+inline constexpr std::array<std::string_view, 2> UiStyleFiles = {
+    "engine://ui/default_styles.json",
+    "game://ui/styles.json"
+};
 
 // The look of a Text's glyphs.
 struct UiTextStyle {

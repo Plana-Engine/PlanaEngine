@@ -4,6 +4,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/UiScreen.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/particles/ParticleComponents.h"
 #include "plana/physics/CharacterComponents.h"
@@ -25,13 +27,16 @@ namespace plana::games::first_person_sample {
 namespace {
 
 constexpr core::StringId FireAction = "primary_action"_id;
+constexpr std::string_view CrosshairScreen = "game://ui/crosshair.ui.json";
 
 using SpawnPlayersWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerStartComponent, world::TransformComponent>,
-    world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>>;
+    world::Writes<gameplay::PlayerComponent, gameplay::FirstPersonCameraComponent>,
+    world::Sends<gameplay::OpenScreenRequest>>;
 
 // A joining player gets a FirstPersonCharacter at a free PlayerStart, and the scene's camera that rides on nobody yet
-// rides on it; without a free start the player controls nothing.
+// rides on it, with the crosshair on screen (still open from an earlier scene load, it stays as it is); without a free
+// start the player controls nothing.
 void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player) {
     const std::optional<world::EntityId> Start = gameplay::FindPlayerStart(WorldRef);
     if (!Start) {
@@ -54,6 +59,7 @@ void SpawnPlayer(SpawnPlayersWorld& WorldRef, gameplay::PlayerComponent& Player)
     if (Camera != nullptr) {
         Camera->Target = Character;
     }
+    WorldRef.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
 }
 
 using FireWorld = gameplay::GameWorld<

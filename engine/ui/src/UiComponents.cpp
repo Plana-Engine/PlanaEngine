@@ -337,7 +337,7 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PanelComponent>("Panel", "Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
-            .Field("Style", &PanelComponent::Style, core::FieldFlags::Default, "Panel style name (ui/styles.json)")
+            .Field("Style", &PanelComponent::Style, core::FieldFlags::Default, "Panel style name (ui style files)")
             .Build();
     return Description;
 }
@@ -454,7 +454,7 @@ const core::TypeDescriptor& TextComponent::DescribeType() {
             .Requires<NodeComponent>()
             .Field("Key", &TextComponent::Key, core::FieldFlags::Default, "String table key, such as hud.ammo")
             .Field("Args", &TextComponent::Args, core::FieldFlags::Default, "Values of the string's {name} places")
-            .Field("Style", &TextComponent::Style, core::FieldFlags::Default, "Text style name (ui/styles.json)")
+            .Field("Style", &TextComponent::Style, core::FieldFlags::Default, "Text style name (ui style files)")
             .Build();
     return Description;
 }

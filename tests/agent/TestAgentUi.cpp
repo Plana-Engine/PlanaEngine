@@ -107,8 +107,8 @@ TEST_CASE("The agent reads the UI world and clicks a button through sim_step", "
     std::filesystem::create_directories(Content.Path / "ui", Ignored);
     REQUIRE(
         std::filesystem::copy_file(
-            test::GetContentDirectory() / "ui" / "styles.json",
-            Content.Path / "ui" / "styles.json",
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
             Ignored
         )
     );

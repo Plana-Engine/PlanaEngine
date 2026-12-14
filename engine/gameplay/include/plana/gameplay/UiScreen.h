@@ -16,7 +16,7 @@ class World;
 namespace plana::gameplay {
 
 // Opens the screen at Path over the open ones once the tick ends. Taken by runtime.ui_screens; a screen already open
-// or one that does not load is logged and skipped. The closes of a tick apply before its opens.
+// stays as it is, and one that does not load is logged and skipped. The closes of a tick apply before its opens.
 struct OpenScreenRequest {
     core::UiScreenPath Path;
 
