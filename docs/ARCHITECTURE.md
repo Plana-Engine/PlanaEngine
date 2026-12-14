@@ -440,6 +440,11 @@ powershell -ExecutionPolicy Bypass -File scripts/smoke_scenes.ps1
 cmake --preset headless-shipping && cmake --build --preset headless-shipping
 build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
 build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
+# Windows: the same with windows-shipping (the shaders are cooked by a windows-release build's plana.exe). The package
+# also holds the Visual C++ runtime DLLs, so it runs on a Windows PC without Visual Studio or the SDK.
+cmake --preset windows-shipping; cmake --build --preset windows-shipping
+.\build\windows-release\bin\plana.exe --cook-shaders build\windows-shipping\bin\shaders\cooked
+.\build\windows-shipping\bin\plana_cooker.exe --package horror_sample --input build\windows-shipping\bin --output ..\package\horror_sample
 
 # Cooker, headless inspect, golden diff, MCP stdio, DevTools
 .\build\windows-debug\bin\plana_cooker.exe --input content/models/pbr_test_kit/pbr_test_kit.gltf --output content/cooked --prefix engine://models/pbr_test_kit --json
