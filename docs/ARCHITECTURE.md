@@ -264,6 +264,7 @@ flowchart TD
   게임은 소리를 요청(`world::SoundPlayRequest`)으로 내고 위치·차폐·잔향 계산은 `audio.play_sounds` 하나가 합니다.
   소리는 출력일 뿐 시뮬레이션이 읽지 않으므로, 재생 중인 소리는 엔진 서비스(`SoundPlayer`)에 둡니다.
 - **런타임 게임 UI (`plana::ui`)**: UI 노드는 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라, AI가 UI도 씬과 같은 도구로 조회·패치·캡처합니다.
+  에이전트는 `world_query`(`"world": "ui"`)로 UI 엔티티와 계산된 박스를, `engine_state ui`로 열린 화면과 포커스를 읽고, 화면은 `world_send_request`(`OpenScreenRequest`)로 열며, 버튼은 사람과 같은 입력 경로인 `sim_step`의 `pointer`·키로 누릅니다.
   배치(Yoga)와 글자(FreeType SDF, HarfBuzz)만 라이브러리를 쓰고 UI 라이브러리는 쓰지 않습니다.
   UI 엔티티는 게임 `World`와 다른 타입의 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 매 프레임 실시간 UI 시계로 돌아 게임이 멈춰도 메뉴가 움직입니다.
   게임과 잇는 길은 둘입니다: 게임 시스템이 쓰는 화면 모델(`GameResource`)을 `UiBind`가 복사하고, 누른 버튼의 `UiActionRequest`가 다음 틱에 `gameplay::UiActionMessage`로 게임 시스템에 갑니다(게임은 다루는 액션 이름을 등록하고, 없는 이름을 쓰는 화면은 불러오지 않음).
