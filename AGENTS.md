@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup_wsl_checks.ps1
 
 ### CMake Workflow (Inside Developer Shell / Linux)
 ```bash
-cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}, linux-{debug,release}
+cmake --workflow --preset <preset>   # headless-{debug,release,sanitize-address,sanitize-thread}, windows-{debug,release}
 scripts/build.sh [preset]            # Linux shortcut; defaults to headless-debug (Linux CI runs every headless-* preset)
 ```
 
