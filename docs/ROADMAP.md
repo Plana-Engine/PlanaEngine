@@ -72,36 +72,22 @@ flowchart TB
 ---
 
 ## 완료된 마일스톤 (M0~M12, Stage 1, Stage 2)
-경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md), 동작은 코드, 경과는 git 기록이 원본입니다.
-여기에는 무엇을 만들었는지와 그때 정한 결정만 남깁니다.
+무엇이 들어갔는지는 코드와 git 기록이, 경계와 원칙은 [ARCHITECTURE.md](ARCHITECTURE.md)가 원본입니다.
+여기에는 마일스톤마다 한 줄과 그때 정한 결정, 남은 후보만 둡니다.
 
-- **M0 Foundation**: C++ + CMake/Ninja + vcpkg, `plana::core`, SDL3 `plana::platform`과 `PLANA_HEADLESS_ONLY`, Headless 실행 `plana`, CI.
-- **M1 Vulkan 1.3 Backend & Visual Verification**: 얇은 `plana::rhi`, Slang, Render Graph, Headless 골든 이미지 비교.
-- **M2 Declarative World, ECS & Agent Control Plane**: 인스턴스 소유 ECS, 결정적 고정 틱, `.scene.json`, `Extract`, JSON-RPC 에이전트 + MCP, `Hot Reload`.
-- **M3 PBR Renderer & Async Asset Pipeline**: 비동기 로더와 쿠커, Bindless PBR, IBL, CSM, 톤 매핑·AA, GPU 컬링, DevTools 뷰포트·Inspector.
-- **M4 Physics & Character Sandbox**: Jolt(double precision), 캐릭터 컨트롤러, 카메라 리그, 입력 액션 맵, `IGameModule` 경계.
-- **M5 Humanoid Character & Animation**: VRM 1.0 55본 휴머노이드, 리타깃, 블렌드 공간·그래프·루트 모션, IK, 래그돌, 표정.
-- **M6 Subculture Character Rendering**: Toon 셰이딩(파츠 역할, 얼굴 SDF, Ramp, 헤어, 외곽선), SpringBone, 후처리, 씬별 룩.
-- **M7 Engine Prep & Stage Lighting**: 에이전트 IPC 인증, 셰이더 `Hot Reload`, 클러스터드 다중 광원, 스포트 그림자, 볼류메트릭 안개.
-- **M8 Music & Motion Timeline**: `plana::audio`와 오디오 클럭, MMD 파이프라인(VMD, MMD IK, 강체 → SpringBone), 오디오 클럭에 묶인 타임라인.
+- **M0~M4 엔진 코어**: 빌드·CI, Vulkan RHI와 골든 이미지 비교, 인스턴스 소유 ECS와 `.scene.json`, 에이전트 제어(JSON-RPC + MCP), Bindless PBR 렌더러와 쿠커, Jolt 물리와 캐릭터 컨트롤러.
+- **M5~M8 캐릭터·무대**: VRM 휴머노이드 애니메이션, Toon 셰이딩과 SpringBone, 다중 광원과 볼류메트릭 안개, 오디오 클럭에 묶인 MMD 타임라인.
   **결정**: 무대 빔 기본값은 해석적 빔이고 `Raymarch`는 화질 기준선으로만 남깁니다; 3D 밀도 볼륨(연기)을 넣으면 다시 봅니다.
-- **Stage 1 MMD 공연 (로컬 전용)**: 로컬 PMX 모델로 낮·밤 공연을 음악·모션·카메라 동기로 끝까지 재생했고, GTAO와 접촉 그림자를 넣었습니다.
-  모델·모션·음원과 파생물은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
-  남은 후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22), MMD 스피어·툰 텍스처 변환, 모델마다 손으로 정하는 SpringBone 변환 옵션 줄이기.
-- **M9 Play-time Development**: DevTools AI 채팅(ACP로 로컬 AI 코딩 에이전트 연결), 재빌드 후 재시작, AI 답변 되돌리기, 입력 기록과 재생, Visualization mode, 오프라인 영상 출력, AI 직접 플레이(`sim_step`).
-- **M10 Locomotion Animation**: 표준 마네킹 이동 애니메이션의 클립 데이터, 보정(관성화, 발 고정, 보폭 워핑), 모션 매칭.
-  저장소에는 재배포 가능한 모션 캡처만 넣습니다(클립별 출처: `scripts/humanoid_clip_sources.json`).
-  **(확정)** 플레이어 기본 방식은 블렌드 공간 그래프(걷기 1.6m/s, 기울기·보폭 워핑·발 고정)이고, 모션 매칭과 하이브리드 그래프는 실험용입니다.
-  자유롭게 쓸 수 있는 모캡으로는 점프·정지·Idle에 맞는 테이크가 모자라 모션 매칭이 블렌드 공간보다 자연스럽지 않았습니다.
-- **M11 Particle System**: `.particle.json` 이펙트(이미터별 모듈 목록, 노드 그래프·식 언어 없음), GPU 시뮬레이션, 조명·반투명 정렬·안개·깊이 충돌·리본·메시([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
-  후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡, 거리별 LOD(날씨 파티클과 데칼은 M28).
-- **M12 Prefabs**: 실행 중 만드는 물체는 모두 `.prefab.json`이고 `Commands.SpawnPrefab` 하나로 띄웁니다([PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
-  **(확정)** 프리팹은 복사 템플릿이고, 인스턴스 안 UUID는 인스턴스 루트와 로컬 UUID의 해시이며, 씬에는 인스턴스 루트의 프리팹 경로·`Transform`·`ChildOf`와 씬 안 참조(`EntityRef`)만 적습니다.
-  커밋된 씬은 모든 엔티티가 프리팹 인스턴스이고, 게임 C++는 빌드가 만드는 `Prefabs.h`의 이름으로만 프리팹을 가리켜 틀린 이름은 컴파일 오류입니다.
-  후보: 중첩 프리팹과 인스턴스 오버라이드는 Stage 3에서 프리팹이 너무 늘어날 때, 해석 결과 캐시는 M26 대량 스폰 때.
-- **Stage 2 샘플 게임 2종**: `games/first_person_sample/`(블럭 더미 무너뜨리기)과 `games/third_person_sample/`(표준 마네킹으로 코스 끝까지)은 새 게임을 시작할 때 복사하는 출발점이고, 재배포 가능한 에셋만 씁니다.
-  AI 직접 플레이 테스트와 샘플별 골든이 CI에서 돌고 성능 게이트 안입니다.
-  **미룬 것 (확정)**: 조준점은 M16, 발사·충돌 효과음은 M14.
+- **Stage 1 MMD 공연 (로컬 전용)**: 로컬 PMX 모델의 낮·밤 공연; 모델·모션·음원은 AGENTS.md 규칙 `local-only-content`의 무시 경로에만 둡니다.
+  남은 후보: 캐릭터 키에 맞춘 VMD 카메라 보정(M22), MMD 스피어·툰 텍스처 변환, SpringBone 변환 옵션 줄이기.
+- **M9 Play-time Development**: DevTools AI 채팅, 재빌드 후 재시작, 입력 기록·재생, AI 직접 플레이(`sim_step`).
+- **M10 Locomotion Animation**: **(확정)** 플레이어 기본 방식은 블렌드 공간 그래프이고 모션 매칭은 실험용입니다(자유 모캡에 점프·정지·Idle 테이크가 모자람).
+  저장소에는 재배포 가능한 모션 캡처만 넣습니다(`scripts/humanoid_clip_sources.json`).
+- **M11 Particle System**: `.particle.json` 이펙트(노드 그래프·식 언어 없음), GPU 시뮬레이션([PARTICLE_SYSTEM_SURVEY.md](research/PARTICLE_SYSTEM_SURVEY.md)).
+  후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡(날씨 파티클과 데칼은 M28).
+- **M12 Prefabs**: **(확정)** 실행 중 만드는 물체는 모두 `.prefab.json`(복사 템플릿)이고, 커밋된 씬은 모든 엔티티가 프리팹 인스턴스이며, 게임 C++는 빌드가 만드는 `Prefabs.h` 이름으로만 가리킵니다([PREFAB_SCENE_FORMAT_COMPARISON.md](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
+  후보: 중첩 프리팹·인스턴스 오버라이드는 프리팹이 너무 늘어날 때, 해석 결과 캐시는 M26 대량 스폰 때.
+- **Stage 2 샘플 게임 2종**: `games/first_person_sample/`과 `games/third_person_sample/`은 새 게임을 시작할 때 복사하는 출발점입니다.
   편집 불편 목록 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)으로 M21·M22 범위를 다시 정합니다.
 
 ---
@@ -109,7 +95,7 @@ flowchart TB
 ## M13: Interaction & Game Flow (`plana::gameplay`)
 **목표**: 바라보는 물건을 이름 있는 액션 하나로 다루고, 메뉴 → 플레이 → 끝 → 다시 하기를 게임 흐름 상태 하나로 관리하며, 게임 규칙 사건을 메시지로 주고받습니다.
 
-- **들어간 것**: 상호작용 대상 찾기(`InteractableComponent`, `interact` 액션), 키네마틱 이동(문·승강기), 게임 흐름 상태(Bevy `States`·`DespawnOnExit` 구조, 게임 일시정지 상태 포함), `SceneLoadRequest`로 다시 하기.
+- **들어간 것**: 상호작용 대상 찾기, 키네마틱 이동(문·승강기), 게임 흐름 상태(Bevy `States`·`DespawnOnExit` 구조), `SceneLoadRequest`로 다시 하기.
   대상 찾기는 엔진에, 열쇠가 맞는지 같은 규칙은 게임에 둡니다.
 - **게임 메시지**: 게임은 자기 메시지(`IsMessage = world::GameMessageTag`)를 `RegisterGameMessage<T>`로 등록하고, 게임 시스템이 `Writes<>`로 쓰고 `Reads<>`로 읽습니다.
   "열쇠 주움·잡힘·탈출" 같은 사건 하나를 효과음·UI·세이브 시스템이 각자 읽고, 보내는 쪽은 받는 쪽을 모릅니다.
@@ -132,15 +118,8 @@ flowchart TB
 **목표**: 효과음, 3D 음향, 사운드 큐, 벽 차폐, 방별 잔향, 환경음을 갖춥니다.
 도시 규모 음원 관리·도플러·스트리밍은 M26·M28입니다.
 
-- **들어간 것**: 단발 효과음, 3D 음향, 사운드 큐.
-  게임이 고정 틱에서 `world::SoundPlayRequest`(사운드 큐, 소리 나는 엔티티)를 보내면 `audio.play_sounds`가 그 엔티티를 따라가며 활성 카메라 기준 거리 감쇠(최소 거리까지 그대로, 최대 거리에서 0)와 좌우 패닝을 매 틱 믹서에 넘깁니다.
-  같은 요청이 M15 소리 감지의 사운드 이벤트가 되고, Stage 2 샘플의 발사·충돌음도 이 길로 넣습니다.
-  사운드 큐 `.soundcue.json`은 소리 파일 여럿 중 하나를 무작위로 고르고 음량·음량 흔들림·거리를 정하며, `world::FootstepSoundComponent`를 단 엔티티는 애니메이션의 발 디딤 알림마다 그 큐를 냅니다.
-- **환경음(들어감)**: `world::AmbientSoundComponent`(사운드 큐, 반복 또는 최소~최대 무작위 간격)를 단 엔티티 자리에서, 컴포넌트가 있는 동안 소리가 납니다.
-- **벽 차폐(들어감)**: `audio.play_sounds`가 매 틱 카메라에서 소리 나는 엔티티 0.5 m 앞까지 물리 레이(정적 월드·소품)를 쏴, 막히면 큐의 `occluded_volume_db`만큼 줄이고 `occluded_low_pass_hz` 로우패스로 먹먹하게 하며, 0.15 s에 걸쳐 바뀝니다.
-- **방별 잔향(들어감)**: `world::ReverbZoneComponent`(엔티티 축 기준 상자, 잔향 길이, 잔향 음량)를 방마다 두면, 카메라가 든 가장 작은 영역의 잔향이 0.3 s에 걸쳐 효과음 버스(Schroeder 잔향)에 걸리고, 영역 밖에서는 잔향 없이 들립니다.
-  음악·타임라인 소리는 효과음 버스를 거치지 않습니다.
-- **진행 순서**: 효과음·3D 음향·사운드 큐는 M15 전에, 차폐·잔향·환경음은 공포 샘플에 방이 여러 개 생긴 뒤에.
+- **들어간 것**: 단발 효과음과 3D 음향(`world::SoundPlayRequest`), 사운드 큐 `.soundcue.json`, 발소리, 환경음, 벽 차폐, 방별 잔향.
+  게임이 낸 소리 요청이 M15 소리 감지의 사운드 이벤트도 되고, 음악·타임라인 소리는 효과음 버스(잔향)를 거치지 않습니다.
 - **완료 조건 밖 후보**: 보이스 립싱크는 대사가 있는 타이틀이 생길 때.
 - **완료 조건**
   - 공포 샘플에서 발소리·문소리가 그 위치에서 들리고, 벽 너머 소리가 줄며, 방을 옮기면 잔향이 바뀜
@@ -213,13 +192,11 @@ flowchart TB
 **목표**: 어두운 실내를 손전등으로 탐색하는 공포 샘플에 맞춰 실시간 간접광과 후처리를 넓힙니다.
 
 - **들어간 것**: 데칼(`world::DecalComponent`), 스포트라이트 쿠키와 IES 배광, 자동 노출 적응 속도.
-- **들어간 것: 실시간 프로브 GI**: 방마다 `world::GiVolumeComponent` 상자에 프로브 격자를 두고, 하드웨어 레이 쿼리로 프레임마다 프로브를 돌아가며 다시 추적합니다(DDGI 방식, `render` 튜닝 `gi_probes_per_frame`).
-  프로브는 조도와 거리를 함께 저장해 벽 너머로 빛이 새지 않게 하고, 벽 속에 박힌 프로브는 빈 곳으로 옮깁니다.
+- **들어간 것: 실시간 프로브 GI**: 방마다 `world::GiVolumeComponent` 상자의 프로브 격자를 하드웨어 레이 쿼리로 프레임마다 나눠 다시 추적합니다(DDGI 방식).
   조명은 굽지 않습니다: 손전등과 움직이는 광원의 튄 빛이 그대로 따라오고, 굽는 단계가 없어 씬을 고치면 바로 보이며, 시간대(M27)에도 같은 길이 그대로 쓰입니다.
   GI 경로는 이것 하나이고, 레이 트레이싱이 없는 GPU는 GI를 끄고 IBL만 씁니다(구운 볼륨 같은 두 번째 경로는 만들지 않음).
   GI는 확산광만 바꾸고 반사는 반사 프로브·SSR이 맡으며, 잔 그림자는 GTAO가 맡습니다.
-- **들어간 것: TAA 기본값**: 히스토리를 Catmull-Rom으로 읽어 TAA를 선명하게 하고 기본 안티에일리어싱으로 바꿨습니다.
-  배포 패키지(M20)에서는 자체 TAA를 FSR 3로 바꿉니다.
+- **들어간 것: TAA 기본값**: 기본 안티에일리어싱이 TAA이고, 배포 패키지(M20)에서 FSR 3로 바꿉니다.
 - **어두운 곳 노출**: 자동 노출이 어두운 실내를 밝혀 버리지 않도록 노출 범위를 카메라 `PostProcess`로 정합니다.
 - **화면 효과**: 필름 그레인, 비네트.
 - **렌더 품질 단계**: 지금은 `render` 튜닝 한 벌이고, 플레이어 그래픽 설정(낮음~최고)은 M20 배포 패키지에서 정합니다.
@@ -298,7 +275,7 @@ flowchart TB
   - 되돌리기 기록은 하나(`UndoStack`, 지금의 `agent::AgentUndoJournal`을 대신함)이고 사람과 AI의 변경이 시간 순서로 쌓이며, AI 답변 하나가 한 칸입니다.
   - 출처 `EditSource`는 명령이 들어오는 입구가 채우고 입구 코드에 기본값이 없어, 빠뜨리면 컴파일 오류입니다.
   - 사람이 잡고 있는 엔티티를 바꾸려는 AI 명령은 실패해 서로의 작업을 덮지 않습니다.
-- **Fast Restart**: 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장하고 재빌드 뒤 복원하며(게임 상태는 M17 훅), 복원하지 못한 필드는 목록으로 보고하고, 빌드가 실패하면 기존 실행 파일로 돌아갑니다.
+- **Fast Restart**: 실행 중 월드를 리플렉션 이름 기준 JSON으로 저장하고 재빌드 뒤 복원하며(게임 상태는 M17 세이브와 같은 길), 복원하지 못한 필드는 목록으로 보고하고, 빌드가 실패하면 기존 실행 파일로 돌아갑니다.
 - **틱 스냅샷 & 리와인드**: 메모리 내 스냅샷(키프레임 + 입력 재시뮬레이션)으로 과거 틱에서 이어 플레이하고, 씬 재시작과 M23 예측 보정이 재사용합니다.
   되감기는 시뮬레이션만 되돌리고 저장 안 된 편집은 지킵니다([REWIND_SNAPSHOT_RESEARCH.md](research/REWIND_SNAPSHOT_RESEARCH.md)).
 - **편집/플레이 분리 (확정)**: Play가 편집 월드를 스냅샷으로 남기고 Stop이 되돌려(Unity Play Mode·Unreal PIE), 편집 상태에서 한 변경만 저장 대상입니다.
@@ -436,7 +413,7 @@ flowchart TB
   완료 조건: 날씨 VFX와 데칼을 켠 주/야간 도시 구역 60 FPS.
 - **도시 음향 (`plana::audio`)**: 후보: 시분할 차폐 레이캐스트, 도플러, 보이스 가상화.
   완료 조건: 음원 수백 개인 도시 구역에서 믹싱 보이스 수가 상한 안이고 60 FPS.
-- **세이브 확장·검증 도시 (`plana::gameplay`)**: M17 훅 위에 델타 세이브와 스키마 버전, 검증 도시(`games/mini_city`)를 M19 자동 플레이테스트로 검증합니다.
+- **세이브 확장·검증 도시 (`plana::gameplay`)**: M17 세이브 위에 델타 세이브와 스키마 버전, 검증 도시(`games/mini_city`)를 M19 자동 플레이테스트로 검증합니다.
   완료 조건: 통합 검증 도시 60 FPS, AI 자동 플레이테스트와 성능 리포트, 오픈월드 규모 패키지 단독 실행.
 
 ---
@@ -482,4 +459,4 @@ flowchart TB
 
 ## 다음 즉시 실행 항목 (Next Immediate Action)
 - **AI가 헷갈리는 구조 정리**: 큰 파일을 책임별로 나눕니다(`DevToolsApp.cpp`).
-- 이어서 M14 효과음으로 넘어갑니다.
+- 이어서 Stage 3 진행 순서 4(M15 NPC AI와 M16 Runtime UI)를 이어 갑니다.
