@@ -60,6 +60,8 @@ struct GltfCookOptions {
     bool GenerateLods = true;
     bool GenerateMipmaps = true;
     bool ForceRecook = false;
+    // BC7/BC5 textures (CookDecodedTexture's CompressBlocks): shipping cooks only.
+    bool CompressTextures = false;
     // Key prefix of the model's assets ("engine://models/<name>"); empty: "engine://models/<file stem>".
     std::string LogicalPrefix;
 };

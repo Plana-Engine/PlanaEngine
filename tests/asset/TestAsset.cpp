@@ -36,13 +36,16 @@
 #include "plana/cooker/TextureCooker.h"
 #endif
 
-TEST_CASE("Cooked pixel sizes: block-compressed and undefined formats have no per-pixel size", "[asset]") {
+TEST_CASE("Cooked mip sizes: texel formats by texel, block-compressed formats by whole 4x4 blocks", "[asset]") {
     using plana::asset::CookedPixelFormat;
-    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA8Srgb) == 4u);
-    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA16Float) == 8u);
-    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::RGBA32Float) == 16u);
-    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::BC7Srgb) == 0u);
-    CHECK(plana::asset::GetCookedBytesPerPixel(CookedPixelFormat::Undefined) == 0u);
+    using plana::asset::GetCookedMipBytes;
+    CHECK(GetCookedMipBytes(CookedPixelFormat::RGBA8Srgb, 3, 2) == 24u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::RGBA16Float, 3, 2) == 48u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::RGBA32Float, 3, 2) == 96u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::BC7Srgb, 8, 8) == 64u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::BC5Unorm, 5, 1) == 32u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::BC7Unorm, 1, 1) == 16u);
+    CHECK(GetCookedMipBytes(CookedPixelFormat::Undefined, 4, 4) == 0u);
 }
 
 TEST_CASE("Humanoid helpers: upper-body bones and expression preset names", "[asset][humanoid]") {

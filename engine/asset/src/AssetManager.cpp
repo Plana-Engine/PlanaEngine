@@ -402,11 +402,10 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
 
     ContainerChunkReader Reader(Vfs, CookedPath, Directory->Chunks);
     const auto TextureHdr = Reader.Header<TextureHeaderBinaryDescription>(ChunkTextureHeader);
-    const u32 BytesPerPixel = GetCookedBytesPerPixel(TextureHdr.PixelFormat);
     Reader.Check(
         TextureHdr.Width > 0 && TextureHdr.Width <= 65535u && TextureHdr.Height > 0 && TextureHdr.Height <= 65535u &&
             TextureHdr.MipLevels > 0 && TextureHdr.MipLevels <= 32u && TextureHdr.ArrayLayers > 0 &&
-            TextureHdr.ArrayLayers <= 2048u && BytesPerPixel > 0,
+            TextureHdr.ArrayLayers <= 2048u && GetCookedMipBytes(TextureHdr.PixelFormat, 1, 1) > 0,
         "the texture size, mip count, layer count or pixel format is out of range"
     );
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -429,7 +428,7 @@ core::Result<TextureAssetData> ParseTextureContainerFromVfs(
         const u32 MipHeight = (Entry.Param1 >> 16u) & 0xFFFFu;
         const u32 ExpectedW = std::max(1u, TextureHdr.Width >> std::min(MipLevel, 31u));
         const u32 ExpectedH = std::max(1u, TextureHdr.Height >> std::min(MipLevel, 31u));
-        const u64 ExpectedBytes = static_cast<u64>(ExpectedW) * static_cast<u64>(ExpectedH) * BytesPerPixel;
+        const u64 ExpectedBytes = GetCookedMipBytes(TextureHdr.PixelFormat, ExpectedW, ExpectedH);
         if (MipLevel >= TextureHdr.MipLevels || ArrayLayer >= TextureHdr.ArrayLayers ||
             (MipWidth != 0u && MipWidth != ExpectedW) || (MipHeight != 0u && MipHeight != ExpectedH) ||
             Entry.SizeBytes != ExpectedBytes) {

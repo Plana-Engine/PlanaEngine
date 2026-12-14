@@ -382,6 +382,7 @@ if(PLANA_ENABLE_TRACY)
 endif()
 
 if(PLANA_BUILD_COOKER)
+    find_package(directxtex CONFIG REQUIRED)
     find_package(fastgltf CONFIG REQUIRED)
     find_package(meshoptimizer CONFIG REQUIRED)
     find_package(Stb REQUIRED)
@@ -473,7 +474,12 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/content")
         unset(_plana_staged_rel)
     endif()
     unset(_plana_staged_content)
-    file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    if(PLANA_SHIPPING)
+        # Shipping builds cook their own compressed textures (tools/cooker/CMakeLists.txt) into <bin>/content/cooked.
+        file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
+    else()
+        file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------

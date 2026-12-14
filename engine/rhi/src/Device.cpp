@@ -521,6 +521,12 @@ bool Device::Initialize(const DeviceConfig& Config) {
     if (Supported10.imageCubeArray == VK_TRUE) {
         Enable10.imageCubeArray = VK_TRUE;
     }
+    // Cooked textures are BC5/BC7; every desktop GPU has them, so without them those textures show the fallback.
+    if (Supported10.textureCompressionBC == VK_TRUE) {
+        Enable10.textureCompressionBC = VK_TRUE;
+    } else {
+        PLANA_LOG_WARN(Rhi, "The GPU has no BC texture compression: cooked textures draw as the fallback texture");
+    }
 
     std::vector<const char*> EnabledDeviceExtensions;
     if (Config.EnableSwapchain) {

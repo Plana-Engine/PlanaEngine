@@ -41,6 +41,7 @@ std::string GetCookerUsageText() {
            "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
            "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
+           "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -82,6 +83,8 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
             Options.GenerateMipmaps = false;
         } else if (Arg == "--force") {
             Options.ForceRecook = true;
+        } else if (Arg == "--compress-textures") {
+            Options.CompressTextures = true;
         } else if (Arg == "--json") {
             Options.PrintJson = true;
         } else {
@@ -114,7 +117,8 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         Options.OutputCookedDirectory,
         Options.LogicalPrefix,
         Options.GenerateMipmaps,
-        Options.ForceRecook
+        Options.ForceRecook,
+        Options.CompressTextures
     );
     if (!Cooked) {
         std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
@@ -301,6 +305,7 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         GltfOptions.GenerateLods = Options.GenerateLods;
         GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
         GltfOptions.ForceRecook = Options.ForceRecook;
+        GltfOptions.CompressTextures = Options.CompressTextures;
         if (!IsInputDirectory) {
             GltfOptions.LogicalPrefix = Options.LogicalPrefix;
         } else {

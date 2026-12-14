@@ -41,15 +41,13 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
             return rhi::Format::RGBA16Float;
         case asset::CookedPixelFormat::RGBA32Float:
             return rhi::Format::RGBA32Float;
-        case asset::CookedPixelFormat::Undefined:
-        case asset::CookedPixelFormat::BC1Unorm:
-        case asset::CookedPixelFormat::BC1Srgb:
-        case asset::CookedPixelFormat::BC3Unorm:
-        case asset::CookedPixelFormat::BC3Srgb:
         case asset::CookedPixelFormat::BC5Unorm:
+            return rhi::Format::BC5Unorm;
         case asset::CookedPixelFormat::BC7Unorm:
+            return rhi::Format::BC7Unorm;
         case asset::CookedPixelFormat::BC7Srgb:
-            // Block-compressed formats are reserved in the cooked format but not uploaded yet.
+            return rhi::Format::BC7Srgb;
+        case asset::CookedPixelFormat::Undefined:
             break;
     }
     return rhi::Format::Undefined;

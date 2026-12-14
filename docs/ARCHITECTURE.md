@@ -367,6 +367,8 @@ flowchart TD
   경로는 출처 접두어를 붙입니다: `engine://`는 루트 `content/`, `game://`는 실행 중인 게임의 `games/<이름>/content/`이고, 접두어 없는 경로는 실패합니다(AGENTS.md 규칙 `game-projects`).
   마운트는 폴더 또는 `.pak`이고 둘 다 같은 논리 경로로 읽으며, 실행 파일 옆의 `*.pak`은 자동으로 마운트됩니다.
   배포 빌드(`PLANA_SHIPPING`)는 agent·devtools와 셰이더 컴파일러(Slang)를 빼고, 개발 빌드의 `plana --cook-shaders`가 미리 만든 SPIR-V를 `<실행 파일 폴더>/shaders/cooked/`에서 읽습니다.
+  배포 빌드는 텍스처를 블록 압축(색·데이터 `BC7`, 노멀 `BC5`)으로 따로 쿠킹하고(`plana_cooker --compress-textures`), 개발 빌드는 인코딩이 Debug에서 수 분 걸리므로 RGBA8로 쿠킹합니다.
+  그래서 노멀맵은 X·Y만 믿고 셰이더가 Z를 다시 계산합니다.
 - **테스트 전용 씬**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에, 사람이 여는 씬만 `content/scenes/`에 둡니다.
 - **시각 검증**: 테스트 씬을 Headless로 그려 골든 이미지와 비교하고 CI가 판정합니다.
 - **캡처 메타데이터 (Capture Metadata)**: 엔진이 저장하는 모든 PNG에 그 화면을 다시 띄우는 정보(빌드, 씬, 틱, 카메라, World 튜닝)를 넣어, 사람이 보낸 스크린숏 한 장으로 AI가 `capture_restore`해 같은 화면을 봅니다.
@@ -387,7 +389,7 @@ flowchart TD
 | **플랫폼** | SDL3 (`window` feature), Windows 창 + Headless, Linux Headless (Linux 창은 실험적) | `PLANA_HEADLESS_ONLY`가 SDL3·GUI 의존성을 빼고, Linux Headless가 서버 후보 |
 | **그래픽스** | Vulkan 1.3 + Volk + VMA + Slang | `VULKAN_SDK` 없이 재현, 백엔드 하나, Headless CI(Lavapipe) 시각 검증 |
 | **수학 / 물리 / JSON** | GLM + Jolt Physics + nlohmann/json (`core::Json` 뒤) | 검증된 라이브러리로 차별화 영역에 집중 |
-| **쿠킹** | fastgltf + stb + meshoptimizer (`cooker` feature) | 런타임과 분리된 결정적 쿠킹 |
+| **쿠킹** | fastgltf + stb + meshoptimizer + DirectXTex(BC 인코딩) (`cooker` feature) | 런타임과 분리된 결정적 쿠킹 |
 | **오디오** | miniaudio + libopus | 장치 없는 결정적 믹싱, 정적 링크 |
 | **게임플레이 로직** | C++ 단일 언어(`STATIC` `IGameModule`) + `Tuning` JSON + Fast Restart | 스크립트 VM·바인딩·DLL ABI가 없고 AI가 한 언어로 디버깅 |
 | **게임 UI** | 자체 ECS UI + Yoga + FreeType·HarfBuzz | 씬과 같은 형식이라 AI가 같은 도구로 다룸, 게임 월드와 분리 |

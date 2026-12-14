@@ -98,15 +98,25 @@ enum class Format : u8 {
     RG16Float = 13,
     RGBA16Float = 14,
     D32FloatS8Uint = 15,
+    // Block-compressed (4x4 texel blocks): sampled-only, never render targets or storage images.
+    BC5Unorm = 16,
+    BC7Unorm = 17,
+    BC7Srgb = 18,
 };
 
-[[nodiscard]] constexpr u32 GetFormatBytesPerPixel(Format PixelFormat) noexcept {
+// How a format stores texels: BytesPerBlock bytes for each BlockSize x BlockSize square (BlockSize 1 = one texel).
+struct FormatBlock {
+    u32 BlockSize = 1;
+    u32 BytesPerBlock = 0;
+};
+
+[[nodiscard]] constexpr FormatBlock GetFormatBlock(Format PixelFormat) noexcept {
     switch (PixelFormat) {
         case Format::R8Unorm:
-            return 1;
+            return {.BytesPerBlock = 1};
         case Format::RG8Unorm:
         case Format::R16Float:
-            return 2;
+            return {.BytesPerBlock = 2};
         case Format::RGBA8Unorm:
         case Format::RGBA8Srgb:
         case Format::BGRA8Unorm:
@@ -114,19 +124,31 @@ enum class Format : u8 {
         case Format::R32Float:
         case Format::D32Float:
         case Format::RG16Float:
-            return 4;
+            return {.BytesPerBlock = 4};
         case Format::RG32Float:
         case Format::RGBA16Float:
         case Format::D32FloatS8Uint:
-            return 8;
+            return {.BytesPerBlock = 8};
         case Format::RGB32Float:
-            return 12;
+            return {.BytesPerBlock = 12};
         case Format::RGBA32Float:
-            return 16;
+            return {.BytesPerBlock = 16};
+        case Format::BC5Unorm:
+        case Format::BC7Unorm:
+        case Format::BC7Srgb:
+            return {.BlockSize = 4, .BytesPerBlock = 16};
         case Format::Undefined:
             break;
     }
-    return 0;
+    return {};
+}
+
+// Bytes of a Width x Height x Depth texel region in PixelFormat (partial edge blocks count whole); 0 if undefined.
+[[nodiscard]] constexpr u64 GetFormatRegionBytes(Format PixelFormat, u32 Width, u32 Height, u32 Depth = 1) noexcept {
+    const FormatBlock Block = GetFormatBlock(PixelFormat);
+    const u64 BlocksWide = (static_cast<u64>(Width) + Block.BlockSize - 1u) / Block.BlockSize;
+    const u64 BlocksHigh = (static_cast<u64>(Height) + Block.BlockSize - 1u) / Block.BlockSize;
+    return BlocksWide * BlocksHigh * Depth * Block.BytesPerBlock;
 }
 
 [[nodiscard]] constexpr bool IsDepthFormat(Format PixelFormat) noexcept {

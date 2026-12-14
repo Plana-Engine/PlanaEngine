@@ -19,6 +19,7 @@ struct CookerCliOptions {
     bool GenerateLods = true;
     bool GenerateMipmaps = true;
     bool ForceRecook = false;
+    bool CompressTextures = false;
     bool PrintJson = false;
     bool ShowHelp = false;
 };

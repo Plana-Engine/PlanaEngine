@@ -11,6 +11,7 @@
 #include <memory>
 
 #include "CookerFiles.h"
+#include "TextureBlockEncoder.h"
 #include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
@@ -390,7 +391,8 @@ core::Result<CookedTexture> CookDecodedTexture(
     const DecodedImageRgba& SourceImage,
     TextureSemantic Semantic,
     const core::Uuid& SourceHash,
-    bool GenerateMipmaps
+    bool GenerateMipmaps,
+    bool CompressBlocks
 ) {
     CookedTexture Result{};
     if (SourceImage.Width == 0 || SourceImage.Height == 0) {
@@ -407,9 +409,16 @@ core::Result<CookedTexture> CookDecodedTexture(
     Result.Header.Height = SourceImage.Height;
     Result.Header.ArrayLayers = 1;
     Result.Header.MipLevels = MipLevels;
-    Result.Header.PixelFormat = CookHdr ? asset::CookedPixelFormat::RGBA16Float
-        : IsSrgb                        ? asset::CookedPixelFormat::RGBA8Srgb
-                                        : asset::CookedPixelFormat::RGBA8Unorm;
+    const bool Compress = CompressBlocks && !CookHdr;
+    if (CookHdr) {
+        Result.Header.PixelFormat = asset::CookedPixelFormat::RGBA16Float;
+    } else if (Compress) {
+        Result.Header.PixelFormat = IsNormal ? asset::CookedPixelFormat::BC5Unorm
+            : IsSrgb                         ? asset::CookedPixelFormat::BC7Srgb
+                                             : asset::CookedPixelFormat::BC7Unorm;
+    } else {
+        Result.Header.PixelFormat = IsSrgb ? asset::CookedPixelFormat::RGBA8Srgb : asset::CookedPixelFormat::RGBA8Unorm;
+    }
     Result.Header.IsCubemap = 0;
     Result.Header.IsNormalMap = IsNormal ? 1u : 0u;
     Result.Header.IsSrgb = IsSrgb ? 1u : 0u;
@@ -451,7 +460,16 @@ core::Result<CookedTexture> CookDecodedTexture(
         u32 CurrentW = SourceImage.Width;
         u32 CurrentH = SourceImage.Height;
         for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
-            MipByteBuffers.push_back(CurrentRgba);
+            if (Compress) {
+                core::Result<std::vector<u8>> Blocks =
+                    EncodeTextureBlocks(CurrentRgba, CurrentW, CurrentH, Result.Header.PixelFormat);
+                if (!Blocks) {
+                    return core::Fail(Blocks.error());
+                }
+                MipByteBuffers.push_back(std::move(*Blocks));
+            } else {
+                MipByteBuffers.push_back(CurrentRgba);
+            }
             MipDimensions.emplace_back(CurrentW, CurrentH);
             if (Mip + 1u < MipLevels) {
                 const u32 NextW = std::max(1u, CurrentW >> 1u);
@@ -516,11 +534,22 @@ namespace {
 core::Result<CookedTexture> CookImageSource(
     std::span<const u8> Source,
     std::string_view Extension,
-    bool GenerateMipmaps
+    bool GenerateMipmaps,
+    bool CompressBlocks
 ) {
     const core::Uuid SourceHash = asset::ComputeContentHash128(Source);
     if (ToLowerAscii(Extension) != ".ies") {
-        return CookTextureFromBytes(Source, TextureSemantic::BaseColorSrgb, SourceHash, GenerateMipmaps);
+        const core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(Source);
+        if (!Decoded) {
+            return core::Fail(Decoded.error());
+        }
+        return CookDecodedTexture(
+            *Decoded,
+            TextureSemantic::BaseColorSrgb,
+            SourceHash,
+            GenerateMipmaps,
+            CompressBlocks
+        );
     }
     const std::string_view Text{reinterpret_cast<const char*>(Source.data()), Source.size()};
     const core::Result<IesProfile> Profile = ParseIesProfile(Text);
@@ -542,7 +571,8 @@ core::Result<ImageCookSummary> CookImageFile(
     std::string_view OutputCookedDirectory,
     std::string_view LogicalKey,
     bool GenerateMipmaps,
-    bool ForceRecook
+    bool ForceRecook,
+    bool CompressBlocks
 ) {
     ImageCookSummary Summary{};
     if (!LogicalKey.empty() && !HasContentRoot(LogicalKey)) {
@@ -557,7 +587,8 @@ core::Result<ImageCookSummary> CookImageFile(
         }
         Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
     }
-    const core::Result<CookedTexture> Cooked = CookImageSource(Source, PathToUtf8(InPath.extension()), GenerateMipmaps);
+    const core::Result<CookedTexture> Cooked =
+        CookImageSource(Source, PathToUtf8(InPath.extension()), GenerateMipmaps, CompressBlocks);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

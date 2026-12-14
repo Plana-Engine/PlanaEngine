@@ -150,8 +150,8 @@ public:
     [[nodiscard]] u32 CreateUiTexture(u32 Width, u32 Height);
     // Replaces every pixel (Width x Height bytes, rows top to bottom) of a texture CreateUiTexture made.
     [[nodiscard]] bool UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels);
-    // The game UI's image at a cooked texture key (a 2D RGBA8 texture), loaded and uploaded on first use and kept until
-    // the renderer shuts down; nullopt when it cannot load (logged once).
+    // The game UI's image at a cooked texture key (a 2D RGBA8 or BC7 texture), loaded and uploaded on first use and
+    // kept until the renderer shuts down; nullopt when it cannot load (logged once).
     [[nodiscard]] std::optional<UiImageTextureInfo> ResolveUiImage(std::string_view CookedTextureKey);
 
     // Enables docked viewport composition: 3D scene renders into an offscreen Bindless viewport
