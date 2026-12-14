@@ -150,7 +150,9 @@ struct RuntimeConfig {
     std::string ContentRootDirectory;
     // Explicit 'game://' root; empty finds games/<GameModule->GetName()>/content (VfsConfig::GameProjectName).
     std::string GameContentRootDirectory;
-    std::string AssetManifestPath = "cooked/asset_manifest.json";
+    // Cooked asset manifests read in this order, each that exists: the engine's, then the active game's (its
+    // content/cooked/, cmake/PlanaGameProject.cmake).
+    std::vector<std::string> AssetManifestPaths{"cooked/asset_manifest.json", "game://cooked/asset_manifest.json"};
     std::string InitialScenePath;
     // A UI screen (.ui.json) to show from the start (LoadUiScreen), such as a designer previewing it; a screen that
     // does not load fails Initialize.

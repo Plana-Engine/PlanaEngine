@@ -25,101 +25,12 @@
         "ChildOf": {
           "parent": "5f000000-0000-4000-8000-000000000001"
         },
-        "Node": {
-          "height": "30px",
-          "width": "30px"
-        }
-      }
-    },
-    {
-      "name": "crosshair_left",
-      "uuid": "5f000000-0000-4000-8000-000000000003",
-      "components": {
-        "ChildOf": {
-          "parent": "5f000000-0000-4000-8000-000000000002"
+        "ImageNode": {
+          "image": "game://ui/crosshair"
         },
         "Node": {
-          "border_bottom_pixels": 1.0,
-          "border_left_pixels": 1.0,
-          "border_right_pixels": 1.0,
-          "border_top_pixels": 1.0,
-          "height": "4px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "13px",
-          "width": "10px"
-        },
-        "Panel": {
-          "style": "crosshair"
-        }
-      }
-    },
-    {
-      "name": "crosshair_right",
-      "uuid": "5f000000-0000-4000-8000-000000000004",
-      "components": {
-        "ChildOf": {
-          "parent": "5f000000-0000-4000-8000-000000000002"
-        },
-        "Node": {
-          "border_bottom_pixels": 1.0,
-          "border_left_pixels": 1.0,
-          "border_right_pixels": 1.0,
-          "border_top_pixels": 1.0,
-          "height": "4px",
-          "left": "20px",
-          "position_type": "Absolute",
-          "top": "13px",
-          "width": "10px"
-        },
-        "Panel": {
-          "style": "crosshair"
-        }
-      }
-    },
-    {
-      "name": "crosshair_top",
-      "uuid": "5f000000-0000-4000-8000-000000000005",
-      "components": {
-        "ChildOf": {
-          "parent": "5f000000-0000-4000-8000-000000000002"
-        },
-        "Node": {
-          "border_bottom_pixels": 1.0,
-          "border_left_pixels": 1.0,
-          "border_right_pixels": 1.0,
-          "border_top_pixels": 1.0,
-          "height": "10px",
-          "left": "13px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "4px"
-        },
-        "Panel": {
-          "style": "crosshair"
-        }
-      }
-    },
-    {
-      "name": "crosshair_bottom",
-      "uuid": "5f000000-0000-4000-8000-000000000006",
-      "components": {
-        "ChildOf": {
-          "parent": "5f000000-0000-4000-8000-000000000002"
-        },
-        "Node": {
-          "border_bottom_pixels": 1.0,
-          "border_left_pixels": 1.0,
-          "border_right_pixels": 1.0,
-          "border_top_pixels": 1.0,
-          "height": "10px",
-          "left": "13px",
-          "position_type": "Absolute",
-          "top": "20px",
-          "width": "4px"
-        },
-        "Panel": {
-          "style": "crosshair"
+          "height": "32px",
+          "width": "32px"
         }
       }
     }

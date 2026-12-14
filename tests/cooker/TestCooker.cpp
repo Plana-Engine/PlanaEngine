@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestPaths.h"
@@ -261,6 +262,57 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
     CHECK(Loaded->Header.MipLevels > 1u);
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("A game's cooked images load from its own content/cooked next to the engine's", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_game_image_cooker_test");
+    const std::filesystem::path Textures = plana::test::GetContentDirectory() / "particles" / "textures";
+    const std::filesystem::path EngineRoot = Temporary.Path / "engine";
+    const std::filesystem::path GameRoot = Temporary.Path / "game";
+    REQUIRE(
+        plana::cooker::CookImageFile(
+            (Textures / "leaf.png").string(),
+            (EngineRoot / "cooked").string(),
+            "engine://particles/textures/leaf",
+            false,
+            false
+        )
+    );
+    REQUIRE(
+        plana::cooker::CookImageFile(
+            (Textures / "sparkle_star.png").string(),
+            (GameRoot / "cooked").string(),
+            "game://ui/star",
+            false,
+            false
+        )
+    );
+
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig VfsConfig{};
+    VfsConfig.CustomContentRoot = EngineRoot.string();
+    VfsConfig.GameContentRoot = GameRoot.string();
+    REQUIRE(Vfs.Initialize(VfsConfig));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
+
+    // Each manifest routes into the folder it sits in.
+    CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
+    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf").starts_with("cooked/"));
+    for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf"}) {
+        const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
+        CHECK(Assets.GetTexture(Texture) != nullptr);
+    }
     Assets.Shutdown();
     Jobs.Shutdown();
     Vfs.Shutdown();
