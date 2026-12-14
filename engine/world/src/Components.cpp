@@ -803,6 +803,22 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& AmbientSoundComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<AmbientSoundComponent>(
+            "AmbientSound",
+            "A sound of a place, played at the entity: looping, or once every random interval"
+        )
+            .Field("Cue", &AmbientSoundComponent::Cue)
+            .Field("Looping", &AmbientSoundComponent::Looping)
+            .Field("MinIntervalSec", &AmbientSoundComponent::MinIntervalSec)
+            .AtLeast(0.0)
+            .Field("MaxIntervalSec", &AmbientSoundComponent::MaxIntervalSec)
+            .AtLeast(0.0)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ReverbZoneComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReverbZoneComponent>(

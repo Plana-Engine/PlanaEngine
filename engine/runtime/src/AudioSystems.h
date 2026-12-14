@@ -10,6 +10,7 @@
 #include "plana/audio/SpatialMix.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
 #include "plana/world/SystemSchedulerFwd.h"
 
@@ -36,6 +37,13 @@ struct SoundVoice {
     f32 OccludedLowPassHz = 1000.0f;
     // How far it has gone behind a wall, 0 (in the open) to 1, moving toward where the line of sight says.
     f32 Occlusion = 0.0f;
+};
+
+// An entity with a world::AmbientSoundComponent as audio.play_sounds keeps it: its looping voice, or the wait before
+// its next play.
+struct AmbientEmitter {
+    audio::AudioStreamHandle Loop{};
+    f32 WaitSec = 0.0f;
 };
 
 // The sounds audio.play_sounds started, the cues and sound files it read, and its random draws for cue variations (an
@@ -65,6 +73,10 @@ public:
     [[nodiscard]] f32& GetReverbWetGain() noexcept {
         return ReverbWetGain;
     }
+    // The ambient sound emitters by entity, pruned each tick to the entities that still have the component.
+    [[nodiscard]] std::map<world::EntityId, AmbientEmitter>& GetAmbientEmitters() noexcept {
+        return AmbientEmitters;
+    }
     [[nodiscard]] std::vector<SoundVoice>& GetVoices() noexcept {
         return Voices;
     }
@@ -78,6 +90,7 @@ private:
     u32 DrawCount = 0;
     f32 ReverbDecaySec = 1.0f;
     f32 ReverbWetGain = 0.0f;
+    std::map<world::EntityId, AmbientEmitter> AmbientEmitters;
     std::vector<SoundVoice> Voices;
     std::map<std::string, std::vector<u8>, std::less<>> Files;
     const platform::VirtualFileSystem& Vfs;
@@ -89,9 +102,9 @@ private:
 //   audio.footsteps (Animation, after anim.finish): sends a world::SoundPlayRequest for each Footstep notify of an
 //   entity with a world::FootstepSoundComponent.
 //   audio.play_sounds (Animation, once every emitter transform is final): starts the tick's world::SoundPlayRequest
-//   cues, places every playing sound by where its emitter is from the active camera, muffles the ones behind a wall
-//   (a physics ray from the camera), sets the room reverb of the world::ReverbZoneComponent the camera is in, and
-//   closes finished ones.
+//   cues and world::AmbientSoundComponent sounds, places every playing sound by where its emitter is from the active
+//   camera, muffles the ones behind a wall (a physics ray from the camera), sets the room reverb of the
+//   world::ReverbZoneComponent the camera is in, and closes finished ones.
 // Puts Audio and Sounds in TargetWorld as engine services; both must outlive TargetWorld's use of them.
 [[nodiscard]] core::Result<void> AddAudioSystems(
     world::SystemScheduler& Systems,
