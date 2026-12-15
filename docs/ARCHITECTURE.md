@@ -422,6 +422,8 @@ python scripts/encode_movie.py scratch/video/stage_clip
 
 # AI playtest: plays a scenario headless and prints its report; exit code 5 when it did not pass
 .\build\windows-debug\bin\plana_third_person_sample.exe --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/course_run.playtest.json"}}'
+# Every sample's playtests with reports and 15 s end videos (what the nightly CI run does; needs ffmpeg)
+python scripts/ci/playtests.py --bin build/windows-debug/bin --output scratch/playtests --video-sec 15
 
 # Real-time window recording with system audio (needs ffmpeg)
 powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene tests/scenes/stage_timeline.scene.json

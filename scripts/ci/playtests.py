@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
+
+    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--video-sec 18]
+
+For each scenario: runs `plana_<game> --rpc playtest_run` headless, saves its input as a replay (replay_save) and the
+report as <output>/<game>/<scenario>/report.json. With --video-sec, replays the last seconds of that input into a short
+640x360 MP4 (--write-movie, then scripts/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one
+line per scenario, appends a Markdown table to --summary (CI: $GITHUB_STEP_SUMMARY) and exits 1 when any scenario did
+not pass. The nightly CI run calls it; the runs need nothing but the built games.
+"""
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+VIDEO_FRAME_RATE = 30
+VIDEO_SIZE = (640, 360)
+
+
+def find_scenarios(games_root: Path) -> list[tuple[str, str]]:
+    """Returns (game, scenario name) for every games/<game>/content/playtests/<name>.playtest.json, sorted."""
+    found = []
+    for path in sorted(games_root.glob("*/content/playtests/*.playtest.json")):
+        found.append((path.parts[-4], path.name.removesuffix(".playtest.json")))
+    return found
+
+
+def rpc(request_id: int, method: str, params: dict) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+
+
+def read_responses(stdout: str) -> dict[int, dict]:
+    """Returns the JSON-RPC responses printed on stdout by id; lines that are not responses are skipped."""
+    responses = {}
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            response = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(response, dict) and "id" in response:
+            responses[response["id"]] = response
+    return responses
+
+
+def report_from(responses: dict[int, dict]) -> dict:
+    """Returns the playtest_run report, or a failed report that says why there is none."""
+    response = responses.get(1)
+    if response is None:
+        return {"passed": False, "failure": {"reason": "the game printed no playtest_run response (crash?)"}}
+    if "error" in response:
+        return {"passed": False, "failure": {"reason": response["error"].get("message", "playtest_run failed")}}
+    return response["result"]
+
+
+def row(game: str, scenario: str, report: dict, video: str) -> dict:
+    frame_ms = report.get("performance", {}).get("frame_wall_time_ms", {})
+    failure = report.get("failure", {})
+    reason = failure.get("reason", "")
+    if "step" in failure:
+        reason = f"step {failure['step']}: {reason}"
+    return {
+        "game": game,
+        "scenario": scenario,
+        "passed": bool(report.get("passed", False)),
+        "sim_sec": round(float(report.get("sim_sec", 0.0)), 1),
+        "wall_sec": round(float(report.get("wall_sec", 0.0)), 1),
+        "avg_frame_ms": round(float(frame_ms.get("avg_ms", 0.0)), 2),
+        "max_frame_ms": round(float(frame_ms.get("max_ms", 0.0)), 1),
+        "reason": reason,
+        "video": video,
+    }
+
+
+def line(entry: dict) -> str:
+    verdict = "passed" if entry["passed"] else f"FAILED ({entry['reason']})"
+    return (
+        f"{entry['game']}/{entry['scenario']}: {verdict}, {entry['sim_sec']} s played in {entry['wall_sec']} s, "
+        f"frame avg {entry['avg_frame_ms']} ms max {entry['max_frame_ms']} ms"
+    )
+
+
+def markdown(entries: list[dict]) -> str:
+    lines = [
+        "### AI playtests",
+        "",
+        "| Game | Scenario | Result | Played (s) | Wall (s) | Frame avg / max (ms) | Video |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for entry in entries:
+        result = "✅ passed" if entry["passed"] else f"❌ {entry['reason']}"
+        lines.append(
+            f"| {entry['game']} | {entry['scenario']} | {result} | {entry['sim_sec']} | {entry['wall_sec']} | "
+            f"{entry['avg_frame_ms']} / {entry['max_frame_ms']} | {entry['video'] or '-'} |"
+        )
+    return "\n".join(lines) + "\n\n"
+
+
+def run_game(executable: Path, arguments: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(executable), *arguments], cwd=REPO_ROOT, capture_output=True, text=True, check=False, timeout=3600
+    )
+
+
+def make_video(executable: Path, folder: Path, replay: str, duration_sec: float) -> str:
+    """Replays the last seconds of the run into <folder>/video.mp4; returns its name, or "" when it failed."""
+    frames = folder / "frames"
+    movie = run_game(
+        executable,
+        [
+            "--capture-dir",
+            str(folder),
+            "--write-movie",
+            str(frames),
+            "--frames",
+            str(int(duration_sec * VIDEO_FRAME_RATE)),
+            "--frame-rate",
+            str(VIDEO_FRAME_RATE),
+            "--width",
+            str(VIDEO_SIZE[0]),
+            "--height",
+            str(VIDEO_SIZE[1]),
+            "--rpc",
+            rpc(1, "replay_play", {"path": replay, "watch_last_sec": duration_sec}),
+        ],
+    )
+    if movie.returncode != 0:
+        print(movie.stderr[-2000:], file=sys.stderr)
+        shutil.rmtree(frames, ignore_errors=True)
+        return ""
+    encoded = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(REPO_ROOT / "scripts" / "encode_movie.py"),
+            str(frames),
+            "--output",
+            str(folder / "video.mp4"),
+            "--crf",
+            "23",
+        ],
+        check=False,
+    )
+    shutil.rmtree(frames, ignore_errors=True)
+    return "video.mp4" if encoded.returncode == 0 else ""
+
+
+def play(binaries: Path, output: Path, game: str, scenario: str, video_sec: float) -> dict:
+    executable = binaries / f"plana_{game}"
+    if not executable.exists() and executable.with_suffix(".exe").exists():
+        executable = executable.with_suffix(".exe")
+    folder = output / game / scenario
+    folder.mkdir(parents=True, exist_ok=True)
+    replay = f"captures/{scenario}.replay.json"
+    completed = run_game(
+        executable,
+        [
+            "--capture-dir",
+            str(folder),
+            "--rpc",
+            rpc(1, "playtest_run", {"path": f"game://playtests/{scenario}.playtest.json"}),
+            "--rpc",
+            rpc(2, "replay_save", {"path": replay}),
+        ],
+    )
+    (folder / "log.txt").write_text(completed.stderr, encoding="utf-8")
+    report = report_from(read_responses(completed.stdout))
+    (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    video = ""
+    if video_sec > 0 and (folder / f"{scenario}.replay.json").exists():
+        video = make_video(executable, folder, replay, video_sec)
+    return row(game, scenario, report, video)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--bin", type=Path, required=True, help="folder of the built plana_<game> executables")
+    parser.add_argument("--output", type=Path, required=True, help="reports, replays and videos go here")
+    parser.add_argument("--video-sec", type=float, default=0.0, help="seconds of video per scenario (0: none)")
+    parser.add_argument("--summary", type=Path, help="append the Markdown report here")
+    args = parser.parse_args()
+
+    scenarios = find_scenarios(REPO_ROOT / "games")
+    if not scenarios:
+        print("no games/*/content/playtests/*.playtest.json found", file=sys.stderr)
+        return 1
+    entries = [play(args.bin.resolve(), args.output.resolve(), game, name, args.video_sec) for game, name in scenarios]
+    for entry in entries:
+        print(line(entry))
+    if args.summary:
+        with args.summary.open("a", encoding="utf-8") as summary:
+            summary.write(markdown(entries))
+    (args.output / "summary.json").write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    return 0 if all(entry["passed"] for entry in entries) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
