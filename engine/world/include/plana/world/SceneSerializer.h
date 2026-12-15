@@ -35,12 +35,12 @@ public:
         const core::Json& SerializedComponents
     );
 
-    [[nodiscard]] static core::Result<void> FromJson(World& TargetWorld, const core::Json& RootJson);
+    [[nodiscard]] static core::Result<void> FromJson(World& TargetWorld, const core::Json& FileJson);
 
     [[nodiscard]] static core::Result<void> HotReloadFromJson(
         World& TargetWorld,
-        const core::Json& RootJson,
-        const core::Json* PreviousJson = nullptr
+        const core::Json& FileJson,
+        const core::Json* PreviousFileJson = nullptr
     );
 
     [[nodiscard]] static core::Result<void> LoadSceneFile(
