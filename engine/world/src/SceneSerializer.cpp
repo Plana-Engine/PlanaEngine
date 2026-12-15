@@ -307,8 +307,8 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
 
 // Calls Visit(label, slot) for every entity reference value (a uuid field, or an element of a uuid list) in one
 // entry's components.
-template <typename VisitFn>
-void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFn&& Visit) {
+template <typename VisitFunction>
+void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFunction&& Visit) {
     core::Json* const Components = Entry.Find("components");
     if (Components == nullptr || !Components->IsObject()) {
         return;
