@@ -278,8 +278,7 @@ void SolveFootPlacement(
 
                 const auto ProbeFoot =
                     [&](const core::Vec3& FootModelXz, f32& OutDeltaY, core::Vec3& OutModelNormal) -> bool {
-                    const core::WorldPosition64 BaseWorld =
-                        Transform.Position.Translated(Transform.Rotation * (FootModelXz * Transform.Scale));
+                    const core::WorldPosition64 BaseWorld = Transform.TransformPoint(FootModelXz);
                     physics::RaycastQuery Ray{};
                     Ray.Origin = BaseWorld.Translated(core::Vec3{0.0f, UpMargin, 0.0f});
                     Ray.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
@@ -402,7 +401,7 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
             if (!RootDelta.Active) {
                 return;
             }
-            const core::Vec3 WorldDelta = Transform.Rotation * (RootDelta.LocalTranslationDelta * Transform.Scale);
+            const core::Vec3 WorldDelta = Transform.TransformVector(RootDelta.LocalTranslationDelta);
             if (Character != nullptr && Character->Enabled) {
                 ActiveWorld.SendRequest(
                     physics::CharacterRootMotionRequest{

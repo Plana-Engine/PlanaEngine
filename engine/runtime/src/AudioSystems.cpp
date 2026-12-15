@@ -57,7 +57,7 @@ using FootstepsWorld = world::SystemWorld<
 
 void PlayFootsteps(FootstepsWorld& World) {
     for (const anim::AnimationNotifyMessage& Notify : World.ReadMessages<anim::AnimationNotifyMessage>()) {
-        const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(World.Resolve(Notify.Source));
+        const auto* Footsteps = World.TryGet<world::FootstepSoundComponent>(Notify.Source);
         if (Footsteps != nullptr && Footsteps->Cue.IsSet() && Notify.EventName.GetText().starts_with("Footstep")) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
@@ -97,8 +97,7 @@ std::optional<audio::AudioStreamHandle> StartSound(
 ) {
     SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const auto* Emitter =
-        Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(World.Resolve(Request.Emitter)) : nullptr;
+    const auto* Emitter = Request.Spatial ? World.TryGet<world::GlobalTransformComponent>(Request.Emitter) : nullptr;
     if (Request.Spatial && Emitter == nullptr) {
         PLANA_LOG_WARN(Runtime, "Sound cue '{}' dropped: its emitter is gone", Request.Cue.GetPath());
         return std::nullopt;

@@ -55,7 +55,7 @@ void GameSystemRegistrar::ForEachJoinedPlayer(
         return;
     }
     for (const world::EntityRef& PlayerRef : Joined->Players) {
-        if (auto* const Player = Target.TryGet<PlayerComponent>(Target.Resolve(PlayerRef))) {
+        if (auto* const Player = Target.TryGet<PlayerComponent>(PlayerRef)) {
             Function(*Player);
         }
     }

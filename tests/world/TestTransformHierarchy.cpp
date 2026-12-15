@@ -67,3 +67,29 @@ TEST_CASE(
     REQUIRE_FALSE(Gone);
     CHECK_THAT(Gone.error().Message, ContainsSubstring("is not an alive entity"));
 }
+
+TEST_CASE(
+    "TransformPoint scales, turns and moves a local point; TransformVector skips the move",
+    "[world][hierarchy]"
+) {
+    world::TransformComponent Place;
+    Place.Position = core::WorldPosition64{10.0, 0.0, 0.0};
+    Place.Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
+    Place.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+
+    const core::Vec3 Moved = Place.TransformVector(core::Vec3{1.0f, 0.0f, 0.0f});
+    CHECK(glm::length(Moved - core::Vec3{0.0f, 0.0f, -2.0f}) < 1e-5f);
+    const core::DVec3 Offset = Place.TransformPoint(core::Vec3{1.0f, 0.0f, 0.0f}).OffsetFrom(Place.Position);
+    CHECK(glm::length(Offset - core::DVec3{0.0, 0.0, -2.0}) < 1e-5);
+}
+
+TEST_CASE("TryGet takes an EntityRef and finds nothing once its entity is gone", "[world][hierarchy]") {
+    world::World World;
+    const world::EntityId Entity = World.Spawn("held");
+    World.AddOrReplace<world::TransformComponent>(Entity);
+    const world::EntityRef Ref = World.MakeRef(Entity);
+
+    CHECK(World.TryGet<world::TransformComponent>(Ref) == World.TryGet<world::TransformComponent>(Entity));
+    CHECK(World.Despawn(Entity));
+    CHECK(World.TryGet<world::TransformComponent>(Ref) == nullptr);
+}

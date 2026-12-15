@@ -75,8 +75,7 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
             if (const auto* Feet = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
                 Feet != nullptr && Feet->Active && Feet->Weight > 0.0f) {
                 for (const core::Vec3& TargetModel : {Feet->LeftFootTargetModel, Feet->RightFootTargetModel}) {
-                    const core::WorldPosition64 TargetWorld =
-                        Transform.Position.Translated(Transform.Rotation * (TargetModel * Transform.Scale));
+                    const core::WorldPosition64 TargetWorld = Transform.TransformPoint(TargetModel);
                     Debug.AddWireSphere(TargetWorld, DotRadiusM * 0.6f, TargetColor, 6, false);
                 }
             }

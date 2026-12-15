@@ -14,7 +14,7 @@ namespace {
 [[nodiscard]] bool IsStartTaken(PlayerStartWorld World, const world::TransformComponent& Start) {
     bool Taken = false;
     World.Each<PlayerComponent>([&](world::EntityId /*Player*/, const PlayerComponent& Player) {
-        const auto* const Character = World.TryGet<world::TransformComponent>(World.Resolve(Player.Controlled));
+        const auto* const Character = World.TryGet<world::TransformComponent>(Player.Controlled);
         Taken = Taken ||
             (Character != nullptr && Character->Position.DistanceTo(Start.Position) < PlayerStartOccupiedRadiusM);
     });

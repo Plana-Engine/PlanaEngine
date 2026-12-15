@@ -24,7 +24,7 @@ using CourseGoalWorld = gameplay::GameWorld<
 void RecordFinishedRunners(CourseGoalWorld& WorldRef) {
     for (const physics::SensorEnteredMessage& Entered : WorldRef.ReadMessages<physics::SensorEnteredMessage>()) {
         const world::EntityId GoalEntity = WorldRef.Resolve(Entered.Sensor);
-        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(WorldRef.Resolve(Entered.Other));
+        auto* Runner = WorldRef.TryGet<CourseRunnerComponent>(Entered.Other);
         const auto* Goal = WorldRef.TryGet<CourseGoalComponent>(GoalEntity);
         if (Runner == nullptr || Goal == nullptr || !Runner->Enabled || !Goal->Enabled || Runner->Finished) {
             continue;
