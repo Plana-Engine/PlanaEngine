@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks the UI string tables (loc/<language>.json) of the engine content and of every game. Run by CTest
-`plana_localization_check`; standard library only.
+"""Checks the UI string tables of the engine content (content/loc/engine_<language>.json) and of every game
+(loc/<language>.json). Run by CTest `plana_localization_check`; standard library only.
 
     python3 -B scripts/check_localization.py            # the engine content and every games/<name>/
     python3 -B scripts/check_localization.py --quiet    # errors only
@@ -35,15 +35,16 @@ def read_engine_language(header_path=UI_WORLD_HEADER):
     return match.group(1)
 
 
-def load_tables(content_directory):
-    """{language: {key: string}} of content_directory/loc/*.json; a broken table is an error string instead."""
+def load_tables(content_directory, prefix=""):
+    """{language: {key: string}} of content_directory/loc/<prefix><language>.json; a broken table is an error string
+    instead."""
     tables = {}
     errors = []
     localization_directory = os.path.join(content_directory, "loc")
     if not os.path.isdir(localization_directory):
         return tables, errors
     for file_name in sorted(os.listdir(localization_directory)):
-        if not file_name.endswith(".json"):
+        if not file_name.endswith(".json") or not file_name.startswith(prefix):
             continue
         path = os.path.join(localization_directory, file_name)
         try:
@@ -55,7 +56,7 @@ def load_tables(content_directory):
         if not isinstance(table, dict) or not all(isinstance(value, str) for value in table.values()):
             errors.append(f"{path}: a string table is one object of keys and strings")
             continue
-        tables[file_name[: -len(".json")]] = table
+        tables[file_name[len(prefix) : -len(".json")]] = table
     return tables, errors
 
 
@@ -91,26 +92,25 @@ def screen_text_keys(path):
     return found
 
 
-def check_project(name, tables, default_language, searched_directories, root, own_keys=None):
-    """(errors, notes) of one project: the engine or a game, paths named relative to root. Only own_keys (default:
-    every key) can be unused: a game does not report the engine's keys."""
+def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix=""):
+    """(errors, notes) of one project: the engine or a game, paths named relative to root, its tables named
+    loc/<prefix><language>.json. Only own_keys (default: every key) can be unused: a game does not report the engine's
+    keys."""
     errors = []
     notes = []
     default_table = tables.get(default_language)
     if default_table is None:
         if tables:
-            errors.append(
-                f"{name}: no string table in the default language '{default_language}' (loc/{default_language}.json)"
-            )
+            table_path = f"loc/{prefix}{default_language}.json"
+            errors.append(f"{name}: no string table in the default language '{default_language}' ({table_path})")
         default_table = {}
 
     for language, table in sorted(tables.items()):
         if language == default_language:
             continue
         for key in sorted(set(table) - set(default_table)):
-            errors.append(
-                f"{name}: '{key}' is in loc/{language}.json but not in the default language '{default_language}'"
-            )
+            table_path = f"loc/{prefix}{language}.json"
+            errors.append(f"{name}: '{key}' is in {table_path} but not in the default language '{default_language}'")
         missing = sorted(set(default_table) - set(table))
         if missing:
             notes.append(f"{name}: {len(missing)} key(s) not translated to '{language}' yet: {', '.join(missing)}")
@@ -146,9 +146,9 @@ def check_repository(root=ROOT):
     """(errors, notes) of the engine content and every game under root."""
     engine_language = read_engine_language(os.path.join(root, os.path.relpath(UI_WORLD_HEADER, ROOT)))
     engine_content = os.path.join(root, "content")
-    engine_tables, errors = load_tables(engine_content)
+    engine_tables, errors = load_tables(engine_content, "engine_")
     engine_errors, notes = check_project(
-        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")], root
+        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")], root, prefix="engine_"
     )
     errors += engine_errors
     games_directory = os.path.join(root, "games")

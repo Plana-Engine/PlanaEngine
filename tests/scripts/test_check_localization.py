@@ -26,8 +26,8 @@ def make_repository(root, game_language=None):
         "engine/ui/include/plana/ui/UiWorld.h",
         'inline constexpr std::string_view EngineContentLanguage = "ko";\n',
     )
-    write(root, "content/loc/ko.json", {"menu.start": "시작"})
-    write(root, "content/loc/en.json", {"menu.start": "Start"})
+    write(root, "content/loc/engine_ko.json", {"menu.start": "시작"})
+    write(root, "content/loc/engine_en.json", {"menu.start": "Start"})
     write(root, "engine/ui/src/Menu.cpp", 'const char* Key = "menu.start";\n')
     descriptor = {"name": "forest"}
     if game_language is not None:
@@ -91,10 +91,10 @@ class CheckLocalizationTest(unittest.TestCase):
     def test_tables_without_the_default_language_are_an_error(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root)
-            os.remove(os.path.join(root, "content", "loc", "ko.json"))
+            os.remove(os.path.join(root, "content", "loc", "engine_ko.json"))
             os.remove(os.path.join(root, "games", "forest", "content", "loc", "ko.json"))
             errors, _ = check_localization.check_repository(root)
-            self.assertIn("engine: no string table in the default language 'ko' (loc/ko.json)", errors)
+            self.assertIn("engine: no string table in the default language 'ko' (loc/engine_ko.json)", errors)
 
     def test_engine_language_comes_from_the_header(self):
         with tempfile.TemporaryDirectory() as root:
