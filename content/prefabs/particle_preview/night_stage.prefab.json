@@ -1,0 +1,58 @@
+{
+  "schema_version": 5,
+  "scene_name": "night_stage",
+  "entities": [
+    {
+      "name": "NightStage",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "NightSky",
+      "components": {
+        "ChildOf": {
+          "parent": "NightStage"
+        },
+        "DirectionalLight": {
+          "color": [0.62, 0.7, 1.0],
+          "illuminance_lux": 40.0,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.02
+        },
+        "Environment": {
+          "ground_color": [0.03, 0.03, 0.035],
+          "sky_horizon_color": [0.2, 0.16, 0.22],
+          "sky_luminance_nits": 6.0,
+          "sky_zenith_color": [0.03, 0.05, 0.12]
+        },
+        "Tag": {
+          "tag": "Lighting"
+        },
+        "Transform": {
+          "rotation": [-30.0, 25.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "ChildOf": {
+          "parent": "NightStage"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.08, 0.075, 0.07, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "scale": [60.0, 1.0, 60.0]
+        }
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@ struct AnimationWriteKey;
 namespace plana::world {
 
 struct BoneSocketComponent {
-    std::string SocketName;
+    core::StringId SocketName;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

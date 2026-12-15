@@ -186,6 +186,7 @@ flowchart TD
   재질 값은 쿠킹된 재질 바이너리에 있고, 렌더러는 이 모두를 `RenderScene`으로만 받습니다.
 - **파티클**: 이펙트는 `.particle.json`이고 파티클 하나하나는 GPU에만 있는 표시 전용 캐시라 저장·네트워크·결정성 대상이 아닙니다.
   이펙트는 언제나 엔티티이고, 한 번 터지는 효과도 스폰한 엔티티라 생명주기가 하나입니다.
+  이펙트를 만들고 미리보기로 고치는 순서: [PARTICLE_EFFECTS.md](PARTICLE_EFFECTS.md).
 
 ### 3.3 `plana::world` (실용적 하이브리드 ECS & 오픈월드 스트리밍)
 - **실용적 하이브리드 ECS**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체는 ECS입니다.
@@ -429,6 +430,10 @@ powershell -ExecutionPolicy Bypass -File scripts/record_realtime.ps1 -Scene test
 python scripts/lookdev_capture.py --label before
 python scripts/lookdev_compare.py --before scratch/lookdev/before --after scratch/lookdev/after
 
+# Particle effect preview: fixed stage, camera and seed -> scratch/particle_preview/<name>/preview.mp4 + sheet.jpg
+# (several effects side by side; --reference puts a reference video or image last)
+python scripts/particle_preview.py scratch/fx/fire_a.particle.json scratch/fx/fire_b.particle.json --name fire
+
 # Reproduction info inside any engine PNG; the agent tool capture_restore puts that view back
 python scripts/capture_info.py scratch/captures/screenshot_<time>.png
 
@@ -474,7 +479,7 @@ cmake --preset windows-shipping; cmake --build --preset windows-shipping
 PlanaEngine/
 ├── cmake/                 # 빌드 헬퍼와 구조·스타일 검사
 ├── content/               # engine:// 콘텐츠 원본 (씬, 프리팹, 튜닝 JSON, 모델 원본)
-├── docs/                  # ARCHITECTURE.md, ROADMAP.md, LOOKDEV.md
+├── docs/                  # ARCHITECTURE.md, ROADMAP.md, LOOKDEV.md, PARTICLE_EFFECTS.md
 │   ├── branding/          # 엔진 아이콘 원본
 │   └── research/          # 참고용 조사 (결정의 원본은 ARCHITECTURE/ROADMAP)
 ├── engine/<module>/       # plana::<module> 정적 라이브러리 (2.1 표)

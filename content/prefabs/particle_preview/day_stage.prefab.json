@@ -1,0 +1,58 @@
+{
+  "schema_version": 5,
+  "scene_name": "day_stage",
+  "entities": [
+    {
+      "name": "DayStage",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "SunAndSky",
+      "components": {
+        "ChildOf": {
+          "parent": "DayStage"
+        },
+        "DirectionalLight": {
+          "color": [1.0, 0.96, 0.9],
+          "illuminance_lux": 94500.0,
+          "shadow_max_distance_m": 40.0,
+          "shadow_normal_bias": 0.012
+        },
+        "Environment": {
+          "ground_color": [0.2, 0.18, 0.17],
+          "sky_horizon_color": [0.62, 0.76, 0.94],
+          "sky_luminance_nits": 27800.0,
+          "sky_zenith_color": [0.12, 0.3, 0.7]
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "rotation": [-50.0, 35.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "ChildOf": {
+          "parent": "DayStage"
+        },
+        "MaterialOverride": {
+          "tint_color": [0.32, 0.3, 0.28, 1.0]
+        },
+        "Mesh": {
+          "mesh_asset_path": "engine://primitives/plane"
+        },
+        "Tag": {
+          "tag": "Environment"
+        },
+        "Transform": {
+          "scale": [60.0, 1.0, 60.0]
+        }
+      }
+    }
+  ]
+}

@@ -343,7 +343,7 @@ struct AnimationEngine::ImplState {
             [&](world::EntityId AttachEntity,
                 const world::BoneSocketComponent& Socket,
                 const world::ChildOfComponent& ChildOf) {
-                if (Socket.SocketName.empty()) {
+                if (Socket.SocketName.IsEmpty()) {
                     return;
                 }
                 const world::EntityId HostEntity = TargetWorld.Resolve(ChildOf.Parent);
@@ -713,16 +713,16 @@ namespace {
     const EntityAnimationCache* HostState,
     std::span<const core::Mat4> HostModelMatrices,
     asset::AssetManager& Assets,
-    const std::string& SocketName
+    core::StringId SocketName
 ) {
-    if (HostState == nullptr || HostModelMatrices.empty() || SocketName.empty()) {
+    if (HostState == nullptr || HostModelMatrices.empty() || SocketName.IsEmpty()) {
         return {};
     }
     i32 JointIndex = -1;
     core::Mat4 SocketFromJoint{1.0f};
     core::Vec3 SocketScale{1.0f, 1.0f, 1.0f};
     if (HostState->Avatar != nullptr) {
-        if (const asset::BoneSocketDescription* Description = HostState->Avatar->FindSocket(SocketName);
+        if (const asset::BoneSocketDescription* Description = HostState->Avatar->FindSocket(SocketName.GetText());
             Description != nullptr && Description->JointIndex >= 0) {
             JointIndex = Description->JointIndex;
             SocketFromJoint =
@@ -732,7 +732,7 @@ namespace {
     }
     if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
         if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease)) {
-            JointIndex = HostSkeleton->FindJointIndexByName(SocketName);
+            JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
         }
     }
     if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, HostModelMatrices.size())) {
