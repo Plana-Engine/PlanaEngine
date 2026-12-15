@@ -111,7 +111,7 @@ void StartMove(
 }
 
 void StepKinematicMovers(KinematicMoverWorld& World) {
-    const f32 DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
 
     std::vector<std::pair<world::EntityId, MoverMoveRequest>> Moves;
     for (const MoverMoveRequest& Move : World.TakeRequests<MoverMoveRequest>()) {

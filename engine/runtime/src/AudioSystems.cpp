@@ -39,7 +39,8 @@ void UpdateAudio(AudioUpdateWorld& World) {
         Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
     }
     world::AudioClock& Clock = World.GetResource<world::AudioClock>();
-    u64 Frames = Clock.TakeTickFrames(Time.DeltaSec);
+    // StepSec * Speed, not the f32 DeltaSec: the audio clock sums frames over hours and must not drift.
+    u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
         (void)Audio.ReadFrames(Chunk, {});
@@ -292,7 +293,7 @@ void PlaySounds(PlaySoundsWorld& World) {
     const auto* Listener =
         CameraEntity.IsValid() ? World.TryGet<world::GlobalTransformComponent>(CameraEntity) : nullptr;
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
-    const auto DeltaSec = static_cast<f32>(World.GetResource<world::FixedTime>().DeltaSec);
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     UpdateAmbientSounds(World, Listener, DeltaSec);
     UpdateRoomReverb(World, Listener, DeltaSec);
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;

@@ -898,7 +898,7 @@ void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
 }
 
 // NOLINTNEXTLINE(readability-function-size): predates the limit; split it when you next change it.
-void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaSec) {
+void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
     if (!IsInitialized()) {
         return;
@@ -1074,12 +1074,12 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
         bool PoseOrMotionChanged = true;
         if (EffectiveRigidBody.MotionKind != BodyMotionKind::Dynamic &&
             TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
-            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6) {
+            if (EffectiveRigidBody.MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6f) {
                 BodyInterface.MoveKinematic(
                     Record.BodyId,
                     ToJoltRVec3(Transform.Position),
                     ToJoltQuat(Transform.Rotation),
-                    static_cast<f32>(FixedDeltaSec)
+                    FixedDeltaSec
                 );
                 Record.KinematicMoving = true;
             } else {
@@ -1113,17 +1113,21 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaS
     }
     Sim.AppliedSurfaceRevision = Impl->SurfacesRevision;
 
-    ApplyTeleportAndVelocityRequests(Sim, TargetWorld, !(FixedDeltaSec > 0.0));
+    ApplyTeleportAndVelocityRequests(Sim, TargetWorld, !(FixedDeltaSec > 0.0f));
 }
 
 namespace {
 
 // Jolt stays stable with collision steps of up to 1/60 s and asks for one collision step per started 1/60 s of a
 // longer update (Jolt's HelloWorld sample), so ticks slower than 60 Hz split their update.
-i32 JoltCollisionSteps(f64 StepSec) noexcept {
+// The slack absorbs f32 rounding: an f32 1/60 s step times 60 is 1.00000005, still one collision step.
+i32 JoltCollisionSteps(f32 StepSec) noexcept {
     constexpr f64 MaxStableCollisionStepHz = 60.0;
-    constexpr f64 RoundingSlack = 1.0e-9;
-    return std::max(1, static_cast<i32>(std::ceil(StepSec * MaxStableCollisionStepHz - RoundingSlack)));
+    constexpr f64 RoundingSlack = 1.0e-4;
+    return std::max(
+        1,
+        static_cast<i32>(std::ceil((static_cast<f64>(StepSec) * MaxStableCollisionStepHz) - RoundingSlack))
+    );
 }
 
 }  // namespace
@@ -1223,9 +1227,9 @@ void UpdateSensors(JoltSimulationState& Sim, PhysicsStepWorld& TargetWorld) {
 
 }  // namespace
 
-void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
+void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
-    if (!IsInitialized() || FixedDeltaSec <= 0.0) {
+    if (!IsInitialized() || FixedDeltaSec <= 0.0f) {
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
@@ -1238,12 +1242,9 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec) {
     }
     StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
 
-    const JPH::EPhysicsUpdateError Error = Sim.JoltSystem.Update(
-        static_cast<f32>(FixedDeltaSec),
-        JoltCollisionSteps(FixedDeltaSec),
-        Sim.TempAllocator.get(),
-        &Sim.JobAdapter
-    );
+    const JPH::EPhysicsUpdateError Error =
+        Sim.JoltSystem
+            .Update(FixedDeltaSec, JoltCollisionSteps(FixedDeltaSec), Sim.TempAllocator.get(), &Sim.JobAdapter);
     Sim.JobAdapter.WaitForDispatchedJobs();
     WarnNearCapacity(Sim, Impl->Config, Error);
 

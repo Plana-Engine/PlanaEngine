@@ -162,8 +162,8 @@ struct Senses {
     const NavigationAgentRuntimeComponent* Walk = nullptr;
 };
 
-bool Lasted(u32 Ticks, f32 AfterSec, f64 DeltaSec) {
-    return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / DeltaSec);
+bool Lasted(u32 Ticks, f32 AfterSec, f32 DeltaSec) {
+    return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / static_cast<f64>(DeltaSec));
 }
 
 bool Holds(
@@ -172,7 +172,7 @@ bool Holds(
     const Senses& Entity,
     world::EntityId Agent,
     const std::vector<BehaviorEvent>& Events,
-    f64 DeltaSec
+    f32 DeltaSec
 ) {
     switch (Transition.When) {
         case BehaviorCondition::SeesTarget:
@@ -208,7 +208,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
         }
         Events.push_back({.Agent = Agent, .Event = Request.Event});
     }
-    const f64 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
+    const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     BehaviorLibrary& Behaviors = World.GetResource<BehaviorService>().GetBehaviors();
     World.Each<AiControllerComponent, BehaviorComponent, BehaviorRuntimeComponent>(
         [&](world::EntityId Entity,

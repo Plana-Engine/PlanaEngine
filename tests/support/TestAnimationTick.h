@@ -39,7 +39,7 @@ inline void RunAnimationTick(
     }
     Order.emplace_back("world.sync_animated_transforms");
     Systems.SetEngineOrder(std::move(Order));
-    World.SetResource(world::FixedTime{.DeltaSec = static_cast<f64>(DeltaSec), .Deterministic = true});
+    World.SetResource(world::FixedTime{.DeltaSec = DeltaSec, .Deterministic = true});
     world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
     REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));
 }

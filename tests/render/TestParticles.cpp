@@ -112,7 +112,7 @@ void StepFrames(
     f32 FrameDeltaSec = TickSec
 ) {
     for (i32 Index = 0; Index < Count; ++Index) {
-        SimWorld.SetResource(world::FixedTime{.DeltaSec = static_cast<f64>(FrameDeltaSec)});
+        SimWorld.SetResource(world::FixedTime{.DeltaSec = FrameDeltaSec});
         SimWorld.SyncTransforms();
         Simulation.Step(particles::ParticleStepWorld(SimWorld, particles::ParticlesWrite));
         SimWorld.ApplyCommands();

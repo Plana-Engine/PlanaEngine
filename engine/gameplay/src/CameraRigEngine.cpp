@@ -305,7 +305,7 @@ bool CameraRigEngine::Step(CameraRigStepWorld TargetWorld) {
     PLANA_PROFILE_SCOPE("CameraRigEngine::Step");
     const physics::PhysicsWorld& Physics = TargetWorld.GetResource<physics::PhysicsWorld>();
     const PlayerInputs& Inputs = TargetWorld.GetResource<PlayerInputs>();
-    const f32 SafeDeltaSec = std::max(0.0f, static_cast<f32>(TargetWorld.GetResource<world::FixedTime>().DeltaSec));
+    const f32 SafeDeltaSec = std::max(0.0f, TargetWorld.GetResource<world::FixedTime>().DeltaSec);
     u32 ActiveCount = 0;
     u32 MouseLockCount = 0;
 

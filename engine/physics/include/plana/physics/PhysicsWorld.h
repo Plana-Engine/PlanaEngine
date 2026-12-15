@@ -147,10 +147,10 @@ public:
 
     // physics.sync_from_world (SystemStage::PrePhysics): Synchronizes ECS RigidBody/Collider/Character/Ragdoll
     // mutations into Jolt in deterministic ascending EntityId order.
-    void SyncFromWorld(PhysicsSourceWorld TargetWorld, f64 FixedDeltaSec);
+    void SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec);
 
     // physics.step (SystemStage::Physics): Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
-    void Step(PhysicsStepWorld TargetWorld, f64 FixedDeltaSec);
+    void Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec);
 
     void SyncToWorld(PhysicsResultWorld TargetWorld);
 
