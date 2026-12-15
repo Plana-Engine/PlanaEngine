@@ -1,0 +1,26 @@
+{
+  "schema_version": 5,
+  "preview_item": "item.office_key",
+  "screen": "key_item",
+  "entities": [
+    {
+      "name": "key_item",
+      "uuid": "7a500000-0000-4000-8000-000000000001",
+      "components": {
+        "Node": {},
+        "Text": {
+          "key": "item.office_key",
+          "style": "horror_keys"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

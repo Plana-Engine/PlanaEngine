@@ -1,6 +1,8 @@
 #include "plana/games/horror_sample/Memos.h"
 
 #include <algorithm>
+#include <format>
+#include <string>
 
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
@@ -41,7 +43,6 @@ const core::TypeDescriptor& MemoComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MemoComponent>("Memo", "Horror sample note that the character using it (interact) reads.")
             .Field("Memo", &MemoComponent::Memo)
-            .Field("Text", &MemoComponent::Text)
             .Field("ReadSound", &MemoComponent::ReadSound)
             .Build();
     return Descriptor;
@@ -53,6 +54,10 @@ const core::TypeDescriptor& MemoLogComponent::DescribeType() {
             .Field("Read", &MemoLogComponent::Read)
             .Build();
     return Descriptor;
+}
+
+std::string MemoTextKey(core::StringId Memo) {
+    return std::format("memo.{}", Memo.GetText());
 }
 
 bool AddMemo(MemoLogComponent& Log, core::StringId Memo) {

@@ -98,22 +98,11 @@ TABLES = [
 TABLE_SIZE_M = (1.4, 0.8, 0.7)
 DRAWER_SIZE_M = (0.5, 0.12, 0.6)
 OFFICE_DRAWER_FRONT_X = -13.25
+# (prefab, memo id); what a memo says is the string "memo.<id>" in content/loc/<language>.json.
 MEMOS = [
-    (
-        "front_desk_memo",
-        "front_desk_note",
-        "프런트 인수인계: 사무실 열쇠는 바 카운터 위에 두었습니다. 사무실 책상 서랍도 잠그지 않았습니다.",
-    ),
-    (
-        "manager_memo",
-        "night_manager_note",
-        "야간 지배인: 복도에서 누가 천천히 걷는 소리가 난다. 뛰면 들킨다. 하역장 출입 카드는 서랍에 넣어 두었다.",
-    ),
-    (
-        "kitchen_memo",
-        "kitchen_note",
-        "주방: 하역장 문은 뒷문 밖입니다. 출입 카드가 있어야 주방 문이 열립니다.",
-    ),
+    ("front_desk_memo", "front_desk_note"),
+    ("manager_memo", "night_manager_note"),
+    ("kitchen_memo", "kitchen_note"),
 ]
 EMERGENCY_LIGHTS = [
     ("EmergencyLightNorthWest", (-13.0, -5.0)),
@@ -253,7 +242,7 @@ def key_prefab(name, key, prompt, tint):
     return prefab_document(name, [root, entity("KeyMesh", mesh_components)])
 
 
-def memo_prefab(name, memo, text):
+def memo_prefab(name, memo):
     """A note lying on a table: a thin static collider (easy to aim at) with the game's Memo, and its mesh as a
     child."""
     root = entity(
@@ -261,7 +250,7 @@ def memo_prefab(name, memo, text):
         {
             "Collider": box_collider((0.15, 0.03, 0.2), (0.0, 0.03, 0.0), "Wood"),
             "Interactable": {"max_distance_m": 2.0, "prompt": "prompt.read_memo"},
-            "Memo": {"memo": memo, "read_sound": sound("paper"), "text": text},
+            "Memo": {"memo": memo, "read_sound": sound("paper")},
             "Transform": transform(),
         },
     )
@@ -331,8 +320,8 @@ def make_prefabs():
             "Transform": transform(),
         },
     )
-    for prefab, memo, text in MEMOS:
-        prefabs[prefab] = memo_prefab(prefab, memo, text)
+    for prefab, memo in MEMOS:
+        prefabs[prefab] = memo_prefab(prefab, memo)
     prefabs["floor"] = prefab_document("floor", [floor])
     night = entity(
         "Night",

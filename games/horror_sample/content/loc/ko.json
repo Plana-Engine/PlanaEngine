@@ -1,0 +1,19 @@
+{
+  "hud.keys_heading": "가진 것",
+  "item.access_card": "출입 카드",
+  "item.office_key": "사무실 열쇠",
+  "memo.front_desk_note": "프런트 인수인계: 사무실 열쇠는 바 카운터 위에 두었습니다. 사무실 책상 서랍도 잠그지 않았습니다.",
+  "memo.kitchen_note": "주방: 하역장 문은 뒷문 밖입니다. 출입 카드가 있어야 주방 문이 열립니다.",
+  "memo.night_manager_note": "야간 지배인: 복도에서 누가 천천히 걷는 소리가 난다. 뛰면 들킨다. 하역장 출입 카드는 서랍에 넣어 두었다.",
+  "prompt.door": "E  문 열기·닫기",
+  "prompt.drawer": "E  서랍 열기·닫기",
+  "prompt.read_memo": "E  메모 읽기",
+  "prompt.take_access_card": "E  출입 카드 줍기",
+  "prompt.take_office_key": "E  사무실 열쇠 줍기",
+  "screen.caught": "잡혔습니다",
+  "screen.caught_hint": "잠시 뒤 처음부터 다시 합니다",
+  "screen.escaped": "탈출했습니다",
+  "screen.escaped_hint": "잠시 뒤 타이틀로 돌아갑니다",
+  "screen.title": "불 꺼진 호텔",
+  "screen.title_hint": "E 키를 눌러 시작"
+}

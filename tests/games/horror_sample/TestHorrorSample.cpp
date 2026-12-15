@@ -6,8 +6,11 @@
 #include <string>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "TestRuntimeConfig.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
@@ -25,12 +28,15 @@
 #include "plana/games/horror_sample/Flow.h"
 #include "plana/games/horror_sample/Hiding.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
+#include "plana/games/horror_sample/Hud.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
 #include "plana/games/horror_sample/Noises.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/render/ShaderInterop.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/ui/UiComponents.h"
+#include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -1065,4 +1071,118 @@ TEST_CASE(
 
     CHECK(FirstDifference(First, RecordChaser(4)) == -1);
     CHECK(FirstDifference(First, RecordChaser(1)) == -1);
+}
+
+TEST_CASE(
+    "Horror Sample: each state has its own screen; keys and memos read from the string table",
+    "[horror_sample]"
+) {
+    using namespace plana;
+    using namespace plana::games::horror_sample;
+
+    CHECK(ScreenOf(HorrorState::Title) == "game://ui/title.ui.json");
+    CHECK(ScreenOf(HorrorState::Playing) == "game://ui/hud.ui.json");
+    CHECK(ScreenOf(HorrorState::Caught) == "game://ui/caught.ui.json");
+    CHECK(ScreenOf(HorrorState::Escaped) == "game://ui/escaped.ui.json");
+    CHECK(KeyTextKey("office_key"_id) == "item.office_key");
+    CHECK(MemoTextKey("kitchen_note"_id) == "memo.kitchen_note");
+}
+
+TEST_CASE(
+    "Horror Sample: the HUD shows the focused prompt over its object, a read memo while it is looked at, and the keys "
+    "carried",
+    "[horror_sample][game_project]"
+) {
+    using namespace plana;
+    using games::horror_sample::HorrorHudResource;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const auto Hud = [&]() -> const HorrorHudResource& {
+        const auto* Found = World.TryGetResource<HorrorHudResource>();
+        REQUIRE(Found != nullptr);
+        return *Found;
+    };
+    const world::EntityId Memo = World.FindEntityByName("FrontDeskMemoItem");
+    REQUIRE(Memo.IsValid());
+    Session.StartRound();
+    CHECK_FALSE(Hud().PromptShown);
+    CHECK(Hud().Keys.empty());
+
+    REQUIRE(RunTo(Session, 3.0, 7.4));
+    const core::WorldPosition64 Eye = CameraView(World).Position;
+    Session.Step(
+        1,
+        LookToward(
+            World,
+            core::Vec3{static_cast<f32>(3.0 - Eye.X), static_cast<f32>(0.83 - Eye.Y), static_cast<f32>(8.5 - Eye.Z)}
+        )
+    );
+    Session.Step(1);
+    CHECK(Hud().PromptShown);
+    CHECK(Hud().Prompt == "prompt.read_memo");
+    CHECK(Hud().PromptPosition.DistanceTo(core::WorldPosition64{3.0, 0.83, 8.5}) < 0.1);
+    CHECK_FALSE(Hud().MemoShown);
+
+    PressInteract(Session);
+    CHECK(Hud().MemoShown);
+    CHECK(Hud().MemoText == "memo.front_desk_note");
+    CHECK_FALSE(Hud().PromptShown);
+
+    Session.Step(1, LookToward(World, core::Vec3{0.0f, 0.0f, -1.0f}));
+    Session.Step(1);
+    CHECK_FALSE(Hud().MemoShown);
+
+    const world::EntityId Character = FindPlayerCharacter(World);
+    REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, World.FindEntityByName("OfficeKeyItem")));
+    PressInteract(Session);
+    CHECK(Hud().Keys == std::vector<std::string>{"item.office_key"});
+}
+
+TEST_CASE(
+    "Horror Sample: the title, HUD, caught and escaped screens open with their states and read the game's strings",
+    "[horror_sample][game_project][ui]"
+) {
+    using namespace plana;
+    using games::horror_sample::HorrorState;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    games::horror_sample::HorrorSampleModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeGpuSceneConfig("plana-horror-screens", "game://scenes/horror_sample.scene.json", 640, 360);
+    Config.WorkerThreads = 2;
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the Horror Sample screen test");
+    }
+    test::StepJoinTick(Engine);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    REQUIRE(Engine.GetUi() != nullptr);
+    world::World& UiEntities = Engine.GetUi()->GetWorld();
+    const auto ShownText = [&](const char* Name) {
+        const auto* Text = UiEntities.TryGet<ui::TextRuntimeComponent>(UiEntities.FindEntityByName(Name));
+        REQUIRE(Text != nullptr);
+        return Text->String;
+    };
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
+    CHECK(ShownText("title_heading") == "불 꺼진 호텔");
+
+    const auto Enter = [&](HorrorState State) {
+        Engine.GetWorld().SendRequest(gameplay::ChangeGameState(State));
+        REQUIRE(Engine.StepFrames(2) == 2u);
+    };
+    Enter(HorrorState::Playing);
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/hud.ui.json"});
+    CHECK(ShownText("keys_heading") == "가진 것");
+    const auto* Prompt = UiEntities.TryGet<ui::NodeRuntimeComponent>(UiEntities.FindEntityByName("prompt"));
+    REQUIRE(Prompt != nullptr);
+    CHECK_FALSE(Prompt->Shown);
+
+    Enter(HorrorState::Caught);
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/caught.ui.json"});
+    CHECK(ShownText("caught_heading") == "잡혔습니다");
+    Enter(HorrorState::Escaped);
+    CHECK(Engine.GetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
+    CHECK(ShownText("escaped_heading") == "탈출했습니다");
+    Engine.Shutdown();
 }

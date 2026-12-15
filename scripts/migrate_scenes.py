@@ -162,6 +162,10 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
     "ExitZone": {
         "half_extents_m": None,
     },
+    # What a memo says is the string-table entry "memo.<memo>".
+    "Memo": {
+        "text": None,
+    },
     # The parking brake is held by physics until the driver first throttles or brakes (VehicleRuntime).
     "Vehicle": {
         "parking_brake_engaged": None,
