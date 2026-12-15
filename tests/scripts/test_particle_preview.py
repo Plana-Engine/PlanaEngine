@@ -111,32 +111,32 @@ class LabelTest(unittest.TestCase):
 
 
 class FfmpegCommandTest(unittest.TestCase):
-    def test_short_clip_loops_to_fill_the_length_beside_a_looping_one(self):
+    def test_short_clip_repeats_to_fill_the_length_beside_a_looping_one(self):
         columns = [
             ("out/burst", {"frame_count": 25, "frame_pattern": "frame_%06d.png"}),
             ("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"}),
         ]
         command = particle_preview.build_preview_command(preview_args(), columns, None, "out/preview.mp4")
-        graph = command[command.index("-filter_complex") + 1]
-        self.assertIn("[0:v]loop=loop=2:size=25:start=0,trim=end_frame=60[c0]", graph)
-        self.assertIn("[1:v]loop=loop=0:size=60:start=0,trim=end_frame=60[c1]", graph)
-        self.assertTrue(graph.endswith("[c0][c1]hstack=inputs=2[v]"))
+        burst = command.index(os.path.join("out/burst", "frame_%06d.png"))
+        fire = command.index(os.path.join("out/fire", "frame_%06d.png"))
+        self.assertEqual(command[burst - 5 : burst - 3], ["-stream_loop", "2"])
+        self.assertEqual(command[fire - 5 : fire - 3], ["-stream_loop", "0"])
+        self.assertTrue(command[command.index("-filter_complex") + 1].endswith("[c0][c1]hstack=inputs=2[v]"))
+        self.assertEqual(command[command.index("-frames:v") + 1], "60")
         self.assertEqual(command[-1], "out/preview.mp4")
 
     def test_reference_image_is_held_and_scaled_to_the_same_height(self):
         columns = [("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"})]
         command = particle_preview.build_preview_command(preview_args(), columns, "ref/fire.png", "out/preview.mp4")
-        self.assertIn("ref/fire.png", command)
         self.assertEqual(command[command.index("ref/fire.png") - 5], "-loop")
         graph = command[command.index("-filter_complex") + 1]
-        self.assertIn("[1:v]fps=30,scale=-2:720,setsar=1,trim=end_frame=60[c1]", graph)
+        self.assertIn("[1:v]fps=30,scale=-2:720,setsar=1[c1]", graph)
 
     def test_reference_video_loops(self):
         columns = [("out/fire", {"frame_count": 60, "frame_pattern": "frame_%06d.png"})]
         command = particle_preview.build_preview_command(preview_args(), columns, "ref/fire.mp4", "out/preview.mp4")
-        self.assertEqual(
-            command[command.index("ref/fire.mp4") - 3 : command.index("ref/fire.mp4")], ["-stream_loop", "-1", "-i"]
-        )
+        at = command.index("ref/fire.mp4")
+        self.assertEqual(command[at - 3 : at], ["-stream_loop", "-1", "-i"])
 
     def test_sheet_picks_evenly_spaced_stills(self):
         command = particle_preview.build_sheet_command(preview_args(seconds=8.0, fps=10), "p.mp4", "sheet.jpg", 1)

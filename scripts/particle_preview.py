@@ -189,31 +189,26 @@ def render_effect(args, exe, source, label, output_directory):
 
 
 def build_preview_command(args, columns, reference, output):
-    """ffmpeg command that loops each column to --seconds and puts them side by side, reference last."""
+    """ffmpeg command that repeats each column until --seconds is filled and puts them side by side, reference last."""
     total_frames = round(args.seconds * args.fps)
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     filters = []
     for index, (movie_directory, description) in enumerate(columns):
-        frames = description["frame_count"]
-        command += ["-framerate", str(args.fps), "-i", os.path.join(movie_directory, description["frame_pattern"])]
-        repeats = math.ceil(total_frames / frames) - 1
-        filters.append(f"[{index}:v]loop=loop={repeats}:size={frames}:start=0,trim=end_frame={total_frames}[c{index}]")
+        repeats = math.ceil(total_frames / description["frame_count"]) - 1
+        pattern = os.path.join(movie_directory, description["frame_pattern"])
+        command += ["-stream_loop", str(repeats), "-framerate", str(args.fps), "-i", pattern]
+        filters.append(f"[{index}:v]null[c{index}]")
     if reference is not None:
         index = len(columns)
         if os.path.splitext(reference)[1].lower() in (".png", ".jpg", ".jpeg", ".webp"):
             command += ["-loop", "1", "-framerate", str(args.fps), "-i", reference]
         else:
             command += ["-stream_loop", "-1", "-i", reference]
-        filters.append(
-            f"[{index}:v]fps={args.fps},scale=-2:{args.height},setsar=1,trim=end_frame={total_frames}[c{index}]"
-        )
+        filters.append(f"[{index}:v]fps={args.fps},scale=-2:{args.height},setsar=1[c{index}]")
     count = len(filters)
     labels = "".join(f"[c{index}]" for index in range(count))
-    if count > 1:
-        filters.append(f"{labels}hstack=inputs={count}[v]")
-    else:
-        filters.append(f"{labels}null[v]")
-    command += ["-filter_complex", ";".join(filters), "-map", "[v]", "-an"]
+    filters.append(f"{labels}hstack=inputs={count}[v]" if count > 1 else f"{labels}null[v]")
+    command += ["-filter_complex", ";".join(filters), "-map", "[v]", "-frames:v", str(total_frames), "-an"]
     command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", output]
     return command
 
