@@ -111,7 +111,7 @@ TEST_CASE(
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     const u64 OpenVersion = Physics.GetNavigationGeometryVersion();
-    CHECK(OpenVersion != ClosedVersion);
+    CHECK(OpenVersion > ClosedVersion);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{72});
     const std::vector<core::Vec3> AroundLeaf = Walk();
     REQUIRE_FALSE(AroundLeaf.empty());
@@ -121,7 +121,7 @@ TEST_CASE(
 
     SimWorld.Get<world::TransformComponent>(Door).Rotation = core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
-    CHECK(Physics.GetNavigationGeometryVersion() != OpenVersion);
+    CHECK(Physics.GetNavigationGeometryVersion() > OpenVersion);
     test::SyncPhysicsFromWorld(Physics, SimWorld, TickSec);
     CHECK(Physics.CollectNavigationTriangles().size() == plana::usize{36});
     CHECK(Straight(Walk()));
