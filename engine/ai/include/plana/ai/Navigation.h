@@ -1,7 +1,8 @@
 #pragma once
 
-// Walking characters along the level's navigation mesh. The runtime keeps one mesh built from the static colliders
-// (ai.update_navmesh rebuilds it whenever they change; doors and other moving bodies stay out of it), and every entity
+// Walking characters along the level's navigation mesh. The runtime keeps one mesh built from the level's colliders
+// (physics::PhysicsWorld::CollectNavigationTriangles: closed doors stay out, open ones are walked around;
+// ai.update_navmesh rebuilds it whenever they change), and every entity
 // with NavigationAgentComponent walks its character there when the game sends a NavigationMoveRequest:
 //   World.SendRequest(ai::NavigationMoveRequest{.Agent = World.MakeRef(Chaser), .Destination = LastSeenAt});
 // ai.follow_paths finds the way and writes the character's CharacterMoveInputComponent each tick (its MoveInput and
@@ -82,7 +83,7 @@ struct NavigationStopRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The level's navigation mesh (an engine service: rebuilt from the static colliders whenever they change, so losing it
+// The level's navigation mesh (an engine service: rebuilt from the level's colliders whenever they change, so losing it
 // changes nothing).
 class NavigationService {
 public:
@@ -97,7 +98,7 @@ public:
         return MeshVersion;
     }
     // Builds the mesh again from Triangles when the colliders changed since the last build (GeometryVersion is
-    // physics::PhysicsWorld::GetStaticGeometryVersion); returns whether it built.
+    // physics::PhysicsWorld::GetNavigationGeometryVersion); returns whether it built.
     [[nodiscard]] bool Update(u64 GeometryVersion, std::span<const core::Vec3> Triangles);
     // Whether the mesh was built from the colliders as they are at GeometryVersion.
     [[nodiscard]] bool IsBuiltFrom(u64 GeometryVersion) const noexcept {
@@ -116,7 +117,7 @@ private:
 void RegisterNavigationTypes(world::World& TargetWorld);
 
 // The navigation systems (AGENTS.md rule `scheduled-systems`); the runtime's stage table orders them.
-//   ai.update_navmesh (PrePhysics): rebuilds the mesh when the static colliders changed, once the level has an agent
+//   ai.update_navmesh (PrePhysics): rebuilds the mesh when the level's colliders changed, once the level has an agent
 //   ai.follow_paths (PrePhysics): takes NavigationMoveRequest and NavigationStopRequest and steers every moving agent's
 //   character, before physics.sync_from_world moves it
 [[nodiscard]] core::Result<void> AddNavigationSystems(

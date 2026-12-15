@@ -135,9 +135,9 @@ flowchart TB
 첫 사용처는 공포 샘플의 추적자(찾고, 쫓고, 숨으면 놓침)이고, 소리 감지가 M14 효과음을 쓰므로 그 뒤에 합니다.
 
 - **길찾기**: Recast/Detour(PIMPL)로 정적 콜라이더에서 오프라인 베이킹한 NavMesh(닫힌 문 지나가기 포함), 경로 추종은 `CharacterMoveInputComponent`에 씁니다.
-  들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 정적 콜라이더 삼각형(`CollectStaticTriangles`, 문 같은 움직이는 몸체 제외).
+  들어감: `ai::NavigationMesh`(삼각형에서 빌드, 경로·가장 가까운 점 질의)와 레벨 삼각형(`CollectNavigationTriangles`: 정적 콜라이더와 처음 자리에서 벗어나 멈춘 키네마틱 몸체, 그래서 닫힌 문은 지나가고 열린 문짝은 돌아감).
   들어감: 경로 추종(`ai::NavigationAgentComponent`, `NavigationMoveRequest`/`NavigationStopRequest`, `ai.follow_paths`가 `CharacterMoveInputComponent`에 씀).
-  메시는 오프라인으로 굽지 않고, 에이전트가 있는 장면에서 정적 콜라이더가 바뀔 때마다(`GetStaticGeometryVersion`) 실행 중에 다시 만듭니다; 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
+  메시는 오프라인으로 굽지 않고, 에이전트가 있는 장면에서 그 삼각형이 바뀔 때마다(`GetNavigationGeometryVersion`) 실행 중에 다시 만듭니다; 큰 월드는 M26 스트리밍 NavMesh에서 타일로 나눕니다.
 - **감지**: 시야각·거리 + 레이캐스트 차단, 소리는 거리와 벽 수로 줄어드는 들림 정도.
   들어감: `ai::PerceptionComponent`/`PerceivableComponent`, 게임이 보내는 `ai::NoiseRequest`, `ai.perceive`가 가장 가까이 보이는 대상과 가장 크게 들린 소리를 `PerceptionRuntimeComponent`에 씀.
 - **물리 (`plana::physics`)**: 겹침 질의와 데이터로 정하는 충돌 레이어.

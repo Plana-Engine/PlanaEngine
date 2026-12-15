@@ -110,9 +110,9 @@ void UpdateNavigationMesh(UpdateNavigationMeshWorld& World) {
     }
     const physics::PhysicsWorld& Physics = World.GetResource<physics::PhysicsWorld>();
     NavigationService& Navigation = World.GetResource<NavigationService>();
-    const u64 GeometryVersion = Physics.GetStaticGeometryVersion();
+    const u64 GeometryVersion = Physics.GetNavigationGeometryVersion();
     if (!Navigation.IsBuiltFrom(GeometryVersion)) {
-        (void)Navigation.Update(GeometryVersion, Physics.CollectStaticTriangles());
+        (void)Navigation.Update(GeometryVersion, Physics.CollectNavigationTriangles());
     }
 }
 

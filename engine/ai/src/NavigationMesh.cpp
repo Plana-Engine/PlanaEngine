@@ -28,6 +28,8 @@ constexpr f32 DetailSampleMaxErrorCells = 1.0f;
 constexpr i32 MaxPathPolygons = 512;
 constexpr i32 MaxPathCorners = 512;
 constexpr i32 MaxQueryNodes = 4096;
+// Samples across the floor per walker radius (NavigationMeshConfig).
+constexpr i32 RadiusCells = 3;
 
 template <typename T, void (*Free)(T*)>
 struct RecastDeleter {
@@ -45,6 +47,10 @@ using PolyMeshPointer = RecastPointer<rcPolyMesh, &rcFreePolyMesh>;
 using PolyMeshDetailPointer = RecastPointer<rcPolyMeshDetail, &rcFreePolyMeshDetail>;
 using DetourMeshPointer = RecastPointer<dtNavMesh, &dtFreeNavMesh>;
 using DetourQueryPointer = RecastPointer<dtNavMeshQuery, &dtFreeNavMeshQuery>;
+
+f32 CellSizeOf(const NavigationMeshConfig& Config) {
+    return Config.AgentRadiusM / static_cast<f32>(RadiusCells);
+}
 
 std::array<f32, 3> ToArray(const core::Vec3& Value) {
     return {Value.x, Value.y, Value.z};
@@ -66,18 +72,18 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     std::ranges::iota(Indices, 0);
 
     rcConfig Settings{};
-    Settings.cs = Config.CellSizeM;
+    Settings.cs = CellSizeOf(Config);
     Settings.ch = Config.CellHeightM;
     Settings.walkableSlopeAngle = Config.MaxSlope.Value;
     Settings.walkableHeight = static_cast<i32>(std::ceil(Config.AgentHeightM / Config.CellHeightM));
     Settings.walkableClimb = static_cast<i32>(std::floor(Config.AgentClimbM / Config.CellHeightM));
-    Settings.walkableRadius = static_cast<i32>(std::ceil(Config.AgentRadiusM / Config.CellSizeM));
-    Settings.maxEdgeLen = static_cast<i32>(MaxEdgeLengthM / Config.CellSizeM);
+    Settings.walkableRadius = RadiusCells;
+    Settings.maxEdgeLen = static_cast<i32>(MaxEdgeLengthM / Settings.cs);
     Settings.maxSimplificationError = MaxSimplificationErrorCells;
     Settings.minRegionArea = MinRegionCells;
     Settings.mergeRegionArea = MergeRegionCells;
     Settings.maxVertsPerPoly = MaxVerticesPerPolygon;
-    Settings.detailSampleDist = DetailSampleDistanceCells * Config.CellSizeM;
+    Settings.detailSampleDist = DetailSampleDistanceCells * Settings.cs;
     Settings.detailSampleMaxError = DetailSampleMaxErrorCells * Config.CellHeightM;
     rcCalcBounds(Vertices, VertexCount, Settings.bmin, Settings.bmax);
     rcCalcGridSize(Settings.bmin, Settings.bmax, Settings.cs, &Settings.width, &Settings.height);
@@ -224,7 +230,7 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     Params.walkableClimb = Config.AgentClimbM;
     rcVcopy(Params.bmin, Polygons.bmin);
     rcVcopy(Params.bmax, Polygons.bmax);
-    Params.cs = Config.CellSizeM;
+    Params.cs = CellSizeOf(Config);
     Params.ch = Config.CellHeightM;
     Params.buildBvTree = true;
     u8* Data = nullptr;

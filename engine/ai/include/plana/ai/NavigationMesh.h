@@ -13,14 +13,15 @@
 namespace plana::ai {
 
 // The walker a navigation mesh is built for and how finely the level is sampled. A mesh keeps away from walls by the
-// walker's radius, leaves out space lower than its height and steps up ledges no higher than its climb.
+// walker's radius, leaves out space lower than its height and steps up ledges no higher than its climb. Across the
+// floor the level is sampled every third of the radius (Recast's advice for indoor levels), so the mesh keeps exactly
+// the radius from walls and a doorway a little wider than the walker stays open.
 struct NavigationMeshConfig {
     f32 AgentRadiusM = 0.35f;
     f32 AgentHeightM = 1.8f;
     f32 AgentClimbM = 0.4f;
     core::Degrees MaxSlope{45.0f};
-    // The size of one sample across the floor and up; smaller follows walls more closely and takes longer to build.
-    f32 CellSizeM = 0.15f;
+    // The size of one sample up; smaller follows steps more closely and takes longer to build.
     f32 CellHeightM = 0.1f;
 };
 
