@@ -408,11 +408,14 @@ struct DevToolsSession::ImplState {
     }
 
     [[nodiscard]] std::string ReadSceneRequiredModule(std::string_view ScenePath) const {
-        std::string Text;
-        if (RuntimePtr == nullptr || !RuntimePtr->GetVfs().ReadText(ScenePath, Text)) {
+        if (RuntimePtr == nullptr) {
             return {};
         }
-        const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
+        const core::Result<std::string> Text = RuntimePtr->GetVfs().ReadText(ScenePath);
+        if (!Text) {
+            return {};
+        }
+        const core::Json Root = core::Json::Parse(*Text).value_or(core::Json());
         if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
             return *Root["required_game_module"].AsString();
         }

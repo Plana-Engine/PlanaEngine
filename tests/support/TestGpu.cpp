@@ -123,8 +123,9 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
         return;
     }
     (void)SaveTestImage("golden_" + Stem, Captured);
-    render::ImageRgba8 Expected{};
-    REQUIRE(render::LoadPng(GoldenPath, Expected));
+    const plana::core::Result<plana::render::ImageRgba8> ExpectedLoaded = plana::render::LoadPng(GoldenPath);
+    REQUIRE(ExpectedLoaded);
+    const plana::render::ImageRgba8& Expected = *ExpectedLoaded;
     const render::GoldenDiffThresholds Thresholds = GetGoldenThresholds(SoftwareRasterizer);
     const render::ImageDiffResult Diff = render::CompareGoldenImage(Captured, Expected, Thresholds);
     INFO(

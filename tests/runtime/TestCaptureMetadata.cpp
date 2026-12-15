@@ -130,24 +130,21 @@ TEST_CASE("PNG capture metadata round-trips without touching the pixels", "[runt
     const std::string Text = R"({"scene": "game://scenes/무대.scene.json", "version": 1})";
 
     REQUIRE(render::SavePng(Path, Image, Text));
-    std::string ReadBack;
-    REQUIRE(render::ReadPngCaptureMetadata(Path, ReadBack));
-    CHECK(ReadBack == Text);
+    CHECK(render::ReadPngCaptureMetadata(Path).value_or("") == Text);
 
-    render::ImageRgba8 Decoded{};
-    REQUIRE(render::LoadPng(Path, Decoded));
-    CHECK(Decoded.Width == Image.Width);
-    CHECK(Decoded.Height == Image.Height);
-    CHECK(Decoded.Pixels == Image.Pixels);
+    const core::Result<render::ImageRgba8> Decoded = render::LoadPng(Path);
+    REQUIRE(Decoded);
+    CHECK(Decoded->Width == Image.Width);
+    CHECK(Decoded->Height == Image.Height);
+    CHECK(Decoded->Pixels == Image.Pixels);
 
     REQUIRE(render::SavePng(Path, Image));
-    CHECK_FALSE(render::ReadPngCaptureMetadata(Path, ReadBack));
-    CHECK(ReadBack.empty());
+    CHECK_FALSE(render::ReadPngCaptureMetadata(Path));
     {
         std::ofstream Out(Path, std::ios::binary | std::ios::trunc);
         Out << "not a png";
     }
-    CHECK_FALSE(render::ReadPngCaptureMetadata(Path, ReadBack));
+    CHECK_FALSE(render::ReadPngCaptureMetadata(Path));
 
     std::error_code Ec;
     std::filesystem::remove(Path, Ec);

@@ -317,7 +317,9 @@ TEST_CASE(
         RecordedHash = *Saved["end_state_hash"].AsString();
         CHECK(RecordedHash == Session.Engine.ComputeSimulationStateHash());
         CHECK(RecordedHash.starts_with("fnv1a64:"));
-        REQUIRE(Session.Engine.GetVfs().ReadText(File.Logical, RecordingText));
+        const core::Result<std::string> RecordingRead = Session.Engine.GetVfs().ReadText(File.Logical);
+        REQUIRE(RecordingRead);
+        RecordingText = *RecordingRead;
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
         CHECK(Recording["schema_version"] == 2);

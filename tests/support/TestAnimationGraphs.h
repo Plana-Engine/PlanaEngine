@@ -28,11 +28,11 @@ inline constexpr std::string_view BasicMotionMatchingGraph =
     std::string_view Path,
     const core::Json& Patch
 ) {
-    std::string Text;
-    if (!Vfs.ReadText(Path, Text)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("no graph file '{}'", Path));
+    const core::Result<std::string> Text = Vfs.ReadText(Path);
+    if (!Text) {
+        return core::Fail(Text.error());
     }
-    std::optional<core::Json> Root = core::Json::Parse(Text);
+    std::optional<core::Json> Root = core::Json::Parse(*Text);
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
     }

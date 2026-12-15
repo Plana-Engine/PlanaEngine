@@ -79,7 +79,7 @@ private:
 
 [[nodiscard]] core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory);
 
-[[nodiscard]] bool WriteWavPcm16(
+[[nodiscard]] core::Result<void> WriteWavPcm16(
     const std::filesystem::path& FilePath,
     std::span<const f32> InterleavedSamples,
     u32 Channels,

@@ -35,8 +35,9 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     platform::VirtualFileSystem Vfs;
     REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
 
-    std::string BindingsText;
-    REQUIRE(Vfs.ReadText("engine://config/input_bindings.json", BindingsText));
+    const plana::core::Result<std::string> BindingsTextRead = Vfs.ReadText("engine://config/input_bindings.json");
+    REQUIRE(BindingsTextRead);
+    const std::string& BindingsText = *BindingsTextRead;
     const core::Json BindingsFile = core::Json::Parse(BindingsText).value_or(core::Json());
     REQUIRE(BindingsFile.IsObject());
     const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();

@@ -720,12 +720,12 @@ core::Result<core::Json> AgentDispatcher::HandlePlaytestRun(const core::Json& Pa
     if (!Physical) {
         return core::Fail(std::move(Physical).error());
     }
-    std::string Text;
-    if (!TargetRuntime.GetVfs().ReadText(*Physical, Text)) {
-        return core::Fail(core::ErrorCode::NotFound, std::format("could not read '{}'", Path));
+    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(*Physical);
+    if (!Text) {
+        return core::Fail(Text.error().WithContext("playtest"));
     }
     std::string ParseError;
-    const std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
+    const std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, ParseError));
     }

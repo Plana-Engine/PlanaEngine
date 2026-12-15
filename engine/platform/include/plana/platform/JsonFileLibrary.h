@@ -30,14 +30,18 @@ public:
             return Found->second.Loaded;
         }
         Entry& Added = Entries[std::string(Path)];
-        std::string Text;
-        if (Files == nullptr || !Files->ReadText(Path, Text)) {
-            Added.Error = "file not found";
-            PLANA_LOG_WARN(Platform, "{} '{}' not found", FormatTraits::Name, Path);
+        if (Files == nullptr) {
+            Added.Error = "no file system";
+            return nullptr;
+        }
+        const core::Result<std::string> Text = Files->ReadText(Path);
+        if (!Text) {
+            Added.Error = Text.error().Message;
+            PLANA_LOG_WARN(Platform, "{}: {}", FormatTraits::Name, Added.Error);
             return nullptr;
         }
         NewlyReadPaths.emplace_back(Path);
-        const std::optional<core::Json> Root = core::Json::Parse(Text);
+        const std::optional<core::Json> Root = core::Json::Parse(*Text);
         if (!Root.has_value()) {
             Added.Error = "malformed JSON";
             PLANA_LOG_WARN(Platform, "{} '{}' is not valid JSON", FormatTraits::Name, Path);

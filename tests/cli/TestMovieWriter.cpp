@@ -108,6 +108,9 @@ TEST_CASE("WriteWavPcm16 writes a 16-bit PCM header and clamped samples", "[cli]
 
     REQUIRE(!cli::WriteWavPcm16(FilePath, std::span<const f32>(Samples).first(5), 2, 48000));
     REQUIRE(!cli::WriteWavPcm16(FilePath, Samples, 0, 48000));
+    const core::Result<void> IntoFolder = cli::WriteWavPcm16(Directory.Path, Samples, 2, 48000);
+    REQUIRE_FALSE(IntoFolder);
+    CHECK(IntoFolder.error().Code == core::ErrorCode::IoFailed);
 }
 
 TEST_CASE(
@@ -158,13 +161,14 @@ TEST_CASE(
     REQUIRE(Result.AudioFramesWritten == Frames * FrameAudio);
     REQUIRE(CountFrames(Directory) == Frames);
 
-    render::ImageRgba8 First{};
-    REQUIRE(render::LoadPng(Directory / "frame_000000.png", First));
+    const plana::core::Result<plana::render::ImageRgba8> FirstLoaded =
+        plana::render::LoadPng(Directory / "frame_000000.png");
+    REQUIRE(FirstLoaded);
+    const plana::render::ImageRgba8& First = *FirstLoaded;
     REQUIRE(First.Width == 160u);
     REQUIRE(First.Height == 90u);
-    std::string MetadataText;
-    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png", MetadataText));
-    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png", MetadataText));
+    REQUIRE(render::ReadPngCaptureMetadata(Directory / "frame_000000.png"));
+    REQUIRE(!render::ReadPngCaptureMetadata(Directory / "frame_000001.png"));
 
     const WavContents Wav = ReadWav(Directory / "audio.wav");
     REQUIRE(Wav.SampleRate == SampleRate);

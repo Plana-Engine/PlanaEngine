@@ -105,9 +105,11 @@ core::Result<AssetContainerDirectory> ReadContainerDirectory(
     }
 
     std::array<u8, sizeof(AssetContainerHeader)> HeaderBuffer{};
-    usize BytesRead = 0;
-    if (!Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer, BytesRead) ||
-        BytesRead != HeaderBuffer.size()) {
+    const core::Result<usize> HeaderRead = Vfs.ReadRange(CookedPath, 0, HeaderBuffer.size(), HeaderBuffer);
+    if (!HeaderRead) {
+        return core::Fail(HeaderRead.error());
+    }
+    if (*HeaderRead != HeaderBuffer.size()) {
         return Malformed("shorter than a container header");
     }
     const u32 ProbeChunkCount =
@@ -116,7 +118,11 @@ core::Result<AssetContainerDirectory> ReadContainerDirectory(
         static_cast<u64>(std::min(ProbeChunkCount, MaxAssetContainerChunks)) * sizeof(AssetChunkEntry);
 
     std::vector<u8> PrefixBytes(static_cast<usize>(std::min(PrefixSize, ActualFileBytes)));
-    if (!Vfs.ReadRange(CookedPath, 0, PrefixBytes.size(), PrefixBytes, BytesRead) || BytesRead != PrefixBytes.size()) {
+    const core::Result<usize> PrefixRead = Vfs.ReadRange(CookedPath, 0, PrefixBytes.size(), PrefixBytes);
+    if (!PrefixRead) {
+        return core::Fail(PrefixRead.error().WithContext("the chunk table could not be read"));
+    }
+    if (*PrefixRead != PrefixBytes.size()) {
         return core::Fail(core::ErrorCode::IoFailed, "the chunk table could not be read");
     }
     core::Result<AssetContainerDirectory> Directory = ParseAssetContainerDirectory(PrefixBytes);
@@ -189,14 +195,14 @@ public:
 
     [[nodiscard]] std::vector<u8> Payload(const AssetChunkEntry& Entry) {
         std::vector<u8> Bytes(Failure ? 0u : static_cast<usize>(Entry.SizeBytes), 0u);
-        usize BytesRead = 0;
-        if (!Bytes.empty() &&
-            (!Vfs.ReadRange(CookedPath, Entry.OffsetBytes, Bytes.size(), Bytes, BytesRead) ||
-             BytesRead != Bytes.size())) {
-            Failure = core::Error{
-                .Code = core::ErrorCode::IoFailed,
-                .Message = std::format("chunk '{}' could not be read", FourCCText(Entry.ChunkId)),
-            };
+        if (Bytes.empty()) {
+            return Bytes;
+        }
+        const core::Result<usize> Read = Vfs.ReadRange(CookedPath, Entry.OffsetBytes, Bytes.size(), Bytes);
+        if (!Read || *Read != Bytes.size()) {
+            const std::string Context = std::format("chunk '{}' could not be read", FourCCText(Entry.ChunkId));
+            Failure = Read ? core::Error{.Code = core::ErrorCode::IoFailed, .Message = Context}
+                           : Read.error().WithContext(Context);
             return {};
         }
         return Bytes;
@@ -1044,15 +1050,12 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         return core::Fail(core::ErrorCode::Internal, "the asset manager reloads a manifest only once initialized");
     }
 
-    std::string RawText;
-    if (!Impl->Vfs->ReadText(ManifestLogicalPath, RawText)) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format("asset manifest '{}' could not be read", ManifestLogicalPath)
-        );
+    const core::Result<std::string> RawText = Impl->Vfs->ReadText(ManifestLogicalPath);
+    if (!RawText) {
+        return core::Fail(RawText.error().WithContext("asset manifest"));
     }
 
-    const core::Json Root = core::Json::Parse(RawText).value_or(core::Json());
+    const core::Json Root = core::Json::Parse(*RawText).value_or(core::Json());
     core::JsonObjectReader Reader(Root, "asset manifest");
     u32 SchemaVersion = 0;
     Reader.Read("schema_version", SchemaVersion);
@@ -1133,11 +1136,13 @@ core::JobHandle AssetManager::ReadChunkAsync(
         Result.OffsetBytes = OffsetBytes;
         Result.Bytes.resize(SizeBytes);
 
-        usize BytesRead = 0;
-        if (VfsPtr->ReadRange(JobContext->PathCopy, OffsetBytes, SizeBytes, Result.Bytes, BytesRead)) {
-            Result.Bytes.resize(BytesRead);
+        if (const core::Result<usize> BytesRead =
+                VfsPtr->ReadRange(JobContext->PathCopy, OffsetBytes, SizeBytes, Result.Bytes);
+            BytesRead) {
+            Result.Bytes.resize(*BytesRead);
             Result.Success = true;
         } else {
+            PLANA_LOG_WARN(Asset, "Chunk read failed: {}", BytesRead.error().Message);
             Result.Bytes.clear();
             Result.Success = false;
         }
@@ -1266,11 +1271,11 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         if (!VfsPath.ends_with(".json") || Impl->Vfs == nullptr || !Impl->Vfs->Exists(VfsPath)) {
             continue;
         }
-        std::string JsonText;
-        if (!Impl->Vfs->ReadText(VfsPath, JsonText)) {
+        const core::Result<std::string> JsonText = Impl->Vfs->ReadText(VfsPath);
+        if (!JsonText) {
             continue;
         }
-        core::Result<HumanoidAvatarData> ParsedAvatar = HumanoidAvatarFromJsonText(JsonText, ReadySkeleton.get());
+        core::Result<HumanoidAvatarData> ParsedAvatar = HumanoidAvatarFromJsonText(*JsonText, ReadySkeleton.get());
         if (!ParsedAvatar) {
             PLANA_LOG_WARN(Asset, "Humanoid avatar '{}': {}", VfsPath, ParsedAvatar.error().Message);
             continue;

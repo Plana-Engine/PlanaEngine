@@ -132,8 +132,9 @@ TEST_CASE("Saving refuses while the loaded scene file cannot be read, and keeps 
     std::filesystem::rename(Aside, Physical);
     REQUIRE(Engine.SaveScene(ScenePath));
     world::World Reloaded;
-    std::string Saved;
-    REQUIRE(Vfs.ReadText(ScenePath, Saved));
+    const plana::core::Result<std::string> SavedRead = Vfs.ReadText(ScenePath);
+    REQUIRE(SavedRead);
+    const std::string& Saved = *SavedRead;
     REQUIRE(world::SceneSerializer::FromJson(Reloaded, core::Json::Parse(Saved).value_or(core::Json())));
     const auto* SavedA = Reloaded.TryGet<world::NameComponent>(Reloaded.FindEntityByUuid(UuidA));
     REQUIRE(SavedA != nullptr);

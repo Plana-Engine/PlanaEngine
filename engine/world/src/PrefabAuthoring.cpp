@@ -365,14 +365,11 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
 
     std::vector<PrefabPatchBack> Patches;
     for (const auto& [Path, ByInstance] : ByFile) {
-        std::string Text;
-        if (!Vfs.ReadText(Path, Text)) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("prefab file '{}' cannot be read, so its instance edits cannot be saved", Path)
-            );
+        const core::Result<std::string> Text = Vfs.ReadText(Path);
+        if (!Text) {
+            return core::Fail(Text.error().WithContext("prefab instance edits cannot be saved"));
         }
-        std::optional<core::Json> ParsedFile = core::Json::Parse(Text);
+        std::optional<core::Json> ParsedFile = core::Json::Parse(*Text);
         if (!ParsedFile.has_value() || !ParsedFile->IsObject()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
